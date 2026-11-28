@@ -15,3 +15,6 @@ swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-
 
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" Tests/Parcel/main.swift -o "$OUT/markaryan-parcel-tests"
 "$OUT/markaryan-parcel-tests"
+
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" Tests/House/main.swift -o "$OUT/markaryan-house-tests"
+"$OUT/markaryan-house-tests"

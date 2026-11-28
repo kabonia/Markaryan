@@ -43,6 +43,8 @@ struct HouseResult: Codable, Equatable {
         var polygon: Polygon?
         /// Углы в мире ARKit [x, z], метры.
         var corners: [[Double]]?
+        /// Направление главной стены от оси x мира, градусы (для Г‑образного контура).
+        var axisDeg: Double?
     }
     struct Detail: Codable, Equatable {
         var kind: String?
@@ -124,6 +126,8 @@ struct HouseResult: Codable, Equatable {
     var blockedSide: Control?
     var quality: Quality?
     var geo: Geo?
+    /// Уровень земли в мире ARKit (высоты окон считаются от него).
+    var groundY: Double?
 
     var roofTitle: String {
         if let ru = roof?.byPhoto?.roofTypeRu, !ru.isEmpty { return ru.prefix(1).uppercased() + String(ru.dropFirst()) }

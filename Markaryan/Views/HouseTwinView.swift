@@ -1,0 +1,552 @@
+import SwiftUI
+import QuickLook
+
+// MARK: - «Цифровой двойник дома»: 3D‑конструктор, солнце и тени, панели, энергоаудит, ведомость, чертежи
+
+struct HouseTwinEntry: View {
+    let result: HouseResult
+    var initialTab: HouseTwinView.Tab = .model
+    var body: some View {
+        if let twin = HouseTwin.from(result) {
+            HouseTwinView(twin: twin, look: Self.look(result), initialTab: initialTab)
+        } else {
+            ContentUnavailableView("Мало данных для модели", systemImage: "house.lodge", description: Text("Обмер без контура стен — доснимите дом со всех сторон."))
+        }
+    }
+
+    /// Начальная отделка — как на фото дома (ИИ определил кровлю и стены).
+    static func look(_ r: HouseResult) -> TwinLook {
+        var look = TwinLook()
+        let cover = (r.roof?.byPhoto?.covering ?? "").lowercased()
+        if cover.contains("гибк") || cover.contains("мягк") || cover.contains("shingle") { look.covering = .softroof }
+        else if cover.contains("профн") { look.covering = .profroof }
+        else if cover.contains("фальц") { look.covering = .seam }
+        let facade = (r.roof?.byPhoto?.facade ?? "").lowercased()
+        if facade.contains("кирпич") { look.facade = .brick; look.wallColor = 4 }
+        else if facade.contains("сайдинг") { look.facade = .siding }
+        else if facade.contains("брус") || facade.contains("дерев") || facade.contains("бревн") { look.facade = .blockhouse; look.wallColor = 1 }
+        let color = (r.roof?.byPhoto?.color ?? "").lowercased()
+        if color.contains("корич") || color.contains("шокол") { look.roofColor = 1 }
+        else if color.contains("вишн") || color.contains("бордо") { look.roofColor = 2 }
+        else if color.contains("зел") { look.roofColor = 3 }
+        else if color.contains("сер") && !color.contains("тёмно") { look.roofColor = 4 }
+        else if color.contains("красн") { look.roofColor = 5 }
+        return look
+    }
+}
+
+struct HouseTwinView: View {
+    enum Tab: String, CaseIterable, Identifiable {
+        case model, takeoff, energy, drawings
+        var id: String { rawValue }
+        var title: String { switch self { case .model: "3D и солнце"; case .takeoff: "Кровля и фасад"; case .energy: "Энергия"; case .drawings: "Чертежи" } }
+    }
+
+    @EnvironmentObject private var store: AppStore
+    let twin: HouseTwin
+    @StateObject private var scene: TwinSceneController
+    @State private var tab: Tab = .model
+    // Солнце.
+    @State private var day = Calendar.current.startOfDay(for: Date())
+    @State private var hour = Double(Calendar.current.component(.hour, from: Date())) + 0.5
+    // Ведомость.
+    @State private var withFence = false
+    @State private var prices: MarketEstimate?
+    @State private var pricing = false
+    @State private var priceError: String?
+    // Энергия и солнце.
+    @State private var energy = EnergyInputs()
+    @State private var pvgis: [Int: (yield: Double, monthly: [Double])] = [:]
+    @State private var pvgisLoading = false
+    @State private var pvgisError: String?
+    @State private var systemPricePerKW = 75_000.0
+    // Файлы.
+    @State private var shareFile: SharedFile?
+    @State private var arURL: URL?
+
+    @MainActor init(twin: HouseTwin, look: TwinLook, initialTab: Tab = .model) {
+        self.twin = twin
+        _scene = StateObject(wrappedValue: TwinSceneController(twin: twin, look: look))
+        _tab = State(initialValue: initialTab)
+    }
+
+    private var latitude: Double { twin.latitude ?? store.userRegion?.latitude ?? 55.75 }
+    private var longitude: Double { twin.longitude ?? store.userRegion?.longitude ?? 37.62 }
+    private var russia: Bool { AppLanguage.isRussian }
+    private var parcelPerimeter: Double? {
+        guard let parcel = ParcelStore.load(), !parcel.isEmpty else { return nil }
+        let pts = GeoMath.local(parcel.outline, origin: parcel.centroid)
+        return pts.indices.reduce(0) { sum, i in let a = pts[i], b = pts[(i + 1) % pts.count]; return sum + ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).squareRoot() }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                hero
+                Picker("", selection: $tab) { ForEach(Tab.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.segmented)
+                switch tab {
+                case .model: modelTab
+                case .takeoff: takeoffTab
+                case .energy: energyTab
+                case .drawings: drawingsTab
+                }
+                if !twin.notes.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(twin.notes, id: \.self) { Label($0.tr, systemImage: "info.circle").font(.caption2).foregroundStyle(Theme.muted) }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .background(Theme.background)
+        .navigationTitle("Цифровой двойник").navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
+        .quickLookPreview($arURL)
+        .onAppear {
+            energy.city = store.projectCity
+            energy.latitude = latitude
+            systemPricePerKW = russia ? 75_000 : 2_800
+            if !russia { energy.gasPrice = 0.45; energy.electricityPrice = 0.17 }
+            updateSun()
+        }
+    }
+
+    // MARK: Шапка — модель всегда наверху
+
+    private var hero: some View {
+        ZStack(alignment: .bottomLeading) {
+            TwinSceneView(controller: scene)
+                .frame(height: 330)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            HStack(spacing: 6) {
+                Image(systemName: "hand.draw")
+                Text("Крутите и приближайте пальцами")
+            }
+            .font(.caption2.weight(.semibold)).foregroundStyle(.white)
+            .padding(.horizontal, 10).padding(.vertical, 6).background(.black.opacity(0.35), in: Capsule()).padding(10)
+        }
+        .overlay(alignment: .topTrailing) {
+            Menu {
+                Button { if let url = scene.usdz(scale: 0.02) { arURL = url } } label: { Label("Дом на столе (1:50)", systemImage: "cube") }
+                Button { if let url = scene.usdz(scale: 1) { arURL = url } } label: { Label("В натуральную величину", systemImage: "arkit") }
+            } label: {
+                Label("AR", systemImage: "arkit").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.accentGradient, in: Capsule())
+            }
+            .padding(10)
+        }
+    }
+
+    // MARK: 3D и солнце
+
+    private var modelTab: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            card("ФАСАД") {
+                chips(TwinFacade.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.facade.rawValue) { scene.look.facade = TwinFacade(rawValue: $0) ?? .plaster }
+                swatches(TwinLook.wallColors.map(\.1), selected: scene.look.wallColor) { scene.look.wallColor = $0 }
+            }
+            card("КРОВЛЯ") {
+                chips(TwinCovering.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.covering.rawValue) { scene.look.covering = TwinCovering(rawValue: $0) ?? .metaltile }
+                swatches(TwinLook.roofColors.map(\.1), selected: scene.look.roofColor) { scene.look.roofColor = $0 }
+                Text(TwinLook.roofColors[scene.look.roofColor].0).font(.caption2).foregroundStyle(Theme.muted)
+            }
+            card("ОКНА") {
+                swatches(TwinLook.frameColors.map(\.1), selected: scene.look.frameColor) { scene.look.frameColor = $0 }
+                Text("Окна и двери — на своих местах из обмера: \(twin.openings.filter { !$0.isDoor }.count) окон, \(twin.openings.filter(\.isDoor).count) дверей.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            sunCard
+            card("СОЛНЕЧНЫЕ ПАНЕЛИ") {
+                let plan = SolarPlanner.plan(twin)
+                let panels = plan.facets.reduce(0) { $0 + $1.panels }
+                Toggle(isOn: $scene.showPanels) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Показать панели на крыше").font(.subheadline.weight(.semibold))
+                        Text("\(panels) панелей по 430 Вт · \(HouseTakeoff.fmt(plan.facets.reduce(0) { $0 + $1.kWp }, 1)) кВт").font(.caption).foregroundStyle(Theme.muted)
+                    }
+                }
+                .tint(Theme.orange)
+                Button { tab = .energy } label: { Text("Сколько они дадут и когда окупятся →").font(.caption.weight(.semibold)) }
+            }
+            dimensionsCard
+        }
+    }
+
+    private var sunCard: some View {
+        card("СОЛНЦЕ И ТЕНИ") {
+            let days: [(String, Int, Int)] = [("21 мар", 3, 21), ("21 июн", 6, 21), ("21 сен", 9, 21), ("21 дек", 12, 21)]
+            HStack(spacing: 6) {
+                ForEach(days, id: \.0) { item in
+                    Button { day = date(month: item.1, day: item.2); updateSun() } label: {
+                        Text(item.0.tr).font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 6)
+                            .background(sameDay(item.1, item.2) ? Theme.orange : Theme.panelRaised, in: Capsule())
+                            .foregroundStyle(sameDay(item.1, item.2) ? Theme.onAccent : Theme.ink)
+                    }
+                }
+                Button { day = Calendar.current.startOfDay(for: Date()); hour = Double(Calendar.current.component(.hour, from: Date())) + Double(Calendar.current.component(.minute, from: Date())) / 60; updateSun() } label: {
+                    Text("Сейчас").font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 6).background(Theme.accentTint, in: Capsule())
+                }
+            }
+            HStack {
+                Image(systemName: "sunrise.fill").foregroundStyle(Theme.gold)
+                Slider(value: $hour, in: 4...22, step: 0.25).tint(Theme.gold).onChange(of: hour) { _, _ in updateSun() }
+                Image(systemName: "sunset.fill").foregroundStyle(Theme.gold)
+            }
+            let s = scene.sun
+            Text(s.elevation > 0
+                 ? "\(timeText) · солнце \(TwinMath.compass(s.azimuth)), \(Int(s.elevation.rounded()))° над горизонтом"
+                 : "\(timeText) · солнце за горизонтом")
+                .font(.subheadline.weight(.semibold))
+            let light = TwinSun.daylight(on: day, latitude: latitude, longitude: longitude)
+            if let rise = light.sunrise, let set = light.sunset {
+                Text("Восход \(rise.formatted(date: .omitted, time: .shortened)) · закат \(set.formatted(date: .omitted, time: .shortened)) · световой день \(dayLength(rise, set))")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            Text("Тени — по настоящему положению дома (компас при обмере) и солнца над вашим участком. Смотрите, где будет тень на террасе, грядках или машине в нужный час.")
+                .font(.caption2).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private var dimensionsCard: some View {
+        card("МОДЕЛЬ") {
+            grid([("Пятно застройки", "\(HouseTakeoff.fmt(twin.footprintArea, 1)) м²"), ("Периметр", "\(HouseTakeoff.fmt(twin.perimeter, 1)) м"),
+                  ("Карниз", "\(HouseTakeoff.fmt(twin.eave, 2)) м"), ("Конёк", "\(HouseTakeoff.fmt(twin.ridge, 2)) м"),
+                  ("Уклон", "\(HouseTakeoff.fmt(twin.pitchDeg, 1))°"), ("Кровля", "\(HouseTakeoff.fmt(twin.roofArea, 1)) м²"),
+                  ("Фасады без проёмов", "\(HouseTakeoff.fmt(twin.wallNet, 1)) м²"), ("Этажей", twin.attic ? "\(twin.floors) + мансарда" : "\(twin.floors)")])
+        }
+    }
+
+    private var timeText: String {
+        let h = Int(hour), mm = Int((hour - Double(h)) * 60)
+        return day.formatted(.dateTime.day().month(.wide)) + String(format: ", %02d:%02d", h, mm)
+    }
+    private func dayLength(_ a: Date, _ b: Date) -> String {
+        let minutes = Int(b.timeIntervalSince(a) / 60)
+        return "\(minutes / 60) ч \(minutes % 60) мин"
+    }
+    private func date(month: Int, day d: Int) -> Date {
+        var c = Calendar.current.dateComponents([.year], from: Date()); c.month = month; c.day = d
+        return Calendar.current.date(from: c) ?? Date()
+    }
+    private func sameDay(_ month: Int, _ d: Int) -> Bool {
+        let c = Calendar.current.dateComponents([.month, .day], from: day)
+        return c.month == month && c.day == d
+    }
+    private func updateSun() { scene.setSun(day.addingTimeInterval(hour * 3600)) }
+
+    // MARK: Ведомость для мастеров
+
+    private var takeoffLines: [TakeoffLine] {
+        HouseTakeoff.lines(twin, covering: scene.look.covering, facade: scene.look.facade, parcelPerimeter: withFence ? parcelPerimeter : nil)
+    }
+
+    private var takeoffTab: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            card("МАТЕРИАЛЫ") {
+                chips(TwinCovering.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.covering.rawValue) { scene.look.covering = TwinCovering(rawValue: $0) ?? .metaltile; prices = nil }
+                chips(TwinFacade.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.facade.rawValue) { scene.look.facade = TwinFacade(rawValue: $0) ?? .plaster; prices = nil }
+                if let p = parcelPerimeter {
+                    Toggle("Забор по границе участка (\(HouseTakeoff.fmt(p, 0)) м)", isOn: $withFence).font(.subheadline).tint(Theme.orange)
+                }
+                Text("Посчитано по размерам 3D‑обмера: листы по длине ската, планки по длинам конька и карнизов, водосток по карнизам, сайдинг за вычетом окон.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            let lines = takeoffLines
+            let sections = lines.reduce(into: [String]()) { if !$0.contains($1.section) { $0.append($1.section) } }
+            ForEach(sections, id: \.self) { section in
+                card(section.uppercased()) {
+                    ForEach(lines.filter { $0.section == section }) { line in
+                        if line.unit.isEmpty {
+                            Label(line.note.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.gold)
+                        } else {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(line.name.tr).font(.subheadline.weight(.semibold))
+                                    Spacer(minLength: 8)
+                                    Text("\(HouseTakeoff.fmt(line.quantity, line.quantity < 20 ? 1 : 0)) \(line.unit.tr)").font(.subheadline.weight(.bold).monospacedDigit())
+                                }
+                                Text(line.note).font(.caption2).foregroundStyle(Theme.muted)
+                            }
+                            if line.id != lines.filter({ $0.section == section }).last?.id { Divider() }
+                        }
+                    }
+                }
+            }
+            if let prices { priceCard(prices) } else {
+                PrimaryButton(title: pricing ? "Ищем цены…" : "Цены в вашем городе — со ссылками", icon: "rublesign.circle") { Task { await findPrices() } }
+                    .disabled(pricing)
+                PaidNote(kind: "priceEstimate25")
+            }
+            if let priceError { Label(priceError, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+            ShareLink(item: HouseTakeoff.text(lines, title: "Ведомость материалов · \(store.projectDisplayName)") + priceText) {
+                SecondaryActionLabel(title: prices == nil ? "Отправить ведомость мастеру" : "Отправить ведомость с ценами", icon: "square.and.arrow.up")
+            }
+            .buttonStyle(PremiumPressStyle())
+        }
+    }
+
+    private var priceText: String {
+        guard let prices else { return "\n\n" + Brand.shareFooter }
+        let total = prices.items.reduce(0) { $0 + $1.total }
+        return "\n\nЦЕНЫ · \(prices.city)\n" + prices.items.map { "• \($0.name): \($0.hasPrice ? CalculationEngine.money($0.total) : "нет цены")\($0.sources?.first.map { " — " + $0.url } ?? "")" }.joined(separator: "\n")
+            + "\nИтого: \(CalculationEngine.money(total))\n\n" + Brand.shareFooter
+    }
+
+    private func priceCard(_ estimate: MarketEstimate) -> some View {
+        let total = estimate.items.reduce(0) { $0 + $1.total }
+        return card("ЦЕНЫ · \(estimate.city.uppercased())") {
+            Text(CalculationEngine.money(total)).font(.system(.title2, design: .serif, weight: .bold)).monospacedDigit()
+            VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
+            ForEach(estimate.items) { row in
+                HStack { Text(row.name).font(.footnote); Spacer(); Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit()) }
+                PriceSourceLinks(sources: row.sources ?? [], hasPrice: row.hasPrice)
+            }
+        }
+    }
+
+    private func findPrices() async {
+        guard let base = AIServerConfig.marketURL else { priceError = "Поиск цен работает через сервер приложения."; return }
+        pricing = true; priceError = nil
+        defer { pricing = false }
+        let items = takeoffLines.filter { !$0.unit.isEmpty && !$0.name.hasPrefix("Площадь") && !$0.name.hasPrefix("Стены без") && !$0.name.hasSuffix(": всего") }
+            .prefix(25).map { MarketEstimateRequestItem(name: $0.name, kind: "material", unit: $0.unit, quantity: ($0.quantity * 10).rounded() / 10) }
+        do { prices = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: Array(items)); Haptics.success() }
+        catch { priceError = error.localizedDescription }
+    }
+
+    // MARK: Энергия: отопление и солнце
+
+    private var energyTab: some View {
+        let report = EnergyAudit.report(twin, energy)
+        return VStack(alignment: .leading, spacing: 14) {
+            card("ИЗ ЧЕГО ДОМ") {
+                Picker("Стены", selection: $energy.walls) { ForEach(TwinWallKind.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.menu)
+                Stepper("Утеплитель фасада: \(Int(energy.wallInsulationMM)) мм", value: $energy.wallInsulationMM, in: 0...200, step: 50)
+                Stepper("Утеплитель чердака: \(Int(energy.atticInsulationMM)) мм", value: $energy.atticInsulationMM, in: 0...400, step: 50)
+                Picker("Окна", selection: $energy.windows) { ForEach(TwinWindowKind.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.menu)
+                Toggle("Пол утеплён", isOn: $energy.floorInsulated).tint(Theme.orange)
+                Picker("Отопление", selection: $energy.gas) { Text("Газ").tag(true); Text("Электричество").tag(false) }.pickerStyle(.segmented)
+                HStack {
+                    Text(energy.gas ? (russia ? "Газ, ₽ за м³" : "Gas, $ per m³") : (russia ? "Свет, ₽ за кВт·ч" : "Power, $ per kWh")).font(.subheadline).foregroundStyle(Theme.muted)
+                    Spacer()
+                    TextField("", value: energy.gas ? $energy.gasPrice : $energy.electricityPrice, format: .number).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 80)
+                }
+            }
+            .font(.subheadline)
+            card("ОТОПЛЕНИЕ") {
+                Text(money(report.fuelCost) + " " + "в год".tr).font(.system(.title, design: .serif, weight: .bold)).monospacedDigit()
+                Text("≈ \(HouseTakeoff.fmt(report.heatKWh, 0)) кВт·ч тепла · \(HouseTakeoff.fmt(report.perSquareMeter, 0)) кВт·ч на м² · класс \(energyClass(report.perSquareMeter))")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                let total = max(1, report.heatKWh)
+                ForEach(report.elements) { e in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(e.title.tr).font(.footnote.weight(.semibold))
+                            if !e.ok { Text("ниже нормы СП 50").font(.caption2.weight(.bold)).foregroundStyle(Theme.danger) }
+                            Spacer()
+                            Text("\(Int(e.kWh / total * 100)) %").font(.footnote.monospacedDigit())
+                        }
+                        ProgressView(value: e.kWh / total).tint(e.ok ? Theme.orange : Theme.danger)
+                        Text("R = \(HouseTakeoff.fmt(e.r, 2)) при норме \(HouseTakeoff.fmt(e.required, 2)) м²·°C/Вт · \(HouseTakeoff.fmt(e.area, 0)) м²").font(.caption2).foregroundStyle(Theme.muted)
+                    }
+                }
+                HStack { Text("Вентиляция и щели").font(.footnote.weight(.semibold)); Spacer(); Text("\(Int(report.ventilationKWh / total * 100)) %").font(.footnote.monospacedDigit()) }
+                Text("Градусо‑сутки \(Int(report.gsop)) (СП 131.13330, \(energy.city.isEmpty ? "по широте" : energy.city)). Расчёт ориентировочный — по наружным размерам из обмера.")
+                    .font(.caption2).foregroundStyle(Theme.muted)
+            }
+            if !report.upgrades.isEmpty {
+                card("ЧТО УТЕПЛИТЬ — ВЫГОДНЕЕ ВСЕГО") {
+                    ForEach(report.upgrades) { u in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(u.title.tr).font(.subheadline.weight(.semibold))
+                            Text("экономия \(money(u.savingPerYear)) в год · стоит ≈ \(money(u.cost)) · окупится за \(u.paybackYears.isFinite ? HouseTakeoff.fmt(u.paybackYears, 1) : "—") лет")
+                                .font(.caption).foregroundStyle(u.paybackYears < 8 ? Theme.success : Theme.muted)
+                        }
+                    }
+                }
+            }
+            solarCard
+        }
+    }
+
+    private var solarCard: some View {
+        let plan = SolarPlanner.plan(twin)
+        let usable = plan.facets.filter(\.suitable)
+        let annual = usable.reduce(0) { $0 + $1.kWp * (pvgis[$1.facet.id]?.yield ?? $1.yieldPerKWp) }
+        let kWp = usable.reduce(0) { $0 + $1.kWp }
+        let tariff = energy.electricityPrice
+        let saving = annual * tariff
+        let cost = kWp * systemPricePerKW
+        let monthly: [Double] = (0..<12).map { m in usable.reduce(0) { $0 + (pvgis[$1.facet.id]?.monthly[safe: m] ?? 0) * $1.kWp } }
+        return card("СОЛНЕЧНАЯ СТАНЦИЯ НА ВАШЕЙ КРЫШЕ") {
+            Text("\(usable.reduce(0) { $0 + $1.panels }) панелей · \(HouseTakeoff.fmt(kWp, 1)) кВт").font(.headline)
+            Text("≈ \(HouseTakeoff.fmt(annual, 0)) кВт·ч в год · экономия ≈ \(money(saving)) в год").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
+            Text("Станция ≈ \(money(cost)) · окупится за \(saving > 0 ? HouseTakeoff.fmt(cost / saving, 1) : "—") лет").font(.caption).foregroundStyle(Theme.muted)
+            if monthly.contains(where: { $0 > 0 }) {
+                let top = max(1, monthly.max() ?? 1)
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(0..<12, id: \.self) { m in
+                        VStack(spacing: 2) {
+                            RoundedRectangle(cornerRadius: 3).fill(Theme.gold).frame(height: CGFloat(monthly[m] / top) * 70)
+                            Text(Calendar.current.veryShortMonthSymbols[m]).font(.system(size: 9)).foregroundStyle(Theme.muted)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(height: 90)
+                Text("По месяцам — данные PVGIS (спутниковая база солнечной радиации ЕС).").font(.caption2).foregroundStyle(Theme.muted)
+            }
+            ForEach(plan.facets) { f in
+                HStack {
+                    Text("Скат: \(f.facet.direction), \(Int(f.facet.pitchDeg.rounded()))°").font(.caption)
+                    Spacer()
+                    Text(f.suitable ? "\(f.panels) шт" : (f.reason ?? "").tr).font(.caption.weight(.semibold)).foregroundStyle(f.suitable ? Theme.ink : Theme.muted)
+                }
+            }
+            if pvgis.isEmpty {
+                Button { Task { await loadPVGIS(plan) } } label: {
+                    SecondaryActionLabel(title: pvgisLoading ? "Считаем по спутниковым данным…" : "Точный расчёт по данным PVGIS", icon: "sun.max.fill")
+                }
+                .buttonStyle(PremiumPressStyle()).disabled(pvgisLoading)
+                Text("Сейчас — оценка по широте. PVGIS учтёт облачность вашего места и тени рельефа; бесплатно.").font(.caption2).foregroundStyle(Theme.muted)
+            }
+            if let pvgisError { Text(pvgisError).font(.caption).foregroundStyle(Theme.danger) }
+            HStack {
+                Text(russia ? "Цена станции, ₽ за кВт" : "System price, $ per kW").font(.caption).foregroundStyle(Theme.muted)
+                Spacer()
+                TextField("", value: $systemPricePerKW, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).font(.caption)
+            }
+            if russia { Text("Излишки можно продавать в сеть по закону о микрогенерации (до 15 кВт).").font(.caption2).foregroundStyle(Theme.muted) }
+        }
+    }
+
+    private func loadPVGIS(_ plan: (facets: [SolarFacetPlan], placements: [SolarPanelPlacement])) async {
+        guard let base = AIServerConfig.marketURL else { pvgisError = "Нет связи с сервером."; return }
+        let facets = plan.facets.filter(\.suitable)
+        guard !facets.isEmpty else { return }
+        pvgisLoading = true; pvgisError = nil
+        defer { pvgisLoading = false }
+        var request = URLRequest(url: base.appendingPathComponent("v1/house/solar"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 60
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = ["lat": latitude, "lon": longitude,
+                                   "facets": facets.map { ["tilt": $0.facet.pitchDeg < 3 ? 30 : $0.facet.pitchDeg, "azimuth": $0.facet.pitchDeg < 3 ? 180 : $0.facet.azimuthDeg] }]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            guard (response as? HTTPURLResponse)?.statusCode == 200, let list = json["facets"] as? [[String: Any]], list.count == facets.count else {
+                pvgisError = (json["error"] as? String) ?? "Сервис солнечных данных не ответил — показана оценка."; return
+            }
+            var out: [Int: (yield: Double, monthly: [Double])] = [:]
+            for (f, r) in zip(facets, list) {
+                out[f.facet.id] = ((r["kwhPerKWp"] as? Double) ?? Double(r["kwhPerKWp"] as? Int ?? 0), (r["monthly"] as? [Double]) ?? [])
+            }
+            pvgis = out
+            Haptics.success()
+        } catch { pvgisError = "Нет интернета — показана оценка." }
+    }
+
+    private func energyClass(_ perM2: Double) -> String {
+        switch perM2 { case ..<60: "A"; case ..<90: "B"; case ..<120: "C"; case ..<150: "D"; case ..<200: "E"; case ..<250: "F"; default: "G" }
+    }
+
+    private func money(_ v: Double) -> String { russia ? CalculationEngine.money(v) : "$" + HouseTakeoff.fmt(v, 0) }
+
+    // MARK: Чертежи
+
+    private var drawingsTab: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(uiImage: HouseDrawings.planImage(twin)).resizable().scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.stroke))
+            card("ОБМЕРНЫЕ ЧЕРТЕЖИ") {
+                Label("План с размерными цепочками, окнами и дверями, стрелкой на север", systemImage: "square.dashed")
+                Label("Фасады по сторонам света с отметками высот и размерами окон", systemImage: "building.columns")
+                Label("План кровли: скаты, уклоны, площади, конёк и карнизы", systemImage: "triangle")
+                Text("Для архитектора, кровельщика, фасадчика, банка или продажи дома. Масштаб подбирается сам; штамп — с вашими реквизитами из «Реквизиты для КП».")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            .font(.footnote)
+            PrimaryButton(title: "Чертежи в PDF", icon: "doc.richtext") {
+                if let url = HouseDrawings.pdf(twin, title: store.inObject ? store.projectDisplayName : "Дом", address: store.passport.address) { shareFile = SharedFile(url: url); Haptics.success() }
+            }
+        }
+    }
+
+    // MARK: Мелкие элементы
+
+    private func card<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title.tr).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            content()
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+    }
+
+    private func chips(_ options: [(String, String)], selected: String, _ pick: @escaping (String) -> Void) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(options, id: \.0) { option in
+                    Button { withAnimation(.snappy) { pick(option.0) }; Haptics.tap() } label: {
+                        Text(option.1.tr).font(.subheadline.weight(selected == option.0 ? .semibold : .regular))
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(selected == option.0 ? Theme.orange : Theme.panelRaised, in: Capsule())
+                            .foregroundStyle(selected == option.0 ? Theme.onAccent : Theme.ink)
+                    }
+                }
+            }
+        }
+    }
+
+    private func swatches(_ colors: [UIColor], selected: Int, _ pick: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 10) {
+            ForEach(colors.indices, id: \.self) { i in
+                Button { pick(i); Haptics.tap() } label: {
+                    Circle().fill(Color(colors[i])).frame(width: 30, height: 30)
+                        .overlay(Circle().strokeBorder(selected == i ? Theme.gold : Theme.stroke, lineWidth: selected == i ? 3 : 1))
+                }
+                .accessibilityLabel("Цвет \(i + 1)")
+            }
+        }
+    }
+
+    private func grid(_ items: [(String, String)]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            ForEach(items, id: \.0) { item in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.0.tr).font(.caption2).foregroundStyle(Theme.muted)
+                    Text(item.1).font(.subheadline.weight(.semibold)).monospacedDigit()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+/// Вход в двойника со страницы макета.
+struct HouseTwinCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: "cube.transparent.fill").font(.title2).foregroundStyle(Theme.goldLight)
+                    .frame(width: 48, height: 48).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("ЦИФРОВОЙ ДВОЙНИК ДОМА").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
+                    Text("Всё о доме из одного обмера").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)
+            }
+            Text("3D‑конструктор фасада и кровли · солнце и тени по часам · солнечные панели и выработка · теплопотери и что утеплить · ведомость для кровельщика и фасадчика · обмерные чертежи · дом в AR")
+                .font(.footnote).foregroundStyle(.white.opacity(0.88)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+    }
+}

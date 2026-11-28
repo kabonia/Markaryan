@@ -21,6 +21,7 @@ import * as reports from './reports.js';
 import * as support from './support.js';
 import * as shares from './shares.js';
 import * as objectSync from './object-sync.js';
+import * as solar from './solar.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
@@ -95,6 +96,8 @@ async function handle(req, res) {
     house.noteDemand(body?.city, lat, lon);
     return send(res, 200, house.estimate(body, { lat, lon }));
   }
+  // Солнечные панели по скатам дома из 3D‑обмера: PVGIS, бесплатно.
+  if (req.method === 'POST' && url.pathname === '/v1/house/solar') return send(res, 200, await solar.solar(await readBody(req, 64 * 1024), clientIP(req)));
   if (req.method === 'POST' && url.pathname === '/v1/metal/estimate') {
     const body = await readBody(req);
     const lat = Number.parseFloat(body?.lat), lon = Number.parseFloat(body?.lon);

@@ -95,3 +95,26 @@ test('совместный доступ: код, вход второго чел�
   assert.throws(() => sync.get(ID, 'BAD'), (e) => e.status === 404);
   assert.equal(sync.leave(ID, made.code).deleted, true);
 });
+
+test('солнце: PVGIS по скатам, округление, кеш и проверка входа', async () => {
+  const { solar } = await import('../src/solar.js');
+  const calls = [];
+  const saved = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ inputs: { meteo_data: { radiation_db: 'PVGIS-SARAH3' } },
+      outputs: { totals: { fixed: { E_y: 968.5 } }, monthly: { fixed: Array.from({ length: 12 }, (_, i) => ({ E_m: 50 + i })) } } }), { status: 200 });
+  };
+  try {
+    const r = await solar({ lat: 55.751, lon: 37.618, facets: [{ tilt: 36.9, azimuth: 181 }, { tilt: 36.9, azimuth: 1 }] }, '1.1.1.1');
+    assert.equal(r.facets.length, 2);
+    assert.equal(r.facets[0].tilt, 35); assert.equal(r.facets[0].azimuth, 180);
+    assert.equal(r.facets[0].kwhPerKWp, 969);
+    assert.equal(r.facets[0].monthly.length, 12);
+    assert.match(calls[0], /aspect=0&/);    // юг → aspect 0
+    assert.match(calls[1], /aspect=-180&/); // север → aspect −180
+    await solar({ lat: 55.751, lon: 37.618, facets: [{ tilt: 35, azimuth: 180 }] }, '1.1.1.1');
+    assert.equal(calls.length, 2); // из кеша
+    await assert.rejects(solar({ lat: 'x', lon: 1, facets: [{}] }, '1.1.1.1'), (e) => e.status === 400);
+  } finally { globalThis.fetch = saved; }
+});
