@@ -307,11 +307,11 @@ struct TodayStrip: View {
         var out: [Item] = []
         let waiting = tenders.tenders.filter { $0.winner == nil && !$0.bids.isEmpty }
         if !waiting.isEmpty {
-            out.append(Item(id: "tenders", icon: "person.3.sequence.fill", text: "Предложений подрядчиков: \(waiting.reduce(0) { $0 + $1.bids.count })", color: Theme.orange, action: .tenders))
+            out.append(Item(id: "tenders", icon: "person.3.sequence.fill", text: String(format: "Предложений подрядчиков: %lld".tr, waiting.reduce(0) { $0 + $1.bids.count }), color: Theme.orange, action: .tenders))
         }
         if support.unread > 0 { out.append(Item(id: "support", icon: "bubble.left.and.bubble.right.fill", text: "Менеджер ответил", color: Theme.sky, action: .support)) }
         let overdue = store.projectTasks.filter { $0.status != .done && ($0.dueDate.map { $0 < Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400) } ?? false) }
-        if !overdue.isEmpty { out.append(Item(id: "tasks", icon: "checklist", text: "Задач на сегодня: \(overdue.count)", color: Theme.danger, action: .tasks)) }
+        if !overdue.isEmpty { out.append(Item(id: "tasks", icon: "checklist", text: String(format: "Задач на сегодня: %lld".tr, overdue.count), color: Theme.danger, action: .tasks)) }
         return out
     }
 

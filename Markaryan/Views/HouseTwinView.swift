@@ -232,13 +232,13 @@ struct HouseTwinView: View {
     @ViewBuilder private var surroundingsCard: some View {
         card("ВОКРУГ ДОМА") {
             if let st = twin.terrainStats, (st.cells ?? 0) > 12 {
-                grid([("Перепад высот", "\(HouseTakeoff.fmt(st.range ?? 0, 2)) м"), ("Уклон участка", "\(HouseTakeoff.fmt(st.slopePct ?? 0, 1)) %"),
-                      ("Вода стекает на", TwinMath.compass(st.fallAzimuthDeg ?? 0)), ("Выровнять 3 м вокруг", "−\(HouseTakeoff.fmt(st.cutM3 ?? 0, 1)) / +\(HouseTakeoff.fmt(st.fillM3 ?? 0, 1)) м³")])
+                grid([("Перепад высот", Units.length(st.range ?? 0)), ("Уклон участка", "\(HouseTakeoff.fmt(st.slopePct ?? 0, 1)) %"),
+                      ("Вода стекает на", TwinMath.compass(st.fallAzimuthDeg ?? 0).tr), ("Выровнять 3 м вокруг", "−\(HouseTakeoff.fmt(st.cutM3 ?? 0, 1)) / +\(HouseTakeoff.fmt(st.fillM3 ?? 0, 1)) " + "м³".tr)])
                 if st.towardHouse == true {
                     Label("Земля понижается к дому — вода пойдёт к стенам. Нужен дренаж или отмостка с уклоном от дома.", systemImage: "drop.triangle.fill")
                         .font(.caption).foregroundStyle(Theme.danger)
                 }
-                Text("Рельеф — по лидару: зелёная поверхность на 3D повторяет вашу землю. Объём грунта — в «Кровля и фасад» → «Цоколь и отмостка».")
+                Text("Рельеф — по лидару: зелёная поверхность на 3D повторяет вашу землю. Объём грунта и дренаж — на вкладке «Ведомость».")
                     .font(.caption2).foregroundStyle(Theme.muted)
             }
             if twin.surroundingObjects.isEmpty {
@@ -336,7 +336,7 @@ struct HouseTwinView: View {
             let lines = takeoffLines
             let sections = lines.reduce(into: [String]()) { if !$0.contains($1.section) { $0.append($1.section) } }
             ForEach(sections, id: \.self) { section in
-                card(section.uppercased()) {
+                card(section.tr.uppercased()) {
                     ForEach(lines.filter { $0.section == section }) { line in
                         if line.unit.isEmpty {
                             Label(line.note.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.gold)
@@ -347,7 +347,7 @@ struct HouseTwinView: View {
                                     Spacer(minLength: 8)
                                     Text("\(HouseTakeoff.fmt(line.quantity, line.quantity < 20 ? 1 : 0)) \(line.unit.tr)").font(.subheadline.weight(.bold).monospacedDigit())
                                 }
-                                Text(line.note).font(.caption2).foregroundStyle(Theme.muted)
+                                Text(line.note.tr).font(.caption2).foregroundStyle(Theme.muted)
                             }
                             if line.id != lines.filter({ $0.section == section }).last?.id { Divider() }
                         }

@@ -151,7 +151,7 @@ struct PhotoScanHubView: View {
                     .frame(width: 46, height: 46).background(Theme.orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 Text(title.tr).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
                 Text(text.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
-                Text("Снять").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                Text("Снять в 3D").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.accentGradient, in: Capsule())
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).panelCard(20)
@@ -253,7 +253,7 @@ struct PhotoScanTile: View {
                         if case .processing = phase { phase = .failed("Не хватило кадров — снимите ещё круг медленнее и с разной высоты.") }
                         return
                     }
-                    let item = PhotoScanItem(id: id, title: area ? "Территория" : "Предмет", area: area, createdAt: Date())
+                    let item = PhotoScanItem(id: id, title: (area ? "Территория" : "Предмет").tr, area: area, createdAt: Date())
                     PhotoScanStore.save(item)
                     try? FileManager.default.removeItem(at: images)
                     try? FileManager.default.removeItem(at: checkpoints)
@@ -345,7 +345,7 @@ struct PhotoCaptureView: View {
             case .initializing:
                 ProgressView().tint(.white)
             case .ready:
-                Text(model.area ? "Встаньте в начале обхода и нажмите «Начать». Идите медленно, снимая всё вокруг." : "Наведите центр экрана на предмет и нажмите «Найти предмет».")
+                Text((model.area ? "Встаньте в начале обхода и нажмите «Начать». Идите медленно, снимая всё вокруг." : "Наведите центр экрана на предмет и нажмите «Найти предмет».").tr)
                     .modifier(CaptureHint())
                 captureButton(model.area ? "Начать" : "Найти предмет") {
                     if model.area { s.startCapturing() } else { _ = s.startDetecting() }
@@ -354,8 +354,11 @@ struct PhotoCaptureView: View {
                 Text("Подгоните рамку под предмет — потяните за края. Затем «Начать съёмку».").modifier(CaptureHint())
                 captureButton("Начать съёмку") { s.startCapturing() }
             case .capturing:
-                Text(s.userCompletedScanPass ? "Круг пройден. Ещё круг выше или ниже — модель будет точнее." : "Медленно обходите по кругу. Кадров: \(s.numberOfShotsTaken)")
-                    .modifier(CaptureHint())
+                Group {
+                    if s.userCompletedScanPass { Text("Круг пройден. Ещё круг выше или ниже — модель будет точнее.") }
+                    else { Text("Медленно обходите по кругу. Кадров: \(s.numberOfShotsTaken)") }
+                }
+                .modifier(CaptureHint())
                 HStack(spacing: 10) {
                     if s.userCompletedScanPass && !model.area { captureButton("Ещё круг", filled: false) { s.beginNewScanPass() } }
                     captureButton("Готово — собрать модель") { s.finish() }
@@ -384,7 +387,7 @@ struct PhotoCaptureView: View {
         VStack(spacing: 18) {
             FeatureScene(kind: .capture, fps: 24).frame(height: 220)
             ProgressView(value: f).tint(Theme.goldLight).frame(width: 240)
-            Text("Собираем фото‑модель… \(Int(f * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
+            Text("Собираем фото‑модель…".tr + " \(Int(f * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
             Text("Всё считается на iPhone, бесплатно. Обычно 2–10 минут — не сворачивайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.75))
                 .multilineTextAlignment(.center).padding(.horizontal, 40)
         }
@@ -711,18 +714,18 @@ struct PhotoModelView: View {
         return VStack(alignment: .leading, spacing: 8) {
             if pts.count >= 2 {
                 let a = pts[pts.count - 2], b = pts[pts.count - 1]
-                Text("\(HouseTakeoff.fmt((b - a).length, 2)) м").font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(Units.length((b - a).length)).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
                     .contentTransition(.numericText())
                 let horizontal = P2(x: b.x - a.x, z: b.z - a.z).length
-                Text("по горизонтали \(HouseTakeoff.fmt(horizontal, 2)) м · перепад высот \(HouseTakeoff.fmt(abs(b.y - a.y), 2)) м")
+                Text("по горизонтали".tr + " " + Units.length(horizontal) + " · " + "перепад высот".tr + " " + Units.length(abs(b.y - a.y)))
                     .font(.caption).foregroundStyle(Theme.muted)
                 if pts.count > 2 {
                     let total = zip(pts, pts.dropFirst()).reduce(0.0) { $0 + ($1.1 - $1.0).length }
-                    Text("Вся ломаная: \(HouseTakeoff.fmt(total, 2)) м · площадь контура (план): \(HouseTakeoff.fmt(Self.planArea(pts), 2)) м²")
+                    Text("Вся ломаная:".tr + " " + Units.length(total) + " · " + "площадь контура (план):".tr + " " + Units.area(Self.planArea(pts), digits: 2))
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
             } else {
-                Text(pts.isEmpty ? "Коснитесь первой точки на модели." : "Теперь вторую — покажем расстояние.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text((pts.isEmpty ? "Коснитесь первой точки на модели." : "Теперь вторую — покажем расстояние.").tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Точность — как у модели: обычно 1–2 см на метр. Для закупки перепроверяйте рулеткой.").font(.caption).foregroundStyle(Theme.muted)
             }
             if !pts.isEmpty {
@@ -736,35 +739,34 @@ struct PhotoModelView: View {
         VStack(alignment: .leading, spacing: 10) {
             if let h = controller.heap {
                 let material = Self.materials[min(materialIndex, Self.materials.count - 1)]
-                let small = MeshMeasure.trucks(h.volume, body: 10), big = MeshMeasure.trucks(h.volume, body: 20)
+                let small = MeshMeasure.trucks(h.volume, body: Self.truckSmall), big = MeshMeasure.trucks(h.volume, body: Self.truckBig)
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(HouseTakeoff.fmt(h.volume, h.volume < 10 ? 2 : 1)) м³").font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(Units.volume(h.volume)).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
                     Spacer()
-                    Text("≈ \(HouseTakeoff.fmt(h.volume * material.density, 1)) т").font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(Theme.orange)
+                    Text("≈ " + Units.weight(h.volume * material.density)).font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(Theme.orange)
                 }
-                if !AppLanguage.isRussian { Text("≈ \(HouseTakeoff.fmt(h.volume * 1.30795, 1)) yd³").font(.caption).foregroundStyle(Theme.muted) }
                 Menu {
                     ForEach(Self.materials.indices, id: \.self) { i in
-                        Button("\(Self.materials[i].name.tr) — \(HouseTakeoff.fmt(Self.materials[i].density, 1)) т/м³") { materialIndex = i }
+                        Button(Self.materials[i].name.tr + " — " + HouseTakeoff.fmt(Self.materials[i].density, 1) + " " + "т/м³".tr) { materialIndex = i }
                     }
                 } label: {
-                    Label("\(material.name.tr) · \(HouseTakeoff.fmt(material.density, 1)) т/м³", systemImage: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+                    let label = material.name.tr + " · " + HouseTakeoff.fmt(material.density, 1) + " " + "т/м³".tr
+                    Label(label, systemImage: "chevron.up.chevron.down").font(.caption.weight(.semibold))
                 }
                 Divider()
                 HStack(spacing: 10) {
-                    truckTile("10 м³", small)
-                    truckTile("20 м³", big)
+                    truckTile(Self.truckLabel(small: true), small)
+                    truckTile(Self.truckLabel(small: false), big)
                 }
                 HStack {
-                    Text("Рейс 10 м³").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Рейс".tr + " " + Self.truckLabel(small: true)).font(.caption).foregroundStyle(Theme.muted)
                     TextField("Цена", value: $tripPrice, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                         .font(.subheadline.weight(.semibold)).frame(maxWidth: 110)
                     Text(CalculationEngine.currencySymbol).font(.caption).foregroundStyle(Theme.muted)
                     Spacer()
-                    Text("Вывоз ≈ \(CalculationEngine.money(Double(small) * tripPrice))").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Вывоз".tr + " ≈ " + CalculationEngine.money(Double(small) * tripPrice)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                 }
-                Text("Основание \(HouseTakeoff.fmt(h.footprint, 1)) м² · высота \(HouseTakeoff.fmt(h.height, 2)) м · уклон земли \(Int(h.slopePct.rounded())) % · поверхность \(HouseTakeoff.fmt(h.surface, 1)) м² (столько плёнки укрыть)")
-                    .font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(heapFacts(h)).font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 ShareLink(item: heapText(h, material: material, trucks: small)) { Label("Отправить расчёт", systemImage: "square.and.arrow.up").font(.caption.weight(.semibold)) }
             } else if controller.heapMissed {
                 Text("Здесь кучи не видно — коснитесь ближе к её верху.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
@@ -783,20 +785,32 @@ struct PhotoModelView: View {
             Image(systemName: "truck.box.fill").foregroundStyle(Theme.orange)
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(trips) × \(body)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).monospacedDigit()
-                Text("рейсов (с запасом 10 %)").font(.caption2).foregroundStyle(Theme.muted)
+                Text("рейсов, с запасом на неполную загрузку").font(.caption2).foregroundStyle(Theme.muted).lineLimit(2)
             }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    /// Кузов самосвала: 10 и 20 м³ (КамАЗ, Shacman) или 10 и 20 yd³ в США.
+    static var truckSmall: Double { Units.imperial ? 10 / 1.30795 : 10 }
+    static var truckBig: Double { Units.imperial ? 20 / 1.30795 : 20 }
+    static func truckLabel(small: Bool) -> String { Units.imperial ? (small ? "10 yd³" : "20 yd³") : (small ? "10 " : "20 ") + "м³".tr }
+
+    private func heapFacts(_ h: MeshMeasure.Heap) -> String {
+        ["Основание кучи".tr + " " + Units.area(h.footprint),
+         "высота".tr + " " + Units.length(h.height),
+         "уклон земли".tr + " \(Int(h.slopePct.rounded())) %",
+         "поверхность".tr + " " + Units.area(h.surface) + " " + "(столько плёнки укрыть)".tr].joined(separator: " · ")
+    }
+
     private func heapText(_ h: MeshMeasure.Heap, material: (name: String, density: Double), trucks: Int) -> String {
         [
             "\(title) — \(material.name.tr)",
-            "\("Объём".tr): \(HouseTakeoff.fmt(h.volume, 2)) м³ ≈ \(HouseTakeoff.fmt(h.volume * material.density, 1)) т",
-            "\("Основание".tr): \(HouseTakeoff.fmt(h.footprint, 1)) м², \("высота".tr) \(HouseTakeoff.fmt(h.height, 2)) м",
-            "\("Вывоз".tr): \(trucks) × 10 м³ ≈ \(CalculationEngine.money(Double(trucks) * tripPrice))",
-            "\("Посчитано по фото‑3D модели в".tr) \(Brand.name)",
+            "Объём".tr + ": " + Units.volume(h.volume) + " ≈ " + Units.weight(h.volume * material.density),
+            "Основание кучи".tr + ": " + Units.area(h.footprint) + ", " + "высота".tr + " " + Units.length(h.height),
+            "Вывоз".tr + ": \(trucks) × " + Self.truckLabel(small: true) + " ≈ " + CalculationEngine.money(Double(trucks) * tripPrice),
+            "Посчитано по фото‑3D модели в".tr + " " + Brand.name,
         ].joined(separator: "\n")
     }
 
