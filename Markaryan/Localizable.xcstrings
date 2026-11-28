@@ -71768,6 +71768,28 @@
         }
       }
     },
+    "лист до 25 позиций, со ссылками": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "list of up to 25 items, with links"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lista de hasta 25 partidas, con enlaces"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多25项的清单，含链接"
+          }
+        }
+      }
+    },
     "личного подсобного": {
       "extractionState": "manual",
       "localizations": {

@@ -98,7 +98,7 @@ struct ObjectPurchaseView: View {
                     if let prices { priceCard(prices) } else {
                         PrimaryButton(title: pricing ? "Ищем цены…" : "Цены в вашем городе — со ссылками", icon: "rublesign.circle") { Task { await findPrices() } }
                             .disabled(pricing)
-                        PaidNote(kind: "priceEstimate10")
+                        PaidNote(kind: "priceEstimate25")
                     }
                     if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 }

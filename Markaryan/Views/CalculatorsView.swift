@@ -533,7 +533,7 @@ struct CalculatorView: View {
                 SecondaryActionLabel(title: pricing ? "Ищем цены…" : "Цены в вашем городе — со ссылками", icon: "rublesign.circle")
             }
             .buttonStyle(PremiumPressStyle()).disabled(pricing)
-            PaidNote(kind: "priceEstimate10")
+            PaidNote(kind: "priceEstimate25")
             if let priceError { Label(priceError, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
     }

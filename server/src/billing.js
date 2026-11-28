@@ -25,7 +25,7 @@ export const PRICES = {
   helper: 1,          // помощник после HELPER_FREE_PER_DAY бесплатных (0,05 ₽; меньше 1 кредита нельзя)
   chat: 2,            // вопрос сильной модели: 6 ₽ → 20 ₽, +233 % (худшая 43 ₽)
   material: 1,        // «свой материал»: 2,5 ₽ → 10 ₽, +300 % (меньше 1 кредита нельзя)
-  priceEstimate10: 1, // цены по рынку, за каждые 10 строк (0,3 ₽ строка → 3 ₽ → 10 ₽, +233 %)
+  priceEstimate25: 8, // цены по рынку со ссылками: лист до 25 строк ≈ 95 ₽ (поиск сейчас 20–75 ₽ за лист, цель после удешевления 5–12 ₽)
   imageEdit: 4,       // фотореалистичный кадр: 12 ₽ → 40 ₽, +233 % (худшая 30 ₽)
   image: 4,
   vision: 4,          // счёт и анализ по фото: 12 ₽ → 40 ₽, +233 % (худшая 58 ₽)
@@ -44,7 +44,7 @@ export function price(kind, units = {}) {
     const sheets = Math.min(units.pages || 0, SMETA_MAX_PAGES) + Math.ceil((units.textChars || 0) / TEXT_PER_PAGE);
     return PRICES.smeta + Math.max(0, sheets - 2) * PRICES.smetaPage;
   }
-  if (kind === 'priceEstimate') return Math.max(1, Math.ceil((units.items || 0) / 10)) * PRICES.priceEstimate10;
+  if (kind === 'priceEstimate') return Math.max(1, Math.ceil((units.items || 0) / 25)) * PRICES.priceEstimate25;
   return PRICES[kind] ?? 0;
 }
 
@@ -190,7 +190,7 @@ function usePack(acc, kind, units = {}) {
     const items = units.items || 0;
     const covered = Math.min(items, packs.priceEstimateItem || 0);
     if (!covered) return null;
-    return { used: { priceEstimateItem: covered }, credits: Math.ceil((items - covered) / 10) * PRICES.priceEstimate10 };
+    return { used: { priceEstimateItem: covered }, credits: Math.ceil((items - covered) / 25) * PRICES.priceEstimate25 };
   }
   return packs[kind] > 0 ? { used: { [kind]: 1 }, credits: 0 } : null;
 }

@@ -110,7 +110,7 @@ struct QuoteCheckView: View {
             Text("До 4 страниц. Лучше ровно, при хорошем свете.").font(.caption).foregroundStyle(Theme.muted)
             PrimaryButton(title: "Проверить смету", icon: "checkmark.shield") { Task { await check() } }
                 .disabled(pages.isEmpty || stage != nil).opacity(pages.isEmpty ? 0.5 : 1)
-            HStack(spacing: 6) { PaidNote(kind: "vision"); PaidNote(kind: "priceEstimate10") }
+            HStack(spacing: 6) { PaidNote(kind: "vision"); PaidNote(kind: "priceEstimate25") }
         }
         .padding(16).panelCard(18)
     }
