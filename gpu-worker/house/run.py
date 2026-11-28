@@ -49,6 +49,13 @@ def process(scan: Path, out: Path) -> dict:
     stage("Находим стены, землю и скаты", 0.5)
     planes = extract_planes(cloud)
     house = build_house(planes, cloud)
+    # Рельеф и предметы вокруг (машины, люди, деревья…) — не мешают макету, если не получилось.
+    try:
+        stage("Рельеф и предметы вокруг дома", 0.62)
+        from .surroundings import surroundings
+        house["surroundings"] = surroundings(cloud, house)
+    except Exception as error:  # noqa: BLE001
+        house["surroundingsError"] = str(error)[:300]
     # Крыша по фото (тип, покрытие, детали; конёк — лучами до фронтонов LiDAR). Нужен ключ OpenRouter, ≈ $0.03.
     if os.environ.get("OPENROUTER_API_KEY") and house.get("gableWalls") and os.environ.get("HOUSE_NO_AI") != "1" \
             and bundle.manifest.get("device") != "synthetic":

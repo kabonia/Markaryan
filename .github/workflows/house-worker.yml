@@ -2,7 +2,7 @@ name: Дом снаружи — обработчик скана
 
 on:
   push:
-    branches: [house-exterior, audit-2026-11]
+    branches: [house-exterior, audit-2026-11, ui-audit-2026-11, main]
     paths: ['gpu-worker/**', '.github/workflows/house-worker.yml']
   workflow_dispatch:
 
