@@ -76,7 +76,13 @@ struct HouseTwinView: View {
     private var parcelPerimeter: Double? {
         guard let parcel = ParcelStore.load(), !parcel.isEmpty else { return nil }
         let pts = GeoMath.local(parcel.outline, origin: parcel.centroid)
-        return pts.indices.reduce(0) { sum, i in let a = pts[i], b = pts[(i + 1) % pts.count]; return sum + ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).squareRoot() }
+        var sum = 0.0
+        for i in pts.indices {
+            let a = pts[i], b = pts[(i + 1) % pts.count]
+            let dx = b.x - a.x, dy = b.y - a.y
+            sum += (dx * dx + dy * dy).squareRoot()
+        }
+        return sum
     }
 
     var body: some View {
