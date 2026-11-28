@@ -6,6 +6,7 @@ struct HomeView: View {
     @State private var appeared = false
     @State private var visible = true
     @State private var liveOpen: LiveExample?
+    @State private var todayOpen: TodayStrip.Action?
     @State private var unsentScans = 0
 
     private var greeting: String {
@@ -32,7 +33,10 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 24) {
                 header
                     .reveal(appeared, delay: 0)
+                    // Предложения подрядчиков и ответы поддержки — для полосы «Сегодня».
+                    .task { await TenderCenter.shared.refresh(); await SupportCenter.shared.refresh() }
 
+                TodayStrip { todayOpen = $0 }
                 NavigationLink { PhotoDesignView() } label: { HomeHeroCard(greeting: greeting) }
                     .buttonStyle(PremiumCardPressStyle())
                     .reveal(appeared, delay: 0.05)
@@ -70,6 +74,9 @@ struct HomeView: View {
                     Button { store.showHouseScan = true } label: { HouseScanHomeCard(paused: !visible) }
                         .buttonStyle(PremiumCardPressStyle())
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        NavigationLink { PhotoScanHubView() } label: {
+                            HomeToolCard(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и вывоз, AR, Unreal и Blender.", accent: Theme.sky, badge: "НОВОЕ")
+                        }
                         NavigationLink { DocEstimateHubView() } label: {
                             HomeToolCard(icon: "doc.text.magnifyingglass", title: "Смета по документам", text: "АР, КР, ТЗ или перечень работ — точная смета ИИ‑сметчиками с ценами рынка.", accent: Theme.orange, badge: "НОВОЕ")
                         }
@@ -155,10 +162,18 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .helperScreen("Главная").featureIntro(.home)
         .refreshable { await store.refreshPriceBook(silent: true) }
+        .navigationDestination(item: $todayOpen) { action in
+            switch action {
+            case .support: SupportView()
+            case .tenders: TendersListView()
+            case .tasks: ProjectTasksView()
+            }
+        }
         .navigationDestination(item: $liveOpen) { example in
             switch example {
             case .documents: DocEstimateHubView()
             case .count: PhotoCountView()
+            case .capture: PhotoScanHubView()
             default: PhotoDesignView()
             }
         }
@@ -740,10 +755,11 @@ struct ProjectPhotoDiaryView: View {
 // MARK: - Live examples: animated scenes that play by themselves, like a short video of every function
 
 enum LiveExample: String, CaseIterable, Identifiable, Hashable {
-    case house, documents, design, ar, count, calculator
+    case house, capture, documents, design, ar, count, calculator
     var id: String { rawValue }
     var scene: FeatureSceneKind {
         switch self {
+        case .capture: .capture
         case .documents: .documents
         case .design: .design
         case .ar: .ar
@@ -760,10 +776,12 @@ enum LiveExample: String, CaseIterable, Identifiable, Hashable {
         case .count: "Сколько в пачке"
         case .calculator: "Калькуляторы"
         case .house: "3D‑обмер дома"
+        case .capture: "Фото‑3D скан"
         }
     }
     var text: String {
         switch self {
+        case .capture: "Обойдите кучу, двор или предмет — живая 3D‑копия, объём, тонны и машины вывоза."
         case .documents: "Загрузите АР, КР или Excel — ИИ прочитает листы и посчитает смету с ценами."
         case .design: "Было и стало: та же комната в новом стиле, с вашими материалами."
         case .ar: "Обведите комнату камерой — получите длины и площадь."

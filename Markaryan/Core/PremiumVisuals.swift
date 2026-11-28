@@ -108,7 +108,7 @@ struct CreditCoin: View {
 // MARK: - Animated illustrations of every function (used by the explanations and onboarding)
 
 enum FeatureSceneKind {
-    case home, documents, calculator, design, ar, count, project, billing, house
+    case home, documents, calculator, design, ar, count, project, billing, house, capture
 }
 
 extension FeatureIntro {
@@ -130,6 +130,7 @@ extension FeatureIntro {
         case .houseEstimate, .metalEstimate: .documents
         case .houseResult, .parcel: .house
         case .support: .billing
+        case .photoScan: .capture
         }
     }
 }
@@ -158,6 +159,7 @@ struct FeatureScene: View {
                     case .project: ProjectScene(t: t)
                     case .billing: BillingScene(t: t)
                     case .house: HouseScanScene(t: t)
+                    case .capture: PhotoCaptureScene(t: t)
                     }
                 }
                 .frame(maxWidth: 360)
@@ -616,5 +618,121 @@ struct HouseScanScene: View {
     private func label(_ text: String) -> some View {
         Text(text.tr).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 8).padding(.vertical, 3).background(Lux.goldBright, in: Capsule())
+    }
+}
+
+/// Фото‑3D скан: телефон облетает кучу, на ней проступают точки съёмки, из точек — сетка и «текстура», затем объём и рейсы.
+struct PhotoCaptureScene: View {
+    let t: Double
+
+    var body: some View {
+        let cycle = 9.0
+        let phase = t.truncatingRemainder(dividingBy: cycle) / cycle
+        let walk = clamp01(phase / 0.55)
+        let angle = Double.pi / 2 + walk * 2 * .pi                       // старт — спереди, против часовой
+        Canvas { ctx, size in
+            let c = CGPoint(x: size.width / 2, y: size.height * 0.60)
+            let rx = size.width * 0.42, ry = size.height * 0.17
+            let mw = size.width * 0.29, mh = size.height * 0.34, md = size.height * 0.12
+            // Точка поверхности кучи: полярная сетка на параболоиде, косой вид сверху.
+            func point(_ ring: Int, _ seg: Int) -> CGPoint {
+                let r = Double(ring) / 4, a = Double(seg) / 16 * 2 * .pi
+                let h = 1 - r * r
+                return CGPoint(x: c.x + r * cos(a) * mw, y: c.y + r * sin(a) * md - h * mh)
+            }
+            func captured(_ seg: Int) -> Double {
+                let a = Double(seg) / 16 * 2 * .pi
+                var d = (a - .pi / 2).truncatingRemainder(dividingBy: 2 * .pi); if d < 0 { d += 2 * .pi }
+                return ease((walk * 2 * .pi - d) * 2)
+            }
+            // Орбита и пройденная часть.
+            var orbit = Path(); orbit.addEllipse(in: CGRect(x: c.x - rx, y: c.y - ry, width: rx * 2, height: ry * 2))
+            ctx.stroke(orbit, with: .color(.white.opacity(0.14)), style: StrokeStyle(lineWidth: 1.2, dash: [4, 5]))
+            let steps = Int(walk * 72)
+            if steps > 0 {
+                var done = Path()
+                for i in 0...steps {
+                    let a = Double.pi / 2 + Double(i) / 72 * 2 * .pi
+                    let p = CGPoint(x: c.x + rx * cos(a), y: c.y + ry * sin(a))
+                    if i == 0 { done.move(to: p) } else { done.addLine(to: p) }
+                }
+                ctx.stroke(done, with: .color(Lux.emeraldBright), lineWidth: 2.5)
+            }
+            let phone = CGPoint(x: c.x + rx * cos(angle), y: c.y + ry * sin(angle))
+            let filming = phase < 0.58
+            if filming && sin(angle) < 0 { drawPhone(&ctx, phone, toward: CGPoint(x: c.x, y: c.y - mh * 0.5)) }
+            // Тень и земля под кучей.
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - mw * 1.15, y: c.y - md * 1.15, width: mw * 2.3, height: md * 2.3)), with: .color(.black.opacity(0.28)))
+            // «Текстура»: заливка треугольников песком проявляется после обхода.
+            let skin = ease((phase - 0.56) * 6)
+            if skin > 0 {
+                for ring in 0..<4 {
+                    for seg in 0..<16 {
+                        var tri = Path()
+                        tri.move(to: point(ring, seg)); tri.addLine(to: point(ring + 1, seg)); tri.addLine(to: point(ring + 1, (seg + 1) % 16)); tri.addLine(to: point(ring, (seg + 1) % 16)); tri.closeSubpath()
+                        let shade = 0.55 + 0.45 * (0.5 + 0.5 * sin(Double(seg) / 16 * 2 * .pi)) * (1 - Double(ring) / 6)
+                        ctx.fill(tri, with: .color(Color(red: 0.86 * shade, green: 0.70 * shade, blue: 0.43 * shade).opacity(0.9 * skin)))
+                    }
+                }
+            }
+            // Сетка из снятых точек.
+            let mesh = ease((phase - 0.45) * 5)
+            if mesh > 0 {
+                var lines = Path()
+                for ring in 1...4 {
+                    for seg in 0..<16 {
+                        lines.move(to: point(ring, seg)); lines.addLine(to: point(ring, (seg + 1) % 16))
+                        lines.move(to: point(ring, seg)); lines.addLine(to: point(ring - 1, seg))
+                    }
+                }
+                ctx.stroke(lines, with: .color(Lux.goldBright.opacity(0.55 * mesh * (1 - 0.5 * skin))), lineWidth: 0.8)
+            }
+            // Точки съёмки — загораются, когда телефон проходит мимо.
+            for ring in 0...4 {
+                for seg in 0..<(ring == 0 ? 1 : 16) {
+                    let lit = ring == 0 ? ease(walk * 3) : captured(seg)
+                    guard lit > 0 else { continue }
+                    let p = point(ring, seg)
+                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2.2, y: p.y - 2.2, width: 4.4, height: 4.4)), with: .color(Lux.goldBright.opacity(lit * (1 - 0.7 * skin))))
+                }
+            }
+            if filming && sin(angle) >= 0 { drawPhone(&ctx, phone, toward: CGPoint(x: c.x, y: c.y - mh * 0.5)) }
+        }
+        .overlay {
+            GeometryReader { geo in
+                let size = geo.size
+                let c = CGPoint(x: size.width / 2, y: size.height * 0.60)
+                ZStack {
+                    pill("15,7 м³", gold: true).position(x: c.x, y: c.y - size.height * 0.34 - 18).opacity(ease((phase - 0.66) * 8))
+                    pill("КамАЗ 10 м³ × 2 рейса", gold: false).position(x: c.x, y: c.y + size.height * 0.17 + 20).opacity(ease((phase - 0.72) * 8))
+                    HStack(spacing: 6) {
+                        Image(systemName: "cube.fill")
+                        Text("USDZ · OBJ → Unreal, Blender").font(.caption2.weight(.bold))
+                    }
+                    .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Theme.orange, in: Capsule())
+                    .position(x: c.x, y: 22).opacity(ease((phase - 0.8) * 8))
+                }
+            }
+        }
+        .frame(width: 300, height: 240)
+    }
+
+    private func drawPhone(_ ctx: inout GraphicsContext, _ p: CGPoint, toward target: CGPoint) {
+        var beam = Path()
+        let dx = target.x - p.x, dy = target.y - p.y
+        beam.move(to: p)
+        beam.addLine(to: CGPoint(x: target.x - dy * 0.22, y: target.y + dx * 0.22))
+        beam.addLine(to: CGPoint(x: target.x + dy * 0.22, y: target.y - dx * 0.22))
+        beam.closeSubpath()
+        ctx.fill(beam, with: .color(Lux.goldBright.opacity(0.18)))
+        ctx.fill(Path(roundedRect: CGRect(x: p.x - 6, y: p.y - 10, width: 12, height: 20), cornerRadius: 3), with: .color(.white))
+        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 7, width: 4, height: 4)), with: .color(Theme.ink))
+    }
+
+    private func pill(_ text: String, gold: Bool) -> some View {
+        Text(text.tr).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(gold ? Theme.ink : .white)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(gold ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.black.opacity(0.45)), in: Capsule())
     }
 }

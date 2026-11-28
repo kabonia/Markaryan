@@ -18,3 +18,6 @@ swiftc -swift-version 5 -O "$CORE/Parcel.swift" Tests/Parcel/main.swift -o "$OUT
 
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" Tests/House/main.swift -o "$OUT/markaryan-house-tests"
 "$OUT/markaryan-house-tests"
+
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" Tests/Mesh/main.swift -o "$OUT/markaryan-mesh-tests"
+"$OUT/markaryan-mesh-tests"

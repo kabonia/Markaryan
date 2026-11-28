@@ -6,13 +6,14 @@ import SwiftUI
     static let shared = ObjectLinks()
 
     enum Kind: String, CaseIterable {
-        case houseScan, docEstimate, calculation, picture
+        case houseScan, docEstimate, calculation, picture, photoScan
         var title: String {
             switch self {
             case .houseScan: "3D‑обмеры дома"
             case .docEstimate: "Сметы"
             case .calculation: "Расчёты"
             case .picture: "Визуализации"
+            case .photoScan: "Фото‑3D модели"
             }
         }
         var icon: String {
@@ -21,6 +22,7 @@ import SwiftUI
             case .docEstimate: "doc.text.fill"
             case .calculation: "function"
             case .picture: "photo.fill"
+            case .photoScan: "rotate.3d"
             }
         }
     }

@@ -89,6 +89,15 @@ enum ScreenshotRoute {
                 HouseTwinEntry(result: Self.sampleHouse(lShape: route.contains("L")),
                                initialTab: route.contains("energy") ? .energy : route.contains("roof") ? .takeoff : route.contains("draw") ? .drawings : .model)
             }
+        } else if route == "photoscan" {
+            let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.photoScan")
+            let _ = PhotoScanStore.sample()
+            NavigationStack { PhotoScanHubView() }
+        } else if route.hasPrefix("photomodel") {
+            NavigationStack {
+                PhotoModelView(item: PhotoScanStore.sample(), initialTool: route.contains("volume") ? .volume : route.contains("measure") ? .measure : .look,
+                               demoTap: route.contains("volume") ? P3(x: 0.4, y: 1.5, z: -0.3) : nil)
+            }
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

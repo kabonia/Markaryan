@@ -158,6 +158,10 @@ struct ObjectLinkedItems: View {
                 if let image = ObjectPictures.load(item.itemID) {
                     NavigationLink { RenderResultView(image: image, title: item.title) } label: { label }
                 } else { label }
+            case .photoScan:
+                if let scan = PhotoScanStore.item(item.itemID) {
+                    NavigationLink { PhotoModelView(item: scan) } label: { label }
+                } else { label }
             }
         }
         .buttonStyle(PremiumCardPressStyle())

@@ -290,3 +290,52 @@ struct TenderDetailView: View {
         Haptics.success()
     }
 }
+
+// MARK: - «Сегодня» на главной: что ждёт человека прямо сейчас
+
+/// Переходы держит главная (`open`): иначе экран закрылся бы сам, когда полоса пропадёт (ответ прочитан).
+struct TodayStrip: View {
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var support = SupportCenter.shared
+    @ObservedObject private var tenders = TenderCenter.shared
+    let open: (Action) -> Void
+
+    private struct Item: Identifiable { let id: String; let icon: String; let text: String; let color: Color; let action: Action }
+    enum Action: Hashable { case support, tenders, tasks }
+
+    private var items: [Item] {
+        var out: [Item] = []
+        let waiting = tenders.tenders.filter { $0.winner == nil && !$0.bids.isEmpty }
+        if !waiting.isEmpty {
+            out.append(Item(id: "tenders", icon: "person.3.sequence.fill", text: "Предложений подрядчиков: \(waiting.reduce(0) { $0 + $1.bids.count })", color: Theme.orange, action: .tenders))
+        }
+        if support.unread > 0 { out.append(Item(id: "support", icon: "bubble.left.and.bubble.right.fill", text: "Менеджер ответил", color: Theme.sky, action: .support)) }
+        let overdue = store.projectTasks.filter { $0.status != .done && ($0.dueDate.map { $0 < Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400) } ?? false) }
+        if !overdue.isEmpty { out.append(Item(id: "tasks", icon: "checklist", text: "Задач на сегодня: \(overdue.count)", color: Theme.danger, action: .tasks)) }
+        return out
+    }
+
+    var body: some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("СЕГОДНЯ").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.gold)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(items) { item in
+                            Button { Haptics.tap(); open(item.action) } label: {
+                                Label(item.text.tr, systemImage: item.icon).font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 14).padding(.vertical, 10)
+                                    .background(item.color.opacity(0.12), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(item.color.opacity(0.25), lineWidth: 0.8))
+                                    .foregroundStyle(item.color)
+                            }
+                            .buttonStyle(PremiumPressStyle())
+                            .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                }
+            }
+            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: items.map(\.id))
+        }
+    }
+}
