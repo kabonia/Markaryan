@@ -29,6 +29,8 @@
 		AA10000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */; };
 		AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */; };
 		AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */; };
+		C158EF0A18776B0BA90D01D7 /* Markaryan/Views/TenderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C258EF0A18776B0BA90D01D7 /* Markaryan/Views/TenderViews.swift */; };
+		C1CC110CA77FEA4B46CBFC35 /* Markaryan/Core/Tenders.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CC110CA77FEA4B46CBFC35 /* Markaryan/Core/Tenders.swift */; };
 		C181F5AAB84FD295936A207D /* Markaryan/Views/HouseTwinView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C281F5AAB84FD295936A207D /* Markaryan/Views/HouseTwinView.swift */; };
 		C13B5AD74A6981201C28A2D0 /* Markaryan/Views/HouseTwinScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23B5AD74A6981201C28A2D0 /* Markaryan/Views/HouseTwinScene.swift */; };
 		C1B80BA4FA5E8BFFCBD27FAE /* Markaryan/Core/HouseDrawings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B80BA4FA5E8BFFCBD27FAE /* Markaryan/Core/HouseDrawings.swift */; };
@@ -124,6 +126,8 @@
 		AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoCountView.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserRegion.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RegionViews.swift; sourceTree = "<group>"; };
+		C258EF0A18776B0BA90D01D7 /* Markaryan/Views/TenderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/TenderViews.swift; sourceTree = "<group>"; };
+		C2CC110CA77FEA4B46CBFC35 /* Markaryan/Core/Tenders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Tenders.swift; sourceTree = "<group>"; };
 		C281F5AAB84FD295936A207D /* Markaryan/Views/HouseTwinView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HouseTwinView.swift; sourceTree = "<group>"; };
 		C23B5AD74A6981201C28A2D0 /* Markaryan/Views/HouseTwinScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HouseTwinScene.swift; sourceTree = "<group>"; };
 		C2B80BA4FA5E8BFFCBD27FAE /* Markaryan/Core/HouseDrawings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/HouseDrawings.swift; sourceTree = "<group>"; };
@@ -225,6 +229,8 @@
 				AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */,
 				AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */,
 				AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */,
+				C258EF0A18776B0BA90D01D7 /* Markaryan/Views/TenderViews.swift */,
+				C2CC110CA77FEA4B46CBFC35 /* Markaryan/Core/Tenders.swift */,
 				C281F5AAB84FD295936A207D /* Markaryan/Views/HouseTwinView.swift */,
 				C23B5AD74A6981201C28A2D0 /* Markaryan/Views/HouseTwinScene.swift */,
 				C2B80BA4FA5E8BFFCBD27FAE /* Markaryan/Core/HouseDrawings.swift */,
@@ -430,6 +436,8 @@
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,
 				AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */,
+				C158EF0A18776B0BA90D01D7 /* Markaryan/Views/TenderViews.swift in Sources */,
+				C1CC110CA77FEA4B46CBFC35 /* Markaryan/Core/Tenders.swift in Sources */,
 				C181F5AAB84FD295936A207D /* Markaryan/Views/HouseTwinView.swift in Sources */,
 				C13B5AD74A6981201C28A2D0 /* Markaryan/Views/HouseTwinScene.swift in Sources */,
 				C1B80BA4FA5E8BFFCBD27FAE /* Markaryan/Core/HouseDrawings.swift in Sources */,

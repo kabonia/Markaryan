@@ -22,6 +22,7 @@ import * as support from './support.js';
 import * as shares from './shares.js';
 import * as objectSync from './object-sync.js';
 import * as solar from './solar.js';
+import * as tenders from './tenders.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
@@ -54,6 +55,18 @@ async function readBody(req, limit = config.maxBodyBytes) {
     chunks.push(chunk);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw new ApiError(400, 'Неверный формат запроса.'); }
+}
+
+/** Тело формы из браузера (x-www-form-urlencoded) — для страниц тендера. */
+async function readForm(req, limit = 64 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new ApiError(413, 'Слишком большая форма.');
+    chunks.push(chunk);
+  }
+  return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
 
 /** Validates the app's messages: [{role, text, image?(base64 jpeg)}]. */
@@ -123,12 +136,25 @@ async function handle(req, res) {
     const page = shares.page(sharePath[1]);
     return page ? html(res, page) : send(res, 404, { error: 'Ссылка устарела или не найдена.' });
   }
+  // Тендер по точной смете: страница для подрядчика и его предложение (браузер, без приложения), рейтинг по замерам.
+  const tenderPath = /^\/t\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (tenderPath && (req.method === 'GET' || req.method === 'POST')) {
+    try {
+      if (req.method === 'GET') return html(res, tenders.page(tenderPath[1]));
+      const result = tenders.bid(tenderPath[1], await readForm(req), clientIP(req));
+      return html(res, tenders.thanks(tenderPath[1], result));
+    } catch (error) { return html(res, tenders.errorPage(error instanceof ApiError ? error.message : 'Ошибка — попробуйте ещё раз.')); }
+  }
+  const contractorPath = /^\/c\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (req.method === 'GET' && contractorPath) {
+    try { return html(res, tenders.contractorPage(contractorPath[1])); } catch (error) { return html(res, tenders.errorPage(error.message)); }
+  }
   if (req.method === 'GET' && url.pathname === '/pay') return html(res, payPage());
   if (req.method === 'GET' && url.pathname === '/pay/done') return html(res, donePage());
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/create') return send(res, 200, await payments.createYookassa(await readBody(req, 64 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/webhook') return send(res, 200, await payments.yookassaWebhook(await readBody(req, 256 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
-  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/objects')) return send(res, 404, { error: 'Не найдено' });
+  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !sameToken(req.headers['x-app-token'], config.appToken)) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
@@ -154,6 +180,14 @@ async function handle(req, res) {
   if (objectPath && req.method === 'PUT') return send(res, 200, objectSync.put(installId, objectPath[1], await readBody(req, 6_000_000)));
   if (objectPath?.[2] && req.method === 'POST') return send(res, 200, objectSync.leave(installId, objectPath[1]));
   if (url.pathname.startsWith('/v1/objects')) return send(res, 404, { error: 'Не найдено' });
+  // Тендеры заказчика.
+  if (req.method === 'POST' && url.pathname === '/v1/tenders') return send(res, 200, tenders.create(installId, await readBody(req, 256 * 1024)));
+  if (req.method === 'GET' && url.pathname === '/v1/tenders') return send(res, 200, tenders.list(installId));
+  const tenderApi = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})(?:\/(choose|review))?$/.exec(url.pathname);
+  if (tenderApi && req.method === 'GET' && !tenderApi[2]) return send(res, 200, tenders.get(installId, tenderApi[1]));
+  if (tenderApi && req.method === 'POST' && tenderApi[2] === 'choose') return send(res, 200, tenders.choose(installId, tenderApi[1], String((await readBody(req, 4096)).bidId || '')));
+  if (tenderApi && req.method === 'POST' && tenderApi[2] === 'review') return send(res, 200, tenders.review(installId, tenderApi[1], await readBody(req, 4096)));
+  if (url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
 
   if (req.method === 'GET' && url.pathname === '/v1/ai/capabilities') {
     const providers = ai.activeProviders();

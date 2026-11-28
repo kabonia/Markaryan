@@ -370,6 +370,10 @@ struct ObjectToolsSection: View {
                 AppTabRow(icon: "doc.richtext.fill", title: "Комплект объекта (PDF)", subtitle: "Картинки, планы, размеры, материалы, сметы и бюджет — одним файлом")
             }
             .buttonStyle(PremiumCardPressStyle())
+            NavigationLink { TendersListView() } label: {
+                AppTabRow(icon: "person.3.sequence.fill", title: "Тендеры подрядчиков", subtitle: "Цены бригад по вашей точной смете, сравнение и рейтинг по замерам")
+            }
+            .buttonStyle(PremiumCardPressStyle())
             ContractorLinkButton(title: store.projectDisplayName, text: { ObjectKit.text(store: store) }, images: { Array(ObjectKit.pictures(store: store).prefix(4)) })
         }
         .sheet(item: $kit) { file in ActivityShareSheet(items: [file.url]) }

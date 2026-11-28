@@ -193,8 +193,9 @@ struct TwinObjectState: Codable, Equatable {
         let floor = SCNFloor()
         floor.reflectivity = 0
         let grass = SCNMaterial()
-        grass.diffuse.contents = UIColor(red: 0.47, green: 0.58, blue: 0.36, alpha: 1)
-        grass.lightingModel = .lambert
+        grass.diffuse.contents = UIColor(red: 0.58, green: 0.70, blue: 0.44, alpha: 1)
+        grass.lightingModel = .physicallyBased
+        grass.roughness.contents = 1.0
         floor.materials = [grass]
         let floorNode = SCNNode(geometry: floor)
         floorNode.name = "floor"
@@ -225,7 +226,7 @@ struct TwinObjectState: Codable, Equatable {
         light.maximumShadowDistance = CGFloat(twin.size * 4)
         sunNode.light = light
         scene.rootNode.addChildNode(sunNode)
-        let a = SCNLight(); a.type = .ambient; a.intensity = 380; ambient.light = a
+        let a = SCNLight(); a.type = .ambient; a.intensity = 520; ambient.light = a
         scene.rootNode.addChildNode(ambient)
         // Камера: с юго‑востока, чуть сверху.
         let camera = SCNCamera()
@@ -279,11 +280,11 @@ struct TwinObjectState: Codable, Equatable {
                                    elements: [SCNGeometryElement(indices: tris, primitiveType: .triangles)])
         var seed: UInt64 = 3
         let grass = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256)).image { ctx in
-            UIColor(red: 0.45, green: 0.57, blue: 0.33, alpha: 1).setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 256, height: 256))
+            UIColor(red: 0.56, green: 0.68, blue: 0.42, alpha: 1).setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 256, height: 256))
             for _ in 0..<3500 {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 let k = 0.82 + CGFloat(seed & 63) / 210
-                UIColor(red: 0.45 * k, green: 0.57 * k, blue: 0.33 * k, alpha: 1).setFill()
+                UIColor(red: 0.56 * k, green: 0.68 * k, blue: 0.42 * k, alpha: 1).setFill()
                 ctx.fill(CGRect(x: CGFloat(seed >> 40 & 255), y: CGFloat(seed >> 20 & 255), width: 2, height: 3))
             }
         }
@@ -409,7 +410,7 @@ struct TwinObjectState: Codable, Equatable {
         let day = pos.elevation > 0
         sunNode.light?.intensity = day ? CGFloat(400 + 900 * min(1, pos.elevation / 40)) : 0
         sunNode.light?.color = pos.elevation < 12 ? UIColor(red: 1, green: 0.82, blue: 0.62, alpha: 1) : UIColor.white
-        ambient.light?.intensity = day ? 380 : 160
+        ambient.light?.intensity = day ? 520 : 220
         return pos
     }
 
@@ -578,7 +579,7 @@ struct TwinObjectState: Codable, Equatable {
 
     /// Стрелка на север (−z) — рядом с домом на земле.
     private func northArrow() -> SCNNode {
-        let s = max(1.2, twin.size * 0.08)
+        let s = max(1.8, twin.size * 0.11)
         let x = -twin.size * 0.45, z = twin.size * 0.45
         let pts = [P3(x: x, y: 0.03, z: z - s), P3(x: x + s * 0.35, y: 0.03, z: z), P3(x: x - s * 0.35, y: 0.03, z: z)]
         let node = polygon(pts, u: P3(x: 1, y: 0, z: 0), v: P3(x: 0, y: 0, z: 1), material: color(UIColor(red: 0.85, green: 0.2, blue: 0.18, alpha: 1)))

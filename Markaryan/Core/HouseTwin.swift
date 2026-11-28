@@ -793,6 +793,35 @@ enum HouseTakeoff {
         return out
     }
 
+    /// Работы для тендера подрядчиков: то, что бригады считают за единицу (м², пог. м, шт), объёмы — из обмера.
+    static func works(_ t: HouseTwin, covering: TwinCovering, facade: TwinFacade) -> [TakeoffLine] {
+        var out: [TakeoffLine] = []
+        func add(_ name: String, _ q: Double, _ unit: String) {
+            if q > 0.05 { out.append(TakeoffLine(section: "Работы", name: name, quantity: (q * 10).rounded() / 10, unit: unit, note: "")) }
+        }
+        let e = t.edges, area = t.roofArea
+        add("Монтаж кровли: \(covering.title.lowercased())", area, "м²")
+        add("Обрешётка и контробрешётка", area, "м²")
+        add("Гидроветрозащитная мембрана", area, "м²")
+        add("Коньки, карнизные и торцевые планки", e.ridge + e.hips + e.eaves + e.rakes, "пог. м")
+        add("Ендовы", e.valleys, "пог. м")
+        if t.pitchDeg >= 5 {
+            add("Водосточная система (желоб)", e.eaveRuns.filter { $0 > 1 }.reduce(0, +), "пог. м")
+            add("Водосточные трубы", max(2, t.eave - 0.3) * Double(max(e.eaveRuns.filter { $0 > 1 }.reduce(0) { $0 + max(1, Int(ceil($1 / 10))) }, 2)), "пог. м")
+            add("Снегозадержатели", e.eaves, "пог. м")
+        }
+        add("Подшивка свесов софитами", e.eaves * t.overhangEave + e.rakes * t.overhangGable, "м²")
+        add("Фасад: \(facade.title.lowercased())", t.wallNet, "м²")
+        add("Откосы и отливы окон", t.openings.filter { !$0.isDoor }.reduce(0) { $0 + 2 * $1.height + 2 * $1.width }, "пог. м")
+        add("Цоколь (облицовка)", t.perimeter * 0.5, "м²")
+        add("Отмостка шириной 1 м", t.perimeter + Double(t.corners.outer), "м²")
+        if let st = t.terrainStats {
+            add("Земляные работы: выемка", st.cutM3 ?? 0, "м³")
+            add("Подсыпка ПГС с уплотнением", (st.fillM3 ?? 0) * 1.2, "м³")
+        }
+        return out
+    }
+
     static func text(_ lines: [TakeoffLine], title: String) -> String {
         var out = [title.uppercased()]
         var section = ""

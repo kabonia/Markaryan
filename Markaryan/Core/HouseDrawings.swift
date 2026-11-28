@@ -10,6 +10,8 @@ import UIKit
     /// Пунктов на метр при масштабе 1:N.
     private static func points(per denominator: Double) -> Double { 72 / 0.0254 / denominator }
     private static func m(_ v: Double, _ d: Int = 2) -> String { HouseTakeoff.fmt(v, d) }
+    /// Для превью на экране телефона подписи крупнее (в PDF — как на чертеже).
+    private static var fontScale: CGFloat = 1
 
     static func pdf(_ t: HouseTwin, title: String, address: String) -> URL? {
         let data = UIGraphicsPDFRenderer(bounds: page).pdfData { ctx in
@@ -32,7 +34,9 @@ import UIKit
 
     /// Картинка плана для превью в приложении.
     static func planImage(_ t: HouseTwin, size: CGSize = CGSize(width: 900, height: 640)) -> UIImage {
-        UIGraphicsImageRenderer(size: size).image { ctx in
+        fontScale = 2.2
+        defer { fontScale = 1 }
+        return UIGraphicsImageRenderer(size: size).image { ctx in
             UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
             drawPlan(t, ctx.cgContext, in: CGRect(x: 30, y: 30, width: size.width - 60, height: size.height - 60), labels: true)
         }
@@ -41,7 +45,7 @@ import UIKit
     // MARK: Общие элементы
 
     private static func text(_ s: String, at p: CGPoint, size: CGFloat = 8, bold: Bool = false, color: UIColor = ink, center: Bool = false, rotate: CGFloat = 0, in cg: CGContext) {
-        let attrs: [NSAttributedString.Key: Any] = [.font: bold ? UIFont.boldSystemFont(ofSize: size) : UIFont.systemFont(ofSize: size), .foregroundColor: color]
+        let attrs: [NSAttributedString.Key: Any] = [.font: bold ? UIFont.boldSystemFont(ofSize: size * fontScale) : UIFont.systemFont(ofSize: size * fontScale), .foregroundColor: color]
         let str = s as NSString
         let sz = str.size(withAttributes: attrs)
         cg.saveGState()

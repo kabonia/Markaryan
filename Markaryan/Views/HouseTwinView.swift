@@ -39,7 +39,7 @@ struct HouseTwinView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case model, takeoff, energy, drawings
         var id: String { rawValue }
-        var title: String { switch self { case .model: "3D и солнце"; case .takeoff: "Кровля и фасад"; case .energy: "Энергия"; case .drawings: "Чертежи" } }
+        var title: String { switch self { case .model: "3D"; case .takeoff: "Ведомость"; case .energy: "Энергия"; case .drawings: "Чертежи" } }
     }
 
     @EnvironmentObject private var store: AppStore
@@ -114,6 +114,8 @@ struct HouseTwinView: View {
             energy.latitude = latitude
             systemPricePerKW = russia ? 75_000 : 2_800
             if !russia { energy.gasPrice = 0.45; energy.electricityPrice = 0.17 }
+            // Ночью дом не разглядеть — открываем на 13:00 того же дня.
+            if TwinSun.position(date: Date(), latitude: latitude, longitude: longitude).elevation < 5 { hour = 13 }
             updateSun()
         }
     }
@@ -358,6 +360,10 @@ struct HouseTwinView: View {
                 PaidNote(kind: "priceEstimate25")
             }
             if let priceError { Label(priceError, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+            TenderStartButton(title: "Кровля и фасад · \(store.projectDisplayName)",
+                              about: "Дом \(HouseTakeoff.fmt(twin.footprintArea, 0)) м² по 3D‑обмеру: кровля «\(scene.look.covering.title)» \(HouseTakeoff.fmt(twin.roofArea, 0)) м², уклон \(HouseTakeoff.fmt(twin.pitchDeg, 0))°; фасад «\(scene.look.facade.title)» \(HouseTakeoff.fmt(twin.wallNet, 0)) м².") {
+                HouseTakeoff.works(twin, covering: scene.look.covering, facade: scene.look.facade).map { TenderLineDraft(name: $0.name, unit: $0.unit, quantity: $0.quantity) }
+            }
             ShareLink(item: HouseTakeoff.text(lines, title: "Ведомость материалов · \(store.projectDisplayName)") + priceText) {
                 SecondaryActionLabel(title: prices == nil ? "Отправить ведомость мастеру" : "Отправить ведомость с ценами", icon: "square.and.arrow.up")
             }
