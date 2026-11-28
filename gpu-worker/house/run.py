@@ -37,6 +37,20 @@ def footprint_latlon(corners, location) -> list | None:
     return [[round(lat0 + (-z) / m_lat, 8), round(lon0 + x / m_lon, 8)] for x, z in corners]
 
 
+def apply_photo_eave(house: dict, eave: dict | None) -> None:
+    """Скаты лидар не видел (дом выше ~5 м) — карниз по верху снятой стены занижен. Берём карниз по фото:
+    точки ИИ на линии карниза → лучи до плоскостей стен LiDAR."""
+    if not eave:
+        return
+    lidar = (house.get("eaveHeight") or {}).get("value") or 0.0
+    if house.get("planes", {}).get("roof", 0) == 0 and eave["height"] > lidar + 0.3:
+        house["eaveHeight"] = {"value": eave["height"], "source": "photo", "sigma": max(0.03, eave.get("spread") or 0.05),
+                               "note": f"карниз отмечен ИИ на {eave['frames']} фото, высота — лучами до стен LiDAR (лидар до верха не достаёт)"}
+        if eave["height"] > 5.5:
+            house.setdefault("warnings", []).append({"code": "tall", "text": "Дом выше досягаемости лидара (~5 м): верх измерен по фото лучами до стен, "
+                                                     "точность ±5–10 см. Для точности до 2–3 см — режим «Высокий дом» (фото издалека, обработка на GPU)."})
+
+
 def process(scan: Path, out: Path) -> dict:
     started = time.time()
     out.mkdir(parents=True, exist_ok=True)
@@ -57,7 +71,7 @@ def process(scan: Path, out: Path) -> dict:
     except Exception as error:  # noqa: BLE001
         house["surroundingsError"] = str(error)[:300]
     # Крыша по фото (тип, покрытие, детали; конёк — лучами до фронтонов LiDAR). Нужен ключ OpenRouter, ≈ $0.03.
-    if os.environ.get("OPENROUTER_API_KEY") and house.get("gableWalls") and os.environ.get("HOUSE_NO_AI") != "1" \
+    if os.environ.get("OPENROUTER_API_KEY") and (house.get("gableWalls") or house.get("walls")) and os.environ.get("HOUSE_NO_AI") != "1" \
             and bundle.manifest.get("device") != "synthetic":
         try:
             stage("Крыша по фото", 0.7)
@@ -80,6 +94,7 @@ def process(scan: Path, out: Path) -> dict:
                                                 "note": "конёк отмечен ИИ на фото, высота — лучами из поз ARKit до фронтона LiDAR"}
             if photo.get("roofType"):
                 house["roof"]["typeByPhoto"] = photo["roofType"]
+            apply_photo_eave(house, photo.get("eave"))
         except Exception as error:  # ИИ недоступен — геометрия LiDAR остаётся
             house["roof"]["byPhotoError"] = str(error)[:300]
     # Контрольный размер (рулетка): сравнение с измеренной стороной футпринта.

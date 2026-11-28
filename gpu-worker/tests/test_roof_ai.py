@@ -165,3 +165,62 @@ def test_openings_from_marks(tmp_path):
         match = [o for o in found if o["kind"] == kind and o["wall"] == wi and abs(o["width"] - width) < 0.04 and abs(o["height"] - height) < 0.04]
         assert match, (kind, wi, width, height, found)
         assert abs(match[0]["sill"] - bottom) < 0.04
+
+
+def test_tall_house_eave_from_photos(tmp_path):
+    """Дом выше лидара: карниз на 12 м. Стены измерены внизу (плоскости), ИИ отмечает точки карниза на дальних фото —
+    высота = лучи до плоскостей стен. Правда 12.00 м."""
+    tall = 12.0
+    rng = np.random.default_rng(9)
+    frames, files = [], {}
+    jpeg = bundle_io.tiny_jpeg(16, 12)
+    for i, angle in enumerate(range(0, 360, 20), start=1):
+        a = math.radians(angle)
+        position = np.array([20 * math.cos(a), 1.5, 18 * math.sin(a)])
+        pose = roll(look_pose(position, [0.0, 7.0, 0.0]), 90 if i % 2 else -90)
+        files[f"frames/{i:06d}.jpg"] = jpeg
+        frames.append({"i": i, "image": f"frames/{i:06d}.jpg", "pose": pose.T.reshape(-1).tolist(), "K": [F, F, IMG_W / 2, IMG_H / 2],
+                       "tier": "roof", "sharpness": float(rng.uniform(50, 100))})
+    manifest = {"format": "smetapro-house-scan", "version": 1, "lidar": True, "image": {"width": IMG_W, "height": IMG_H}, "frames": frames}
+    bundle = bundle_io.load(bundle_io.write(tmp_path, manifest, files))
+
+    def fake_ai(images):
+        from house.roof_ai import WALL_FRAMES, pick_frames  # noqa: PLC0415
+        picked = pick_frames(bundle, np.zeros(3))
+        picked += [f for f in pick_frames(bundle, np.zeros(3), count=WALL_FRAMES, tier="wall") if all(f is not g for g in picked)]
+        photos = []
+        for f in picked:
+            turns = upright_turns(f)
+            uw, uh = (IMG_W, IMG_H) if turns % 2 == 0 else (IMG_H, IMG_W)
+            cam = f.pose[:3, 3]
+            eave = []
+            for normal, d, center, half in WALLS:
+                normal, center = np.asarray(normal), np.asarray(center)
+                if (cam - center) @ normal <= 0.5:
+                    continue
+                along = np.array([-normal[2], 0.0, normal[0]])
+                for s in (-0.6, -0.2, 0.2, 0.6):
+                    p3 = center + along * s * half
+                    p3[1] = tall
+                    p = f.projection() @ np.append(p3, 1)
+                    u, v = p[0] / p[2], p[1] / p[2]
+                    if p[2] > 0 and 0 <= u < IMG_W and 0 <= v < IMG_H:
+                        x, y = to_upright(u, v, IMG_W, IMG_H, turns)
+                        eave.append([x / uw * 1000 + rng.normal(0, 1.0), y / uh * 1000 + rng.normal(0, 1.0)])
+            photos.append({"ridgeEnds": [], "eave": eave, "openings": []})
+        return {"roofType": "flat", "photos": photos}, 0.0
+
+    result = analyze(bundle, np.zeros(3), [], ground_y=0.0, ask=fake_ai, walls=WALLS)
+    eave = result["eave"]
+    notice("Высокий дом — карниз по фото, правда 12.00 м", f"{eave}")
+    assert eave is not None and eave["frames"] >= 2
+    assert abs(eave["height"] - tall) < 0.10, eave
+
+    from house.run import apply_photo_eave  # noqa: PLC0415
+    house = {"eaveHeight": {"value": 4.6, "source": "measured"}, "planes": {"roof": 0}, "warnings": []}
+    apply_photo_eave(house, eave)
+    assert house["eaveHeight"]["source"] == "photo" and abs(house["eaveHeight"]["value"] - tall) < 0.1
+    assert any(w["code"] == "tall" for w in house["warnings"])
+    low = {"eaveHeight": {"value": 3.0, "source": "measured"}, "planes": {"roof": 2}, "warnings": []}
+    apply_photo_eave(low, {"height": 3.4, "frames": 3, "spread": 0.05})
+    assert low["eaveHeight"]["value"] == 3.0  # скаты лидар видел — карниз по лидару точнее
