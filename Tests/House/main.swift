@@ -87,4 +87,22 @@ check(report.upgrades.contains { $0.title.contains("фасад") }, "facade insu
 check(report.perSquareMeter > 60 && report.perSquareMeter < 400, "heat per m² plausible: \(report.perSquareMeter)")
 check(report.fuelCost > 0, "heating cost")
 
+// 8. Рельеф и предметы: сетка 14 × 14 клеток по 1 м от (−7, −7); высота растёт на восток по 0,1 м на клетку.
+var withGround = house(rect)
+withGround.surroundings = HouseResult.Surroundings(
+    terrain: .init(origin: [-7, -7], cell: 1, cols: 14, rows: 14, heights: (0..<196).map { Double($0 % 14) * 0.1 },
+                   stats: .init(cells: 196, slopePct: 10, cutM3: 4.5, fillM3: 2, towardHouse: true)),
+    objects: [.init(id: 0, kind: "car", center: [0, 6], base: 0, size: [4.5, 1.8, 1.4], yawDeg: 0, suggest: "keep"),
+              .init(id: 1, kind: "person", center: [3, -6], size: [0.5, 0.4, 1.7], suggest: "remove")])
+let tg = HouseTwin.from(withGround)!
+near(tg.groundHeight(at: P2(x: -6.5, z: -6.5)), 0, 1e-9, "terrain corner cell")
+near(tg.groundHeight(at: P2(x: 3.5, z: 0)), 1.0, 1e-9, "terrain cell 10 → 1,0 м")
+near(tg.groundHeight(at: P2(x: 30, z: 0)), 0, 1e-9, "outside terrain → 0")
+check(tg.surroundingObjects.count == 2, "two objects")
+check(!tg.surroundingObjects[0].hiddenByDefault && tg.surroundingObjects[1].hiddenByDefault, "people hidden by default")
+near(tg.surroundingObjects[0].center.z, 6, 1e-9, "object in local coordinates")
+let groundLines = HouseTakeoff.lines(tg, covering: .metaltile, facade: .plaster)
+check(groundLines.contains { $0.name.hasPrefix("Земляные работы") && abs($0.quantity - 4.5) < 1e-9 }, "earthworks cut line")
+check(groundLines.contains { $0.note.contains("дренаж") }, "drainage note when ground falls to the house")
+
 print("House twin tests passed: \(passed)")

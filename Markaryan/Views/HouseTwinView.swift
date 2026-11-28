@@ -66,7 +66,8 @@ struct HouseTwinView: View {
 
     @MainActor init(twin: HouseTwin, look: TwinLook, initialTab: Tab = .model) {
         self.twin = twin
-        _scene = StateObject(wrappedValue: TwinSceneController(twin: twin, look: look))
+        let key = "\(Int((twin.worldOrigin.x * 100).rounded()))_\(Int((twin.worldOrigin.z * 100).rounded()))_\(twin.polygon.count)"
+        _scene = StateObject(wrappedValue: TwinSceneController(twin: twin, look: look, stateKey: key))
         _tab = State(initialValue: initialTab)
     }
 
@@ -131,6 +132,16 @@ struct HouseTwinView: View {
             .font(.caption2.weight(.semibold)).foregroundStyle(.white)
             .padding(.horizontal, 10).padding(.vertical, 6).background(.black.opacity(0.35), in: Capsule()).padding(10)
         }
+        .overlay(alignment: .top) {
+            if scene.movingObject != nil {
+                HStack {
+                    Label("Ведите пальцем по земле — предмет переедет", systemImage: "hand.point.up.left.fill").font(.caption.weight(.semibold))
+                    Spacer()
+                    Button("Готово") { scene.movingObject = nil }.font(.caption.weight(.bold))
+                }
+                .foregroundStyle(.white).padding(10).background(Theme.orange.opacity(0.92), in: RoundedRectangle(cornerRadius: 14)).padding(8)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             Menu {
                 Button { if let url = scene.usdz(scale: 0.02) { arURL = url } } label: { Label("Дом на столе (1:50)", systemImage: "cube") }
@@ -162,6 +173,7 @@ struct HouseTwinView: View {
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             sunCard
+            surroundingsCard
             card("СОЛНЕЧНЫЕ ПАНЕЛИ") {
                 let plan = SolarPlanner.plan(twin)
                 let panels = plan.facets.reduce(0) { $0 + $1.panels }
@@ -210,6 +222,68 @@ struct HouseTwinView: View {
             }
             Text("Тени — по настоящему положению дома (компас при обмере) и солнца над вашим участком. Смотрите, где будет тень на террасе, грядках или машине в нужный час.")
                 .font(.caption2).foregroundStyle(Theme.muted)
+        }
+    }
+
+    // MARK: Вокруг дома: рельеф и предметы
+
+    @ViewBuilder private var surroundingsCard: some View {
+        card("ВОКРУГ ДОМА") {
+            if let st = twin.terrainStats, (st.cells ?? 0) > 12 {
+                grid([("Перепад высот", "\(HouseTakeoff.fmt(st.range ?? 0, 2)) м"), ("Уклон участка", "\(HouseTakeoff.fmt(st.slopePct ?? 0, 1)) %"),
+                      ("Вода стекает на", TwinMath.compass(st.fallAzimuthDeg ?? 0)), ("Выровнять 3 м вокруг", "−\(HouseTakeoff.fmt(st.cutM3 ?? 0, 1)) / +\(HouseTakeoff.fmt(st.fillM3 ?? 0, 1)) м³")])
+                if st.towardHouse == true {
+                    Label("Земля понижается к дому — вода пойдёт к стенам. Нужен дренаж или отмостка с уклоном от дома.", systemImage: "drop.triangle.fill")
+                        .font(.caption).foregroundStyle(Theme.danger)
+                }
+                Text("Рельеф — по лидару: зелёная поверхность на 3D повторяет вашу землю. Объём грунта — в «Кровля и фасад» → «Цоколь и отмостка».")
+                    .font(.caption2).foregroundStyle(Theme.muted)
+            }
+            if twin.surroundingObjects.isEmpty {
+                Text(twin.terrainStats == nil
+                     ? "Новые обмеры показывают рельеф и всё вокруг: машины, деревья, людей. В конце обхода пройдите ещё раз, наклонив телефон к земле в 2–3 м от стен."
+                     : "Рядом с домом предметов не найдено.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            } else {
+                ForEach(twin.surroundingObjects) { o in objectRow(o) }
+                HStack {
+                    Text("Люди в кадре спрятаны сами. Деревья дают тени — их видно на крыше и панелях.").font(.caption2).foregroundStyle(Theme.muted)
+                    Spacer()
+                    Button("Как было") { scene.resetObjects() }.font(.caption.weight(.semibold))
+                }
+            }
+        }
+    }
+
+    private func objectRow(_ o: TwinObject) -> some View {
+        let st = scene.state(of: o.id)
+        let kind = st.kind ?? o.kind
+        let info = TwinObject.kinds.first { $0.0 == kind } ?? ("object", "Предмет", "shippingbox.fill")
+        return HStack(spacing: 10) {
+            Image(systemName: info.2).font(.body).foregroundStyle(st.hidden ? Theme.muted : Theme.orange).frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Menu {
+                    ForEach(TwinObject.kinds, id: \.0) { k in Button { scene.setKind(o.id, k.0) } label: { Label(k.1.tr, systemImage: k.2) } }
+                } label: {
+                    HStack(spacing: 3) { Text(info.1.tr).font(.subheadline.weight(.semibold)); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }
+                        .foregroundStyle(st.hidden ? Theme.muted : Theme.ink)
+                }
+                Text("\(HouseTakeoff.fmt(o.length, 1)) × \(HouseTakeoff.fmt(o.width, 1)) × \(HouseTakeoff.fmt(o.height, 1)) м" + (st.dx != 0 || st.dz != 0 ? " · передвинут" : ""))
+                    .font(.caption2).foregroundStyle(Theme.muted)
+            }
+            Spacer()
+            Button { scene.movingObject = scene.movingObject == o.id ? nil : o.id } label: {
+                Image(systemName: "arrow.up.and.down.and.arrow.left.and.right").font(.subheadline.weight(.semibold))
+                    .foregroundStyle(scene.movingObject == o.id ? Theme.onAccent : Theme.orange)
+                    .frame(width: 36, height: 36).background(scene.movingObject == o.id ? Theme.orange : Theme.accentTint, in: Circle())
+            }
+            .disabled(st.hidden)
+            .accessibilityLabel("Передвинуть")
+            Button { scene.setHidden(o.id, !st.hidden); Haptics.tap() } label: {
+                Image(systemName: st.hidden ? "eye.slash" : "eye").font(.subheadline.weight(.semibold)).foregroundStyle(st.hidden ? Theme.muted : Theme.orange)
+                    .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+            }
+            .accessibilityLabel(st.hidden ? "Показать" : "Убрать")
         }
     }
 

@@ -130,6 +130,22 @@ struct HouseTwin {
     var notes: [String] = []
     /// Перевод местных координат в мировые ARKit (для привязки пристроек к участку).
     var worldOrigin = P2(x: 0, z: 0)
+    /// Рельеф: сетка высот в местных координатах (origin — угол сетки) и предметы вокруг.
+    var terrainOrigin: P2?
+    var terrainCell = 0.5
+    var terrainCols = 0
+    var terrainRows = 0
+    var terrainHeights: [Double?] = []
+    var terrainStats: HouseResult.Surroundings.Stats?
+    var surroundingObjects: [TwinObject] = []
+
+    /// Высота земли в точке (местные координаты); вне сетки — 0.
+    func groundHeight(at p: P2) -> Double {
+        guard let o = terrainOrigin, terrainCols > 0, terrainRows > 0 else { return 0 }
+        let i = Int(((p.x - o.x) / terrainCell).rounded(.down)), j = Int(((p.z - o.z) / terrainCell).rounded(.down))
+        guard i >= 0, j >= 0, i < terrainCols, j < terrainRows else { return 0 }
+        return terrainHeights[j * terrainCols + i] ?? 0
+    }
 
     // MARK: Площади и длины
 
@@ -211,6 +227,22 @@ struct HouseTwin {
         }
         twin.notes = notes + twin.notes
         twin.placeOpenings(r)
+        if let s = r.surroundings {
+            if let t = s.terrain, let o = t.origin, o.count == 2, let cols = t.cols, let rows = t.rows, let h = t.heights, h.count == cols * rows {
+                twin.terrainOrigin = P2(x: o[0], z: o[1]) - c
+                twin.terrainCell = t.cell ?? 0.5
+                twin.terrainCols = cols
+                twin.terrainRows = rows
+                twin.terrainHeights = h
+                twin.terrainStats = t.stats
+            }
+            twin.surroundingObjects = (s.objects ?? []).compactMap { o in
+                guard o.center.count == 2, o.size.count == 3 else { return nil }
+                return TwinObject(id: o.id, kind: o.kind, center: P2(x: o.center[0], z: o.center[1]) - c, base: o.base ?? 0,
+                                  length: o.size[0], width: o.size[1], height: o.size[2], yawDeg: o.yawDeg ?? 0,
+                                  crown: o.crown, hiddenByDefault: o.suggest == "remove")
+            }
+        }
         return twin
     }
 
@@ -394,6 +426,27 @@ struct HouseTwin {
         floors = min(3, max(1, eave > 5.2 ? max(rows, 2) : rows))
         attic = list.contains { $0.bottom + $0.height / 2 > eave }
     }
+}
+
+/// Предмет у дома в местных координатах.
+struct TwinObject: Identifiable, Equatable {
+    let id: Int
+    var kind: String
+    var center: P2
+    var base: Double
+    var length: Double
+    var width: Double
+    var height: Double
+    var yawDeg: Double
+    var crown: Double?
+    var hiddenByDefault: Bool
+
+    static let kinds: [(String, String, String)] = [
+        ("car", "Машина", "car.fill"), ("person", "Человек", "figure.stand"), ("tree", "Дерево", "tree.fill"), ("bush", "Куст", "leaf.fill"),
+        ("fence", "Забор", "square.split.bottomrightquarter"), ("structure", "Постройка", "house.fill"), ("object", "Предмет", "shippingbox.fill"),
+    ]
+    var title: String { Self.kinds.first { $0.0 == kind }?.1 ?? "Предмет" }
+    var icon: String { Self.kinds.first { $0.0 == kind }?.2 ?? "shippingbox.fill" }
 }
 
 // MARK: - Геометрия
@@ -724,6 +777,12 @@ enum HouseTakeoff {
         add(base, "Бетон отмостки (100 мм)", blind * 0.1, "м³", "B15")
         add(base, "Щебень (150 мм)", blind * 0.15, "м³", "основание")
         add(base, "Профилированная мембрана", blind * 1.1, "м²", "гидроизоляция")
+        // Рельеф из обмера: выровнять площадку 3 м вокруг дома под уровень пола у дома.
+        if let st = t.terrainStats {
+            if (st.cutM3 ?? 0) > 0.3 { add(base, "Земляные работы: срезать грунт", st.cutM3 ?? 0, "м³", "площадка 3 м вокруг дома, по рельефу из обмера") }
+            if (st.fillM3 ?? 0) > 0.3 { add(base, "Подсыпка ПГС с уплотнением", (st.fillM3 ?? 0) * 1.2, "м³", "коэффициент уплотнения 1,2") }
+            if st.towardHouse == true { add(base, "Примечание", 1, "", "земля понижается к дому — нужен отвод воды: дренаж или ливнёвка вдоль стен") }
+        }
         if let p = parcelPerimeter, p > 0 {
             let fence = "Забор по участку"
             add(fence, "Профнастил С8 2 м", ceil(p / 1.15), "лист", "периметр участка \(fmt(p, 0)) м")

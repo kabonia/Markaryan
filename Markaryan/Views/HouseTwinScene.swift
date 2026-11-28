@@ -158,9 +158,23 @@ enum TwinTextures {
     }
 }
 
+/// Что человек сделал с предметом у дома: спрятал, передвинул, поправил тип.
+struct TwinObjectState: Codable, Equatable {
+    var hidden: Bool
+    var dx = 0.0
+    var dz = 0.0
+    var kind: String?
+}
+
 @MainActor final class TwinSceneController: ObservableObject {
     let scene = SCNScene()
     let twin: HouseTwin
+    private let stateKey: String
+    private let objectsNode = SCNNode()
+    /// Предметы у дома: оставить, убрать, передвинуть (сохраняется в телефоне для этого обмера).
+    @Published private(set) var objectStates: [Int: TwinObjectState] = [:]
+    /// Какой предмет сейчас двигаем пальцем (nil — камера крутится как обычно).
+    @Published var movingObject: Int?
     let cameraNode = SCNNode()
     private let houseNode = SCNNode()
     private let panelsNode = SCNNode()
@@ -170,18 +184,30 @@ enum TwinTextures {
     @Published var showPanels = false { didSet { panelsNode.isHidden = !showPanels } }
     @Published private(set) var sun: (azimuth: Double, elevation: Double) = (180, 45)
 
-    init(twin: HouseTwin, look: TwinLook) {
+    init(twin: HouseTwin, look: TwinLook, stateKey: String = "") {
         self.twin = twin
         self.look = look
+        self.stateKey = "twinObjects." + stateKey
         scene.background.contents = TwinTextures.sky
-        // Земля — принимает тени.
+        // Земля — принимает тени; рельеф из обмера лежит поверх, дальше — ровная земля чуть ниже.
         let floor = SCNFloor()
         floor.reflectivity = 0
         let grass = SCNMaterial()
         grass.diffuse.contents = UIColor(red: 0.47, green: 0.58, blue: 0.36, alpha: 1)
         grass.lightingModel = .lambert
         floor.materials = [grass]
-        scene.rootNode.addChildNode(SCNNode(geometry: floor))
+        let floorNode = SCNNode(geometry: floor)
+        floorNode.name = "floor"
+        scene.rootNode.addChildNode(floorNode)
+        if let terrain = terrainNode() {
+            let lowest = twin.terrainHeights.compactMap { $0 }.min() ?? 0
+            floorNode.position = SCNVector3(0, Float(lowest - 0.06), 0)
+            scene.rootNode.addChildNode(terrain)
+        }
+        if let data = UserDefaults.standard.data(forKey: self.stateKey), let saved = try? JSONDecoder().decode([Int: TwinObjectState].self, from: data) {
+            objectStates = saved
+        }
+        scene.rootNode.addChildNode(objectsNode)
         scene.rootNode.addChildNode(houseNode)
         scene.rootNode.addChildNode(panelsNode)
         panelsNode.isHidden = true
@@ -214,7 +240,160 @@ enum TwinTextures {
         scene.rootNode.addChildNode(northArrow())
         buildHouse()
         buildPanels()
+        buildObjects()
         setSun(Date())
+    }
+
+    // MARK: Рельеф
+
+    /// Сетка высот из обмера → поверхность с травой; клетки без съёмки пропускаются.
+    private func terrainNode() -> SCNNode? {
+        guard let o = twin.terrainOrigin, twin.terrainCols > 1, twin.terrainRows > 1 else { return nil }
+        let cols = twin.terrainCols, rows = twin.terrainRows, cell = twin.terrainCell
+        func h(_ i: Int, _ j: Int) -> Double? {
+            guard i >= 0, j >= 0, i < cols, j < rows else { return nil }
+            return twin.terrainHeights[j * cols + i]
+        }
+        var vertices: [SCNVector3] = [], normals: [SCNVector3] = [], uvs: [CGPoint] = [], index: [Int: Int32] = [:]
+        for j in 0..<rows {
+            for i in 0..<cols {
+                guard let y = h(i, j) else { continue }
+                let x = o.x + (Double(i) + 0.5) * cell, z = o.z + (Double(j) + 0.5) * cell
+                index[j * cols + i] = Int32(vertices.count)
+                vertices.append(SCNVector3(Float(x), Float(y), Float(z)))
+                let dx = ((h(i + 1, j) ?? y) - (h(i - 1, j) ?? y)) / (2 * cell), dz = ((h(i, j + 1) ?? y) - (h(i, j - 1) ?? y)) / (2 * cell)
+                let n = P3(x: -dx, y: 1, z: -dz).unit
+                normals.append(SCNVector3(Float(n.x), Float(n.y), Float(n.z)))
+                uvs.append(CGPoint(x: x / 2, y: z / 2))
+            }
+        }
+        var tris: [Int32] = []
+        for j in 0..<(rows - 1) {
+            for i in 0..<(cols - 1) {
+                guard let a = index[j * cols + i], let b = index[j * cols + i + 1], let c = index[(j + 1) * cols + i + 1], let d = index[(j + 1) * cols + i] else { continue }
+                tris += [a, d, c, a, c, b]
+            }
+        }
+        guard !tris.isEmpty else { return nil }
+        let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(normals: normals), SCNGeometrySource(textureCoordinates: uvs)],
+                                   elements: [SCNGeometryElement(indices: tris, primitiveType: .triangles)])
+        var seed: UInt64 = 3
+        let grass = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256)).image { ctx in
+            UIColor(red: 0.45, green: 0.57, blue: 0.33, alpha: 1).setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 256, height: 256))
+            for _ in 0..<3500 {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                let k = 0.82 + CGFloat(seed & 63) / 210
+                UIColor(red: 0.45 * k, green: 0.57 * k, blue: 0.33 * k, alpha: 1).setFill()
+                ctx.fill(CGRect(x: CGFloat(seed >> 40 & 255), y: CGFloat(seed >> 20 & 255), width: 2, height: 3))
+            }
+        }
+        geometry.materials = [material(grass, tile: CGSize(width: 1, height: 1), roughness: 0.95)]
+        let node = SCNNode(geometry: geometry)
+        node.name = "terrain"
+        node.castsShadow = false
+        return node
+    }
+
+    // MARK: Предметы у дома
+
+    func state(of id: Int) -> TwinObjectState {
+        objectStates[id] ?? TwinObjectState(hidden: twin.surroundingObjects.first { $0.id == id }?.hiddenByDefault ?? false)
+    }
+    func setHidden(_ id: Int, _ hidden: Bool) { var s = state(of: id); s.hidden = hidden; save(id, s) }
+    func setKind(_ id: Int, _ kind: String) { var s = state(of: id); s.kind = kind; save(id, s) }
+    func move(_ id: Int, to p: P2) {
+        guard let o = twin.surroundingObjects.first(where: { $0.id == id }) else { return }
+        var s = state(of: id); s.dx = p.x - o.center.x; s.dz = p.z - o.center.z; s.hidden = false; save(id, s)
+    }
+    func resetObjects() { objectStates = [:]; UserDefaults.standard.removeObject(forKey: stateKey); buildObjects() }
+    private func save(_ id: Int, _ s: TwinObjectState) {
+        objectStates[id] = s
+        if let data = try? JSONEncoder().encode(objectStates) { UserDefaults.standard.set(data, forKey: stateKey) }
+        buildObjects()
+    }
+
+    private func buildObjects() {
+        objectsNode.childNodes.forEach { $0.removeFromParentNode() }
+        for o in twin.surroundingObjects {
+            let st = state(of: o.id)
+            guard !st.hidden else { continue }
+            let center = P2(x: o.center.x + st.dx, z: o.center.z + st.dz)
+            let node = objectNode(o, kind: st.kind ?? o.kind)
+            node.position = SCNVector3(Float(center.x), Float(twin.groundHeight(at: center)), Float(center.z))
+            node.eulerAngles.y = Float(-o.yawDeg * .pi / 180)
+            node.name = "obj-\(o.id)"
+            if movingObject == o.id { node.opacity = 0.75 }
+            objectsNode.addChildNode(node)
+        }
+    }
+
+    /// Простая аккуратная модель предмета по его размерам (длина — по x, ширина — по z, высота — вверх).
+    private func objectNode(_ o: TwinObject, kind: String) -> SCNNode {
+        let root = SCNNode()
+        let l = max(0.3, o.length), w = max(0.3, o.width), h = max(0.3, o.height)
+        func box(_ bx: Double, _ by: Double, _ bz: Double, _ y: Double, _ m: SCNMaterial, chamfer: Double = 0.05) -> SCNNode {
+            let g = SCNBox(width: CGFloat(bx), height: CGFloat(by), length: CGFloat(bz), chamferRadius: CGFloat(chamfer))
+            g.materials = [m]
+            let n = SCNNode(geometry: g); n.position = SCNVector3(0, Float(y), 0); n.castsShadow = true
+            return n
+        }
+        switch kind {
+        case "car":
+            let palette: [UIColor] = [UIColor(white: 0.92, alpha: 1), UIColor(white: 0.62, alpha: 1), UIColor(white: 0.12, alpha: 1),
+                                      UIColor(red: 0.16, green: 0.27, blue: 0.48, alpha: 1), UIColor(red: 0.55, green: 0.1, blue: 0.1, alpha: 1)]
+            let paint = color(palette[o.id % palette.count], roughness: 0.25, metalness: 0.6)
+            let carL = max(3.6, min(5.2, l)), carW = max(1.7, min(2.0, w)), carH = max(1.35, min(1.9, h))
+            root.addChildNode(box(carL, carH * 0.5, carW, 0.25 + carH * 0.25, paint, chamfer: 0.12))
+            let glass = color(UIColor(red: 0.15, green: 0.2, blue: 0.26, alpha: 1), roughness: 0.05, metalness: 0.7)
+            let cabin = box(carL * 0.55, carH * 0.42, carW * 0.88, 0.25 + carH * 0.71, glass, chamfer: 0.12)
+            cabin.position.x = Float(-carL * 0.05)
+            root.addChildNode(cabin)
+            let tyre = color(UIColor(white: 0.08, alpha: 1), roughness: 0.9)
+            for (sx, sz) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                let g = SCNCylinder(radius: 0.33, height: 0.24); g.materials = [tyre]
+                let wheel = SCNNode(geometry: g)
+                wheel.eulerAngles.x = .pi / 2
+                wheel.position = SCNVector3(Float(sx * carL * 0.33), 0.33, Float(sz * (carW / 2 - 0.08)))
+                root.addChildNode(wheel)
+            }
+        case "person":
+            let body = SCNCapsule(capRadius: 0.2, height: CGFloat(max(1.0, h - 0.25)))
+            body.materials = [color(UIColor(red: 0.3, green: 0.35, blue: 0.45, alpha: 1), roughness: 0.8)]
+            let n = SCNNode(geometry: body); n.position = SCNVector3(0, Float(max(1.0, h - 0.25) / 2), 0)
+            root.addChildNode(n)
+            let head = SCNSphere(radius: 0.12); head.materials = [color(UIColor(red: 0.85, green: 0.7, blue: 0.6, alpha: 1))]
+            let hn = SCNNode(geometry: head); hn.position = SCNVector3(0, Float(h - 0.12), 0)
+            root.addChildNode(hn)
+        case "tree":
+            let crown = max(0.8, o.crown ?? max(l, w) / 2)
+            let trunkH = max(1.0, h - crown * 1.6)
+            let trunk = SCNCylinder(radius: CGFloat(max(0.1, min(0.3, crown * 0.12))), height: CGFloat(trunkH + crown * 0.5))
+            trunk.materials = [color(UIColor(red: 0.36, green: 0.26, blue: 0.18, alpha: 1), roughness: 0.9)]
+            let t = SCNNode(geometry: trunk); t.position = SCNVector3(0, Float((trunkH + crown * 0.5) / 2), 0); t.castsShadow = true
+            root.addChildNode(t)
+            let leaves = color(UIColor(red: 0.22, green: 0.42, blue: 0.2, alpha: 1), roughness: 0.95)
+            for (dy, r, dx) in [(0.0, 1.0, 0.0), (crown * 0.45, 0.75, crown * 0.3), (crown * 0.2, 0.7, -crown * 0.35)] {
+                let s = SCNSphere(radius: CGFloat(crown * r)); s.materials = [leaves]; s.segmentCount = 18
+                let n = SCNNode(geometry: s); n.position = SCNVector3(Float(dx), Float(trunkH + crown * 0.8 + dy), 0); n.castsShadow = true
+                root.addChildNode(n)
+            }
+        case "bush":
+            let s = SCNSphere(radius: 0.5); s.materials = [color(UIColor(red: 0.27, green: 0.47, blue: 0.24, alpha: 1), roughness: 0.95)]
+            let n = SCNNode(geometry: s); n.scale = SCNVector3(Float(l), Float(h), Float(w)); n.position = SCNVector3(0, Float(h / 2), 0); n.castsShadow = true
+            root.addChildNode(n)
+        case "fence":
+            root.addChildNode(box(l, h, 0.06, h / 2, color(UIColor(red: 0.45, green: 0.38, blue: 0.3, alpha: 1), roughness: 0.8), chamfer: 0))
+        case "structure":
+            let wallMat = color(UIColor(red: 0.62, green: 0.55, blue: 0.47, alpha: 1), roughness: 0.85)
+            root.addChildNode(box(l, h * 0.72, w, h * 0.36, wallMat, chamfer: 0))
+            let roof = SCNPyramid(width: CGFloat(l + 0.4), height: CGFloat(h * 0.28), length: CGFloat(w + 0.4))
+            roof.materials = [color(look.roof, roughness: 0.4, metalness: 0.3)]
+            let rn = SCNNode(geometry: roof); rn.position = SCNVector3(0, Float(h * 0.72), 0); rn.castsShadow = true
+            root.addChildNode(rn)
+        default:
+            root.addChildNode(box(l, h, w, h / 2, color(UIColor(white: 0.6, alpha: 1), roughness: 0.8)))
+        }
+        return root
     }
 
     // MARK: Солнце
@@ -433,8 +612,29 @@ enum TwinTextures {
 
 struct TwinSceneView: UIViewRepresentable {
     @ObservedObject var controller: TwinSceneController
+
+    final class Coordinator: NSObject {
+        let controller: TwinSceneController
+        weak var panRecognizer: UIPanGestureRecognizer?
+        init(_ controller: TwinSceneController) { self.controller = controller }
+        /// Ведём пальцем — выбранный предмет едет по земле (рельеф или ровная земля).
+        @MainActor @objc func pan(_ g: UIPanGestureRecognizer) {
+            guard let view = g.view as? SCNView, let id = controller.movingObject else { return }
+            let hits = view.hitTest(g.location(in: view), options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
+            guard let hit = hits.first(where: { $0.node.name == "terrain" || $0.node.name == "floor" }) else { return }
+            controller.move(id, to: P2(x: Double(hit.worldCoordinates.x), z: Double(hit.worldCoordinates.z)))
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(controller) }
+
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.isEnabled = false
+        view.addGestureRecognizer(pan)
+        context.coordinator.panRecognizer = pan
         view.scene = controller.scene
         view.pointOfView = controller.cameraNode
         view.allowsCameraControl = true
@@ -447,5 +647,9 @@ struct TwinSceneView: UIViewRepresentable {
         view.defaultCameraController.minimumVerticalAngle = 2
         return view
     }
-    func updateUIView(_ view: SCNView, context: Context) {}
+    func updateUIView(_ view: SCNView, context: Context) {
+        // Пока двигаем предмет — камера стоит, палец двигает предмет.
+        view.allowsCameraControl = controller.movingObject == nil
+        context.coordinator.panRecognizer?.isEnabled = controller.movingObject != nil
+    }
 }

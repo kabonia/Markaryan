@@ -140,6 +140,7 @@ struct HouseScanView: View {
                     Label("Днём, лучше в пасмурную погоду — без резких теней", systemImage: "sun.haze")
                     Label("Обойдите дом по кругу в 4–8 м от стен", systemImage: "figure.walk.circle")
                     Label("Второй круг — дальше, с поднятой камерой: крыша и фронтоны", systemImage: "house")
+                    Label("Третий круг — телефон к земле: рельеф, машины, деревья", systemImage: "mountain.2")
                     Label("Идите медленно, 5–10 минут. Кольцо вверху покажет, что осталось", systemImage: "circle.dashed")
                 }
                 .font(.subheadline)
