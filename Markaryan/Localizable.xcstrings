@@ -10143,6 +10143,28 @@
         }
       }
     },
+    "Ваш дом с этой отделкой — как рендер архитектора, на закате. Кадры и видео 4K.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your house with this finish, like an architect's render at sunset. Shots and 4K video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu casa con este acabado, como un render de arquitecto al atardecer. Imágenes y vídeo 4K."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带此饰面的您的房屋，如日落时的建筑渲染图。画面与4K视频。"
+          }
+        }
+      }
+    },
     "Ваша компания и логотип в коммерческих предложениях": {
       "extractionState": "manual",
       "localizations": {
@@ -24244,6 +24266,28 @@
         }
       }
     },
+    "ИИ превратит ракурсы каждой комнаты в фотореалистичные кадры — как рендер архитектора. Тур сохранится на iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will turn views of every room into photorealistic shots, like an architect's render. The tour is saved on your iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA convertirá las vistas de cada habitación en imágenes fotorrealistas, como un render de arquitecto. El tour se guarda en tu iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI会把每个房间的视角变成照片级画面，如同建筑师的渲染图。导览会保存在您的iPhone上。"
+          }
+        }
+      }
+    },
     "ИИ превратит точную 3D‑модель комнаты в фотореалистичный рендер в стиле «%@», не сдвигая стены и мебель. Около 1–2 минут.": {
       "localizations": {
         "en": {
@@ -24262,6 +24306,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 将根据房间的精确 3D 模型生成“%@”风格的照片级效果图，墙体和家具位置不变。约需 1–2 分钟。"
+          }
+        }
+      }
+    },
+    "ИИ превратит три ракурса вашего дома с выбранной отделкой в фотореалистичные кадры на закате.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will turn three views of your house with the chosen finish into photorealistic sunset shots."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA convertirá tres vistas de tu casa con el acabado elegido en imágenes fotorrealistas al atardecer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI会把您房屋（所选饰面）的三个视角变成日落时的照片级画面。"
           }
         }
       }
@@ -26987,6 +27053,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "LiDAR 帧数:%lld/%lld;已剔除模糊帧:%lld;处理用时 %lld 秒。"
+          }
+        }
+      }
+    },
+    "Кадры": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shots"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imágenes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面"
+          }
+        }
+      }
+    },
+    "Каждый кадр — фотореалистичный рендер вашего дизайна. Около 20–40 секунд на кадр.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each shot is a photorealistic render of your design. About 20–40 seconds per shot."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada imagen es un render fotorrealista de tu diseño. Unos 20–40 segundos por imagen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每张都是您设计的照片级渲染，每张约20–40秒。"
           }
         }
       }
@@ -59802,6 +59912,28 @@
         }
       }
     },
+    "Рисуем дом: %lld из %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rendering the house: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creando la casa: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成房屋：%lld/%lld"
+          }
+        }
+      }
+    },
     "Рисуем дом… около 1–2 минут": {
       "localizations": {
         "en": {
@@ -59842,6 +59974,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在绘制房间……约1–2分钟"
+          }
+        }
+      }
+    },
+    "Рисуем фото‑тур: %lld из %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rendering the photo tour: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creando el tour fotográfico: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成照片导览：%lld/%lld"
           }
         }
       }
@@ -62465,6 +62619,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "做岩土勘察，或至少挖个探坑查看地基条件"
+          }
+        }
+      }
+    },
+    "Сделать фотореализм": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make it photorealistic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacerlo fotorrealista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成照片级效果"
+          }
+        }
+      }
+    },
+    "Сделать фото‑тур": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a photo tour"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear tour fotográfico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成照片导览"
           }
         }
       }
@@ -74853,6 +75051,72 @@
         }
       }
     },
+    "Фотореализм: %lld кадра": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photorealism: %lld shots"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotorrealismo: %lld imágenes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级效果：%lld张"
+          }
+        }
+      }
+    },
+    "Фотореализм: %lld кадра — %lld кредитов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photorealism: %lld shots — %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotorrealismo: %lld imágenes — %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级效果：%lld张——%lld积分"
+          }
+        }
+      }
+    },
+    "Фотореалистичный дом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photorealistic house"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casa fotorrealista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级房屋"
+          }
+        }
+      }
+    },
     "Фотореалистичный рендер по точной геометрии, ваши материалы.": {
       "localizations": {
         "en": {
@@ -74959,6 +75223,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片日志"
+          }
+        }
+      }
+    },
+    "Фото‑тур": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo tour"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tour fotográfico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片导览"
+          }
+        }
+      }
+    },
+    "Фото‑тур: %lld кадров": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo tour: %lld shots"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tour fotográfico: %lld imágenes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片导览：%lld张"
+          }
+        }
+      }
+    },
+    "Фото‑тур: %lld кадров — %lld кредитов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo tour: %lld shots — %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tour fotográfico: %lld imágenes — %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片导览：%lld张——%lld积分"
           }
         }
       }

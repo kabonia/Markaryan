@@ -1,5 +1,6 @@
 import SwiftUI
 import QuickLook
+import SceneKit
 
 // MARK: - «Цифровой двойник дома»: 3D‑конструктор, солнце и тени, панели, энергоаудит, ведомость, чертежи
 
@@ -63,6 +64,11 @@ struct HouseTwinView: View {
     // Файлы.
     @State private var shareFile: SharedFile?
     @State private var arURL: URL?
+    @State private var housePhotos: HousePhotoCover?
+    @State private var houseProgress: (done: Int, total: Int)?
+    @State private var confirmHousePhotos = false
+    @State private var houseNote: String?
+    struct HousePhotoCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
 
     @MainActor init(twin: HouseTwin, look: TwinLook, initialTab: Tab = .model) {
         self.twin = twin
@@ -109,6 +115,20 @@ struct HouseTwinView: View {
         .navigationTitle("Цифровой двойник").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .quickLookPreview($arURL)
+        .fullScreenCover(item: $housePhotos) { cover in PhotoTourScreen(frames: cover.frames, map: nil, title: "Дом".tr) }
+        .confirmationDialog(housePhotosQuestion, isPresented: $confirmHousePhotos, titleVisibility: .visible) {
+            Button("Сделать фотореализм") { Task { await makeHousePhotos() } }
+            Button("Отмена", role: .cancel) {}
+        } message: { Text("ИИ превратит три ракурса вашего дома с выбранной отделкой в фотореалистичные кадры на закате.") }
+        .overlay {
+            if let p = houseProgress {
+                VStack(spacing: 14) {
+                    ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
+                    Text(String(format: "Рисуем дом: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.8)).ignoresSafeArea()
+            }
+        }
         .onAppear {
             energy.city = store.projectCity
             energy.latitude = latitude
@@ -160,6 +180,24 @@ struct HouseTwinView: View {
 
     private var modelTab: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Button { openHousePhotos() } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "sparkles").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+                        .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Фотореалистичный дом").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                        Text("Ваш дом с этой отделкой — как рендер архитектора, на закате. Кадры и видео 4K.").font(.caption).foregroundStyle(.white.opacity(0.8))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)
+                }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Lux.backdrop, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+            }
+            .buttonStyle(PremiumCardPressStyle())
+            if let houseNote { Text(houseNote.tr).font(.caption).foregroundStyle(Theme.danger) }
             card("ФАСАД") {
                 chips(TwinFacade.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.facade.rawValue) { scene.look.facade = TwinFacade(rawValue: $0) ?? .plaster }
                 swatches(TwinLook.wallColors.map(\.1), selected: scene.look.wallColor) { scene.look.wallColor = $0 }
@@ -315,6 +353,60 @@ struct HouseTwinView: View {
         return c.month == month && c.day == d
     }
     private func updateSun() { scene.setSun(day.addingTimeInterval(hour * 3600)) }
+
+    // MARK: Фотореализм дома
+
+    private var houseKey: String {
+        let l = scene.look
+        return "house-\(Int(twin.size * 100))-\(Int(twin.eave * 100))-\(l.facade.rawValue)-\(l.wallColor)-\(l.covering.rawValue)-\(l.roofColor)-\(l.frameColor)"
+    }
+
+    private var housePhotosQuestion: String {
+        let count = DemoContent.houseAngles.count
+        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+            return String(format: "Фотореализм: %lld кадра".tr, count)
+        }
+        return String(format: "Фотореализм: %lld кадра — %lld кредитов".tr, count, count * credits)
+    }
+
+    private func openHousePhotos() {
+        if let cached = PhotoTourStore.load(houseKey) { housePhotos = HousePhotoCover(frames: cached) } else { confirmHousePhotos = true }
+    }
+
+    /// Три ракурса в золотой час из 3D двойника → ИИ‑фотореализм. Кадры сохраняются — повторный просмотр бесплатный.
+    private func makeHousePhotos() async {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        houseNote = nil
+        let angles = DemoContent.houseAngles
+        houseProgress = (0, angles.count)
+        defer { houseProgress = nil; updateSun() }
+        let shooter = SCNNode()
+        shooter.camera = (scene.cameraNode.camera?.copy() as? SCNCamera) ?? SCNCamera()
+        scene.scene.rootNode.addChildNode(shooter)
+        defer { shooter.removeFromParentNode() }
+        let renderer = SCNRenderer(device: device, options: nil)
+        renderer.scene = scene.scene
+        renderer.pointOfView = shooter
+        var frames: [PhotoTourFrame] = []
+        for (index, angle) in angles.enumerated() {
+            scene.setSun(DemoContent.goldenHour)
+            let d = Float(max(8, twin.size * 1.25)), r = d * 1.28
+            shooter.position = SCNVector3(r * Float(cos(angle)), d * 0.45, r * Float(sin(angle)))
+            shooter.look(at: SCNVector3(0, Float(twin.eave * 0.55), 0))
+            let base = renderer.snapshot(atTime: 0, with: CGSize(width: 1536, height: 1152), antialiasingMode: .multisampling4X)
+            do {
+                frames.append(PhotoTourFrame(image: try await store.photorealRender(base, prompt: PhotoTourStore.exteriorPrompt).image))
+            } catch {
+                houseNote = error.localizedDescription
+                if frames.isEmpty { return }
+                break
+            }
+            houseProgress = (index + 1, angles.count)
+        }
+        if frames.count == angles.count { PhotoTourStore.save(frames, key: houseKey) }
+        Haptics.success()
+        housePhotos = HousePhotoCover(frames: frames)
+    }
 
     // MARK: Ведомость для мастеров
 

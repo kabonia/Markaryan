@@ -881,7 +881,7 @@ struct HouseScanHomeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
-                LiveTwinDemo(paused: paused).frame(height: 190)
+                DemoHouseVisual(paused: paused).frame(height: 190)
                 Text("НОВОЕ").font(.caption2.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 9).padding(.vertical, 4).background(Lux.goldGradient, in: Capsule())
                     .padding(14)

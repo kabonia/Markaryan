@@ -193,7 +193,7 @@ struct OnboardingView: View {
             VStack(spacing: 0) {
                 // Чертёж квартиры рисуется золотом и превращается в живой 3D‑интерьер с дизайном.
                 ZStack {
-                    LiveWalkDemo(showMap: true, restart: liveShown)
+                    DemoApartmentVisual(showMap: true, restart: liveShown)
                         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 1.2))
                         .shadow(color: Lux.goldMid.opacity(0.3), radius: 24, y: 10)
@@ -382,8 +382,8 @@ struct OnboardingView: View {
     /// Живой 3D там, где он есть: квартира с дизайном или дом с отделкой.
     @ViewBuilder private func powersVisual(_ g: OnboardingGoal) -> some View {
         switch g {
-        case .apartment, .designer: LiveWalkDemo(showMap: true)
-        case .house: LiveTwinDemo()
+        case .apartment, .designer: DemoApartmentVisual(showMap: true)
+        case .house: DemoHouseVisual()
         case .contractor: FeatureScene(kind: g.scene, fps: 30)
         }
     }

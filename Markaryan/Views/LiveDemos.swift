@@ -321,9 +321,9 @@ struct IntroVisual: View {
     var body: some View {
         switch intro {
         case .walkthrough, .design, .roomScan, .roomMaterials, .apartment:
-            LiveWalkDemo(showMap: true, paused: paused)
+            DemoApartmentVisual(showMap: true, paused: paused)
         case .houseScan, .houseResult:
-            LiveTwinDemo(paused: paused)
+            DemoHouseVisual(paused: paused)
         default:
             FeatureScene(kind: intro.scene, paused: paused)
         }

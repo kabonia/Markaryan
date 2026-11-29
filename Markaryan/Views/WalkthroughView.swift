@@ -151,11 +151,31 @@ extension WalkMap {
         lit = room
     }
 
-    func place(_ pose: WalkPose) {
+    func place(_ pose: WalkPose) { place(pose, node: camera) }
+
+    func place(_ pose: WalkPose, node: SCNNode) {
         let eye = SIMD3<Float>(Float(pose.x), Float(WalkMap.eye), Float(pose.y))
         let look = SIMD3<Float>(Float(cos(pose.yaw) * cos(pose.pitch)), Float(sin(pose.pitch)), Float(sin(pose.yaw) * cos(pose.pitch)))
-        camera.simdPosition = eye
-        camera.simdLook(at: eye + look, up: SIMD3<Float>(0, 1, 0), localFront: SIMD3<Float>(0, 0, -1))
+        node.simdPosition = eye
+        node.simdLook(at: eye + look, up: SIMD3<Float>(0, 1, 0), localFront: SIMD3<Float>(0, 0, -1))
+    }
+
+    /// Кадр для фото‑тура: отдельная камера, 1536 × 1152, сглаживание 4×.
+    func photoFrame(_ pose: WalkPose, room: Int, device: MTLDevice) -> UIImage {
+        let shooter = SCNNode()
+        shooter.camera = (camera.camera?.copy() as? SCNCamera) ?? SCNCamera()
+        shooter.camera?.fieldOfView = 74
+        scene.rootNode.addChildNode(shooter)
+        defer { shooter.removeFromParentNode() }
+        place(pose, node: shooter)
+        let previous = lit
+        activate(room: room)
+        let renderer = SCNRenderer(device: device, options: nil)
+        renderer.scene = scene
+        renderer.pointOfView = shooter
+        let image = renderer.snapshot(atTime: 0, with: CGSize(width: 1536, height: 1152), antialiasingMode: .multisampling4X)
+        activate(room: previous)
+        return image
     }
 
     /// Небо со склонами гор на горизонте (день) или ночное — шесть граней куба.
@@ -548,6 +568,10 @@ struct WalkthroughView: View {
     @State private var aiBusy = false
     @State private var note: String?
     @State private var controlsHidden = false
+    @State private var photoTour: PhotoTourCover?
+    @State private var photoProgress: (done: Int, total: Int)?
+    @State private var confirmPhotoTour = false
+    struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
 
     init(map: WalkMap, bodies: [WallBody]?, title: String) {
         _model = StateObject(wrappedValue: WalkthroughModel(map: map, bodies: bodies))
@@ -568,6 +592,7 @@ struct WalkthroughView: View {
             Color.black.opacity(model.dark).ignoresSafeArea().allowsHitTesting(false)
             if model.stage != nil { hud }
             if let exporting { exportOverlay(exporting) }
+            if let photoProgress { photoTourOverlay(photoProgress) }
         }
         .statusBarHidden()
         .task { await model.build() }
@@ -577,6 +602,62 @@ struct WalkthroughView: View {
             if let aiShot { NavigationStack { RenderResultView(image: aiShot, title: title) } }
         }
         .featureIntro(.walkthrough)
+        .fullScreenCover(item: $photoTour) { cover in PhotoTourScreen(frames: cover.frames, map: model.map, title: title) }
+        .confirmationDialog(photoTourQuestion, isPresented: $confirmPhotoTour, titleVisibility: .visible) {
+            Button("Сделать фото‑тур") { Task { await makePhotoTour() } }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("ИИ превратит ракурсы каждой комнаты в фотореалистичные кадры — как рендер архитектора. Тур сохранится на iPhone.")
+        }
+    }
+
+    private var photoTourQuestion: String {
+        let count = PhotoTourStore.poses(model.map).count
+        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+            return String(format: "Фото‑тур: %lld кадров".tr, count)
+        }
+        return String(format: "Фото‑тур: %lld кадров — %lld кредитов".tr, count, count * credits)
+    }
+
+    private func openPhotoTour() {
+        if let cached = PhotoTourStore.load(PhotoTourStore.key(model.map)) { photoTour = PhotoTourCover(frames: cached) }
+        else { confirmPhotoTour = true }
+    }
+
+    /// Ракурсы комнат из 3D → ИИ‑фотореализм → фото‑тур (кадры сохраняются, повторный просмотр бесплатный).
+    private func makePhotoTour() async {
+        guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice() else { return }
+        model.stopTour()
+        let poses = PhotoTourStore.poses(model.map)
+        var frames: [PhotoTourFrame] = []
+        photoProgress = (0, poses.count)
+        defer { photoProgress = nil }
+        for (index, item) in poses.enumerated() {
+            let base = stage.photoFrame(item.pose, room: item.room, device: device)
+            do {
+                let image = try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt).image
+                frames.append(PhotoTourFrame(image: image, pose: item.pose, room: item.room))
+            } catch {
+                note = error.localizedDescription
+                if frames.isEmpty { return }
+                break
+            }
+            photoProgress = (index + 1, poses.count)
+        }
+        guard !frames.isEmpty else { return }
+        if frames.count == poses.count { PhotoTourStore.save(frames, key: PhotoTourStore.key(model.map)) }
+        Haptics.success()
+        photoTour = PhotoTourCover(frames: frames)
+    }
+
+    private func photoTourOverlay(_ p: (done: Int, total: Int)) -> some View {
+        VStack(spacing: 14) {
+            ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
+            Text(String(format: "Рисуем фото‑тур: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
+            Text("Каждый кадр — фотореалистичный рендер вашего дизайна. Около 20–40 секунд на кадр.").font(.footnote).foregroundStyle(.white.opacity(0.7))
+                .multilineTextAlignment(.center).padding(.horizontal, 30)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
     }
 
     // MARK: Интерфейс поверх 3D
@@ -614,9 +695,10 @@ struct WalkthroughView: View {
                         pill(model.after ? "С дизайном" : "Как сейчас", icon: model.after ? "sparkles" : "cube") { model.after.toggle() }
                     }
                     pill(model.evening ? "Вечер" : "День", icon: model.evening ? "moon.stars.fill" : "sun.max.fill") { withAnimation { model.evening.toggle() } }
-                    pill(model.touring ? "Стоп" : "Авто‑тур", icon: model.touring ? "pause.fill" : "play.fill", filled: true) {
+                    pill(model.touring ? "Стоп" : "Авто‑тур", icon: model.touring ? "pause.fill" : "play.fill") {
                         if model.touring { model.stopTour() } else { model.startTour() }
                     }
+                    pill("Фото‑тур", icon: "sparkles", filled: true) { openPhotoTour() }
                     Menu {
                         Section("Фото этого вида") {
                             Button { photo4K(vertical: false) } label: { Label("Фото 4K — 3840 × 2160", systemImage: "photo") }
@@ -821,7 +903,29 @@ enum WalkthroughVideo {
     }
 
     /// Рисуем кадр в буфер видео: картинка 3D, мини‑карта, подписи, затемнение.
-    private static func compose(_ buffer: CVPixelBuffer, size: CGSize, frame: UIImage, map: WalkMap, pose: WalkPose, current: Int, dark: Double,
+    /// Кадр без мини‑карты и подписи (фото‑тур дома): картинка, знак приложения, затемнение.
+    static func composePlain(_ buffer: CVPixelBuffer, size: CGSize, frame: UIImage, dark: Double, vertical: Bool, title: String) {
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let cg = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+                                 bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
+                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return }
+        cg.translateBy(x: 0, y: size.height)
+        cg.scaleBy(x: 1, y: -1)
+        UIGraphicsPushContext(cg)
+        defer { UIGraphicsPopContext() }
+        frame.draw(in: CGRect(origin: .zero, size: size))
+        let unit = size.width / (vertical ? 1080 : 1920)
+        let mark = NSAttributedString(string: "\(Brand.name) · \(title)", attributes: [.font: UIFont.systemFont(ofSize: 24 * unit, weight: .semibold), .foregroundColor: UIColor.white.withAlphaComponent(0.8)])
+        let markSize = mark.size()
+        mark.draw(at: CGPoint(x: size.width - markSize.width - 44 * unit, y: size.height - markSize.height - (vertical ? 140 : 40) * unit))
+        if dark > 0.001 {
+            cg.setFillColor(UIColor.black.withAlphaComponent(CGFloat(min(1, dark))).cgColor)
+            cg.fill(CGRect(origin: .zero, size: size))
+        }
+    }
+
+    static func compose(_ buffer: CVPixelBuffer, size: CGSize, frame: UIImage, map: WalkMap, pose: WalkPose, current: Int, dark: Double,
                                 caption: String, subcaption: String, captionAlpha: Double, vertical: Bool, title: String) {
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
