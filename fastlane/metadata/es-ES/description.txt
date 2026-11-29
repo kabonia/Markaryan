@@ -1,0 +1,28 @@
+Mira tu reforma antes de empezar. Escanea una habitación o toda la casa con tu iPhone, obtén un diseño de interiores con IA y un presupuesto preciso con precios locales, y recorre tu futura casa en 3D.
+
+DISEÑO Y 3D
+• Escaneo de habitaciones con LiDAR: un plano preciso en un minuto, con paredes, ventanas, puertas y superficies.
+• Diseño por foto: tu habitación con un nuevo estilo en un minuto, con tus materiales y muebles.
+• Recorrido 3D por tu casa con minimapa del plano: «Con diseño / Como está ahora», día y noche.
+• Fotos y vídeo del recorrido en 4K para Reels, Stories, anuncios y tu contratista.
+
+PRESUPUESTOS HONESTOS
+• Presupuestos a partir de planos, memorias o Excel: cantidades, materiales con desperdicio y precios locales con enlaces.
+• Revisa el presupuesto de tu contratista: cada línea comparada con el mercado, con el sobrecoste y lo que falta.
+• Calculadoras de materiales: hormigón, azulejo, mampostería, cubierta, enlucido y más.
+
+MIDE LO QUE SEA
+• Medición 3D de la casa: muros, tejado, ventanas, superficies de tejado y fachada, y el terreno alrededor.
+• Escaneo 3D por fotos: una copia 3D fotorrealista de cualquier cosa. Mide un montón o una excavación con un toque: metros cúbicos, toneladas y camiones; exporta a Unreal Engine y Blender.
+• Cinta métrica AR y conteo de varillas, tubos y tablas por foto.
+
+CONTROLA TU OBRA
+• Presupuesto, estimación y gasto real en una pantalla: el sobrecoste se ve al instante.
+• Fotografía un ticket y el importe pasa a los gastos del proyecto.
+• Tareas, etapas, fotos de trabajos ocultos y acceso compartido para tu familia y tu contratista.
+• Inspección de la reforma: el LiDAR mide la planitud de paredes y suelos, la IA detecta defectos y genera un informe PDF.
+
+GRATIS Y JUSTO
+Las calculadoras, el escaneo de habitaciones, la cinta métrica AR, el escaneo 3D por fotos y el recorrido 3D son gratis. Las funciones de IA usan créditos; si la IA falla, se devuelven. Tus presupuestos y escaneos solo los ves tú.
+
+Soporte dentro de la app: Perfil → Soporte.

@@ -43,6 +43,8 @@ struct HouseResult: Codable, Equatable {
         var polygon: Polygon?
         /// Углы в мире ARKit [x, z], метры.
         var corners: [[Double]]?
+        /// Направление главной стены от оси x мира, градусы (для Г‑образного контура).
+        var axisDeg: Double?
     }
     struct Detail: Codable, Equatable {
         var kind: String?
@@ -124,6 +126,52 @@ struct HouseResult: Codable, Equatable {
     var blockedSide: Control?
     var quality: Quality?
     var geo: Geo?
+    /// Уровень земли в мире ARKit (высоты окон считаются от него).
+    var groundY: Double?
+    /// Рельеф вокруг дома и предметы рядом (машины, люди, деревья…).
+    var surroundings: Surroundings?
+
+    struct Surroundings: Codable, Equatable {
+        struct Stats: Codable, Equatable {
+            var cells: Int?
+            var min: Double?
+            var max: Double?
+            var range: Double?
+            var slopePct: Double?
+            var fallAzimuthDeg: Double?
+            var cutM3: Double?
+            var fillM3: Double?
+            var padArea: Double?
+            var towardHouse: Bool?
+        }
+        struct Terrain: Codable, Equatable {
+            /// Левый‑верхний угол сетки в мире ARKit [x, z]; высоты — от уровня земли у дома, метры (null — не снято).
+            var origin: [Double]?
+            var cell: Double?
+            var cols: Int?
+            var rows: Int?
+            var heights: [Double?]?
+            var stats: Stats?
+        }
+        struct Object: Codable, Equatable, Identifiable {
+            var id: Int
+            /// car · person · tree · bush · fence · structure · object
+            var kind: String
+            var ru: String?
+            /// Центр в мире ARKit [x, z].
+            var center: [Double]
+            var base: Double?
+            /// Длина, ширина, высота, м.
+            var size: [Double]
+            var yawDeg: Double?
+            var points: Int?
+            var crown: Double?
+            /// remove — по умолчанию спрятать (люди в кадре).
+            var suggest: String?
+        }
+        var terrain: Terrain?
+        var objects: [Object]?
+    }
 
     var roofTitle: String {
         if let ru = roof?.byPhoto?.roofTypeRu, !ru.isEmpty { return ru.prefix(1).uppercased() + String(ru.dropFirst()) }

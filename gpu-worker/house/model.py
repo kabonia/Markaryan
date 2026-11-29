@@ -251,6 +251,17 @@ def build_house(planes: list[Plane], cloud: o3d.geometry.PointCloud | None = Non
     else:
         ground_y = float(min(np.percentile(w.points[:, 1], 1) for w in walls))
 
+    # Стены дома — выше 2,15 м и шире 1 м. Бок машины у стены, человек, ствол дерева, низкий забор — не стены:
+    # иначе дом «растёт» до машины и предметы попадают в контур.
+    def is_house_wall(w: Plane) -> bool:
+        ys = w.points[:, 1]
+        along = np.array([-w.normal[2], 0.0, w.normal[0]])
+        return (float(np.percentile(ys, 98)) - ground_y >= 2.15 and float(np.percentile(ys, 98) - np.percentile(ys, 2)) >= 1.5
+                and float(np.ptp(w.points @ along)) >= 1.0)
+
+    tall = [w for w in walls if is_house_wall(w)]
+    if tall:
+        walls = tall
     ceilings = [g for g in grounds if np.median(g.points[:, 1]) - ground_y > 1.9 and g.size > 300]
     indoor = bool(ceilings)
     theta = _dominant_axis(walls)

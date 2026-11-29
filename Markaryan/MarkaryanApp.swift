@@ -141,14 +141,14 @@ struct SecondaryActionLabel: View {
     }
 }
 struct PremiumPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label.scaleEffect(configuration.isPressed ? 0.975 : 1).opacity(configuration.isPressed ? 0.88 : 1).animation(.easeOut(duration: 0.16), value: configuration.isPressed) }
+    func makeBody(configuration: Configuration) -> some View { configuration.label.scaleEffect(configuration.isPressed ? 0.965 : 1).opacity(configuration.isPressed ? 0.9 : 1).animation(.spring(response: 0.26, dampingFraction: 0.68), value: configuration.isPressed) }
 }
 struct PremiumCardPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .opacity(configuration.isPressed ? 0.9 : 1)
-            .animation(.easeOut(duration: 0.18), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .opacity(configuration.isPressed ? 0.94 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
 struct SectionTitle: View {

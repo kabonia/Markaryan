@@ -62,8 +62,20 @@ enum Units {
 
     /// Площадь: «64,0 м²» или «689 sq ft».
     static func area(_ squareMeters: Double, digits: Int = 1) -> String {
-        guard imperial else { return "\(number(squareMeters, digits: digits)) м²" }
+        guard imperial else { return "\(number(squareMeters, digits: digits)) " + "м²".tr }
         return "\(number(squareMeters * 10.7639, digits: 0)) sq ft"
+    }
+
+    /// Объём: «15,7 м³» или «20.5 yd³».
+    static func volume(_ cubicMeters: Double) -> String {
+        guard imperial else { return "\(number(cubicMeters, digits: cubicMeters < 10 ? 2 : 1)) " + "м³".tr }
+        return "\(number(cubicMeters * 1.30795, digits: 1)) yd³"
+    }
+
+    /// Масса сыпучего: «25,1 т» или «27.7 tons» (короткие американские тонны).
+    static func weight(_ tonnes: Double) -> String {
+        guard imperial else { return "\(number(tonnes, digits: 1)) " + "т".tr }
+        return "\(number(tonnes * 1.10231, digits: 1)) tons"
     }
 
     /// Разница с рулеткой: «+0,4 см» или «+0.2″».

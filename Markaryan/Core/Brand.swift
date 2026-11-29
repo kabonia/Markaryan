@@ -74,6 +74,10 @@ struct PanelCardModifier: ViewModifier {
                     .shadow(color: Color(red: 0.25, green: 0.20, blue: 0.10).opacity(fill == Theme.panel ? 0.08 : 0), radius: 14, y: 6)
             }
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 0.6))
+            // Плавность: у краёв экрана карточка чуть прозрачнее и меньше, в центре — во всю силу (только в прокрутке).
+            .scrollTransition(.interactive) { card, phase in
+                card.opacity(phase.isIdentity ? 1 : 0.88).scaleEffect(phase.isIdentity ? 1 : 0.97)
+            }
     }
 }
 

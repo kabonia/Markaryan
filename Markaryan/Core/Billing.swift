@@ -143,7 +143,7 @@ struct BillingView: View {
         ("vision", "Счёт по фото", "сколько штук на фото, разбор фото", "camera.viewfinder"),
         ("smeta", "Смета по документам", "до 2 листов чертежей", "doc.text.fill"),
         ("smetaPage", "…каждый следующий лист", "сверх двух листов", "doc.on.doc.fill"),
-        ("priceEstimate10", "Цены по рынку", "за каждые 10 позиций, со ссылками", "rublesign.circle.fill"),
+        ("priceEstimate25", "Цены по рынку", "лист до 25 позиций, со ссылками", "rublesign.circle.fill"),
         ("chat", "Вопрос сильной модели", "сложный вопрос ИИ", "sparkles"),
         ("material", "Свой материал", "распознать плитку, обои по фото", "square.grid.3x3.fill"),
         ("helper", "Помощник", "сверх бесплатных в день", "bubble.left.fill"),

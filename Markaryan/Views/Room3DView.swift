@@ -37,9 +37,10 @@ enum Room3DBuilder {
     }
 
     /// Procedural wooden planks for the floor.
-    static func woodTexture(base: UIColor) -> UIImage {
+    static func woodTexture(base: UIColor, scale: CGFloat? = nil) -> UIImage {
         let size = CGSize(width: 512, height: 512)
-        return UIGraphicsImageRenderer(size: size).image { context in
+        let format = UIGraphicsImageRendererFormat.preferred(); if let scale { format.scale = scale }
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
             var hue: CGFloat = 0, sat: CGFloat = 0, bri: CGFloat = 0, alpha: CGFloat = 0
             base.getHue(&hue, saturation: &sat, brightness: &bri, alpha: &alpha)
             let plankHeight: CGFloat = 64
@@ -62,9 +63,10 @@ enum Room3DBuilder {
     }
 
     /// Procedural porcelain tiles for the floor: 4 × 4 tiles with grout lines and a slight shade per tile.
-    static func tileTexture(base: UIColor) -> UIImage {
+    static func tileTexture(base: UIColor, scale: CGFloat? = nil) -> UIImage {
         let size = CGSize(width: 512, height: 512)
-        return UIGraphicsImageRenderer(size: size).image { context in
+        let format = UIGraphicsImageRendererFormat.preferred(); if let scale { format.scale = scale }
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
             var hue: CGFloat = 0, sat: CGFloat = 0, bri: CGFloat = 0, alpha: CGFloat = 0
             base.getHue(&hue, saturation: &sat, brightness: &bri, alpha: &alpha)
             UIColor(hue: hue, saturation: sat * 0.6, brightness: max(0, min(1, bri * 0.82)), alpha: 1).setFill() // grout
@@ -323,7 +325,10 @@ enum Room3DBuilder {
         return inside
     }
 
-    static func scene(plan: FloorPlan, proposal original: DesignProposal?, mode: Room3DViewMode = .interior, viewpoint: Int = 0, shot: InteriorShot? = nil) -> SCNScene {
+    /// `walk` — для 3D‑прогулки: стекло прозрачное (за окном небо), дверные проёмы открыты, свет без теней и с именами —
+    /// прогулка включает его по комнатам. `body` — стены с учётом соседних комнат квартиры.
+    static func scene(plan: FloorPlan, proposal original: DesignProposal?, mode: Room3DViewMode = .interior, viewpoint: Int = 0, shot: InteriorShot? = nil,
+                      walk: Bool = false, body bodyOverride: WallBody? = nil) -> SCNScene {
         let scene = SCNScene()
         // Items are always placed inside the scanned outline (no furniture behind a wall).
         let proposal = original?.placed(in: plan)
@@ -349,7 +354,9 @@ enum Room3DBuilder {
         let floorMaterial = material(.white, roughness: 0.55)
         // The floor of the concept: porcelain tiles (bathroom, kitchen, stone) or wooden planks — the photo AI keeps what it sees.
         let tiledFloor = DrawingsPDF.isTiledFloor(RoomKind.detect(plan: plan, proposal: proposal), proposal?.floor)
-        floorMaterial.diffuse.contents = tiledFloor ? tileTexture(base: floorBase) : woodTexture(base: floorBase)
+        // Прогулка снимается и в 4K: пол — 1536 точек на текстуру на любом iPhone (иначе — как у экрана).
+        let textureScale: CGFloat? = walk ? 3 : nil
+        floorMaterial.diffuse.contents = tiledFloor ? tileTexture(base: floorBase, scale: textureScale) : woodTexture(base: floorBase, scale: textureScale)
         floorMaterial.diffuse.wrapS = .repeat; floorMaterial.diffuse.wrapT = .repeat
         // SCNShape maps the texture once over the whole floor: repeat it so one texture ≈ 1.6 m of planks (≈ 20 cm wide)
         // or 2.4 m of tiles (4 × 600 mm).
@@ -382,7 +389,7 @@ enum Room3DBuilder {
         // The scanned line is the inner face of the wall: the wall goes outward with mitred corners (`WallBody`), the same
         // as on the drawings, so furniture stands against the wall and not inside it. Doors and windows are real
         // openings with reveals; the glass and the door leaf sit inside the wall.
-        let body = WallBody(plan: plan)
+        let body = bodyOverride ?? WallBody(plan: plan)
         func prism(_ polygon: [PlanPoint], from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial) {
             guard top - bottom > 0.005, polygon.count >= 3 else { return }
             let path = UIBezierPath()
@@ -415,6 +422,13 @@ enum Room3DBuilder {
         let glass = material(UIColor(red: 0.80, green: 0.90, blue: 1.0, alpha: 1), roughness: 0.05)
         glass.emission.contents = UIColor(red: 0.75, green: 0.85, blue: 1.0, alpha: 1)
         glass.emission.intensity = 0.8
+        if walk {
+            // Сквозь стекло видно небо и землю вокруг дома.
+            glass.emission.intensity = 0.05
+            glass.transparency = 0.18
+            glass.writesToDepthBuffer = false
+            glass.isDoubleSided = true
+        }
         let frame = material(UIColor(white: 0.98, alpha: 1), roughness: 0.5)
         let doorMaterial = material(UIColor(red: 0.62, green: 0.48, blue: 0.34, alpha: 1), roughness: 0.55)
         for gap in body.gaps {
@@ -432,7 +446,7 @@ enum Room3DBuilder {
                 band(gap.innerStart, gap.innerEnd, outward: gap.outward, depth: 0.015, from: 0, to: 0.08, skirting)
             case .door:
                 top = min(opening.height > 1.5 ? CGFloat(opening.height) : 2.05, height - 0.05)
-                slab(gap, near: 0.05, far: 0.3, from: 0, to: top, doorMaterial)
+                if !walk { slab(gap, near: 0.05, far: 0.3, from: 0, to: top, doorMaterial) }
             case .opening:
                 top = min(opening.height > 1.5 ? CGFloat(opening.height) : 2.1, height - 0.05)
             case .wall:
@@ -462,10 +476,10 @@ enum Room3DBuilder {
         }
 
         // Lights: soft ambient, sun through the windows, warm ceiling lights
-        let ambient = SCNNode(); ambient.light = SCNLight(); ambient.light?.type = .ambient; ambient.light?.intensity = mode == .interior ? 150 : 300
+        let ambient = SCNNode(); ambient.name = "ambient"; ambient.light = SCNLight(); ambient.light?.type = .ambient; ambient.light?.intensity = mode == .interior ? 150 : 300
         ambient.light?.color = UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
         scene.rootNode.addChildNode(ambient)
-        let sun = SCNNode(); sun.light = SCNLight(); sun.light?.type = .directional; sun.light?.intensity = mode == .interior ? 500 : 650
+        let sun = SCNNode(); sun.name = "sun"; sun.light = SCNLight(); sun.light?.type = .directional; sun.light?.intensity = mode == .interior ? 500 : 650
         sun.light?.castsShadow = true; sun.light?.shadowRadius = 8; sun.light?.shadowSampleCount = 8
         sun.light?.shadowColor = UIColor.black.withAlphaComponent(0.3)
         sun.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 5, 0)
@@ -490,7 +504,8 @@ enum Room3DBuilder {
                         lamp.light?.spotInnerAngle = 30; lamp.light?.spotOuterAngle = 95
                         lamp.light?.color = UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
                         lamp.light?.attenuationStartDistance = 0.4; lamp.light?.attenuationEndDistance = 5
-                        lamp.light?.castsShadow = true; lamp.light?.shadowRadius = 10; lamp.light?.shadowSampleCount = 6
+                        lamp.name = "roomLight"
+                        lamp.light?.castsShadow = !walk; lamp.light?.shadowRadius = 10; lamp.light?.shadowSampleCount = 6
                         lamp.light?.shadowColor = UIColor.black.withAlphaComponent(0.28)
                         lamp.position = SCNVector3(Float(x), Float(wallHeight - 0.05), Float(z))
                         lamp.eulerAngles.x = -.pi / 2

@@ -15,7 +15,7 @@ const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 test('цена = 3–4 × себестоимости: отдельные функции и пакеты (сайт и App Store 15 %)', () => {
   // Обычная себестоимость, ₽ (docs/audit/ECONOMICS-2026-11.md); 1 кредит ≈ 10 ₽ чистыми.
-  const cost = { chat: 6, vision: 12, json: 27, imageEdit: 12, image: 12, smeta: 90, smetaPage: 40, houseScan: 26, priceEstimate10: 3 };
+  const cost = { chat: 6, vision: 12, json: 27, imageEdit: 12, image: 12, smeta: 90, smetaPage: 40, houseScan: 26 };
   for (const [kind, rub] of Object.entries(cost)) {
     const markup = (billing.PRICES[kind] * 10) / rub - 1;
     assert.ok(markup >= 2.0 && markup <= 3.0, `${kind}: ${Math.round(markup * 100)} %`);
@@ -33,9 +33,11 @@ test('estimates from documents are paid per sheet and per 6 000 characters; 100 
   assert.equal(billing.price('smeta', { pages: 100 }), 30 + 98 * 14);
   assert.equal(billing.price('smeta', { pages: 500 }), 30 + 98 * 14);
   assert.equal(billing.price('smeta', { textChars: 60_000 }), 30 + 8 * 14);
-  assert.equal(billing.price('priceEstimate', { items: 20 }), 2);
-  assert.equal(billing.price('priceEstimate', { items: 21 }), 3);
-  assert.equal(billing.price('priceEstimate', { items: 0 }), 1);
+  // Цены по рынку: лист до 25 строк — 8 кредитов (≈ 95 ₽), следующий лист — ещё 8.
+  assert.equal(billing.price('priceEstimate', { items: 20 }), 8);
+  assert.equal(billing.price('priceEstimate', { items: 25 }), 8);
+  assert.equal(billing.price('priceEstimate', { items: 26 }), 16);
+  assert.equal(billing.price('priceEstimate', { items: 0 }), 8);
 });
 
 test('credits are taken before the work; a short balance stops it with 402; a failure gives them back', () => {
@@ -168,10 +170,10 @@ test('пакеты функций: сначала пакет, потом кре�
   assert.equal(acc.credits, 10); // кредиты не тронуты
   billing.refund(id, 'json', 0);
   assert.equal(acc.packs.json, 3); // ИИ не справился — единица вернулась
-  assert.equal(billing.charge(id, 'priceEstimate', { items: 35 }), 1); // 30 из пакета + 5 строк = 1 кредит
+  assert.equal(billing.charge(id, 'priceEstimate', { items: 35 }), 8); // 30 из пакета + 5 строк = лист, 8 кредитов
   assert.equal(acc.packs.priceEstimateItem, 0);
   billing.grant(id, 'pack_smeta', 'yookassa', 'yk:pack2');
-  // 12 листов: 2 входят в смету, 8 — листы пакета, 2 сверх — 28 кредитов, а на балансе 9 → отказ, пакет не тронут.
+  // 12 листов: 2 входят в смету, 8 — листы пакета, 2 сверх — 28 кредитов, а на балансе 2 → отказ, пакет не тронут.
   assert.throws(() => billing.charge(id, 'smeta', { pages: 12 }), (e) => e.status === 402);
   assert.equal(billing.account(id).packs.smeta, 1);
   assert.equal(billing.charge(id, 'smeta', { pages: 10 }), 0);

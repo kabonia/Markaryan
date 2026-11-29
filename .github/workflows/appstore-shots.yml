@@ -1,0 +1,76 @@
+name: App Store — скриншоты
+
+# Снимает экраны на симуляторе на 4 языках, добавляет подписи и фирменный фон (1320 × 2868, iPhone 6,9″)
+# и кладёт готовые PNG в ветку appstore-shots: appstore-shots/<язык магазина>/NN_маршрут.png.
+# Запуск: Actions → «App Store — скриншоты» → Run workflow (или изменить fastlane/screenshots.json).
+on:
+  push:
+    branches: [ui-audit-2026-11, main]
+    paths: ['fastlane/screenshots.json', 'tools/appstore_frames.py', '.github/workflows/appstore-shots.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Заглушка AIServer.plist
+        run: |
+          cat > Markaryan/AIServer.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>AI_SERVER_URL</key><string>https://ai.example.ru</string>
+          <key>MARKET_SERVER_URL</key><string>https://ai.example.ru</string>
+          <key>APP_TOKEN</key><string></string>
+          </dict></plist>
+          PLIST
+      - name: Симулятор iPhone Pro Max
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          phones=[x for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone') and 'Pro Max' in x['name']]
+          phones=phones or [x for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone') and 'Pro' in x['name']]
+          print(phones[-1]['udid'])")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Сборка
+        run: |
+          set -o pipefail
+          xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | tail -5
+      - name: Съёмка экранов
+        run: |
+          APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl privacy "$UDID" grant location "$BID" || true
+          python3 tools/appstore_frames.py plan | while read -r key lang locale n route; do
+            mkdir -p "raw/$key"
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" -AppleLanguages "($lang)" -AppleLocale "$locale" -onboardingCompleted YES -screenshotRoute "$route"
+            sleep 8
+            xcrun simctl io "$UDID" screenshot "raw/$key/$n.png"
+          done
+          ls -R raw | head -60
+      - name: Подписи и фон
+        run: |
+          python3 -m pip install --quiet --user pillow || python3 -m pip install --quiet --break-system-packages pillow
+          python3 tools/appstore_frames.py compose raw out
+      - name: В ветку appstore-shots
+        run: |
+          cd out
+          git init -q
+          git config user.name "appstore-shots-bot"
+          git config user.email "appstore-shots-bot@users.noreply.github.com"
+          git checkout -q -b appstore-shots
+          git add .
+          git commit -q -m "Скриншоты App Store: ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" appstore-shots

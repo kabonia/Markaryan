@@ -1,0 +1,10 @@
+# Тексты страницы App Store из fastlane/metadata → App Store Connect.
+# Сборку, скриншоты и отправку на проверку не трогаем — только тексты.
+app_identifier "com.sochiart.markaryan"
+metadata_path "./fastlane/metadata"
+skip_binary_upload true
+skip_screenshots true
+submit_for_review false
+force true
+precheck_include_in_app_purchases false
+run_precheck_before_submit false

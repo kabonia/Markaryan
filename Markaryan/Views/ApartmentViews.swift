@@ -90,6 +90,7 @@ struct ApartmentView: View {
     @State private var newName = ""
     @State private var confirmDelete = false
     @State private var confirmUngroup = false
+    @State private var walk = false
 
     private var apartment: Apartment? { store.apartments.first { $0.id == apartmentID } }
 
@@ -120,6 +121,7 @@ struct ApartmentView: View {
             }
         }
         .navigationDestination(item: $openRoom) { id in FloorPlanDetailView(planID: id) }
+        .fullScreenCover(isPresented: $walk) { if let apartment { WalkthroughView(apartment: apartment) } }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .quickLookPreview($modelURL)
         .alert("Название квартиры", isPresented: $showRename) {
@@ -152,6 +154,10 @@ struct ApartmentView: View {
                 }
                 .aspectRatio(max(0.7, min(1.8, layout.width / max(0.5, layout.depth))), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                Button { Haptics.tap(); walk = true } label: {
+                    WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео тура — для Reels, Stories и объявления.")
+                }
+                .buttonStyle(PremiumCardPressStyle())
                 Text("Нажмите на комнату, чтобы открыть её план, дизайн и чертежи.").font(.caption).foregroundStyle(Theme.muted)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     PlanStat(value: "\(CalculationEngine.format((layout.area * 10).rounded() / 10)) м²", title: "Площадь комнат")

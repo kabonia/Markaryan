@@ -140,6 +140,7 @@ struct HouseScanView: View {
                     Label("Днём, лучше в пасмурную погоду — без резких теней", systemImage: "sun.haze")
                     Label("Обойдите дом по кругу в 4–8 м от стен", systemImage: "figure.walk.circle")
                     Label("Второй круг — дальше, с поднятой камерой: крыша и фронтоны", systemImage: "house")
+                    Label("Третий круг — телефон к земле: рельеф, машины, деревья", systemImage: "mountain.2")
                     Label("Идите медленно, 5–10 минут. Кольцо вверху покажет, что осталось", systemImage: "circle.dashed")
                 }
                 .font(.subheadline)
@@ -264,15 +265,6 @@ struct HouseScanView: View {
             }
             .padding(12).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .padding(.horizontal, 10).padding(.top, 10)
-            HStack {
-                Spacer()
-                Button { voice.enabled.toggle() } label: {
-                    Image(systemName: voice.enabled ? "speaker.wave.2.fill" : "speaker.slash.fill").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white).padding(10).background(.ultraThinMaterial, in: Circle())
-                }
-                .accessibilityLabel(voice.enabled ? "Выключить голос" : "Включить голос")
-            }
-            .padding(.horizontal, 14)
             Spacer()
             Button { recorder.markBlocked() } label: {
                 Label("Сторона недоступна", systemImage: "hand.raised").font(.footnote.weight(.semibold)).foregroundStyle(.white)

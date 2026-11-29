@@ -7,6 +7,7 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
     case home, estimates, docEstimate, fullEstimate, calculators, calculator, design, photoDesign, facade, ar, photoCount, project, billing, marketEstimate, houseScan
     case acceptance, quoteCheck, receipt, photoRoom
     case roomScan, roomMaterials, purchase, houseEstimate, metalEstimate, houseResult, parcel, apartment, support
+    case photoScan, walkthrough
     var id: String { rawValue }
 
     var icon: String {
@@ -38,6 +39,8 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         case .parcel: "map.fill"
         case .apartment: "building.fill"
         case .support: "bubble.left.and.bubble.right.fill"
+        case .photoScan: "rotate.3d"
+        case .walkthrough: "figure.walk"
         }
     }
 
@@ -71,6 +74,8 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         case .parcel: "Участок по кадастру"
         case .apartment: "Квартира целиком"
         case .support: "Поддержка"
+        case .photoScan: "Фото‑3D скан"
+        case .walkthrough: "3D‑прогулка"
         }
     }
 
@@ -104,6 +109,8 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         case .parcel: "Граница, площадь, вид разрешённого использования из Росреестра и проверка отступов дома."
         case .apartment: "Все комнаты квартиры вместе: общий план, площади и чертежи на всю квартиру."
         case .support: "Что‑то не работает или оплатили и не получили — напишите менеджеру, ответ придёт сюда."
+        case .walkthrough: "Пройдитесь по своей квартире с новым дизайном — как в кино. Мини‑карта плана показывает, где вы; авто‑тур проведёт по всем комнатам, а видео тура — для Reels, Stories и объявления."
+        case .photoScan: "Живая фотореалистичная 3D‑копия чего угодно — кучи песка, двора, комнаты, мебели. Собирается прямо на iPhone, бесплатно: замеры пальцем, объём и машины вывоза, AR и выгрузка в Unreal Engine и Blender."
         }
     }
 
@@ -126,6 +133,7 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
             "По желанию сначала «Участок по кадастру» → «Я на участке»: граница, площадь и ВРИ из Росреестра.",
             "«Начать обход»: идите вокруг дома в 4–8 м от стен, камера — на стены. Кольцо вверху показывает, что уже снято.",
             "Второй круг — дальше от дома, камеру поднимите на крышу и фронтоны. Подсказка скажет, если что‑то пропущено.",
+            "Последний круг — телефон наклонён к земле в 2–3 м от стен: снимем рельеф участка, машины и деревья вокруг.",
             "«Готово» — введите длину одной стены, измеренную рулеткой: так проверим точность.",
             "Через 1–3 минуты макет в «Мои обмеры»: размеры с метками «измерено / по фото», крыша, площади, отступы от границ.",
         ]
@@ -142,6 +150,8 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         case .houseResult: ["Крутите 3D‑модель пальцем — выберите ракурс для картинки.", "«Смета по этим размерам»: выберите стены, фасад и кровлю — и «Посчитать смету».", "«Показать дом с этой отделкой» — картинка по вашей модели, шторка «до / после».", "Ниже — размеры с метками «измерено / по фото», крыша, окна и площади для сметы.", "«Сохранить в объект» и «Отправить размеры и смету»."]
         case .parcel: ["Нажмите «Я на участке» или введите кадастровый номер.", "Проверьте границу на карте и площадь.", "После 3D‑обмера дом встанет на участок — проверим отступы от границ."]
         case .apartment: ["Отсканируйте комнаты по очереди — они соберутся в квартиру.", "Поправьте расположение комнат, если нужно.", "Откройте общий план и чертежи на всю квартиру."]
+        case .walkthrough: ["Сначала идёт авто‑тур по комнатам — просто смотрите.", "Возьмите управление: джойстик слева — идти, тяните по экрану — оглядеться, двойное касание пола — подойти.", "Мини‑карта в углу: где вы и куда смотрите. Нажмите на неё — откроется план, коснитесь места — перейдёте туда.", "«С дизайном / Как сейчас» — сравните будущий ремонт с тем, что есть. «День / Вечер» — свет из окон или тёплые лампы.", "«Видео и кадры» — фото 4K этого вида, ролик тура в 4K (16:9 или 9:16) для соцсетей и объявления, ИИ‑кадр в фотокачестве."]
+        case .photoScan: ["Выберите «Предмет» (куча, мебель, деталь) или «Территория» (двор, комната, фасад).", "Медленно обходите по кругу, телефон — на предмет. Кольцо внизу показывает, что уже снято.", "Пройдите ещё круг выше или ниже — модель будет точнее. Затем «Готово — собрать модель».", "Через 2–10 минут модель готова: крутите пальцем, «Замер» — касайтесь двух точек.", "«Объём» — коснитесь кучи: кубометры над землёй, сколько КамАЗов и сколько стоит вывоз.", "AR — поставить модель в комнату; USDZ и OBJ — в Unreal Engine, Blender, SketchUp; ИИ‑стиль — кадр как в игре или кино."]
         case .support: ["Нажмите «Новое обращение» и выберите тему и функцию.", "Опишите, что случилось, при желании приложите снимок экрана.", "Ответ менеджера появится здесь — на вкладке «Профиль» загорится значок.", "Если функция сломалась по нашей вине — вернём кредиты."]
         }
     }
@@ -152,6 +162,8 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         case .design: "Помощник — кнопка со звёздочкой — подскажет на любом шаге."
         case .ar: "AR‑замер приблизительный: для закупки и разметки перепроверяйте рулеткой."
         case .houseScan: "Снимайте днём, лучше в пасмурную погоду. На iPhone Pro (с лидаром) точность — сантиметры; на обычном — ±2–5 %, и тогда рулетка обязательна."
+        case .walkthrough: "Снимите все комнаты одним сканом («Следующая комната») — тогда прогулка пройдёт через двери по всей квартире."
+        case .photoScan: "Лучше всего — ровный дневной свет без резких теней. Блестящее, прозрачное и однотонное (стекло, зеркало, белая стена) снимается хуже."
         default: nil
         }
     }
@@ -167,7 +179,8 @@ struct FeatureIntroSheet: View {
     let intro: FeatureIntro
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("introVoice") private var voiceOn = true
+    /// Озвучки нет: инструкции — текстом и анимацией.
+    private let voiceOn = false
     @State private var index = 0
     @State private var progress: Double = 0
     @State private var playing = true
@@ -220,7 +233,7 @@ struct FeatureIntroSheet: View {
 
     private var video: some View {
         ZStack {
-            FeatureScene(kind: intro.scene, paused: !playing).scaleEffect(reduceMotion ? 1 : 1 + progress * 0.06)
+            IntroVisual(intro: intro, paused: !playing).scaleEffect(reduceMotion ? 1 : 1 + progress * 0.06)
             LinearGradient(colors: [.black.opacity(0.35), .clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 0) {
                 // Полоски, как в «историях».
@@ -239,11 +252,6 @@ struct FeatureIntroSheet: View {
                 HStack {
                     Label(intro.title.tr, systemImage: intro.icon).font(.caption.weight(.bold)).foregroundStyle(Theme.goldLight).lineLimit(1)
                     Spacer()
-                    Button { voiceOn.toggle(); if !voiceOn { voice.stop() } else { voice.say(slides[index].tr) } } label: {
-                        Image(systemName: voiceOn ? "speaker.wave.2.fill" : "speaker.slash.fill").font(.subheadline).foregroundStyle(.white)
-                            .padding(8).background(.black.opacity(0.3), in: Circle())
-                    }
-                    .accessibilityLabel(voiceOn ? "Выключить голос" : "Включить голос")
                 }
                 .padding(.top, 10)
                 Spacer()

@@ -98,7 +98,7 @@ struct ObjectPurchaseView: View {
                     if let prices { priceCard(prices) } else {
                         PrimaryButton(title: pricing ? "Ищем цены…" : "Цены в вашем городе — со ссылками", icon: "rublesign.circle") { Task { await findPrices() } }
                             .disabled(pricing)
-                        PaidNote(kind: "priceEstimate10")
+                        PaidNote(kind: "priceEstimate25")
                     }
                     if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 }
@@ -368,6 +368,10 @@ struct ObjectToolsSection: View {
             .buttonStyle(PremiumCardPressStyle())
             Button { if let url = ObjectKit.pdf(store: store) { kit = SharedFile(url: url); Haptics.success() } } label: {
                 AppTabRow(icon: "doc.richtext.fill", title: "Комплект объекта (PDF)", subtitle: "Картинки, планы, размеры, материалы, сметы и бюджет — одним файлом")
+            }
+            .buttonStyle(PremiumCardPressStyle())
+            NavigationLink { TendersListView() } label: {
+                AppTabRow(icon: "person.3.sequence.fill", title: "Тендеры подрядчиков", subtitle: "Цены бригад по вашей точной смете, сравнение и рейтинг по замерам")
             }
             .buttonStyle(PremiumCardPressStyle())
             ContractorLinkButton(title: store.projectDisplayName, text: { ObjectKit.text(store: store) }, images: { Array(ObjectKit.pictures(store: store).prefix(4)) })

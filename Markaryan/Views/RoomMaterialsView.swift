@@ -228,7 +228,7 @@ struct RoomMaterialsView: View {
                 if estimate == nil {
                     PrimaryButton(title: pricing ? "Ищем цены…" : "Цены в вашем городе", icon: "rublesign.circle") { Task { await price() } }
                         .disabled(pricing)
-                    PaidNote(kind: "priceEstimate10")
+                    PaidNote(kind: "priceEstimate25")
                 }
                 if let priceError { Label(priceError, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
             }

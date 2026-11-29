@@ -28,11 +28,12 @@ SYSTEM = """Ты — инженер-кровельщик и обмерщик ф�
 материал и цвет стен (facade).
 На КАЖДОМ фото (координаты [x, y] в долях 0..1000: x слева направо, y сверху вниз):
 - ridgeEnds — концы конька (верхние вершины фронтонов), которые видны;
+- eave — 2–6 точек на линии карниза: нижний край кровли, где скат или карнизная доска встречается со стеной, вдоль видимой стены;
 - openings — окна и двери, видимые целиком: kind (window | door | garage_door | balcony_door), corners — 4 угла проёма
   (по краю рамы/коробки, без наличников и откосов) в порядке: левый верх, правый верх, правый низ, левый низ.
 Не выдумывай: не видно или закрыто — не отмечай.
 Ответ — только JSON: {"roofType":"","roofTypeRu":"","covering":"","color":"","facade":"","details":[{"kind":"","ru":"","count":1,"seen":true}],
-"photos":[{"ridgeEnds":[[x,y]],"openings":[{"kind":"window","corners":[[x,y],[x,y],[x,y],[x,y]]}]}],"hidden":[""]}"""
+"photos":[{"ridgeEnds":[[x,y]],"eave":[[x,y]],"openings":[{"kind":"window","corners":[[x,y],[x,y],[x,y],[x,y]]}]}],"hidden":[""]}"""
 
 
 # ---------- ориентация кадра ----------
@@ -194,6 +195,25 @@ def _wall_hit(frame: Frame, u: float, v: float, walls: list[tuple]):
     return None if best is None else (best[1], best[2])
 
 
+def eave_from_marks(marks: list[tuple[Frame, float, float]], walls: list[tuple], ground_y: float) -> dict | None:
+    """Точки карниза на фото → лучи до стен LiDAR → высота карниза. Нужна, когда дом выше досягаемости лидара (~5 м):
+    плоскость стены лидар меряет внизу точно, а продолжение плоскости вверх — то же самое, что и у фронтона."""
+    heights, frames = [], set()
+    for frame, u, v in marks:
+        hit = _wall_hit(frame, u, v, walls)
+        if hit is None:
+            continue
+        heights.append(float(hit[1][1] - ground_y))
+        frames.add(id(frame))
+    if len(heights) < 3 or len(frames) < 2:
+        return None
+    h = np.array(heights)
+    med = np.median(h)
+    keep = h[np.abs(h - med) < max(0.12, 2.5 * np.median(np.abs(h - med)))]
+    return {"height": round(float(np.median(keep)), 3), "points": int(len(keep)), "frames": len(frames),
+            "rejected": int(len(h) - len(keep)), "spread": round(float(np.std(keep)), 3)}
+
+
 def openings_from_marks(marks: list[tuple[Frame, str, list]], walls: list[tuple], ground_y: float) -> list[dict]:
     """Отметки проёмов (кадр, вид, 4 угла в пикселях сенсорного кадра) → размеры в метрах на плоскости стены.
     Одно окно с нескольких фото сводится в одно (медиана); выбросы по размеру отбрасываются."""
@@ -267,13 +287,16 @@ def analyze(bundle: Bundle, center: np.ndarray, gables: list[tuple[np.ndarray, f
     note = language_note(bundle.manifest.get("language"))
     ai, cost = ask(images, note=note) if note and ask is ask_openrouter else ask(images)
     w0, h0 = bundle.manifest["image"]["width"], bundle.manifest["image"]["height"]
-    marks, opening_marks = [], []
+    marks, opening_marks, eave_marks = [], [], []
     for (f, turns, scale), photo in zip(meta, ai.get("photos", [])):
         w, h = f.width or w0, f.height or h0
         uw, uh = (w, h) if turns % 2 == 0 else (h, w)
         for x, y in photo.get("ridgeEnds", []) or []:
             u, v = from_upright(x / 1000 * uw, y / 1000 * uh, w, h, turns)
             marks.append((f, u, v))
+        for point in photo.get("eave", []) or []:
+            if isinstance(point, (list, tuple)) and len(point) == 2:
+                eave_marks.append((f, *from_upright(point[0] / 1000 * uw, point[1] / 1000 * uh, w, h, turns)))
         for opening in photo.get("openings", []) or []:
             corners = opening.get("corners") or []
             if len(corners) == 4 and all(isinstance(c, (list, tuple)) and len(c) == 2 for c in corners):
@@ -283,6 +306,8 @@ def analyze(bundle: Bundle, center: np.ndarray, gables: list[tuple[np.ndarray, f
         "roofType": ai.get("roofType"), "roofTypeRu": ai.get("roofTypeRu"), "covering": ai.get("covering"), "color": ai.get("color"),
         "details": ai.get("details", []), "hidden": ai.get("hidden", []),
         "facade": ai.get("facade"),
-        "ridgeEnds": ridge_from_marks(marks, gables, ground_y), "frames": len(frames), "model": MODEL, "cost": round(cost, 4),
+        # Фронтонов не видно (дом выше лидара) — конёк ищем на любой стене.
+        "ridgeEnds": ridge_from_marks(marks, gables or (walls or []), ground_y), "frames": len(frames), "model": MODEL, "cost": round(cost, 4),
+        "eave": eave_from_marks(eave_marks, walls, ground_y) if walls else None,
         "openings": openings_from_marks(opening_marks, walls, ground_y) if walls else [],
     }

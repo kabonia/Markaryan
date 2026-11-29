@@ -63,6 +63,15 @@ jobs:
             done
           done
           for f in shots/*.png; do sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; done
+          # Кадры‑основы фото‑демо (маршрут demoframes): ждём, пока приложение их дорендерит, и забираем PNG целиком.
+          if grep -q '^demoframes' .github/ui-shots.request; then
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES -screenshotRoute demoframes
+            DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
+            for i in $(seq 1 90); do [ -f "$DATA/Documents/demo-frames/done" ] && break; sleep 2; done
+            mkdir -p shots/frames && cp "$DATA/Documents/demo-frames/"*.png shots/frames/ || true
+            ls -la shots/frames || true
+          fi
           ls shots | head -80
       - name: В ветку ui-shots
         run: |

@@ -6,6 +6,8 @@ import SwiftUI
 enum ScreenshotRoute {
     static var current: String? { UserDefaults.standard.string(forKey: "screenshotRoute") }
 
+    static func sampleHouse(lShape: Bool = false) -> HouseResult { DemoContent.house(lShape: lShape) }
+    static func sampleApartment() -> Apartment { DemoContent.apartment() }
     /// Every route, tabs included, opens one screen directly.
     static var tab: Int? { nil }
 
@@ -54,6 +56,27 @@ enum ScreenshotRoute {
             ParcelView()
         } else if route == "housescan" {
             HouseScanView()
+        } else if route.hasPrefix("twin") {
+            NavigationStack {
+                HouseTwinEntry(result: Self.sampleHouse(lShape: route.contains("L")),
+                               initialTab: route.contains("energy") ? .energy : route.contains("roof") ? .takeoff : route.contains("draw") ? .drawings : .model)
+            }
+        } else if route == "photoscan" {
+            let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.photoScan")
+            let _ = PhotoScanStore.sample()
+            NavigationStack { PhotoScanHubView() }
+        } else if route.hasPrefix("photomodel") {
+            NavigationStack {
+                PhotoModelView(item: PhotoScanStore.sample(), initialTool: route.contains("volume") ? .volume : route.contains("measure") ? .measure : .look,
+                               demoTap: route.contains("volume") ? P3(x: 0.4, y: 1.5, z: -0.3) : nil)
+            }
+        } else if route.hasPrefix("walk") {
+            let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
+            WalkthroughView(apartment: Self.sampleApartment())
+        } else if route.hasPrefix("onboarding") {
+            OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
+        } else if route == "demoframes" {
+            DemoFramesRoute()
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

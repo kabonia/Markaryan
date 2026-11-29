@@ -127,10 +127,6 @@ struct RoomScanView: View {
                         Text(title.tr).font(.headline).tracking(2)
                         Spacer()
                         if phase == .scanning {
-                            Button { voice.enabled.toggle() } label: {
-                                Image(systemName: voice.enabled ? "speaker.wave.2.fill" : "speaker.slash.fill").padding(12).background(.ultraThinMaterial, in: Circle())
-                            }
-                            .accessibilityLabel(voice.enabled ? "Выключить голос" : "Включить голос")
                             TorchButton()
                         }
                         if phase != .scanning {

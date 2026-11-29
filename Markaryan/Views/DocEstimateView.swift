@@ -314,6 +314,9 @@ struct DocEstimateResultView: View {
                 .buttonStyle(PremiumPressStyle())
                 VariantsRow(low: result.totals.low.total, typical: t.total, high: result.totals.high.total)
                 EstimateToObjectButtons(result: result)
+                TenderStartButton(title: result.title, about: result.object?.summary ?? "") {
+                    result.sections.flatMap(\.items).map { TenderLineDraft(name: $0.name, unit: $0.unit, quantity: $0.quantity, market: $0.price?.typical) }
+                }
                 ContractorLinkButton(title: result.title, text: {
                     (["СМЕТА · \(result.city.uppercased())", "\(result.title)", "Итого: \(CalculationEngine.money(t.total))", ""]
                      + result.sections.map { "\($0.title): \(CalculationEngine.money($0.total))" }).joined(separator: "\n")

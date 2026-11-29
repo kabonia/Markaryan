@@ -8,7 +8,7 @@ on:
 jobs:
   ios:
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -44,6 +44,20 @@ jobs:
               exit 1
             }
           tail -20 build.log
+
+      # Код только для настоящего iPhone (съёмка Object Capture, сборка фото‑модели) в симуляторе не компилируется —
+      # собираем и для устройства, без подписи, чтобы ошибки ловились здесь, а не при выгрузке в TestFlight.
+      - name: Сборка для iPhone (без подписи)
+        run: |
+          set -o pipefail
+          xcodebuild -project Markaryan.xcodeproj -scheme Markaryan \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO build > device.log 2>&1 || {
+              grep -E ": error:" device.log | sort -u | head -30 | sed 's/^/::error::/'
+              tail -40 device.log
+              exit 1
+            }
+          tail -5 device.log
 
   server:
     runs-on: ubuntu-latest

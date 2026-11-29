@@ -421,6 +421,7 @@ struct FloorPlanDetailView: View {
     @State private var step: PlanStep = .measure
     @State private var stepChosen = false
     @State private var show3D = false
+    @State private var showWalk = false
     @State private var edits = ""
     @State private var showEdits = false
     @State private var showModels = false
@@ -494,6 +495,7 @@ struct FloorPlanDetailView: View {
                 }
             }
         }
+        .fullScreenCover(isPresented: $showWalk) { if let plan { WalkthroughView(plan: plan) } }
         .fullScreenCover(isPresented: $editPlan) { NavigationStack { PlanEditorView(planID: planID) } }
         .fullScreenCover(item: $furnitureTarget) { target in NavigationStack { FurnitureEditorView(planID: planID, proposalID: target.id) } }
         .quickLookPreview($modelURL)
@@ -669,6 +671,10 @@ struct FloorPlanDetailView: View {
             if let presentation, presentation.proposalID == proposal.id {
                 presentationGallery(presentation)
             }
+            Button { Haptics.tap(); showWalk = true } label: {
+                WalkthroughHeroCard(subtitle: "Пройдитесь по комнате с этим дизайном, днём и вечером. Видео тура — для соцсетей и подрядчика.")
+            }
+            .buttonStyle(PremiumCardPressStyle())
             if flow.conceptReady && !isRendering && flow.canRender {
                 MaterialReferencesSection(items: $materials, screen: "Дизайн комнаты по скану", room: RoomKind.detect(plan: plan, proposal: proposal).russianName)
             }
@@ -815,6 +821,7 @@ struct FloorPlanDetailView: View {
             Button { newName = plan?.name ?? ""; showRename = true } label: { Label("Переименовать", systemImage: "pencil") }
             Button { movingToObject = true } label: { Label(store.inObject ? "Перенести в другой объект" : "Сохранить в объект", systemImage: "folder.badge.plus") }
             Button { show3D = true } label: { Label("3D‑просмотр комнаты", systemImage: "rotate.3d") }
+            Button { showWalk = true } label: { Label("3D‑прогулка и видео тура", systemImage: "figure.walk") }
             if let plan {
                 Button { sharePlan(plan) } label: { Label("Поделиться планом", systemImage: "square.and.arrow.up") }
             }
