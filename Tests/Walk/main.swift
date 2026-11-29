@@ -1,0 +1,85 @@
+import Foundation
+
+// 3D‑прогулка: стены и двери, скольжение вдоль стен, порядок и кадры тура. Run: sh Tests/run.sh
+
+var passed = 0
+func check(_ c: @autoclosure () -> Bool, _ name: String) { if !c() { fatalError("FAIL: \(name)") }; passed += 1 }
+func near(_ a: Double, _ b: Double, _ tol: Double, _ name: String) { check(abs(a - b) <= tol, "\(name): \(a) ≠ \(b)") }
+
+func segment(_ kind: PlanSegment.Kind, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> PlanSegment {
+    PlanSegment(kind: kind, start: PlanPoint(x: x1, y: y1), end: PlanPoint(x: x2, y: y2), height: kind == .window ? 1.5 : 2.05)
+}
+/// Как в скане: стены целиком по контуру, двери и окна — поверх стен.
+func room(_ name: String, _ outline: [(Double, Double)], extra: [PlanSegment]) -> WalkRoom {
+    let points = outline.map { PlanPoint(x: $0.0, y: $0.1) }
+    let walls = points.indices.map { PlanSegment(kind: .wall, start: points[$0], end: points[($0 + 1) % points.count], height: 2.7) }
+    let plan = FloorPlan(name: name, source: .lidar, segments: walls + extra, objects: [], floorPolygon: points, ceilingHeight: 2.7, modelFilename: nil)
+    let xs = points.map(\.x), ys = points.map(\.y)
+    return WalkRoom(id: UUID(), name: name, plan: plan, label: PlanPoint(x: (xs.min()! + xs.max()!) / 2, y: (ys.min()! + ys.max()!) / 2))
+}
+
+// Квартира: гостиная 4 × 3 (вход снизу) и спальня 4 × 3 за перегородкой 0,1 м, дверь между ними.
+let living = room("Гостиная", [(0, 0), (4, 0), (4, 3), (0, 3)], extra: [segment(.door, 4, 1.1, 4, 1.9), segment(.door, 1, 3, 1.8, 3), segment(.window, 1, 0, 3, 0)])
+let bedroom = room("Спальня", [(4.1, 0), (8.1, 0), (8.1, 3), (4.1, 3)], extra: [segment(.door, 4.1, 1.1, 4.1, 1.9), segment(.window, 5, 0, 7, 0)])
+let map = WalkMap(rooms: [living, bedroom])
+
+// Проёмы вырезаны из стен.
+check(map.blockers.count >= 10, "walls split at doors: \(map.blockers.count)")
+check(map.clearance(PlanPoint(x: 4.05, y: 1.5)) > 0.35, "doorway is free")
+
+// Стена держит: в глухую часть не пройти, и ближе радиуса не подойти.
+var p = PlanPoint(x: 3.5, y: 0.5)
+for _ in 0..<20 { p = map.move(from: p, by: PlanPoint(x: 0.05, y: 0)) }
+check(p.x <= 4 - WalkMap.radius + 1e-6 && p.x > 3.7, "stopped at the wall: \(p.x)")
+
+// Через дверь — проходим в спальню.
+p = PlanPoint(x: 3.5, y: 1.5)
+for _ in 0..<30 { p = map.move(from: p, by: PlanPoint(x: 0.05, y: 0)) }
+check(p.x > 4.8 && map.room(at: p) == 1, "walked through the door into the bedroom: \(p)")
+
+// Наискосок в стену — скользим вдоль неё.
+p = PlanPoint(x: 2.2, y: 2.6)
+let slid = map.move(from: p, by: PlanPoint(x: 0.2, y: 0.2))
+check(slid.x > 2.3 && slid.y <= 3 - WalkMap.radius + 1e-6, "slides along the wall: \(slid)")
+// От стены отойти можно, даже если стоим слишком близко.
+check(map.move(from: PlanPoint(x: 2.5, y: 2.9), by: PlanPoint(x: 0, y: -0.1)).y < 2.9, "can step away from a wall")
+
+// Соседи и вход.
+check(map.neighbours(of: 0).map(\.room) == [1] && map.neighbours(of: 1).map(\.room) == [0], "rooms connected by the door")
+check(map.entrance(of: 0) != nil && map.entrance(of: 1) == nil, "entrance is in the living room")
+
+// Тур: от входа в гостиную, потом спальня; кадры внутри комнат.
+let order = map.tourOrder()
+check(order.map(\.room) == [0, 1], "tour order from the entrance")
+let shots = map.tour()
+check(shots.count == 2 && shots[0].room == 0 && shots[1].room == 1, "one shot per room")
+for s in shots {
+    check(map.rooms[s.room].plan.contains(s.from.point) && map.rooms[s.room].plan.contains(s.to.point), "shot stays inside its room")
+    check(s.duration >= 5 && s.duration <= 9, "shot duration")
+    check(map.clearance(s.from.point) >= WalkMap.radius * 0.9, "shot starts away from walls")
+}
+near(shots[0].from.y, 2.4, 0.01, "first shot starts just inside the entrance")
+near(shots[1].from.x, 4.6, 0.01, "bedroom shot starts just past the door")
+
+// Плавность: начало и конец кадра, затемнение на стыке.
+let s0 = shots[0]
+check(WalkMap.pose(s0, at: 0) == s0.from, "pose at start")
+let end = WalkMap.pose(s0, at: s0.duration)
+near(end.x, s0.to.x, 1e-9, "pose at end x"); near(end.yaw, s0.to.yaw, 1e-9, "pose at end yaw")
+let mid = WalkMap.pose(s0, at: s0.duration / 2)
+near(mid.yaw, (s0.from.yaw + s0.to.yaw) / 2, 1e-9, "pan halfway")
+check(WalkMap.tourFrame(shots, at: s0.duration + 0.1)?.shot == 1, "second shot after the first")
+check((WalkMap.tourFrame(shots, at: s0.duration - 0.05)?.dark ?? 0) > 0.5, "fade to dark before the cut")
+check((WalkMap.tourFrame(shots, at: s0.duration / 2)?.dark ?? 1) == 0, "no fade mid-shot")
+near(WalkMap.duration(shots), shots[0].duration + shots[1].duration, 1e-9, "tour duration")
+
+// Одна комната — два ракурса из разных углов.
+let single = WalkMap(rooms: [room("Кухня", [(0, 0), (3.5, 0), (3.5, 3), (0, 3)], extra: [segment(.window, 1, 0, 2.5, 0)])])
+let two = single.tour()
+check(two.count == 2 && two[0].from.point.distance(to: two[1].from.point) > 1.5, "single room: two corners")
+
+// Г‑образная комната: кадр не проходит сквозь внутренний угол.
+let lRoom = WalkMap(rooms: [room("Г‑комната", [(0, 0), (6, 0), (6, 2), (2, 2), (2, 6), (0, 6)], extra: [segment(.door, 5, 0, 5.8, 0)])])
+for s in lRoom.tour() { check(lRoom.clearPath(s.from.point, s.to.point), "L-room shot path is clear") }
+
+print("Walkthrough tests passed: \(passed)")

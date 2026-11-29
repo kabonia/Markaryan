@@ -131,6 +131,7 @@ extension FeatureIntro {
         case .houseResult, .parcel: .house
         case .support: .billing
         case .photoScan: .capture
+        case .walkthrough: .design
         }
     }
 }

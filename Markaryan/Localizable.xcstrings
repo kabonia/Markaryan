@@ -2584,6 +2584,50 @@
         }
       }
     },
+    "3D‑прогулка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D Walkthrough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D漫游"
+          }
+        }
+      }
+    },
+    "3D‑прогулка и видео тура": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D walkthrough and tour video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido 3D y vídeo del tour"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D漫游与导览视频"
+          }
+        }
+      }
+    },
     "3D‑просмотр комнаты": {
       "localizations": {
         "en": {
@@ -4427,6 +4471,28 @@
         }
       }
     },
+    "«Видео и кадры» — ролик тура 16:9 или 9:16 для соцсетей и объявления, и ИИ‑кадр в фотокачестве.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video and shots: a 16:9 or 9:16 tour video for social media and listings, plus a photo-quality AI shot."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Vídeo e imágenes»: vídeo del tour 16:9 o 9:16 para redes y anuncios, e imagen con IA de calidad fotográfica."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“视频与画面”：16:9或9:16导览视频用于社交媒体和房源，以及照片级AI画面。"
+          }
+        }
+      }
+    },
     "«Возможно, забыли» — что спросить у подрядчика. «Отправить разбор» — для торга.": {
       "localizations": {
         "en": {
@@ -4868,6 +4934,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "“计算”——钢材吨数、人工、安装和城市价格。"
+          }
+        }
+      }
+    },
+    "«С дизайном / Как сейчас» — сравните будущий ремонт с тем, что есть. «День / Вечер» — свет из окон или тёплые лампы.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With design / As it is now compares the future renovation with what's there. Day / Evening switches between window light and warm lamps."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Con diseño / Como está ahora» compara la reforma futura con lo que hay. «Día / Noche» alterna entre luz de las ventanas y lámparas cálidas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“设计效果/现状”对比未来装修与现在。“白天/傍晚”切换窗光或暖色灯光。"
           }
         }
       }
@@ -5477,6 +5565,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "订阅自动续订"
+          }
+        }
+      }
+    },
+    "Авто‑тур": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto tour"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tour automático"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动导览"
           }
         }
       }
@@ -10720,6 +10830,28 @@
         }
       }
     },
+    "Вечер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evening"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noche"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "傍晚"
+          }
+        }
+      }
+    },
     "Взам. инв. №": {
       "extractionState": "manual",
       "localizations": {
@@ -10874,6 +11006,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "俯视图"
+          }
+        }
+      }
+    },
+    "Видео 16:9 — YouTube, объявление": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video 16:9 — YouTube, listing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo 16:9 — YouTube, anuncio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "16:9视频——YouTube、房源"
+          }
+        }
+      }
+    },
+    "Видео 9:16": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "9:16 video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo 9:16"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "9:16视频"
+          }
+        }
+      }
+    },
+    "Видео 9:16 — Reels, Stories, TikTok": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video 9:16 — Reels, Stories, TikTok"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo 9:16 — Reels, Stories, TikTok"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "9:16视频——Reels、Stories、抖音"
+          }
+        }
+      }
+    },
+    "Видео и кадры": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video and shots"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo e imágenes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频与画面"
           }
         }
       }
@@ -11802,6 +12022,28 @@
         }
       }
     },
+    "Возьмите управление: джойстик слева — идти, тяните по экрану — оглядеться, двойное касание пола — подойти.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take control: the joystick on the left walks, dragging the screen looks around, double-tapping the floor walks there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tome el control: el joystick de la izquierda para caminar, arrastre la pantalla para mirar y toque dos veces el suelo para ir allí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接管操作：左侧摇杆行走，拖动屏幕环顾，双击地面走过去。"
+          }
+        }
+      }
+    },
     "Волгоград": {
       "extractionState": "manual",
       "localizations": {
@@ -12697,6 +12939,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存的结果都在“我的计算记录”中。"
+          }
+        }
+      }
+    },
+    "Всё считается на iPhone — бесплатно.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything is computed on your iPhone — for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo se calcula en el iPhone, gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部在iPhone上免费计算。"
           }
         }
       }
@@ -16919,6 +17183,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "地面找平层边缘伸缩带"
+          }
+        }
+      }
+    },
+    "День": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Día"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "白天"
           }
         }
       }
@@ -23763,6 +24049,28 @@
         }
       }
     },
+    "ИИ‑кадр этого вида": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI shot of this view"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagen con IA de esta vista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此视角的AI画面"
+          }
+        }
+      }
+    },
     "ИИ‑кадр: как в игре, кино, ночь…": {
       "localizations": {
         "en": {
@@ -24097,6 +24405,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "慢慢走，约 5–10 分钟。顶部的圆环会标出尚未拍摄的区域。"
+          }
+        }
+      }
+    },
+    "Идти: потяните в нужную сторону": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk: drag in the direction you want"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caminar: arrastre hacia donde quiera ir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "行走：向想去的方向拖动"
           }
         }
       }
@@ -26421,6 +26751,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "如何拍出适合做设计的好照片?"
+          }
+        }
+      }
+    },
+    "Как сейчас": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As it is now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como está ahora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现状"
           }
         }
       }
@@ -29698,6 +30050,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "点击模型上的料堆。"
+          }
+        }
+      }
+    },
+    "Коснитесь места на плане — перейдём туда": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a spot on the plan — we'll take you there"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque un punto del plano y le llevaremos allí"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击平面图上的位置——立即前往"
           }
         }
       }
@@ -34690,6 +35064,50 @@
         }
       }
     },
+    "Мини‑карта": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mini-map"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimapa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小地图"
+          }
+        }
+      }
+    },
+    "Мини‑карта в углу: где вы и куда смотрите. Нажмите на неё — откроется план, коснитесь места — перейдёте туда.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mini-map in the corner shows where you are and where you're looking. Tap it to open the plan, then tap a spot to go there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El minimapa de la esquina muestra dónde está y hacia dónde mira. Tóquelo para abrir el plano y toque un punto para ir allí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "角落的小地图显示您的位置和视线方向。点击打开平面图，再点击某处即可前往。"
+          }
+        }
+      }
+    },
     "Модели ИИ": {
       "localizations": {
         "en": {
@@ -38425,6 +38843,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法导出OBJ——请发送USDZ。"
+          }
+        }
+      }
+    },
+    "Не получилось записать видео — попробуйте ещё раз.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't record the video — please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo grabar el vídeo: inténtelo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频录制失败——请重试。"
           }
         }
       }
@@ -47781,6 +48221,28 @@
         }
       }
     },
+    "План: нажмите, чтобы открыть и перейти в любую точку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan: tap to open it and jump to any spot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano: toque para abrirlo e ir a cualquier punto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平面图：点击打开并跳转到任意位置"
+          }
+        }
+      }
+    },
     "Планирование": {
       "extractionState": "manual",
       "localizations": {
@@ -54773,6 +55235,72 @@
         }
       }
     },
+    "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео тура — для Reels, Stories и объявления.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the whole apartment with the new design — through the doors, with a mini-map. The tour video is for Reels, Stories and your listing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra todo el apartamento con el nuevo diseño, a través de las puertas y con minimapa. El vídeo del tour, para Reels, Stories y el anuncio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带着新设计漫游整套公寓——穿门而过，配小地图。导览视频可用于Reels、Stories和房源。"
+          }
+        }
+      }
+    },
+    "Пройдитесь по комнате с этим дизайном, днём и вечером. Видео тура — для соцсетей и подрядчика.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the room with this design, by day and in the evening. The tour video is for social media and your contractor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra la habitación con este diseño, de día y de noche. El vídeo del tour, para redes sociales y para el contratista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "白天和傍晚漫游这个设计的房间。导览视频可发社交媒体或给承包商。"
+          }
+        }
+      }
+    },
+    "Пройдитесь по своей квартире с новым дизайном — как в кино. Мини‑карта плана показывает, где вы; авто‑тур проведёт по всем комнатам, а видео тура — для Reels, Stories и объявления.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through your apartment with the new design — like in a movie. The plan mini-map shows where you are; the auto tour takes you through every room, and the tour video is for Reels, Stories and listings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra su apartamento con el nuevo diseño, como en una película. El minimapa muestra dónde está; el tour automático pasa por todas las habitaciones y el vídeo sirve para Reels, Stories y anuncios."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "像看电影一样漫游带新设计的家。小地图显示您的位置；自动导览带您走遍每个房间，导览视频可用于Reels、Stories和房源。"
+          }
+        }
+      }
+    },
     "Пропорции по массе; по умолчанию — ориентир М200 на цементе М400 (1 : 2,8 : 4,8, В/Ц 0,6). Расход цемента на 1 м³ считается из пропорций методом абсолютных объёмов (цемент 3100, песок и щебень 2650 кг/м³, воздух 2%), поэтому смесь всегда даёт ровно заданный объём. Песок и щебень — сухие; влажный песок тяжелее, воду тогда уменьшают. Для несущих конструкций — заводской бетон.": {
       "extractionState": "manual",
       "localizations": {
@@ -58984,6 +59512,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "С"
+          }
+        }
+      }
+    },
+    "С дизайном": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con diseño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设计效果"
           }
         }
       }
@@ -63637,6 +64187,28 @@
         }
       }
     },
+    "Сначала идёт авто‑тур по комнатам — просто смотрите.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First the auto tour plays through the rooms — just watch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero se reproduce el tour automático por las habitaciones: solo mire."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首先自动导览各房间——您只需观看。"
+          }
+        }
+      }
+    },
     "Сначала найдите поверхность. Центр должен стать оранжевым.": {
       "extractionState": "manual",
       "localizations": {
@@ -63772,6 +64344,28 @@
         }
       }
     },
+    "Снимаем видео тура…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording the tour video…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabando el vídeo del tour…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在录制导览视频……"
+          }
+        }
+      }
+    },
     "Снимайте днём, лучше в пасмурную погоду. На iPhone Pro (с лидаром) точность — сантиметры; на обычном — ±2–5 %, и тогда рулетка обязательна.": {
       "extractionState": "manual",
       "localizations": {
@@ -63879,6 +64473,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "近距离拍摄可疑之处：瓷砖缝、墙角、窗、门、接缝——AI会在照片上标出缺陷"
+          }
+        }
+      }
+    },
+    "Снимите все комнаты одним сканом («Следующая комната») — тогда прогулка пройдёт через двери по всей квартире.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan all rooms in one session (Next room) — then the walkthrough goes through the doors across the whole apartment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanee todas las habitaciones en una sola sesión («Siguiente habitación») y el recorrido pasará por las puertas de todo el apartamento."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次扫描所有房间（“下一个房间”）——漫游即可穿门走遍整套公寓。"
           }
         }
       }
@@ -66958,6 +67574,28 @@
         }
       }
     },
+    "Стоп": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止"
+          }
+        }
+      }
+    },
     "Сторона недоступна": {
       "localizations": {
         "en": {
@@ -66976,6 +67614,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法到达这一侧"
+          }
+        }
+      }
+    },
+    "Строим 3D: стены, свет, мебель…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building 3D: walls, lights, furniture…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creando el 3D: paredes, luz, muebles…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在构建3D：墙体、灯光、家具……"
           }
         }
       }
@@ -69765,6 +70425,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "秋明"
+          }
+        }
+      }
+    },
+    "Тяните по экрану — смотреть, двойное касание пола — подойти": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag the screen to look around, double-tap the floor to walk there"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastre la pantalla para mirar; toque dos veces el suelo para ir allí"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动屏幕环顾四周，双击地面走过去"
           }
         }
       }
