@@ -28,7 +28,7 @@ extension WalkMap {
     private(set) var evening = false
     let hasDesign: Bool
 
-    init(map: WalkMap, bodies: [WallBody]?) {
+    init(map: WalkMap, bodies: [WallBody]?, scannedVariant: Bool = true) {
         self.map = map
         hasDesign = map.rooms.contains { !$0.plan.proposals.isEmpty }
         for (index, room) in map.rooms.enumerated() {
@@ -38,7 +38,7 @@ extension WalkMap {
             scene.rootNode.addChildNode(group)
             scene.rootNode.addChildNode(light)
             light.isHidden = true
-            if hasDesign {
+            if hasDesign && scannedVariant {
                 let (asIs, _) = Self.group(Room3DBuilder.scene(plan: room.plan, proposal: nil, mode: .interior, walk: true, body: body), keepLights: false)
                 asIs.isHidden = true
                 scanned.append(asIs)

@@ -101,12 +101,14 @@ struct OnboardingView: View {
     @State private var objectName = ""
     @State private var pickCity = false
     @State private var notifications: Bool?
+    @State private var liveShown = false
     @FocusState private var focused: Bool
     private let steps = 5
 
-    init(initialStep: Int = 0, onFinish: @escaping () -> Void) {
+    init(initialStep: Int = 0, initialLive: Bool = false, onFinish: @escaping () -> Void) {
         self.onFinish = onFinish
         _step = State(initialValue: initialStep)
+        _liveShown = State(initialValue: initialLive)
         _goal = State(initialValue: initialStep > 1 ? .apartment : nil)
     }
 
@@ -189,9 +191,25 @@ struct OnboardingView: View {
     private var welcome: some View {
         GeometryReader { geo in
             VStack(spacing: 0) {
-                OnboardingBlueprintHero(reduceMotion: reduceMotion)
-                    .frame(height: min(400, geo.size.height * 0.5))
-                    .padding(.top, 10)
+                // Чертёж квартиры рисуется золотом и превращается в живой 3D‑интерьер с дизайном.
+                ZStack {
+                    LiveWalkDemo(showMap: true)
+                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 1.2))
+                        .shadow(color: Lux.goldMid.opacity(0.3), radius: 24, y: 10)
+                        .padding(.horizontal, 18).padding(.vertical, 8)
+                        .opacity(liveShown ? 1 : 0)
+                        .scaleEffect(liveShown ? 1 : 0.94)
+                    OnboardingBlueprintHero(reduceMotion: reduceMotion)
+                        .opacity(liveShown ? 0 : 1)
+                        .scaleEffect(liveShown ? 1.06 : 1)
+                }
+                .frame(height: min(400, geo.size.height * 0.5))
+                .padding(.top, 10)
+                .task {
+                    try? await Task.sleep(for: .seconds(reduceMotion ? 0.3 : 4.6))
+                    withAnimation(.easeInOut(duration: 1.3)) { liveShown = true }
+                }
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
                         AppMark(size: 30)
@@ -242,7 +260,7 @@ struct OnboardingView: View {
         let g = goal ?? .apartment
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                FeatureScene(kind: g.scene, fps: 30)
+                powersVisual(g)
                     .frame(height: 230).frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
@@ -358,6 +376,15 @@ struct OnboardingView: View {
                     .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
             }
             .padding(.horizontal, 24).padding(.bottom, 12)
+        }
+    }
+
+    /// Живой 3D там, где он есть: квартира с дизайном или дом с отделкой.
+    @ViewBuilder private func powersVisual(_ g: OnboardingGoal) -> some View {
+        switch g {
+        case .apartment, .designer: LiveWalkDemo(showMap: true)
+        case .house: LiveTwinDemo()
+        case .contractor: FeatureScene(kind: g.scene, fps: 30)
         }
     }
 
@@ -545,16 +572,54 @@ struct OnboardingBlueprintHero: View {
     let reduceMotion: Bool
     @State private var start = Date()
 
-    /// Квартира: стены (x1, y1, x2, y2), окна и мебель (x, y, ширина, глубина, высота) — метры.
-    private static let walls: [(Double, Double, Double, Double)] = [
-        (0, 0, 9, 0), (9, 0, 9, 6.5), (9, 6.5, 0, 6.5), (0, 6.5, 0, 0),
-        (5, 0, 5, 2.6), (5, 3.6, 5, 6.5), (5, 3.4, 6.8, 3.4), (7.8, 3.4, 9, 3.4),
-    ]
-    private static let windows: [(Double, Double, Double, Double)] = [(1, 0, 4, 0), (6, 0, 8.4, 0), (9, 4.2, 9, 6), (0, 2, 0, 4.6)]
-    private static let furniture: [(Double, Double, Double, Double, Double)] = [
-        (0.9, 4.9, 2.6, 1.0, 0.45), (1.6, 2.6, 1.3, 0.8, 0.42), (5.2, 0.15, 3.5, 0.62, 0.9), (6.3, 1.5, 1.5, 0.8, 0.9), (6.1, 4.3, 1.9, 2.0, 0.5),
-    ]
-    private static let route: [(Double, Double)] = [(2.4, 4.0), (4.2, 3.1), (5.6, 3.1), (6.4, 2.6), (7.3, 3.9), (7.0, 5.6), (7.3, 3.9), (5.6, 3.1), (2.4, 4.0)]
+    /// Чертёж той же демо‑квартиры, что потом оживает в 3D: стены, окна, мебель, маршрут взгляда — метры плана.
+    private struct Geo {
+        var walls: [(Double, Double, Double, Double)] = []
+        var windows: [(Double, Double, Double, Double)] = []
+        var furniture: [(Double, Double, Double, Double, Double)] = []
+        var floors: [[PlanPoint]] = []
+        var route: [(Double, Double)] = []
+        var width = 1.0, depth = 1.0, area = 0.0
+    }
+    private static let geo: Geo = {
+        var g = Geo()
+        let layout = DemoContent.apartment().layout
+        g.width = max(1, layout.bounds.maxX - layout.bounds.minX)
+        g.depth = max(1, layout.bounds.maxY - layout.bounds.minY)
+        for room in layout.rooms {
+            g.area += room.area
+            g.floors.append(room.plan.outline)
+            for (a, z) in WalkMap.solidParts(of: room.plan) { g.walls.append((a.x, a.y, z.x, z.y)) }
+            for w in room.plan.windows { g.windows.append((w.start.x, w.start.y, w.end.x, w.end.y)) }
+            for f in room.plan.proposals.last?.furniture ?? [] {
+                let h: Double
+                switch f.kind {
+                case "sofa": h = 0.8
+                case "bed": h = 0.55
+                case "table", "desk": h = 0.75
+                case "chair": h = 0.9
+                case "storage": h = 1.9
+                case "kitchen": h = 0.9
+                case "tv": h = 0.7
+                case "plant": h = 1.1
+                default: continue
+                }
+                let turned = Int((f.rotation / 90).rounded()) % 2 != 0
+                let w = turned ? f.depth : f.width, d = turned ? f.width : f.depth
+                g.furniture.append((f.x - w / 2, f.y - d / 2, w, d, h))
+            }
+        }
+        let map = WalkMap(layout: layout)
+        var route: [(Double, Double)] = []
+        for (k, step) in map.tourOrder().enumerated() {
+            let shot = map.shot(room: step.room, door: step.door, corner: 0)
+            if k > 0, let door = step.door { let m = (door.start + door.end) * 0.5; route.append((m.x, m.y)) }
+            route.append((shot.from.x, shot.from.y))
+            route.append((shot.to.x, shot.to.y))
+        }
+        g.route = route.count > 1 ? route + route.reversed().dropFirst() : [(g.width / 2, g.depth / 2), (g.width / 2 + 0.5, g.depth / 2)]
+        return g
+    }()
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: reduceMotion)) { context in
@@ -569,35 +634,43 @@ struct OnboardingBlueprintHero: View {
     private static func back(_ v: Double) -> Double { let x = min(max(v, 0), 1); let c = 1.7; return 1 + (c + 1) * pow(x - 1, 3) + c * pow(x - 1, 2) }
 
     private static func draw(_ ctx: inout GraphicsContext, size: CGSize, t: Double) {
-        let s = min(size.width / 14.8, size.height / 11.8)
+        let g = geo
+        let span = g.width + g.depth
+        let s = min(size.width / (span * 0.866 + 1.6), size.height / (span * 0.5 + 4.4))
         let cx = size.width / 2, cy = size.height * 0.6
         let angle = 0.13 * sin(t * 0.25)
         let c = cos(angle), sn = sin(angle)
+        let mx = g.width / 2, my = g.depth / 2
         func p(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
-            let dx = x - 4.5, dy = y - 3.25
+            let dx = x - mx, dy = y - my
             let xr = dx * c - dy * sn, yr = dx * sn + dy * c
             return CGPoint(x: cx + (xr - yr) * 0.866 * s, y: cy + (xr + yr) * 0.5 * s - z * s)
         }
-        let draw = ease(t / 1.8)
+        let drawn = ease(t / 1.8)
         let rise = ease((t - 1.6) / 1.5)
         let height = 2.6 * rise
         // Свечение под планом.
-        ctx.fill(Path(ellipseIn: CGRect(x: cx - 6 * s, y: cy - 2.4 * s, width: 12 * s, height: 5.6 * s)), with: .radialGradient(
-            Gradient(colors: [Lux.goldMid.opacity(0.22), .clear]), center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: 6 * s))
-        // Пол.
-        var floor = Path()
-        floor.move(to: p(0, 0, 0)); floor.addLine(to: p(9, 0, 0)); floor.addLine(to: p(9, 6.5, 0)); floor.addLine(to: p(0, 6.5, 0)); floor.closeSubpath()
-        ctx.fill(floor, with: .color(.white.opacity(0.05 + 0.05 * rise)))
-        // Сетка 1 м на полу.
+        ctx.fill(Path(ellipseIn: CGRect(x: cx - span * 0.45 * s, y: cy - span * 0.2 * s, width: span * 0.9 * s, height: span * 0.42 * s)),
+                 with: .radialGradient(Gradient(colors: [Lux.goldMid.opacity(0.22), .clear]), center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: span * 0.45 * s))
+        // Полы комнат.
+        for floor in g.floors where floor.count >= 3 {
+            var path = Path()
+            path.move(to: p(floor[0].x, floor[0].y, 0))
+            for q in floor.dropFirst() { path.addLine(to: p(q.x, q.y, 0)) }
+            path.closeSubpath()
+            ctx.fill(path, with: .color(.white.opacity(0.05 + 0.06 * rise)))
+        }
+        // Сетка 1 м.
         var grid = Path()
-        for x in stride(from: 1.0, to: 9, by: 1) { grid.move(to: p(x, 0, 0)); grid.addLine(to: p(x, 6.5, 0)) }
-        for y in stride(from: 1.0, to: 6.5, by: 1) { grid.move(to: p(0, y, 0)); grid.addLine(to: p(9, y, 0)) }
-        ctx.stroke(grid, with: .color(Lux.goldBright.opacity(0.06 * draw)), lineWidth: 0.5)
+        for x in stride(from: 1.0, to: g.width, by: 1) { grid.move(to: p(x, 0, 0)); grid.addLine(to: p(x, g.depth, 0)) }
+        for y in stride(from: 1.0, to: g.depth, by: 1) { grid.move(to: p(0, y, 0)); grid.addLine(to: p(g.width, y, 0)) }
+        ctx.stroke(grid, with: .color(Lux.goldBright.opacity(0.05 * drawn)), lineWidth: 0.5)
         // Стены: дальние рисуем первыми.
-        let order = walls.indices.sorted { depth(walls[$0], c, sn) < depth(walls[$1], c, sn) }
+        let order = g.walls.indices.sorted { depth(g.walls[$0], c, sn, mx, my) < depth(g.walls[$1], c, sn, mx, my) }
+        let count = Double(max(1, g.walls.count))
         for (k, i) in order.enumerated() {
-            let w = walls[i]
-            let local = min(1, max(0, draw * Double(walls.count) - Double(k) * 0.55))
+            let w = g.walls[i]
+            let local = min(1, max(0, drawn * count * 0.6 - Double(k) * 0.35))
             guard local > 0 else { continue }
             let ex = w.0 + (w.2 - w.0) * local, ey = w.1 + (w.3 - w.1) * local
             if height > 0.01 {
@@ -612,36 +685,37 @@ struct OnboardingBlueprintHero: View {
         }
         // Окна.
         let glass = ease((t - 2.6) / 0.8)
-        for wnd in windows where glass > 0 {
-            var line = Path(); line.move(to: p(wnd.0, wnd.1, 0.9 * rise)); line.addLine(to: p(wnd.2, wnd.3, 0.9 * rise))
-            line.move(to: p(wnd.0, wnd.1, 2.2 * rise)); line.addLine(to: p(wnd.2, wnd.3, 2.2 * rise))
+        for wnd in g.windows where glass > 0 {
+            var line = Path()
+            line.move(to: p(wnd.0, wnd.1, 0.3 * rise)); line.addLine(to: p(wnd.2, wnd.3, 0.3 * rise))
+            line.move(to: p(wnd.0, wnd.1, 2.4 * rise)); line.addLine(to: p(wnd.2, wnd.3, 2.4 * rise))
             ctx.stroke(line, with: .color(Color(red: 0.55, green: 0.85, blue: 1).opacity(0.85 * glass)), lineWidth: 1.4)
         }
         // Мебель появляется с пружинкой.
-        for (k, f) in furniture.enumerated() {
-            let pop = back((t - 3.0 - Double(k) * 0.14) / 0.55)
+        for (k, f) in g.furniture.enumerated() {
+            let pop = back((t - 3.0 - Double(k) * 0.12) / 0.55)
             guard pop > 0.01 else { continue }
             box(&ctx, p, x: f.0, y: f.1, w: f.2, d: f.3, h: f.4 * pop, k: k)
         }
         // Точка с конусом взгляда идёт по комнатам — как в 3D‑прогулке.
         let walk = t - 4.0
-        if walk > 0 {
-            let segs = route.count - 1
-            let total = 14.0
+        if walk > 0, g.route.count > 1 {
+            let segs = g.route.count - 1
+            let total = Double(segs) * 2.2
             let u = (walk.truncatingRemainder(dividingBy: total)) / total * Double(segs)
             let i = min(segs - 1, Int(u)), f = ease(u - Double(i))
-            let a = route[i], b = route[i + 1]
+            let a = g.route[i], b = g.route[i + 1]
             let x = a.0 + (b.0 - a.0) * f, y = a.1 + (b.1 - a.1) * f
             let yaw = atan2(b.1 - a.1, b.0 - a.0)
             let alpha = ease(walk / 0.6)
             var cone = Path()
             cone.move(to: p(x, y, 0.02))
             for k in 0...12 {
-                let ang = yaw - 0.5 + Double(k) / 12 * 1.0
+                let ang = yaw - 0.5 + Double(k) / 12
                 cone.addLine(to: p(x + cos(ang) * 1.8, y + sin(ang) * 1.8, 0.02))
             }
             cone.closeSubpath()
-            ctx.fill(cone, with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.78, blue: 0.3).opacity(0.55 * alpha), .clear]), center: p(x, y, 0.02), startRadius: 0, endRadius: 1.8 * s * 0.9))
+            ctx.fill(cone, with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.78, blue: 0.3).opacity(0.55 * alpha), .clear]), center: p(x, y, 0.02), startRadius: 0, endRadius: 1.6 * s))
             let dot = p(x, y, 0.02)
             ctx.fill(Path(ellipseIn: CGRect(x: dot.x - 9, y: dot.y - 9, width: 18, height: 18)), with: .color(Color(red: 1, green: 0.62, blue: 0.2).opacity(0.35 * alpha)))
             ctx.fill(Path(ellipseIn: CGRect(x: dot.x - 5, y: dot.y - 5, width: 10, height: 10)), with: .color(Color(red: 1, green: 0.66, blue: 0.22).opacity(alpha)))
@@ -651,10 +725,10 @@ struct OnboardingBlueprintHero: View {
         let labels = ease((t - 3.4) / 0.7)
         if labels > 0 {
             ctx.opacity = labels
-            ctx.draw(Text("9,0 м").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(4.5, -0.8, 0))
-            ctx.draw(Text("6,5 м").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(9.8, 3.25, 0))
-            let chip = p(4.5, 3.25, 3.6)
-            let label = ctx.resolve(Text("3D · 58,5 м²").font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundColor(Theme.ink))
+            ctx.draw(Text(Units.length(g.width, digits: 1)).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(g.width / 2, -0.9, 0))
+            ctx.draw(Text(Units.length(g.depth, digits: 1)).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(g.width + 0.9, g.depth / 2, 0))
+            let chip = p(mx, my, 3.8)
+            let label = ctx.resolve(Text("3D · " + Units.area(g.area)).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundColor(Theme.ink))
             let box = label.measure(in: CGSize(width: 300, height: 40))
             ctx.fill(Path(roundedRect: CGRect(x: chip.x - box.width / 2 - 10, y: chip.y - box.height / 2 - 5, width: box.width + 20, height: box.height + 10), cornerRadius: (box.height + 10) / 2),
                      with: .linearGradient(Gradient(colors: [Lux.goldBright, Lux.goldMid]), startPoint: CGPoint(x: chip.x - box.width / 2, y: chip.y), endPoint: CGPoint(x: chip.x + box.width / 2, y: chip.y)))
@@ -663,16 +737,15 @@ struct OnboardingBlueprintHero: View {
         }
     }
 
-    private static func depth(_ w: (Double, Double, Double, Double), _ c: Double, _ sn: Double) -> Double {
-        let mx = (w.0 + w.2) / 2 - 4.5, my = (w.1 + w.3) / 2 - 3.25
-        return (mx * c - my * sn) + (mx * sn + my * c)
+    private static func depth(_ w: (Double, Double, Double, Double), _ c: Double, _ sn: Double, _ mx: Double, _ my: Double) -> Double {
+        let dx = (w.0 + w.2) / 2 - mx, dy = (w.1 + w.3) / 2 - my
+        return (dx * c - dy * sn) + (dx * sn + dy * c)
     }
 
     private static func box(_ ctx: inout GraphicsContext, _ p: (Double, Double, Double) -> CGPoint, x: Double, y: Double, w: Double, d: Double, h: Double, k: Int) {
         let colors: [Color] = [Color(red: 0.78, green: 0.39, blue: 0.31), Lux.goldMid, Color(red: 0.9, green: 0.88, blue: 0.84), Color(red: 0.55, green: 0.42, blue: 0.3), Color(red: 0.36, green: 0.55, blue: 0.5)]
         let color = colors[k % colors.count]
         let corners = [(x, y), (x + w, y), (x + w, y + d), (x, y + d)]
-        // Боковые грани (все четыре — дальние прячутся под ближними и верхом).
         for i in 0..<4 {
             let a = corners[i], b = corners[(i + 1) % 4]
             var side = Path()
@@ -681,7 +754,7 @@ struct OnboardingBlueprintHero: View {
         }
         var top = Path()
         top.move(to: p(corners[0].0, corners[0].1, h))
-        for c in corners.dropFirst() { top.addLine(to: p(c.0, c.1, h)) }
+        for q in corners.dropFirst() { top.addLine(to: p(q.0, q.1, h)) }
         top.closeSubpath()
         ctx.fill(top, with: .color(color.opacity(0.95)))
         ctx.stroke(top, with: .color(.white.opacity(0.5)), lineWidth: 0.8)

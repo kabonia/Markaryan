@@ -233,7 +233,7 @@ struct FeatureIntroSheet: View {
 
     private var video: some View {
         ZStack {
-            FeatureScene(kind: intro.scene, paused: !playing).scaleEffect(reduceMotion ? 1 : 1 + progress * 0.06)
+            IntroVisual(intro: intro, paused: !playing).scaleEffect(reduceMotion ? 1 : 1 + progress * 0.06)
             LinearGradient(colors: [.black.opacity(0.35), .clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 0) {
                 // Полоски, как в «историях».
