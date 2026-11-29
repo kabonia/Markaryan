@@ -4493,6 +4493,28 @@
         }
       }
     },
+    "«Видео и кадры» — фото 4K этого вида, ролик тура в 4K (16:9 или 9:16) для соцсетей и объявления, ИИ‑кадр в фотокачестве.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video and shots: a 4K photo of this view, a 4K tour video (16:9 or 9:16) for social media and listings, and a photo-quality AI shot."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Vídeo e imágenes»: foto 4K de esta vista, vídeo del tour en 4K (16:9 o 9:16) para redes y anuncios, e imagen IA de calidad fotográfica."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“视频与画面”：此视角4K照片、4K导览视频（16:9或9:16）用于社交媒体和房源，以及照片级AI画面。"
+          }
+        }
+      }
+    },
     "«Возможно, забыли» — что спросить у подрядчика. «Отправить разбор» — для торга.": {
       "localizations": {
         "en": {
@@ -8751,6 +8773,28 @@
         }
       }
     },
+    "Быстрое видео 1080p — для мессенджеров": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick 1080p video — for messengers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo rápido 1080p — para mensajería"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快速1080p视频——用于即时通讯"
+          }
+        }
+      }
+    },
     "Бюджет": {
       "localizations": {
         "en": {
@@ -11032,6 +11076,72 @@
         }
       }
     },
+    "Видео 4K": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo 4K"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K视频"
+          }
+        }
+      }
+    },
+    "Видео 4K 16:9 — YouTube, объявление": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K video 16:9 — YouTube, listing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo 4K 16:9 — YouTube, anuncio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K视频16:9——YouTube、房源"
+          }
+        }
+      }
+    },
+    "Видео 4K 9:16 — Reels, Stories, TikTok": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K video 9:16 — Reels, Stories, TikTok"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo 4K 9:16 — Reels, Stories, TikTok"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K视频9:16——Reels、Stories、抖音"
+          }
+        }
+      }
+    },
     "Видео 9:16": {
       "localizations": {
         "en": {
@@ -11094,6 +11204,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "视频与画面"
+          }
+        }
+      }
+    },
+    "Видео тура": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tour video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo del tour"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导览视频"
           }
         }
       }
@@ -12961,6 +13093,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部在iPhone上免费计算。"
+          }
+        }
+      }
+    },
+    "Всё считается на iPhone — бесплатно. 4K — 2–5 минут, не сворачивайте приложение.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything is computed on your iPhone — for free. 4K takes 2–5 minutes; keep the app open."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo se calcula en el iPhone, gratis. El 4K tarda 2–5 minutos: no salga de la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部在iPhone上免费计算。4K需要2–5分钟，请勿切出应用。"
           }
         }
       }
@@ -24045,6 +24199,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI画面"
+          }
+        }
+      }
+    },
+    "ИИ‑кадр в фотокачестве": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo-quality AI shot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagen IA con calidad fotográfica"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级AI画面"
           }
         }
       }
@@ -38953,6 +39129,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法生成链接。"
+          }
+        }
+      }
+    },
+    "Не получилось сохранить фото.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the photo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar la foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存照片。"
           }
         }
       }
@@ -73110,6 +73308,50 @@
         }
       }
     },
+    "Фото 4K вертикальное": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K photo, vertical"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 4K vertical"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "竖版4K照片"
+          }
+        }
+      }
+    },
+    "Фото 4K — 3840 × 2160": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K photo — 3840 × 2160"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 4K — 3840 × 2160"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K照片——3840 × 2160"
+          }
+        }
+      }
+    },
     "Фото будет отправлено с вопросом": {
       "localizations": {
         "en": {
@@ -73352,6 +73594,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍下小票——金额自动计入项目支出，超支一目了然。"
+          }
+        }
+      }
+    },
+    "Фото этого вида": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo of this view"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto de esta vista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此视角照片"
           }
         }
       }
@@ -85483,6 +85747,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "车次"
+          }
+        }
+      }
+    },
+    "рейсов с запасом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trips incl. margin"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "viajes con margen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车次（含余量）"
           }
         }
       }

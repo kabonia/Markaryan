@@ -811,7 +811,7 @@ struct PhotoModelView: View {
             Image(systemName: "truck.box.fill").foregroundStyle(Theme.orange)
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(trips) × \(body)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).monospacedDigit()
-                Text("рейсов, с запасом на неполную загрузку").font(.caption2).foregroundStyle(Theme.muted).lineLimit(2)
+                Text("рейсов с запасом").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
             }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)

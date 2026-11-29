@@ -37,9 +37,10 @@ enum Room3DBuilder {
     }
 
     /// Procedural wooden planks for the floor.
-    static func woodTexture(base: UIColor) -> UIImage {
+    static func woodTexture(base: UIColor, scale: CGFloat? = nil) -> UIImage {
         let size = CGSize(width: 512, height: 512)
-        return UIGraphicsImageRenderer(size: size).image { context in
+        let format = UIGraphicsImageRendererFormat.preferred(); if let scale { format.scale = scale }
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
             var hue: CGFloat = 0, sat: CGFloat = 0, bri: CGFloat = 0, alpha: CGFloat = 0
             base.getHue(&hue, saturation: &sat, brightness: &bri, alpha: &alpha)
             let plankHeight: CGFloat = 64
@@ -62,9 +63,10 @@ enum Room3DBuilder {
     }
 
     /// Procedural porcelain tiles for the floor: 4 × 4 tiles with grout lines and a slight shade per tile.
-    static func tileTexture(base: UIColor) -> UIImage {
+    static func tileTexture(base: UIColor, scale: CGFloat? = nil) -> UIImage {
         let size = CGSize(width: 512, height: 512)
-        return UIGraphicsImageRenderer(size: size).image { context in
+        let format = UIGraphicsImageRendererFormat.preferred(); if let scale { format.scale = scale }
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
             var hue: CGFloat = 0, sat: CGFloat = 0, bri: CGFloat = 0, alpha: CGFloat = 0
             base.getHue(&hue, saturation: &sat, brightness: &bri, alpha: &alpha)
             UIColor(hue: hue, saturation: sat * 0.6, brightness: max(0, min(1, bri * 0.82)), alpha: 1).setFill() // grout
@@ -352,7 +354,9 @@ enum Room3DBuilder {
         let floorMaterial = material(.white, roughness: 0.55)
         // The floor of the concept: porcelain tiles (bathroom, kitchen, stone) or wooden planks — the photo AI keeps what it sees.
         let tiledFloor = DrawingsPDF.isTiledFloor(RoomKind.detect(plan: plan, proposal: proposal), proposal?.floor)
-        floorMaterial.diffuse.contents = tiledFloor ? tileTexture(base: floorBase) : woodTexture(base: floorBase)
+        // Прогулка снимается и в 4K: пол — 1536 точек на текстуру на любом iPhone (иначе — как у экрана).
+        let textureScale: CGFloat? = walk ? 3 : nil
+        floorMaterial.diffuse.contents = tiledFloor ? tileTexture(base: floorBase, scale: textureScale) : woodTexture(base: floorBase, scale: textureScale)
         floorMaterial.diffuse.wrapS = .repeat; floorMaterial.diffuse.wrapT = .repeat
         // SCNShape maps the texture once over the whole floor: repeat it so one texture ≈ 1.6 m of planks (≈ 20 cm wide)
         // or 2.4 m of tiles (4 × 600 mm).

@@ -46,6 +46,7 @@ extension WalkMap {
             }
         }
         for group in lights { for lamp in group.childNodes { baseIntensity[ObjectIdentifier(lamp)] = lamp.light?.intensity ?? 120 } }
+        Self.sharpen(scene.rootNode)
         // Земля вокруг дома — её видно в окна.
         let ground = SCNFloor()
         ground.reflectivity = 0
@@ -77,6 +78,20 @@ extension WalkMap {
         camera.camera = cam
         scene.rootNode.addChildNode(camera)
         setEvening(false)
+    }
+
+    /// Чёткие текстуры в 4K: мип‑уровни и анизотропная фильтрация — пол и стены не «мылятся» вдали и под углом.
+    private static func sharpen(_ root: SCNNode) {
+        root.enumerateHierarchy { node, _ in
+            for material in node.geometry?.materials ?? [] {
+                for property in [material.diffuse, material.normal, material.roughness] {
+                    property.mipFilter = .linear
+                    property.minificationFilter = .linear
+                    property.magnificationFilter = .linear
+                    property.maxAnisotropy = 16
+                }
+            }
+        }
     }
 
     /// Узлы комнаты без её камеры, солнца и общего света; светильники — отдельной группой (включаются по комнатам).
@@ -464,7 +479,7 @@ struct WalkSceneView: UIViewRepresentable {
         let view = SCNView()
         view.scene = stage.scene
         view.pointOfView = stage.camera
-        view.antialiasingMode = .multisampling2X
+        view.antialiasingMode = .multisampling4X
         view.preferredFramesPerSecond = 60
         view.isPlaying = true
         view.backgroundColor = .black
@@ -588,9 +603,16 @@ struct WalkthroughView: View {
                         if model.touring { model.stopTour() } else { model.startTour() }
                     }
                     Menu {
-                        Button { Task { await export(vertical: false) } } label: { Label("Видео 16:9 — YouTube, объявление", systemImage: "rectangle") }
-                        Button { Task { await export(vertical: true) } } label: { Label("Видео 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
-                        Button { Task { await makeAIShot() } } label: { Label("ИИ‑кадр этого вида", systemImage: "wand.and.stars") }
+                        Section("Фото этого вида") {
+                            Button { photo4K(vertical: false) } label: { Label("Фото 4K — 3840 × 2160", systemImage: "photo") }
+                            Button { photo4K(vertical: true) } label: { Label("Фото 4K вертикальное", systemImage: "photo.artframe") }
+                            Button { Task { await makeAIShot() } } label: { Label("ИИ‑кадр в фотокачестве", systemImage: "wand.and.stars") }
+                        }
+                        Section("Видео тура") {
+                            Button { Task { await export(vertical: false, uhd: true) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
+                            Button { Task { await export(vertical: true, uhd: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
+                            Button { Task { await export(vertical: true, uhd: false) } } label: { Label("Быстрое видео 1080p — для мессенджеров", systemImage: "paperplane") }
+                        }
                     } label: {
                         Label((aiBusy ? "Рисуем…" : "Видео и кадры").tr, systemImage: "video.fill").font(.subheadline.weight(.bold))
                             .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 10)
@@ -649,14 +671,31 @@ struct WalkthroughView: View {
         VStack(spacing: 14) {
             ProgressView(value: progress).tint(Theme.goldLight).frame(width: 220)
             Text("Снимаем видео тура…".tr + " \(Int(progress * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text("Всё считается на iPhone — бесплатно.").font(.footnote).foregroundStyle(.white.opacity(0.7))
+            Text("Всё считается на iPhone — бесплатно. 4K — 2–5 минут, не сворачивайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.7))
+                .multilineTextAlignment(.center).padding(.horizontal, 30)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
     }
 
     // MARK: Видео и ИИ‑кадр
 
-    private func export(vertical: Bool) async {
+    /// Фото текущего вида в 4K: тот же 3D, отрисованный на iPhone в 3840 × 2160 со сглаживанием 4×.
+    private func photo4K(vertical: Bool) {
+        guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice() else { return }
+        let renderer = SCNRenderer(device: device, options: nil)
+        renderer.scene = stage.scene
+        renderer.pointOfView = stage.camera
+        let size = vertical ? CGSize(width: 2160, height: 3840) : CGSize(width: 3840, height: 2160)
+        let image = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
+        let safe = title.replacingOccurrences(of: "/", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — 4K.jpg")
+        guard let data = image.jpegData(compressionQuality: 0.93), (try? data.write(to: url)) != nil else { note = "Не получилось сохранить фото."; return }
+        Haptics.success()
+        video = SharedFile(url: url)
+        store.track("walkthrough_photo4k")
+    }
+
+    private func export(vertical: Bool, uhd: Bool) async {
         guard exporting == nil else { return }
         model.stopTour()
         model.stop()
@@ -665,7 +704,7 @@ struct WalkthroughView: View {
         defer { exporting = nil; model.resume() }
         do {
             let url = try await WalkthroughVideo.render(map: model.map, bodies: model.bodies, shots: model.shots, after: model.after, evening: model.evening,
-                                                        vertical: vertical, title: title) { exporting = $0 }
+                                                        vertical: vertical, uhd: uhd, title: title) { exporting = $0 }
             Haptics.success()
             video = SharedFile(url: url)
             store.track("walkthrough_video")
@@ -699,10 +738,12 @@ enum WalkthroughVideo {
     }
 
     /// Кадр за кадром: 3D, мини‑карта, подпись комнаты, знак приложения; переходы между комнатами — затемнением.
-    @MainActor static func render(map: WalkMap, bodies: [WallBody]?, shots: [WalkShot], after: Bool, evening: Bool, vertical: Bool, title: String,
+    /// `uhd` — 4K (3840 × 2160 или 2160 × 3840), иначе Full HD.
+    @MainActor static func render(map: WalkMap, bodies: [WallBody]?, shots: [WalkShot], after: Bool, evening: Bool, vertical: Bool, uhd: Bool = true, title: String,
                                   progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.gpu }
-        let size = vertical ? CGSize(width: 1080, height: 1920) : CGSize(width: 1920, height: 1080)
+        let long: CGFloat = uhd ? 3840 : 1920, short: CGFloat = uhd ? 2160 : 1080
+        let size = vertical ? CGSize(width: short, height: long) : CGSize(width: long, height: short)
         let fps = 30
         let stage = WalkthroughStage(map: map, bodies: bodies)
         stage.setAfter(after)
@@ -713,13 +754,13 @@ enum WalkthroughVideo {
         renderer.pointOfView = stage.camera
 
         let safe = title.replacingOccurrences(of: "/", with: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — 3D‑тур\(vertical ? " 9x16" : "").mp4")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — 3D‑тур\(uhd ? " 4K" : "")\(vertical ? " 9x16" : "").mp4")
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel],
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: uhd ? 40_000_000 : 12_000_000, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel],
         ])
         input.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
@@ -741,7 +782,8 @@ enum WalkthroughVideo {
             if f.shot != shown { shown = f.shot; captionStart = t }
             stage.place(f.pose)
             stage.activate(room: shots[f.shot].room)
-            let image = renderer.snapshot(atTime: t, with: size, antialiasingMode: .multisampling4X)
+            // В 4K пикселей вчетверо больше — сглаживания 2× достаточно, ролик готов вдвое быстрее.
+            let image = renderer.snapshot(atTime: t, with: size, antialiasingMode: uhd ? .multisampling2X : .multisampling4X)
             while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 3_000_000) }
             guard let pool = adaptor.pixelBufferPool else { throw Failure.writer }
             var buffer: CVPixelBuffer?
@@ -830,7 +872,7 @@ struct WalkthroughHeroCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("3D‑прогулка").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
                 Text(subtitle.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) { chip("Авто‑тур"); chip("Мини‑карта"); chip("Видео 9:16") }
+                HStack(spacing: 6) { chip("Авто‑тур"); chip("Мини‑карта"); chip("Видео 4K") }
             }
             Spacer(minLength: 0)
             Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundStyle(Theme.goldLight)
