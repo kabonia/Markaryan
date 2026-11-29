@@ -75,6 +75,8 @@ enum ScreenshotRoute {
             WalkthroughView(apartment: Self.sampleApartment())
         } else if route.hasPrefix("onboarding") {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
+        } else if route == "demoframes" {
+            DemoFramesRoute()
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

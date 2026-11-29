@@ -67,6 +67,84 @@ enum DemoContent {
 
 }
 
+extension DemoContent {
+    /// Ракурсы фото‑тура по квартире: в каждой комнате — от входа и глубже, с поворотом взгляда.
+    static func tourPoses(_ map: WalkMap) -> [(room: Int, pose: WalkPose)] {
+        map.tour().flatMap { shot in [0.2, 0.8].map { (shot.room, WalkMap.pose(shot, at: shot.duration * $0)) } }
+    }
+    /// Отделка демо‑дома: бежевая штукатурка, графитовая металлочерепица.
+    static var houseLook: TwinLook {
+        var look = TwinLook()
+        look.facade = .plaster
+        look.wallColor = 1
+        look.covering = .metaltile
+        look.roofColor = 0
+        return look
+    }
+    /// Ракурсы дома (радианы вокруг) и «золотой час» — длинные мягкие тени.
+    static let houseAngles: [Double] = [0.55, 2.35, 4.05]
+    static var goldenHour: Date {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/Moscow") ?? .current
+        return c.date(from: DateComponents(year: 2026, month: 6, day: 21, hour: 18, minute: 40)) ?? Date()
+    }
+    @MainActor static func placeHouseCamera(_ c: TwinSceneController, angle: Double, height: Float = 0.45) {
+        let d = Float(max(8, c.twin.size * 1.25))
+        let r = d * 1.28
+        c.cameraNode.position = SCNVector3(r * Float(cos(angle)), d * height, r * Float(sin(angle)))
+        c.cameraNode.look(at: SCNVector3(0, Float(c.twin.eave * 0.55), 0))
+    }
+}
+
+#if DEBUG
+/// CI: кадры‑основы для фото‑демо — 6 ракурсов квартиры и 3 дома, 1600 × 1200, в Documents/demo-frames.
+struct DemoFramesRoute: View {
+    @State private var status = "Рендер кадров…"
+    var body: some View {
+        Text(status).font(.headline).padding(40).task { await render() }
+    }
+    private func render() async {
+        guard let device = MTLCreateSystemDefaultDevice() else { status = "Нет GPU"; return }
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo-frames", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let size = CGSize(width: 1600, height: 1200)
+        await Task.yield()
+        let layout = DemoContent.apartment().layout
+        let map = WalkMap(layout: layout)
+        let stage = WalkthroughStage(map: map, bodies: layout.wallBodies(), scannedVariant: false)
+        stage.camera.camera?.fieldOfView = 74
+        let renderer = SCNRenderer(device: device, options: nil)
+        renderer.scene = stage.scene
+        renderer.pointOfView = stage.camera
+        for (i, item) in DemoContent.tourPoses(map).enumerated() {
+            stage.activate(room: item.room)
+            stage.place(item.pose)
+            let image = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
+            try? image.pngData()?.write(to: folder.appendingPathComponent("apt-\(i).png"))
+            status = "Квартира: \(i + 1)"
+            await Task.yield()
+        }
+        if let twin = HouseTwin.from(DemoContent.house()) {
+            let c = TwinSceneController(twin: twin, look: DemoContent.houseLook, stateKey: "demo-frames")
+            c.setSun(DemoContent.goldenHour)
+            let houseRenderer = SCNRenderer(device: device, options: nil)
+            houseRenderer.scene = c.scene
+            houseRenderer.pointOfView = c.cameraNode
+            for (i, angle) in DemoContent.houseAngles.enumerated() {
+                DemoContent.placeHouseCamera(c, angle: angle)
+                let image = houseRenderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
+                try? image.pngData()?.write(to: folder.appendingPathComponent("house-\(i).png"))
+                status = "Дом: \(i + 1)"
+                await Task.yield()
+            }
+        }
+        try? Data("ok".utf8).write(to: folder.appendingPathComponent("done"))
+        status = "Готово"
+    }
+}
+#endif
+
 /// SceneKit без жестов — для живых демо.
 struct LiveSceneView: UIViewRepresentable {
     let scene: SCNScene
@@ -191,12 +269,7 @@ struct LiveWalkDemo: View {
 
     func start() {
         if controller == nil, let twin = HouseTwin.from(DemoContent.house()) {
-            var look = TwinLook()
-            look.facade = .plaster
-            look.wallColor = 1
-            look.covering = .metaltile
-            look.roofColor = 0
-            controller = TwinSceneController(twin: twin, look: look, stateKey: "demo")
+            controller = TwinSceneController(twin: twin, look: DemoContent.houseLook, stateKey: "demo")
         }
         playing = true
         if ticker == nil { ticker = FrameTicker { [weak self] dt in self?.step(dt) } }
