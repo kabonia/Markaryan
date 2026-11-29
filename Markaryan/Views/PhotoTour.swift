@@ -346,14 +346,15 @@ enum DemoRenders {
     static let apartment: (map: WalkMap, frames: [PhotoTourFrame])? = {
         let map = WalkMap(layout: DemoContent.apartment().layout)
         let poses = DemoContent.tourPoses(map)
+        // Кадры по номеру ракурса; неудачный можно не класть в приложение — тур пойдёт по остальным.
         let frames = poses.enumerated().compactMap { index, item -> PhotoTourFrame? in
             image("demo-apt-\(index)").map { PhotoTourFrame(image: $0, pose: item.pose, room: item.room) }
         }
-        return frames.count == poses.count && !frames.isEmpty ? (map, frames) : nil
+        return frames.count >= 3 ? (map, frames) : nil
     }()
     static let house: [PhotoTourFrame]? = {
         let frames = DemoContent.houseAngles.indices.compactMap { image("demo-house-\($0)").map { PhotoTourFrame(image: $0) } }
-        return frames.count == DemoContent.houseAngles.count ? frames : nil
+        return frames.count >= 2 ? frames : nil
     }()
 }
 
