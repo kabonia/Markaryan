@@ -1,0 +1,58 @@
+name: ASO — тексты App Store
+
+# Проверка при каждом изменении текстов; загрузка в App Store Connect — вручную:
+# Actions → «ASO — тексты App Store» → Run workflow → «Загрузить» ✓ (и версия, если нужно).
+on:
+  push:
+    paths: ['fastlane/**', 'tools/aso_check.py', '.github/workflows/aso.yml']
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Загрузить тексты в App Store Connect'
+        type: boolean
+        default: false
+      version:
+        description: 'Версия в App Store Connect («Подготовка к отправке»), например 1.4. Пусто — текущая редактируемая'
+        required: false
+        default: ''
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Лимиты Apple и ключевые слова
+        run: python3 tools/aso_check.py
+
+  upload:
+    if: github.event_name == 'workflow_dispatch' && inputs.upload
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ключ App Store Connect API (из секретов GitHub, в git не хранится)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ]; then
+            echo "::error::Добавьте секреты ASC_KEY_ID, ASC_ISSUER_ID и ASC_KEY_P8 (см. docs/appstore/ASO.md)"; exit 1
+          fi
+          python3 - <<'PY'
+          import json, os
+          path = os.path.join(os.environ["RUNNER_TEMP"], "asc.json")
+          json.dump({"key_id": os.environ["ASC_KEY_ID"], "issuer_id": os.environ["ASC_ISSUER_ID"],
+                     "key": os.environ["ASC_KEY_P8"], "in_house": False}, open(path, "w"))
+          PY
+      - name: Загрузка текстов (fastlane deliver)
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          command -v fastlane >/dev/null || brew install fastlane
+          ARGS=(--api_key_path "$RUNNER_TEMP/asc.json")
+          [ -n "$VERSION" ] && ARGS+=(--app_version "$VERSION")
+          fastlane deliver "${ARGS[@]}"
+      - name: Убрать ключ
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.json"

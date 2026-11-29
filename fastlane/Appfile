@@ -1,0 +1,2 @@
+# Приложение в App Store Connect. Ключ доступа — только в секретах GitHub (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8), не в git.
+app_identifier("com.sochiart.markaryan")

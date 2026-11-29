@@ -59,6 +59,7 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
 // MARK: Список и запуск
 
 struct PhotoScanHubView: View {
+    @EnvironmentObject private var store: AppStore
     @State private var items: [PhotoScanItem] = []
     @State private var capture: CaptureRequest?
     @State private var opened: PhotoScanItem?
@@ -100,6 +101,7 @@ struct PhotoScanHubView: View {
             PhotoCaptureView(area: req.area) { item in
                 items = PhotoScanStore.list()
                 opened = item
+                store.registerMeaningfulAction()
             }
         }
         .navigationDestination(item: $opened) { item in PhotoModelView(item: item) { items = PhotoScanStore.list() } }

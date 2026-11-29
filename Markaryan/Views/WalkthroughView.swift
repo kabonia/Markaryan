@@ -708,6 +708,7 @@ struct WalkthroughView: View {
             Haptics.success()
             video = SharedFile(url: url)
             store.track("walkthrough_video")
+            store.registerMeaningfulAction()
         } catch {
             note = error.localizedDescription
         }

@@ -1,0 +1,6 @@
+• 3D walkthrough of your home: floor-plan mini-map, auto tour, "With design / As it is now", day and evening.
+• 4K photos and tour videos — 16:9 and 9:16 for Reels, Stories and listings.
+• Photo 3D Scan: a lifelike 3D copy of anything, pile or pit volume in one tap, truckloads and hauling cost, export to Unreal Engine and Blender.
+• Digital twin of your house: terrain and objects around it, roofing takeoff, heat loss and solar panels.
+• Translations and smoother animations.
+• Voice prompts removed — clear on-screen text only.
