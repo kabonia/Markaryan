@@ -4,9 +4,8 @@ import simd
 
 /// Голосовые подсказки при обходе: человек смотрит на дом, а не в экран. Язык — как у приложения.
 @MainActor final class HouseScanVoice: ObservableObject {
-    @Published var enabled = UserDefaults.standard.object(forKey: "houseScan.voice") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(enabled, forKey: "houseScan.voice"); if !enabled { synth.stopSpeaking(at: .immediate) } }
-    }
+    /// Голосовые подсказки убраны: подсказки — только текстом на экране.
+    let enabled = false
     private let synth = AVSpeechSynthesizer()
     private var lastText = ""
     private var lastTime = Date.distantPast
@@ -21,8 +20,7 @@ import simd
 
     func prepare() {
         // Подсказки слышно и при беззвучном режиме; музыку приглушаем, а не останавливаем.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        // Голоса нет — звук и музыку на телефоне не трогаем.
     }
 
     func say(_ hint: HouseScanHint) {

@@ -179,7 +179,8 @@ struct FeatureIntroSheet: View {
     let intro: FeatureIntro
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("introVoice") private var voiceOn = true
+    /// Озвучки нет: инструкции — текстом и анимацией.
+    private let voiceOn = false
     @State private var index = 0
     @State private var progress: Double = 0
     @State private var playing = true
@@ -251,11 +252,6 @@ struct FeatureIntroSheet: View {
                 HStack {
                     Label(intro.title.tr, systemImage: intro.icon).font(.caption.weight(.bold)).foregroundStyle(Theme.goldLight).lineLimit(1)
                     Spacer()
-                    Button { voiceOn.toggle(); if !voiceOn { voice.stop() } else { voice.say(slides[index].tr) } } label: {
-                        Image(systemName: voiceOn ? "speaker.wave.2.fill" : "speaker.slash.fill").font(.subheadline).foregroundStyle(.white)
-                            .padding(8).background(.black.opacity(0.3), in: Circle())
-                    }
-                    .accessibilityLabel(voiceOn ? "Выключить голос" : "Включить голос")
                 }
                 .padding(.top, 10)
                 Spacer()
