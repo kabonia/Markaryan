@@ -27079,6 +27079,28 @@
         }
       }
     },
+    "Кадры для Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shots for Mac"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos para Mac"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送到Mac的照片"
+          }
+        }
+      }
+    },
     "Каждый кадр — фотореалистичный рендер вашего дизайна. Около 20–40 секунд на кадр.": {
       "localizations": {
         "en": {
@@ -33465,6 +33487,28 @@
         }
       }
     },
+    "МАКСИМАЛЬНОЕ КАЧЕСТВО": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MAXIMUM QUALITY"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CALIDAD MÁXIMA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最高质量"
+          }
+        }
+      }
+    },
     "МАТЕРИАЛЫ": {
       "extractionState": "manual",
       "localizations": {
@@ -36918,6 +36962,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "俄罗斯不动产登记局公开地图（NSPD）"
+          }
+        }
+      }
+    },
+    "На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On iPhone the model is built in lighter detail. Send the shots to a Mac — Reality Composer Pro (free) builds full detail with textures up to 8K."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el iPhone el modelo se crea con menos detalle. Envía las fotos a un Mac: Reality Composer Pro (gratis) logra detalle completo con texturas de hasta 8K."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone上生成的是轻量模型。把照片发到Mac，用Reality Composer Pro（免费）可生成完整细节和最高8K纹理。"
           }
         }
       }
@@ -72524,6 +72590,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除3D模型？"
+          }
+        }
+      }
+    },
+    "Удалить кадры (%lld МБ)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete shots (%lld MB)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar fotos (%lld MB)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除照片（%lld MB）"
           }
         }
       }

@@ -27,6 +27,15 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
         return f
     }
     static func model(_ id: UUID) -> URL { folder(id).appendingPathComponent("model.usdz") }
+    /// Кадры съёмки (для сборки на Mac в полном качестве), если остались; размер, МБ.
+    static func photos(_ id: UUID) -> (url: URL, megabytes: Int)? {
+        let dir = root.appendingPathComponent(id.uuidString).appendingPathComponent("Images", isDirectory: true)
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        guard !files.isEmpty else { return nil }
+        let bytes = files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return (dir, max(1, bytes / 1_048_576))
+    }
+    static func deletePhotos(_ id: UUID) { try? FileManager.default.removeItem(at: root.appendingPathComponent(id.uuidString).appendingPathComponent("Images")) }
     static func list() -> [PhotoScanItem] {
         let dirs = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return dirs.compactMap { dir in
@@ -206,6 +215,8 @@ struct PhotoScanTile: View {
         let s = ObjectCaptureSession()
         var configuration = ObjectCaptureSession.Configuration()
         configuration.checkpointDirectory = checkpoints
+        // Больше кадров с разных сторон — чётче текстура.
+        configuration.isOverCaptureEnabled = true
         s.start(imagesDirectory: images, configuration: configuration)
         session = s
         let updates = s.stateUpdates
@@ -231,44 +242,52 @@ struct PhotoScanTile: View {
         PhotoScanStore.delete(id)
     }
 
-    /// Сборка фотореалистичной модели прямо на iPhone; кадры после сборки удаляются, чтобы не занимать место.
+    /// Сборка модели прямо на iPhone: сначала средняя детализация (чётче), если iPhone её не умеет — упрощённая.
+    /// Кадры съёмки остаются — по ним Mac соберёт модель в полном качестве.
     private func reconstruct() async {
         session = nil
         phase = .processing(0)
+        let output = PhotoScanStore.model(id)
+        var made = await build(detail: .medium, output: output)
+        if !made, !cancelling {
+            try? FileManager.default.removeItem(at: output)
+            phase = .processing(0)
+            made = await build(detail: .reduced, output: output)
+        }
+        guard made else {
+            if case .processing = phase { phase = .failed("Не хватило кадров — снимите ещё круг медленнее и с разной высоты.") }
+            return
+        }
+        let item = PhotoScanItem(id: id, title: (area ? "Территория" : "Предмет").tr, area: area, createdAt: Date())
+        PhotoScanStore.save(item)
+        try? FileManager.default.removeItem(at: checkpoints)
+        Haptics.success()
+        onModel?(item)
+    }
+
+    private func build(detail: PhotogrammetrySession.Request.Detail, output: URL) async -> Bool {
         var configuration = PhotogrammetrySession.Configuration()
         configuration.checkpointDirectory = checkpoints
         if area { configuration.isObjectMaskingEnabled = false }
-        let output = PhotoScanStore.model(id)
         do {
             let p = try PhotogrammetrySession(input: images, configuration: configuration)
             photogrammetry = p
-            try p.process(requests: [.modelFile(url: output, detail: .reduced)])
+            try p.process(requests: [.modelFile(url: output, detail: detail)])
+            var failed = false
             for try await event in p.outputs {
                 switch event {
-                case .requestProgress(_, let fraction):
-                    phase = .processing(fraction)
-                case .requestError(_, let error):
-                    phase = .failed(error.localizedDescription)
-                case .processingComplete:
+                case .requestProgress(_, let fraction): phase = .processing(fraction)
+                case .requestError: failed = true
+                case .processingComplete, .processingCancelled:
                     photogrammetry = nil
-                    guard FileManager.default.fileExists(atPath: output.path) else {
-                        if case .processing = phase { phase = .failed("Не хватило кадров — снимите ещё круг медленнее и с разной высоты.") }
-                        return
-                    }
-                    let item = PhotoScanItem(id: id, title: (area ? "Территория" : "Предмет").tr, area: area, createdAt: Date())
-                    PhotoScanStore.save(item)
-                    try? FileManager.default.removeItem(at: images)
-                    try? FileManager.default.removeItem(at: checkpoints)
-                    Haptics.success()
-                    onModel?(item)
-                case .processingCancelled:
-                    return
-                default:
-                    break
+                    return !failed && FileManager.default.fileExists(atPath: output.path)
+                default: break
                 }
             }
+            return !failed && FileManager.default.fileExists(atPath: output.path)
         } catch {
-            phase = .failed(error.localizedDescription)
+            photogrammetry = nil
+            return false
         }
     }
 }
@@ -446,6 +465,17 @@ private struct CaptureHint: ViewModifier {
     init(url: URL) {
         scene = try? SCNScene(url: url, options: nil)
         if let root = scene?.rootNode {
+            // Чёткая фототекстура: мип‑уровни и анизотропная фильтрация.
+            root.enumerateHierarchy { node, _ in
+                for material in node.geometry?.materials ?? [] {
+                    for property in [material.diffuse, material.normal, material.roughness, material.ambientOcclusion] {
+                        property.mipFilter = .linear
+                        property.minificationFilter = .linear
+                        property.magnificationFilter = .linear
+                        property.maxAnisotropy = 16
+                    }
+                }
+            }
             (vertices, triangles) = Self.geometry(of: root)
             overlay.name = "overlay"
             root.addChildNode(overlay)
@@ -632,6 +662,7 @@ struct PhotoModelView: View {
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var confirmDelete = false
+    @State private var photos: (url: URL, megabytes: Int)?
     @AppStorage("photoScan.material") private var materialIndex = 0
     @AppStorage("photoScan.tripPrice") private var tripPrice = 0.0
 
@@ -711,6 +742,7 @@ struct PhotoModelView: View {
         }
         .task {
             shareURL = namedCopy()
+            photos = PhotoScanStore.photos(item.id)
             if tripPrice == 0 { tripPrice = CalculationEngine.currencySymbol == "₽" ? 6000 : 450 }
             if let demoTap { controller.measureHeap(at: demoTap) }
         }
@@ -893,6 +925,21 @@ struct PhotoModelView: View {
             }
             Text("USDZ с фототекстурой открывают Unreal Engine 5 (плагин USD), Blender, Reality Composer; OBJ — SketchUp, ArchiCAD, 3ds Max. Размеры — в метрах.")
                 .font(.caption2).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+            if let photos {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("МАКСИМАЛЬНОЕ КАЧЕСТВО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.")
+                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        ShareLink(item: photos.url) { SecondaryActionLabel(title: "Кадры для Mac", icon: "desktopcomputer") }
+                        Button { PhotoScanStore.deletePhotos(item.id); self.photos = nil } label: {
+                            SecondaryActionLabel(title: String(format: "Удалить кадры (%lld МБ)".tr, photos.megabytes), icon: "trash")
+                        }
+                    }
+                    .buttonStyle(PremiumPressStyle())
+                }
+                .padding(14).panelCard(16)
+            }
             Menu {
                 ForEach(Self.styles, id: \.0) { style in Button(style.0.tr) { Task { await restyle(style.1) } } }
             } label: {
