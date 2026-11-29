@@ -242,18 +242,14 @@ struct PhotoScanTile: View {
         PhotoScanStore.delete(id)
     }
 
-    /// Сборка модели прямо на iPhone: сначала средняя детализация (чётче), если iPhone её не умеет — упрощённая.
+    /// Сборка модели прямо на iPhone (облегчённая детализация — так устроен iOS).
     /// Кадры съёмки остаются — по ним Mac соберёт модель в полном качестве.
     private func reconstruct() async {
         session = nil
         phase = .processing(0)
         let output = PhotoScanStore.model(id)
-        var made = await build(detail: .medium, output: output)
-        if !made, !cancelling {
-            try? FileManager.default.removeItem(at: output)
-            phase = .processing(0)
-            made = await build(detail: .reduced, output: output)
-        }
+        // На iPhone Apple собирает только облегчённую детализацию; полная — на сервере с видеокартой или на Mac.
+        let made = await build(detail: .reduced, output: output)
         guard made else {
             if case .processing = phase { phase = .failed("Не хватило кадров — снимите ещё круг медленнее и с разной высоты.") }
             return
