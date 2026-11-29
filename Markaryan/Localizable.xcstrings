@@ -15616,6 +15616,28 @@
         }
       }
     },
+    "Границу найдём сами — по склонам, и на участке с уклоном тоже. Покажем кубометры, тонны, сколько машин и цену вывоза; для ямы — объём выемки с учётом разрыхления грунта.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We find the edge from the slopes ourselves, even on sloping ground. You'll see cubic volume, tons, truckloads and the hauling cost; for a pit, the dug-out volume with soil swell."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encontramos el borde por las pendientes, incluso en terreno inclinado. Verá metros cúbicos, toneladas, camiones y el costo del acarreo; para un hoyo, el volumen excavado con esponjamiento."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我们会根据坡面自动识别边界，倾斜地面也可以。显示体积、吨数、车次和运费；对于坑，显示含松散系数的开挖体积。"
+          }
+        }
+      }
+    },
     "Графит": {
       "localizations": {
         "en": {
@@ -15723,6 +15745,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "土方"
+          }
+        }
+      }
+    },
+    "Грунт в кузове рыхлее: машины посчитаны с коэффициентом разрыхления 1,25.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dug soil is looser in the truck bed: truckloads include a 1.25 swell factor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La tierra excavada ocupa más en el camión: los viajes incluyen un factor de esponjamiento de 1,25."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "挖出的土在车斗里更松散：车次已按1.25松散系数计算。"
           }
         }
       }
@@ -18058,6 +18102,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "长度、高差、轮廓面积——卷尺够不到的地方也能量。"
+          }
+        }
+      }
+    },
+    "Длина, перепад высот, площадь стены или ската по точкам — когда рулеткой не достать.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length, height difference, wall or roof area from points — where a tape can't reach."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud, desnivel, área de pared o faldón por puntos, donde no llega la cinta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长度、高差、按点测墙面或坡面面积——卷尺够不到也能量。"
           }
         }
       }
@@ -22457,6 +22523,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "这里没有识别到料堆——请点击靠近顶部的位置。"
+          }
+        }
+      }
+    },
+    "Здесь не видно ни кучи, ни ямы — коснитесь ближе к вершине кучи или ко дну ямы.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pile or pit here — tap closer to the top of the pile or the bottom of the pit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí no se ve un montón ni un hoyo: toque más cerca de la cima del montón o del fondo del hoyo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里没有识别到料堆或坑——请点击料堆顶部或坑底附近。"
           }
         }
       }
@@ -29548,6 +29636,50 @@
         }
       }
     },
+    "Коснитесь кучи или ямы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a pile or pit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque un montón o un hoyo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击料堆或坑"
+          }
+        }
+      }
+    },
+    "Коснитесь кучи или ямы на модели.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a pile or pit on the model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque un montón o un hoyo en el modelo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击模型上的料堆或坑。"
+          }
+        }
+      }
+    },
     "Коснитесь кучи на модели.": {
       "localizations": {
         "en": {
@@ -30952,6 +31084,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "沙堆"
+          }
+        }
+      }
+    },
+    "Куча — объём над землёй": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pile — volume above ground"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Montón: volumen sobre el suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "料堆——地面以上体积"
           }
         }
       }
@@ -42096,6 +42250,28 @@
         }
       }
     },
+    "Объём кучи или ямы одним касанием": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pile or pit volume with one tap"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volumen de montón u hoyo con un toque"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键测量料堆或坑的体积"
+          }
+        }
+      }
+    },
     "Объём кучи одним касанием": {
       "localizations": {
         "en": {
@@ -46815,6 +46991,28 @@
         }
       }
     },
+    "Песок, щебень, грунт, мусор, котлован: кубометры, тонны, сколько КамАЗов и цена вывоза.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sand, gravel, soil, debris, excavations: cubic volume, tons, truckloads and the hauling cost."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arena, grava, tierra, escombros, excavaciones: metros cúbicos, toneladas, camiones y el costo del acarreo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沙子、碎石、土方、垃圾、基坑：体积、吨数、车次和运费。"
+          }
+        }
+      }
+    },
     "Песок, щебень, грунт, мусор: кубометры, тонны, сколько КамАЗов и цена вывоза.": {
       "localizations": {
         "en": {
@@ -48721,6 +48919,28 @@
         }
       }
     },
+    "Площадь по точкам (стена, скат):": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Area from points (wall, roof):"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Área por puntos (pared, faldón):"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按点面积（墙面、坡面）："
+          }
+        }
+      }
+    },
     "Площадь поверхности": {
       "extractionState": "manual",
       "localizations": {
@@ -48992,6 +49212,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "保温面积"
+          }
+        }
+      }
+    },
+    "Площадь ямы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pit area"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Área del hoyo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "坑面积"
           }
         }
       }
@@ -77109,6 +77351,28 @@
         }
       }
     },
+    "Яма / котлован — объём выемки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pit / excavation — dug-out volume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoyo / excavación: volumen excavado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "坑/基坑——开挖体积"
+          }
+        }
+      }
+    },
     "Японди": {
       "extractionState": "manual",
       "localizations": {
@@ -78477,6 +78741,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "防水"
+          }
+        }
+      }
+    },
+    "глубина": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "depth"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "profundidad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深度"
           }
         }
       }

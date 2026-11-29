@@ -126,8 +126,8 @@ struct PhotoScanHubView: View {
     private var uses: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("ЧТО МОЖНО С МОДЕЛЬЮ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-            useRow("cube.transparent", "Объём кучи одним касанием", "Песок, щебень, грунт, мусор: кубометры, тонны, сколько КамАЗов и цена вывоза.")
-            useRow("ruler", "Замеры пальцем по модели", "Длина, перепад высот, площадь контура — когда рулеткой не достать.")
+            useRow("cube.transparent", "Объём кучи или ямы одним касанием", "Песок, щебень, грунт, мусор, котлован: кубометры, тонны, сколько КамАЗов и цена вывоза.")
+            useRow("ruler", "Замеры пальцем по модели", "Длина, перепад высот, площадь стены или ската по точкам — когда рулеткой не достать.")
             useRow("arkit", "AR и выгрузка", "Поставить модель в комнату, отправить USDZ / OBJ в Unreal Engine, Blender, SketchUp.")
             useRow("wand.and.stars", "ИИ‑кадр", "Тот же вид как в игре, в кино, ночью, зимой или после ремонта.")
         }
@@ -438,6 +438,7 @@ private struct CaptureHint: ViewModifier {
     @Published var points: [P3] = []
     @Published var heap: MeshMeasure.Heap?
     @Published var heapMissed = false
+    @Published var pit = false
     weak var view: SCNView?
 
     init(url: URL) {
@@ -502,17 +503,20 @@ private struct CaptureHint: ViewModifier {
         points = []
         heap = nil
         heapMissed = false
+        pit = false
         overlay.childNodes.forEach { $0.removeFromParentNode() }
     }
 
     // Объём: куча по касанию, подошва обводится на модели.
     func measureHeap(at p: P3) {
         clear()
-        guard let h = MeshMeasure.heap(vertices, triangles: triangles, seed: P2(x: p.x, z: p.z)), h.height > 0.08, h.volume > 0.005 else {
+        guard let found = MeshMeasure.heapOrPit(vertices, triangles: triangles, seed: P2(x: p.x, z: p.z)) else {
             heapMissed = true
             return
         }
+        let h = found.heap
         heap = h
+        pit = found.pit
         let ring = h.toe.map { P3(x: $0.x, y: $0.y + 0.015, z: $0.z) }
         for i in ring.indices { overlay.addChildNode(segment(ring[i], ring[(i + 1) % ring.count], radius: 0.012)) }
         overlay.addChildNode(fan(ring))
@@ -583,6 +587,24 @@ struct PhotoModelSceneView: UIViewRepresentable {
         view.backgroundColor = UIColor(red: 0.07, green: 0.12, blue: 0.10, alpha: 1)
         view.defaultCameraController.interactionMode = .orbitTurntable
         view.defaultCameraController.inertiaEnabled = true
+        // Начальный вид — сверху под углом, модель целиком в кадре.
+        if let root = controller.scene?.rootNode {
+            let (lo, hi) = root.boundingBox
+            let center = SCNVector3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2)
+            let size = max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
+            if size > 0 {
+                let camera = SCNCamera()
+                camera.zNear = 0.01
+                camera.zFar = Double(size) * 30
+                let node = SCNNode()
+                node.camera = camera
+                node.position = SCNVector3(center.x, center.y + size * 0.6, center.z + size * 0.85)
+                node.look(at: center)
+                root.addChildNode(node)
+                view.pointOfView = node
+                view.defaultCameraController.target = center
+            }
+        }
         view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
         controller.view = view
         return view
@@ -636,7 +658,7 @@ struct PhotoModelView: View {
                         }
                     }
                     if tool != .look {
-                        Text((tool == .measure ? "Касайтесь точек на модели" : "Коснитесь кучи").tr)
+                        Text((tool == .measure ? "Касайтесь точек на модели" : "Коснитесь кучи или ямы").tr)
                             .font(.caption.weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 10).padding(.vertical, 6).background(.black.opacity(0.45), in: Capsule())
                             .padding(12).allowsHitTesting(false)
@@ -717,12 +739,10 @@ struct PhotoModelView: View {
                 Text(Units.length((b - a).length)).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
                     .contentTransition(.numericText())
                 let horizontal = P2(x: b.x - a.x, z: b.z - a.z).length
-                Text("по горизонтали".tr + " " + Units.length(horizontal) + " · " + "перепад высот".tr + " " + Units.length(abs(b.y - a.y)))
+                Text(Self.segmentInfo(horizontal: horizontal, rise: abs(b.y - a.y)))
                     .font(.caption).foregroundStyle(Theme.muted)
                 if pts.count > 2 {
-                    let total = zip(pts, pts.dropFirst()).reduce(0.0) { $0 + ($1.1 - $1.0).length }
-                    Text("Вся ломаная:".tr + " " + Units.length(total) + " · " + "площадь контура (план):".tr + " " + Units.area(Self.planArea(pts), digits: 2))
-                        .font(.caption).foregroundStyle(Theme.muted)
+                    Text(Self.polygonInfo(pts)).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text((pts.isEmpty ? "Коснитесь первой точки на модели." : "Теперь вторую — покажем расстояние.").tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
@@ -739,7 +759,10 @@ struct PhotoModelView: View {
         VStack(alignment: .leading, spacing: 10) {
             if let h = controller.heap {
                 let material = Self.materials[min(materialIndex, Self.materials.count - 1)]
-                let small = MeshMeasure.trucks(h.volume, body: Self.truckSmall), big = MeshMeasure.trucks(h.volume, body: Self.truckBig)
+                let loose = controller.pit ? h.volume * MeshMeasure.swell : h.volume
+                let small = MeshMeasure.trucks(loose, body: Self.truckSmall), big = MeshMeasure.trucks(loose, body: Self.truckBig)
+                Label((controller.pit ? "Яма / котлован — объём выемки" : "Куча — объём над землёй").tr, systemImage: controller.pit ? "arrow.down.to.line" : "arrow.up.to.line")
+                    .font(.caption.weight(.bold)).foregroundStyle(Theme.gold)
                 HStack(alignment: .firstTextBaseline) {
                     Text(Units.volume(h.volume)).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
                     Spacer()
@@ -747,10 +770,10 @@ struct PhotoModelView: View {
                 }
                 Menu {
                     ForEach(Self.materials.indices, id: \.self) { i in
-                        Button(Self.materials[i].name.tr + " — " + HouseTakeoff.fmt(Self.materials[i].density, 1) + " " + "т/м³".tr) { materialIndex = i }
+                        Button(Self.materialTitle(i, separator: " — ")) { materialIndex = i }
                     }
                 } label: {
-                    let label = material.name.tr + " · " + HouseTakeoff.fmt(material.density, 1) + " " + "т/м³".tr
+                    let label = Self.materialTitle(min(materialIndex, Self.materials.count - 1), separator: " · ")
                     Label(label, systemImage: "chevron.up.chevron.down").font(.caption.weight(.semibold))
                 }
                 Divider()
@@ -766,14 +789,17 @@ struct PhotoModelView: View {
                     Spacer()
                     Text("Вывоз".tr + " ≈ " + CalculationEngine.money(Double(small) * tripPrice)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                 }
+                if controller.pit {
+                    Text("Грунт в кузове рыхлее: машины посчитаны с коэффициентом разрыхления 1,25.").font(.caption2).foregroundStyle(Theme.muted)
+                }
                 Text(heapFacts(h)).font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 ShareLink(item: heapText(h, material: material, trucks: small)) { Label("Отправить расчёт", systemImage: "square.and.arrow.up").font(.caption.weight(.semibold)) }
             } else if controller.heapMissed {
-                Text("Здесь кучи не видно — коснитесь ближе к её верху.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text("Здесь не видно ни кучи, ни ямы — коснитесь ближе к вершине кучи или ко дну ямы.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Земля вокруг кучи должна попасть в съёмку хотя бы на полметра.").font(.caption).foregroundStyle(Theme.muted)
             } else {
-                Text("Коснитесь кучи на модели.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("Подошву найдём сами — по склонам, и на участке с уклоном тоже. Покажем кубометры, тонны, сколько машин и цену вывоза.")
+                Text("Коснитесь кучи или ямы на модели.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text("Границу найдём сами — по склонам, и на участке с уклоном тоже. Покажем кубометры, тонны, сколько машин и цену вывоза; для ямы — объём выемки с учётом разрыхления грунта.")
                     .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -797,21 +823,50 @@ struct PhotoModelView: View {
     static var truckBig: Double { Units.imperial ? 20 / 1.30795 : 20 }
     static func truckLabel(small: Bool) -> String { Units.imperial ? (small ? "10 yd³" : "20 yd³") : (small ? "10 " : "20 ") + "м³".tr }
 
+    static func materialTitle(_ i: Int, separator: String) -> String {
+        let name: String = materials[i].name.tr
+        let density: String = HouseTakeoff.fmt(materials[i].density, 1) + " " + "т/м³".tr
+        return name + separator + density
+    }
+
     private func heapFacts(_ h: MeshMeasure.Heap) -> String {
-        ["Основание кучи".tr + " " + Units.area(h.footprint),
-         "высота".tr + " " + Units.length(h.height),
-         "уклон земли".tr + " \(Int(h.slopePct.rounded())) %",
-         "поверхность".tr + " " + Units.area(h.surface) + " " + "(столько плёнки укрыть)".tr].joined(separator: " · ")
+        let pit = controller.pit
+        let base: String = (pit ? "Площадь ямы" : "Основание кучи").tr + " " + Units.area(h.footprint)
+        let size: String = (pit ? "глубина" : "высота").tr + " " + Units.length(h.height)
+        let slope: String = "уклон земли".tr + " \(Int(h.slopePct.rounded())) %"
+        let surface: String = Units.area(h.surface)
+        let cover: String = "поверхность".tr + " " + surface + " " + "(столько плёнки укрыть)".tr
+        return [base, size, slope, cover].joined(separator: " · ")
     }
 
     private func heapText(_ h: MeshMeasure.Heap, material: (name: String, density: Double), trucks: Int) -> String {
-        [
-            "\(title) — \(material.name.tr)",
-            "Объём".tr + ": " + Units.volume(h.volume) + " ≈ " + Units.weight(h.volume * material.density),
-            "Основание кучи".tr + ": " + Units.area(h.footprint) + ", " + "высота".tr + " " + Units.length(h.height),
-            "Вывоз".tr + ": \(trucks) × " + Self.truckLabel(small: true) + " ≈ " + CalculationEngine.money(Double(trucks) * tripPrice),
-            "Посчитано по фото‑3D модели в".tr + " " + Brand.name,
-        ].joined(separator: "\n")
+        let pit = controller.pit
+        let head: String = title + " — " + material.name.tr
+        let tons: String = Units.weight(h.volume * material.density)
+        let volume: String = "Объём".tr + ": " + Units.volume(h.volume) + " ≈ " + tons
+        let base: String = (pit ? "Площадь ямы" : "Основание кучи").tr + ": " + Units.area(h.footprint)
+        let size: String = (pit ? "глубина" : "высота").tr + " " + Units.length(h.height)
+        let money: String = CalculationEngine.money(Double(trucks) * tripPrice)
+        let truck: String = "\(trucks) × " + Self.truckLabel(small: true)
+        let haul: String = "Вывоз".tr + ": " + truck + " ≈ " + money
+        let footer: String = "Посчитано по фото‑3D модели в".tr + " " + Brand.name
+        return [head, volume, base + ", " + size, haul, footer].joined(separator: "\n")
+    }
+
+    static func segmentInfo(horizontal: Double, rise: Double) -> String {
+        let h: String = "по горизонтали".tr + " " + Units.length(horizontal)
+        let r: String = "перепад высот".tr + " " + Units.length(rise)
+        return h + " · " + r
+    }
+
+    /// Ломаная, площадь по точкам (стена, скат — в их плоскости) и площадь в плане.
+    static func polygonInfo(_ pts: [P3]) -> String {
+        var total = 0.0
+        for i in 1..<pts.count { total += (pts[i] - pts[i - 1]).length }
+        let line: String = "Вся ломаная:".tr + " " + Units.length(total)
+        let face: String = "Площадь по точкам (стена, скат):".tr + " " + Units.area(MeshMeasure.polygonArea(pts), digits: 2)
+        let plan: String = "площадь контура (план):".tr + " " + Units.area(planArea(pts), digits: 2)
+        return [line, face, plan].joined(separator: " · ")
     }
 
     static func planArea(_ p: [P3]) -> Double {

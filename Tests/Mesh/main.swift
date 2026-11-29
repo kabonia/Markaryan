@@ -80,5 +80,20 @@ near(h4.volume, h1.volume, 15.71 * 0.03, "tap on the heap side")
 let noisy = grid(12, 240) { x, z in 0.2 + 0.015 * sin(x * 37.1 + z * 11.3) * cos(z * 23.7 - x * 5.1) + 0.03 * sin(x * 0.9) * cos(z * 1.3) + mound(x, z) }
 let h5 = MeshMeasure.heap(noisy.0, triangles: noisy.1, seed: P2(x: 0.6, z: 0.9))!
 near(h5.volume, Double.pi * 6.25 * 1.6 / 2, 15.71 * 0.05, "noisy scan heap")
+// Яма (котлован) той же формы вниз — касание на дне, объём выемки и глубина.
+let hole = grid(12, 240) { x, z in 0.2 - mound(x, z) }
+let p1 = MeshMeasure.heapOrPit(hole.0, triangles: hole.1, seed: P2(x: 0.2, z: 0.1))!
+check(p1.pit, "pit detected")
+near(p1.heap.volume, Double.pi * 6.25 * 1.6 / 2, 15.71 * 0.04, "pit volume")
+near(p1.heap.height, 1.6, 0.08, "pit depth")
+near(p1.heap.toe[0].y, 0.2, 0.02, "pit rim back at real height")
+// Куча — это куча, не яма.
+check(MeshMeasure.heapOrPit(flatPile.0, triangles: flatPile.1, seed: P2(x: 0.3, z: -0.2))?.pit == false, "heap is not a pit")
+// Ровная земля — ни кучи, ни ямы.
+let plain = grid(8, 80) { x, z in 0.2 + 0.005 * sin(x * 9) }
+check(MeshMeasure.heapOrPit(plain.0, triangles: plain.1, seed: P2(x: 0, z: 0)) == nil, "flat ground: nothing")
+// Площадь стены по 4 углам в 3D: 4 × 2,5 = 10 м²; наклонный скат 5 × 3 под углом.
+near(MeshMeasure.polygonArea([P3(x: 0, y: 0, z: 0), P3(x: 4, y: 0, z: 0), P3(x: 4, y: 2.5, z: 0), P3(x: 0, y: 2.5, z: 0)]), 10, 1e-9, "wall area by corners")
+near(MeshMeasure.polygonArea([P3(x: 0, y: 3, z: 0), P3(x: 5, y: 3, z: 0), P3(x: 5, y: 5.4, z: 1.8), P3(x: 0, y: 5.4, z: 1.8)]), 15, 1e-9, "sloped roof plane area")
 
 print("Mesh measure tests passed: \(passed)")

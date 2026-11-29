@@ -184,4 +184,29 @@ enum MeshMeasure {
         return Heap(volume: abs(volume), footprint: Double(cells) * cell * cell, height: peak, surface: surface, toe: ground,
                     slopePct: (plane.0 * plane.0 + plane.1 * plane.1).squareRoot() * 100)
     }
+
+    /// Яма, котлован, траншея: та же «куча», только вниз — считаем по перевёрнутой модели. `height` — глубина.
+    static func pit(_ v: [P3], triangles: [(Int, Int, Int)], seed: P2) -> Heap? {
+        guard var h = heap(v.map { P3(x: $0.x, y: -$0.y, z: $0.z) }, triangles: triangles, seed: seed) else { return nil }
+        h.toe = h.toe.map { P3(x: $0.x, y: -$0.y, z: $0.z) }
+        return h
+    }
+
+    /// Что под пальцем: куча или яма. Ноль — не нашли ни того, ни другого.
+    static func heapOrPit(_ v: [P3], triangles: [(Int, Int, Int)], seed: P2, minHeight: Double = 0.08) -> (heap: Heap, pit: Bool)? {
+        if let h = heap(v, triangles: triangles, seed: seed), h.height >= minHeight, h.volume > 0.005 { return (h, false) }
+        if let h = pit(v, triangles: triangles, seed: seed), h.height >= minHeight, h.volume > 0.005 { return (h, true) }
+        return nil
+    }
+
+    /// Площадь плоского многоугольника по точкам в 3D (стена, скат, проём) — формула Ньюэлла.
+    static func polygonArea(_ p: [P3]) -> Double {
+        guard p.count >= 3 else { return 0 }
+        var n = P3(x: 0, y: 0, z: 0)
+        for i in 1..<(p.count - 1) { n = n + (p[i] - p[0]).cross(p[i + 1] - p[0]) }
+        return n.length / 2
+    }
+
+    /// Грунт из ямы в кузове занимает больше места: коэффициент разрыхления ≈ 1,25.
+    static let swell = 1.25
 }
