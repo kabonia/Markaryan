@@ -55,10 +55,10 @@ enum DemoContent {
         }
         let living = room("Гостиная", [(0, 0), (6.5, 0), (6.5, 5), (0, 5)],
                           [seg(.window, 0.8, 0, 5.6, 0), seg(.door, 6.5, 1.5, 6.5, 2.5), seg(.door, 1.2, 5, 2.1, 5), seg(.door, 0, 3.6, 0, 4.5)],
-                          ##"{"title":"Тёплый минимализм","style":"Минимализм","roomPurpose":"Гостиная","palette":["#EDE8E0","#B89A7A","#C8644E","#2F6F6A"],"walls":{"color":"#EFEAE3"},"floor":{"color":"#B89A7A"},"ceiling":{"color":"#F7F5F2"},"furniture":[{"name":"Диван","kind":"sofa","x":3.2,"y":3.3,"width":2.6,"depth":1.0,"rotation":180},{"name":"Журнальный стол","kind":"table","x":3.2,"y":2.2,"width":1.1,"depth":0.6,"rotation":0},{"name":"Кресло","kind":"chair","x":1.2,"y":2.0,"width":0.8,"depth":0.8,"rotation":90},{"name":"ТВ","kind":"tv","x":3.2,"y":0.35,"width":1.6,"depth":0.4,"rotation":0},{"name":"Растение","kind":"plant","x":5.9,"y":0.6,"width":0.6,"depth":0.6,"rotation":0},{"name":"Торшер","kind":"floorlamp","x":5.2,"y":3.6,"width":0.4,"depth":0.4,"rotation":0},{"name":"Люстра","kind":"pendant","x":3.2,"y":2.2,"width":0.6,"depth":0.6,"rotation":0}]}"##)
+                          ##"{"title":"Тёплый минимализм","style":"Минимализм","roomPurpose":"Гостиная","palette":["#EDE8E0","#B89A7A","#C8644E","#2F6F6A"],"walls":{"color":"#EFEAE3"},"floor":{"color":"#B89A7A"},"ceiling":{"color":"#F7F5F2"},"furniture":[{"name":"Диван","kind":"sofa","x":3.2,"y":3.3,"width":2.6,"depth":1.0,"rotation":180},{"name":"Журнальный стол","kind":"table","x":3.2,"y":2.2,"width":1.1,"depth":0.6,"rotation":0},{"name":"Кресло","kind":"chair","x":1.2,"y":2.0,"width":0.8,"depth":0.8,"rotation":90},{"name":"ТВ","kind":"tv","x":3.2,"y":0.35,"width":1.6,"depth":0.4,"rotation":0},{"name":"Растение","kind":"plant","x":5.9,"y":0.6,"width":0.6,"depth":0.6,"rotation":0},{"name":"Торшер","kind":"floorlamp","x":5.2,"y":3.6,"width":0.4,"depth":0.4,"rotation":0}]}"##)
         let kitchen = room("Кухня", [(6.6, 0), (10.6, 0), (10.6, 5), (6.6, 5)],
                            [seg(.door, 6.6, 1.5, 6.6, 2.5), seg(.window, 7.5, 0, 9.8, 0)],
-                           ##"{"title":"Кухня","style":"Минимализм","roomPurpose":"Кухня","palette":["#F1EEE9","#D9D2C7","#3A3F44","#C8644E"],"walls":{"color":"#F1EEE9"},"floor":{"color":"#D9D2C7"},"furniture":[{"name":"Кухня","kind":"kitchen","x":10.25,"y":2.5,"width":3.6,"depth":0.65,"rotation":270},{"name":"Остров","kind":"table","x":8.4,"y":2.6,"width":1.8,"depth":0.9,"rotation":90},{"name":"Стул","kind":"chair","x":7.6,"y":2.3,"width":0.45,"depth":0.45,"rotation":90},{"name":"Стул","kind":"chair","x":7.6,"y":3.0,"width":0.45,"depth":0.45,"rotation":90},{"name":"Светильник","kind":"pendant","x":8.4,"y":2.6,"width":0.4,"depth":0.4,"rotation":0}]}"##)
+                           ##"{"title":"Кухня","style":"Минимализм","roomPurpose":"Кухня","palette":["#F1EEE9","#D9D2C7","#3A3F44","#C8644E"],"walls":{"color":"#F1EEE9"},"floor":{"color":"#D9D2C7"},"furniture":[{"name":"Кухня","kind":"kitchen","x":10.25,"y":2.5,"width":3.6,"depth":0.65,"rotation":270},{"name":"Остров","kind":"table","x":8.4,"y":2.6,"width":1.8,"depth":0.9,"rotation":90},{"name":"Стул","kind":"chair","x":7.6,"y":2.3,"width":0.45,"depth":0.45,"rotation":90},{"name":"Стул","kind":"chair","x":7.6,"y":3.0,"width":0.45,"depth":0.45,"rotation":90}]}"##)
         let bedroom = room("Спальня", [(0, 5.1), (4.5, 5.1), (4.5, 9), (0, 9)],
                            [seg(.door, 1.2, 5.1, 2.1, 5.1), seg(.window, 0.9, 9, 3.6, 9)],
                            ##"{"title":"Спальня","style":"Минимализм","roomPurpose":"Спальня","palette":["#E9E4DC","#A88B6F","#5B6B73","#C8644E"],"walls":{"color":"#E6E0D8"},"floor":{"color":"#A88B6F"},"furniture":[{"name":"Кровать","kind":"bed","x":2.5,"y":7.6,"width":1.8,"depth":2.1,"rotation":180},{"name":"Шкаф","kind":"storage","x":4.15,"y":6.6,"width":1.8,"depth":0.6,"rotation":270},{"name":"Бра","kind":"sconce","x":1.4,"y":8.9,"width":0.2,"depth":0.2,"rotation":0}]}"##)
@@ -124,6 +124,8 @@ struct LiveSceneView: UIViewRepresentable {
 
     func stop() { ticker?.stop(); playing = false }
 
+    func restartTour() { time = 0 }
+
     private func step(_ dt: Double) {
         guard let stage, !shots.isEmpty else { return }
         time += dt
@@ -141,6 +143,8 @@ struct LiveSceneView: UIViewRepresentable {
 struct LiveWalkDemo: View {
     var showMap = true
     var paused = false
+    /// Сменился — тур начинается сначала (с первой комнаты).
+    var restart = false
     @StateObject private var model = LiveWalkDemoModel()
 
     var body: some View {
@@ -160,6 +164,7 @@ struct LiveWalkDemo: View {
         }
         .task { if !paused { await model.start() } }
         .onChange(of: paused) { _, value in if value { model.stop() } else { Task { await model.start() } } }
+        .onChange(of: restart) { _, _ in model.restartTour() }
         .onDisappear { model.stop() }
         .accessibilityHidden(true)
     }

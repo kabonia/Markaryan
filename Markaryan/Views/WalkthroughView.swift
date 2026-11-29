@@ -45,7 +45,16 @@ extension WalkMap {
                 scene.rootNode.addChildNode(asIs)
             }
         }
-        for group in lights { for lamp in group.childNodes { baseIntensity[ObjectIdentifier(lamp)] = lamp.light?.intensity ?? 120 } }
+        for group in lights {
+            for lamp in group.childNodes {
+                baseIntensity[ObjectIdentifier(lamp)] = lamp.light?.intensity ?? 120
+                // Широкое мягкое пятно вместо яркой точки на потолке и стенах.
+                lamp.light?.spotInnerAngle = 0
+                lamp.light?.spotOuterAngle = 125
+                lamp.light?.attenuationStartDistance = 0.2
+                lamp.light?.attenuationEndDistance = 4.5
+            }
+        }
         Self.sharpen(scene.rootNode)
         // Земля вокруг дома — её видно в окна.
         let ground = SCNFloor()
@@ -70,8 +79,8 @@ extension WalkMap {
         cam.fieldOfView = 78
         cam.wantsHDR = true
         cam.wantsExposureAdaptation = false
-        cam.screenSpaceAmbientOcclusionIntensity = 1.0
-        cam.screenSpaceAmbientOcclusionRadius = 0.3
+        cam.screenSpaceAmbientOcclusionIntensity = 0.55
+        cam.screenSpaceAmbientOcclusionRadius = 0.18
         cam.vignettingIntensity = 0.2
         cam.bloomIntensity = 0
         camera.camera = cam
@@ -120,15 +129,15 @@ extension WalkMap {
         evening = value
         scene.background.contents = Self.sky(evening: value)
         scene.lightingEnvironment.contents = Self.sky(evening: value)
-        scene.lightingEnvironment.intensity = value ? 0.06 : 0.35
+        scene.lightingEnvironment.intensity = value ? 0.06 : 0.42
         sun.light?.intensity = value ? 0 : 650
         sun.light?.color = UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
-        ambient.light?.intensity = value ? 28 : 80
+        ambient.light?.intensity = value ? 28 : 95
         ambient.light?.color = value ? UIColor(red: 0.75, green: 0.8, blue: 1, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
         for group in lights {
             for lamp in group.childNodes {
                 let base = baseIntensity[ObjectIdentifier(lamp)] ?? 120
-                lamp.light?.intensity = value ? base * 1.15 : base * 0.55
+                lamp.light?.intensity = value ? base * 1.0 : base * 0.4
                 lamp.light?.color = value ? UIColor(red: 1, green: 0.84, blue: 0.62, alpha: 1) : UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
             }
         }

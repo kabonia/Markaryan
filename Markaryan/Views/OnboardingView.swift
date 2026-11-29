@@ -193,7 +193,7 @@ struct OnboardingView: View {
             VStack(spacing: 0) {
                 // Чертёж квартиры рисуется золотом и превращается в живой 3D‑интерьер с дизайном.
                 ZStack {
-                    LiveWalkDemo(showMap: true)
+                    LiveWalkDemo(showMap: true, restart: liveShown)
                         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 1.2))
                         .shadow(color: Lux.goldMid.opacity(0.3), radius: 24, y: 10)
