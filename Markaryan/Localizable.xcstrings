@@ -2606,6 +2606,28 @@
         }
       }
     },
+    "3D‑прогулка для клиента": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D walkthrough for your client"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido 3D para tu cliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给客户的3D漫游"
+          }
+        }
+      }
+    },
     "3D‑прогулка и видео тура": {
       "localizations": {
         "en": {
@@ -3944,6 +3966,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenRouter不接受该密钥。请检查AIServer.plist中的OPENROUTER_API_KEY。"
+          }
+        }
+      }
+    },
+    "PDF для заказчика за минуту, проверка чужих смет по рынку.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A PDF for your client in a minute, and market checks of other quotes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF para el cliente en un minuto y revisión de otros presupuestos según el mercado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一分钟为客户生成PDF，并按市场价核查他人报价。"
           }
         }
       }
@@ -5429,6 +5473,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "АР — 建筑设计"
+          }
+        }
+      }
+    },
+    "АР, КР, ТЗ или Excel — объёмы, материалы и цены города за 5–15 минут.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawings, specs or Excel — quantities, materials and local prices in 5–15 minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos, memorias o Excel: cantidades, materiales y precios locales en 5–15 minutos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图纸、说明或Excel——5–15分钟得出工程量、材料和本地价格。"
           }
         }
       }
@@ -7404,6 +7470,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "无装修"
+          }
+        }
+      }
+    },
+    "Без переплат": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No overpaying"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin pagar de más"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不多花冤枉钱"
           }
         }
       }
@@ -9581,6 +9669,28 @@
         }
       }
     },
+    "ВАША ЦЕЛЬ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "YOUR GOAL"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TU OBJETIVO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的目标"
+          }
+        }
+      }
+    },
     "ВАШИ ПАКЕТЫ": {
       "localizations": {
         "en": {
@@ -10101,6 +10211,28 @@
         }
       }
     },
+    "Ваши сметы, сканы и фото видны только вам": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your estimates, scans and photos are visible only to you"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus presupuestos, escaneos y fotos solo los ves tú"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的估价、扫描和照片仅您本人可见"
+          }
+        }
+      }
+    },
     "Введите высоту числом, например 2,7.": {
       "extractionState": "manual",
       "localizations": {
@@ -10461,6 +10593,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "工程量清单"
+          }
+        }
+      }
+    },
+    "Ведомость и тендер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takeoff and bids"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mediciones y licitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程量清单与招标"
           }
         }
       }
@@ -11271,6 +11425,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "效果图"
+          }
+        }
+      }
+    },
+    "Визуализации с ИИ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI renders"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visualizaciones con IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI效果图"
           }
         }
       }
@@ -12493,6 +12669,28 @@
         }
       }
     },
+    "Вот что вы получите": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Here's what you get"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto es lo que obtienes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您将获得"
+          }
+        }
+      }
+    },
     "Впишите комнату и выберите, что проверяете: стену, пол или потолок.": {
       "localizations": {
         "en": {
@@ -13003,6 +13201,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "折线总长："
+          }
+        }
+      }
+    },
+    "Всё готово!": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're all set!"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¡Todo listo!"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一切就绪！"
           }
         }
       }
@@ -13742,6 +13962,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择"
+          }
+        }
+      }
+    },
+    "Выбрать город": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose city"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir ciudad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择城市"
           }
         }
       }
@@ -14877,6 +15119,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "去哪儿找报价更低的供应商？"
+          }
+        }
+      }
+    },
+    "Где объект?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where is the project?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Dónde está el proyecto?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目在哪里？"
           }
         }
       }
@@ -16889,6 +17153,28 @@
         }
       }
     },
+    "Дача": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Country house"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casa de campo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "别墅"
+          }
+        }
+      }
+    },
     "Двери": {
       "extractionState": "manual",
       "localizations": {
@@ -18016,6 +18302,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "按照片设计 / Live"
+          }
+        }
+      }
+    },
+    "Дизайн по фото и 3D‑прогулка по будущей квартире, видео в 4K.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design from a photo and a 3D walkthrough of your future home, with 4K video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diseño por foto y recorrido 3D por tu futuro hogar, con vídeo 4K."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片设计与未来家的3D漫游，支持4K视频。"
           }
         }
       }
@@ -20873,6 +21181,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "天沟"
+          }
+        }
+      }
+    },
+    "Если ИИ не справился — кредиты вернутся сами": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the AI fails, your credits come back automatically"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si la IA falla, los créditos se devuelven solos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI未完成时，积分会自动退回"
           }
         }
       }
@@ -26323,6 +26653,28 @@
         }
       }
     },
+    "КП с вашими реквизитами": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposals with your branding"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Propuestas con tus datos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带您信息的报价单"
+          }
+        }
+      }
+    },
     "КП-261125-042": {
       "extractionState": "manual",
       "localizations": {
@@ -27475,6 +27827,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "计算器、AR 卷尺、常用造价估算表和工程方案均可免费使用。若 AI 未能完成任务，将退还积分。"
+          }
+        }
+      }
+    },
+    "Калькуляторы, сканы, AR‑рулетка и 3D‑прогулка — бесплатно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculators, scans, AR tape measure and 3D walkthrough — free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculadoras, escaneos, cinta métrica AR y recorrido 3D: gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算器、扫描、AR卷尺和3D漫游——免费"
           }
         }
       }
@@ -30292,6 +30666,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "买好后点一下该行——它会被划掉。"
+          }
+        }
+      }
+    },
+    "Коттедж": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cottage"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chalé"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独栋别墅"
           }
         }
       }
@@ -33865,6 +34261,28 @@
         }
       }
     },
+    "Материалы для кровельщика и фасадчика, цены бригад по точной смете.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials for roofers and siding crews, crew prices for your exact estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materiales para techadores y fachadistas, precios de cuadrillas según tu presupuesto exacto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屋面与外墙材料清单，施工队按精确估算报价。"
+          }
+        }
+      }
+    },
     "Материалы и смета": {
       "localizations": {
         "en": {
@@ -35284,6 +35702,28 @@
         }
       }
     },
+    "Мини‑карта, «как сейчас / с дизайном» и видео тура в 4K.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mini-map, \"as it is now / with design\" and a 4K tour video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimapa, «como está ahora / con diseño» y vídeo del tour en 4K."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小地图、“现状/设计效果”对比和4K导览视频。"
+          }
+        }
+      }
+    },
     "Модели ИИ": {
       "localizations": {
         "en": {
@@ -35461,6 +35901,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "无需离开：模型一准备好就会在这里打开，包含尺寸、估算和效果图。"
+          }
+        }
+      }
+    },
+    "Можно пропустить — объект создадите позже. Данные хранятся на вашем iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can skip this and create a project later. Data is stored on your iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes omitirlo y crear el proyecto después. Los datos se guardan en tu iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以跳过，稍后再创建项目。数据保存在您的iPhone上。"
           }
         }
       }
@@ -37138,6 +37600,28 @@
         }
       }
     },
+    "Назад": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atrás"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        }
+      }
+    },
     "Название": {
       "localizations": {
         "en": {
@@ -37946,6 +38430,28 @@
         }
       }
     },
+    "Например, дом за городом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example, country house"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por ejemplo, casa de campo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：郊外别墅"
+          }
+        }
+      }
+    },
     "Например, квартира на Ленина": {
       "localizations": {
         "en": {
@@ -37964,6 +38470,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "例如：列宁街的公寓"
+          }
+        }
+      }
+    },
+    "Например, коттедж заказчика": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example, client's cottage"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por ejemplo, casa del cliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：客户的别墅"
+          }
+        }
+      }
+    },
+    "Например, студия клиента": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example, client's studio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por ejemplo, estudio del cliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：客户的工作室"
           }
         }
       }
@@ -41737,6 +42287,28 @@
         }
       }
     },
+    "Обмер дома, кровля, фасад, участок": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House survey, roof, siding, lot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medición de la casa, tejado, fachada, parcela"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋测量、屋顶、立面、地块"
+          }
+        }
+      }
+    },
     "Обмер: 3D‑скан iPhone (лидар), точность ±2–3 см": {
       "localizations": {
         "en": {
@@ -41755,6 +42327,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "测量：iPhone 3D扫描（激光雷达），精度±2–3厘米"
+          }
+        }
+      }
+    },
+    "Обмерить дом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure a house"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medir una casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测量房屋"
           }
         }
       }
@@ -42115,6 +42709,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "拿着iPhone绕房间一周，一分钟得到含墙、窗、门的精确平面图。"
+          }
+        }
+      }
+    },
+    "Обойдите комнату с iPhone — стены, окна, двери и площади.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk around the room with your iPhone — walls, windows, doors and areas."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorre la habitación con tu iPhone: paredes, ventanas, puertas y superficies."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拿着iPhone绕房间一圈——墙体、门窗和面积。"
           }
         }
       }
@@ -44056,6 +44672,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "挡土墙"
+          }
+        }
+      }
+    },
+    "Определить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detect"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detectar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动定位"
           }
         }
       }
@@ -46037,6 +46675,50 @@
         }
       }
     },
+    "Отсканировать комнату": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan a room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanear una habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描房间"
+          }
+        }
+      }
+    },
+    "Отсканировать помещение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan a space"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanear un espacio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描空间"
+          }
+        }
+      }
+    },
     "Отсканируйте комнаты по очереди — они соберутся в квартиру.": {
       "localizations": {
         "en": {
@@ -46122,6 +46804,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "项目报告"
+          }
+        }
+      }
+    },
+    "Офис": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Office"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oficina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "办公室"
           }
         }
       }
@@ -47082,6 +47786,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "奔萨州"
+          }
+        }
+      }
+    },
+    "Первый результат — уже через минуту.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your first result is just a minute away."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu primer resultado, en un minuto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一分钟内即可得到第一个结果。"
           }
         }
       }
@@ -51048,6 +51774,28 @@
         }
       }
     },
+    "Подстроим приложение под вас — всё остальное тоже будет под рукой.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We'll tailor the app to you — everything else stays at hand too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaptaremos la app a ti; todo lo demás también estará a mano."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我们会为您定制应用——其他功能也随时可用。"
+          }
+        }
+      }
+    },
     "Подсчёт по фото с проверкой вручную, ориентировочно.": {
       "extractionState": "manual",
       "localizations": {
@@ -54599,6 +55347,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "混凝土拌合物进场验收（m³）"
+          }
+        }
+      }
+    },
+    "Приёмка лидаром": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR inspection"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspección con LiDAR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "激光雷达验收"
           }
         }
       }
@@ -58715,6 +59485,28 @@
         }
       }
     },
+    "Ремонт виден заранее": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See your renovation ahead of time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ve la reforma por adelantado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提前看到装修效果"
+          }
+        }
+      }
+    },
     "Ремонт и стройка,\nкоторые видно заранее": {
       "localizations": {
         "en": {
@@ -58733,6 +59525,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "装修和施工，\n提前看得见"
+          }
+        }
+      }
+    },
+    "Ремонт квартиры": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apartment renovation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reforma de apartamento"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公寓装修"
           }
         }
       }
@@ -59094,6 +59908,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "激光雷达平整度需要 iPhone Pro。此 iPhone 可通过照片查找缺陷。"
+          }
+        }
+      }
+    },
+    "Ровность по нормам, дефекты по фото и акт в PDF.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flatness against tolerances, defects from photos and a PDF report."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud según tolerancias, defectos por foto y acta en PDF."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按标准测平整度、照片查缺陷并生成PDF报告。"
           }
         }
       }
@@ -62738,6 +63574,28 @@
         }
       }
     },
+    "Скан и план помещения": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space scan and plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo y plano del espacio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空间扫描与平面图"
+          }
+        }
+      }
+    },
     "Скан комнаты": {
       "extractionState": "manual",
       "localizations": {
@@ -62938,6 +63796,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "扫描房间、车库、店铺等室内空间，获取平面图、风格方案、效果图和图纸。"
+          }
+        }
+      }
+    },
+    "Сканируйте, проектируйте, считайте и гуляйте по будущему ремонту — прямо на iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan, design, estimate and walk through your future renovation — right on your iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea, diseña, presupuesta y recorre tu futura reforma, directamente en el iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描、设计、估价，并漫游未来的装修——全在iPhone上完成。"
+          }
+        }
+      }
+    },
+    "Сканы, визуализации и 3D‑прогулка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scans, renders and 3D walkthroughs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneos, visualizaciones y recorridos 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描、效果图与3D漫游"
           }
         }
       }
@@ -64113,6 +65015,50 @@
         }
       }
     },
+    "Смета по ценам вашего города, проверка сметы подрядчика и бюджет.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimates with your city's prices, contractor quote checks and a budget."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuestos con precios de tu ciudad, revisión de presupuestos y control del gasto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按本地价格估价、核查承包商报价并管理预算。"
+          }
+        }
+      }
+    },
+    "Смета считается 5–15 минут, обмер дома — 1–3. Можно закрыть приложение.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An estimate takes 5–15 minutes, a house survey 1–3. You can close the app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un presupuesto tarda 5–15 minutos y una medición de casa 1–3. Puedes cerrar la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "估价需5–15分钟，房屋测量需1–3分钟。可以关闭应用。"
+          }
+        }
+      }
+    },
     "Смета считается по материалам и площадям вашей концепции.": {
       "extractionState": "manual",
       "localizations": {
@@ -64245,6 +65191,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "预算 · 测量 · 设计"
+          }
+        }
+      }
+    },
+    "Сметы, КП, тендеры и приёмка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimates, proposals, bids and inspections"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuestos, propuestas, licitaciones e inspección"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "估价、报价单、招标与验收"
           }
         }
       }
@@ -64426,6 +65394,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "请先找到一个表面，等准星变为橙色后再操作。"
+          }
+        }
+      }
+    },
+    "Сначала осмотреться": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look around first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorar primero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先随便看看"
           }
         }
       }
@@ -65489,6 +66479,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在生成效果图"
+          }
+        }
+      }
+    },
+    "Солнце и тени, теплопотери, солнечные панели и рельеф участка.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sun and shadows, heat loss, solar panels and the lot's terrain."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sol y sombras, pérdidas de calor, paneles solares y relieve de la parcela."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日照与阴影、热损失、太阳能板和地块地形。"
+          }
+        }
+      }
+    },
+    "Сообщать, когда готово": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify me when it's ready"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avisarme cuando esté listo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成时通知我"
           }
         }
       }
@@ -67341,6 +68375,28 @@
         }
       }
     },
+    "Стены, крыша, окна, площади кровли и фасада — за один обход.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walls, roof, windows, roof and siding areas — in one walk-around."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muros, tejado, ventanas, superficies de tejado y fachada en una sola vuelta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一圈即得墙体、屋顶、门窗、屋面和外墙面积。"
+          }
+        }
+      }
+    },
     "Стены, окна, двери": {
       "extractionState": "manual",
       "localizations": {
@@ -67992,6 +69048,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "屋面承重构架"
+          }
+        }
+      }
+    },
+    "Строю или ремонтирую дом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building or renovating a house"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Construyo o reformo una casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建房或翻新房屋"
           }
         }
       }
@@ -70239,6 +71317,50 @@
         }
       }
     },
+    "Точные размеры лидаром, чертежи А3 и развёртки.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact LiDAR dimensions, A3 drawings and wall elevations."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medidas exactas con LiDAR, planos A3 y alzados de paredes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "激光雷达精确尺寸、A3图纸和立面展开图。"
+          }
+        }
+      }
+    },
+    "Точный план за минуту": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An accurate plan in a minute"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un plano preciso en un minuto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一分钟精确户型图"
+          }
+        }
+      }
+    },
     "Точный расчёт ИИ‑сметчиком": {
       "extractionState": "manual",
       "localizations": {
@@ -70979,6 +72101,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除照片"
+          }
+        }
+      }
+    },
+    "Уведомления включены": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificaciones activadas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开启通知"
+          }
+        }
+      }
+    },
+    "Увидеть ремонт заранее и не переплатить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the renovation in advance and don't overpay"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver la reforma antes y no pagar de más"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提前看到装修效果，不多花钱"
           }
         }
       }
@@ -73687,6 +74853,28 @@
         }
       }
     },
+    "Фотореалистичный рендер по точной геометрии, ваши материалы.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photorealistic renders on exact geometry, with your materials."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renders fotorrealistas sobre la geometría exacta, con tus materiales."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基于精确几何的照片级渲染，使用您的材料。"
+          }
+        }
+      }
+    },
     "Фото‑3D модели": {
       "localizations": {
         "en": {
@@ -74839,6 +76027,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "价格符合市场——未发现多付"
+          }
+        }
+      }
+    },
+    "Цены в сметах — по вашему городу, название — в PDF, чертежах и КП.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate prices follow your city; the name appears on PDFs, drawings and proposals."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los precios siguen tu ciudad; el nombre aparece en PDF, planos y propuestas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "估价按您所在城市的价格；名称会出现在PDF、图纸和报价单上。"
           }
         }
       }
@@ -76070,6 +77280,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "小票识别需通过应用服务器进行。"
+          }
+        }
+      }
+    },
+    "Что вы делаете?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What are you working on?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué estás haciendo?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您在做什么？"
           }
         }
       }
@@ -78251,6 +79483,28 @@
         }
       }
     },
+    "Я дизайнер интерьера": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I'm an interior designer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soy diseñador de interiores"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我是室内设计师"
+          }
+        }
+      }
+    },
     "Я на участке": {
       "extractionState": "manual",
       "localizations": {
@@ -78270,6 +79524,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "我在地块现场"
+          }
+        }
+      }
+    },
+    "Я прораб или подрядчик": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I'm a foreman or contractor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soy jefe de obra o contratista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我是工长或承包商"
+          }
+        }
+      }
+    },
+    "Я уже пользуюсь — пропустить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I already use it — skip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya la uso: omitir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已在使用——跳过"
           }
         }
       }

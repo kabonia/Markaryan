@@ -130,6 +130,8 @@ enum ScreenshotRoute {
         } else if route.hasPrefix("walk") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
             WalkthroughView(apartment: Self.sampleApartment())
+        } else if route.hasPrefix("onboarding") {
+            OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {
