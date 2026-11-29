@@ -73,8 +73,7 @@ extension WalkMap {
         cam.screenSpaceAmbientOcclusionIntensity = 1.0
         cam.screenSpaceAmbientOcclusionRadius = 0.3
         cam.vignettingIntensity = 0.2
-        cam.bloomIntensity = 0.06
-        cam.bloomThreshold = 0.9
+        cam.bloomIntensity = 0
         camera.camera = cam
         scene.rootNode.addChildNode(camera)
         setEvening(false)
@@ -121,19 +120,19 @@ extension WalkMap {
         evening = value
         scene.background.contents = Self.sky(evening: value)
         scene.lightingEnvironment.contents = Self.sky(evening: value)
-        scene.lightingEnvironment.intensity = value ? 0.12 : 0.6
-        sun.light?.intensity = value ? 0 : 900
+        scene.lightingEnvironment.intensity = value ? 0.06 : 0.35
+        sun.light?.intensity = value ? 0 : 650
         sun.light?.color = UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
-        ambient.light?.intensity = value ? 45 : 170
+        ambient.light?.intensity = value ? 28 : 80
         ambient.light?.color = value ? UIColor(red: 0.75, green: 0.8, blue: 1, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
         for group in lights {
             for lamp in group.childNodes {
                 let base = baseIntensity[ObjectIdentifier(lamp)] ?? 120
-                lamp.light?.intensity = value ? base * 1.6 : base
+                lamp.light?.intensity = value ? base * 1.15 : base * 0.55
                 lamp.light?.color = value ? UIColor(red: 1, green: 0.84, blue: 0.62, alpha: 1) : UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
             }
         }
-        camera.camera?.exposureOffset = value ? 0.35 : 0.15
+        camera.camera?.exposureOffset = value ? 0.1 : -0.2
     }
 
     /// Свет — в комнате, где стоим (так прогулка плавная даже в большой квартире).
@@ -196,16 +195,23 @@ extension WalkMap {
 
 @MainActor final class FrameTicker: NSObject {
     private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0
     private let tick: @MainActor (Double) -> Void
     init(_ tick: @escaping @MainActor (Double) -> Void) { self.tick = tick }
     func start() {
         guard link == nil else { return }
+        last = 0
         let l = CADisplayLink(target: self, selector: #selector(step(_:)))
         l.add(to: .main, forMode: .common)
         link = l
     }
     func stop() { link?.invalidate(); link = nil }
-    @objc private func step(_ l: CADisplayLink) { tick(min(0.05, max(0.001, l.targetTimestamp - l.timestamp))) }
+    /// Шаг — по настоящему времени между кадрами (тур идёт с реальной скоростью при любой частоте кадров).
+    @objc private func step(_ l: CADisplayLink) {
+        let dt = last == 0 ? 1.0 / 60 : l.timestamp - last
+        last = l.timestamp
+        tick(min(0.05, max(0.001, dt)))
+    }
 }
 
 @MainActor final class WalkthroughModel: ObservableObject {

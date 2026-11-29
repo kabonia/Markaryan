@@ -290,7 +290,7 @@ struct OnboardingView: View {
                 .padding(16).onboardingGlass()
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Название объекта").font(.caption).foregroundStyle(.white.opacity(0.6))
-                    TextField(g.placeholder.tr, text: $objectName)
+                    TextField("", text: $objectName, prompt: Text(g.placeholder.tr).foregroundColor(.white.opacity(0.4)))
                         .focused($focused).submitLabel(.done).onSubmit { focused = false }
                         .font(.body.weight(.semibold)).foregroundStyle(.white).tint(Theme.goldLight)
                         .padding(15).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -569,9 +569,9 @@ struct OnboardingBlueprintHero: View {
     private static func back(_ v: Double) -> Double { let x = min(max(v, 0), 1); let c = 1.7; return 1 + (c + 1) * pow(x - 1, 3) + c * pow(x - 1, 2) }
 
     private static func draw(_ ctx: inout GraphicsContext, size: CGSize, t: Double) {
-        let s = min(size.width / 12.5, size.height / 8.2)
-        let cx = size.width / 2, cy = size.height * 0.56
-        let angle = 0.62 + 0.18 * sin(t * 0.22)
+        let s = min(size.width / 14.8, size.height / 11.8)
+        let cx = size.width / 2, cy = size.height * 0.6
+        let angle = 0.13 * sin(t * 0.25)
         let c = cos(angle), sn = sin(angle)
         func p(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
             let dx = x - 4.5, dy = y - 3.25
@@ -651,10 +651,14 @@ struct OnboardingBlueprintHero: View {
         let labels = ease((t - 3.4) / 0.7)
         if labels > 0 {
             ctx.opacity = labels
-            ctx.draw(Text("9,0 м").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(4.5, -0.55, 0))
-            ctx.draw(Text("6,5 м").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(9.6, 3.25, 0))
-            let chip = p(4.5, 3.25, 3.4)
-            ctx.draw(Text("3D · 58,5 м²").font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundColor(.white), at: chip)
+            ctx.draw(Text("9,0 м").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(4.5, -0.8, 0))
+            ctx.draw(Text("6,5 м").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(9.8, 3.25, 0))
+            let chip = p(4.5, 3.25, 3.6)
+            let label = ctx.resolve(Text("3D · 58,5 м²").font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundColor(Theme.ink))
+            let box = label.measure(in: CGSize(width: 300, height: 40))
+            ctx.fill(Path(roundedRect: CGRect(x: chip.x - box.width / 2 - 10, y: chip.y - box.height / 2 - 5, width: box.width + 20, height: box.height + 10), cornerRadius: (box.height + 10) / 2),
+                     with: .linearGradient(Gradient(colors: [Lux.goldBright, Lux.goldMid]), startPoint: CGPoint(x: chip.x - box.width / 2, y: chip.y), endPoint: CGPoint(x: chip.x + box.width / 2, y: chip.y)))
+            ctx.draw(label, at: chip)
             ctx.opacity = 1
         }
     }

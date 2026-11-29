@@ -53,6 +53,8 @@ def compose(raw, out):
             screen = Image.open(src).convert("RGB")
             for store in lang["stores"]:
                 caption = shot["caption"].get(store) or shot["caption"]["en-US"]
+                # В шрифтах подписей нет неразрывного дефиса — обычный дефис вместо «квадратика».
+                caption = caption.replace("\u2011", "-").replace("\u2010", "-")
                 canvas = Image.new("RGB", (W, H))
                 # Фон: тёмно‑зелёный градиент и мягкое золотое свечение сверху — как главная приложения.
                 top, bottom = (11, 38, 31), (27, 72, 58)
