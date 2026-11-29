@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var liveOpen: LiveExample?
     @State private var todayOpen: TodayStrip.Action?
     @State private var unsentScans = 0
+    @State private var demoTour = false
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: .now) {
@@ -37,9 +38,10 @@ struct HomeView: View {
                     .task { await TenderCenter.shared.refresh(); await SupportCenter.shared.refresh() }
 
                 TodayStrip { todayOpen = $0 }
-                NavigationLink { PhotoDesignView() } label: { HomeHeroCard(greeting: greeting) }
-                    .buttonStyle(PremiumCardPressStyle())
-                    .reveal(appeared, delay: 0.05)
+                quickActions
+                    .reveal(appeared, delay: 0.04)
+                showcase
+                    .reveal(appeared, delay: 0.07)
 
                 // Скан дома, который не дошёл до сервера (оборвалась связь) — не теряем: напоминаем и продолжаем загрузку.
                 if unsentScans > 0 {
@@ -181,25 +183,97 @@ struct HomeView: View {
         .onDisappear { visible = false }
     }
 
+    /// Шапка: приветствие, вопрос дня, город и объект, баланс.
     private var header: some View {
-        HStack(spacing: 12) {
-            AppMark(size: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Brand.name).font(.headline)
-                Button { store.showRegionPicker = true } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "location.fill").font(.system(size: 9))
-                        Text(store.projectCity).font(.caption.weight(.semibold))
-                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
-                    }
-                    .foregroundStyle(Theme.muted)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
+                AppMark(size: 42)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(greeting.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.gold)
+                    Text(Brand.name).font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
                 }
-                .buttonStyle(.plain)
-                ObjectContextChip().padding(.top, 2)
+                Spacer(minLength: 8)
+                NavigationLink { BillingView() } label: { BalanceChip() }
+                    .buttonStyle(PremiumPressStyle())
             }
-            Spacer()
-            NavigationLink { BillingView() } label: { BalanceChip() }
+            Text("Что строим сегодня?")
+                .font(.system(size: 30, weight: .bold, design: .serif)).tracking(-0.6).foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button { store.showRegionPicker = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "location.fill").font(.caption)
+                        Text(store.projectCity).font(.caption.weight(.semibold)).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+                }
                 .buttonStyle(PremiumPressStyle())
+                .accessibilityLabel("Город для цен: \(store.projectCity)")
+                ObjectContextChip()
+            }
+        }
+    }
+
+    // MARK: Быстрые действия и витрина
+
+    private var quickActions: some View {
+        HStack(spacing: 10) {
+            quickTile("camera.metering.matrix", "Скан\nкомнаты") { store.showRoomScan = true }
+            NavigationLink { PhotoDesignView() } label: { quickLabel("camera.aperture", "Дизайн\nпо фото") }
+                .buttonStyle(PremiumCardPressStyle())
+            NavigationLink { DocEstimateHubView() } label: { quickLabel("doc.text.magnifyingglass", "Смета по\nдокументам") }
+                .buttonStyle(PremiumCardPressStyle())
+            quickTile("house.lodge.fill", "3D‑обмер\nдома") { store.showHouseScan = true }
+        }
+    }
+
+    private func quickTile(_ icon: String, _ title: String, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: { quickLabel(icon, title) }
+            .buttonStyle(PremiumCardPressStyle())
+    }
+
+    private func quickLabel(_ icon: String, _ title: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                .frame(width: 50, height: 50).background(Lux.goldGradient, in: Circle())
+                .shadow(color: Lux.goldMid.opacity(0.35), radius: 8, y: 3)
+            Text(title.tr).font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                .lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 12)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+    }
+
+    /// Витрина: фотореалистичный фото‑тур — каким будет ремонт.
+    private var showcase: some View {
+        Button { Haptics.tap(); demoTour = DemoRenders.apartment != nil } label: {
+            ZStack(alignment: .bottomLeading) {
+                DemoApartmentVisual(showMap: true, paused: !visible)
+                LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("ФОТО‑ТУР").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
+                    Text("Ваш будущий ремонт — как в кино").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
+                    HStack(spacing: 6) {
+                        Text("Скан → дизайн → фотореалистичная прогулка и видео 4K").font(.caption).foregroundStyle(.white.opacity(0.85))
+                        Spacer(minLength: 4)
+                        Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(Theme.goldLight)
+                    }
+                }
+                .padding(16)
+            }
+            .frame(height: 250)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 1))
+            .shadow(color: Theme.ink.opacity(0.18), radius: 16, y: 8)
+        }
+        .buttonStyle(PremiumCardPressStyle())
+        .fullScreenCover(isPresented: $demoTour) {
+            if let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Пример фото‑тура".tr) }
         }
     }
 }

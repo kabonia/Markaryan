@@ -2495,6 +2495,28 @@
         }
       }
     },
+    "3D‑обмер\nдома": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D house\nsurvey"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medición 3D\nde casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋\n3D测量"
+          }
+        }
+      }
+    },
     "3D‑обмер дома": {
       "localizations": {
         "en": {
@@ -10139,6 +10161,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "炉灶"
+          }
+        }
+      }
+    },
+    "Ваш будущий ремонт — как в кино": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your future renovation — like a movie"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu futura reforma, como en el cine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "像电影一样看您的未来装修"
           }
         }
       }
@@ -18125,6 +18169,28 @@
         }
       }
     },
+    "Дизайн\nпо фото": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design\nfrom photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diseño\npor foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片\n设计"
+          }
+        }
+      }
+    },
     "Дизайн ещё не создан": {
       "localizations": {
         "en": {
@@ -23741,6 +23807,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "冬天"
+          }
+        }
+      }
+    },
+    "Знакомство с приложением": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App introduction"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presentación de la app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用介绍"
           }
         }
       }
@@ -55301,6 +55389,28 @@
         }
       }
     },
+    "Пример фото‑тура": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo tour example"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejemplo de tour fotográfico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片导览示例"
+          }
+        }
+      }
+    },
     "Примерка ремонта в AR": {
       "localizations": {
         "en": {
@@ -63816,6 +63926,28 @@
         }
       }
     },
+    "Скан\nкомнаты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room\nscan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanear\nhabitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间\n扫描"
+          }
+        }
+      }
+    },
     "Скан дома не отправлен — продолжить загрузку": {
       "localizations": {
         "en": {
@@ -63969,6 +64101,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "扫描处理中"
+          }
+        }
+      }
+    },
+    "Скан → дизайн → фотореалистичная прогулка и видео 4K": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan → design → photoreal walkthrough and 4K video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo → diseño → recorrido fotorrealista y vídeo 4K"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描 → 设计 → 照片级漫游与4K视频"
           }
         }
       }
@@ -65116,6 +65270,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "未找到造价估算"
+          }
+        }
+      }
+    },
+    "Смета по\nдокументам": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate\nfrom docs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto\npor planos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按文件\n估价"
           }
         }
       }
@@ -74214,6 +74390,28 @@
         }
       }
     },
+    "ФОТО‑ТУР": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PHOTO TOUR"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TOUR FOTOGRÁFICO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片导览"
+          }
+        }
+      }
+    },
     "Файл": {
       "extractionState": "manual",
       "localizations": {
@@ -77994,6 +78192,28 @@
         }
       }
     },
+    "Что строим сегодня?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What are we building today?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué construimos hoy?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天建什么？"
+          }
+        }
+      }
+    },
     "Что строим?": {
       "localizations": {
         "en": {
@@ -78056,6 +78276,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 能做什么"
+          }
+        }
+      }
+    },
+    "Что умеет СметаПро — с фотореалистичным туром": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What SmetaPro can do — with a photoreal tour"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que hace SmetaPro, con un tour fotorrealista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SmetaPro能做什么——附照片级导览"
           }
         }
       }
@@ -80238,6 +80480,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "建筑"
+          }
+        }
+      }
+    },
+    "баланс": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "balance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saldo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余额"
           }
         }
       }

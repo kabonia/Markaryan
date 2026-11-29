@@ -307,18 +307,21 @@ struct BalanceChip: View {
     @ObservedObject private var billing = BillingCenter.shared
 
     var body: some View {
-        HStack(spacing: 8) {
-            CreditCoin(size: 22)
-            Text(billing.me.map { "\($0.credits)" } ?? "—").font(.system(.subheadline, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
-                .contentTransition(.numericText()).animation(.snappy, value: billing.me?.credits)
-            Image(systemName: "plus").font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.goldLight)
-                .frame(width: 26, height: 26).background(Theme.heroGradient, in: Circle())
-                .overlay(Circle().strokeBorder(Lux.goldGradient, lineWidth: 0.8))
+        HStack(spacing: 9) {
+            CreditCoin(size: 28)
+            VStack(alignment: .leading, spacing: -1) {
+                Text(billing.me.map { "\($0.credits)" } ?? "—").font(.system(.headline, design: .rounded, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    .contentTransition(.numericText()).animation(.snappy, value: billing.me?.credits)
+                Text("баланс").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
+            }
+            Image(systemName: "plus").font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.ink)
+                .frame(width: 32, height: 32).background(Lux.goldGradient, in: Circle())
+                .shadow(color: Lux.goldMid.opacity(0.45), radius: 6, y: 2)
         }
-        .padding(.leading, 5).padding(.trailing, 4).padding(.vertical, 4)
-        .background(Theme.panel, in: Capsule())
-        .overlay(Capsule().strokeBorder(Lux.goldGradient, lineWidth: 0.8))
-        .shadow(color: Theme.ink.opacity(0.08), radius: 8, y: 3)
+        .padding(.leading, 6).padding(.trailing, 5).padding(.vertical, 5)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Lux.goldGradient, lineWidth: 1))
+        .shadow(color: Lux.goldMid.opacity(0.22), radius: 10, y: 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Баланс: \(billing.me?.credits ?? 0) кредитов. Пополнить")
         .task { if billing.me == nil { await billing.refresh() } }

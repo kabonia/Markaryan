@@ -77,13 +77,23 @@ struct SplashRuler: View, Animatable {
 struct LaunchGateView: View {
     @EnvironmentObject private var store: AppStore
     @AppStorage("onboardingCompleted") private var onboardingCompleted = false
+    /// Новый онбординг (версия 2) показывается один раз и тем, кто уже пользовался приложением.
+    @AppStorage("onboardingVersion") private var onboardingVersion = 0
+    private static let onboardingCurrent = 2
     @State private var revealsLogo = false
     @State private var opensApp = false
     private var mainApp: some View {
         RootView()
             .transition(.opacity.combined(with: .scale(scale: 1.015)))
-            .fullScreenCover(isPresented: Binding(get: { !onboardingCompleted }, set: { if !$0 { onboardingCompleted = true } })) {
-                OnboardingView { onboardingCompleted = true; HelperCenter.shared.offerTour() }.environmentObject(store)
+            .fullScreenCover(isPresented: Binding(get: { !onboardingCompleted || onboardingVersion < Self.onboardingCurrent },
+                                                  set: { if !$0 { onboardingCompleted = true; onboardingVersion = Self.onboardingCurrent } })) {
+                OnboardingView {
+                    let firstTime = !onboardingCompleted
+                    onboardingCompleted = true
+                    onboardingVersion = Self.onboardingCurrent
+                    if firstTime { HelperCenter.shared.offerTour() }
+                }
+                .environmentObject(store)
             }
     }
     var body: some View {
