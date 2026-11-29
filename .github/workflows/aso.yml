@@ -15,6 +15,10 @@ on:
         description: 'Версия в App Store Connect («Подготовка к отправке»), например 1.4. Пусто — текущая редактируемая'
         required: false
         default: ''
+      screenshots:
+        description: 'Заменить и скриншоты (из ветки appstore-shots)'
+        type: boolean
+        default: false
 
 jobs:
   check:
@@ -45,13 +49,22 @@ jobs:
           json.dump({"key_id": os.environ["ASC_KEY_ID"], "issuer_id": os.environ["ASC_ISSUER_ID"],
                      "key": os.environ["ASC_KEY_P8"], "in_house": False}, open(path, "w"))
           PY
-      - name: Загрузка текстов (fastlane deliver)
+      - name: Скриншоты из ветки appstore-shots
+        if: inputs.screenshots
+        run: |
+          git fetch --depth 1 origin appstore-shots
+          mkdir -p fastlane/screenshots
+          git --work-tree=fastlane/screenshots checkout FETCH_HEAD -- .
+          ls -R fastlane/screenshots | head -40
+      - name: Загрузка (fastlane deliver)
         env:
           VERSION: ${{ inputs.version }}
+          SHOTS: ${{ inputs.screenshots }}
         run: |
           command -v fastlane >/dev/null || brew install fastlane
           ARGS=(--api_key_path "$RUNNER_TEMP/asc.json")
           [ -n "$VERSION" ] && ARGS+=(--app_version "$VERSION")
+          [ "$SHOTS" = "true" ] && ARGS+=(--skip_screenshots false --overwrite_screenshots true --screenshots_path ./fastlane/screenshots)
           fastlane deliver "${ARGS[@]}"
       - name: Убрать ключ
         if: always()
