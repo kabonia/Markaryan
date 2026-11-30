@@ -474,8 +474,8 @@ check(movedDoor.doors.count == 1 && movedDoor.doors[0].id == bedroomDoor.id, "Up
 check(movedDoor.doorSwing(movedDoor.doors[0]).hinge == PlanPoint(x: 3.5, y: 3), "The door moved and hangs on the other side")
 check(PlanEditor.removeOpening(bedroom, id: bedroomWindow.id).windows.isEmpty, "A window is removed")
 // Лишнее со скана: стена уходит вместе со своими проёмами, предмет — по id; последняя стена не убирается.
-let bedroomWalls = PlanWalls.numbered(bedroom)
-let doomed = bedroomWalls.first { !$0.windows.isEmpty } ?? bedroomWalls[0]
+let editorWalls = PlanWalls.numbered(bedroom)
+let doomed = editorWalls.first { !$0.windows.isEmpty } ?? editorWalls[0]
 let withoutWall = try PlanEditor.removeWall(bedroom, number: doomed.number)
 check(withoutWall.walls.count == bedroom.walls.count - 1, "A wall is removed")
 check(!withoutWall.segments.contains { s in (doomed.doors + doomed.windows).contains { $0.segment.id == s.id } }, "Its openings go with it")

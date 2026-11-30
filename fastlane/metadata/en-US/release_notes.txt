@@ -1,5 +1,5 @@
 • Cinematic walkthrough: a photorealistic 4K video of your future renovation — the camera glides through the rooms like gimbal footage, with a floor-plan mini-map.
 • Finish try-on: photograph your room and try wall colors, flooring and ceilings — AI finds the surfaces and keeps your light and shadows.
-• Upscale to 4K: AI adds real detail to any render — wood, fabric, stone.
-• Full-quality Photo 3D Scan: models are built on a GPU.
+• Edit 3D models by hand: erase anything unwanted with a brush, patch holes, trim off the table or ground, clear debris. Remove an extra wall or object from a room plan, or a stray window or door from a house.
+• The cinematic walkthrough and finish try-on run right on your iPhone — free, and your photos never leave the device.
 • Houses in photos are level and centered; clearer wording for first-time renovators.
