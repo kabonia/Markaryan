@@ -1,0 +1,177 @@
+import SwiftUI
+import SceneKit
+
+#if DEBUG
+/// Проверки на симуляторе CI (маршруты «frames:…»): нейросети на iPhone, кино‑прогулка, правка модели.
+/// Каждая кладёт картинки и отчёт в Documents/demo-frames/<имя>-… и в конце — файл done-<имя>.
+enum CICheck {
+    static var folder: URL {
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo-frames", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func save(_ image: UIImage, _ name: String) {
+        try? image.pngData()?.write(to: folder.appendingPathComponent(name + ".png"))
+    }
+
+    static func finish(_ name: String, report: String) {
+        try? report.write(to: folder.appendingPathComponent(name + "-report.txt"), atomically: true, encoding: .utf8)
+        try? Data().write(to: folder.appendingPathComponent("done-" + name))
+    }
+
+    /// Глубина как картинка: светлее — ближе.
+    static func image(_ grid: VisionGrid) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: grid.width, height: grid.height), format: format).image { ctx in
+            for y in 0..<grid.height {
+                for x in 0..<grid.width {
+                    let v = CGFloat(grid.values[y * grid.width + x])
+                    ctx.cgContext.setFillColor(UIColor(white: v, alpha: 1).cgColor)
+                    ctx.cgContext.fill(CGRect(x: x, y: y, width: 1, height: 1))
+                }
+            }
+        }
+    }
+}
+
+/// frames:finish — примерка отделки на двух фото: демо‑спальня и фотореалистичный кадр квартиры.
+struct CIFinishCheck: View {
+    @State private var text = "Примерка: считаем…"
+    var body: some View {
+        Text(text).padding().task { await run() }
+    }
+
+    @MainActor private func run() async {
+        var report: [String] = []
+        let cases: [(String, String, FinishChoice)] = [
+            ("finish-demo-before", "bedroom", {
+                var c = FinishChoice(); c.wall = FinishChoice.linear(hex: "#AEB9A0"); c.floor = "oak"; return c }()),
+            ("demo-apt-0", "apartment", {
+                var c = FinishChoice(); c.wall = FinishChoice.linear(hex: "#3E5468"); c.ceiling = FinishChoice.linear(hex: "#F6F5F2"); c.floor = "marble"; return c }()),
+            ("demo-apt-2", "apartment2", {
+                var c = FinishChoice(); c.wall = FinishChoice.linear(hex: "#C0765A"); c.floor = "tile-checker"; return c }()),
+        ]
+        for (source, name, choice) in cases {
+            guard let image = DemoRenders.image(source) else { report.append("\(name): нет картинки \(source)"); continue }
+            let started = Date()
+            do {
+                let result = try await FinishEngine.apply(image, choice: choice) { _, _ in }
+                CICheck.save(image, "finish-\(name)-before")
+                CICheck.save(result.image, "finish-\(name)-after")
+                report.append("\(name): ок за \(String(format: "%.1f", Date().timeIntervalSince(started))) с; стены \(result.found.walls), пол \(result.found.floor), потолок \(result.found.ceiling)")
+            } catch {
+                report.append("\(name): ошибка — \(error.localizedDescription)")
+            }
+            if let cg = image.uprightCGImage(maxSide: 1024), let depth = try? await OnDeviceVision.shared.depth(cg) {
+                CICheck.save(CICheck.image(depth), "finish-\(name)-depth")
+            }
+        }
+        text = report.joined(separator: "\n")
+        CICheck.finish("finish", report: text)
+    }
+}
+
+/// frames:cine — глубина демо‑кадров, кадры объёмной прогулки в разные моменты, запись короткого видео.
+struct CICineCheck: View {
+    @State private var text = "Кино‑прогулка: считаем…"
+    var body: some View {
+        Text(text).padding().task { await run() }
+    }
+
+    @MainActor private func run() async {
+        var report: [String] = []
+        guard let demo = DemoRenders.apartment else { CICheck.finish("cine", report: "нет демо‑кадров"); return }
+        let frames = Array(demo.frames.prefix(3))
+        let started = Date()
+        let depths = await CineParallax.depths(for: frames) { _ in }
+        report.append("глубина: \(depths.compactMap { $0 }.count) из \(frames.count) за \(String(format: "%.1f", Date().timeIntervalSince(started))) с")
+        for (index, depth) in depths.enumerated() { if let depth { CICheck.save(CICheck.image(depth), "cine-depth-\(index)") } }
+        do {
+            let stage = try CineParallax.Stage(frames: frames, depths: depths, exterior: false, size: CGSize(width: 1280, height: 720))
+            for t in [0.2, 2.5, 4.8, 4.5, 8.3, 9.6] {
+                CICheck.save(stage.picture(at: t), "cine-t\(String(format: "%04.1f", t))")
+            }
+            let url = CICheck.folder.appendingPathComponent("cine-check.mp4")
+            let videoStarted = Date()
+            let track = try await CineParallax.render(frames: Array(frames.prefix(2)), depths: Array(depths.prefix(2)), map: demo.map, title: "Проверка",
+                                                      exterior: false, size: CGSize(width: 640, height: 360), overlays: true, to: url) { _ in }
+            let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+            report.append("видео 2 кадра: \(bytes / 1024) КБ за \(String(format: "%.1f", Date().timeIntervalSince(videoStarted))) с; трек \(track.samples.count) точек, \(String(format: "%.1f", track.duration)) с")
+            try? FileManager.default.removeItem(at: url)
+        } catch {
+            report.append("ошибка: \(error.localizedDescription)")
+        }
+        if let house = DemoRenders.house {
+            let houseDepths = await CineParallax.depths(for: Array(house.prefix(1))) { _ in }
+            if let stage = try? CineParallax.Stage(frames: Array(house.prefix(1)), depths: houseDepths, exterior: true, size: CGSize(width: 1280, height: 720)) {
+                CICheck.save(stage.picture(at: 0.2), "cine-house-start")
+                CICheck.save(stage.picture(at: 4.8), "cine-house-end")
+            }
+        }
+        text = report.joined(separator: "\n")
+        CICheck.finish("cine", report: text)
+    }
+}
+
+/// frames:mesh — правка модели: стереть, замазать, срезать, убрать мусор, сохранить и открыть снова.
+struct CIMeshCheck: View {
+    @State private var text = "Правка модели: считаем…"
+    var body: some View {
+        Text(text).padding().task { run() }
+    }
+
+    @MainActor private func run() {
+        var report: [String] = []
+        let item = PhotoScanStore.sample()
+        let url = PhotoScanStore.model(item.id)
+        guard let mesh = EditableMesh(url: url) else { CICheck.finish("mesh", report: "модель не открылась"); return }
+        report.append("исходно: \(mesh.aliveTriangles) треугольников, размер \(String(format: "%.2f", mesh.size)) м")
+        var stroke: [(part: Int, triangle: Int)] = []
+        let erased = mesh.erase(at: SIMD3(0, 1.4, 0), radius: 0.7, stroke: &stroke)
+        mesh.commit(stroke)
+        report.append("стёрто кистью: \(erased)")
+        snapshot(mesh, "mesh-1-erased")
+        let filled = mesh.fillHoles(near: SIMD3(0, 1.4, 0), radius: 1.0)
+        report.append("замазано дыр: \(filled), теперь \(mesh.aliveTriangles)")
+        snapshot(mesh, "mesh-2-patched")
+        mesh.undo()
+        report.append("после «Отменить»: \(mesh.aliveTriangles)")
+        let cut = mesh.cut(below: 0.03)
+        report.append("срезано снизу: \(cut)")
+        let debris = mesh.removeDebris()
+        report.append("мусор: \(debris)")
+        let saved = FileManager.default.temporaryDirectory.appendingPathComponent("mesh-check.usdz")
+        let written = mesh.write(to: saved)
+        let reopened = written ? EditableMesh(url: saved) : nil
+        report.append("сохранено: \(written), открыто снова: \(reopened?.aliveTriangles ?? -1) треугольников")
+        if let reopened { snapshot(reopened, "mesh-3-reopened") }
+        text = report.joined(separator: "\n")
+        CICheck.finish("mesh", report: text)
+    }
+
+    private func snapshot(_ mesh: EditableMesh, _ name: String) {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        let scene = SCNScene()
+        scene.background.contents = UIColor(white: 0.12, alpha: 1)
+        scene.rootNode.addChildNode(mesh.node())
+        let camera = SCNNode()
+        camera.camera = SCNCamera()
+        let center = (mesh.lower + mesh.upper) / 2
+        camera.simdPosition = center + SIMD3(0, mesh.size * 0.5, mesh.size * 0.7)
+        camera.simdLook(at: center, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
+        scene.rootNode.addChildNode(camera)
+        let light = SCNNode()
+        light.light = SCNLight()
+        light.light?.type = .directional
+        light.simdEulerAngles = SIMD3(-0.9, 0.5, 0)
+        scene.rootNode.addChildNode(light)
+        let renderer = SCNRenderer(device: device, options: nil)
+        renderer.scene = scene
+        renderer.pointOfView = camera
+        renderer.autoenablesDefaultLighting = true
+        CICheck.save(renderer.snapshot(atTime: 0, with: CGSize(width: 900, height: 600), antialiasingMode: .multisampling4X), name)
+    }
+}
+#endif

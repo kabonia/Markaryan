@@ -841,13 +841,7 @@ struct HouseScanUploader {
     }
 
     private func request(_ path: String, method: String) -> URLRequest {
-        var request = URLRequest(url: base.appendingPathComponent(path))
-        request.httpMethod = method
-        request.timeoutInterval = 120
-        request.setValue(AIServerConfig.installID, forHTTPHeaderField: "X-Install-ID")
-        request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
-        if !AIServerConfig.appToken.isEmpty { request.setValue(AIServerConfig.appToken, forHTTPHeaderField: "X-App-Token") }
-        return request
+        AIServerConfig.request(base, path, method: method, timeout: 120, contentType: nil)
     }
 
     private func call(_ request: URLRequest, body: Data? = nil) async throws -> Remote {

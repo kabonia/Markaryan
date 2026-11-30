@@ -811,6 +811,28 @@
         }
       }
     },
+    "%lld примерок в день — бесплатно, дальше %lld кредит за примерку.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld try-ons a day are free, then %lld credit per try-on."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pruebas al día gratis; después, %lld crédito por prueba."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天 %lld 次试搭免费，之后每次 %lld 积分。"
+          }
+        }
+      }
+    },
     "(\\d{2,4})\\s*[×xхXХ*]\\s*(\\d{2,4})\\s*(мм|см|mm|cm)?": {
       "extractionState": "manual",
       "localizations": {
@@ -2495,6 +2517,28 @@
         }
       }
     },
+    "3D‑обмер\nдома": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D house\nsurvey"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medición 3D\nde casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋\n3D测量"
+          }
+        }
+      }
+    },
     "3D‑обмер дома": {
       "localizations": {
         "en": {
@@ -3054,6 +3098,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "5–10 分钟环绕扫描"
+          }
+        }
+      }
+    },
+    "5–15 мин": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5–15 min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5–15 min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5–15 分钟"
           }
         }
       }
@@ -4381,6 +4447,116 @@
         }
       }
     },
+    "iPhone Pro меряет ровность стен и пола по нормам СП и рисует карту отклонений. ИИ находит дефекты на фото. В конце — акт осмотра с фото и нормами для застройщика или бригады.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An iPhone Pro measures wall and floor flatness against building codes and draws a deviation map. The AI finds defects in photos. At the end you get an inspection report with photos and codes for the developer or crew."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone Pro mide la planitud de paredes y suelos según la norma y dibuja un mapa de desviaciones. La IA encuentra defectos en las fotos. Al final obtiene un acta con fotos y normas para la constructora o la cuadrilla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro 按规范测量墙面和地面平整度并绘制偏差图，AI从照片中找出缺陷。最后生成附照片和规范条款的验收报告，交给开发商或施工队。"
+          }
+        }
+      }
+    },
+    "iPhone Pro меряет ровность стен и пола по нормам СП, ИИ находит дефекты на фото — готовый акт для застройщика или бригады.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR checks wall and floor flatness against codes, the AI finds defects in photos — a ready report for the developer or crew."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone Pro comprueba la planitud según la norma, la IA encuentra defectos en fotos: acta lista para la constructora o la cuadrilla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro 按规范检测平整度，AI从照片找缺陷——为开发商或施工队生成现成报告。"
+          }
+        }
+      }
+    },
+    "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro checks how flat the walls and floor are against standards, AI finds defects — a ready inspection report."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone Pro comprueba la planitud de paredes y suelo según la normativa, la IA encuentra defectos: acta lista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro 按规范检查墙面和地面平整度，AI 找出缺陷——验收报告一键生成。"
+          }
+        }
+      }
+    },
+    "iPhone Pro сканирует комнату: стены, окна, двери и мебель. Получите точный план сверху с размерами, 3D‑модель и дизайн‑проект от ИИ прямо по этой планировке.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An iPhone Pro scans the room — walls, windows, doors and furniture. Get an accurate floor plan with dimensions, a 3D model, and an AI-generated interior design based on your layout."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone escanea las paredes, las ventanas, las puertas y los muebles de la habitación con iPhone Pro. Obtén un plano preciso con medidas, un modelo 3D y una propuesta de diseño generada por IA a partir de esa distribución."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 用 LiDAR 扫描房间:墙体、窗、门和家具。获得带尺寸的精确俯视平面图、3D 模型,以及 AI 基于该户型生成的设计方案。"
+          }
+        }
+      }
+    },
+    "iPhone Pro: точность до сантиметров": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro: centimeter-level accuracy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro: precisión al centímetro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro：厘米级精度"
+          }
+        }
+      }
+    },
     "iPhone перегрет — дайте ему остыть несколько минут, иначе кадры будут реже.": {
       "extractionState": "manual",
       "localizations": {
@@ -4400,6 +4576,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPhone 过热，请先让它降温几分钟，否则采集帧率会下降。"
+          }
+        }
+      }
+    },
+    "iPhone превращает кадры в видео с живым движением камеры. Около минуты.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your iPhone turns the frames into a video with real camera motion. About a minute."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone convierte los fotogramas en un vídeo con movimiento de cámara real. Alrededor de un minuto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 正把画面变成带真实镜头运动的视频，约一分钟。"
           }
         }
       }
@@ -5836,6 +6034,28 @@
         }
       }
     },
+    "Азулежу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azulejo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azulejo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "葡式花砖"
+          }
+        }
+      }
+    },
     "Аксессуары": {
       "extractionState": "manual",
       "localizations": {
@@ -6886,6 +7106,28 @@
         }
       }
     },
+    "БЫЛО → СТАЛО": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BEFORE → AFTER"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ANTES → DESPUÉS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之前 → 之后"
+          }
+        }
+      }
+    },
     "БЮДЖЕТ": {
       "localizations": {
         "en": {
@@ -7317,6 +7559,28 @@
         }
       }
     },
+    "Бежевый лён": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linen beige"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beige lino"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亚麻米色"
+          }
+        }
+      }
+    },
     "Без границы участка проверятся категория земли и ВРИ. Отступы дома от границ — после привязки по углам участка.": {
       "localizations": {
         "en": {
@@ -7630,6 +7894,28 @@
         }
       }
     },
+    "Белая плитка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "White tile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baldosa blanca"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "白色瓷砖"
+          }
+        }
+      }
+    },
     "Белгород": {
       "extractionState": "manual",
       "localizations": {
@@ -7807,6 +8093,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "免费：计算器、AR卷尺、房间扫描、材料计算、按城市价格估算、项目"
+          }
+        }
+      }
+    },
+    "Бесплатно: считает сам iPhone, фото никуда не отправляется.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free: your iPhone does the work, the photo never leaves the device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis: lo calcula tu iPhone y la foto no sale del dispositivo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费：由 iPhone 本机计算，照片不会上传。"
           }
         }
       }
@@ -9174,6 +9482,28 @@
         }
       }
     },
+    "В комнату": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In your room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En tu habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放到房间里"
+          }
+        }
+      }
+    },
     "В натуральную величину": {
       "localizations": {
         "en": {
@@ -9237,6 +9567,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "排队中"
+          }
+        }
+      }
+    },
+    "В очереди на видеокарту: %lld‑е место": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the GPU queue: position %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En la cola de la GPU: puesto %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显卡排队中：第 %lld 位"
           }
         }
       }
@@ -9691,6 +10043,28 @@
         }
       }
     },
+    "ВАШЕ ФОТО": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "YOUR PHOTO"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TU FOTO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的照片"
+          }
+        }
+      }
+    },
     "ВАШИ ПАКЕТЫ": {
       "localizations": {
         "en": {
@@ -10139,6 +10513,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "炉灶"
+          }
+        }
+      }
+    },
+    "Ваш будущий ремонт — как в кино": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your future renovation — like a movie"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu futura reforma, como en el cine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "像电影一样看您的未来装修"
           }
         }
       }
@@ -10597,6 +10993,28 @@
         }
       }
     },
+    "Ведите пальцем по лишнему — оно исчезнет. Чтобы повернуть модель, нажмите «Смотреть».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag your finger over anything unwanted and it disappears. To rotate the model, tap View."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasa el dedo por lo que sobra y desaparecerá. Para girar el modelo, toca Ver."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手指划过多余部分即可擦除。要旋转模型，请点“查看”。"
+          }
+        }
+      }
+    },
     "Ведомость": {
       "localizations": {
         "en": {
@@ -10847,6 +11265,72 @@
         }
       }
     },
+    "Вернуть исходную": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore original"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurar original"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复原始"
+          }
+        }
+      }
+    },
+    "Вернуть исходную модель": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore original model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurar modelo original"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复原始模型"
+          }
+        }
+      }
+    },
+    "Вернуть модель, какой она была до правки?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore the model as it was before editing?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Restaurar el modelo como estaba antes de editarlo?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将模型恢复为编辑前的样子？"
+          }
+        }
+      }
+    },
     "Вернуть сервер по умолчанию": {
       "localizations": {
         "en": {
@@ -10865,6 +11349,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "恢复默认服务器"
+          }
+        }
+      }
+    },
+    "Вернуть убранные (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore removed (%lld)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurar eliminadas (%lld)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复已移除项（%lld）"
           }
         }
       }
@@ -11230,6 +11736,28 @@
         }
       }
     },
+    "Видео 1080p — для мессенджеров": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1080p video — for messengers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo 1080p: para mensajería"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1080p 视频——适用于聊天软件"
+          }
+        }
+      }
+    },
     "Видео 16:9 — YouTube, объявление": {
       "localizations": {
         "en": {
@@ -11318,6 +11846,28 @@
         }
       }
     },
+    "Видео 4K — для ТВ, YouTube, объявления": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K video — for TV, YouTube, listings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo 4K: para TV, YouTube, anuncios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 视频——适用于电视、YouTube、房源广告"
+          }
+        }
+      }
+    },
     "Видео 9:16": {
       "localizations": {
         "en": {
@@ -11402,6 +11952,160 @@
           "stringUnit": {
             "state": "translated",
             "value": "导览视频"
+          }
+        }
+      }
+    },
+    "Видеокарта получает кадры": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The GPU is receiving the frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La GPU está recibiendo los fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显卡正在接收画面"
+          }
+        }
+      }
+    },
+    "Видеокарта превращает кадры в видео с живым движением камеры. Около 2–3 минут.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The GPU turns the frames into a video with real camera motion. About 2–3 minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La GPU convierte los fotogramas en un vídeo con movimiento de cámara real. Unos 2–3 minutos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显卡正把画面变成镜头真实移动的视频，约 2–3 分钟。"
+          }
+        }
+      }
+    },
+    "Видеокарта работает": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The GPU is working"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La GPU está trabajando"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显卡正在工作"
+          }
+        }
+      }
+    },
+    "Видеокарта сервера недоступна.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server GPU is unavailable."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La GPU del servidor no está disponible."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器显卡不可用。"
+          }
+        }
+      }
+    },
+    "Видеокарта сервера сейчас недоступна — попробуйте позже.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server GPU is unavailable right now — please try later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La GPU del servidor no está disponible ahora: inténtalo más tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器显卡暂时不可用——请稍后再试。"
+          }
+        }
+      }
+    },
+    "Видеокарта собирает модель": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The GPU is building the model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La GPU está construyendo el modelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显卡正在生成模型"
+          }
+        }
+      }
+    },
+    "Видеокарта собирает полное качество": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The GPU is building full quality"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La GPU está creando la calidad máxima"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显卡正在生成完整质量"
           }
         }
       }
@@ -12669,6 +13373,28 @@
         }
       }
     },
+    "Восстанавливаем, откуда снят каждый кадр": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working out where each frame was taken from"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconstruyendo desde dónde se tomó cada fotograma"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在还原每张画面的拍摄位置"
+          }
+        }
+      }
+    },
     "Восстановить покупки": {
       "localizations": {
         "en": {
@@ -12731,6 +13457,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "填写房间并选择检查对象：墙面、地面或天花板。"
+          }
+        }
+      }
+    },
+    "Впишите комнату и измерьте каждую стену, пол и потолок — по одному замеру на участок 1–1,5 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the room and measure each wall, the floor and ceiling — one measurement per 1–1.5 m section"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indique la habitación y mida cada pared, suelo y techo: una medición por tramo de 1–1,5 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填写房间并测量每面墙、地面和天花板——每1–1.5米测一次"
           }
         }
       }
@@ -14688,6 +15436,28 @@
         }
       }
     },
+    "Высота среза": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trim height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altura del recorte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁切高度"
+          }
+        }
+      }
+    },
     "Высота стен": {
       "extractionState": "manual",
       "localizations": {
@@ -15647,6 +16417,50 @@
         }
       }
     },
+    "Глубокий синий": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deep blue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azul profundo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深蓝"
+          }
+        }
+      }
+    },
+    "Голубой туман": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blue mist"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niebla azul"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雾蓝"
+          }
+        }
+      }
+    },
     "Город": {
       "localizations": {
         "en": {
@@ -16071,6 +16885,28 @@
         }
       }
     },
+    "Готово: модель собрана на видеокарте в полном качестве. Откройте её заново, чтобы увидеть.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done: the model was built on the GPU in full quality. Reopen it to see."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: el modelo se construyó en la GPU con calidad máxima. Vuelve a abrirlo para verlo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成：模型已用显卡以完整质量生成。重新打开即可查看。"
+          }
+        }
+      }
+    },
     "Готовую смету откройте в «Мои сметы»: разделы, закупка материалов, основания, PDF и Excel.": {
       "extractionState": "manual",
       "localizations": {
@@ -16408,6 +17244,28 @@
         }
       }
     },
+    "Грейдж": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Greige"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Greige"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灰米色"
+          }
+        }
+      }
+    },
     "Грозный": {
       "extractionState": "manual",
       "localizations": {
@@ -16654,6 +17512,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "配电箱回路"
+          }
+        }
+      }
+    },
+    "Г‑образная комната и ниши — обойдите все углы, iPhone сам соберёт сложный контур.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L-shaped rooms and alcoves — walk past every corner; the iPhone assembles the complex outline itself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitación en L y nichos: recorra todas las esquinas; el iPhone armará el contorno complejo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L形房间和壁龛——走遍所有角落，iPhone会自动拼出复杂轮廓。"
           }
         }
       }
@@ -17330,6 +18210,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "请移动 iPhone 慢一点"
+          }
+        }
+      }
+    },
+    "Двигайте ползунок — всё ниже зелёной плоскости уйдёт: стол, земля, подставка.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the slider — everything below the green plane goes: table, ground, stand."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mueve el control: todo lo que quede bajo el plano verde se quitará (mesa, suelo, soporte)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动滑块——绿色平面以下的部分（桌子、地面、底座）都会被移除。"
           }
         }
       }
@@ -18125,6 +19027,28 @@
         }
       }
     },
+    "Дизайн\nпо фото": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design\nfrom photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diseño\npor foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片\n设计"
+          }
+        }
+      }
+    },
     "Дизайн ещё не создан": {
       "localizations": {
         "en": {
@@ -18346,6 +19270,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片设计与未来家的3D漫游，支持4K视频。"
+          }
+        }
+      }
+    },
+    "Дизайн по фото и кино‑прогулка по будущей квартире — фотореалистичное видео 4K.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design from a photo and a cinematic walkthrough of your future apartment — a photorealistic 4K video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diseño a partir de una foto y recorrido cinematográfico por tu futuro piso: vídeo fotorrealista en 4K."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片设计，加上未来住宅的电影级漫游——4K 写实视频。"
           }
         }
       }
@@ -19075,6 +20021,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "农业生产用地"
+          }
+        }
+      }
+    },
+    "Для скана нужен iPhone Pro (начиная с iPhone 12 Pro). На этом iPhone постройте план по углам пола: AR‑студия → «Площадь» → обойдите углы → «Сохранить как план».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room scanning requires an iPhone Pro (iPhone 12 Pro or later). On this iPhone, you can draw a floor plan using the floor corners: AR Studio → \"Area\" → walk to each corner → \"Save as plan\"."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para escanear necesitas un iPhone Pro (modelos Pro a partir del iPhone 12 Pro). En este iPhone, crea el plano marcando las esquinas del piso: Estudio AR → «Área» → recorre las esquinas → «Guardar como plano»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描需要配备 LiDAR 的 iPhone（iPhone 12 Pro 或更新的 Pro 机型）。你可以在这部 iPhone 上沿地面各角点测绘平面图：AR 工作室 →「面积」→ 依次走过各角点 →「保存为平面图」。"
           }
         }
       }
@@ -20637,6 +21605,28 @@
         }
       }
     },
+    "Другое фото": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "换一张照片"
+          }
+        }
+      }
+    },
     "Дуб": {
       "extractionState": "manual",
       "localizations": {
@@ -20656,6 +21646,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "橡木"
+          }
+        }
+      }
+    },
+    "Дуб натуральный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Natural oak"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roble natural"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天然橡木"
           }
         }
       }
@@ -21563,6 +22575,28 @@
         }
       }
     },
+    "Её двери и окна уйдут вместе с ней, пол останется. Отменить можно кнопкой «Отменить последнюю правку».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its doors and windows go with it; the floor stays. You can undo with “Undo last edit”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus puertas y ventanas se irán con ella; el suelo se queda. Puedes deshacerlo con «Deshacer la última edición»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙上的门窗会一起移除，地面保留。可用“撤销上一次修改”恢复。"
+          }
+        }
+      }
+    },
     "Ж": {
       "extractionState": "manual",
       "localizations": {
@@ -21627,6 +22661,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "等待报价"
+          }
+        }
+      }
+    },
+    "Ждём свободную видеокарту": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for a free GPU"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando una GPU libre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待空闲显卡"
           }
         }
       }
@@ -21738,6 +22794,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "任何物体的逼真3D副本：手指测量、料堆体积与运输、AR、Unreal和Blender。"
+          }
+        }
+      }
+    },
+    "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A live 3D copy of anything: measure with a finger, pile volume and haul‑away cost, view it in your room through the camera."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una copia 3D viva de cualquier cosa: mide con el dedo, volumen de un montón y coste de retirada, y verla en tu habitación con la cámara."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任何物体的实时 3D 副本：手指测量、堆体体积与清运费用，还能通过相机放到房间里看。"
           }
         }
       }
@@ -21920,6 +22998,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "10 秒搞定"
+          }
+        }
+      }
+    },
+    "Забираем видео": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetching the video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando el vídeo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在获取视频"
+          }
+        }
+      }
+    },
+    "Забираем модель": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetching the model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando el modelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在获取模型"
+          }
+        }
+      }
+    },
+    "Забираем результат": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetching the result"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando el resultado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在获取结果"
           }
         }
       }
@@ -22213,6 +23357,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "上传房屋或地块照片,或描述您的想法。"
+          }
+        }
+      }
+    },
+    "Загрузите чертежи проекта или таблицу Excel — ИИ прочитает листы и посчитает смету с ценами.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload project drawings or an Excel sheet — AI reads the pages and calculates an estimate with prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sube los planos del proyecto o una hoja de Excel: la IA lee las hojas y calcula el presupuesto con precios."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传项目图纸或 Excel 表格——AI 读取各页并计算带价格的预算。"
           }
         }
       }
@@ -22728,6 +23894,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "项目采购"
+          }
+        }
+      }
+    },
+    "Замазано дыр: %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holes patched: %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agujeros rellenados: %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已修补破洞：%lld 个。"
+          }
+        }
+      }
+    },
+    "Замазать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Patch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rellenar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修补"
+          }
+        }
+      }
+    },
+    "Замазать все небольшие дыры": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Patch all small holes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rellenar todos los agujeros pequeños"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修补所有小破洞"
           }
         }
       }
@@ -23429,6 +24661,28 @@
         }
       }
     },
+    "Зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма. Точность измерений ±2 мм: спорные места проверьте 2‑метровым правилом.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green is within tolerance, yellow borderline, red a bump, blue a dip. Measurement accuracy is ±2 mm: check disputed spots with a 2 m straightedge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verde: en norma; amarillo: al límite; rojo: saliente; azul: hundimiento. Precisión del de medición ±2 mm: compruebe los puntos dudosos con una regla de 2 m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绿色为合格，黄色为临界，红色为凸起，蓝色为凹陷。测量精度±2毫米：有争议处请用2米靠尺复核。"
+          }
+        }
+      }
+    },
     "Зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма. Точность лидара ±2 мм: спорные места проверьте 2‑метровым правилом.": {
       "localizations": {
         "en": {
@@ -23741,6 +24995,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "冬天"
+          }
+        }
+      }
+    },
+    "Знакомство с приложением": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App introduction"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presentación de la app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用介绍"
           }
         }
       }
@@ -24062,6 +25338,28 @@
         }
       }
     },
+    "ИИ делает фотореализм по точной модели… 1–2 мин": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI is making photoreal images of the exact model… 1–2 min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA crea imágenes fotorrealistas del modelo exacto… 1–2 min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 正按精确模型生成写实效果图……1–2 分钟"
+          }
+        }
+      }
+    },
     "ИИ изучает расчёт…": {
       "localizations": {
         "en": {
@@ -24284,6 +25582,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI会把每个房间的视角变成照片级画面，如同建筑师的渲染图。导览会保存在您的iPhone上。"
+          }
+        }
+      }
+    },
+    "ИИ превратит ракурсы комнат в фотореалистичные кадры, а iPhone — в видео с живым движением камеры, как съёмка с подвеса. Сохранится на iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI turns the room views into photoreal frames, and your iPhone turns them into a video with real camera motion, like a gimbal shot. Saved on your iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA convierte las vistas en fotogramas fotorrealistas y el iPhone, en un vídeo con movimiento de cámara real, como con estabilizador. Se guarda en el iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 把房间视角变成写实画面，iPhone 再把它们做成带真实镜头运动的视频，如同稳定器拍摄。保存在 iPhone 上。"
+          }
+        }
+      }
+    },
+    "ИИ превратит ракурсы комнат в фотореалистичные кадры, а видеокарта — в видео 4K с живым движением камеры, как съёмка с подвеса. Сохранится на iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI turns the room views into photorealistic frames, and the GPU turns them into a 4K video with real camera motion, like gimbal footage. Saved on your iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA convierte las vistas de las habitaciones en fotogramas fotorrealistas y la GPU, en un vídeo 4K con movimiento de cámara real, como con estabilizador. Se guarda en el iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 把房间视角变成写实画面，显卡再把它们做成镜头真实移动的 4K 视频，如同稳定器拍摄。保存在 iPhone 上。"
           }
         }
       }
@@ -24977,6 +26319,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "慢慢走，约 5–10 分钟。顶部的圆环会标出尚未拍摄的区域。"
+          }
+        }
+      }
+    },
+    "Идите медленно, снимайте с перекрытием. Лишнее — людей, машины, небо — нейросеть уберёт сама. Кадров: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk slowly and keep the shots overlapping. AI removes people, cars and the sky by itself. Frames: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camina despacio y solapa las tomas. La IA quita sola personas, coches y el cielo. Fotogramas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "慢慢走，保持画面重叠。人、车和天空会由 AI 自动去除。画面：%lld"
           }
         }
       }
@@ -26381,6 +27745,28 @@
         }
       }
     },
+    "Ищем общие точки на кадрах": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding common points across frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando puntos comunes entre fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在寻找画面之间的共同点"
+          }
+        }
+      }
+    },
     "Ищем цены в магазинах и у мастеров %@…": {
       "localizations": {
         "en": {
@@ -26580,6 +27966,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "КЗМС，钻孔灌注桩钢筋笼制作费（不含材料，估算）"
+          }
+        }
+      }
+    },
+    "КИНО‑ПРОГУЛКА": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CINEMATIC WALKTHROUGH"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RECORRIDO CINEMATOGRÁFICO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级漫游"
           }
         }
       }
@@ -27075,6 +28483,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "画面"
+          }
+        }
+      }
+    },
+    "Кадры для Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shots for Mac"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos para Mac"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送到Mac的照片"
+          }
+        }
+      }
+    },
+    "Кадры уже готовы: iPhone превратит их в видео с живым движением камеры. Около минуты, бесплатно.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frames are ready: your iPhone will turn them into a video with real camera motion. About a minute, free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los fotogramas están listos: el iPhone los convertirá en un vídeo con movimiento de cámara real. Alrededor de un minuto, gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面已就绪：iPhone 会把它们做成带真实镜头运动的视频，约一分钟，免费。"
+          }
+        }
+      }
+    },
+    "Кадры уже готовы: видеокарта превратит их в видео 4K с живым движением камеры. Около 2–3 минут.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frames are ready: the GPU will turn them into a 4K video with real camera motion. About 2–3 minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los fotogramas están listos: la GPU los convertirá en un vídeo 4K con movimiento de cámara real. Unos 2–3 minutos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面已就绪：显卡会把它们做成镜头真实移动的 4K 视频，约 2–3 分钟。"
           }
         }
       }
@@ -28052,6 +29526,28 @@
         }
       }
     },
+    "Камера проходит по комнатам": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The camera is moving through the rooms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cámara recorre las habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "镜头正在穿过各个房间"
+          }
+        }
+      }
+    },
     "Камин": {
       "extractionState": "manual",
       "localizations": {
@@ -28868,6 +30364,160 @@
         }
       }
     },
+    "Кино 4K": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K film"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cine 4K"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 影片"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic walkthrough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido cinematográfico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级漫游"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка 4K": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K cinematic walkthrough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido cinematográfico 4K"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 电影级漫游"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка 4K — %lld кредитов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K cinematic walkthrough — %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido cinematográfico 4K: %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 电影级漫游——%lld 积分"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка: %lld кадров и видео": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic walkthrough: %lld frames and a video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido cinematográfico: %lld fotogramas y vídeo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级漫游：%lld 张画面加视频"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка: %lld кадров и видео — %lld кредитов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic walkthrough: %lld frames and a video — %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido cinematográfico: %lld fotogramas y vídeo, %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级漫游：%lld 张画面加视频——%lld 积分"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная 3D‑прогулка днём и вечером.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic walkthrough: a photorealistic 4K video of the room with this design — like gimbal footage. Plus a free 3D walk by day and evening."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido cinematográfico: vídeo fotorrealista 4K de la habitación con este diseño, como grabado con estabilizador. Y un paseo 3D libre de día y de noche."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级漫游：带此设计的房间 4K 写实视频，如同稳定器拍摄。另有白天和夜晚的自由 3D 漫游。"
+          }
+        }
+      }
+    },
     "Киров": {
       "extractionState": "manual",
       "localizations": {
@@ -29136,6 +30786,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "砌筑砂浆"
+          }
+        }
+      }
+    },
+    "Кладём отделку с вашим светом и тенями": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applying the finish with your light and shadows"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplicando el acabado con tu luz y tus sombras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在铺设饰面，保留您的光影"
           }
         }
       }
@@ -30940,6 +32612,28 @@
         }
       }
     },
+    "Краска, пол и потолок — на фото вашей комнаты, со светом и тенями как в жизни": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paint, floor and ceiling — on a photo of your room, with true‑to‑life light and shadows"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pintura, suelo y techo en la foto de tu habitación, con luz y sombras como en la realidad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "油漆、地面和天花板——直接呈现在您房间的照片上，光影真实"
+          }
+        }
+      }
+    },
     "Красная": {
       "localizations": {
         "en": {
@@ -31709,6 +33403,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "单指旋转，双指缩放。"
+          }
+        }
+      }
+    },
+    "Крутите одним пальцем, приближайте двумя. Выберите инструмент внизу.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate with one finger, zoom with two. Pick a tool below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gira con un dedo y amplía con dos. Elige una herramienta abajo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单指旋转，双指缩放。在下方选择工具。"
           }
         }
       }
@@ -33283,6 +34999,28 @@
         }
       }
     },
+    "Лучше снимать с порога, держа телефон ровно: видно стены и пол.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Best from the doorway, holding the phone level: walls and floor in view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mejor desde la puerta, con el teléfono recto: que se vean paredes y suelo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最好站在门口、手机保持水平拍摄：能看到墙面和地面。"
+          }
+        }
+      }
+    },
     "Лучшее качество картинки · медленнее и дороже": {
       "extractionState": "manual",
       "localizations": {
@@ -33461,6 +35199,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "盖章处"
+          }
+        }
+      }
+    },
+    "МАКСИМАЛЬНОЕ КАЧЕСТВО": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MAXIMUM QUALITY"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CALIDAD MÁXIMA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最高质量"
           }
         }
       }
@@ -33893,6 +35653,28 @@
         }
       }
     },
+    "Мало кадров для сборки — снимите модель ещё раз.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough frames to build — please capture the model again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan fotogramas para construir: vuelve a escanear el modelo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面不足，无法生成——请重新拍摄模型。"
+          }
+        }
+      }
+    },
     "Мало ориентиров. Выберите освещённую фактурную поверхность": {
       "extractionState": "manual",
       "localizations": {
@@ -34256,6 +36038,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "实木"
+          }
+        }
+      }
+    },
+    "Массив лофт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loft solid wood"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Madera maciza loft"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loft 实木"
           }
         }
       }
@@ -35113,6 +36917,50 @@
         }
       }
     },
+    "Мелкий мусор убран.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Small debris removed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restos pequeños eliminados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "细小碎片已清除。"
+          }
+        }
+      }
+    },
+    "Мелких отдельных кусков не нашлось.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No small loose pieces found."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron piezas sueltas pequeñas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有发现细小的零散碎片。"
+          }
+        }
+      }
+    },
     "Мелочь (гайки, болты) рассыпьте в один слой на контрастном фоне": {
       "localizations": {
         "en": {
@@ -35947,6 +37795,50 @@
         }
       }
     },
+    "Модель не открылась для правки.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model could not be opened for editing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo abrir el modelo para editarlo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开模型进行编辑。"
+          }
+        }
+      }
+    },
+    "Модель не скачалась — попробуйте ещё раз.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model didn't download — please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo no se descargó: inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型未能下载——请重试。"
+          }
+        }
+      }
+    },
     "Можно бетонировать, вести кладку и кровельные работы.": {
       "extractionState": "manual",
       "localizations": {
@@ -35989,6 +37881,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "可添加自己选的材料和产品，如瓷砖、卫浴洁具或外墙饰面材料，AI 会把它们用到效果图中。"
+          }
+        }
+      }
+    },
+    "Можно закрыть экран — сборка продолжится, результат появится здесь.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can close this screen — the build continues and the result will appear here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes cerrar la pantalla: la construcción continúa y el resultado aparecerá aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以关闭此页面——生成会继续，结果将显示在这里。"
           }
         }
       }
@@ -36922,6 +38836,50 @@
         }
       }
     },
+    "На iPhone модель собирается облегчённой. Видеокарта сервера соберёт её из тех же кадров в полной детализации, с чёткой фототекстурой и тем же масштабом.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On iPhone the model is built in reduced detail. The server GPU rebuilds it from the same frames in full detail, with a sharp photo texture and the same scale."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el iPhone el modelo se construye simplificado. La GPU del servidor lo reconstruye con los mismos fotogramas con todo detalle, textura fotográfica nítida y la misma escala."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 上生成的是简化模型。服务器显卡会用同样的画面以完整细节重新生成，照片纹理清晰，比例不变。"
+          }
+        }
+      }
+    },
+    "На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On iPhone the model is built in lighter detail. Send the shots to a Mac — Reality Composer Pro (free) builds full detail with textures up to 8K."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el iPhone el modelo se crea con menos detalle. Envía las fotos a un Mac: Reality Composer Pro (gratis) logra detalle completo con texturas de hasta 8K."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone上生成的是轻量模型。把照片发到Mac，用Reality Composer Pro（免费）可生成完整细节和最高8K纹理。"
+          }
+        }
+      }
+    },
     "На балансе": {
       "extractionState": "manual",
       "localizations": {
@@ -37058,6 +39016,28 @@
         }
       }
     },
+    "На фото не нашлось стен, пола или потолка. Снимите комнату с порога, чтобы они были видны.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No walls, floor or ceiling found in this photo. Shoot the room from the doorway so they are visible."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron paredes, suelo ni techo en esta foto. Fotografía la habitación desde la puerta para que se vean."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这张照片中未找到墙面、地面或天花板。请站在门口拍摄房间，让它们入镜。"
+          }
+        }
+      }
+    },
     "На шаге «Дизайн» выберите стиль и назначение помещения.": {
       "extractionState": "manual",
       "localizations": {
@@ -37123,6 +39103,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "此设备的相机不支持 AR。3D 测量功能支持 iPhone XS 及更新机型。"
+          }
+        }
+      }
+    },
+    "На этом фото не видно: ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not visible in this photo: "
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ve en esta foto: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这张照片中看不到："
           }
         }
       }
@@ -37529,6 +39531,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "点“生成”,约一分钟后出方案,还可以用文字继续调整。"
+          }
+        }
+      }
+    },
+    "Нажмите «Сканировать помещение» (iPhone Pro) или выберите «Фото / Live».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap “Scan room” (iPhone Pro) or choose “Photo / Live.”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca «Escanear espacio» (iPhone Pro) o elige «Foto / Live»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点“扫描房间”(配备 LiDAR 的 iPhone),或选择“照片 / Live”。"
           }
         }
       }
@@ -39118,6 +41142,28 @@
         }
       }
     },
+    "Натягиваем фототекстуру": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applying the photo texture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplicando la textura fotográfica"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在贴上照片纹理"
+          }
+        }
+      }
+    },
     "Натяжной влагостойкий потолок": {
       "extractionState": "manual",
       "localizations": {
@@ -39793,6 +41839,28 @@
         }
       }
     },
+    "Не получилось сохранить модель — исходная не тронута.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the model — the original is untouched."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el modelo; el original sigue intacto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型未能保存——原始模型未受影响。"
+          }
+        }
+      }
+    },
     "Не получилось сохранить фото.": {
       "localizations": {
         "en": {
@@ -39811,6 +41879,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法保存照片。"
+          }
+        }
+      }
+    },
+    "Не получилось — кредиты не списаны.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It didn't work — no credits were charged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No funcionó: no se cobraron créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未成功——未扣除积分。"
           }
         }
       }
@@ -40517,6 +42607,28 @@
         }
       }
     },
+    "Небольших дыр не нашлось.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No small holes found."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron agujeros pequeños."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有发现小破洞。"
+          }
+        }
+      }
+    },
     "Недавнее": {
       "extractionState": "manual",
       "localizations": {
@@ -40624,6 +42736,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "最多只能有三分之一的房屋无法拍摄——其余部分必须拍到。"
+          }
+        }
+      }
+    },
+    "Нейросеть iPhone находит глубину кадров": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The on-device AI is measuring depth in each frame"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA del iPhone calcula la profundidad de cada fotograma"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 神经网络正在计算每帧的景深"
+          }
+        }
+      }
+    },
+    "Нейросеть доводит кадры до 4K": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The neural network is upscaling frames to 4K"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La red neuronal lleva los fotogramas a 4K"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "神经网络正在把画面提升到 4K"
+          }
+        }
+      }
+    },
+    "Нейросеть доводит картинку до 4K…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The neural network is upscaling the image to 4K…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La red neuronal lleva la imagen a 4K…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "神经网络正在把图片提升到 4K…"
+          }
+        }
+      }
+    },
+    "Нейросеть на iPhone не загрузилась — перезапустите приложение.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The on-device AI didn't load — restart the app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA del iPhone no se cargó: reinicia la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 上的神经网络未能加载——请重启应用。"
+          }
+        }
+      }
+    },
+    "Нейросеть на видеокарте дорисует детали: дерево, ткань, камень": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A GPU neural network adds real detail: wood, fabric, stone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una red neuronal en la GPU añade detalle: madera, tela, piedra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显卡上的神经网络补全细节：木纹、织物、石材"
+          }
+        }
+      }
+    },
+    "Нейросеть находит стены, пол и потолок": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The neural network is finding the walls, floor and ceiling"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La red neuronal detecta paredes, suelo y techo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "神经网络正在识别墙面、地面和天花板"
+          }
+        }
+      }
+    },
+    "Нейросеть не справилась с этим фото — попробуйте другое.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI couldn't process this photo — try another one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no pudo procesar esta foto: prueba con otra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "神经网络无法处理这张照片——请换一张试试。"
+          }
+        }
+      }
+    },
+    "Нейросеть работает": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI at work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA está trabajando"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "神经网络运行中"
           }
         }
       }
@@ -40781,6 +43069,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "无"
+          }
+        }
+      }
+    },
+    "Нет iPhone Pro — не беда. Сфотографируйте комнату из угла (1–3 фото, чтобы были видны пол, потолок и дверь). ИИ оценит размеры по двери и потолку, вы поправите цифры — и получите материалы, цены и визуализацию.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No iPhone Pro? No problem. Photograph the room from a corner (1–3 photos showing the floor, ceiling and a door). The AI estimates the size from the door and ceiling, you adjust the numbers, and get materials, prices and a visualization."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Sin iPhone Pro? No pasa nada. Fotografíe la habitación desde una esquina (1–3 fotos con suelo, techo y puerta). La IA estimará las medidas por la puerta y el techo, usted las ajusta y obtiene materiales, precios y visualización."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有iPhone Pro也没关系。从角落拍摄房间（1–3张，需拍到地面、天花板和门）。AI会根据门和天花板估算尺寸，您修正数字后即可获得材料、价格和效果图。"
+          }
+        }
+      }
+    },
+    "Нет iPhone Pro — размеры комнаты по фото, дальше материалы, цены и визуализация.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No iPhone Pro — room size from a photo, then materials, prices and a visualization."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin iPhone Pro: medidas de la habitación por foto, luego materiales, precios y visualización."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有iPhone Pro——通过照片估算房间尺寸，然后计算材料、价格并生成效果图。"
+          }
+        }
+      }
+    },
+    "Нет iPhone Pro? Обведите комнату камерой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No iPhone Pro? Trace the room with the camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Sin iPhone Pro? Recorre la habitación con la cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 iPhone Pro？用相机描出房间轮廓"
           }
         }
       }
@@ -40957,6 +43311,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法连接服务器。"
+          }
+        }
+      }
+    },
+    "Ниже этого уровня ничего нет.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing below this level."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay nada por debajo de este nivel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此高度以下没有内容。"
           }
         }
       }
@@ -41853,6 +44229,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "需要在本项目的“验收”中至少完成3项检查。"
+          }
+        }
+      }
+    },
+    "Нужно хотя бы два кадра.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At least two frames are needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se necesitan al menos dos fotogramas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至少需要两帧画面。"
           }
         }
       }
@@ -43887,6 +46285,28 @@
         }
       }
     },
+    "Обычно 10–20 секунд.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usually 10–20 seconds."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normalmente 10–20 segundos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常 10–20 秒。"
+          }
+        }
+      }
+    },
     "Обычно 15–40 секунд. Можно свернуть приложение — пришлём уведомление.": {
       "localizations": {
         "en": {
@@ -43971,6 +46391,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "通常需要 5–15 分钟。可将应用切到后台，完成后会通知您。"
+          }
+        }
+      }
+    },
+    "Обычно несколько секунд.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usually a few seconds."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normalmente unos segundos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常只需几秒。"
+          }
+        }
+      }
+    },
+    "Обычный iPhone: точность ±2–5 %": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regular iPhone: ±2–5% accuracy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone normal: precisión ±2–5 %"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "普通 iPhone：精度 ±2–5%"
           }
         }
       }
@@ -44060,6 +46524,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在同一水平面上沿边缘依次标记角点。"
+          }
+        }
+      }
+    },
+    "Одна примерка — %lld кредит. Сколько угодно вариантов на одном фото.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One try‑on — %lld credit. As many options as you like on one photo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una prueba: %lld crédito. Tantas opciones como quieras en una foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次试搭 %lld 积分，同一张照片可无限尝试。"
           }
         }
       }
@@ -44830,6 +47316,28 @@
         }
       }
     },
+    "Определяем перспективу пола": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working out the floor perspective"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculando la perspectiva del suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在计算地面透视"
+          }
+        }
+      }
+    },
     "Оренбург": {
       "extractionState": "manual",
       "localizations": {
@@ -45012,6 +47520,28 @@
         }
       }
     },
+    "Оставить как есть": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep as is"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar como está"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持原样"
+          }
+        }
+      }
+    },
     "Осталось снять:": {
       "extractionState": "manual",
       "localizations": {
@@ -45142,6 +47672,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "距墙起点"
+          }
+        }
+      }
+    },
+    "Отбираем кадры: смазанные — в сторону, небо и людей — из модели": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecting frames: blurry ones out, sky and people removed from the model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleccionando fotogramas: fuera los borrosos; el cielo y las personas, fuera del modelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在筛选画面：剔除模糊画面，从模型中去除天空和行人"
           }
         }
       }
@@ -46293,6 +48845,28 @@
         }
       }
     },
+    "Отправим %lld кадров (%lld МБ) — лучше по Wi‑Fi. Сборка 5–15 минут; модель iPhone сохранится как запасная. Если не получится — кредиты вернутся.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We'll send %lld frames (%lld MB) — Wi‑Fi is best. Building takes 5–15 minutes; the iPhone model is kept as a backup. If it fails, your credits come back."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviaremos %lld fotogramas (%lld MB); mejor por Wi‑Fi. La construcción tarda 5–15 minutos; el modelo del iPhone se guarda como respaldo. Si falla, se devuelven los créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将发送 %lld 张画面（%lld MB）——建议使用 Wi‑Fi。生成需 5–15 分钟；iPhone 上的模型会保留为备份。若失败，积分将退还。"
+          }
+        }
+      }
+    },
     "Отправить": {
       "localizations": {
         "en": {
@@ -46717,6 +49291,94 @@
         }
       }
     },
+    "Отправляем кадры": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发送画面"
+          }
+        }
+      }
+    },
+    "Отправляем кадры на видеокарту": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending frames to the GPU"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando fotogramas a la GPU"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在把画面发送到显卡"
+          }
+        }
+      }
+    },
+    "Отправляем кадры: %lld из %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending frames: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando fotogramas: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发送画面：第 %lld / %lld 张"
+          }
+        }
+      }
+    },
+    "Отправляем фото": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending the photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando la foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发送照片"
+          }
+        }
+      }
+    },
     "Отправьте калькуляторы и смету тем, кто строится": {
       "extractionState": "manual",
       "localizations": {
@@ -46847,6 +49509,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "逐个扫描房间——它们会拼成整套公寓。"
+          }
+        }
+      }
+    },
+    "Отсканируйте помещение iPhone Pro или сфотографируйте — получите план, стиль, фотореалистичные визуализации, чертежи и смету дизайн‑проекта.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan your room with an iPhone Pro or take a photo to get a floor plan, a design concept, photorealistic renderings, drawings, and a cost estimate for the design."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea el espacio con un iPhone Pro o tómale una foto: obtendrás el plano, el estilo, renders fotorrealistas, planos técnicos y el presupuesto del proyecto de diseño."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 LiDAR 扫描房间或拍照，即可获得平面图、风格方案、照片级效果图、图纸和装修预算。"
           }
         }
       }
@@ -47519,6 +50203,28 @@
         }
       }
     },
+    "ПРЕДМЕТЫ СО СКАНА": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SCANNED OBJECTS"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OBJETOS ESCANEADOS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描到的物品"
+          }
+        }
+      }
+    },
     "ПРИЁМКА БЕЗ ПРИЁМЩИКА": {
       "localizations": {
         "en": {
@@ -47850,6 +50556,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂停"
+          }
+        }
+      }
+    },
+    "Пауза — кадры не снимаются. Перейдите куда нужно и нажмите «Продолжить»; начните с уже снятого места, чтобы кадры перекрывались.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused — no frames are being taken. Move where you need and tap “Resume”; start from a spot you've already captured so the frames overlap."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa: no se toman fotogramas. Ve adonde necesites y pulsa «Continuar»; empieza desde una zona ya capturada para que los fotogramas se solapen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停——不拍摄画面。走到需要的位置后点“继续”；请从已拍过的地方开始，保证画面有重叠。"
           }
         }
       }
@@ -51431,6 +54159,28 @@
         }
       }
     },
+    "Поделиться видео": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir vídeo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享视频"
+          }
+        }
+      }
+    },
     "Поделиться отчётом по объекту": {
       "extractionState": "manual",
       "localizations": {
@@ -54567,6 +57317,50 @@
         }
       }
     },
+    "Править модель": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar modelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑模型"
+          }
+        }
+      }
+    },
+    "Править: стереть лишнее, замазать, срезать низ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit: erase extras, patch, trim bottom"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar: borrar lo que sobra, rellenar, recortar base"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑：擦除多余、修补、裁掉底部"
+          }
+        }
+      }
+    },
     "Правка плана": {
       "localizations": {
         "en": {
@@ -55235,6 +58029,182 @@
         }
       }
     },
+    "Пример кино‑прогулки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic walkthrough example"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejemplo de recorrido cinematográfico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级漫游示例"
+          }
+        }
+      }
+    },
+    "Пример фото‑тура": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo tour example"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejemplo de tour fotográfico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片导览示例"
+          }
+        }
+      }
+    },
+    "Примерить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try it on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试一试"
+          }
+        }
+      }
+    },
+    "Примерить отделку на фото комнаты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try finishes on a room photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probar acabados en una foto de la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在房间照片上试搭饰面"
+          }
+        }
+      }
+    },
+    "Примерить отделку на фото этой комнаты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try finishes on a photo of this room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probar acabados en una foto de esta habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在这个房间的照片上试搭饰面"
+          }
+        }
+      }
+    },
+    "Примерить этот вариант": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try this option"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probar esta opción"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试试这个方案"
+          }
+        }
+      }
+    },
+    "Примерка отделки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish try‑on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba de acabados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "饰面试搭"
+          }
+        }
+      }
+    },
+    "Примерка отделки: краска, пол и потолок на фото вашей комнаты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish try‑on: paint, floor and ceiling on a photo of your room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba de acabados: pintura, suelo y techo en la foto de tu habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "饰面试搭：在您房间的照片上试油漆、地面和天花板"
+          }
+        }
+      }
+    },
     "Примерка ремонта в AR": {
       "localizations": {
         "en": {
@@ -55253,6 +58223,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "AR装修试看"
+          }
+        }
+      }
+    },
+    "Примерьте краску и пол\nв своей комнате": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try paint and flooring\nin your own room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba pintura y suelo\nen tu propia habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在您自己的房间里\n试试油漆和地板"
           }
         }
       }
@@ -55527,6 +58519,28 @@
         }
       }
     },
+    "Приёмка с iPhone Pro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspection with iPhone Pro"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspección con iPhone Pro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iPhone Pro 验收"
+          }
+        }
+      }
+    },
     "Пров.": {
       "extractionState": "manual",
       "localizations": {
@@ -55546,6 +58560,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "校核"
+          }
+        }
+      }
+    },
+    "Проведите по краю дыры — она затянется, с цветом краёв.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run your finger along the edge of a hole and it closes up, matching the edges' colour."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasa el dedo por el borde de un agujero y se cerrará con el color de los bordes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿着破洞边缘划动即可补上，颜色与边缘一致。"
           }
         }
       }
@@ -55998,6 +59034,28 @@
         }
       }
     },
+    "Проверьте ремонт или новостройку сами: iPhone Pro меряет ровность по нормам СП, ИИ находит дефекты на фото, в конце — акт осмотра.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspect your renovation or new flat yourself: an iPhone Pro measures flatness against codes, the AI finds defects in photos, and you get an inspection report."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspeccione usted mismo la reforma o la vivienda nueva: el iPhone Pro mide la planitud según la norma, la IA encuentra defectos y obtiene un acta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己验收装修或新房：iPhone Pro 按规范测平整度，AI从照片找缺陷，最后生成验收报告。"
+          }
+        }
+      }
+    },
     "Проверьте ремонт или новостройку сами: лидар меряет ровность по нормам СП, ИИ находит дефекты на фото, в конце — акт осмотра.": {
       "localizations": {
         "en": {
@@ -56156,6 +59214,28 @@
         }
       }
     },
+    "Прогулка по дизайну": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido por el diseño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游设计"
+          }
+        }
+      }
+    },
     "Продолжение": {
       "extractionState": "manual",
       "localizations": {
@@ -56175,6 +59255,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "续表"
+          }
+        }
+      }
+    },
+    "Продолжить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续"
           }
         }
       }
@@ -57152,6 +60254,28 @@
         }
       }
     },
+    "Пыльная роза": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dusty rose"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rosa empolvado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灰粉玫瑰"
+          }
+        }
+      }
+    },
     "Пятигорск": {
       "extractionState": "manual",
       "localizations": {
@@ -58007,6 +61131,28 @@
         }
       }
     },
+    "Размер кисти": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brush size"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamaño del pincel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画笔大小"
+          }
+        }
+      }
+    },
     "Размер можно сразу передать в калькулятор. Перепроверяйте рулеткой перед закупкой.": {
       "extractionState": "manual",
       "localizations": {
@@ -58320,6 +61466,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "尺寸根据 LiDAR 扫描测得，单位为 mm。订购家具和洁具前，请用卷尺复核关键尺寸。"
+          }
+        }
+      }
+    },
+    "Размеры — по фото и стенам, снятым iPhone Pro (±2–3 см). Окно, отмеченное на одном фото, — с серой меткой: проверьте рулеткой.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimensions are based on photos and iPhone Pro scans of the walls (±2–3 cm). Windows identified in only one photo have a gray marker. Verify their dimensions with a tape measure."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las dimensiones se calculan con fotos y con paredes medidas con iPhone Pro (±2–3 cm). Una ventana marcada en una sola foto lleva una etiqueta gris: verifícala con cinta métrica."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尺寸根据照片和 LiDAR 扫描的墙体得出（±2–3 cm）。仅在一张照片中可见的窗户会用灰色标记，请用卷尺复核。"
           }
         }
       }
@@ -59550,6 +62718,28 @@
         }
       }
     },
+    "Рельеф — по 3D‑обмеру: зелёная поверхность на 3D повторяет вашу землю. Объём грунта и дренаж — на вкладке «Ведомость».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terrain comes from the 3D survey: the green surface in 3D follows your ground. Earthwork volume and drainage are on the Takeoff tab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El relieve proviene del el escaneo 3D: la superficie verde en 3D reproduce su terreno. El volumen de tierra y el drenaje están en la pestaña «Mediciones»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地形来自3D 测量：3D中的绿色表面就是您的地面。土方量和排水见“工程量清单”页。"
+          }
+        }
+      }
+    },
     "Рельеф — по лидару: зелёная поверхность на 3D повторяет вашу землю. Объём грунта и дренаж — на вкладке «Ведомость».": {
       "localizations": {
         "en": {
@@ -60088,6 +63278,50 @@
         }
       }
     },
+    "Ровность с iPhone Pro и дефекты по фото → акт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro flatness and photo defects → report"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud con iPhone Pro y defectos por foto → acta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro 平整度与照片缺陷 → 报告"
+          }
+        }
+      }
+    },
+    "Ровность стен и пола — iPhone Pro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall and floor flatness with an iPhone Pro"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud de paredes y suelo con iPhone Pro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iPhone Pro 测墙面和地面平整度"
+          }
+        }
+      }
+    },
     "Ровность стен и пола — лидаром": {
       "localizations": {
         "en": {
@@ -60106,6 +63340,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "用激光雷达测墙地面平整度"
+          }
+        }
+      }
+    },
+    "Ровность стен меряет только iPhone Pro. На этом iPhone доступен поиск дефектов по фото.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only an iPhone Pro measures flatness. On this iPhone you can find defects from photos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo el iPhone Pro mide la planitud. En este iPhone puedes buscar defectos por foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平整度只能用 iPhone Pro 测量。本机可通过照片查找缺陷。"
           }
         }
       }
@@ -61944,6 +65200,28 @@
         }
       }
     },
+    "Сборка не удалась — кредиты не списаны.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The build failed — no credits were charged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La construcción falló: no se cobraron créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成失败——未扣除积分。"
+          }
+        }
+      }
+    },
     "Сбросить": {
       "localizations": {
         "en": {
@@ -63187,6 +66465,28 @@
         }
       }
     },
+    "Сервер ответил с кодом %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server responded with code %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor respondió con el código %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器返回代码 %lld。"
+          }
+        }
+      }
+    },
     "Сервер приложения": {
       "extractionState": "manual",
       "localizations": {
@@ -63317,6 +66617,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "信号灰 RAL 7004"
+          }
+        }
+      }
+    },
+    "Серый шёлк": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silk grey"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gris seda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "丝绸灰"
           }
         }
       }
@@ -63750,6 +67072,50 @@
         }
       }
     },
+    "Скан\nкомнаты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room\nscan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanear\nhabitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间\n扫描"
+          }
+        }
+      }
+    },
+    "Скан iPhone Pro: точность около 1–2 см на метр.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro scan: accuracy of about 1–2 cm per meter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo con iPhone Pro: precisión de unos 1–2 cm por metro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro 扫描：每米误差约 1–2 厘米。"
+          }
+        }
+      }
+    },
     "Скан дома не отправлен — продолжить загрузку": {
       "localizations": {
         "en": {
@@ -63862,6 +67228,28 @@
         }
       }
     },
+    "Скан комнаты, обмеры, стиль и фотореалистичная картинка точно по вашей планировке.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room scan, measurements, style and a photorealistic picture exactly matching your layout."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo de la habitación, medidas, estilo y una imagen fotorrealista exacta a tu distribución."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间扫描、测量、风格，以及完全符合您户型的写实效果图。"
+          }
+        }
+      }
+    },
     "Скан лидаром, обмеры, стиль и фотореалистичный рендер по точной геометрии.": {
       "extractionState": "manual",
       "localizations": {
@@ -63903,6 +67291,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "扫描处理中"
+          }
+        }
+      }
+    },
+    "Скан → дизайн → фотореалистичная прогулка и видео 4K": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan → design → photoreal walkthrough and 4K video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo → diseño → recorrido fotorrealista y vídeo 4K"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描 → 设计 → 照片级漫游与4K视频"
           }
         }
       }
@@ -64060,6 +67470,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "屋面坡度不同：%@° 和 %@°"
+          }
+        }
+      }
+    },
+    "Скачиваем видео 4K…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading 4K video…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando el vídeo 4K…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载 4K 视频…"
           }
         }
       }
@@ -64696,6 +68128,28 @@
         }
       }
     },
+    "Слоновая кость": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ivory"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marfil"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "象牙白"
+          }
+        }
+      }
+    },
     "Слоёв гипсокартона": {
       "extractionState": "manual",
       "localizations": {
@@ -65050,6 +68504,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "未找到造价估算"
+          }
+        }
+      }
+    },
+    "Смета по\nдокументам": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate\nfrom docs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto\npor planos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按文件\n估价"
           }
         }
       }
@@ -65506,6 +68982,28 @@
         }
       }
     },
+    "Смотреть фото‑тур": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch the photo tour"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver el recorrido de fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "观看照片导览"
+          }
+        }
+      }
+    },
     "Смотрите вживую": {
       "extractionState": "manual",
       "localizations": {
@@ -65547,6 +69045,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "单指环视，双指移动"
+          }
+        }
+      }
+    },
+    "Сначала быстрый черновик на iPhone (2–10 минут), затем видеокарта соберёт модель в полном качестве — без искажений и «плывущих» краёв.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First a quick draft on the iPhone (2–10 minutes), then the GPU builds the model in full quality — no distortion or drifting edges."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero un borrador rápido en el iPhone (2–10 minutos); después la GPU crea el modelo en calidad máxima, sin distorsiones ni bordes que se deforman."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先在 iPhone 上快速生成草稿（2–10 分钟），然后由显卡生成完整质量的模型——没有变形和“漂移”的边缘。"
           }
         }
       }
@@ -65730,6 +69250,28 @@
         }
       }
     },
+    "Снимаем видео 4K…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rendering 4K video…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creando vídeo 4K…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成 4K 视频…"
+          }
+        }
+      }
+    },
     "Снимаем видео тура…": {
       "localizations": {
         "en": {
@@ -65752,6 +69294,28 @@
         }
       }
     },
+    "Снимаем кино‑прогулку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filming the cinematic walkthrough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabando el recorrido cinematográfico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在拍摄电影级漫游"
+          }
+        }
+      }
+    },
     "Снимайте днём, лучше в пасмурную погоду. На iPhone Pro (с лидаром) точность — сантиметры; на обычном — ±2–5 %, и тогда рулетка обязательна.": {
       "extractionState": "manual",
       "localizations": {
@@ -65765,6 +69329,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escanea de día, preferiblemente con el cielo nublado. En un iPhone Pro con LiDAR, el margen de error es de unos centímetros. En un iPhone sin LiDAR, es de ±2–5 %, así que debes verificar las medidas con una cinta métrica."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在白天拍摄，阴天最佳。配备 LiDAR 的 iPhone Pro 可达到厘米级精度；普通机型的测量误差约为 ±2–5%，务必用卷尺复核。"
+          }
+        }
+      }
+    },
+    "Снимайте днём, лучше в пасмурную погоду. На iPhone Pro точность — сантиметры; на обычном — ±2–5 %, и тогда рулетка обязательна.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan in daylight, ideally when it’s overcast. An iPhone Pro can measure to within a few centimeters. On an iPhone that isn't a Pro, measurements can be off by 2–5%, so always verify them with a tape measure."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea de día, preferiblemente con el cielo nublado. En un iPhone Pro , el margen de error es de unos centímetros. En un iPhone normal, es de ±2–5 %, así que debes verificar las medidas con una cinta métrica."
           }
         },
         "zh-Hans": {
@@ -65907,6 +69493,28 @@
         }
       }
     },
+    "Снимите комнату — выберите цвет стен, пол и потолок. Нейросеть сама найдёт стены, пол и потолок, а свет, тени и мебель оставит как на фото.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo of the room — choose the wall color, floor and ceiling. The neural network finds the walls, floor and ceiling itself and keeps the light, shadows and furniture as in the photo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografía la habitación y elige el color de las paredes, el suelo y el techo. La red neuronal encuentra sola paredes, suelo y techo, y mantiene la luz, las sombras y los muebles como en la foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍下房间，选择墙面颜色、地面和天花板。神经网络会自动识别墙面、地面和天花板，并保留照片中的光影和家具。"
+          }
+        }
+      }
+    },
     "Снимите кухню или санузел — ИИ сделает новый дизайн.": {
       "extractionState": "manual",
       "localizations": {
@@ -66016,6 +69624,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍下房间,\n看它焕然一新"
+          }
+        }
+      }
+    },
+    "Снимите предмет или территорию — видеокарта соберёт точную копию без искажений: фототекстура и размеры в метрах.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture an object or an area — the GPU builds an accurate, distortion-free copy with a photo texture and real-world dimensions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea un objeto o un terreno: la GPU crea una copia exacta y sin distorsiones, con textura fotográfica y medidas en metros."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄物体或场地——显卡会生成无变形的精确副本：照片纹理，尺寸以米为单位。"
           }
         }
       }
@@ -66168,6 +69798,50 @@
         }
       }
     },
+    "Снять кино‑прогулку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Film a cinematic walkthrough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabar un recorrido cinematográfico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄电影级漫游"
+          }
+        }
+      }
+    },
+    "Снять комнату": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photograph the room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografiar la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄房间"
+          }
+        }
+      }
+    },
     "Снять сейчас": {
       "localizations": {
         "en": {
@@ -66186,6 +69860,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "立即拍摄"
+          }
+        }
+      }
+    },
+    "Снять фото": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacer una foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍照"
           }
         }
       }
@@ -66280,6 +69976,28 @@
         }
       }
     },
+    "Собираем поверхность": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building the surface"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Construyendo la superficie"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成表面"
+          }
+        }
+      }
+    },
     "Собираем стены, проёмы и мебель…": {
       "localizations": {
         "en": {
@@ -66365,6 +70083,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "收集竣工资料和保修文件"
+          }
+        }
+      }
+    },
+    "Собрать модель на видеокарте — %lld кредитов?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build the model on the GPU — %lld credits?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Construir el modelo en la GPU por %lld créditos?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用显卡生成模型——%lld 积分？"
+          }
+        }
+      }
+    },
+    "Собрать модель на видеокарте?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build the model on the GPU?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Construir el modelo en la GPU?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用显卡生成模型？"
+          }
+        }
+      }
+    },
+    "Собрать на видеокарте": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build on the GPU"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Construir en la GPU"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用显卡生成"
           }
         }
       }
@@ -66770,6 +70554,28 @@
         }
       }
     },
+    "Состаренная доска": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aged planks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tablón envejecido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "做旧木板"
+          }
+        }
+      }
+    },
     "Софиты (подшивка свесов)": {
       "localizations": {
         "en": {
@@ -66810,6 +70616,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在保存"
+          }
+        }
+      }
+    },
+    "Сохранено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存"
           }
         }
       }
@@ -67669,6 +71497,72 @@
         }
       }
     },
+    "Срезано снизу.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottom trimmed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base recortada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底部已裁掉。"
+          }
+        }
+      }
+    },
+    "Срезать всё ниже плоскости": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trim everything below the plane"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recortar todo bajo el plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁掉平面以下的所有部分"
+          }
+        }
+      }
+    },
+    "Срезать низ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trim bottom"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recortar base"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁掉底部"
+          }
+        }
+      }
+    },
     "Срок": {
       "localizations": {
         "en": {
@@ -68234,6 +72128,28 @@
         }
       }
     },
+    "Стена %lld · %@ × %@ м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall %lld · %@ × %@ m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pared %lld · %@ × %@ m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙 %lld · %@ × %@ 米"
+          }
+        }
+      }
+    },
     "Стена %lld · %@ м": {
       "localizations": {
         "en": {
@@ -68252,6 +72168,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "墙 %lld · %@ m"
+          }
+        }
+      }
+    },
+    "Стена %lld убрана.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall %lld removed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pared %lld eliminada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙 %lld 已移除。"
           }
         }
       }
@@ -68527,6 +72465,28 @@
         }
       }
     },
+    "Стены и проёмы меряет iPhone Pro, крышу — по фото и геометрии стен.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An iPhone Pro measures the walls and openings; the roof comes from photos and wall geometry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone Pro mide paredes y huecos; el tejado, por fotos y la geometría de las paredes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙体和门窗洞口由 iPhone Pro 测量，屋顶根据照片和墙体几何计算。"
+          }
+        }
+      }
+    },
     "Стены нумеруются по часовой стрелке от входа. Мебель всех концепций двигается вместе со стенами; 3D‑модель скана (USDZ) остаётся исходной.": {
       "extractionState": "manual",
       "localizations": {
@@ -68614,6 +72574,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "墙体、门窗"
+          }
+        }
+      }
+    },
+    "Стереть": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擦除"
           }
         }
       }
@@ -69088,6 +73070,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在构建3D：墙体、灯光、家具……"
+          }
+        }
+      }
+    },
+    "Строим плотное облако точек": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building a dense point cloud"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Construyendo una nube de puntos densa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成稠密点云"
           }
         }
       }
@@ -69967,6 +73971,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片计数可快速核对到货数量，但不能替代正式验收。物品摆放过密时，AI 可能漏计或重复计数，请检查标记并轻点修正。"
+          }
+        }
+      }
+    },
+    "Съёмка работает на iPhone Pro (12 Pro и новее).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture works on iPhone Pro (12 Pro and newer)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La captura funciona en iPhone Pro (12 Pro o posterior)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄需使用 iPhone Pro（12 Pro 及更新机型）。"
           }
         }
       }
@@ -71537,6 +75563,28 @@
         }
       }
     },
+    "Точные размеры с iPhone Pro, чертежи А3 и развёртки.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact dimensions with an iPhone Pro, A3 drawings and wall elevations."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medidas exactas con iPhone Pro, planos A3 y alzados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iPhone Pro 获得精确尺寸、A3 图纸和立面展开图。"
+          }
+        }
+      }
+    },
     "Точный план за минуту": {
       "localizations": {
         "en": {
@@ -71969,6 +76017,28 @@
         }
       }
     },
+    "Тёмно‑зелёный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark green"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verde oscuro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深绿"
+          }
+        }
+      }
+    },
     "Тёмные": {
       "localizations": {
         "en": {
@@ -72193,6 +76263,72 @@
         }
       }
     },
+    "Уберите то, чего в комнате не будет: дизайн расставит мебель на освободившемся месте.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove what won't stay in the room: the design will place furniture in the freed space."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quita lo que no se quedará en la habitación: el diseño colocará muebles en el espacio libre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除房间里不会保留的物品：设计会在空出的位置布置家具。"
+          }
+        }
+      }
+    },
+    "Убираем мебель": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing the furniture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitando los muebles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在移除家具"
+          }
+        }
+      }
+    },
+    "Убрано: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminado: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除：%@。"
+          }
+        }
+      }
+    },
     "Убрать": {
       "localizations": {
         "en": {
@@ -72211,6 +76347,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除"
+          }
+        }
+      }
+    },
+    "Убрать %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 %@"
           }
         }
       }
@@ -72259,6 +76417,28 @@
         }
       }
     },
+    "Убрать лишнее окно или дверь": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove an extra window or door"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar una ventana o puerta sobrante"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除多余的窗或门"
+          }
+        }
+      }
+    },
     "Убрать логотип": {
       "localizations": {
         "en": {
@@ -72281,6 +76461,94 @@
         }
       }
     },
+    "Убрать мусор": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove debris"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar restos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除碎片"
+          }
+        }
+      }
+    },
+    "Убрать стену": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar pared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除墙"
+          }
+        }
+      }
+    },
+    "Убрать стену %lld?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove wall %lld?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quitar la pared %lld?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除墙 %lld？"
+          }
+        }
+      }
+    },
+    "Убрать страницу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove page"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar página"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除此页"
+          }
+        }
+      }
+    },
     "Убрать фото": {
       "localizations": {
         "en": {
@@ -72299,6 +76567,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除照片"
+          }
+        }
+      }
+    },
+    "Убрать: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除：%@"
           }
         }
       }
@@ -72524,6 +76814,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除3D模型？"
+          }
+        }
+      }
+    },
+    "Удалить кадры (%lld МБ)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete shots (%lld MB)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar fotos (%lld MB)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除照片（%lld MB）"
           }
         }
       }
@@ -73260,6 +77572,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "坡度:%lld°"
+          }
+        }
+      }
+    },
+    "Улучшить до 4K": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upscale to 4K"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mejorar a 4K"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提升到 4K"
           }
         }
       }
@@ -74082,6 +78416,28 @@
         }
       }
     },
+    "ФОТО КОМНАТЫ → НОВАЯ ОТДЕЛКА": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ROOM PHOTO → NEW FINISH"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FOTO DE LA HABITACIÓN → NUEVO ACABADO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间照片 → 新饰面"
+          }
+        }
+      }
+    },
     "ФОТО → НОВЫЙ ДИЗАЙН": {
       "localizations": {
         "en": {
@@ -74126,6 +78482,28 @@
         }
       }
     },
+    "ФОТО‑ТУР": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PHOTO TOUR"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TOUR FOTOGRÁFICO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片导览"
+          }
+        }
+      }
+    },
     "Файл": {
       "extractionState": "manual",
       "localizations": {
@@ -74145,6 +78523,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件"
+          }
+        }
+      }
+    },
+    "Файл на сервере уже удалён (хранится 48 часов) — снимите заново.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has already been deleted on the server (kept for 48 hours) — please make it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo ya se eliminó del servidor (se guarda 48 horas): vuelve a crearlo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器上的文件已删除（仅保留 48 小时）——请重新生成。"
+          }
+        }
+      }
+    },
+    "Файл не скачался (код %lld).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file didn't download (code %lld)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo no se descargó (código %lld)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件未能下载（代码 %lld）。"
           }
         }
       }
@@ -75179,6 +79601,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片3D扫描"
+          }
+        }
+      }
+    },
+    "Фото‑3D скан на видеокарте": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo 3D scan on the GPU"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo 3D por fotos en la GPU"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显卡照片 3D 扫描"
+          }
+        }
+      }
+    },
+    "Фото‑3D скан снимает iPhone Pro (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo 3D scans are captured on an iPhone Pro (12 Pro and newer). Finished models open on any iPhone; on this one you can use “Room scan” and “Measure from photo”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo 3D por fotos se hace con un iPhone Pro (12 Pro o posterior). Los modelos listos se abren en cualquier iPhone; en este tienes «Escaneo de habitación» y «Medidas por foto»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片 3D 扫描需使用 iPhone Pro（12 Pro 及更新机型）拍摄。完成的模型可在任何 iPhone 上打开；本机可使用“房间扫描”和“照片测量”。"
           }
         }
       }
@@ -77456,6 +81922,72 @@
         }
       }
     },
+    "Чертежи проекта (АР, КР), ТЗ, готовая смета в Excel или просто список работ — объёмы снимут два независимых ИИ‑агента, нормы расхода посчитает нормировщик, цены — по рынку вашего города, а аудитор проверит пропуски и ошибки.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project drawings (architectural, structural), a brief, a ready estimate in Excel or just a list of works — two independent AI agents take off the quantities, a rate specialist calculates material consumption, prices follow your city's market, and an auditor checks for omissions and errors."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos del proyecto (arquitectura, estructura), pliego, presupuesto en Excel o simplemente una lista de trabajos: dos agentes IA independientes miden cantidades, un normalizador calcula consumos, los precios siguen el mercado de tu ciudad y un auditor revisa omisiones y errores."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目图纸（建筑、结构）、任务书、Excel 预算或仅一份工程清单——两个独立的 AI 代理计算工程量，定额员核算用量，价格按您所在城市的市场，审核员检查遗漏和错误。"
+          }
+        }
+      }
+    },
+    "Чертежи проекта, ТЗ или список работ — ИИ посчитает точную смету с ценами рынка.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project drawings, a brief or a list of works — AI calculates an accurate estimate with market prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos del proyecto, pliego o lista de trabajos: la IA calcula un presupuesto preciso con precios de mercado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目图纸、任务书或工程清单——AI 按市场价格算出精确预算。"
+          }
+        }
+      }
+    },
+    "Чертежи проекта, ТЗ, готовая смета или список работ — точный расчёт ИИ‑сметчиками": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project drawings, a brief, a ready estimate or a list of works — an accurate calculation by AI estimators"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos del proyecto, pliego, presupuesto hecho o lista de trabajos: cálculo preciso por presupuestadores IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目图纸、任务书、现成预算或工程清单——AI 造价师精确计算"
+          }
+        }
+      }
+    },
     "Чеченская Республика": {
       "extractionState": "manual",
       "localizations": {
@@ -77906,6 +82438,28 @@
         }
       }
     },
+    "Что строим сегодня?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What are we building today?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué construimos hoy?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天建什么？"
+          }
+        }
+      }
+    },
     "Что строим?": {
       "localizations": {
         "en": {
@@ -77968,6 +82522,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 能做什么"
+          }
+        }
+      }
+    },
+    "Что умеет СметаПро — с фотореалистичным туром": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What SmetaPro can do — with a photoreal tour"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que hace SmetaPro, con un tour fotorrealista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SmetaPro能做什么——附照片级导览"
           }
         }
       }
@@ -78261,6 +82837,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "鼠尾草绿"
+          }
+        }
+      }
+    },
+    "Шахматка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkerboard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "棋盘格"
           }
         }
       }
@@ -80150,6 +84748,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "建筑"
+          }
+        }
+      }
+    },
+    "баланс": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "balance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saldo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余额"
           }
         }
       }
@@ -86128,6 +90748,28 @@
         }
       }
     },
+    "по камере": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "camera outline"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机勾画"
+          }
+        }
+      }
+    },
     "по карнизу, СП 17.13330": {
       "localizations": {
         "en": {
@@ -88121,6 +92763,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "网络"
+          }
+        }
+      }
+    },
+    "скан": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描"
           }
         }
       }

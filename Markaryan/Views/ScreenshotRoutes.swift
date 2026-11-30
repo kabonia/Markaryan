@@ -75,6 +75,21 @@ enum ScreenshotRoute {
             WalkthroughView(apartment: Self.sampleApartment())
         } else if route.hasPrefix("onboarding") {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
+        } else if route == "finish" {
+            NavigationStack { FinishTryOnView() }
+        } else if route == "finishrun" {
+            NavigationStack { FinishTryOnView(initialSource: DemoRenders.image("finish-demo-before"), autoTryOn: true) }
+        } else if route == "frames:finish" {
+            CIFinishCheck()
+        } else if route == "frames:cine" {
+            CICineCheck()
+        } else if route == "frames:mesh" {
+            CIMeshCheck()
+        } else if route == "meshedit" {
+            let item = PhotoScanStore.sample()
+            MeshEditorView(url: PhotoScanStore.model(item.id), original: FileManager.default.temporaryDirectory.appendingPathComponent("original.usdz"), title: item.title)
+        } else if route == "cinewalk", let demo = DemoRenders.apartment, let video = DemoCine.video("demo-walk") {
+            CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Квартира у моря")
         } else if route == "demoframes" {
             DemoFramesRoute()
         } else if route == "billing" {

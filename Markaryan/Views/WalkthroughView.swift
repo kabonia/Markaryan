@@ -571,7 +571,13 @@ struct WalkthroughView: View {
     @State private var photoTour: PhotoTourCover?
     @State private var photoProgress: (done: Int, total: Int)?
     @State private var confirmPhotoTour = false
+    @State private var confirmCine: [PhotoTourFrame]?
+    @State private var cineCover: CineCover?
+    @StateObject private var cine = CineWalkMaker()
     struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
+    struct CineCover: Identifiable { let id = UUID(); let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
+    /// Кино‑прогулку снимает сам iPhone (глубина кадров — нейросетью на iPhone).
+    private var cineAvailable: Bool { true }
 
     init(map: WalkMap, bodies: [WallBody]?, title: String) {
         _model = StateObject(wrappedValue: WalkthroughModel(map: map, bodies: bodies))
@@ -593,6 +599,7 @@ struct WalkthroughView: View {
             if model.stage != nil { hud }
             if let exporting { exportOverlay(exporting) }
             if let photoProgress { photoTourOverlay(photoProgress) }
+            if let progress = cine.progress { CineWalkProgressOverlay(progress: progress, stage: cine.stage) }
         }
         .statusBarHidden()
         .task { await model.build() }
@@ -603,25 +610,63 @@ struct WalkthroughView: View {
         }
         .featureIntro(.walkthrough)
         .fullScreenCover(item: $photoTour) { cover in PhotoTourScreen(frames: cover.frames, map: model.map, title: title) }
+        .fullScreenCover(item: $cineCover) { cover in
+            CineWalkScreen(video: cover.video, track: cover.track, map: model.map, frames: cover.frames, title: title, key: PhotoTourStore.key(model.map))
+        }
         .confirmationDialog(photoTourQuestion, isPresented: $confirmPhotoTour, titleVisibility: .visible) {
-            Button("Сделать фото‑тур") { Task { await makePhotoTour() } }
+            Button((cineAvailable ? "Снять кино‑прогулку" : "Сделать фото‑тур").tr) { Task { await makePhotoTour() } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("ИИ превратит ракурсы каждой комнаты в фотореалистичные кадры — как рендер архитектора. Тур сохранится на iPhone.")
+            Text((cineAvailable
+                  ? "ИИ превратит ракурсы комнат в фотореалистичные кадры, а iPhone — в видео с живым движением камеры, как съёмка с подвеса. Сохранится на iPhone."
+                  : "ИИ превратит ракурсы каждой комнаты в фотореалистичные кадры — как рендер архитектора. Тур сохранится на iPhone.").tr)
+        }
+        .confirmationDialog(cineQuestion, isPresented: Binding(get: { confirmCine != nil }, set: { if !$0 { confirmCine = nil } }), titleVisibility: .visible) {
+            Button("Снять кино‑прогулку") { if let frames = confirmCine { Task { await makeCine(frames: frames) } } }
+            Button("Смотреть фото‑тур") { if let frames = confirmCine { photoTour = PhotoTourCover(frames: frames) } }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Кадры уже готовы: iPhone превратит их в видео с живым движением камеры. Около минуты, бесплатно.")
         }
     }
+
+    private var cineQuestion: String { "Кино‑прогулка 4K".tr }
 
     private var photoTourQuestion: String {
         let count = PhotoTourStore.poses(model.map).count
         guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
-            return String(format: "Фото‑тур: %lld кадров".tr, count)
+            return String(format: (cineAvailable ? "Кино‑прогулка: %lld кадров и видео" : "Фото‑тур: %lld кадров").tr, count)
+        }
+        if cineAvailable {
+            return String(format: "Кино‑прогулка: %lld кадров и видео — %lld кредитов".tr, count, count * credits)
         }
         return String(format: "Фото‑тур: %lld кадров — %lld кредитов".tr, count, count * credits)
     }
 
+    /// Фотореалистичная прогулка: готовое видео — сразу смотреть; есть кадры — снять видео или смотреть фото‑тур; иначе — всё с нуля.
     private func openPhotoTour() {
-        if let cached = PhotoTourStore.load(PhotoTourStore.key(model.map)) { photoTour = PhotoTourCover(frames: cached) }
-        else { confirmPhotoTour = true }
+        let key = PhotoTourStore.key(model.map)
+        if let cached = PhotoTourStore.load(key) {
+            if let video = CineWalkStore.video(key) { cineCover = CineCover(video: video, track: CineWalkStore.track(key), frames: cached) }
+            else if cineAvailable { confirmCine = cached }
+            else { photoTour = PhotoTourCover(frames: cached) }
+        } else {
+            confirmPhotoTour = true
+        }
+    }
+
+    /// Кадры → iPhone снимает кино‑прогулку; не вышло — показываем хотя бы фото‑тур.
+    private func makeCine(frames: [PhotoTourFrame]) async {
+        model.stopTour()
+        do {
+            let result = try await cine.make(key: PhotoTourStore.key(model.map), frames: frames, map: model.map, title: title)
+            store.registerMeaningfulAction()
+            cineCover = CineCover(video: result.video, track: result.track, frames: result.frames)
+        } catch {
+            note = error.localizedDescription
+            HelperCenter.shared.failed(error, action: "Кино‑прогулка")
+            photoTour = PhotoTourCover(frames: frames)
+        }
     }
 
     /// Ракурсы комнат из 3D → ИИ‑фотореализм → фото‑тур (кадры сохраняются, повторный просмотр бесплатный).
@@ -647,7 +692,7 @@ struct WalkthroughView: View {
         guard !frames.isEmpty else { return }
         if frames.count == poses.count { PhotoTourStore.save(frames, key: PhotoTourStore.key(model.map)) }
         Haptics.success()
-        photoTour = PhotoTourCover(frames: frames)
+        if cineAvailable, frames.count >= 2 { await makeCine(frames: frames) } else { photoTour = PhotoTourCover(frames: frames) }
     }
 
     private func photoTourOverlay(_ p: (done: Int, total: Int)) -> some View {
@@ -698,7 +743,7 @@ struct WalkthroughView: View {
                     pill(model.touring ? "Стоп" : "Авто‑тур", icon: model.touring ? "pause.fill" : "play.fill") {
                         if model.touring { model.stopTour() } else { model.startTour() }
                     }
-                    pill("Фото‑тур", icon: "sparkles", filled: true) { openPhotoTour() }
+                    pill(cineAvailable ? "Кино‑прогулка" : "Фото‑тур", icon: cineAvailable ? "film.stack" : "sparkles", filled: true) { openPhotoTour() }
                     Menu {
                         Section("Фото этого вида") {
                             Button { photo4K(vertical: false) } label: { Label("Фото 4K — 3840 × 2160", systemImage: "photo") }
@@ -990,9 +1035,9 @@ struct WalkthroughHeroCard: View {
                 Image(systemName: "figure.walk").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text("3D‑прогулка").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
+                Text("Прогулка по дизайну").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
                 Text(subtitle.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) { chip("Авто‑тур"); chip("Мини‑карта"); chip("Видео 4K") }
+                HStack(spacing: 6) { chip("Кино 4K"); chip("Мини‑карта"); chip("3D") }
             }
             Spacer(minLength: 0)
             Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundStyle(Theme.goldLight)

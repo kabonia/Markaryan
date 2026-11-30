@@ -841,13 +841,15 @@ struct RenderResultView: View {
     @State private var shareFile: SharedFile?
     @State private var saved = false
 
+    private var shown: UIImage { image }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                Image(uiImage: shown).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Button { share() } label: { SecondaryActionLabel(title: "Поделиться", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
                 Button {
-                    if (try? store.addProjectPhoto(image, caption: "Визуализация: \(title)")) != nil { saved = true; Haptics.success() }
+                    if (try? store.addProjectPhoto(shown, caption: "Визуализация: \(title)")) != nil { saved = true; Haptics.success() }
                 } label: { SecondaryActionLabel(title: saved ? "Сохранено в фото‑дневник" : "В фото‑дневник проекта", icon: saved ? "checkmark" : "folder.badge.plus") }
                 .buttonStyle(PremiumPressStyle()).disabled(saved)
                 InfoNote(text: "Фото создано ИИ по 3D‑макету. Материалы и детали — художественные; размеры и расстановка соответствуют плану.")
@@ -862,7 +864,7 @@ struct RenderResultView: View {
     }
 
     private func share() {
-        guard let data = BrandGraphics.watermarked(image).jpegData(compressionQuality: 0.92) else { return }
+        guard let data = BrandGraphics.watermarked(shown).jpegData(compressionQuality: 0.92) else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Визуализация-\(Brand.name)-\(Int(Date().timeIntervalSince1970)).jpg")
         if (try? data.write(to: url, options: .atomic)) != nil { shareFile = SharedFile(url: url) }
     }

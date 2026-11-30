@@ -286,6 +286,7 @@ struct PlanEditorView: View {
     @State private var valueText = ""
     @State private var opening: OpeningDraft?
     @State private var confirmDiscard = false
+    @State private var wallToRemove: Int?
 
     struct OpeningDraft: Identifiable {
         let id = UUID()
@@ -320,6 +321,14 @@ struct PlanEditorView: View {
         }
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
+        }
+        .confirmationDialog(wallToRemove.map { String(format: "Убрать стену %lld?".tr, $0) } ?? "", isPresented: Binding(get: { wallToRemove != nil }, set: { if !$0 { wallToRemove = nil } }), titleVisibility: .visible) {
+            Button("Убрать стену", role: .destructive) {
+                if let number = wallToRemove { apply({ try PlanEditor.removeWall($0, number: number) }, notice: String(format: "Стена %lld убрана.".tr, number)) }
+                wallToRemove = nil
+            }
+        } message: {
+            Text("Её двери и окна уйдут вместе с ней, пол останется. Отменить можно кнопкой «Отменить последнюю правку».")
         }
         .alert("Длина стены \(wallNumber)", isPresented: $showWallLength) {
             TextField("Метры, например 3,42", text: $valueText).keyboardType(.decimalPad)
@@ -359,7 +368,7 @@ struct PlanEditorView: View {
 
                 Text("СТЕНЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
                 ForEach(walls, id: \.number) { wall in
-                    row(title: "Стена \(wall.number)", value: "\(PlanEditor.meters(wall.length)) м", icon: "ruler") {
+                    row(title: "Стена \(wall.number)", value: "\(PlanEditor.meters(wall.length)) м", icon: "ruler", onDelete: { wallToRemove = wall.number }) {
                         wallNumber = wall.number
                         valueText = PlanEditor.meters(wall.length)
                         showWallLength = true
@@ -387,6 +396,27 @@ struct PlanEditorView: View {
                     Button { newOpening(.window, walls: walls) } label: { SecondaryActionLabel(title: "Окно", icon: "plus") }
                 }
                 .buttonStyle(PremiumPressStyle())
+
+                if !plan.objects.isEmpty {
+                    Text("ПРЕДМЕТЫ СО СКАНА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold).padding(.top, 6)
+                    ForEach(plan.objects) { object in
+                        HStack(spacing: 12) {
+                            Image(systemName: "shippingbox").foregroundStyle(Theme.orange).frame(width: 24)
+                            Text(object.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Spacer(minLength: 8)
+                            Text("\(PlanEditor.meters(object.width)) × \(PlanEditor.meters(object.depth)) м").font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
+                            Button { removeObject(object.id, name: object.name) } label: {
+                                Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).frame(width: 34, height: 34)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Убрать \(object.name)")
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .panelCard(14)
+                    }
+                    Text("Уберите то, чего в комнате не будет: дизайн расставит мебель на освободившемся месте.").font(.caption).foregroundStyle(Theme.muted)
+                }
                 if !history.isEmpty {
                     Button { undo() } label: { SecondaryActionLabel(title: "Отменить последнюю правку", icon: "arrow.uturn.backward") }
                         .buttonStyle(PremiumPressStyle())
@@ -397,20 +427,30 @@ struct PlanEditorView: View {
         }
     }
 
-    private func row(title: String, value: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 12) {
-                Image(systemName: icon).foregroundStyle(Theme.orange).frame(width: 24)
-                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Spacer(minLength: 8)
-                Text(value).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                Image(systemName: "pencil").font(.caption).foregroundStyle(Theme.muted)
+    private func row(title: String, value: String, icon: String, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Button { Haptics.tap(); action() } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: icon).foregroundStyle(Theme.orange).frame(width: 24)
+                    Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Spacer(minLength: 8)
+                    Text(value).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    Image(systemName: "pencil").font(.caption).foregroundStyle(Theme.muted)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .panelCard(14)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .panelCard(14)
+            .buttonStyle(PremiumCardPressStyle())
+            if let onDelete {
+                Button { Haptics.tap(); onDelete() } label: {
+                    Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
+                        .frame(width: 44, height: 44).panelCard(14)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Убрать: \(title.tr)")
+            }
         }
-        .buttonStyle(PremiumCardPressStyle())
     }
 
     private func openingRows(_ plan: FloorPlan) -> [OpeningRow] {
@@ -497,6 +537,15 @@ struct PlanEditorView: View {
         draft = PlanEditor.removeOpening(current, id: id)
         error = nil
         notice = "Проём удалён."
+    }
+
+    private func removeObject(_ id: UUID, name: String) {
+        guard let current = draft else { return }
+        history.append(current)
+        draft = PlanEditor.removeObject(current, id: id)
+        error = nil
+        notice = String(format: "Убрано: %@.".tr, name.tr)
+        Haptics.success()
     }
 
     private func undo() {

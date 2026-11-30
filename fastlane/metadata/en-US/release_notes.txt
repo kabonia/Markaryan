@@ -1,6 +1,5 @@
-• 3D walkthrough of your home: floor-plan mini-map, auto tour, "With design / As it is now", day and evening.
-• 4K photos and tour videos — 16:9 and 9:16 for Reels, Stories and listings.
-• Photo 3D Scan: a lifelike 3D copy of anything, pile or pit volume in one tap, truckloads and hauling cost, export to Unreal Engine and Blender.
-• Digital twin of your house: terrain and objects around it, roofing takeoff, heat loss and solar panels.
-• Translations and smoother animations.
-• Voice prompts removed — clear on-screen text only.
+• Cinematic walkthrough: a photorealistic 4K video of your future renovation — the camera glides through the rooms like gimbal footage, with a floor-plan mini-map.
+• Finish try-on: photograph your room and try wall colors, flooring and ceilings — AI finds the surfaces and keeps your light and shadows.
+• Edit 3D models by hand: erase anything unwanted with a brush, patch holes, trim off the table or ground, clear debris. Remove an extra wall or object from a room plan, or a stray window or door from a house.
+• The cinematic walkthrough and finish try-on run right on your iPhone — free, and your photos never leave the device.
+• Houses in photos are level and centered; clearer wording for first-time renovators.

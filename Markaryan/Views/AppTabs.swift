@@ -348,6 +348,7 @@ struct ProfileTabView: View {
     /// Server and price settings for the owner and the developers: five taps on the version show them.
     @AppStorage("developerTools") private var developerTools = false
     @State private var versionTaps = 0
+    @State private var showOnboarding = false
     private var syncNote: String {
         var note = "Цены синхронизируются с сервером"
         if let sync = store.lastPriceSync { note += " (последний раз \(sync.formatted(date: .abbreviated, time: .shortened)))" }
@@ -382,6 +383,11 @@ struct ProfileTabView: View {
                         }
                 }
                 .buttonStyle(PremiumCardPressStyle())
+                Button { showOnboarding = true } label: {
+                    AppTabRow(icon: "sparkles", title: "Знакомство с приложением", subtitle: "Что умеет СметаПро — с фотореалистичным туром")
+                }
+                .buttonStyle(PremiumCardPressStyle())
+                .fullScreenCover(isPresented: $showOnboarding) { OnboardingView { showOnboarding = false }.environmentObject(store) }
                 Button { HelperCenter.shared.startTour() } label: {
                     AppTabRow(icon: "map.fill", title: "Экскурсия по приложению", subtitle: "Что где находится и для чего — за минуту")
                 }

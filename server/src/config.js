@@ -7,6 +7,8 @@ const int = (name, fallback) => {
 
 export const config = {
   port: int('PORT', 8080),
+  /** Только для Caddy на этом же сервере: снаружи сервер доступен лишь по HTTPS. HOST=0.0.0.0 — открыть наружу (не нужно). */
+  host: (env.HOST || '127.0.0.1').trim(),
   /** Optional shared token the app sends in X-App-Token (filters random bots; real protection = limits below). */
   appToken: env.APP_TOKEN || '',
   /** Order of text providers: the first that works answers, the next is the fallback. Providers without keys are skipped. */
@@ -96,6 +98,10 @@ export const config = {
     json: int('LIMIT_JSON', 25),
     vision: int('LIMIT_VISION', 40),
     imageEdit: int('LIMIT_IMAGE_EDIT', 24),
+    photo3d: int('LIMIT_PHOTO3D', 6),
+    walk: int('LIMIT_WALK', 10),
+    enhance: int('LIMIT_ENHANCE', 40),
+    finish: int('LIMIT_FINISH', 60),
     image: int('LIMIT_IMAGE', 15),
     smeta: int('LIMIT_SMETA', 12),
     ipMultiplier: int('LIMIT_IP_MULTIPLIER', 4),

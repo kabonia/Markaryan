@@ -27,6 +27,17 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
         return f
     }
     static func model(_ id: UUID) -> URL { folder(id).appendingPathComponent("model.usdz") }
+    /// Модель до правки руками (чтобы вернуть).
+    static func original(_ id: UUID) -> URL { folder(id).appendingPathComponent("model-original.usdz") }
+    /// Кадры съёмки (для сборки на Mac в полном качестве), если остались; размер, МБ.
+    static func photos(_ id: UUID) -> (url: URL, megabytes: Int)? {
+        let dir = root.appendingPathComponent(id.uuidString).appendingPathComponent("Images", isDirectory: true)
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        guard !files.isEmpty else { return nil }
+        let bytes = files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return (dir, max(1, bytes / 1_048_576))
+    }
+    static func deletePhotos(_ id: UUID) { try? FileManager.default.removeItem(at: root.appendingPathComponent(id.uuidString).appendingPathComponent("Images")) }
     static func list() -> [PhotoScanItem] {
         let dirs = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return dirs.compactMap { dir in
@@ -76,7 +87,7 @@ struct PhotoScanHubView: View {
                             .disabled(!PhotoScanStore.areaSupported).opacity(PhotoScanStore.areaSupported ? 1 : 0.5)
                     }
                 } else {
-                    InfoNote(text: "Фото‑3D скан снимает iPhone с лидаром (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».")
+                    InfoNote(text: "Фото‑3D скан снимает iPhone Pro (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».")
                 }
                 uses
                 if !items.isEmpty {
@@ -206,6 +217,8 @@ struct PhotoScanTile: View {
         let s = ObjectCaptureSession()
         var configuration = ObjectCaptureSession.Configuration()
         configuration.checkpointDirectory = checkpoints
+        // Больше кадров с разных сторон — чётче текстура.
+        configuration.isOverCaptureEnabled = true
         s.start(imagesDirectory: images, configuration: configuration)
         session = s
         let updates = s.stateUpdates
@@ -231,50 +244,55 @@ struct PhotoScanTile: View {
         PhotoScanStore.delete(id)
     }
 
-    /// Сборка фотореалистичной модели прямо на iPhone; кадры после сборки удаляются, чтобы не занимать место.
+    /// Сборка модели прямо на iPhone (облегчённая детализация — так устроен iOS).
+    /// Кадры съёмки остаются — по ним Mac соберёт модель в полном качестве.
     private func reconstruct() async {
         session = nil
         phase = .processing(0)
+        let output = PhotoScanStore.model(id)
+        // На iPhone Apple собирает только облегчённую детализацию; полная — на Mac (Reality Composer Pro).
+        let made = await build(detail: .reduced, output: output)
+        guard made else {
+            if case .processing = phase { phase = .failed("Не хватило кадров — снимите ещё круг медленнее и с разной высоты.") }
+            return
+        }
+        let item = PhotoScanItem(id: id, title: (area ? "Территория" : "Предмет").tr, area: area, createdAt: Date())
+        PhotoScanStore.save(item)
+        try? FileManager.default.removeItem(at: checkpoints)
+        Haptics.success()
+        onModel?(item)
+    }
+
+    private func build(detail: PhotogrammetrySession.Request.Detail, output: URL) async -> Bool {
         var configuration = PhotogrammetrySession.Configuration()
         configuration.checkpointDirectory = checkpoints
         if area { configuration.isObjectMaskingEnabled = false }
-        let output = PhotoScanStore.model(id)
         do {
             let p = try PhotogrammetrySession(input: images, configuration: configuration)
             photogrammetry = p
-            try p.process(requests: [.modelFile(url: output, detail: .reduced)])
+            try p.process(requests: [.modelFile(url: output, detail: detail)])
+            var failed = false
             for try await event in p.outputs {
                 switch event {
-                case .requestProgress(_, let fraction):
-                    phase = .processing(fraction)
-                case .requestError(_, let error):
-                    phase = .failed(error.localizedDescription)
-                case .processingComplete:
+                case .requestProgress(_, let fraction): phase = .processing(fraction)
+                case .requestError: failed = true
+                case .processingComplete, .processingCancelled:
                     photogrammetry = nil
-                    guard FileManager.default.fileExists(atPath: output.path) else {
-                        if case .processing = phase { phase = .failed("Не хватило кадров — снимите ещё круг медленнее и с разной высоты.") }
-                        return
-                    }
-                    let item = PhotoScanItem(id: id, title: (area ? "Территория" : "Предмет").tr, area: area, createdAt: Date())
-                    PhotoScanStore.save(item)
-                    try? FileManager.default.removeItem(at: images)
-                    try? FileManager.default.removeItem(at: checkpoints)
-                    Haptics.success()
-                    onModel?(item)
-                case .processingCancelled:
-                    return
-                default:
-                    break
+                    return !failed && FileManager.default.fileExists(atPath: output.path)
+                default: break
                 }
             }
+            return !failed && FileManager.default.fileExists(atPath: output.path)
         } catch {
-            phase = .failed(error.localizedDescription)
+            photogrammetry = nil
+            return false
         }
     }
 }
 
 struct PhotoCaptureView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: AppStore
     @StateObject private var model: PhotoCaptureModel
     @State private var confirmClose = false
     let onDone: (PhotoScanItem) -> Void
@@ -357,14 +375,20 @@ struct PhotoCaptureView: View {
                 captureButton("Начать съёмку") { s.startCapturing() }
             case .capturing:
                 Group {
-                    if s.userCompletedScanPass { Text("Круг пройден. Ещё круг выше или ниже — модель будет точнее.") }
+                    if s.isPaused { Text("Пауза — кадры не снимаются. Перейдите куда нужно и нажмите «Продолжить»; начните с уже снятого места, чтобы кадры перекрывались.") }
+                    else if s.userCompletedScanPass { Text("Круг пройден. Ещё круг выше или ниже — модель будет точнее.") }
+                    else if model.area { Text("Идите медленно, снимайте с перекрытием. Лишнее — людей, машины, небо — нейросеть уберёт сама. Кадров: \(s.numberOfShotsTaken)") }
                     else { Text("Медленно обходите по кругу. Кадров: \(s.numberOfShotsTaken)") }
                 }
                 .modifier(CaptureHint())
                 HStack(spacing: 10) {
-                    if s.userCompletedScanPass && !model.area { captureButton("Ещё круг", filled: false) { s.beginNewScanPass() } }
+                    captureButton(s.isPaused ? "Продолжить" : "Пауза", filled: false) {
+                        if s.isPaused { s.resume() } else { s.pause() }
+                    }
+                    .frame(maxWidth: 140)
+                    if s.userCompletedScanPass && !model.area && !s.isPaused { captureButton("Ещё круг", filled: false) { s.beginNewScanPass() } }
                     captureButton("Готово — собрать модель") { s.finish() }
-                        .disabled(s.numberOfShotsTaken < 20).opacity(s.numberOfShotsTaken < 20 ? 0.5 : 1)
+                        .disabled(s.numberOfShotsTaken < 20 || s.isPaused).opacity(s.numberOfShotsTaken < 20 || s.isPaused ? 0.5 : 1)
                 }
             case .finishing:
                 ProgressView().tint(.white)
@@ -413,7 +437,7 @@ struct PhotoCaptureView: View {
     let onDone: (PhotoScanItem) -> Void
     var body: some View {
         VStack(spacing: 16) {
-            InfoNote(text: "Съёмка работает на iPhone с лидаром.")
+            InfoNote(text: "Съёмка работает на iPhone Pro (12 Pro и новее).")
             Button("Закрыть") { dismiss() }
         }
         .padding(30)
@@ -433,7 +457,9 @@ private struct CaptureHint: ViewModifier {
 // MARK: Модель: смотреть, мерить, объём, выгрузка
 
 @MainActor final class PhotoModelController: ObservableObject {
-    let scene: SCNScene?
+    private(set) var scene: SCNScene?
+    /// Растёт, когда модель перечитана с диска (после правки).
+    @Published private(set) var revision = 0
     private let overlay = SCNNode()
     private(set) var vertices: [P3] = []
     private(set) var triangles: [(Int, Int, Int)] = []
@@ -443,9 +469,30 @@ private struct CaptureHint: ViewModifier {
     @Published var pit = false
     weak var view: SCNView?
 
-    init(url: URL) {
+    init(url: URL) { load(url) }
+
+    /// Перечитать модель после правки: новая сцена, новые треугольники для замеров.
+    func reload(url: URL) {
+        clear()
+        overlay.removeFromParentNode()
+        load(url)
+        revision += 1
+    }
+
+    private func load(_ url: URL) {
         scene = try? SCNScene(url: url, options: nil)
         if let root = scene?.rootNode {
+            // Чёткая фототекстура: мип‑уровни и анизотропная фильтрация.
+            root.enumerateHierarchy { node, _ in
+                for material in node.geometry?.materials ?? [] {
+                    for property in [material.diffuse, material.normal, material.roughness, material.ambientOcclusion] {
+                        property.mipFilter = .linear
+                        property.minificationFilter = .linear
+                        property.magnificationFilter = .linear
+                        property.maxAnisotropy = 16
+                    }
+                }
+            }
             (vertices, triangles) = Self.geometry(of: root)
             overlay.name = "overlay"
             root.addChildNode(overlay)
@@ -589,7 +636,14 @@ struct PhotoModelSceneView: UIViewRepresentable {
         view.backgroundColor = UIColor(red: 0.07, green: 0.12, blue: 0.10, alpha: 1)
         view.defaultCameraController.interactionMode = .orbitTurntable
         view.defaultCameraController.inertiaEnabled = true
-        // Начальный вид — сверху под углом, модель целиком в кадре.
+        Self.frame(view, controller: controller)
+        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
+        controller.view = view
+        return view
+    }
+
+    /// Начальный вид — сверху под углом, модель целиком в кадре.
+    static func frame(_ view: SCNView, controller: PhotoModelController) {
         if let root = controller.scene?.rootNode {
             let (lo, hi) = root.boundingBox
             let center = SCNVector3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2)
@@ -607,11 +661,15 @@ struct PhotoModelSceneView: UIViewRepresentable {
                 view.defaultCameraController.target = center
             }
         }
-        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
-        controller.view = view
-        return view
     }
-    func updateUIView(_ view: SCNView, context: Context) { context.coordinator.onTap = onTap }
+    func updateUIView(_ view: SCNView, context: Context) {
+        context.coordinator.onTap = onTap
+        // Модель поправили и перечитали — показываем новую.
+        if view.scene !== controller.scene {
+            view.scene = controller.scene
+            Self.frame(view, controller: controller)
+        }
+    }
 }
 
 struct PhotoModelView: View {
@@ -632,6 +690,9 @@ struct PhotoModelView: View {
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var confirmDelete = false
+    @State private var photos: (url: URL, megabytes: Int)?
+    @State private var editing = false
+    @State private var confirmRestore = false
     @AppStorage("photoScan.material") private var materialIndex = 0
     @AppStorage("photoScan.tripPrice") private var tripPrice = 0.0
 
@@ -695,6 +756,10 @@ struct PhotoModelView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { newTitle = title; renaming = true } label: { Label("Переименовать", systemImage: "pencil") }
+                    Button { editing = true } label: { Label("Править модель", systemImage: "eraser") }
+                    if FileManager.default.fileExists(atPath: PhotoScanStore.original(item.id).path) {
+                        Button { confirmRestore = true } label: { Label("Вернуть исходную модель", systemImage: "arrow.uturn.backward") }
+                    }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить модель", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
                 .accessibilityLabel("Ещё")
@@ -709,8 +774,19 @@ struct PhotoModelView: View {
         .confirmationDialog("Удалить 3D‑модель?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { PhotoScanStore.delete(item.id); onChange(); dismiss() }
         }
+        .confirmationDialog("Вернуть модель, какой она была до правки?", isPresented: $confirmRestore, titleVisibility: .visible) {
+            Button("Вернуть исходную") { restoreOriginal() }
+        }
+        .fullScreenCover(isPresented: $editing) {
+            MeshEditorView(url: PhotoScanStore.model(item.id), original: PhotoScanStore.original(item.id), title: title) {
+                controller.reload(url: PhotoScanStore.model(item.id))
+                shareURL = namedCopy()
+                onChange()
+            }
+        }
         .task {
             shareURL = namedCopy()
+            photos = PhotoScanStore.photos(item.id)
             if tripPrice == 0 { tripPrice = CalculationEngine.currencySymbol == "₽" ? 6000 : 450 }
             if let demoTap { controller.measureHeap(at: demoTap) }
         }
@@ -882,9 +958,11 @@ struct PhotoModelView: View {
 
     private var actions: some View {
         VStack(spacing: 10) {
+            Button { editing = true } label: { SecondaryActionLabel(title: "Править: стереть лишнее, замазать, срезать низ", icon: "eraser") }
+                .buttonStyle(PremiumPressStyle())
             HStack(spacing: 10) {
-                Button { arURL = PhotoScanStore.model(item.id) } label: { SecondaryActionLabel(title: "AR", icon: "arkit") }
-                ShareLink(item: shareURL ?? PhotoScanStore.model(item.id)) { SecondaryActionLabel(title: "USDZ", icon: "square.and.arrow.up") }
+                Button { arURL = PhotoScanStore.model(item.id) } label: { SecondaryActionLabel(title: "В комнату", icon: "arkit") }
+                ShareLink(item: shareURL ?? PhotoScanStore.model(item.id)) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
                 Button { objURL = exportOBJ() } label: { SecondaryActionLabel(title: "OBJ", icon: "shippingbox") }
             }
             .buttonStyle(PremiumPressStyle())
@@ -893,6 +971,21 @@ struct PhotoModelView: View {
             }
             Text("USDZ с фототекстурой открывают Unreal Engine 5 (плагин USD), Blender, Reality Composer; OBJ — SketchUp, ArchiCAD, 3ds Max. Размеры — в метрах.")
                 .font(.caption2).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+            if let photos {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("МАКСИМАЛЬНОЕ КАЧЕСТВО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.")
+                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        ShareLink(item: photos.url) { SecondaryActionLabel(title: "Кадры для Mac", icon: "desktopcomputer") }
+                        Button { PhotoScanStore.deletePhotos(item.id); self.photos = nil } label: {
+                            SecondaryActionLabel(title: String(format: "Удалить кадры (%lld МБ)".tr, photos.megabytes), icon: "trash")
+                        }
+                    }
+                    .buttonStyle(PremiumPressStyle())
+                }
+                .padding(14).panelCard(16)
+            }
             Menu {
                 ForEach(Self.styles, id: \.0) { style in Button(style.0.tr) { Task { await restyle(style.1) } } }
             } label: {
@@ -936,6 +1029,18 @@ struct PhotoModelView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe).obj")
         try? FileManager.default.removeItem(at: url)
         do { try asset.export(to: url); Haptics.success(); return url } catch { note = "Не получилось выгрузить OBJ — отправьте USDZ."; return nil }
+    }
+
+    /// Вернуть модель до правки руками.
+    private func restoreOriginal() {
+        let original = PhotoScanStore.original(item.id), model = PhotoScanStore.model(item.id)
+        guard FileManager.default.fileExists(atPath: original.path) else { return }
+        try? FileManager.default.removeItem(at: model)
+        guard (try? FileManager.default.moveItem(at: original, to: model)) != nil else { return }
+        controller.reload(url: model)
+        shareURL = namedCopy()
+        Haptics.success()
+        onChange()
     }
 
     private func rename() {

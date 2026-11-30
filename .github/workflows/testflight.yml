@@ -15,6 +15,10 @@ on:
       mode:
         description: "upload — сразу в App Store Connect; ipa — только файл .ipa (загрузите сами через Transporter)"
         default: upload
+  # Выпуск из main без кнопки: коммит с пометкой [testflight], меняющий .github/release.request.
+  push:
+    branches: [main]
+    paths: ['.github/release.request']
 
 concurrency:
   group: testflight
@@ -22,6 +26,7 @@ concurrency:
 
 jobs:
   testflight:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')
     runs-on: macos-latest
     timeout-minutes: 60
     env:

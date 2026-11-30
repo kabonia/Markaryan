@@ -28,7 +28,7 @@ struct CalculatorsView: View {
                         Image(systemName: "doc.text.magnifyingglass").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         VStack(alignment: .leading, spacing: 5) {
                             Text("Смета по документам").font(.headline).foregroundStyle(.white)
-                            Text("АР, КР, ТЗ, готовая смета или перечень работ — точный расчёт ИИ‑сметчиками").font(.caption).foregroundStyle(.white.opacity(0.8))
+                            Text("Чертежи проекта, ТЗ, готовая смета или список работ — точный расчёт ИИ‑сметчиками").font(.caption).foregroundStyle(.white.opacity(0.8))
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.8))
@@ -849,7 +849,6 @@ struct AIVisionStudioView: View {
     @State private var showFilePicker = false
     @State private var savedToPhotos = false
     @State private var addedToProject = false
-    @State private var showModels = false
 
     init(initialStyle: VisualizationStyle = .object) {
         _style = State(initialValue: initialStyle)
@@ -864,9 +863,6 @@ struct AIVisionStudioView: View {
                     .foregroundStyle(Theme.muted)
 
                 visualPromptComposer
-                if store.photorealAvailable || store.picturesByDescriptionAvailable {
-                    AIModelsRow(value: store.renderModel.title, title: "Модель ИИ") { showModels = true }
-                }
                 ApplePlaygroundButton(prompt: brief.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? style.subtitle : brief) { image in
                     result = image
                     error = nil
@@ -913,7 +909,6 @@ struct AIVisionStudioView: View {
         .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.image]) { importImage($0) }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $source) }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
-        .sheet(isPresented: $showModels) { NavigationStack { AIModelsView(showsDesign: false) }.presentationDetents([.medium, .large]) }
     }
 
     private var visualPromptComposer: some View {
@@ -971,6 +966,7 @@ struct AIVisionStudioView: View {
                             .frame(width: 32, height: 32)
                             .background(Theme.background, in: Circle())
                     }
+                    .accessibilityLabel("Закрыть")
                     .foregroundStyle(Theme.ink)
                     .accessibilityLabel("Убрать фото")
                 }
@@ -1001,6 +997,7 @@ struct AIVisionStudioView: View {
                         .frame(width: 38, height: 38)
                         .background(Theme.background, in: Circle())
                 }
+                .accessibilityLabel("Снять фото")
                 .foregroundStyle(Theme.ink)
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 .accessibilityLabel("Снять камерой")
@@ -1071,6 +1068,7 @@ struct AIVisionStudioView: View {
                         .frame(width: 46, height: 46)
                         .background(Theme.background, in: RoundedRectangle(cornerRadius: 14))
                 }
+                .accessibilityLabel("Сохранить в Фото")
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.ink)
                 .accessibilityLabel("Сохранить в Фото")
@@ -1080,6 +1078,7 @@ struct AIVisionStudioView: View {
                         .frame(width: 46, height: 46)
                         .background(Theme.orange, in: RoundedRectangle(cornerRadius: 14))
                 }
+                .accessibilityLabel("Поделиться")
                 .buttonStyle(PremiumPressStyle())
                 .foregroundStyle(Theme.onAccent)
                 .accessibilityLabel("Поделиться")

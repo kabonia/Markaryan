@@ -358,26 +358,33 @@ enum DemoRenders {
     }()
 }
 
-/// Фотореалистичная квартира с мини‑картой; если кадров нет — живой 3D.
+/// Фотореалистичная квартира: кино‑прогулка (готовое видео) с живой мини‑картой; без видео — фото‑тур; без кадров — живой 3D.
 struct DemoApartmentVisual: View {
     var showMap = true
     var paused = false
     var restart = false
     var body: some View {
         if let demo = DemoRenders.apartment {
-            PhotoTourPlayer(frames: demo.frames, map: demo.map, showMap: showMap, captions: false, paused: paused)
-                .id(restart)
+            if let video = DemoCine.video("demo-walk") {
+                CineWalkPlayer(url: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, showMap: showMap, captions: false, paused: paused)
+                    .id(restart)
+            } else {
+                PhotoTourPlayer(frames: demo.frames, map: demo.map, showMap: showMap, captions: false, paused: paused)
+                    .id(restart)
+            }
         } else {
             LiveWalkDemo(showMap: showMap, paused: paused, restart: restart)
         }
     }
 }
 
-/// Фотореалистичный дом; если кадров нет — живой 3D‑двойник.
+/// Фотореалистичный дом: облёт (готовое видео); без видео — фото дома; без кадров — живой 3D‑двойник.
 struct DemoHouseVisual: View {
     var paused = false
     var body: some View {
-        if let frames = DemoRenders.house {
+        if let video = DemoCine.video("demo-house") {
+            CineWalkPlayer(url: video, track: nil, map: nil, frames: [], showMap: false, captions: false, paused: paused)
+        } else if let frames = DemoRenders.house {
             PhotoTourPlayer(frames: frames, map: nil, showMap: false, captions: false, duration: 5, paused: paused)
         } else {
             LiveTwinDemo(paused: paused)

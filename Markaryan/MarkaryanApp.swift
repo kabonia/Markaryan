@@ -16,13 +16,23 @@ import StoreKit
     var body: some Scene {
         WindowGroup {
             LaunchGateView().environmentObject(store).tint(Theme.orange).foregroundStyle(Theme.ink).preferredColorScheme(.light).environment(\.colorScheme, .light)
+                // Крупный шрифт из настроек iPhone — да; самые огромные размеры ломают карточки — до xxxLarge.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .alert("Сохранение", isPresented: Binding(get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } })) {
                     Button("Понятно") { store.storageError = nil }
                 } message: { Text(store.storageError ?? "") }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { store.flush() }
-            if phase == .active { Task { await store.refreshPriceBook(silent: true) }; Task { await SupportCenter.shared.refresh() }; DocEstimateCenter.shared.resumeAll() }
+            if phase == .active {
+                Task { await store.refreshPriceBook(silent: true) }
+                Task { await SupportCenter.shared.refresh() }
+                // Возможности сервера ИИ — при каждом возвращении в приложение.
+                Task { await store.refreshAICapabilities() }
+                // Подлинность приложения для запросов к ИИ (App Attest) — тихо, в фоне, раз в несколько дней.
+                Task { await AppIntegrity.refreshIfNeeded() }
+                DocEstimateCenter.shared.resumeAll()
+            }
         }
     }
 }
@@ -77,13 +87,23 @@ struct SplashRuler: View, Animatable {
 struct LaunchGateView: View {
     @EnvironmentObject private var store: AppStore
     @AppStorage("onboardingCompleted") private var onboardingCompleted = false
+    /// Новый онбординг (версия 2) показывается один раз и тем, кто уже пользовался приложением.
+    @AppStorage("onboardingVersion") private var onboardingVersion = 0
+    private static let onboardingCurrent = 2
     @State private var revealsLogo = false
     @State private var opensApp = false
     private var mainApp: some View {
         RootView()
             .transition(.opacity.combined(with: .scale(scale: 1.015)))
-            .fullScreenCover(isPresented: Binding(get: { !onboardingCompleted }, set: { if !$0 { onboardingCompleted = true } })) {
-                OnboardingView { onboardingCompleted = true; HelperCenter.shared.offerTour() }.environmentObject(store)
+            .fullScreenCover(isPresented: Binding(get: { !onboardingCompleted || onboardingVersion < Self.onboardingCurrent },
+                                                  set: { if !$0 { onboardingCompleted = true; onboardingVersion = Self.onboardingCurrent } })) {
+                OnboardingView {
+                    let firstTime = !onboardingCompleted
+                    onboardingCompleted = true
+                    onboardingVersion = Self.onboardingCurrent
+                    if firstTime { HelperCenter.shared.offerTour() }
+                }
+                .environmentObject(store)
             }
     }
     var body: some View {

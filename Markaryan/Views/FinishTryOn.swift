@@ -1,0 +1,379 @@
+import SwiftUI
+import PhotosUI
+import Photos
+
+// MARK: - «Примерка отделки»: фото своей комнаты → новый цвет стен, пол и потолок.
+// Нейросеть на iPhone находит стены, пол и потолок; свет, тени и мебель остаются как на фото; пол — в перспективе.
+
+struct FinishSwatch: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let hex: String
+    var color: Color {
+        let v = UInt64(hex.dropFirst(), radix: 16) ?? 0
+        return Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+}
+
+struct FinishFloor: Identifiable, Hashable {
+    let id: String
+    let name: String
+    var image: UIImage? { Bundle.main.url(forResource: "floor-\(id)", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) } }
+}
+
+enum FinishCatalog {
+    static let walls: [FinishSwatch] = [
+        .init(id: "warm-white", name: "Тёплый белый", hex: "#F2EEE6"), .init(id: "ivory", name: "Слоновая кость", hex: "#EDE3D1"),
+        .init(id: "linen", name: "Бежевый лён", hex: "#DDD0BC"), .init(id: "greige", name: "Грейдж", hex: "#C9BFB2"),
+        .init(id: "silk", name: "Серый шёлк", hex: "#C3C6C6"), .init(id: "sage", name: "Шалфей", hex: "#AEB9A0"),
+        .init(id: "mist", name: "Голубой туман", hex: "#B9C9D2"), .init(id: "rose", name: "Пыльная роза", hex: "#D8B7AD"),
+        .init(id: "terracotta", name: "Терракота", hex: "#C0765A"), .init(id: "forest", name: "Тёмно‑зелёный", hex: "#3E5246"),
+        .init(id: "navy", name: "Глубокий синий", hex: "#3E5468"), .init(id: "graphite", name: "Графит", hex: "#4A4C4F"),
+    ]
+    static let ceilings: [FinishSwatch] = [
+        .init(id: "white", name: "Белый", hex: "#F6F5F2"), .init(id: "warm", name: "Тёплый белый", hex: "#F2EEE6"),
+        .init(id: "graphite", name: "Графит", hex: "#4A4C4F"),
+    ]
+    static let floors: [FinishFloor] = [
+        .init(id: "oak-light", name: "Дуб светлый"), .init(id: "oak", name: "Дуб натуральный"), .init(id: "walnut", name: "Орех"),
+        .init(id: "aged", name: "Состаренная доска"), .init(id: "loft", name: "Массив лофт"), .init(id: "marble", name: "Мрамор"),
+        .init(id: "microcement", name: "Микроцемент"), .init(id: "concrete", name: "Бетон"), .init(id: "tile-white", name: "Белая плитка"),
+        .init(id: "tile-checker", name: "Шахматка"), .init(id: "tile-azulejo", name: "Азулежу"),
+    ]
+}
+
+struct FinishTryOnView: View {
+    @EnvironmentObject private var store: AppStore
+    var title = "Примерка отделки"
+    /// Фото, открытое сразу (проверки и скриншоты).
+    var initialSource: UIImage? = nil
+    var autoTryOn = false
+    @State private var source: UIImage?
+    @State private var wall: FinishSwatch? = FinishCatalog.walls[3]
+    @State private var floor: FinishFloor? = FinishCatalog.floors[0]
+    @State private var ceiling: FinishSwatch?
+    @State private var result: UIImage?
+    @State private var progress: Double?
+    @State private var stage = ""
+    @State private var error: String?
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var showCamera = false
+    @State private var captured: UIImage?
+    @State private var share: SharedFile?
+    @State private var saved = false
+
+    private var nothingChosen: Bool { wall == nil && floor == nil && ceiling == nil }
+
+    private var chosenSummary: String {
+        var parts: [String] = []
+        if let wall { parts.append("Стены".tr + ": " + wall.name.tr) }
+        if let floor { parts.append("Пол".tr + ": " + floor.name.tr) }
+        if let ceiling { parts.append("Потолок".tr + ": " + ceiling.name.tr) }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                photoCard
+                if source != nil {
+                    choices
+                    PrimaryButton(title: result == nil ? "Примерить" : "Примерить этот вариант", icon: "paintbrush.pointed.fill") { Task { await tryOn() } }
+                        .disabled(progress != nil || nothingChosen)
+                        .opacity(nothingChosen ? 0.5 : 1)
+                    if let cost { Text(cost).font(.caption).foregroundStyle(Theme.muted) }
+                }
+                if let progress { progressCard(progress) }
+                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let source, let result { resultCard(before: source, after: result) }
+                if source == nil { FinishTryOnPromo(compact: false) }
+            }
+            .padding(20)
+            .animation(.snappy(duration: 0.3), value: result != nil)
+        }
+        .background(Theme.background)
+        .navigationTitle(title.tr).navigationBarTitleDisplayMode(.inline)
+        .onChange(of: pickerItem) { _, item in Task { await load(item) } }
+        .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
+        .onChange(of: captured) { _, image in
+            guard let image else { return }
+            captured = nil
+            start(with: image)
+        }
+        .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
+        .task {
+            guard let initialSource, source == nil else { return }
+            start(with: initialSource)
+            if autoTryOn { await tryOn() }
+        }
+    }
+
+    /// Примерка считается на iPhone — бесплатно и без интернета.
+    private var cost: String? { "Бесплатно: считает сам iPhone, фото никуда не отправляется.".tr }
+
+    // MARK: Части экрана
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("ФОТО КОМНАТЫ → НОВАЯ ОТДЕЛКА").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Theme.orange)
+            Text("Примерьте краску и пол\nв своей комнате").font(.title2.bold())
+            Text("Снимите комнату — выберите цвет стен, пол и потолок. Нейросеть сама найдёт стены, пол и потолок, а свет, тени и мебель оставит как на фото.")
+                .font(.subheadline).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private var photoCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let source {
+                Image(uiImage: source).resizable().scaledToFill()
+                    .frame(maxWidth: .infinity).frame(height: 190).clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        Text("ВАШЕ ФОТО").font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 5)
+                            .background(.black.opacity(0.6), in: Capsule()).foregroundStyle(.white).padding(10)
+                    }
+            }
+            HStack(spacing: 10) {
+                Button { showCamera = true } label: {
+                    Label(source == nil ? "Снять комнату" : "Другое фото", systemImage: "camera.fill").font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.onAccent)
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                }
+                .buttonStyle(PremiumPressStyle())
+                .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Label("Из галереи", systemImage: "photo.on.rectangle").font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.ink)
+                        .panelCard(15, fill: Theme.panelRaised)
+                }
+                .buttonStyle(.plain)
+            }
+            if source == nil {
+                Label("Лучше снимать с порога, держа телефон ровно: видно стены и пол.", systemImage: "lightbulb")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(16)
+        .panelCard(22)
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            row(title: "Стены", value: wall?.name) {
+                keepChip(selected: wall == nil) { wall = nil }
+                ForEach(FinishCatalog.walls) { item in colorChip(item, selected: wall == item) { wall = item } }
+            }
+            row(title: "Пол", value: floor?.name) {
+                keepChip(selected: floor == nil) { floor = nil }
+                ForEach(FinishCatalog.floors) { item in floorChip(item, selected: floor == item) { floor = item } }
+            }
+            row(title: "Потолок", value: ceiling?.name) {
+                keepChip(selected: ceiling == nil) { ceiling = nil }
+                ForEach(FinishCatalog.ceilings) { item in colorChip(item, selected: ceiling == item) { ceiling = item } }
+            }
+        }
+        .padding(16)
+        .panelCard(22)
+    }
+
+    private func row<Content: View>(title: String, value: String?, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(title.tr).font(.headline)
+                Spacer()
+                Text((value ?? "Как есть").tr).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) { content() }.padding(.vertical, 4).padding(.horizontal, 2)
+            }
+        }
+    }
+
+    private func keepChip(selected: Bool, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Image(systemName: "nosign").font(.title3).foregroundStyle(Theme.muted)
+                .frame(width: 46, height: 46).background(Theme.panelRaised, in: Circle())
+                .overlay(Circle().strokeBorder(selected ? Theme.gold : Theme.stroke, lineWidth: selected ? 3 : 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Оставить как есть")
+    }
+
+    private func colorChip(_ item: FinishSwatch, selected: Bool, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Circle().fill(item.color).frame(width: 46, height: 46)
+                .overlay(Circle().strokeBorder(.black.opacity(0.08), lineWidth: 1))
+                .overlay(Circle().strokeBorder(selected ? Theme.gold : .clear, lineWidth: 3).padding(-4))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.name.tr)
+    }
+
+    private func floorChip(_ item: FinishFloor, selected: Bool, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Group {
+                if let image = item.image { Image(uiImage: image).resizable().scaledToFill() } else { Theme.panelRaised }
+            }
+            .frame(width: 46, height: 46)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(selected ? Theme.gold : .clear, lineWidth: 3).padding(-4))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.name.tr)
+    }
+
+    private func progressCard(_ value: Double) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ProgressView(value: value).tint(Theme.orange)
+            Text(stage.isEmpty ? "Нейросеть работает".tr : stage).font(.subheadline.weight(.semibold))
+            Text("Обычно несколько секунд.").font(.caption).foregroundStyle(Theme.muted)
+        }
+        .padding(16)
+        .panelCard(18)
+    }
+
+    private func resultCard(before: UIImage, after: UIImage) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            BeforeAfterSlider(before: before, after: after)
+                .aspectRatio(after.size.width / max(1, after.size.height), contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Text(chosenSummary).font(.caption).foregroundStyle(Theme.muted)
+            HStack(spacing: 10) {
+                Button { save(after) } label: {
+                    Label(saved ? "Сохранено" : "В Фото", systemImage: saved ? "checkmark" : "square.and.arrow.down").font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity).padding(14).foregroundStyle(Theme.ink).panelCard(14, fill: Theme.panelRaised)
+                }
+                .buttonStyle(.plain)
+                Button { shareImage(after) } label: {
+                    Label("Поделиться", systemImage: "square.and.arrow.up").font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity).padding(14).foregroundStyle(Theme.ink).panelCard(14, fill: Theme.panelRaised)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .panelCard(22)
+    }
+
+    // MARK: Действия
+
+    private func start(with image: UIImage) {
+        source = image
+        result = nil
+        error = nil
+        saved = false
+    }
+
+    private func load(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        defer { pickerItem = nil }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+                error = "Не удалось открыть фото.".tr
+                return
+            }
+            start(with: image)
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func tryOn() async {
+        guard let source, progress == nil else { return }
+        error = nil
+        saved = false
+        progress = 0.02
+        stage = "Нейросеть находит стены, пол и потолок".tr
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { progress = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        var choice = FinishChoice()
+        choice.wall = wall.flatMap { FinishChoice.linear(hex: $0.hex) }
+        choice.ceiling = ceiling.flatMap { FinishChoice.linear(hex: $0.hex) }
+        choice.floor = floor?.id
+        do {
+            let output = try await FinishEngine.apply(source, choice: choice) { value, text in
+                progress = value
+                stage = text
+            }
+            withAnimation(.snappy) { result = output.image }
+            var missing: [String] = []
+            if wall != nil && !output.found.walls { missing.append("стены".tr) }
+            if floor != nil && !output.found.floor { missing.append("пол".tr) }
+            if ceiling != nil && !output.found.ceiling { missing.append("потолок".tr) }
+            if !missing.isEmpty { error = "На этом фото не видно: ".tr + missing.joined(separator: ", ") + "." }
+            Haptics.success()
+            store.registerMeaningfulAction()
+        } catch {
+            self.error = error.localizedDescription
+            HelperCenter.shared.failed(error, action: "Примерка отделки")
+        }
+    }
+
+    private func save(_ image: UIImage) {
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                DispatchQueue.main.async { error = "Разрешите приложению сохранять изображения в Фото.".tr }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAsset(from: image)
+            } completionHandler: { success, saveError in
+                DispatchQueue.main.async {
+                    if success { saved = true; Haptics.success() } else { error = saveError?.localizedDescription ?? "Не удалось сохранить изображение.".tr }
+                }
+            }
+        }
+    }
+
+    private func shareImage(_ image: UIImage) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\("Примерка отделки".tr).jpg")
+        guard let data = image.jpegData(compressionQuality: 0.92), (try? data.write(to: url)) != nil else { return }
+        share = SharedFile(url: url)
+    }
+}
+
+/// Витрина «Примерки отделки»: было → стало на примере спальни (ползунок двигается сам).
+struct FinishTryOnPromo: View {
+    var compact = true
+    private static let before = Bundle.main.url(forResource: "finish-demo-before", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
+    private static let after = Bundle.main.url(forResource: "finish-demo-after", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let before = Self.before, let after = Self.after {
+                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                    let t = context.date.timeIntervalSinceReferenceDate
+                    let split = 0.5 + 0.32 * sin(t * 0.9)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Image(uiImage: after).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped()
+                            Image(uiImage: before).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped()
+                                .mask(alignment: .leading) { Rectangle().frame(width: geo.size.width * split) }
+                            Rectangle().fill(.white).frame(width: 2).offset(x: geo.size.width * split - 1)
+                        }
+                    }
+                }
+                .frame(height: compact ? 150 : 210)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(alignment: .topLeading) {
+                    Text("БЫЛО → СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white).padding(10)
+                }
+                .accessibilityHidden(true)
+            }
+            if compact {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Примерка отделки").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                        Text("Краска, пол и потолок — на фото вашей комнаты, со светом и тенями как в жизни").font(.caption).foregroundStyle(Theme.muted)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer()
+                    Text("НОВОЕ").font(.caption2.weight(.heavy)).tracking(0.8).foregroundStyle(Theme.orange)
+                        .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.orange.opacity(0.12), in: Capsule())
+                }
+            }
+        }
+        .padding(compact ? 14 : 0)
+        .background(compact ? AnyShapeStyle(Theme.panel) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}

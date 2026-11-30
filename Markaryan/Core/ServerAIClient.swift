@@ -61,6 +61,22 @@ enum AIServerConfig {
         KeychainStore.save(id, account: "ai-install-id")
         return id
     }
+
+    /// Запрос к серверу приложения: одинаковые для всех экранов заголовки — установка, язык ответа, токен приложения.
+    static func request(_ base: URL, _ path: String, method: String = "GET", timeout: TimeInterval = 60,
+                        contentType: String? = "application/json", accept: String? = nil) -> URLRequest {
+        var request = URLRequest(url: base.appendingPathComponent(path))
+        request.httpMethod = method
+        request.timeoutInterval = timeout
+        request.setValue(installID, forHTTPHeaderField: "X-Install-ID")
+        request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
+        if !appToken.isEmpty { request.setValue(appToken, forHTTPHeaderField: "X-App-Token") }
+        // Подлинность приложения (App Attest): сессия от сервера после подтверждения Apple.
+        if let session = AppIntegrity.session { request.setValue(session, forHTTPHeaderField: "X-App-Session") }
+        if let contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
+        if let accept { request.setValue(accept, forHTTPHeaderField: "Accept") }
+        return request
+    }
 }
 
 /// A picture engine on the server (Nano Banana Pro, GPT Image, FLUX…).
@@ -128,13 +144,7 @@ struct ServerAIClient: AIEngine {
     }()
 
     private func request(_ path: String, body: [String: Any]?, accept: String = "application/json", timeout: TimeInterval = 200) throws -> URLRequest {
-        var request = URLRequest(url: base.appendingPathComponent(path))
-        request.httpMethod = body == nil ? "GET" : "POST"
-        request.timeoutInterval = timeout
-        request.setValue(AIServerConfig.installID, forHTTPHeaderField: "X-Install-ID")
-        request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
-        if !AIServerConfig.appToken.isEmpty { request.setValue(AIServerConfig.appToken, forHTTPHeaderField: "X-App-Token") }
-        request.setValue(accept, forHTTPHeaderField: "Accept")
+        var request = AIServerConfig.request(base, path, method: body == nil ? "GET" : "POST", timeout: timeout, contentType: nil, accept: accept)
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)

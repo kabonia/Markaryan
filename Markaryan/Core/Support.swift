@@ -126,13 +126,7 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
     }
 
     private func request(_ base: URL, _ path: String) -> URLRequest {
-        var request = URLRequest(url: base.appendingPathComponent(path))
-        request.timeoutInterval = 30
-        request.setValue(AIServerConfig.installID, forHTTPHeaderField: "X-Install-ID")
-        request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
-        if !AIServerConfig.appToken.isEmpty { request.setValue(AIServerConfig.appToken, forHTTPHeaderField: "X-App-Token") }
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        return request
+        AIServerConfig.request(base, path, timeout: 30)
     }
 
     /// Снимок экрана для менеджера: до 1600 px по длинной стороне, JPEG до ~1,4 МБ.

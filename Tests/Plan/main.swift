@@ -473,6 +473,17 @@ let movedDoor = try PlanEditor.updateOpening(bedroom, id: bedroomDoor.id, to: fl
 check(movedDoor.doors.count == 1 && movedDoor.doors[0].id == bedroomDoor.id, "Updating keeps the same door")
 check(movedDoor.doorSwing(movedDoor.doors[0]).hinge == PlanPoint(x: 3.5, y: 3), "The door moved and hangs on the other side")
 check(PlanEditor.removeOpening(bedroom, id: bedroomWindow.id).windows.isEmpty, "A window is removed")
+// Лишнее со скана: стена уходит вместе со своими проёмами, предмет — по id; последняя стена не убирается.
+let editorWalls = PlanWalls.numbered(bedroom)
+let doomed = editorWalls.first { !$0.windows.isEmpty } ?? editorWalls[0]
+let withoutWall = try PlanEditor.removeWall(bedroom, number: doomed.number)
+check(withoutWall.walls.count == bedroom.walls.count - 1, "A wall is removed")
+check(!withoutWall.segments.contains { s in (doomed.doors + doomed.windows).contains { $0.segment.id == s.id } }, "Its openings go with it")
+check(withoutWall.floorPolygon.count == bedroom.floorPolygon.count, "The floor stays")
+do { _ = try PlanEditor.removeWall(bedroom, number: 99); check(false, "Unknown wall") } catch { check(error as? PlanEditor.EditError == .noWall, "Removing an unknown wall is refused") }
+var withChair = bedroom
+withChair.objects.append(PlanObject(name: "Стул", center: PlanPoint(x: 1, y: 1), width: 0.5, depth: 0.5, rotation: 0))
+check(PlanEditor.removeObject(withChair, id: withChair.objects.last!.id).objects.count == bedroom.objects.count, "A scanned object is removed")
 if let contourRoom = FloorPlanBuilder.fromContour([turned(0, 0), turned(5, 0), turned(5, 3), turned(0, 3)], name: "Контур") {
     let withDoor = try PlanEditor.addOpening(contourRoom, .door(wall: 1, from: 1))
     check(withDoor.plan.doors.count == 1 && !LayoutSpace(plan: withDoor.plan).entrances.isEmpty, "An AR contour plan gets a door")

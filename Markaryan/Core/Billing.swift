@@ -21,6 +21,8 @@ struct BillingMe: Decodable {
     var autopay: Autopay?
     var prices: [String: Int]
     var helperFreePerDay: Int?
+    /// Бесплатно в день (помощник и другие недорогие функции).
+    var freePerDay: [String: Int]?
     var products: [Item]
     var payUrl: String?
     /// Остатки купленных пакетов: вид функции → единиц.
@@ -119,13 +121,7 @@ final class BillingCenter: ObservableObject {
     }
 
     private func request(_ base: URL, _ path: String) -> URLRequest {
-        var request = URLRequest(url: base.appendingPathComponent(path))
-        request.timeoutInterval = 30
-        request.setValue(AIServerConfig.installID, forHTTPHeaderField: "X-Install-ID")
-        request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
-        if !AIServerConfig.appToken.isEmpty { request.setValue(AIServerConfig.appToken, forHTTPHeaderField: "X-App-Token") }
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        return request
+        AIServerConfig.request(base, path, timeout: 30)
     }
 }
 
@@ -156,10 +152,13 @@ struct BillingView: View {
                 if let me = billing.me, !me.enabled {
                     InfoNote(text: "Сейчас все функции бесплатны. Когда включится оплата, баланс и тарифы будут здесь.")
                 }
-                packsCard
-                if billing.russia { russiaCard } else { storeCard }
-                if let message = billing.message { Text(message.tr).font(.footnote).foregroundStyle(Theme.muted) }
-                pricesCard
+                // Покупки — только когда оплата включена на сервере (пока выключена, всё бесплатно и покупать нечего).
+                if billing.me?.enabled == true {
+                    packsCard
+                    if billing.russia { russiaCard } else { storeCard }
+                    if let message = billing.message { Text(message.tr).font(.footnote).foregroundStyle(Theme.muted) }
+                    pricesCard
+                }
                 NavigationLink { SupportView(presetTopic: "paid") } label: {
                     AppTabRow(icon: "bubble.left.and.exclamationmark.bubble.right.fill", title: "Списались кредиты, а результата нет?",
                               subtitle: "Напишите в поддержку — проверим и вернём кредиты")
@@ -307,18 +306,21 @@ struct BalanceChip: View {
     @ObservedObject private var billing = BillingCenter.shared
 
     var body: some View {
-        HStack(spacing: 8) {
-            CreditCoin(size: 22)
-            Text(billing.me.map { "\($0.credits)" } ?? "—").font(.system(.subheadline, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
-                .contentTransition(.numericText()).animation(.snappy, value: billing.me?.credits)
-            Image(systemName: "plus").font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.goldLight)
-                .frame(width: 26, height: 26).background(Theme.heroGradient, in: Circle())
-                .overlay(Circle().strokeBorder(Lux.goldGradient, lineWidth: 0.8))
+        HStack(spacing: 9) {
+            CreditCoin(size: 28)
+            VStack(alignment: .leading, spacing: -1) {
+                Text(billing.me.map { "\($0.credits)" } ?? "—").font(.system(.headline, design: .rounded, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    .contentTransition(.numericText()).animation(.snappy, value: billing.me?.credits)
+                Text("баланс").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
+            }
+            Image(systemName: "plus").font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.ink)
+                .frame(width: 32, height: 32).background(Lux.goldGradient, in: Circle())
+                .shadow(color: Lux.goldMid.opacity(0.45), radius: 6, y: 2)
         }
-        .padding(.leading, 5).padding(.trailing, 4).padding(.vertical, 4)
-        .background(Theme.panel, in: Capsule())
-        .overlay(Capsule().strokeBorder(Lux.goldGradient, lineWidth: 0.8))
-        .shadow(color: Theme.ink.opacity(0.08), radius: 8, y: 3)
+        .padding(.leading, 6).padding(.trailing, 5).padding(.vertical, 5)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Lux.goldGradient, lineWidth: 1))
+        .shadow(color: Lux.goldMid.opacity(0.22), radius: 10, y: 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Баланс: \(billing.me?.credits ?? 0) кредитов. Пополнить")
         .task { if billing.me == nil { await billing.refresh() } }
@@ -347,6 +349,9 @@ extension BillingCenter {
         guard let me, me.enabled, let price = me.prices[kind], price > 0 else { return nil }
         return price
     }
+
+    /// Сколько бесплатно в день (nil — квоты нет).
+    func freePerDay(_ kind: String) -> Int? { me?.freePerDay?[kind] }
 }
 
 /// Значок цены: золотая монета, число кредитов и сумма в деньгах.

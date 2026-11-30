@@ -254,7 +254,7 @@ struct TenderDetailView: View {
         let checks = acceptanceCounts(t)
         return VStack(alignment: .leading, spacing: 10) {
             Text("ПОСЛЕ РАБОТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-            Text("Примите работу лидаром: ровность стен и пола по нормам и дефекты по фото. Итог уйдёт в рейтинг «\(winner.name)» — его увидят другие заказчики. Рейтинг по замерам не накрутить отзывами.")
+            Text("Примите работу с iPhone Pro: ровность стен и пола по нормам и дефекты по фото. Итог уйдёт в рейтинг «\(winner.name)» — его увидят другие заказчики. Рейтинг по замерам не накрутить отзывами.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             NavigationLink { AcceptanceView() } label: { SecondaryActionLabel(title: "Приёмка работ", icon: "checkmark.seal") }
                 .buttonStyle(PremiumPressStyle())

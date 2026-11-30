@@ -329,7 +329,7 @@ struct FlatnessScanView: View {
                 .font(.footnote)
             Text("\(surface.isWall ? "От вертикали" : "Уклон"): \(fmt(r.slopeMMPerM)) мм на 1 м при норме до \(fmt(surface.slopeMMPerM)) мм · площадь ≈ \(fmt(r.areaM2)) м²")
                 .font(.footnote)
-            Text("Зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма. Точность лидара ±2 мм: спорные места проверьте 2‑метровым правилом.")
+            Text("Зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма. Точность измерений ±2 мм: спорные места проверьте 2‑метровым правилом.")
                 .font(.caption2).foregroundStyle(Theme.muted)
             HStack(spacing: 10) {
                 Button { result = nil } label: { SecondaryActionLabel(title: "Ещё раз", icon: "arrow.counterclockwise") }
@@ -443,7 +443,7 @@ struct AcceptanceView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("ПРИЁМКА БЕЗ ПРИЁМЩИКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.goldLight)
             Text("Проверьте ремонт или новостройку сами").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(.white)
-            Text("Лидар меряет ровность стен и пола по нормам СП и рисует карту отклонений. ИИ находит дефекты на фото. В конце — акт осмотра с фото и нормами для застройщика или бригады.")
+            Text("iPhone Pro меряет ровность стен и пола по нормам СП и рисует карту отклонений. ИИ находит дефекты на фото. В конце — акт осмотра с фото и нормами для застройщика или бригады.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
@@ -455,11 +455,11 @@ struct AcceptanceView: View {
             TextField("Комната, например «Ванная»", text: $room).padding(12).background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
             if HouseScanRecorder.hasLiDAR {
                 Button { scanning = true } label: {
-                    AppTabRow(icon: "ruler.fill", title: "Ровность стен и пола — лидаром", subtitle: "Цветная карта горбов и ям, просвет и вертикаль в мм против нормы")
+                    AppTabRow(icon: "ruler.fill", title: "Ровность стен и пола — iPhone Pro", subtitle: "Цветная карта горбов и ям, просвет и вертикаль в мм против нормы")
                 }
                 .buttonStyle(PremiumCardPressStyle())
             } else {
-                InfoNote(text: "Ровность лидаром — на iPhone Pro. На этом iPhone доступен поиск дефектов по фото.")
+                InfoNote(text: "Ровность стен меряет только iPhone Pro. На этом iPhone доступен поиск дефектов по фото.")
             }
             HStack(spacing: 10) {
                 Button { showCamera = true } label: { SecondaryActionLabel(title: "Снять дефект", icon: "camera.fill") }
@@ -473,7 +473,7 @@ struct AcceptanceView: View {
     private var howTo: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("КАК ПРОВЕРИТЬ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-            Label("Впишите комнату и измерьте лидаром каждую стену, пол и потолок — по одному замеру на участок 1–1,5 м", systemImage: "1.circle.fill")
+            Label("Впишите комнату и измерьте каждую стену, пол и потолок — по одному замеру на участок 1–1,5 м", systemImage: "1.circle.fill")
             Label("Снимите вблизи всё подозрительное: швы плитки, углы, окна, двери, стыки — ИИ отметит дефекты на фото", systemImage: "2.circle.fill")
             Label("Нажмите «Акт осмотра» — PDF с фото, мм и пунктами норм. Замечания одной кнопкой станут задачами бригаде", systemImage: "3.circle.fill")
         }

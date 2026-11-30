@@ -149,6 +149,27 @@ enum PlanEditor {
         return edited
     }
 
+    // MARK: Лишнее со скана
+
+    /// Убрать стену (лишняя со скана или её больше нет): её двери и окна уходят вместе с ней, пол остаётся.
+    static func removeWall(_ plan: FloorPlan, number: Int) throws -> FloorPlan {
+        guard let side = PlanWalls.numbered(plan).first(where: { $0.number == number }) else { throw EditError.noWall }
+        guard plan.walls.count > 1 else { throw EditError.value("Это единственная стена — удалите весь план.") }
+        let gone = Set([side.segment.id] + (side.doors + side.windows).map(\.segment.id))
+        var edited = plan
+        edited.segments.removeAll { gone.contains($0.id) }
+        edited.editedAt = Date()
+        return edited
+    }
+
+    /// Убрать предмет, который нашёл сканер (мебель, техника), — например, если его вывезут.
+    static func removeObject(_ plan: FloorPlan, id: UUID) -> FloorPlan {
+        var edited = plan
+        edited.objects.removeAll { $0.id == id }
+        edited.editedAt = Date()
+        return edited
+    }
+
     static func removeOpening(_ plan: FloorPlan, id: UUID) -> FloorPlan {
         var edited = plan
         edited.segments.removeAll { $0.id == id && $0.kind != .wall }

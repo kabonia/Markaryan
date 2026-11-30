@@ -2,315 +2,6 @@ import SwiftUI
 import Combine
 import UIKit
 
-struct ObjectPassport: Codable {
-    var name = "Мой объект"
-    var address = ""
-    var stage = "Планирование"
-    var area = ""
-    var notes = ""
-}
-
-enum ProjectTaskStatus: String, Codable, CaseIterable, Identifiable {
-    case planned
-    case inProgress
-    case done
-
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .planned: "К выполнению"
-        case .inProgress: "В работе"
-        case .done: "Готово"
-        }
-    }
-    var next: ProjectTaskStatus {
-        switch self {
-        case .planned: .inProgress
-        case .inProgress: .done
-        case .done: .planned
-        }
-    }
-}
-
-struct ProjectTask: Codable, Identifiable {
-    let id: UUID
-    var title: String
-    var assignee: String
-    var dueDate: Date?
-    var status: ProjectTaskStatus
-    var notes: String
-    let createdAt: Date
-
-    init(id: UUID = UUID(), title: String, assignee: String = "", dueDate: Date? = nil, status: ProjectTaskStatus = .planned, notes: String = "", createdAt: Date = .now) {
-        self.id = id
-        self.title = title
-        self.assignee = assignee
-        self.dueDate = dueDate
-        self.status = status
-        self.notes = notes
-        self.createdAt = createdAt
-    }
-}
-
-/// A locally stored project workspace. Each workspace owns the data that describes and tracks one construction site.
-struct ProjectWorkspace: Codable, Identifiable {
-    let id: UUID
-    var passport: ObjectPassport
-    var checklistDone: Set<String>
-    var diary: [DiaryEntry]
-    var milestones: [ProjectMilestone]
-    var budgetItems: [ProjectBudgetItem]
-    var projectPhotos: [ProjectPhoto]
-    var floorPlans: [FloorPlan]
-    var tasks: [ProjectTask]
-
-    init(
-        id: UUID = UUID(),
-        passport: ObjectPassport = ObjectPassport(),
-        checklistDone: Set<String> = [],
-        diary: [DiaryEntry] = [],
-        milestones: [ProjectMilestone] = ProjectMilestone.defaults,
-        budgetItems: [ProjectBudgetItem] = ProjectBudgetItem.defaults,
-        projectPhotos: [ProjectPhoto] = [],
-        floorPlans: [FloorPlan] = [],
-        tasks: [ProjectTask] = []
-    ) {
-        self.id = id
-        self.passport = passport
-        self.checklistDone = checklistDone
-        self.diary = diary
-        self.milestones = milestones
-        self.budgetItems = budgetItems
-        self.projectPhotos = projectPhotos
-        self.floorPlans = floorPlans
-        self.tasks = tasks
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case id, passport, checklistDone, diary, milestones, budgetItems, projectPhotos, floorPlans, tasks
-    }
-
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        id = try values.decode(UUID.self, forKey: .id)
-        passport = try values.decodeIfPresent(ObjectPassport.self, forKey: .passport) ?? ObjectPassport()
-        checklistDone = try values.decodeIfPresent(Set<String>.self, forKey: .checklistDone) ?? []
-        diary = try values.decodeIfPresent([DiaryEntry].self, forKey: .diary) ?? []
-        milestones = try values.decodeIfPresent([ProjectMilestone].self, forKey: .milestones) ?? ProjectMilestone.defaults
-        budgetItems = try values.decodeIfPresent([ProjectBudgetItem].self, forKey: .budgetItems) ?? ProjectBudgetItem.defaults
-        projectPhotos = try values.decodeIfPresent([ProjectPhoto].self, forKey: .projectPhotos) ?? []
-        floorPlans = try values.decodeIfPresent([FloorPlan].self, forKey: .floorPlans) ?? []
-        tasks = try values.decodeIfPresent([ProjectTask].self, forKey: .tasks) ?? []
-    }
-
-    var displayName: String {
-        let name = passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Мой объект" : name
-    }
-    var progress: Double {
-        milestones.isEmpty ? 0 : Double(milestones.filter(\.completed).count) / Double(milestones.count)
-    }
-    var nextMilestone: ProjectMilestone? { milestones.first { !$0.completed } }
-    var budgetPlanned: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.planned } }
-    var budgetActual: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.actual } }
-}
-
-struct DiaryEntry: Codable, Identifiable {
-    let id: UUID
-    let date: Date
-    var text: String
-    init(id: UUID = UUID(), date: Date = .now, text: String) {
-        self.id = id
-        self.date = date
-        self.text = text
-    }
-}
-struct ProjectMilestone: Codable, Identifiable {
-    let id: String
-    let title: String
-    let subtitle: String
-    var completed: Bool = false
-    static let defaults = [
-        ProjectMilestone(id: "brief", title: "Задача и бюджет", subtitle: "Зафиксировать цель и ориентир цены"),
-        ProjectMilestone(id: "estimate", title: "Смета", subtitle: "Проверить объёмы, материалы и работы"),
-        ProjectMilestone(id: "site", title: "Выезд на объект", subtitle: "Уточнить участок и состав работ"),
-        ProjectMilestone(id: "contract", title: "Договор и график", subtitle: "Согласовать этапы и оплату"),
-        ProjectMilestone(id: "work", title: "Работы и фотоотчёты", subtitle: "Контролировать ход работ"),
-        ProjectMilestone(id: "acceptance", title: "Приёмка", subtitle: "Проверить результат и документы")
-    ]
-}
-struct ProjectBudgetItem: Codable, Identifiable {
-    let id: String
-    let title: String
-    var planned: Double = 0
-    var actual: Double = 0
-    var included: Bool = true
-    static let defaults = ["Подготовка", "Фундамент", "Коробка", "Кровля", "Инженерия", "Фасад", "Отделка", "Доставка и техника"].enumerated().map { ProjectBudgetItem(id: "budget-\($0.offset)", title: $0.element) }
-}
-struct ProjectPhoto: Codable, Identifiable {
-    let id: UUID
-    let createdAt: Date
-    var caption: String
-    let filename: String
-}
-struct PriceLine: Codable, Identifiable {
-    let code: String
-    var section: String
-    var title: String
-    var unit: String
-    var materialRate: Double
-    var laborRate: Double
-    var quantityPerSquareMeter: Double
-    var basis: String
-    /// Nil keeps compatibility with the first price files and means that the line belongs to a house estimate.
-    var appliesTo: [String]? = nil
-    // Market range from the price collection (P25 / P75 of real offers) and how many offers it rests on.
-    var materialLow: Double? = nil
-    var materialHigh: Double? = nil
-    var laborLow: Double? = nil
-    var laborHigh: Double? = nil
-    var materialSources: Int? = nil
-    var laborSources: Int? = nil
-    /// "material" / "labor": which side of the line has market data for the chosen city. Empty: base guide price.
-    var marketData: [String]? = nil
-    var lowData: Bool? = nil
-    var id: String { code }
-    var scopes: [String] { appliesTo ?? ["house"] }
-    var hasMarketData: Bool { !(marketData ?? []).isEmpty }
-}
-struct PriceBook: Codable {
-    var updatedAt: Date
-    var lines: [PriceLine]
-    /// City the market prices were collected for; nil — built-in base guide prices.
-    var city: String? = nil
-    /// city / region / nearby / national / import
-    var coverage: String? = nil
-    var distanceKm: Double? = nil
-    var method: String? = nil
-    var marketLineCount: Int { lines.filter(\.hasMarketData).count }
-    static let `default` = PriceBook(updatedAt: .now, lines: [
-        PriceLine(code: "survey", section: "Подготовка", title: "Выезд, геодезия и разметка", unit: "компл.", materialRate: 0, laborRate: 35_000, quantityPerSquareMeter: 0, basis: "fixed"),
-        PriceLine(code: "temporary", section: "Подготовка", title: "Временное электроснабжение и бытовка", unit: "компл.", materialRate: 70_000, laborRate: 20_000, quantityPerSquareMeter: 0, basis: "fixed"),
-        PriceLine(code: "excavation", section: "Фундамент", title: "Разработка грунта", unit: "м³", materialRate: 0, laborRate: 1_100, quantityPerSquareMeter: 0.45, basis: "area"),
-        PriceLine(code: "sand", section: "Фундамент", title: "Песчано-щебёночное основание", unit: "м³", materialRate: 3_200, laborRate: 900, quantityPerSquareMeter: 0.25, basis: "area"),
-        PriceLine(code: "concrete", section: "Фундамент", title: "Бетон для фундаментной плиты", unit: "м³", materialRate: 7_800, laborRate: 1_400, quantityPerSquareMeter: 0.30, basis: "area"),
-        PriceLine(code: "rebar", section: "Фундамент", title: "Арматура и вязальная проволока", unit: "кг", materialRate: 82, laborRate: 28, quantityPerSquareMeter: 18, basis: "area"),
-        PriceLine(code: "formwork", section: "Фундамент", title: "Опалубка и крепёж", unit: "м²", materialRate: 1_250, laborRate: 1_050, quantityPerSquareMeter: 0.55, basis: "area"),
-        PriceLine(code: "waterproofing", section: "Фундамент", title: "Гидроизоляция фундамента", unit: "м²", materialRate: 520, laborRate: 360, quantityPerSquareMeter: 1.1, basis: "area"),
-        PriceLine(code: "pump", section: "Фундамент", title: "Бетононасос и техника", unit: "смена", materialRate: 0, laborRate: 28_000, quantityPerSquareMeter: 0, basis: "fixed"),
-        PriceLine(code: "block", section: "Коробка", title: "Кладка наружных стен", unit: "м² стен", materialRate: 2_500, laborRate: 1_350, quantityPerSquareMeter: 2.8, basis: "area"),
-        PriceLine(code: "floor", section: "Коробка", title: "Перекрытия и армопояса", unit: "м² дома", materialRate: 4_800, laborRate: 2_000, quantityPerSquareMeter: 1, basis: "area"),
-        PriceLine(code: "roof", section: "Кровля", title: "Стропильная система", unit: "м² кровли", materialRate: 3_500, laborRate: 1_700, quantityPerSquareMeter: 1.25, basis: "area"),
-        PriceLine(code: "covering", section: "Кровля", title: "Кровельное покрытие и водосток", unit: "м² кровли", materialRate: 3_900, laborRate: 1_150, quantityPerSquareMeter: 1.25, basis: "area"),
-        PriceLine(code: "windows", section: "Проёмы", title: "Окна и входные двери", unit: "м² проёмов", materialRate: 17_000, laborRate: 2_200, quantityPerSquareMeter: 0.20, basis: "area"),
-        PriceLine(code: "facade", section: "Фасад", title: "Утепление и фасад", unit: "м² фасада", materialRate: 3_600, laborRate: 2_100, quantityPerSquareMeter: 2.8, basis: "area"),
-        PriceLine(code: "electric", section: "Инженерия", title: "Электрика", unit: "м² дома", materialRate: 3_500, laborRate: 2_300, quantityPerSquareMeter: 1, basis: "area"),
-        PriceLine(code: "water", section: "Инженерия", title: "Водоснабжение и канализация", unit: "м² дома", materialRate: 2_900, laborRate: 1_900, quantityPerSquareMeter: 1, basis: "area"),
-        PriceLine(code: "septic", section: "Инженерия", title: "Септик и подключение", unit: "компл.", materialRate: 145_000, laborRate: 45_000, quantityPerSquareMeter: 0, basis: "fixed"),
-        PriceLine(code: "roughFinish", section: "Отделка", title: "Черновая отделка", unit: "м² дома", materialRate: 5_800, laborRate: 3_800, quantityPerSquareMeter: 1, basis: "area"),
-        PriceLine(code: "finish", section: "Отделка", title: "Чистовая отделка", unit: "м² дома", materialRate: 8_500, laborRate: 5_500, quantityPerSquareMeter: 1, basis: "area"),
-        PriceLine(code: "delivery", section: "Логистика", title: "Доставка материалов", unit: "компл.", materialRate: 85_000, laborRate: 0, quantityPerSquareMeter: 0, basis: "fixed"),
-        PriceLine(code: "waste", section: "Логистика", title: "Вывоз мусора", unit: "компл.", materialRate: 30_000, laborRate: 10_000, quantityPerSquareMeter: 0, basis: "fixed")
-        ,PriceLine(code: "gazeboLayout", section: "Подготовка", title: "Разметка площадки", unit: "компл.", materialRate: 0, laborRate: 8_000, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["gazebo"])
-        ,PriceLine(code: "gazeboBase", section: "Основание", title: "Щебёночное основание", unit: "м³", materialRate: 3_300, laborRate: 800, quantityPerSquareMeter: 0.18, basis: "area", appliesTo: ["gazebo"])
-        ,PriceLine(code: "gazeboConcrete", section: "Основание", title: "Бетонные опоры", unit: "м³", materialRate: 8_100, laborRate: 2_000, quantityPerSquareMeter: 0.12, basis: "area", appliesTo: ["gazebo"])
-        ,PriceLine(code: "gazeboFrame", section: "Каркас", title: "Деревянный или металлический каркас", unit: "м²", materialRate: 4_700, laborRate: 2_500, quantityPerSquareMeter: 1, basis: "area", appliesTo: ["gazebo"])
-        ,PriceLine(code: "gazeboRoof", section: "Кровля", title: "Стропила, покрытие и водосток", unit: "м²", materialRate: 5_200, laborRate: 1_900, quantityPerSquareMeter: 1.25, basis: "area", appliesTo: ["gazebo"])
-        ,PriceLine(code: "gazeboFloor", section: "Отделка", title: "Настил пола", unit: "м²", materialRate: 2_900, laborRate: 1_300, quantityPerSquareMeter: 1, basis: "area", appliesTo: ["gazebo"])
-        ,PriceLine(code: "gazeboRail", section: "Отделка", title: "Ограждения и декоративные элементы", unit: "м²", materialRate: 1_600, laborRate: 1_200, quantityPerSquareMeter: 1, basis: "area", appliesTo: ["gazebo"])
-        ,PriceLine(code: "gazeboPaint", section: "Отделка", title: "Защита и покраска", unit: "м²", materialRate: 700, laborRate: 650, quantityPerSquareMeter: 1.6, basis: "area", appliesTo: ["gazebo"])
-        ,PriceLine(code: "gazeboDelivery", section: "Логистика", title: "Доставка и монтаж", unit: "компл.", materialRate: 18_000, laborRate: 12_000, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["gazebo"])
-        ,PriceLine(code: "metalMeasure", section: "Подготовка", title: "Замер и рабочая схема", unit: "компл.", materialRate: 0, laborRate: 12_000, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["metal"])
-        ,PriceLine(code: "metalProfile", section: "Материал", title: "Профильная труба и прокат", unit: "кг", materialRate: 150, laborRate: 0, quantityPerSquareMeter: 22, basis: "area", appliesTo: ["metal"])
-        ,PriceLine(code: "metalSheet", section: "Материал", title: "Листовой металл и крепёж", unit: "м²", materialRate: 1_900, laborRate: 0, quantityPerSquareMeter: 1.1, basis: "area", appliesTo: ["metal"])
-        ,PriceLine(code: "metalWeld", section: "Изготовление", title: "Резка, сварка и сборка", unit: "кг", materialRate: 0, laborRate: 110, quantityPerSquareMeter: 22, basis: "area", appliesTo: ["metal"])
-        ,PriceLine(code: "metalPrimer", section: "Защита", title: "Антикоррозионный грунт и окраска", unit: "м²", materialRate: 950, laborRate: 700, quantityPerSquareMeter: 1.5, basis: "area", appliesTo: ["metal"])
-        ,PriceLine(code: "metalAnchors", section: "Монтаж", title: "Анкеры, крепёж и расходники", unit: "м²", materialRate: 650, laborRate: 500, quantityPerSquareMeter: 1, basis: "area", appliesTo: ["metal"])
-        ,PriceLine(code: "metalInstall", section: "Монтаж", title: "Доставка и монтаж конструкции", unit: "м²", materialRate: 0, laborRate: 2_200, quantityPerSquareMeter: 1, basis: "area", appliesTo: ["metal"])
-        ,PriceLine(code: "metalLift", section: "Логистика", title: "Подъёмная техника", unit: "смена", materialRate: 0, laborRate: 18_000, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["metal"])
-    ])
-}
-
-struct AIAssistantLine: Codable, Identifiable {
-    let id: String
-    let section: String
-    let title: String
-    let quantity: Double
-    let unit: String
-    let material: Double
-    let labor: Double
-    let total: Double
-}
-
-struct AIAssistantContext: Codable {
-    let estimateType: String
-    let objectName: String
-    let area: Double?
-    let floors: Int?
-    let reservePercent: Double?
-    let materialTotal: Double?
-    let laborTotal: Double?
-    let total: Double?
-    let lines: [AIAssistantLine]
-    var city: String = "Сочи"
-
-    func withCity(_ value: String) -> AIAssistantContext {
-        AIAssistantContext(
-            estimateType: estimateType,
-            objectName: objectName,
-            area: area,
-            floors: floors,
-            reservePercent: reservePercent,
-            materialTotal: materialTotal,
-            laborTotal: laborTotal,
-            total: total,
-            lines: lines,
-            city: value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? city : value
-        )
-    }
-
-    static let general = AIAssistantContext(estimateType: "Общий строительный вопрос", objectName: "", area: nil, floors: nil, reservePercent: nil, materialTotal: nil, laborTotal: nil, total: nil, lines: [])
-}
-
-struct AIAssistantLocalLink: Decodable, Identifiable {
-    let title: String
-    let url: String
-    var id: String { url }
-    var destination: URL? { URL(string: url) }
-}
-
-struct AIAssistantReply: Decodable {
-    let answer: String
-    let links: [AIAssistantLocalLink]?
-    var localLinks: [AIAssistantLocalLink] { links ?? [] }
-}
-private struct VisualizationResponse: Decodable {
-    let imageBase64: String
-}
-
-enum AIAssistantError: LocalizedError {
-    case serverAddress
-    case server
-    case message(String)
-    var errorDescription: String? {
-        switch self {
-        case .serverAddress: return "Сначала укажите адрес сервера в настройках прайса."
-        case .server: return "Сервер ИИ не ответил. Попробуйте позже."
-        case .message(let text): return text
-        }
-    }
-}
-enum VisualizationError: LocalizedError {
-    case serverAddress, server, imagePreparation, imageDecoding, message(String)
-    var errorDescription: String? { switch self {
-    case .serverAddress: return "Сначала укажите адрес сервера в настройках прайса."
-    case .server: return "Сервер визуализации не ответил. Попробуйте позже."
-    case .imagePreparation: return "Не удалось подготовить исходное фото."
-    case .imageDecoding: return "Сервер вернул повреждённое изображение."
-    case .message(let text): return text
-    } }
-}
-
 @MainActor final class AppStore: ObservableObject {
     static let productionServerURL = "https://pastura.2-26-100-30.sslip.io"
     @Published var tab = 0
@@ -338,8 +29,9 @@ enum VisualizationError: LocalizedError {
     @Published var aiPreference: AIPreference = .auto { didSet { UserDefaults.standard.set(aiPreference.rawValue, forKey: "aiPreference") } }
     @Published var claudeModel: ClaudeModel = .sonnet { didSet { UserDefaults.standard.set(claudeModel.rawValue, forKey: "claudeModel") } }
     /// Picked on the «Дизайн» step: the AI that designs and lays out the room, and the one that draws the 3D render.
-    @Published var designModel: DesignModel = .standard { didSet { UserDefaults.standard.set(designModel.rawValue, forKey: AIModelChoice.designKey) } }
-    @Published var renderModel: RenderModel = .standard { didSet { UserDefaults.standard.set(renderModel.rawValue, forKey: AIModelChoice.renderKey) } }
+    /// Модели ИИ не выбираются: под каждую задачу — лучшая по опыту (сервер держит порядок и запасные).
+    let designModel: DesignModel = .standard
+    let renderModel: RenderModel = .standard
     @Published private(set) var hasClaudeKey = false
     @Published var priceBook = PriceBook.default { didSet { scheduleSave(priceBook, key: "priceBook") } }
     @Published var priceServerURL = AppStore.productionServerURL { didSet { UserDefaults.standard.set(priceServerURL, forKey: "priceServerURL") } }
@@ -385,8 +77,8 @@ enum VisualizationError: LocalizedError {
         floorPlans = Self.readList("floorPlans") ?? []
         aiPreference = AIPreference(rawValue: UserDefaults.standard.string(forKey: "aiPreference") ?? "") ?? .auto
         claudeModel = ClaudeModel(rawValue: UserDefaults.standard.string(forKey: "claudeModel") ?? "") ?? .sonnet
-        designModel = AIModelChoice.design(UserDefaults.standard.string(forKey: AIModelChoice.designKey))
-        renderModel = AIModelChoice.render(UserDefaults.standard.string(forKey: AIModelChoice.renderKey))
+        UserDefaults.standard.removeObject(forKey: AIModelChoice.designKey)
+        UserDefaults.standard.removeObject(forKey: AIModelChoice.renderKey)
         hasClaudeKey = ClaudeClient.currentKey != nil
         userRegion = Self.read("userRegion")
         priceBook = Self.read("priceBook") ?? .default
@@ -741,7 +433,7 @@ enum VisualizationError: LocalizedError {
     private var serverBase: String {
         priceServerURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
-    private func serverURL(_ path: String) -> URL? {
+    func serverURL(_ path: String) -> URL? {
         let base = serverBase
         guard !base.isEmpty, base.lowercased().hasPrefix("http"), let url = URL(string: base + path) else { return nil }
         return url
@@ -890,7 +582,7 @@ enum VisualizationError: LocalizedError {
         } catch { return String(localized: "Нет связи: \(error.localizedDescription)") }
     }
 
-    private func postJSON(_ url: URL, body: Data, timeout: TimeInterval) async throws -> (Data, HTTPURLResponse?) {
+    func postJSON(_ url: URL, body: Data, timeout: TimeInterval) async throws -> (Data, HTTPURLResponse?) {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = timeout
@@ -900,7 +592,7 @@ enum VisualizationError: LocalizedError {
         return (data, response as? HTTPURLResponse)
     }
 
-    private static func serverMessage(_ data: Data) -> String? {
+    static func serverMessage(_ data: Data) -> String? {
         guard let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let message = raw["message"] as? String, !message.isEmpty else { return nil }
         return message
     }
@@ -941,85 +633,13 @@ enum VisualizationError: LocalizedError {
         throw lastError
     }
 
-    // MARK: Claude
-
-    var usesClaude: Bool { aiPreference != .server && hasClaudeKey }
-    var aiEngineTitle: String {
-        guard usesClaude && AIServerConfig.baseURL == nil else { return "Сервер приложения" }
-        let model = claudeModel.title.components(separatedBy: " — ").first ?? "Claude"
-        return OpenRouterImageClient.isConfigured ? "\(model) через OpenRouter" : model
-    }
-    /// The AI the app talks to: the app's AI server when its address is set; otherwise the user's own key
-    /// (Anthropic or OpenRouter) from the Keychain of this iPhone. Keys from files in the app — only in debug builds.
-    private var claudeClient: (any AIEngine)? {
-        if let base = AIServerConfig.baseURL { return ServerAIClient(base: base) }
-        guard usesClaude, let key = ClaudeClient.currentKey else { return nil }
-        return ClaudeClient(apiKey: key, model: claudeModel.rawValue, workspaceID: ClaudeClient.isOpenRouterKey(key) ? nil : ClaudeClient.currentWorkspaceID)
-    }
-    /// The helper's AI: the server's cheap fast model; with the owner's own key — Claude Haiku.
-    var helperEngine: (any AIEngine)? {
-        if let base = AIServerConfig.baseURL { return ServerAIClient(base: base, tier: "helper") }
-        guard usesClaude, let key = ClaudeClient.currentKey else { return nil }
-        return ClaudeClient(apiKey: key, model: ClaudeModel.haiku.rawValue, workspaceID: ClaudeClient.isOpenRouterKey(key) ? nil : ClaudeClient.currentWorkspaceID)
-    }
-    /// The AI for the concept and the layout: the same engine as `claudeClient`, with the model picked on the
-    /// «Дизайн» step first and the other models behind it. A key of Anthropic itself runs Claude models only.
-    private var designEngine: (any AIEngine)? {
-        if let base = AIServerConfig.baseURL { return ServerAIClient(base: base, designModel: designModel.rawValue) }
-        guard usesClaude, let key = ClaudeClient.currentKey else { return nil }
-        if ClaudeClient.isOpenRouterKey(key) {
-            return ClaudeClient(apiKey: key, model: designModel.rawValue, workspaceID: nil, fallbacks: designModel.fallbacks)
-        }
-        return ClaudeClient(apiKey: key, model: designModel.anthropicID ?? claudeModel.rawValue, workspaceID: ClaudeClient.currentWorkspaceID)
-    }
-
-    /// Whether the picks on the «Дизайн» step reach the AI: (design, render). An older server or another gateway
-    /// chooses by itself; a key of Anthropic runs only the Claude models.
-    var modelChoiceWorks: (design: Bool, render: Bool) {
-        if AIServerConfig.baseURL != nil { return (!aiCapabilities.designModels.isEmpty, !aiCapabilities.renderModels.isEmpty) }
-        guard usesClaude, let key = ClaudeClient.currentKey else { return (false, false) }
-        if ClaudeClient.isOpenRouterKey(key) { return (true, true) }
-        return (designModel.anthropicID != nil, false)
-    }
-
-    /// Some AI answers now: the server or a key on this iPhone.
-    var aiAvailable: Bool { claudeClient != nil }
-    var usesAIServer: Bool { AIServerConfig.baseURL != nil }
-
     /// What the AI server can do now (photoreal engines etc.). Refreshed at launch and before a presentation.
     @Published var aiCapabilities = AICapabilities()
-    func refreshAICapabilities() async {
-        guard let base = AIServerConfig.baseURL, let caps = try? await ServerAIClient(base: base).capabilities() else { return }
-        aiCapabilities = caps
-    }
     func setClaudeKey(_ key: String) {
         let clean = key.trimmingCharacters(in: .whitespacesAndNewlines)
         if clean.isEmpty { KeychainStore.delete(ClaudeClient.keyAccount) } else { KeychainStore.save(clean, account: ClaudeClient.keyAccount) }
         hasClaudeKey = ClaudeClient.currentKey != nil
     }
-    func testClaude() async -> String {
-        guard let claude = claudeClient else { return "ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist и пересоберите приложение." }
-        do {
-            let answer = try await claude.complete(system: "Отвечай одним коротким предложением по-русски.", turns: [ClaudeTurn(role: .user, text: "Скажи, что ты готов помогать.")], maxTokens: 60)
-            return String(localized: "Работает: \(answer)")
-        } catch { return error.localizedDescription }
-    }
-    private static func turns(history: [(question: String, answer: String)], question: String, image: UIImage?) -> [ClaudeTurn] {
-        var turns: [ClaudeTurn] = []
-        for pair in history.suffix(8) {
-            turns.append(ClaudeTurn(role: .user, text: pair.question))
-            turns.append(ClaudeTurn(role: .assistant, text: pair.answer))
-        }
-        turns.append(ClaudeTurn(role: .user, text: question, image: image))
-        return turns
-    }
-    /// Streaming answer from Claude, or nil when the server engine is used.
-    func streamAssistant(question: String, context: AIAssistantContext, history: [(question: String, answer: String)], image: UIImage?) -> AsyncThrowingStream<String, Error>? {
-        guard let claude = usesAIServer ? helperEngine : claudeClient else { return nil }
-        track("assistant_stream")
-        return claude.stream(system: ClaudePrompts.assistantSystem(context: context), turns: Self.turns(history: history, question: question, image: image), maxTokens: 2500)
-    }
-
     // MARK: Floor plans
 
     func savePlan(_ plan: FloorPlan) {
@@ -1146,161 +766,6 @@ enum VisualizationError: LocalizedError {
         return (points, result.note ?? "", result.kind ?? "other", result.objectName ?? "")
     }
 
-    // MARK: Pictures: photoreal render of the exact 3D model, pictures by description
-
-    /// Picture engines on the server, in its order (the first answers when no engine is chosen),
-    /// and the render models it offers — so the owner's comparison covers the three choices too.
-    var imageEngines: [ImageEngine] {
-        let engines = aiCapabilities.imageEngines
-        return engines + aiCapabilities.renderModels.filter { choice in !engines.contains { $0.id == choice.id } }
-    }
-
-    /// Something can turn the exact 3D render into a photo: the server, or a key in the owner's debug build.
-    var photorealAvailable: Bool {
-        !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || OpenRouterImageClient.isConfigured || FluxClient.isConfigured || OpenAIImageClient.isConfigured
-    }
-
-    /// Image models understand English best: the AI translates the brief when it is available.
-    func englishPrompt(_ text: String) async -> String {
-        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, clean.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil, let claude = helperEngine else { return clean }
-        let translated = try? await claude.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
-        return translated?.trimmingCharacters(in: .whitespacesAndNewlines) ?? clean
-    }
-
-    /// Photoreal version of an image (the exact 3D render or a photo of the site).
-    /// `engine`: nil — the render model picked on the «Дизайн» step first, the next engine when it fails;
-    /// an engine id — only that engine (owner comparison).
-    func photorealRender(_ image: UIImage, prompt: String, engine: String? = nil, references: [MaterialReference] = []) async throws -> RenderedImage {
-        if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
-            // A server before 1.3 knows only "flux" and "gpt".
-            let chosen = engine ?? (aiCapabilities.imageEngines.isEmpty && aiCapabilities.renderModels.isEmpty ? aiCapabilities.imageEdit.first ?? "auto" : "auto")
-            let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: engine == nil ? renderModel.engineID : nil, references: references)
-            track("photoreal_server")
-            registerMeaningfulAction()
-            return result
-        }
-        // The user's own OpenRouter key on this iPhone: the picked model first.
-        if let key = OpenRouterImageClient.configuredKey {
-            // A given engine (owner comparison) runs alone; otherwise the picked model, then the others.
-            let order = engine.map { [$0.hasPrefix("openrouter:") ? String($0.dropFirst("openrouter:".count)) : $0] } ?? renderModel.order
-            let result = try await OpenRouterImageClient(apiKey: key).render(prompt: prompt, reference: image, models: order)
-            track("photoreal_openrouter")
-            registerMeaningfulAction()
-            return result
-        }
-        // Owner's debug builds with keys in the app.
-        if let key = FluxClient.configuredKey {
-            let picture = try await FluxClient(apiKey: key, model: .max).edit(image, prompt: prompt)
-            track("flux_render")
-            registerMeaningfulAction()
-            return RenderedImage(image: picture, engine: "local:flux-kontext-max", title: "FLUX Kontext Max")
-        }
-        if let key = OpenAIImageClient.configuredKey {
-            let picture = try await OpenAIImageClient(apiKey: key).edit(image, prompt: prompt)
-            track("gpt_render")
-            registerMeaningfulAction()
-            return RenderedImage(image: picture, engine: "local:gpt-image", title: "GPT Image")
-        }
-        throw ClaudeError.api("Картинки ИИ не подключены: впишите OPENROUTER_API_KEY в AIServer.plist.")
-    }
-
-    /// Photoreal pictures by description: the server's picture engines, or a FLUX key in the owner's debug build.
-    var picturesByDescriptionAvailable: Bool { !aiCapabilities.imageEngines.isEmpty || OpenRouterImageClient.isConfigured || FluxClient.isConfigured }
-
-    /// Picture by description, without a source photo: the server's picture engines (or Kandinsky / Alice AI ART);
-    /// FLUX.2 with a key in the owner's debug build.
-    func pictureByDescription(_ prompt: String) async throws -> UIImage {
-        if let base = AIServerConfig.baseURL, aiCapabilities.imageGenerate || !aiCapabilities.imageEngines.isEmpty {
-            let picture = try await ServerAIClient(base: base).generateImage(prompt: prompt, prefer: renderModel.engineID)
-            track("picture_server")
-            registerMeaningfulAction()
-            return picture
-        }
-        if let key = OpenRouterImageClient.configuredKey {
-            let result = try await OpenRouterImageClient(apiKey: key).render(prompt: prompt, reference: nil, models: renderModel.order)
-            track("picture_openrouter")
-            registerMeaningfulAction()
-            return result.image
-        }
-        guard let key = FluxClient.configuredKey else { throw ClaudeError.api("Картинки ИИ не подключены: впишите OPENROUTER_API_KEY в AIServer.plist.") }
-        let picture = try await FluxClient(apiKey: key).generate(prompt: prompt)
-        track("flux_generate")
-        registerMeaningfulAction()
-        return picture
-    }
-
-    /// AI interior concept for a plan: the AI (app server, or Claude directly in the owner's debug builds) chooses
-    /// the items, their real sizes and where they belong (wall, corner, next to what) and writes the finishes;
-    /// `LayoutEngine` places everything by the rules. Without a working AI the built‑in designer does the same on the iPhone.
-    func generateDesign(for plan: FloorPlan, planImage: UIImage?, style: String, purpose: String, wishes: String) async throws -> DesignProposal {
-        let room = DesignComposer.room(plan: plan, purpose: purpose)
-        let request = """
-        Помещение: \(purpose). Стиль: \(style).
-        \(room.rulesRussian)
-        Пожелания клиента: \(wishes.isEmpty ? "нет, предложи лучший вариант" : wishes)
-        План помещения (JSON): \(PlanWalls.aiDescription(plan))
-        На картинке — тот же план сверху, номера стен в кружках. Выбери состав мебели и оборудования с реальными размерами и привязками к стенам и друг к другу — координаты не нужны, расстановку по правилам сделает приложение.
-        """
-        // Without a working AI (no key, disabled account, no internet) the built‑in designer makes the project on the iPhone.
-        func offline() throws -> DesignProposal {
-            guard let proposal = OfflineDesigner.propose(plan: plan, style: style, purpose: purpose, wishes: wishes) else {
-                throw ClaudeError.api("Не удалось расставить предметы в этом помещении. Проверьте скан.")
-            }
-            track("design_offline")
-            registerMeaningfulAction()
-            return proposal
-        }
-        guard claudeClient != nil else { return try offline() }
-        do { return try await aiDesign(for: plan, planImage: planImage, purpose: purpose, request: request) }
-        catch { return try offline() }
-    }
-
-    private func aiDesign(for plan: FloorPlan, planImage: UIImage?, purpose: String, request: String) async throws -> DesignProposal {
-        guard let claude = designEngine else { throw ClaudeError.noKey }
-        let picked = designModel
-        func ask(_ text: String) async throws -> DesignProposal {
-            let answer = try await claude.structuredAnswer(system: ClaudePrompts.designSystem, turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
-            var proposal = try DesignComposer.proposal(from: answer.data, plan: plan, purpose: purpose)
-            // Which model made it: the one that answered, or the picked one when the engine does not say.
-            proposal.designModel = answer.model ?? (modelChoiceWorks.design ? picked.rawValue : nil)
-            return proposal
-        }
-        var proposal = try await ask(request)
-        if proposal.furniture.isEmpty {
-            // An empty layout gives an empty plan and an empty 3D model: ask once more, explicitly.
-            let retry = request + "\n\nВАЖНО: в прошлом ответе не было предметов или ни один не поместился. Обязательно заполни items реальными предметами с размерами в метрах, которые помещаются в эту комнату."
-            if let second = try? await ask(retry), !second.furniture.isEmpty { proposal = second }
-        }
-        guard !proposal.furniture.isEmpty else { throw ClaudeError.api("ИИ не прислал расстановку. Нажмите «Создать» ещё раз.") }
-        track("design_ai")
-        registerMeaningfulAction()
-        return proposal
-    }
-
-    func createVisualization(style: String, brief: String, source: UIImage?) async throws -> UIImage {
-        guard let url = serverURL("/v1/public/visualization") else { throw VisualizationError.serverAddress }
-        var values: [String: AnyEncodable] = ["style": AnyEncodable(style), "brief": AnyEncodable(brief)]
-        if let source { values["imageBase64"] = AnyEncodable(try Self.compactJPEG(source, maxDimension: 1600, quality: 0.78, limit: 5_000_000, failure: VisualizationError.imagePreparation).base64EncodedString()) }
-        let (data, http) = try await postJSON(url, body: try JSONEncoder().encode(values), timeout: 120)
-        guard let http else { throw VisualizationError.server }
-        guard (200...299).contains(http.statusCode) else {
-            throw Self.serverMessage(data).map { VisualizationError.message($0) } ?? VisualizationError.server
-        }
-        let result = try JSONDecoder().decode(VisualizationResponse.self, from: data)
-        guard let generated = Data(base64Encoded: result.imageBase64), let image = UIImage(data: generated) else { throw VisualizationError.imageDecoding }
-        return image
-    }
-
-    private static func compactJPEG(_ image: UIImage, maxDimension: CGFloat, quality: CGFloat, limit: Int, failure: Error) throws -> Data {
-        let scale = min(1, maxDimension / max(image.size.width, image.size.height))
-        let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
-        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
-        let normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        guard let data = normalized.jpegData(compressionQuality: quality), data.count <= limit else { throw failure }
-        return data
-    }
-
     // MARK: Analytics (anonymous)
 
     func track(_ name: String) {
@@ -1309,22 +774,4 @@ enum VisualizationError: LocalizedError {
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
         Task { _ = try? await postJSON(url, body: body, timeout: 10) }
     }
-}
-
-enum ProjectPhotoError: LocalizedError {
-    case encoding, tooLarge
-    var errorDescription: String? { switch self { case .encoding: return "Не удалось подготовить фото."; case .tooLarge: return "Выберите фото меньшего размера." } }
-}
-
-struct AnyEncodable: Encodable {
-    private let encodeValue: (Encoder) throws -> Void
-    init<T: Encodable>(_ value: T) { encodeValue = value.encode }
-    func encode(to encoder: Encoder) throws { try encodeValue(encoder) }
-}
-enum PriceBookError: LocalizedError { case empty, server; var errorDescription: String? { switch self { case .empty: return "В прайсе нет позиций."; case .server: return "Сервер не принял запрос." } } }
-struct ARTransfer: Identifiable {
-    let id = UUID()
-    let kind: CalculationKind
-    let key: String
-    let value: Double
 }

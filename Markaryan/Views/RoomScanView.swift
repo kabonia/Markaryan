@@ -147,7 +147,7 @@ struct RoomScanView: View {
                 Image(systemName: "cube.transparent").font(.system(size: 52, weight: .semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 96, height: 96).background(Theme.orange, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                 Text("Планировка за минуту").font(.system(.largeTitle, weight: .bold)).tracking(-1)
-                Text("iPhone сканирует комнату лидаром: стены, окна, двери и мебель. Получите точный план сверху с размерами, 3D‑модель и дизайн‑проект от ИИ прямо по этой планировке.").foregroundStyle(Theme.muted)
+                Text("iPhone Pro сканирует комнату: стены, окна, двери и мебель. Получите точный план сверху с размерами, 3D‑модель и дизайн‑проект от ИИ прямо по этой планировке.").foregroundStyle(Theme.muted)
                 VStack(alignment: .leading, spacing: 10) {
                     Label("Включите свет и откройте двери", systemImage: "lightbulb")
                     Label("Держите iPhone на уровне груди", systemImage: "iphone")
@@ -160,7 +160,7 @@ struct RoomScanView: View {
                         Label("Кухня‑гостиная — снимайте как одну комнату: так план и материалы будут цельными.", systemImage: "rectangle.split.2x1")
                         Label("Арка или проём без двери — закончите комнату у проёма и нажмите «Следующая комната».", systemImage: "door.left.hand.open")
                         Label("Коридор и холл — отдельной комнатой: в расчёте материалов у них свой набор работ.", systemImage: "arrow.left.and.right")
-                        Label("Г‑образная комната и ниши — обойдите все углы, лидар сам соберёт сложный контур.", systemImage: "square.on.square.dashed")
+                        Label("Г‑образная комната и ниши — обойдите все углы, iPhone сам соберёт сложный контур.", systemImage: "square.on.square.dashed")
                         Label("Мебель вплотную к стене — по возможности отодвиньте: иначе стена за ней будет короче.", systemImage: "sofa")
                     }
                     .font(.footnote).foregroundStyle(Theme.muted).padding(.top, 6)
@@ -179,7 +179,7 @@ struct RoomScanView: View {
                         store.track("room_scan_start")
                     }
                 } else {
-                    InfoNote(text: "Для скана нужен iPhone с лидаром (модели Pro начиная с iPhone 12 Pro). На этом iPhone постройте план по углам пола: AR‑студия → «Площадь» → обойдите углы → «Сохранить как план».")
+                    InfoNote(text: "Для скана нужен iPhone Pro (начиная с iPhone 12 Pro). На этом iPhone постройте план по углам пола: AR‑студия → «Площадь» → обойдите углы → «Сохранить как план».")
                     PrimaryButton(title: "Открыть контур в AR", icon: "point.topleft.down.to.point.bottomright.curvepath") {
                         dismiss()
                         Task { try? await Task.sleep(for: .milliseconds(500)); store.showAR = true }

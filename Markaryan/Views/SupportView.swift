@@ -112,6 +112,7 @@ struct SupportComposeView: View {
                         Image(uiImage: photo).resizable().scaledToFit().frame(height: 90).clipShape(RoundedRectangle(cornerRadius: 10))
                         Spacer()
                         Button(role: .destructive) { self.photo = nil; pickerItem = nil } label: { Image(systemName: "trash") }
+                            .accessibilityLabel("Убрать фото")
                     }
                 }
             } footer: { Text("Необязательно. Снимок экрана помогает понять, что пошло не так.") }

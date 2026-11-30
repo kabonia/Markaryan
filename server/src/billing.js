@@ -11,6 +11,11 @@ export const enabled = () => process.env.BILLING_ENABLED === '1';
 export const WELCOME_CREDITS = Number(process.env.BILLING_WELCOME || 10);
 /** Free helper questions per day; after them every question costs 1 credit. */
 export const HELPER_FREE_PER_DAY = Number(process.env.BILLING_HELPER_FREE || 20);
+/**
+ * Бесплатно в день: функции дешевле минимальной цены (1 кредит ≈ 10 ₽ чистыми) — с ценой ×3–4 их не выставить,
+ * поэтому они бесплатны в пределах квоты, дальше — 1 кредит (злоупотребление ограничено дневными лимитами).
+ */
+export const FREE_PER_DAY = { helper: HELPER_FREE_PER_DAY, enhance: 20, finish: 10 };
 /** Welcome credits: at most this many new accounts per IP in 30 days (reinstalling the app is not a credit farm). */
 const WELCOME_PER_IP = 3;
 
@@ -34,6 +39,11 @@ export const PRICES = {
   smetaPage: 14,      // каждый следующий лист: ≈ 40 ₽ → 140 ₽, +250 %
   houseRoof: 1,       // только прямой вызов API: в приложении крыша по фото входит в «3D‑обмер дома» (2,7 ₽)
   houseScan: 9,       // 3D‑обмер дома с крышей по фото: с GPU ≈ 26 ₽ → 90 ₽, +246 % (без GPU ≈ 3 ₽); при неудаче — возврат
+  // Видеокарта RTX 4090 ≈ 90 ₽/ч = 1,5 ₽/мин (посекундно). Себестоимость — время задания + передача кадров.
+  photo3d: 6,         // фото‑3D скан на видеокарте: 10–13 мин ≈ 15–19 ₽ → 60 ₽ (×3,2–4); при неудаче — возврат
+  walk4: 1,           // «Кино‑прогулка»: 1 кредит за каждые 4 кадра (≈ 0,5 ₽/кадр + 1,5 ₽ на задание): 8 кадров ≈ 5,5 ₽ → 20 ₽ (×3,6)
+  enhance: 1,         // «Улучшить до 4K»: ≈ 0,3 ₽ — 20 в день бесплатно (FREE_PER_DAY), дальше 1 кредит
+  finish: 1,          // «Примерка отделки»: ≈ 0,4 ₽ — 10 в день бесплатно (FREE_PER_DAY), дальше 1 кредит
 };
 export const SMETA_MAX_PAGES = 100;
 export const TEXT_PER_PAGE = 6000;
@@ -45,6 +55,7 @@ export function price(kind, units = {}) {
     return PRICES.smeta + Math.max(0, sheets - 2) * PRICES.smetaPage;
   }
   if (kind === 'priceEstimate') return Math.max(1, Math.ceil((units.items || 0) / 25)) * PRICES.priceEstimate25;
+  if (kind === 'walk') return Math.max(1, Math.ceil((units.frames || 8) / 4)) * PRICES.walk4;
   return PRICES[kind] ?? 0;
 }
 
@@ -146,12 +157,13 @@ export function findByCode(code) {
 export function charge(installId, kind, units = {}, ip = '') {
   if (!enabled()) return 0;
   const acc = account(installId, ip);
-  if (kind === 'helper') {
-    // Free questions to the helper every day, then 1 credit each.
+  if (FREE_PER_DAY[kind]) {
+    // Бесплатная квота на сегодня (помощник, «Улучшить до 4K», примерка), дальше — по цене.
     const day = new Date().toISOString().slice(0, 10);
-    if (acc.helperDay !== day) { acc.helperDay = day; acc.helperUsed = 0; }
-    acc.helperUsed += 1;
-    if (acc.helperUsed <= HELPER_FREE_PER_DAY) { save(); return 0; }
+    if (acc.freeDay !== day) { acc.freeDay = day; acc.freeUsed = {}; }
+    acc.freeUsed ||= {};
+    acc.freeUsed[kind] = (acc.freeUsed[kind] || 0) + 1;
+    if (acc.freeUsed[kind] <= FREE_PER_DAY[kind]) { save(); return 0; }
   }
   const fromPack = usePack(acc, kind, units);
   const amount = fromPack ? fromPack.credits : price(kind, units);
@@ -201,11 +213,15 @@ export function refund(installId, kind, amount) {
   const acc = account(installId);
   const uses = acc.packUses || [];
   const index = uses.map((u) => u.kind).lastIndexOf(kind);
+  let restored = false;
   if (index >= 0 && Date.now() - uses[index].at < 3_600_000) {
     const [use] = uses.splice(index, 1);
     for (const [k, n] of Object.entries(use.used)) acc.packs[k] = (acc.packs[k] || 0) + n;
     log({ installId, type: 'pack-refund', kind, used: use.used, balance: acc.credits });
+    restored = true;
   }
+  // Бесплатная попытка из дневной квоты не сгорает, если функция не сработала.
+  if (!amount && !restored && FREE_PER_DAY[kind] && acc.freeUsed?.[kind] > 0) acc.freeUsed[kind] -= 1;
   if (!amount) { save(); return; }
   acc.credits += amount;
   log({ installId, type: 'refund', kind, credits: amount, balance: acc.credits });
@@ -320,7 +336,7 @@ export function me(installId) {
     enabled: enabled(), code: acc.code, credits: acc.credits, plan: active,
     autopay: acc.autopay ? { on: acc.autopay.on, title: acc.autopay.title } : null,
     packs: Object.fromEntries(Object.entries(acc.packs || {}).filter(([, n]) => n > 0)),
-    prices: PRICES, helperFreePerDay: HELPER_FREE_PER_DAY, smetaMaxPages: SMETA_MAX_PAGES, textPerPage: TEXT_PER_PAGE,
+    prices: PRICES, helperFreePerDay: HELPER_FREE_PER_DAY, freePerDay: FREE_PER_DAY, smetaMaxPages: SMETA_MAX_PAGES, textPerPage: TEXT_PER_PAGE,
     products: PRODUCTS.map(({ id, title, titleEn, plan, credits, rub, usd, apple, days, grants, includes }) => ({ id, title, titleEn, plan: plan || null, credits, rub, usd, apple, days: days || null, grants: grants || null, includes: includes || null })),
     payUrl: process.env.PAY_PAGE_URL || null,
   };

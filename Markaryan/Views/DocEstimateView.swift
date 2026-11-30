@@ -12,7 +12,7 @@ struct DocEstimateHubView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 SectionTitle(eyebrow: "Сметный отдел ИИ", title: "Смета по документам")
-                Text("АР, КР, ТЗ, готовая смета в Excel или просто перечень работ — объёмы снимут два независимых ИИ‑агента, нормы расхода посчитает нормировщик, цены — по рынку вашего города, а аудитор проверит пропуски и ошибки.")
+                Text("Чертежи проекта (АР, КР), ТЗ, готовая смета в Excel или просто список работ — объёмы снимут два независимых ИИ‑агента, нормы расхода посчитает нормировщик, цены — по рынку вашего города, а аудитор проверит пропуски и ошибки.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 NavigationLink { DocEstimateNewView() } label: {
                     HStack(spacing: 14) {

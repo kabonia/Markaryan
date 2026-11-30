@@ -1,0 +1,224 @@
+import SwiftUI
+import Combine
+import UIKit
+
+// ИИ: движки, помощник, дизайн‑концепция, фотореалистичные картинки — часть AppStore.
+extension AppStore {
+    // MARK: Claude
+
+    var usesClaude: Bool { aiPreference != .server && hasClaudeKey }
+    var aiEngineTitle: String {
+        guard usesClaude && AIServerConfig.baseURL == nil else { return "Сервер приложения" }
+        let model = claudeModel.title.components(separatedBy: " — ").first ?? "Claude"
+        return OpenRouterImageClient.isConfigured ? "\(model) через OpenRouter" : model
+    }
+    /// The AI the app talks to: the app's AI server when its address is set; otherwise the user's own key
+    /// (Anthropic or OpenRouter) from the Keychain of this iPhone. Keys from files in the app — only in debug builds.
+    var claudeClient: (any AIEngine)? {
+        if let base = AIServerConfig.baseURL { return ServerAIClient(base: base) }
+        guard usesClaude, let key = ClaudeClient.currentKey else { return nil }
+        return ClaudeClient(apiKey: key, model: claudeModel.rawValue, workspaceID: ClaudeClient.isOpenRouterKey(key) ? nil : ClaudeClient.currentWorkspaceID)
+    }
+    /// The helper's AI: the server's cheap fast model; with the owner's own key — Claude Haiku.
+    var helperEngine: (any AIEngine)? {
+        if let base = AIServerConfig.baseURL { return ServerAIClient(base: base, tier: "helper") }
+        guard usesClaude, let key = ClaudeClient.currentKey else { return nil }
+        return ClaudeClient(apiKey: key, model: ClaudeModel.haiku.rawValue, workspaceID: ClaudeClient.isOpenRouterKey(key) ? nil : ClaudeClient.currentWorkspaceID)
+    }
+    /// The AI for the concept and the layout: the same engine as `claudeClient`, with the model picked on the
+    /// «Дизайн» step first and the other models behind it. A key of Anthropic itself runs Claude models only.
+    private var designEngine: (any AIEngine)? {
+        // Сервер сам ставит первой лучшую модель для дизайна и держит запасные.
+        if let base = AIServerConfig.baseURL { return ServerAIClient(base: base) }
+        guard usesClaude, let key = ClaudeClient.currentKey else { return nil }
+        if ClaudeClient.isOpenRouterKey(key) {
+            return ClaudeClient(apiKey: key, model: designModel.rawValue, workspaceID: nil, fallbacks: designModel.fallbacks)
+        }
+        return ClaudeClient(apiKey: key, model: designModel.anthropicID ?? claudeModel.rawValue, workspaceID: ClaudeClient.currentWorkspaceID)
+    }
+
+    /// Some AI answers now: the server or a key on this iPhone.
+    var aiAvailable: Bool { claudeClient != nil }
+    var usesAIServer: Bool { AIServerConfig.baseURL != nil }
+
+    func refreshAICapabilities() async {
+        guard let base = AIServerConfig.baseURL, let caps = try? await ServerAIClient(base: base).capabilities() else { return }
+        aiCapabilities = caps
+    }
+    func testClaude() async -> String {
+        guard let claude = claudeClient else { return "ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist и пересоберите приложение." }
+        do {
+            let answer = try await claude.complete(system: "Отвечай одним коротким предложением по-русски.", turns: [ClaudeTurn(role: .user, text: "Скажи, что ты готов помогать.")], maxTokens: 60)
+            return String(localized: "Работает: \(answer)")
+        } catch { return error.localizedDescription }
+    }
+    static func turns(history: [(question: String, answer: String)], question: String, image: UIImage?) -> [ClaudeTurn] {
+        var turns: [ClaudeTurn] = []
+        for pair in history.suffix(8) {
+            turns.append(ClaudeTurn(role: .user, text: pair.question))
+            turns.append(ClaudeTurn(role: .assistant, text: pair.answer))
+        }
+        turns.append(ClaudeTurn(role: .user, text: question, image: image))
+        return turns
+    }
+    /// Streaming answer from Claude, or nil when the server engine is used.
+    func streamAssistant(question: String, context: AIAssistantContext, history: [(question: String, answer: String)], image: UIImage?) -> AsyncThrowingStream<String, Error>? {
+        guard let claude = usesAIServer ? helperEngine : claudeClient else { return nil }
+        track("assistant_stream")
+        return claude.stream(system: ClaudePrompts.assistantSystem(context: context), turns: Self.turns(history: history, question: question, image: image), maxTokens: 2500)
+    }
+
+    // MARK: Pictures: photoreal render of the exact 3D model, pictures by description
+
+    /// Picture engines on the server, in its order (the first answers when no engine is chosen),
+    /// and the render models it offers — so the owner's comparison covers the three choices too.
+    var imageEngines: [ImageEngine] {
+        let engines = aiCapabilities.imageEngines
+        return engines + aiCapabilities.renderModels.filter { choice in !engines.contains { $0.id == choice.id } }
+    }
+
+    /// Something can turn the exact 3D render into a photo: the server, or a key in the owner's debug build.
+    var photorealAvailable: Bool {
+        !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || OpenRouterImageClient.isConfigured || FluxClient.isConfigured || OpenAIImageClient.isConfigured
+    }
+
+    /// Image models understand English best: the AI translates the brief when it is available.
+    func englishPrompt(_ text: String) async -> String {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil, let claude = helperEngine else { return clean }
+        let translated = try? await claude.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
+        return translated?.trimmingCharacters(in: .whitespacesAndNewlines) ?? clean
+    }
+
+    /// Photoreal version of an image (the exact 3D render or a photo of the site).
+    /// `engine`: nil — the render model picked on the «Дизайн» step first, the next engine when it fails;
+    /// an engine id — only that engine (owner comparison).
+    func photorealRender(_ image: UIImage, prompt: String, engine: String? = nil, references: [MaterialReference] = []) async throws -> RenderedImage {
+        if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
+            // A server before 1.3 knows only "flux" and "gpt".
+            let chosen = engine ?? (aiCapabilities.imageEngines.isEmpty && aiCapabilities.renderModels.isEmpty ? aiCapabilities.imageEdit.first ?? "auto" : "auto")
+            let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: nil, references: references)
+            track("photoreal_server")
+            registerMeaningfulAction()
+            return result
+        }
+        // The user's own OpenRouter key on this iPhone: the picked model first.
+        if let key = OpenRouterImageClient.configuredKey {
+            // A given engine (owner comparison) runs alone; otherwise the picked model, then the others.
+            let order = engine.map { [$0.hasPrefix("openrouter:") ? String($0.dropFirst("openrouter:".count)) : $0] } ?? renderModel.order
+            let result = try await OpenRouterImageClient(apiKey: key).render(prompt: prompt, reference: image, models: order)
+            track("photoreal_openrouter")
+            registerMeaningfulAction()
+            return result
+        }
+        // Owner's debug builds with keys in the app.
+        if let key = FluxClient.configuredKey {
+            let picture = try await FluxClient(apiKey: key, model: .max).edit(image, prompt: prompt)
+            track("flux_render")
+            registerMeaningfulAction()
+            return RenderedImage(image: picture, engine: "local:flux-kontext-max", title: "FLUX Kontext Max")
+        }
+        if let key = OpenAIImageClient.configuredKey {
+            let picture = try await OpenAIImageClient(apiKey: key).edit(image, prompt: prompt)
+            track("gpt_render")
+            registerMeaningfulAction()
+            return RenderedImage(image: picture, engine: "local:gpt-image", title: "GPT Image")
+        }
+        throw ClaudeError.api("Картинки ИИ не подключены: впишите OPENROUTER_API_KEY в AIServer.plist.")
+    }
+
+    /// Photoreal pictures by description: the server's picture engines, or a FLUX key in the owner's debug build.
+    var picturesByDescriptionAvailable: Bool { !aiCapabilities.imageEngines.isEmpty || OpenRouterImageClient.isConfigured || FluxClient.isConfigured }
+
+    /// Picture by description, without a source photo: the server's picture engines (or Kandinsky / Alice AI ART);
+    /// FLUX.2 with a key in the owner's debug build.
+    func pictureByDescription(_ prompt: String) async throws -> UIImage {
+        if let base = AIServerConfig.baseURL, aiCapabilities.imageGenerate || !aiCapabilities.imageEngines.isEmpty {
+            let picture = try await ServerAIClient(base: base).generateImage(prompt: prompt, prefer: nil)
+            track("picture_server")
+            registerMeaningfulAction()
+            return picture
+        }
+        if let key = OpenRouterImageClient.configuredKey {
+            let result = try await OpenRouterImageClient(apiKey: key).render(prompt: prompt, reference: nil, models: renderModel.order)
+            track("picture_openrouter")
+            registerMeaningfulAction()
+            return result.image
+        }
+        guard let key = FluxClient.configuredKey else { throw ClaudeError.api("Картинки ИИ не подключены: впишите OPENROUTER_API_KEY в AIServer.plist.") }
+        let picture = try await FluxClient(apiKey: key).generate(prompt: prompt)
+        track("flux_generate")
+        registerMeaningfulAction()
+        return picture
+    }
+
+    /// AI interior concept for a plan: the AI (app server, or Claude directly in the owner's debug builds) chooses
+    /// the items, their real sizes and where they belong (wall, corner, next to what) and writes the finishes;
+    /// `LayoutEngine` places everything by the rules. Without a working AI the built‑in designer does the same on the iPhone.
+    func generateDesign(for plan: FloorPlan, planImage: UIImage?, style: String, purpose: String, wishes: String) async throws -> DesignProposal {
+        let room = DesignComposer.room(plan: plan, purpose: purpose)
+        let request = """
+        Помещение: \(purpose). Стиль: \(style).
+        \(room.rulesRussian)
+        Пожелания клиента: \(wishes.isEmpty ? "нет, предложи лучший вариант" : wishes)
+        План помещения (JSON): \(PlanWalls.aiDescription(plan))
+        На картинке — тот же план сверху, номера стен в кружках. Выбери состав мебели и оборудования с реальными размерами и привязками к стенам и друг к другу — координаты не нужны, расстановку по правилам сделает приложение.
+        """
+        // Without a working AI (no key, disabled account, no internet) the built‑in designer makes the project on the iPhone.
+        func offline() throws -> DesignProposal {
+            guard let proposal = OfflineDesigner.propose(plan: plan, style: style, purpose: purpose, wishes: wishes) else {
+                throw ClaudeError.api("Не удалось расставить предметы в этом помещении. Проверьте скан.")
+            }
+            track("design_offline")
+            registerMeaningfulAction()
+            return proposal
+        }
+        guard claudeClient != nil else { return try offline() }
+        do { return try await aiDesign(for: plan, planImage: planImage, purpose: purpose, request: request) }
+        catch { return try offline() }
+    }
+
+    private func aiDesign(for plan: FloorPlan, planImage: UIImage?, purpose: String, request: String) async throws -> DesignProposal {
+        guard let claude = designEngine else { throw ClaudeError.noKey }
+        func ask(_ text: String) async throws -> DesignProposal {
+            let answer = try await claude.structuredAnswer(system: ClaudePrompts.designSystem, turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
+            var proposal = try DesignComposer.proposal(from: answer.data, plan: plan, purpose: purpose)
+            // Which model made it: the one that answered, or the picked one when the engine does not say.
+            proposal.designModel = answer.model
+            return proposal
+        }
+        var proposal = try await ask(request)
+        if proposal.furniture.isEmpty {
+            // An empty layout gives an empty plan and an empty 3D model: ask once more, explicitly.
+            let retry = request + "\n\nВАЖНО: в прошлом ответе не было предметов или ни один не поместился. Обязательно заполни items реальными предметами с размерами в метрах, которые помещаются в эту комнату."
+            if let second = try? await ask(retry), !second.furniture.isEmpty { proposal = second }
+        }
+        guard !proposal.furniture.isEmpty else { throw ClaudeError.api("ИИ не прислал расстановку. Нажмите «Создать» ещё раз.") }
+        track("design_ai")
+        registerMeaningfulAction()
+        return proposal
+    }
+
+    func createVisualization(style: String, brief: String, source: UIImage?) async throws -> UIImage {
+        guard let url = serverURL("/v1/public/visualization") else { throw VisualizationError.serverAddress }
+        var values: [String: AnyEncodable] = ["style": AnyEncodable(style), "brief": AnyEncodable(brief)]
+        if let source { values["imageBase64"] = AnyEncodable(try Self.compactJPEG(source, maxDimension: 1600, quality: 0.78, limit: 5_000_000, failure: VisualizationError.imagePreparation).base64EncodedString()) }
+        let (data, http) = try await postJSON(url, body: try JSONEncoder().encode(values), timeout: 120)
+        guard let http else { throw VisualizationError.server }
+        guard (200...299).contains(http.statusCode) else {
+            throw Self.serverMessage(data).map { VisualizationError.message($0) } ?? VisualizationError.server
+        }
+        let result = try JSONDecoder().decode(VisualizationResponse.self, from: data)
+        guard let generated = Data(base64Encoded: result.imageBase64), let image = UIImage(data: generated) else { throw VisualizationError.imageDecoding }
+        return image
+    }
+
+    private static func compactJPEG(_ image: UIImage, maxDimension: CGFloat, quality: CGFloat, limit: Int, failure: Error) throws -> Data {
+        let scale = min(1, maxDimension / max(image.size.width, image.size.height))
+        let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
+        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
+        let normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let data = normalized.jpegData(compressionQuality: quality), data.count <= limit else { throw failure }
+        return data
+    }
+}

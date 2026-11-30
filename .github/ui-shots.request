@@ -1,6 +1,18 @@
-# Фотореалистичные демо
-onboarding-live
-onboarding:2
-intro:walkthrough
-intro:houseScan
+# Проверка 30.11 (2): всё без видеокарты (нейросети на iPhone), правка моделей руками, основные экраны
 home
+design
+photoscan
+photomodel
+twin
+walk@10
+finish
+finishrun@45
+cinewalk@8
+meshedit@10
+billing
+profile
+calcs
+projects
+frames:finish
+frames:cine
+frames:mesh

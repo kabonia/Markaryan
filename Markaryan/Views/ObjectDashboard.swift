@@ -193,7 +193,7 @@ struct ObjectDashboard: View {
     private var acceptanceDone: Bool { let c = acceptanceChecks; return !c.isEmpty && c.allSatisfy { $0.ok || $0.fixed } }
     private var acceptanceDetail: String {
         let c = acceptanceChecks
-        if c.isEmpty { return "Ровность лидаром и дефекты по фото → акт" }
+        if c.isEmpty { return "Ровность с iPhone Pro и дефекты по фото → акт" }
         let open = c.filter { !$0.ok && !$0.fixed }.count
         return open == 0 ? "Проверок \(c.count), замечаний нет" : "Замечаний: \(open) из \(c.count) проверок"
     }
@@ -430,12 +430,7 @@ struct VoiceCommandCard: View {
 
     private static func request(_ path: String, method: String, body: [String: Any]? = nil) async throws -> [String: Any] {
         guard let base = AIServerConfig.marketURL else { throw ClaudeError.api("Нет связи с сервером.") }
-        var r = URLRequest(url: base.appendingPathComponent(path))
-        r.httpMethod = method
-        r.timeoutInterval = 60
-        r.setValue(AIServerConfig.installID, forHTTPHeaderField: "X-Install-ID")
-        if !AIServerConfig.appToken.isEmpty { r.setValue(AIServerConfig.appToken, forHTTPHeaderField: "X-App-Token") }
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var r = AIServerConfig.request(base, path, method: method, timeout: 60)
         if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let (data, response) = try await URLSession.shared.data(for: r)
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]

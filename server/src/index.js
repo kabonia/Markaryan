@@ -23,6 +23,10 @@ import * as shares from './shares.js';
 import * as objectSync from './object-sync.js';
 import * as solar from './solar.js';
 import * as tenders from './tenders.js';
+import * as photo3d from './photo3d.js';
+import * as media from './media.js';
+import * as attest from './attest.js';
+import * as pages from './pages.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
@@ -57,6 +61,18 @@ async function readBody(req, limit = config.maxBodyBytes) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw new ApiError(400, 'Неверный формат запроса.'); }
 }
 
+/** Сырое тело (кадр JPEG для сборки на видеокарте). */
+async function readRaw(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new ApiError(413, 'Слишком большой кадр.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 /** Тело формы из браузера (x-www-form-urlencoded) — для страниц тендера. */
 async function readForm(req, limit = 64 * 1024) {
   const chunks = [];
@@ -87,6 +103,21 @@ function consume(kind, installId, ip, units, billingKind) {
 function refund(kind, installId, ip, amount) {
   limitRefund(kind, installId, ip);
   billing.refund(installId, kind, amount);
+}
+/** Готовый файл; для видео — с поддержкой Range (плееры запрашивают по частям). */
+function sendFile(req, res, file) {
+  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+  const headers = { 'Content-Type': file.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  if (range && (range[1] || range[2])) {
+    let start = range[1] ? Number(range[1]) : Math.max(0, file.size - Number(range[2]));
+    let end = range[1] && range[2] ? Math.min(Number(range[2]), file.size - 1) : file.size - 1;
+    if (start >= file.size || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${file.size}` }); res.end(); return; }
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${file.size}`, 'Content-Length': end - start + 1 });
+    fs.createReadStream(file.path, { start, end }).pipe(res);
+    return;
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': file.size });
+  fs.createReadStream(file.path).pipe(res);
 }
 function html(res, page) {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -149,16 +180,44 @@ async function handle(req, res) {
   if (req.method === 'GET' && contractorPath) {
     try { return html(res, tenders.contractorPage(contractorPath[1])); } catch (error) { return html(res, tenders.errorPage(error.message)); }
   }
+  // Публичные страницы для App Store: политика конфиденциальности и поддержка (форма → менеджеру в Telegram).
+  if (req.method === 'GET' && (url.pathname === '/privacy' || url.pathname === '/privacy/')) return html(res, pages.privacy(pages.language(req, url)));
+  if (url.pathname === '/support' || url.pathname === '/support/') {
+    const lang = pages.language(req, url);
+    if (req.method === 'GET') return html(res, pages.support(lang));
+    if (req.method === 'POST') {
+      const form = await readForm(req, 16 * 1024);
+      if (form.get('website')) return html(res, pages.supportThanks(lang));
+      const text = form.get('text') || '', contact = form.get('contact') || '';
+      try {
+        const visitor = `web-${crypto.createHash('sha256').update(clientIP(req)).digest('hex').slice(0, 16)}`;
+        await support.create(visitor, { text, contact, topic: 'other', language: lang, screen: 'Сайт: поддержка' });
+        return html(res, pages.supportThanks(lang));
+      } catch (error) {
+        return html(res, pages.support(lang, error instanceof ApiError ? error.message : 'Не получилось — попробуйте позже.', { text, contact }));
+      }
+    }
+  }
   if (req.method === 'GET' && url.pathname === '/pay') return html(res, payPage());
   if (req.method === 'GET' && url.pathname === '/pay/done') return html(res, donePage());
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/create') return send(res, 200, await payments.createYookassa(await readBody(req, 64 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/webhook') return send(res, 200, await payments.yookassaWebhook(await readBody(req, 256 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
-  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
+  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media')) return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !sameToken(req.headers['x-app-token'], config.appToken)) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const ip = clientIP(req);
+
+  // Подлинность приложения (App Attest): вызов, аттестация ключа, подтверждение подписью → сессия на 7 дней.
+  if (req.method === 'POST' && url.pathname === '/v1/ai/attest/challenge') return send(res, 200, attest.challenge(installId));
+  if (req.method === 'POST' && url.pathname === '/v1/ai/attest') return send(res, 200, attest.attest(installId, await readBody(req, 64 * 1024)));
+  if (req.method === 'POST' && url.pathname === '/v1/ai/attest/assert') return send(res, 200, attest.assert(installId, await readBody(req, 16 * 1024)));
+  // ИИ и видеокарта — только подлинному приложению (в мягком режиме пока пропускаем всех и считаем).
+  if (((url.pathname.startsWith('/v1/ai/') && url.pathname !== '/v1/ai/capabilities') || url.pathname.startsWith('/v1/media') || url.pathname.startsWith('/v1/photo3d'))
+    && !attest.allow(installId, req.headers['x-app-session'])) {
+    return send(res, 401, { error: 'Обновите приложение: нужна проверка подлинности.', attest: true });
+  }
 
   // Balance, plan and purchases of this installation.
   if (req.method === 'GET' && url.pathname === '/v1/billing/me') return send(res, 200, billing.me(installId));
@@ -188,6 +247,40 @@ async function handle(req, res) {
   if (tenderApi && req.method === 'POST' && tenderApi[2] === 'choose') return send(res, 200, tenders.choose(installId, tenderApi[1], String((await readBody(req, 4096)).bidId || '')));
   if (tenderApi && req.method === 'POST' && tenderApi[2] === 'review') return send(res, 200, tenders.review(installId, tenderApi[1], await readBody(req, 4096)));
   if (url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
+  // Фото‑3D скан в полном качестве: кадры → видеокарта → модель USDZ. Кредиты — при запуске, при сбое возвращаются.
+  if (req.method === 'POST' && url.pathname === '/v1/photo3d') return send(res, 200, photo3d.create(installId));
+  const p3 = /^\/v1\/photo3d\/([0-9a-f-]{36})(?:\/(?:images\/(\d{1,3})|(start|model)))?$/.exec(url.pathname);
+  if (p3 && req.method === 'PUT' && p3[2] !== undefined) return send(res, 200, photo3d.addImage(installId, p3[1], Number(p3[2]), await readRaw(req, photo3d.MAX_IMAGE_BYTES)));
+  if (p3 && req.method === 'POST' && p3[3] === 'start') {
+    const body = await readBody(req, 4096);
+    if (!photo3d.readyToStart(installId, p3[1])) return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo));
+    const paid = consume('photo3d', installId, ip);
+    try { return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo, { paid, ip })); } catch (error) { refund('photo3d', installId, ip, paid); throw error; }
+  }
+  if (p3 && req.method === 'GET' && !p3[3]) return send(res, 200, photo3d.status(installId, p3[1]));
+  if (p3 && req.method === 'GET' && p3[3] === 'model') {
+    const file = photo3d.modelFile(installId, p3[1]);
+    res.writeHead(200, { 'Content-Type': 'model/vnd.usdz+zip', 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store' });
+    fs.createReadStream(file).pipe(res);
+    return;
+  }
+  if (url.pathname.startsWith('/v1/photo3d')) return send(res, 404, { error: 'Не найдено' });
+  // Видеокарта для фото и видео: «Кино‑прогулка» и «Улучшить до 4K». Кредиты — при запуске, при сбое возвращаются.
+  if (req.method === 'POST' && url.pathname === '/v1/media') {
+    const body = await readBody(req, 128 * 1024);
+    return send(res, 200, media.create(installId, String(body.kind || ''), body.plan));
+  }
+  const md = /^\/v1\/media\/([0-9a-f-]{36})(?:\/(?:frames\/(\d{1,2})|(start)|files\/([a-z0-9-]{1,24}\.(?:mp4|json|jpg))))?$/.exec(url.pathname);
+  if (md && req.method === 'PUT' && md[2] !== undefined) return send(res, 200, media.addFrame(installId, md[1], Number(md[2]), await readRaw(req, media.MAX_FRAME_BYTES)));
+  if (md && req.method === 'POST' && md[3] === 'start') {
+    if (!media.readyToStart(installId, md[1])) return send(res, 200, media.start(installId, md[1]));
+    const kind = media.kindOf(installId, md[1]);
+    const paid = consume(kind, installId, ip, kind === 'walk' ? { frames: media.framesOf(installId, md[1]) } : undefined);
+    try { return send(res, 200, media.start(installId, md[1], { paid, ip })); } catch (error) { refund(kind, installId, ip, paid); throw error; }
+  }
+  if (md && req.method === 'GET' && md[4]) return sendFile(req, res, media.file(installId, md[1], md[4]));
+  if (md && req.method === 'GET' && md[2] === undefined && !md[3]) return send(res, 200, media.status(installId, md[1]));
+  if (url.pathname.startsWith('/v1/media')) return send(res, 404, { error: 'Не найдено' });
 
   if (req.method === 'GET' && url.pathname === '/v1/ai/capabilities') {
     const providers = ai.activeProviders();
@@ -197,6 +290,8 @@ async function handle(req, res) {
       imageEdit: legacyEditEngines(), imageEngines: engines, providers, remaining: remaining(installId),
       // What the app offers to choose on the «Дизайн» step.
       designModels: providers.includes('openrouter') ? designChoices() : [], renderModels: renderChoices(),
+      photo3d: photo3d.available(),
+      media: media.available(),
     });
   }
   // «Смета по документам»: create a job (drawings as page pictures — a bigger body), follow it, long-poll for the end.
@@ -524,8 +619,14 @@ const server = http.createServer((req, res) => {
 setInterval(() => payments.renewPlans().catch((error) => console.warn('[pay]', error.message)), 3_600_000).unref();
 server.requestTimeout = 300_000;
 server.headersTimeout = 60_000;
-server.listen(config.port, () => console.log(`АртСтрой server on :${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
+server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
 // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
 houseScans.resume();
 support.startPolling();
+// Сборки на видеокарте: после перезапуска — продолжить; при сбое — вернуть кредиты.
+photo3d.onFailure((job) => refund('photo3d', job.installId, job.ip || '', job.paid || 0));
+photo3d.resume();
+media.onFailure((job) => refund(job.kind, job.installId, job.ip || '', job.paid || 0));
+media.resume();
+setInterval(() => media.sweep(), 3_600_000).unref();
 setInterval(() => houseScans.cleanup(), 6 * 3600_000).unref();
