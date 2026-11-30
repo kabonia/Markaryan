@@ -1,1 +1,1 @@
-measure,tape,ruler,lidar,3d,room,planner,remodel,renovation,contractor,roof,calculator,cost,house,ar
+tape,ruler,lidar,room,planner,remodel,renovation,contractor,roof,calculator,cost,house,ar,scanner
