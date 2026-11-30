@@ -284,7 +284,7 @@ struct AIAssistantReply: Decodable {
     let links: [AIAssistantLocalLink]?
     var localLinks: [AIAssistantLocalLink] { links ?? [] }
 }
-private struct VisualizationResponse: Decodable {
+struct VisualizationResponse: Decodable {
     let imageBase64: String
 }
 
