@@ -54,7 +54,8 @@ struct GPUMediaClient {
     }
 
     func create(_ kind: Kind, plan: [String: Any]) async throws -> String {
-        let body = try JSONSerialization.data(withJSONObject: ["kind": kind.rawValue, "plan": plan])
+        let payload: [String: Any] = ["kind": kind.rawValue, "plan": plan]
+        let body = try JSONSerialization.data(withJSONObject: payload)
         let data = try await send(request("v1/media", method: "POST", type: "application/json", body: body))
         guard let id = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["id"] as? String else { throw ClaudeError.badResponse }
         return id
@@ -175,8 +176,11 @@ struct CineTrack: Decodable {
 
     private static func moved(_ pose: WalkPose?, _ o: [Double]) -> WalkPose? {
         guard let pose, o.count >= 3 else { return pose }
-        let fwd = (cos(pose.yaw), sin(pose.yaw)), right = (-sin(pose.yaw), cos(pose.yaw))
-        return WalkPose(x: pose.x + right.0 * o[0] + fwd.0 * o[1], y: pose.y + right.1 * o[0] + fwd.1 * o[1], yaw: pose.yaw + o[2], pitch: pose.pitch)
+        let c: Double = cos(pose.yaw), sn: Double = sin(pose.yaw)
+        let side: Double = o[0], ahead: Double = o[1]
+        let x: Double = pose.x - sn * side + c * ahead
+        let y: Double = pose.y + c * side + sn * ahead
+        return WalkPose(x: x, y: y, yaw: pose.yaw + o[2], pitch: pose.pitch)
     }
 }
 
@@ -206,20 +210,24 @@ enum CineWalkPlan {
     }
 
     static func make(map: WalkMap?, frames: [PhotoTourFrame], title: String, exterior: Bool = false, bitrate: String? = nil) -> [String: Any] {
-        let shots: [[String: Any]] = frames.map { frame in
+        var shots: [[String: Any]] = []
+        for frame in frames {
             var shot: [String: Any] = [:]
             if let map, let r = frame.room, map.rooms.indices.contains(r) { shot["caption"] = map.rooms[r].name + " · " + Units.area(map.rooms[r].area) }
-            if let p = frame.pose { shot["pose"] = [p.x, p.y, p.yaw] }
-            return shot
+            if let p = frame.pose {
+                let pose: [Double] = [p.x, p.y, p.yaw]
+                shot["pose"] = pose
+            }
+            shots.append(shot)
         }
         var plan: [String: Any] = ["scene": exterior ? "exterior" : "interior", "vfov": exterior ? 48 : 74, "title": title, "brand": brand, "shots": shots]
         if let bitrate { plan["bitrate"] = bitrate }
         if let map {
-            plan["map"] = [
-                "rooms": map.rooms.map { $0.plan.outline.map { [$0.x, $0.y] } },
-                "walls": map.rooms.flatMap { WalkMap.solidParts(of: $0.plan).map { [$0.0.x, $0.0.y, $0.1.x, $0.1.y] } },
-                "windows": map.rooms.flatMap { $0.plan.windows.map { [$0.start.x, $0.start.y, $0.end.x, $0.end.y] } },
-            ]
+            let rooms: [[[Double]]] = map.rooms.map { room in room.plan.outline.map { [$0.x, $0.y] } }
+            let walls: [[Double]] = map.rooms.flatMap { room in WalkMap.solidParts(of: room.plan).map { [$0.0.x, $0.0.y, $0.1.x, $0.1.y] } }
+            let windows: [[Double]] = map.rooms.flatMap { room in room.plan.windows.map { [$0.start.x, $0.start.y, $0.end.x, $0.end.y] } }
+            let mapJSON: [String: Any] = ["rooms": rooms, "walls": walls, "windows": windows]
+            plan["map"] = mapJSON
         }
         return plan
     }

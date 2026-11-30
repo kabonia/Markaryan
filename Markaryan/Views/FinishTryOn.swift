@@ -61,6 +61,14 @@ struct FinishTryOnView: View {
 
     private var nothingChosen: Bool { wall == nil && floor == nil && ceiling == nil }
 
+    private var chosenSummary: String {
+        var parts: [String] = []
+        if let wall { parts.append("Стены".tr + ": " + wall.name.tr) }
+        if let floor { parts.append("Пол".tr + ": " + floor.name.tr) }
+        if let ceiling { parts.append("Потолок".tr + ": " + ceiling.name.tr) }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -224,8 +232,7 @@ struct FinishTryOnView: View {
             BeforeAfterSlider(before: before, after: after)
                 .aspectRatio(after.size.width / max(1, after.size.height), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            Text([wall.map { "Стены: " + $0.name.tr }, floor.map { "Пол: " + $0.name.tr }, ceiling.map { "Потолок: " + $0.name.tr }]
-                .compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted)
+            Text(chosenSummary).font(.caption).foregroundStyle(Theme.muted)
             HStack(spacing: 10) {
                 Button { save(after) } label: {
                     Label(saved ? "Сохранено" : "В Фото", systemImage: saved ? "checkmark" : "square.and.arrow.down").font(.subheadline.weight(.semibold))

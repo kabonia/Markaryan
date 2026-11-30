@@ -415,12 +415,15 @@ struct TwinObjectState: Codable, Equatable {
     func frameHouse(_ node: SCNNode, angle: Double, elevation: Double = 0.3, fill: Double = 0.62) {
         let points = housePoints
         guard let first = points.first else { return }
-        let lo = points.reduce(first) { simd_min($0, $1) }, hi = points.reduce(first) { simd_max($0, $1) }
-        let center = (lo + hi) / 2
-        let vfov = Double(node.camera?.fieldOfView ?? 48) * .pi / 180
-        let tanV = tan(vfov / 2), tanH = tanV * 4 / 3
-        let back = SIMD3<Double>(cos(elevation) * cos(angle), sin(elevation), cos(elevation) * sin(angle))
-        var distance = max(6, simd_length(hi - lo)) * 1.6
+        let lo: SIMD3<Double> = points.reduce(first) { simd_min($0, $1) }
+        let hi: SIMD3<Double> = points.reduce(first) { simd_max($0, $1) }
+        let center: SIMD3<Double> = (lo + hi) / 2
+        let vfov: Double = Double(node.camera?.fieldOfView ?? 48) * .pi / 180
+        let tanV: Double = tan(vfov / 2)
+        let tanH: Double = tanV * 4 / 3
+        let flat: Double = cos(elevation)
+        let back = SIMD3<Double>(flat * cos(angle), sin(elevation), flat * sin(angle))
+        var distance: Double = max(6, simd_length(hi - lo)) * 1.6
         var target = center
         // Подгонка по проекции точек дома: прицел — в середину проекции, расстояние — под нужный размер.
         for _ in 0..<4 {
@@ -434,13 +437,19 @@ struct TwinObjectState: Codable, Equatable {
                 let v = point - eye
                 let z = simd_dot(v, forward)
                 guard z > 0.1 else { continue }
-                let x = simd_dot(v, right) / z, y = simd_dot(v, up) / z
+                let x: Double = simd_dot(v, right) / z
+            let y: Double = simd_dot(v, up) / z
                 minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
             }
             guard maxX > minX, maxY > minY else { break }
-            let depth = simd_length(target - eye)
-            target += right * ((minX + maxX) / 2 * depth) + up * ((minY + maxY) / 2 * depth)
-            distance *= max((maxX - minX) / 2 / (tanH * fill), (maxY - minY) / 2 / (tanV * fill), 0.2)
+            let depth: Double = simd_length(target - eye)
+            let shiftX: Double = (minX + maxX) / 2 * depth
+            let shiftY: Double = (minY + maxY) / 2 * depth
+            target += right * shiftX
+            target += up * shiftY
+            let growX: Double = (maxX - minX) / 2 / (tanH * fill)
+            let growY: Double = (maxY - minY) / 2 / (tanV * fill)
+            distance *= max(growX, growY, 0.2)
         }
         let eye = center + back * distance
         node.position = SCNVector3(Float(eye.x), Float(eye.y), Float(eye.z))

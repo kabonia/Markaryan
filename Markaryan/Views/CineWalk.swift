@@ -105,11 +105,17 @@ struct CineWalkPlayer: View {
     private func minimap(_ map: WalkMap, state: (shot: Int, mix: Double, local: Double, pose: WalkPose?)) -> some View {
         let b = map.bounds
         let aspect = min(1.2, max(0.55, CGFloat(max(0.5, b.maxY - b.minY) / max(0.5, b.maxX - b.minX))))
-        let room = state.mix > 0.5 && rooms.indices.contains(state.shot + 1) ? rooms[state.shot + 1] : (rooms.indices.contains(state.shot) ? rooms[state.shot] : nil)
+        var room: Int? = rooms.indices.contains(state.shot) ? rooms[state.shot] : nil
+        if state.mix > 0.5, rooms.indices.contains(state.shot + 1) { room = rooms[state.shot + 1] }
         return MiniMapCanvas(map: map, pose: state.pose, current: room)
             .frame(width: 104, height: 104 * aspect)
             .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
             .padding(10)
+    }
+
+    private func captionOpacity(_ state: (shot: Int, mix: Double, local: Double, pose: WalkPose?)) -> Double {
+        let appear: Double = min(1, max(0, (state.local - 0.3) * 2.5))
+        return appear * (1 - state.mix)
     }
 
     @ViewBuilder private func caption(_ state: (shot: Int, mix: Double, local: Double, pose: WalkPose?)) -> some View {
@@ -120,7 +126,7 @@ struct CineWalkPlayer: View {
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(.black.opacity(0.4), in: Capsule())
                 .padding(12)
-                .opacity(min(1, max(0, (state.local - 0.3) * 2.5)) * (1 - state.mix))
+                .opacity(captionOpacity(state))
         }
     }
 }
@@ -236,10 +242,10 @@ final class CineWalkMaker: ObservableObject {
     @Published var progress: Double?
     @Published var stage = ""
 
-    struct Result { let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
+    struct Output { let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
 
     /// key — ключ фото‑тура этого проекта; кадры 4K сохраняются вместо прежних.
-    func make(key: String, frames: [PhotoTourFrame], map: WalkMap?, title: String, exterior: Bool = false) async throws -> Result {
+    func make(key: String, frames: [PhotoTourFrame], map: WalkMap?, title: String, exterior: Bool = false) async throws -> Output {
         guard let client = GPUMediaClient.shared else { throw ClaudeError.api("Видеокарта сервера недоступна.".tr) }
         progress = 0
         stage = "Отправляем кадры на видеокарту".tr
@@ -265,7 +271,7 @@ final class CineWalkMaker: ObservableObject {
         }
         if !exterior { PhotoTourStore.save(better, key: key) }
         Haptics.success()
-        return Result(video: folder.appendingPathComponent("walk.mp4"), track: CineWalkStore.track(key), frames: better)
+        return Output(video: folder.appendingPathComponent("walk.mp4"), track: CineWalkStore.track(key), frames: better)
     }
 }
 
