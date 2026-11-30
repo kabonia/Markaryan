@@ -44,14 +44,6 @@ struct FurnitureEditorView: View {
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
         }
-        .confirmationDialog(wallToRemove.map { String(format: "Убрать стену %lld?".tr, $0) } ?? "", isPresented: Binding(get: { wallToRemove != nil }, set: { if !$0 { wallToRemove = nil } }), titleVisibility: .visible) {
-            Button("Убрать стену", role: .destructive) {
-                if let number = wallToRemove { apply({ try PlanEditor.removeWall($0, number: number) }, notice: String(format: "Стена %lld убрана.".tr, number)) }
-                wallToRemove = nil
-            }
-        } message: {
-            Text("Её двери и окна уйдут вместе с ней, пол останется. Отменить можно кнопкой «Отменить последнюю правку».")
-        }
         .sheet(isPresented: $showCatalog) {
             NavigationStack {
                 List(catalog) { entry in

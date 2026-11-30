@@ -2,9 +2,11 @@ name: ASO — тексты App Store
 
 # Проверка при каждом изменении текстов; загрузка в App Store Connect — вручную:
 # Actions → «ASO — тексты App Store» → Run workflow → «Загрузить» ✓ (и версия, если нужно).
+# Или из main коммитом, меняющим .github/release.request, с пометками: [appstore] — тексты,
+# [appstore-shots] — и скриншоты, [appstore-submit] — отправить на проверку (последняя обработанная сборка).
 on:
   push:
-    paths: ['fastlane/**', 'tools/aso_check.py', '.github/workflows/aso.yml']
+    paths: ['fastlane/**', 'tools/aso_check.py', '.github/workflows/aso.yml', '.github/release.request']
   workflow_dispatch:
     inputs:
       upload:
@@ -29,7 +31,7 @@ jobs:
         run: python3 tools/aso_check.py
 
   upload:
-    if: github.event_name == 'workflow_dispatch' && inputs.upload
+    if: (github.event_name == 'workflow_dispatch' && inputs.upload) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[appstore'))
     needs: check
     runs-on: macos-latest
     steps:
@@ -50,7 +52,7 @@ jobs:
                      "key": os.environ["ASC_KEY_P8"], "in_house": False}, open(path, "w"))
           PY
       - name: Скриншоты из ветки appstore-shots
-        if: inputs.screenshots
+        if: inputs.screenshots || contains(github.event.head_commit.message, '[appstore-shots]')
         run: |
           git fetch --depth 1 origin appstore-shots
           mkdir -p fastlane/screenshots
@@ -59,12 +61,20 @@ jobs:
       - name: Загрузка (fastlane deliver)
         env:
           VERSION: ${{ inputs.version }}
-          SHOTS: ${{ inputs.screenshots }}
+          SHOTS: ${{ inputs.screenshots || contains(github.event.head_commit.message, '[appstore-shots]') }}
+          SUBMIT: ${{ contains(github.event.head_commit.message, '[appstore-submit]') }}
         run: |
           command -v fastlane >/dev/null || brew install fastlane
+          # Из main — версия как в проекте (MARKETING_VERSION).
+          if [ -z "$VERSION" ] && [ "${{ github.event_name }}" = push ]; then
+            VERSION=$(grep -m1 -o 'MARKETING_VERSION = [0-9.]*' Markaryan.xcodeproj/project.pbxproj | awk '{print $3}')
+          fi
           ARGS=(--api_key_path "$RUNNER_TEMP/asc.json")
           [ -n "$VERSION" ] && ARGS+=(--app_version "$VERSION")
           [ "$SHOTS" = "true" ] && ARGS+=(--skip_screenshots false --overwrite_screenshots true --screenshots_path ./fastlane/screenshots)
+          # На проверку: последняя обработанная сборка этой версии; выпуск после одобрения — вручную (кнопкой в App Store Connect).
+          [ "$SUBMIT" = "true" ] && ARGS+=(--submit_for_review true --automatic_release false
+            --submission_information '{"add_id_info_uses_idfa": false, "export_compliance_uses_encryption": false, "content_rights_contains_third_party_content": false}')
           fastlane deliver "${ARGS[@]}"
       - name: Убрать ключ
         if: always()
