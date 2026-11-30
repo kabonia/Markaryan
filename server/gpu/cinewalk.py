@@ -426,23 +426,25 @@ def main():
     captions = [caption_layer(plan.get("title") if i == 0 else None, s.get("caption")) if OVERLAY else None for i, s in enumerate(meta)]
     brand = brand_layer(plan.get("brand", "СметаПро")) if OVERLAY else None
     enc4 = encoder(os.path.join(JOB, "walk-4k.mp4"), W4, H4, "34M")
-    enc1 = encoder(os.path.join(JOB, "walk.mp4"), W1, H1, "7M")
+    enc1 = encoder(os.path.join(JOB, "walk.mp4"), W1, H1, str(plan.get("bitrate", "7M")))
     track = []
 
     def frame_of(k, local):
         eye, target = camera(k, min(1.0, local / per), shots[k].depth)
-        return look_at(eye, target), map_pose(meta[k].get("pose"), eye, target)
+        f = np.asarray(target) - np.asarray(eye)
+        offset = [round(float(eye[0]), 3), round(float(-eye[2]), 3), round(math.atan2(f[0], -f[2]), 4)]   # вправо, вперёд (м), доворот
+        return look_at(eye, target), map_pose(meta[k].get("pose"), eye, target), offset
 
     for n in range(total):
         k = min(len(shots) - 1, n // hop)
         local = n - k * hop
-        view, pose = frame_of(k, local)
+        view, pose, offset = frame_of(k, local)
         shots[k].render(proj @ view, shot_fbo[0])
-        mix = 0.0
+        mix, offset2 = 0.0, None
         if k + 1 < len(shots) and local >= hop:
             mix = (local - hop) / fade
             mix = mix * mix * (3 - 2 * mix)
-            view2, pose2 = frame_of(k + 1, local - hop)
+            view2, pose2, offset2 = frame_of(k + 1, local - hop)
             shots[k + 1].render(proj @ view2, shot_fbo[1])
             if pose and pose2:
                 turn = math.remainder(pose2[2] - pose[2], 2 * math.pi)
@@ -470,8 +472,13 @@ def main():
             if brand is not None:
                 blend(frame, brand, W4 - brand.shape[1] - int(44 * S), H4 - int(64 * S), 0.9 * show)
         enc4.stdin.write(frame.tobytes())
-        if n % 3 == 0 and pose:
-            track.append({"t": round(n / FPS, 3), "x": round(pose[0], 3), "y": round(pose[1], 3), "yaw": round(pose[2], 4), "shot": k, "mix": round(mix, 3)})
+        if n % 3 == 0:
+            sample = {"t": round(n / FPS, 3), "shot": k, "mix": round(mix, 3), "a": offset}
+            if offset2 is not None:
+                sample["b"] = offset2
+            if pose:
+                sample.update({"x": round(pose[0], 3), "y": round(pose[1], 3), "yaw": round(pose[2], 4)})
+            track.append(sample)
         if n % 30 == 0:
             status("render", 0.32 + 0.64 * n / total)
     enc1.stdin.close(); enc4.stdin.close()

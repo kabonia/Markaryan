@@ -95,9 +95,12 @@ struct AICapabilities: Decodable {
     /// Models the user may pick on the «Дизайн» step (empty — an older server or no OpenRouter: it chooses itself).
     var designModels: [AIModelInfo] = []
     var renderModels: [ImageEngine] = []
+    /// Видеокарта сервера: фото‑3D скан в полном качестве; кино‑прогулка и «Улучшить до 4K».
+    var photo3d = false
+    var media = false
 
     init() {}
-    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels }
+    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, photo3d, media }
     /// Lenient: an older server without some fields still works.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -109,6 +112,8 @@ struct AICapabilities: Decodable {
         providers = (try? c.decode([String].self, forKey: .providers)) ?? []
         designModels = (try? c.decode([AIModelInfo].self, forKey: .designModels)) ?? []
         renderModels = (try? c.decode([ImageEngine].self, forKey: .renderModels)) ?? []
+        photo3d = (try? c.decode(Bool.self, forKey: .photo3d)) ?? false
+        media = (try? c.decode(Bool.self, forKey: .media)) ?? false
     }
 }
 

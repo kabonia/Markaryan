@@ -273,7 +273,13 @@ struct HomeView: View {
         }
         .buttonStyle(PremiumCardPressStyle())
         .fullScreenCover(isPresented: $demoTour) {
-            if let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Пример фото‑тура".tr) }
+            if let demo = DemoRenders.apartment {
+                if let video = DemoCine.video("demo-walk") {
+                    CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Пример кино‑прогулки".tr)
+                } else {
+                    PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Пример фото‑тура".tr)
+                }
+            }
         }
     }
 }
