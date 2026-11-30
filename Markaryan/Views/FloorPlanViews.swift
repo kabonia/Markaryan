@@ -213,7 +213,7 @@ struct FloorPlansView: View {
                     SectionTitle(eyebrow: "Что сделать", title: "Разделы дизайна")
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         Button { store.showRoomScan = true } label: {
-                            DesignTile(icon: "cube.transparent", title: "Скан комнаты", subtitle: "План, 3D, дизайн и расчёт материалов", badge: "ЛИДАР", accent: Theme.orange)
+                            DesignTile(icon: "cube.transparent", title: "Скан комнаты", subtitle: "План, 3D, дизайн и расчёт материалов", badge: "iPhone Pro", accent: Theme.orange)
                         }
                         NavigationLink { PhotoDesignView() } label: {
                             DesignTile(icon: "camera.aperture", title: "Дизайн по фото", subtitle: "Новый стиль комнаты за минуту", badge: "ИИ", accent: Theme.sky)
@@ -230,7 +230,7 @@ struct FloorPlansView: View {
                             .accessibilityLabel("Примерка отделки: краска, пол и потолок на фото вашей комнаты")
                     }
                     Button { store.showAR = true } label: {
-                        SecondaryActionLabel(title: "Без лидара: контур комнаты в AR", icon: "point.topleft.down.to.point.bottomright.curvepath")
+                        SecondaryActionLabel(title: "Нет iPhone Pro? Обведите комнату камерой", icon: "point.topleft.down.to.point.bottomright.curvepath")
                     }
                     .buttonStyle(PremiumPressStyle())
                 }

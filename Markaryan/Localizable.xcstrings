@@ -42061,6 +42061,28 @@
         }
       }
     },
+    "Нет iPhone Pro? Обведите комнату камерой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No iPhone Pro? Trace the room with the camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Sin iPhone Pro? Recorre la habitación con la cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 iPhone Pro？用相机描出房间轮廓"
+          }
+        }
+      }
+    },
     "Нет доступа к камере": {
       "localizations": {
         "en": {
