@@ -343,13 +343,7 @@ final class DocEstimateCenter: ObservableObject {
     }
 
     nonisolated private static func request(_ base: URL, _ path: String, timeout: TimeInterval) -> URLRequest {
-        var request = URLRequest(url: base.appendingPathComponent(path))
-        request.timeoutInterval = timeout
-        request.setValue(AIServerConfig.installID, forHTTPHeaderField: "X-Install-ID")
-        request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
-        if !AIServerConfig.appToken.isEmpty { request.setValue(AIServerConfig.appToken, forHTTPHeaderField: "X-App-Token") }
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        return request
+        AIServerConfig.request(base, path, timeout: timeout, contentType: nil, accept: "application/json")
     }
 
     nonisolated private static func decode(_ data: Data, _ response: URLResponse) throws -> DocJobStatus {

@@ -56,13 +56,7 @@ enum MaterialRecognizer {
     static func identify(_ item: MaterialReference, screen: String, room: String) async throws -> MaterialReference {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Распознавание материалов работает через сервер приложения.") }
         guard let jpeg = item.jpeg else { throw ClaudeError.api("Не удалось подготовить изображение.") }
-        var request = URLRequest(url: base.appendingPathComponent("v1/ai/material-identify"))
-        request.httpMethod = "POST"
-        request.timeoutInterval = 120
-        request.setValue(AIServerConfig.installID, forHTTPHeaderField: "X-Install-ID")
-        request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
-        if !AIServerConfig.appToken.isEmpty { request.setValue(AIServerConfig.appToken, forHTTPHeaderField: "X-App-Token") }
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var request = AIServerConfig.request(base, "v1/ai/material-identify", method: "POST", timeout: 120)
         request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": screen, "room": room, "fileName": item.fileName, "text": item.fileText])
         let (data, response) = try await URLSession.shared.data(for: request)
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]

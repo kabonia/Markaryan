@@ -239,12 +239,7 @@ struct ContractorLinkButton: View {
         guard let base = AIServerConfig.marketURL else { error = "Нет связи с сервером.".tr; return }
         busy = true; error = nil
         defer { busy = false }
-        var request = URLRequest(url: base.appendingPathComponent("v1/share"))
-        request.httpMethod = "POST"
-        request.timeoutInterval = 60
-        request.setValue(AIServerConfig.installID, forHTTPHeaderField: "X-Install-ID")
-        if !AIServerConfig.appToken.isEmpty { request.setValue(AIServerConfig.appToken, forHTTPHeaderField: "X-App-Token") }
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var request = AIServerConfig.request(base, "v1/share", method: "POST", timeout: 60)
         let pictures = images().prefix(4).compactMap { SupportCenter.jpeg($0)?.base64EncodedString() }
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["title": title, "text": text(), "images": pictures])
         do {

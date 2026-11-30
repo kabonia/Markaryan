@@ -76,12 +76,7 @@ struct TenderLineDraft {
 
     private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> Data {
         guard let base = AIServerConfig.marketURL else { throw TenderError.text("Нет связи с сервером.") }
-        var r = URLRequest(url: base.appendingPathComponent(path))
-        r.httpMethod = method
-        r.timeoutInterval = 30
-        r.setValue(AIServerConfig.installID, forHTTPHeaderField: "X-Install-ID")
-        if !AIServerConfig.appToken.isEmpty { r.setValue(AIServerConfig.appToken, forHTTPHeaderField: "X-App-Token") }
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var r = AIServerConfig.request(base, path, method: method, timeout: 30)
         if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let (data, response) = try await URLSession.shared.data(for: r)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {

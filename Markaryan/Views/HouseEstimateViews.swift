@@ -85,12 +85,7 @@ enum HouseEstimateAPI {
     /// The parameter estimates (house, metal structures): computed on the server from the geometry and the weekly prices.
     static func post(_ path: String, body: [String: Any]) async throws -> DocEstimateResult {
         guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
-        var request = URLRequest(url: base.appendingPathComponent(path))
-        request.httpMethod = "POST"
-        request.timeoutInterval = 30
-        request.setValue(AIServerConfig.installID, forHTTPHeaderField: "X-Install-ID")
-        if !AIServerConfig.appToken.isEmpty { request.setValue(AIServerConfig.appToken, forHTTPHeaderField: "X-App-Token") }
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var request = AIServerConfig.request(base, path, method: "POST", timeout: 30)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
