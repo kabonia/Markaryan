@@ -631,7 +631,7 @@ struct WalkthroughView: View {
     }
 
     private var cineQuestion: String {
-        guard let credits = BillingCenter.shared.credits(for: "walk"), BillingCenter.shared.me?.enabled == true else { return "Кино‑прогулка 4K".tr }
+        guard let credits = BillingCenter.shared.walkCredits(frames: confirmCine?.count ?? PhotoTourStore.poses(model.map).count), BillingCenter.shared.me?.enabled == true else { return "Кино‑прогулка 4K".tr }
         return String(format: "Кино‑прогулка 4K — %lld кредитов".tr, credits)
     }
 
@@ -641,7 +641,7 @@ struct WalkthroughView: View {
             return String(format: (cineAvailable ? "Кино‑прогулка: %lld кадров и видео" : "Фото‑тур: %lld кадров").tr, count)
         }
         if cineAvailable {
-            return String(format: "Кино‑прогулка: %lld кадров и видео — %lld кредитов".tr, count, count * credits + (BillingCenter.shared.credits(for: "walk") ?? 0))
+            return String(format: "Кино‑прогулка: %lld кадров и видео — %lld кредитов".tr, count, count * credits + (BillingCenter.shared.walkCredits(frames: count) ?? 0))
         }
         return String(format: "Фото‑тур: %lld кадров — %lld кредитов".tr, count, count * credits)
     }

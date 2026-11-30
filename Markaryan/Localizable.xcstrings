@@ -811,6 +811,28 @@
         }
       }
     },
+    "%lld примерок в день — бесплатно, дальше %lld кредит за примерку.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld try-ons a day are free, then %lld credit per try-on."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pruebas al día gratis; después, %lld crédito por prueba."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天 %lld 次试搭免费，之后每次 %lld 积分。"
+          }
+        }
+      }
+    },
     "(\\d{2,4})\\s*[×xхXХ*]\\s*(\\d{2,4})\\s*(мм|см|mm|cm)?": {
       "extractionState": "manual",
       "localizations": {

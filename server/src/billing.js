@@ -11,6 +11,11 @@ export const enabled = () => process.env.BILLING_ENABLED === '1';
 export const WELCOME_CREDITS = Number(process.env.BILLING_WELCOME || 10);
 /** Free helper questions per day; after them every question costs 1 credit. */
 export const HELPER_FREE_PER_DAY = Number(process.env.BILLING_HELPER_FREE || 20);
+/**
+ * Бесплатно в день: функции дешевле минимальной цены (1 кредит ≈ 10 ₽ чистыми) — с ценой ×3–4 их не выставить,
+ * поэтому они бесплатны в пределах квоты, дальше — 1 кредит (злоупотребление ограничено дневными лимитами).
+ */
+export const FREE_PER_DAY = { helper: HELPER_FREE_PER_DAY, enhance: 20, finish: 10 };
 /** Welcome credits: at most this many new accounts per IP in 30 days (reinstalling the app is not a credit farm). */
 const WELCOME_PER_IP = 3;
 
@@ -34,10 +39,11 @@ export const PRICES = {
   smetaPage: 14,      // каждый следующий лист: ≈ 40 ₽ → 140 ₽, +250 %
   houseRoof: 1,       // только прямой вызов API: в приложении крыша по фото входит в «3D‑обмер дома» (2,7 ₽)
   houseScan: 9,       // 3D‑обмер дома с крышей по фото: с GPU ≈ 26 ₽ → 90 ₽, +246 % (без GPU ≈ 3 ₽); при неудаче — возврат
-  photo3d: 8,         // фото‑3D скан в полном качестве на видеокарте: ≈ 20 ₽ (RTX 4090 ≈ 90 ₽/ч, 5–15 мин) → 80 ₽; при неудаче — возврат
-  walk: 2,            // «Кино‑прогулка» 4K по готовым кадрам: видеокарта ≈ 2 мин ≈ 3 ₽ → 20 ₽; при неудаче — возврат
-  enhance: 1,         // «Улучшить до 4K», до 10 картинок за раз: ≈ 0,5 ₽ → 10 ₽ (меньше 1 кредита нельзя)
-  finish: 1,          // «Примерка отделки» на фото комнаты: видеокарта ≈ 10 с ≈ 0,3 ₽ → 10 ₽ (меньше 1 кредита нельзя)
+  // Видеокарта RTX 4090 ≈ 90 ₽/ч = 1,5 ₽/мин (посекундно). Себестоимость — время задания + передача кадров.
+  photo3d: 6,         // фото‑3D скан на видеокарте: 10–13 мин ≈ 15–19 ₽ → 60 ₽ (×3,2–4); при неудаче — возврат
+  walk4: 1,           // «Кино‑прогулка»: 1 кредит за каждые 4 кадра (≈ 0,5 ₽/кадр + 1,5 ₽ на задание): 8 кадров ≈ 5,5 ₽ → 20 ₽ (×3,6)
+  enhance: 1,         // «Улучшить до 4K»: ≈ 0,3 ₽ — 20 в день бесплатно (FREE_PER_DAY), дальше 1 кредит
+  finish: 1,          // «Примерка отделки»: ≈ 0,4 ₽ — 10 в день бесплатно (FREE_PER_DAY), дальше 1 кредит
 };
 export const SMETA_MAX_PAGES = 100;
 export const TEXT_PER_PAGE = 6000;
@@ -49,6 +55,7 @@ export function price(kind, units = {}) {
     return PRICES.smeta + Math.max(0, sheets - 2) * PRICES.smetaPage;
   }
   if (kind === 'priceEstimate') return Math.max(1, Math.ceil((units.items || 0) / 25)) * PRICES.priceEstimate25;
+  if (kind === 'walk') return Math.max(1, Math.ceil((units.frames || 8) / 4)) * PRICES.walk4;
   return PRICES[kind] ?? 0;
 }
 
@@ -71,20 +78,20 @@ export const PACKS = [
     grants: { houseScan: 1, imageEdit: 6, chat: 3 },
     includes: '1 3D‑обмер дома (стены, окна и двери, крыша: тип, уклон, высота конька), 6 визуализаций фасада, 3 вопроса ИИ' },
   { id: 'pack_room', title: 'Дизайн комнаты', titleEn: 'Room design', rub: 790, usd: 10.99, apple: 'smetapro.pack.room',
-    grants: { json: 3, imageEdit: 10, priceEstimateItem: 30, material: 5 },
-    includes: '3 дизайн‑концепции, 10 фотореалистичных кадров, цены рынка на 30 позиций, 5 своих материалов' },
+    grants: { json: 3, imageEdit: 10, priceEstimateItem: 30, material: 5, walk: 1, finish: 10 },
+    includes: '3 дизайн‑концепции, 10 фотореалистичных кадров, кино‑прогулка 4K, 10 примерок отделки, цены рынка на 30 позиций, 5 своих материалов' },
   { id: 'pack_smeta', title: 'Смета по проекту', titleEn: 'Project estimate', rub: 1490, usd: 19.99, apple: 'smetapro.pack.smeta',
     grants: { smeta: 1, smetaPage: 8, priceEstimateItem: 40 },
     includes: '1 смета по документам до 10 листов, цены рынка на 40 позиций' },
   { id: 'pack_smeta3', title: '3 сметы по проектам', titleEn: '3 project estimates', rub: 4290, usd: 59.99, apple: 'smetapro.pack.smeta3',
     grants: { smeta: 3, smetaPage: 24, priceEstimateItem: 120 },
     includes: '3 сметы по документам до 10 листов, цены рынка на 120 позиций' },
-  { id: 'pack_renovation', title: 'Ремонт квартиры', titleEn: 'Apartment renovation', rub: 2490, usd: 34.99, apple: 'smetapro.pack.renovation',
-    grants: { json: 6, imageEdit: 20, priceEstimateItem: 100, smeta: 1, smetaPage: 4, vision: 5 },
-    includes: '6 дизайн‑концепций, 20 кадров, цены на 100 позиций, 1 смета до 6 листов, 5 разборов фото' },
+  { id: 'pack_renovation', title: 'Ремонт квартиры', titleEn: 'Apartment renovation', rub: 2590, usd: 36.99, apple: 'smetapro.pack.renovation',
+    grants: { json: 6, imageEdit: 20, priceEstimateItem: 100, smeta: 1, smetaPage: 4, vision: 5, walk: 2, finish: 20, photo3d: 1 },
+    includes: '6 дизайн‑концепций, 20 кадров, 2 кино‑прогулки 4K, 20 примерок отделки, 1 фото‑3D скан в полном качестве, цены на 100 позиций, 1 смета до 6 листов, 5 разборов фото' },
   { id: 'pack_object', title: 'Объект под ключ', titleEn: 'Turnkey project', rub: 1090, usd: 14.99, apple: 'smetapro.pack.object',
-    grants: { houseScan: 1, json: 2, imageEdit: 10, priceEstimateItem: 100, vision: 5, chat: 5 },
-    includes: '1 3D‑обмер дома, 2 дизайна комнат, 10 визуализаций, цены на 100 позиций, 5 разборов фото, 5 вопросов ИИ' },
+    grants: { houseScan: 1, json: 2, imageEdit: 10, priceEstimateItem: 100, vision: 5, chat: 5, walk: 1 },
+    includes: '1 3D‑обмер дома, 2 дизайна комнат, 10 визуализаций, кино‑прогулка 4K, цены на 100 позиций, 5 разборов фото, 5 вопросов ИИ' },
   { id: 'pack_foreman', title: 'Прораб на месяц', titleEn: 'Site manager — month', rub: 1390, usd: 18.99, apple: 'smetapro.pack.foreman',
     grants: { vision: 20, chat: 20, material: 10, helper: 300 },
     includes: '20 счётов и разборов по фото, 20 вопросов ИИ, 10 своих материалов, 300 вопросов помощнику' },
@@ -150,12 +157,13 @@ export function findByCode(code) {
 export function charge(installId, kind, units = {}, ip = '') {
   if (!enabled()) return 0;
   const acc = account(installId, ip);
-  if (kind === 'helper') {
-    // Free questions to the helper every day, then 1 credit each.
+  if (FREE_PER_DAY[kind]) {
+    // Бесплатная квота на сегодня (помощник, «Улучшить до 4K», примерка), дальше — по цене.
     const day = new Date().toISOString().slice(0, 10);
-    if (acc.helperDay !== day) { acc.helperDay = day; acc.helperUsed = 0; }
-    acc.helperUsed += 1;
-    if (acc.helperUsed <= HELPER_FREE_PER_DAY) { save(); return 0; }
+    if (acc.freeDay !== day) { acc.freeDay = day; acc.freeUsed = {}; }
+    acc.freeUsed ||= {};
+    acc.freeUsed[kind] = (acc.freeUsed[kind] || 0) + 1;
+    if (acc.freeUsed[kind] <= FREE_PER_DAY[kind]) { save(); return 0; }
   }
   const fromPack = usePack(acc, kind, units);
   const amount = fromPack ? fromPack.credits : price(kind, units);
@@ -205,11 +213,15 @@ export function refund(installId, kind, amount) {
   const acc = account(installId);
   const uses = acc.packUses || [];
   const index = uses.map((u) => u.kind).lastIndexOf(kind);
+  let restored = false;
   if (index >= 0 && Date.now() - uses[index].at < 3_600_000) {
     const [use] = uses.splice(index, 1);
     for (const [k, n] of Object.entries(use.used)) acc.packs[k] = (acc.packs[k] || 0) + n;
     log({ installId, type: 'pack-refund', kind, used: use.used, balance: acc.credits });
+    restored = true;
   }
+  // Бесплатная попытка из дневной квоты не сгорает, если функция не сработала.
+  if (!amount && !restored && FREE_PER_DAY[kind] && acc.freeUsed?.[kind] > 0) acc.freeUsed[kind] -= 1;
   if (!amount) { save(); return; }
   acc.credits += amount;
   log({ installId, type: 'refund', kind, credits: amount, balance: acc.credits });
@@ -324,7 +336,7 @@ export function me(installId) {
     enabled: enabled(), code: acc.code, credits: acc.credits, plan: active,
     autopay: acc.autopay ? { on: acc.autopay.on, title: acc.autopay.title } : null,
     packs: Object.fromEntries(Object.entries(acc.packs || {}).filter(([, n]) => n > 0)),
-    prices: PRICES, helperFreePerDay: HELPER_FREE_PER_DAY, smetaMaxPages: SMETA_MAX_PAGES, textPerPage: TEXT_PER_PAGE,
+    prices: PRICES, helperFreePerDay: HELPER_FREE_PER_DAY, freePerDay: FREE_PER_DAY, smetaMaxPages: SMETA_MAX_PAGES, textPerPage: TEXT_PER_PAGE,
     products: PRODUCTS.map(({ id, title, titleEn, plan, credits, rub, usd, apple, days, grants, includes }) => ({ id, title, titleEn, plan: plan || null, credits, rub, usd, apple, days: days || null, grants: grants || null, includes: includes || null })),
     payUrl: process.env.PAY_PAGE_URL || null,
   };

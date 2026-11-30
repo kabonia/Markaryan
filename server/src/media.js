@@ -126,6 +126,7 @@ export function readyToStart(installId, id) {
 }
 
 export function kindOf(installId, id) { return own(installId, id).kind; }
+export function framesOf(installId, id) { return own(installId, id).frames; }
 
 export function start(installId, id, meta = {}) {
   const job = own(installId, id);

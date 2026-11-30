@@ -103,6 +103,9 @@ struct FinishTryOnView: View {
 
     private var cost: String? {
         guard let credits = BillingCenter.shared.credits(for: "finish"), BillingCenter.shared.me?.enabled == true else { return nil }
+        if let free = BillingCenter.shared.freePerDay("finish") {
+            return String(format: "%lld примерок в день — бесплатно, дальше %lld кредит за примерку.".tr, free, credits)
+        }
         return String(format: "Одна примерка — %lld кредит. Сколько угодно вариантов на одном фото.".tr, credits)
     }
 

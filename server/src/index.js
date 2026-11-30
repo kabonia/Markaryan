@@ -256,7 +256,7 @@ async function handle(req, res) {
   if (md && req.method === 'POST' && md[3] === 'start') {
     if (!media.readyToStart(installId, md[1])) return send(res, 200, media.start(installId, md[1]));
     const kind = media.kindOf(installId, md[1]);
-    const paid = consume(kind, installId, ip);
+    const paid = consume(kind, installId, ip, kind === 'walk' ? { frames: media.framesOf(installId, md[1]) } : undefined);
     try { return send(res, 200, media.start(installId, md[1], { paid, ip })); } catch (error) { refund(kind, installId, ip, paid); throw error; }
   }
   if (md && req.method === 'GET' && md[4]) return sendFile(req, res, media.file(installId, md[1], md[4]));

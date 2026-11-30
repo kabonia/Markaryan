@@ -20,7 +20,12 @@ test('цена = 3–4 × себестоимости: отдельные фун�
     const markup = (billing.PRICES[kind] * 10) / rub - 1;
     assert.ok(markup >= 2.0 && markup <= 3.0, `${kind}: ${Math.round(markup * 100)} %`);
   }
-  const unit = { ...cost, material: 2.5, helper: 0.05, priceEstimateItem: 0.3 };
+  // Видеокарта (1,5 ₽/мин): фото‑3D 10–13 мин ≈ 17 ₽; кино‑прогулка на 8 кадров ≈ 5,5 ₽.
+  for (const [kind, rub, units] of [['photo3d', 17, {}], ['walk', 5.5, { frames: 8 }], ['walk', 3.5, { frames: 4 }]]) {
+    const markup = (billing.price(kind, units) * 10) / rub - 1;
+    assert.ok(markup >= 1.85 && markup <= 3.0, `${kind}: ${Math.round(markup * 100)} %`);
+  }
+  const unit = { ...cost, material: 2.5, helper: 0.05, priceEstimateItem: 0.3, photo3d: 17, walk: 5.5, finish: 0.4, enhance: 0.3 };
   for (const pack of billing.PACKS) {
     const packCost = Object.entries(pack.grants).reduce((sum, [kind, n]) => sum + unit[kind] * n, 0);
     const site = (pack.rub * 0.905) / packCost - 1, apple = (pack.usd * 82.13 * 0.85 * 0.94) / packCost - 1;

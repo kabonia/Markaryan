@@ -125,3 +125,33 @@ test('примерка отделки: цвета — только #RRGGBB, по
   await media.idle();
   assert.deepEqual(media.status(ME, id).files, ['out-0000.jpg']);
 });
+
+test('цены видеокарты: прогулка — 1 кредит за 4 кадра, примерка и 4K — бесплатная квота в день, потом 1 кредит', async () => {
+  const billing = await import('../src/billing.js');
+  assert.equal(billing.price('walk', { frames: 8 }), 2);
+  assert.equal(billing.price('walk', { frames: 5 }), 2);
+  assert.equal(billing.price('walk', { frames: 3 }), 1);
+  assert.equal(billing.price('photo3d'), 6);
+  assert.equal(billing.FREE_PER_DAY.finish, 10);
+  assert.equal(billing.FREE_PER_DAY.enhance, 20);
+  const saved = process.env.BILLING_ENABLED;
+  process.env.BILLING_ENABLED = '1';
+  try {
+    billing.reset();
+    const ID = '00000000-0000-4000-8000-000000000555';
+    billing.account(ID, '9.9.9.9');
+    for (let i = 0; i < 10; i++) assert.equal(billing.charge(ID, 'finish'), 0);
+    const before = billing.account(ID).credits;
+    assert.equal(billing.charge(ID, 'finish'), 1);
+    assert.equal(billing.account(ID).credits, before - 1);
+    // Неудачная бесплатная примерка не тратит квоту.
+    billing.reset();
+    billing.account(ID, '9.9.9.9');
+    billing.charge(ID, 'enhance');
+    billing.refund(ID, 'enhance', 0);
+    for (let i = 0; i < 20; i++) assert.equal(billing.charge(ID, 'enhance'), 0);
+    assert.equal(billing.charge(ID, 'enhance'), 1);
+  } finally {
+    if (saved === undefined) delete process.env.BILLING_ENABLED; else process.env.BILLING_ENABLED = saved;
+  }
+});
