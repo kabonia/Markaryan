@@ -75,7 +75,14 @@ jobs:
           # На проверку: последняя обработанная сборка этой версии; выпуск после одобрения — вручную (кнопкой в App Store Connect).
           [ "$SUBMIT" = "true" ] && ARGS+=(--submit_for_review true --automatic_release false
             --submission_information '{"add_id_info_uses_idfa": false, "export_compliance_uses_encryption": false, "content_rights_contains_third_party_content": false}')
-          fastlane deliver "${ARGS[@]}"
+          # Ошибки fastlane — в аннотации запуска (их видно без входа в GitHub).
+          set +e
+          fastlane deliver "${ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/deliver.log"
+          code=${PIPESTATUS[0]}
+          if [ "$code" != 0 ]; then
+            grep -iE "\[!\]|error|invalid|must|missing|not allowed|cannot|could not|forbidden|STATE_ERROR" "$RUNNER_TEMP/deliver.log" | sed 's/\x1b\[[0-9;]*m//g' | tail -25 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+          fi
+          exit $code
       - name: Убрать ключ
         if: always()
         run: rm -f "$RUNNER_TEMP/asc.json"

@@ -8,7 +8,7 @@
 | Язык | Название (≤30) | Подзаголовок (≤30) | Ключевые слова (≤100) |
 |---|---|---|---|
 | Русский | СметаПро: смета, дизайн, 3D | Ремонт квартиры и дома с ИИ | интерьер, планировка, стройка, прораб, рулетка, замер, обмер, калькулятор, материалы, кровля, лидар, сканер |
-| English (U.S.) | SmetaPro: Home Scan & Estimate | AI Interior Design, Floor Plan | measure, tape, ruler, lidar, 3d, room, planner, remodel, renovation, contractor, roof, calculator, cost, house, ar |
+| English (U.S.) | Estimate & 3D Measure | AI Interior Design, Floor Plan | measure, tape, ruler, lidar, 3d, room, planner, remodel, renovation, contractor, roof, calculator, cost, house, ar |
 | Español (México) | SmetaPro: presupuesto y 3D | Diseño de interiores con IA | medir, casa, plano, remodelacion, obra, regla, metro, escaner, techo, calculadora + blueprint, estimator, takeoff |
 | Español (España) | SmetaPro: presupuesto y 3D | Diseño de interiores con IA | medir, casa, plano, reforma, obra, regla, metro, escaner, tejado, calculadora, interiorismo, vivienda, cinta |
 | 简体中文 | SmetaPro：装修估价与3D扫描 | AI室内设计与户型平面图 | 测量, 房屋, 预算, 激光雷达, 卷尺, 屋顶, 施工, 计算器, 户型设计… |
