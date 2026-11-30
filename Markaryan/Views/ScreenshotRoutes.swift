@@ -75,6 +75,10 @@ enum ScreenshotRoute {
             WalkthroughView(apartment: Self.sampleApartment())
         } else if route.hasPrefix("onboarding") {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
+        } else if route == "finish" {
+            NavigationStack { FinishTryOnView() }
+        } else if route == "cinewalk", let demo = DemoRenders.apartment, let video = DemoCine.video("demo-walk") {
+            CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Квартира у моря")
         } else if route == "demoframes" {
             DemoFramesRoute()
         } else if route == "billing" {
