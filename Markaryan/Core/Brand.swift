@@ -6,7 +6,8 @@ import CoreImage.CIFilterBuiltins
 // MARK: - Brand constants
 
 enum Brand {
-    static let name = "СметаПро"
+    /// Как на экране «Домой» (CFBundleDisplayName): «СметаПро» по‑русски, «Estimate 3D» на других языках.
+    static var name: String { AppLanguage.isRussian ? "СметаПро" : "Estimate 3D" }
     static let tagline = "Сметы, замеры и дизайн для стройки и ремонта"
     /// City used until the user picks one (prices and partners need some city).
     static let city = "Сочи"
