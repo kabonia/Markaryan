@@ -28,7 +28,7 @@ struct CalculatorsView: View {
                         Image(systemName: "doc.text.magnifyingglass").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         VStack(alignment: .leading, spacing: 5) {
                             Text("Смета по документам").font(.headline).foregroundStyle(.white)
-                            Text("АР, КР, ТЗ, готовая смета или перечень работ — точный расчёт ИИ‑сметчиками").font(.caption).foregroundStyle(.white.opacity(0.8))
+                            Text("Чертежи проекта, ТЗ, готовая смета или список работ — точный расчёт ИИ‑сметчиками").font(.caption).foregroundStyle(.white.opacity(0.8))
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.8))

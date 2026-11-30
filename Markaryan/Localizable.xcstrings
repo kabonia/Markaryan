@@ -9328,6 +9328,28 @@
         }
       }
     },
+    "В комнату": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In your room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En tu habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放到房间里"
+          }
+        }
+      }
+    },
     "В натуральную величину": {
       "localizations": {
         "en": {
@@ -77669,6 +77691,28 @@
         }
       }
     },
+    "Фото‑3D скан снимает iPhone Pro (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo 3D scans are captured on an iPhone Pro (12 Pro and newer). Finished models open on any iPhone; on this one you can use “Room scan” and “Measure from photo”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo 3D por fotos se hace con un iPhone Pro (12 Pro o posterior). Los modelos listos se abren en cualquier iPhone; en este tienes «Escaneo de habitación» y «Medidas por foto»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片 3D 扫描需使用 iPhone Pro（12 Pro 及更新机型）拍摄。完成的模型可在任何 iPhone 上打开；本机可使用“房间扫描”和“照片测量”。"
+          }
+        }
+      }
+    },
     "Фото‑3D скан снимает iPhone с лидаром (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».": {
       "localizations": {
         "en": {
@@ -79942,6 +79986,28 @@
         }
       }
     },
+    "Чертежи проекта (АР, КР), ТЗ, готовая смета в Excel или просто список работ — объёмы снимут два независимых ИИ‑агента, нормы расхода посчитает нормировщик, цены — по рынку вашего города, а аудитор проверит пропуски и ошибки.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project drawings (architectural, structural), a brief, a ready estimate in Excel or just a list of works — two independent AI agents take off the quantities, a rate specialist calculates material consumption, prices follow your city's market, and an auditor checks for omissions and errors."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos del proyecto (arquitectura, estructura), pliego, presupuesto en Excel o simplemente una lista de trabajos: dos agentes IA independientes miden cantidades, un normalizador calcula consumos, los precios siguen el mercado de tu ciudad y un auditor revisa omisiones y errores."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目图纸（建筑、结构）、任务书、Excel 预算或仅一份工程清单——两个独立的 AI 代理计算工程量，定额员核算用量，价格按您所在城市的市场，审核员检查遗漏和错误。"
+          }
+        }
+      }
+    },
     "Чертежи проекта, ТЗ или список работ — ИИ посчитает точную смету с ценами рынка.": {
       "localizations": {
         "en": {
@@ -79960,6 +80026,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "项目图纸、任务书或工程清单——AI 按市场价格算出精确预算。"
+          }
+        }
+      }
+    },
+    "Чертежи проекта, ТЗ, готовая смета или список работ — точный расчёт ИИ‑сметчиками": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project drawings, a brief, a ready estimate or a list of works — an accurate calculation by AI estimators"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos del proyecto, pliego, presupuesto hecho o lista de trabajos: cálculo preciso por presupuestadores IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目图纸、任务书、现成预算或工程清单——AI 造价师精确计算"
           }
         }
       }

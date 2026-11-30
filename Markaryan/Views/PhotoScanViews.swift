@@ -97,7 +97,7 @@ struct PhotoScanHubView: View {
                             .disabled(!PhotoScanStore.areaSupported).opacity(PhotoScanStore.areaSupported ? 1 : 0.5)
                     }
                 } else {
-                    InfoNote(text: "Фото‑3D скан снимает iPhone с лидаром (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».")
+                    InfoNote(text: "Фото‑3D скан снимает iPhone Pro (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».")
                 }
                 uses
                 if !items.isEmpty {
@@ -1021,8 +1021,8 @@ struct PhotoModelView: View {
     private var actions: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                Button { arURL = PhotoScanStore.model(item.id) } label: { SecondaryActionLabel(title: "AR", icon: "arkit") }
-                ShareLink(item: shareURL ?? PhotoScanStore.model(item.id)) { SecondaryActionLabel(title: "USDZ", icon: "square.and.arrow.up") }
+                Button { arURL = PhotoScanStore.model(item.id) } label: { SecondaryActionLabel(title: "В комнату", icon: "arkit") }
+                ShareLink(item: shareURL ?? PhotoScanStore.model(item.id)) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
                 Button { objURL = exportOBJ() } label: { SecondaryActionLabel(title: "OBJ", icon: "shippingbox") }
             }
             .buttonStyle(PremiumPressStyle())
