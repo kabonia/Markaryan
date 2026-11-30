@@ -45,7 +45,7 @@ let transport = sshTransport;
 
 /** Для тестов: своя «видеокарта» и быстрый опрос. */
 export function setTransport(next, poll = 5_000) { transport = next || sshTransport; pollMs = poll; }
-export const available = () => transport !== sshTransport || gpu.configured();
+export const available = () => transport !== sshTransport || gpu.healthy();
 
 // MARK: План прогулки — только числа и короткие строки (на видеокарту уходит проверенное)
 
