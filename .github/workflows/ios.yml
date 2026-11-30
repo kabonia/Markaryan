@@ -5,6 +5,11 @@ on:
     branches: [main, ux-overhaul, house-exterior, audit-2026-11, ui-audit-2026-11]
   pull_request:
 
+# Новый пуш в ту же ветку отменяет устаревшую проверку: быстрее ответ и меньше минут macOS.
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ios:
     runs-on: macos-latest
