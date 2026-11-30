@@ -25,7 +25,7 @@ import cv2
 import torch
 import torch.nn.functional as F
 import moderngl
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ai_common import dev, disparity, enhance
@@ -405,7 +405,7 @@ def main():
     os.makedirs(os.path.join(JOB, "stills"), exist_ok=True)
     shots = []
     for i, name in enumerate(names):
-        img = Image.open(os.path.join(JOB, "frames", name)).convert("RGB")
+        img = ImageOps.exif_transpose(Image.open(os.path.join(JOB, "frames", name))).convert("RGB")
         if img.width > 2400:
             img = img.resize((2400, round(img.height * 2400 / img.width)), Image.LANCZOS)
         status("enhance", 0.02 + 0.3 * i / len(names))

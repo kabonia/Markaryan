@@ -399,22 +399,52 @@ struct TwinObjectState: Codable, Equatable {
 
     // MARK: Ракурс для фото
 
-    /// Центр дома вместе с крышей (в координатах сцены) и радиус описанной сферы.
-    var houseBounds: (center: SCNVector3, radius: Float) {
-        let (center, radius) = houseNode.boundingSphere
-        return (houseNode.convertPosition(center, to: nil), radius)
+    /// Точки дома: углы стен у земли и под карнизом, скаты и фронтоны крыши (в координатах сцены).
+    private var housePoints: [SIMD3<Double>] {
+        var points: [P3] = twin.polygon.flatMap { [P3(x: $0.x, y: 0, z: $0.z), P3(x: $0.x, y: twin.eave, z: $0.z)] }
+        points += twin.facets.flatMap(\.points)
+        points += twin.gables.flatMap { $0 }
+        return points.map { p in
+            let w = houseNode.convertPosition(v3(p), to: nil)
+            return SIMD3<Double>(Double(w.x), Double(w.y), Double(w.z))
+        }
     }
 
-    /// Ракурс архитектурного фотографа: дом по центру кадра 4 : 3, горизонт ровный, дом — около `fill` ширины кадра.
-    /// `angle` — с какой стороны (радианы вокруг дома), `elevation` — насколько сверху.
-    func frameHouse(_ node: SCNNode, angle: Double, elevation: Double = 0.3, fill: Double = 0.58) {
-        let (center, radius) = houseBounds
+    /// Ракурс архитектурного фотографа: дом точно по центру кадра 4 : 3, горизонт ровный, дом занимает `fill`
+    /// ширины или высоты кадра. `angle` — с какой стороны (радианы вокруг дома), `elevation` — насколько сверху.
+    func frameHouse(_ node: SCNNode, angle: Double, elevation: Double = 0.3, fill: Double = 0.62) {
+        let points = housePoints
+        guard let first = points.first else { return }
+        let lo = points.reduce(first) { simd_min($0, $1) }, hi = points.reduce(first) { simd_max($0, $1) }
+        let center = (lo + hi) / 2
         let vfov = Double(node.camera?.fieldOfView ?? 48) * .pi / 180
-        let hfov = 2 * atan(tan(vfov / 2) * 4 / 3)
-        let distance = Double(max(radius, 3)) / tan(hfov / 2 * fill)
-        let flat = distance * cos(elevation)
-        node.position = SCNVector3(center.x + Float(flat * cos(angle)), center.y + Float(distance * sin(elevation)), center.z + Float(flat * sin(angle)))
-        node.aim(at: center)
+        let tanV = tan(vfov / 2), tanH = tanV * 4 / 3
+        let back = SIMD3<Double>(cos(elevation) * cos(angle), sin(elevation), cos(elevation) * sin(angle))
+        var distance = max(6, simd_length(hi - lo)) * 1.6
+        var target = center
+        // Подгонка по проекции точек дома: прицел — в середину проекции, расстояние — под нужный размер.
+        for _ in 0..<4 {
+            let eye = center + back * distance
+            let forward = simd_normalize(target - eye)
+            let right = simd_normalize(simd_cross(forward, SIMD3<Double>(0, 1, 0)))
+            let up = simd_cross(right, forward)
+            var minX = Double.greatestFiniteMagnitude, maxX = -Double.greatestFiniteMagnitude
+            var minY = Double.greatestFiniteMagnitude, maxY = -Double.greatestFiniteMagnitude
+            for point in points {
+                let v = point - eye
+                let z = simd_dot(v, forward)
+                guard z > 0.1 else { continue }
+                let x = simd_dot(v, right) / z, y = simd_dot(v, up) / z
+                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+            }
+            guard maxX > minX, maxY > minY else { break }
+            let depth = simd_length(target - eye)
+            target += right * ((minX + maxX) / 2 * depth) + up * ((minY + maxY) / 2 * depth)
+            distance *= max((maxX - minX) / 2 / (tanH * fill), (maxY - minY) / 2 / (tanV * fill), 0.2)
+        }
+        let eye = center + back * distance
+        node.position = SCNVector3(Float(eye.x), Float(eye.y), Float(eye.z))
+        node.aim(at: SCNVector3(Float(target.x), Float(target.y), Float(target.z)))
     }
 
     // MARK: Солнце

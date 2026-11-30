@@ -4,9 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import * as gpu from './gpu.js';
 
 const ID = /^[0-9a-f-]{36}$/;
 const INSTALL = /^[0-9A-Za-z-]{8,64}$/;
@@ -23,34 +23,19 @@ let pollMs = 30_000;
 
 // MARK: Доступ к видеокарте (подменяется в тестах)
 
-function ssh(command, { input, output, collect } = {}) {
-  return new Promise((resolve, reject) => {
-    const args = ['-i', process.env.GPU_KEY, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=20',
-      '-o', 'ServerAliveInterval=30', process.env.GPU_HOST, command];
-    const child = spawn('ssh', args, { stdio: [input ? 'pipe' : 'ignore', output ? 'pipe' : 'pipe', 'pipe'] });
-    let text = '', error = '';
-    if (input) fs.createReadStream(input).pipe(child.stdin);
-    if (output) child.stdout.pipe(fs.createWriteStream(output));
-    else child.stdout.on('data', (d) => { if (collect) text += d; });
-    child.stderr.on('data', (d) => { error += d; });
-    child.on('error', reject);
-    child.on('close', (code) => code === 0 ? resolve(text) : reject(new Error(`gpu ${command.split(' ')[0]}: ${code} ${error.slice(0, 200)}`)));
-  });
-}
-
 const sshTransport = {
-  put: (id, name, file) => ssh(`put ${id} ${name}`, { input: file }),
-  run: (id, scale) => ssh(`run ${id} ${scale}`),
-  status: async (id) => { try { return JSON.parse(await ssh(`status ${id}`, { collect: true })); } catch { return { stage: 'unknown', progress: 0 }; } },
-  get: (id, file) => ssh(`get ${id}`, { output: file }),
-  clean: (id) => ssh(`clean ${id}`),
+  put: (id, name, file) => gpu.ssh(`put ${id} ${name}`, { input: file }),
+  run: (id, scale) => gpu.ssh(`run ${id} ${scale}`),
+  status: (id) => gpu.status(id),
+  get: (id, file) => gpu.ssh(`get ${id}`, { output: file }),
+  clean: (id) => gpu.ssh(`clean ${id}`),
 };
 let transport = sshTransport;
 
 /** Для тестов: своя «видеокарта» и быстрый опрос. */
 export function setTransport(next, poll = 30_000) { transport = next || sshTransport; pollMs = poll; }
 
-export const available = () => transport !== sshTransport || Boolean(process.env.GPU_HOST && process.env.GPU_KEY);
+export const available = () => transport !== sshTransport || gpu.configured();
 
 // MARK: Задания
 

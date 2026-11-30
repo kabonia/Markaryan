@@ -24,6 +24,7 @@ import * as objectSync from './object-sync.js';
 import * as solar from './solar.js';
 import * as tenders from './tenders.js';
 import * as photo3d from './photo3d.js';
+import * as media from './media.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
@@ -101,6 +102,21 @@ function refund(kind, installId, ip, amount) {
   limitRefund(kind, installId, ip);
   billing.refund(installId, kind, amount);
 }
+/** Готовый файл; для видео — с поддержкой Range (плееры запрашивают по частям). */
+function sendFile(req, res, file) {
+  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+  const headers = { 'Content-Type': file.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  if (range && (range[1] || range[2])) {
+    let start = range[1] ? Number(range[1]) : Math.max(0, file.size - Number(range[2]));
+    let end = range[1] && range[2] ? Math.min(Number(range[2]), file.size - 1) : file.size - 1;
+    if (start >= file.size || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${file.size}` }); res.end(); return; }
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${file.size}`, 'Content-Length': end - start + 1 });
+    fs.createReadStream(file.path, { start, end }).pipe(res);
+    return;
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': file.size });
+  fs.createReadStream(file.path).pipe(res);
+}
 function html(res, page) {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(page);
@@ -167,7 +183,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/create') return send(res, 200, await payments.createYookassa(await readBody(req, 64 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/webhook') return send(res, 200, await payments.yookassaWebhook(await readBody(req, 256 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
-  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/photo3d')) return send(res, 404, { error: 'Не найдено' });
+  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media')) return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !sameToken(req.headers['x-app-token'], config.appToken)) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
@@ -219,6 +235,22 @@ async function handle(req, res) {
     return;
   }
   if (url.pathname.startsWith('/v1/photo3d')) return send(res, 404, { error: 'Не найдено' });
+  // Видеокарта для фото и видео: «Кино‑прогулка» и «Улучшить до 4K». Кредиты — при запуске, при сбое возвращаются.
+  if (req.method === 'POST' && url.pathname === '/v1/media') {
+    const body = await readBody(req, 128 * 1024);
+    return send(res, 200, media.create(installId, String(body.kind || ''), body.plan));
+  }
+  const md = /^\/v1\/media\/([0-9a-f-]{36})(?:\/(?:frames\/(\d{1,2})|(start)|files\/([a-z0-9-]{1,24}\.(?:mp4|json|jpg))))?$/.exec(url.pathname);
+  if (md && req.method === 'PUT' && md[2] !== undefined) return send(res, 200, media.addFrame(installId, md[1], Number(md[2]), await readRaw(req, media.MAX_FRAME_BYTES)));
+  if (md && req.method === 'POST' && md[3] === 'start') {
+    if (!media.readyToStart(installId, md[1])) return send(res, 200, media.start(installId, md[1]));
+    const kind = media.kindOf(installId, md[1]);
+    const paid = consume(kind, installId, ip);
+    try { return send(res, 200, media.start(installId, md[1], { paid, ip })); } catch (error) { refund(kind, installId, ip, paid); throw error; }
+  }
+  if (md && req.method === 'GET' && md[4]) return sendFile(req, res, media.file(installId, md[1], md[4]));
+  if (md && req.method === 'GET' && md[2] === undefined && !md[3]) return send(res, 200, media.status(installId, md[1]));
+  if (url.pathname.startsWith('/v1/media')) return send(res, 404, { error: 'Не найдено' });
 
   if (req.method === 'GET' && url.pathname === '/v1/ai/capabilities') {
     const providers = ai.activeProviders();
@@ -229,6 +261,7 @@ async function handle(req, res) {
       // What the app offers to choose on the «Дизайн» step.
       designModels: providers.includes('openrouter') ? designChoices() : [], renderModels: renderChoices(),
       photo3d: photo3d.available(),
+      media: media.available(),
     });
   }
   // «Смета по документам»: create a job (drawings as page pictures — a bigger body), follow it, long-poll for the end.
@@ -563,4 +596,7 @@ support.startPolling();
 // Сборки на видеокарте: после перезапуска — продолжить; при сбое — вернуть кредиты.
 photo3d.onFailure((job) => refund('photo3d', job.installId, job.ip || '', job.paid || 0));
 photo3d.resume();
+media.onFailure((job) => refund(job.kind, job.installId, job.ip || '', job.paid || 0));
+media.resume();
+setInterval(() => media.sweep(), 3_600_000).unref();
 setInterval(() => houseScans.cleanup(), 6 * 3600_000).unref();
