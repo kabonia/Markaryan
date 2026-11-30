@@ -204,7 +204,13 @@ jobs:
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KID" \
-            -authenticationKeyIssuerID "$ASC_ISS" | tail -40
+            -authenticationKeyIssuerID "$ASC_ISS" > "$RUNNER_TEMP/export.log" 2>&1 || {
+              tail -40 "$RUNNER_TEMP/export.log"
+              # Причина — в аннотации запуска (видно без входа в GitHub).
+              grep -iE "error|fail|invalid|entitlement|profile|version|must|not " "$RUNNER_TEMP/export.log" | tail -20 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+              exit 70
+            }
+          tail -40 "$RUNNER_TEMP/export.log"
           version=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$RUNNER_TEMP/Markaryan.xcarchive/Info.plist")
           echo "СметаПро $version ($BUILD_NUMBER) загружен в App Store Connect. В TestFlight появится после обработки Apple, обычно за 5–30 минут." >> "$GITHUB_STEP_SUMMARY"
 
