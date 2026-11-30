@@ -11912,6 +11912,28 @@
         }
       }
     },
+    "Видеокарта собирает полное качество": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The GPU is building full quality"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La GPU está creando la calidad máxima"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显卡正在生成完整质量"
+          }
+        }
+      }
+    },
     "Визуализатор объекта": {
       "extractionState": "manual",
       "localizations": {
@@ -25945,6 +25967,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "慢慢走，约 5–10 分钟。顶部的圆环会标出尚未拍摄的区域。"
+          }
+        }
+      }
+    },
+    "Идите медленно, снимайте с перекрытием. Лишнее — людей, машины, небо — нейросеть уберёт сама. Кадров: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk slowly and keep the shots overlapping. AI removes people, cars and the sky by itself. Frames: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camina despacio y solapa las tomas. La IA quita sola personas, coches y el cielo. Fotogramas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "慢慢走，保持画面重叠。人、车和天空会由 AI 自动去除。画面：%lld"
           }
         }
       }
@@ -46906,6 +46950,28 @@
         }
       }
     },
+    "Отбираем кадры: смазанные — в сторону, небо и людей — из модели": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecting frames: blurry ones out, sky and people removed from the model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleccionando fotogramas: fuera los borrosos; el cielo y las personas, fuera del modelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在筛选画面：剔除模糊画面，从模型中去除天空和行人"
+          }
+        }
+      }
+    },
     "Ответ ИИ: ": {
       "extractionState": "manual",
       "localizations": {
@@ -49742,6 +49808,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂停"
+          }
+        }
+      }
+    },
+    "Пауза — кадры не снимаются. Перейдите куда нужно и нажмите «Продолжить»; начните с уже снятого места, чтобы кадры перекрывались.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused — no frames are being taken. Move where you need and tap “Resume”; start from a spot you've already captured so the frames overlap."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa: no se toman fotogramas. Ve adonde necesites y pulsa «Continuar»; empieza desde una zona ya capturada para que los fotogramas se solapen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停——不拍摄画面。走到需要的位置后点“继续”；请从已拍过的地方开始，保证画面有重叠。"
           }
         }
       }
@@ -58353,6 +58441,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "续表"
+          }
+        }
+      }
+    },
+    "Продолжить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续"
           }
         }
       }
@@ -68103,6 +68213,28 @@
         }
       }
     },
+    "Сначала быстрый черновик на iPhone (2–10 минут), затем видеокарта соберёт модель в полном качестве — без искажений и «плывущих» краёв.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First a quick draft on the iPhone (2–10 minutes), then the GPU builds the model in full quality — no distortion or drifting edges."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero un borrador rápido en el iPhone (2–10 minutos); después la GPU crea el modelo en calidad máxima, sin distorsiones ni bordes que se deforman."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先在 iPhone 上快速生成草稿（2–10 分钟），然后由显卡生成完整质量的模型——没有变形和“漂移”的边缘。"
+          }
+        }
+      }
+    },
     "Сначала идёт авто‑тур по комнатам — просто смотрите.": {
       "localizations": {
         "en": {
@@ -68634,6 +68766,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍下房间,\n看它焕然一新"
+          }
+        }
+      }
+    },
+    "Снимите предмет или территорию — видеокарта соберёт точную копию без искажений: фототекстура и размеры в метрах.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture an object or an area — the GPU builds an accurate, distortion-free copy with a photo texture and real-world dimensions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea un objeto o un terreno: la GPU crea una copia exacta y sin distorsiones, con textura fotográfica y medidas en metros."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄物体或场地——显卡会生成无变形的精确副本：照片纹理，尺寸以米为单位。"
           }
         }
       }
@@ -78281,6 +78435,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片3D扫描"
+          }
+        }
+      }
+    },
+    "Фото‑3D скан на видеокарте": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo 3D scan on the GPU"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo 3D por fotos en la GPU"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显卡照片 3D 扫描"
           }
         }
       }

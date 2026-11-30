@@ -84,6 +84,8 @@ struct PhotoScanHubView: View {
     @State private var items: [PhotoScanItem] = []
     @State private var capture: CaptureRequest?
     @State private var opened: PhotoScanItem?
+    /// Только что снятая модель — её сразу отправляем на видеокарту (полное качество без искажений).
+    @State private var fresh: UUID?
     struct CaptureRequest: Identifiable { let id = UUID(); let area: Bool }
 
     var body: some View {
@@ -121,11 +123,12 @@ struct PhotoScanHubView: View {
         .fullScreenCover(item: $capture) { req in
             PhotoCaptureView(area: req.area) { item in
                 items = PhotoScanStore.list()
+                fresh = item.id
                 opened = item
                 store.registerMeaningfulAction()
             }
         }
-        .navigationDestination(item: $opened) { item in PhotoModelView(item: item) { items = PhotoScanStore.list() } }
+        .navigationDestination(item: $opened) { item in PhotoModelView(item: item, autoGPU: item.id == fresh) { items = PhotoScanStore.list() } }
         .onAppear { items = PhotoScanStore.list() }
     }
 
@@ -135,7 +138,9 @@ struct PhotoScanHubView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("ФОТО‑3D СКАН").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
                 Text("Живая 3D‑копия чего угодно").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(.white)
-                Text("Собирается на iPhone за минуты и бесплатно — с фотографической текстурой и размерами в метрах.")
+                Text((store.aiCapabilities.photo3d
+                      ? "Снимите предмет или территорию — видеокарта соберёт точную копию без искажений: фототекстура и размеры в метрах."
+                      : "Собирается на iPhone за минуты и бесплатно — с фотографической текстурой и размерами в метрах.").tr)
                     .font(.footnote).foregroundStyle(.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)
@@ -302,6 +307,7 @@ struct PhotoScanTile: View {
 
 struct PhotoCaptureView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: AppStore
     @StateObject private var model: PhotoCaptureModel
     @State private var confirmClose = false
     let onDone: (PhotoScanItem) -> Void
@@ -384,14 +390,20 @@ struct PhotoCaptureView: View {
                 captureButton("Начать съёмку") { s.startCapturing() }
             case .capturing:
                 Group {
-                    if s.userCompletedScanPass { Text("Круг пройден. Ещё круг выше или ниже — модель будет точнее.") }
+                    if s.isPaused { Text("Пауза — кадры не снимаются. Перейдите куда нужно и нажмите «Продолжить»; начните с уже снятого места, чтобы кадры перекрывались.") }
+                    else if s.userCompletedScanPass { Text("Круг пройден. Ещё круг выше или ниже — модель будет точнее.") }
+                    else if model.area { Text("Идите медленно, снимайте с перекрытием. Лишнее — людей, машины, небо — нейросеть уберёт сама. Кадров: \(s.numberOfShotsTaken)") }
                     else { Text("Медленно обходите по кругу. Кадров: \(s.numberOfShotsTaken)") }
                 }
                 .modifier(CaptureHint())
                 HStack(spacing: 10) {
-                    if s.userCompletedScanPass && !model.area { captureButton("Ещё круг", filled: false) { s.beginNewScanPass() } }
+                    captureButton(s.isPaused ? "Продолжить" : "Пауза", filled: false) {
+                        if s.isPaused { s.resume() } else { s.pause() }
+                    }
+                    .frame(maxWidth: 140)
+                    if s.userCompletedScanPass && !model.area && !s.isPaused { captureButton("Ещё круг", filled: false) { s.beginNewScanPass() } }
                     captureButton("Готово — собрать модель") { s.finish() }
-                        .disabled(s.numberOfShotsTaken < 20).opacity(s.numberOfShotsTaken < 20 ? 0.5 : 1)
+                        .disabled(s.numberOfShotsTaken < 20 || s.isPaused).opacity(s.numberOfShotsTaken < 20 || s.isPaused ? 0.5 : 1)
                 }
             case .finishing:
                 ProgressView().tint(.white)
@@ -417,7 +429,9 @@ struct PhotoCaptureView: View {
             FeatureScene(kind: .capture, fps: 24).frame(height: 220)
             ProgressView(value: f).tint(Theme.goldLight).frame(width: 240)
             Text("Собираем фото‑модель…".tr + " \(Int(f * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text("Всё считается на iPhone, бесплатно. Обычно 2–10 минут — не сворачивайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.75))
+            Text((store.aiCapabilities.photo3d
+                  ? "Сначала быстрый черновик на iPhone (2–10 минут), затем видеокарта соберёт модель в полном качестве — без искажений и «плывущих» краёв."
+                  : "Всё считается на iPhone, бесплатно. Обычно 2–10 минут — не сворачивайте приложение.").tr).font(.footnote).foregroundStyle(.white.opacity(0.75))
                 .multilineTextAlignment(.center).padding(.horizontal, 40)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.92))
@@ -682,8 +696,12 @@ struct PhotoModelView: View {
     /// Насыпная плотность, т/м³ — для тонн и машин.
     static let materials: [(name: String, density: Double)] = [("Песок", 1.6), ("Щебень", 1.5), ("Грунт", 1.7), ("Строительный мусор", 1.2), ("Снег", 0.4)]
 
-    init(item: PhotoScanItem, initialTool: Tool = .look, demoTap: P3? = nil, onChange: @escaping () -> Void = {}) {
+    /// Открыта сразу после съёмки: полная сборка на видеокарте запускается сама.
+    private let autoGPU: Bool
+
+    init(item: PhotoScanItem, initialTool: Tool = .look, demoTap: P3? = nil, autoGPU: Bool = false, onChange: @escaping () -> Void = {}) {
         self.item = item
+        self.autoGPU = autoGPU
         self.onChange = onChange
         self.demoTap = demoTap
         _controller = StateObject(wrappedValue: PhotoModelController(url: PhotoScanStore.model(item.id)))
@@ -711,6 +729,21 @@ struct PhotoModelView: View {
                 }
                 .frame(height: 400).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+                if let gpuProgress {
+                    // Сразу видно, что полное качество уже собирается (подробности — ниже, в «Максимальное качество»).
+                    HStack(spacing: 10) {
+                        ProgressView(value: gpuProgress).tint(Theme.gold).frame(width: 70)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Видеокарта собирает полное качество").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(gpuStage).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(12).panelCard(14)
+                } else if let gpuDone {
+                    Label(gpuDone, systemImage: "checkmark.seal.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading).panelCard(14)
+                }
                 Picker("", selection: $tool) {
                     Label("Смотреть", systemImage: "hand.draw").tag(Tool.look)
                     Label("Замер", systemImage: "ruler").tag(Tool.measure)
@@ -765,6 +798,10 @@ struct PhotoModelView: View {
             if tripPrice == 0 { tripPrice = CalculationEngine.currencySymbol == "₽" ? 6000 : 450 }
             if let demoTap { controller.measureHeap(at: demoTap) }
             if let job = PhotoScanStore.gpuJob(item.id) { await follow(job) }
+            else if autoGPU, store.aiCapabilities.photo3d, gpuProgress == nil, gpuDone == nil, PhotoScanStore.imageFiles(item.id).count >= 12 {
+                // Не привязываем к экрану: отправка кадров продолжится, даже если человек перейдёт на другой экран.
+                Task { await buildOnGPU() }
+            }
         }
     }
 

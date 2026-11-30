@@ -11,11 +11,15 @@ fail() { printf '{"stage":"failed","progress":0,"error":"%s"}\n' "$1" > "$JOB/st
 trap 'fail "сбой на шаге $(jq -r .stage "$JOB/status.json" 2>/dev/null || echo ?)"' ERR
 C="sudo docker run --rm --gpus all -v $JOB:$JOB colmap/colmap:latest colmap"
 M="sudo docker run --rm --gpus all -v $JOB:$JOB -w $W/dense openmvs/openmvs-ubuntu:latest /usr/local/bin/OpenMVS"
+# Что нужно, а что нет: смазанные кадры — в сторону, небо, люди и машины — в маски (не дают «призраков»).
+status prepare 0.02
+"$HOME/ai/bin/python" "$(dirname "$0")/prepare.py" "$JOB" > "$JOB/prepare.log" 2>&1 || rm -rf "$JOB/masks"
 N=$(find "$IMG" -maxdepth 1 -type f | wc -l)
 [ "$N" -ge 8 ] || fail "мало кадров: $N"
+MASKS=(); [ -d "$JOB/masks" ] && MASKS=(--ImageReader.mask_path "$JOB/masks")
 status features 0.05
 $C feature_extractor --database_path "$W/db.db" --image_path "$IMG" --ImageReader.single_camera 1 --ImageReader.camera_model OPENCV \
-  --FeatureExtraction.use_gpu 1 --FeatureExtraction.max_image_size 3200
+  --FeatureExtraction.use_gpu 1 --FeatureExtraction.max_image_size 3200 "${MASKS[@]}"
 status matching 0.15
 if [ "$N" -le 400 ]; then $C exhaustive_matcher --database_path "$W/db.db" --FeatureMatching.use_gpu 1
 else $C sequential_matcher --database_path "$W/db.db" --FeatureMatching.use_gpu 1; fi

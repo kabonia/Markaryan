@@ -183,6 +183,7 @@ extension GPUMediaClient {
     static func photo3dStage(_ s: Photo3DStatus) -> String {
         switch s.stage {
         case "upload": return "Видеокарта получает кадры".tr
+        case "prepare": return "Отбираем кадры: смазанные — в сторону, небо и людей — из модели".tr
         case "features", "matching": return "Ищем общие точки на кадрах".tr
         case "mapping", "undistort": return "Восстанавливаем, откуда снят каждый кадр".tr
         case "densify": return "Строим плотное облако точек".tr

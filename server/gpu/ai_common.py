@@ -74,3 +74,24 @@ def disparity(img, short=728):
         pred = _depth(pixel_values=((x - mean) / std).half()).predicted_depth
     pred = F.interpolate(pred[:, None].float(), size=(H, W), mode="bicubic", align_corners=False)[0, 0]
     return pred.cpu().numpy()
+
+
+_ade = None
+
+
+def segment_ade(img, long_side=1024):
+    """Классы ADE20K для каждого пикселя (OneFormer Swin‑L, MIT): стены, пол, небо, люди, машины…"""
+    global _ade
+    from transformers import AutoProcessor, OneFormerForUniversalSegmentation
+    if _ade is None:
+        name = "shi-labs/oneformer_ade20k_swin_large"
+        _ade = (AutoProcessor.from_pretrained(name), OneFormerForUniversalSegmentation.from_pretrained(name).to(dev).eval().half())
+    proc, model = _ade
+    W, H = img.size
+    k = min(1.0, long_side / max(W, H))
+    small = img.resize((round(W * k), round(H * k)), Image.LANCZOS) if k < 1 else img
+    inputs = proc(images=small, task_inputs=["semantic"], return_tensors="pt").to(dev)
+    inputs["pixel_values"] = inputs["pixel_values"].half()
+    with torch.no_grad():
+        out = model(**inputs)
+    return proc.post_process_semantic_segmentation(out, target_sizes=[small.size[::-1]])[0].cpu().numpy().astype(np.int32)

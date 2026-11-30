@@ -9,10 +9,32 @@ def meshes(path):
     loaded = trimesh.load(path, process=False)
     return list(loaded.geometry.values()) if isinstance(loaded, trimesh.Scene) else [loaded]
 
+def clean(part, keep_ratio=0.01):
+    """Убрать летающие обрывки: оставить связные куски не меньше 1 % самого большого (по граням).
+    Связность — по положению вершин (швы текстуры дублируют вершины, но не рвут поверхность)."""
+    if len(part.faces) < 2000:
+        return part
+    probe = trimesh.Trimesh(vertices=part.vertices.copy(), faces=part.faces.copy(), process=False)
+    probe.merge_vertices()
+    labels = trimesh.graph.connected_component_labels(probe.face_adjacency, node_count=len(probe.faces))
+    counts = np.bincount(labels)
+    keep = (counts >= max(80, keep_ratio * counts.max()))[labels]
+    if keep.all():
+        return part
+    part.update_faces(keep)
+    part.remove_unreferenced_vertices()
+    return part
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("obj"); ap.add_argument("out"); ap.add_argument("--scale-to", type=float, default=0)
+    ap.add_argument("--no-clean", action="store_true")
     a = ap.parse_args()
     parts = meshes(a.obj)
+    if not a.no_clean:
+        before = sum(len(p.faces) for p in parts)
+        parts = [clean(p) for p in parts]
+        print("обрывков убрано, граней:", before - sum(len(p.faces) for p in parts))
     # COLMAP: Y вниз, Z вперёд → USD: Y вверх (поворот на 180° вокруг X).
     allv = np.vstack([p.vertices for p in parts]) * np.array([1, -1, -1])
     lo, hi = allv.min(0), allv.max(0)
