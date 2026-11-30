@@ -68852,6 +68852,28 @@
         }
       }
     },
+    "Снять фото": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacer una foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍照"
+          }
+        }
+      }
+    },
     "Снять часть": {
       "localizations": {
         "en": {
@@ -75203,6 +75225,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除标志"
+          }
+        }
+      }
+    },
+    "Убрать страницу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove page"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar página"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除此页"
           }
         }
       }

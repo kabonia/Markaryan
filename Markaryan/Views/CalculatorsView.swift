@@ -971,6 +971,7 @@ struct AIVisionStudioView: View {
                             .frame(width: 32, height: 32)
                             .background(Theme.background, in: Circle())
                     }
+                    .accessibilityLabel("Закрыть")
                     .foregroundStyle(Theme.ink)
                     .accessibilityLabel("Убрать фото")
                 }
@@ -1001,6 +1002,7 @@ struct AIVisionStudioView: View {
                         .frame(width: 38, height: 38)
                         .background(Theme.background, in: Circle())
                 }
+                .accessibilityLabel("Снять фото")
                 .foregroundStyle(Theme.ink)
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 .accessibilityLabel("Снять камерой")
@@ -1071,6 +1073,7 @@ struct AIVisionStudioView: View {
                         .frame(width: 46, height: 46)
                         .background(Theme.background, in: RoundedRectangle(cornerRadius: 14))
                 }
+                .accessibilityLabel("Сохранить в Фото")
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.ink)
                 .accessibilityLabel("Сохранить в Фото")
@@ -1080,6 +1083,7 @@ struct AIVisionStudioView: View {
                         .frame(width: 46, height: 46)
                         .background(Theme.orange, in: RoundedRectangle(cornerRadius: 14))
                 }
+                .accessibilityLabel("Поделиться")
                 .buttonStyle(PremiumPressStyle())
                 .foregroundStyle(Theme.onAccent)
                 .accessibilityLabel("Поделиться")
