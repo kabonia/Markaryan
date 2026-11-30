@@ -576,8 +576,8 @@ struct WalkthroughView: View {
     @StateObject private var cine = CineWalkMaker()
     struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
     struct CineCover: Identifiable { let id = UUID(); let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
-    /// Видеокарта сервера доступна — фото‑тур становится кино‑прогулкой.
-    private var cineAvailable: Bool { GPUMediaClient.shared != nil && store.aiCapabilities.media }
+    /// Кино‑прогулку снимает сам iPhone (глубина кадров — нейросетью на iPhone).
+    private var cineAvailable: Bool { true }
 
     init(map: WalkMap, bodies: [WallBody]?, title: String) {
         _model = StateObject(wrappedValue: WalkthroughModel(map: map, bodies: bodies))
@@ -618,7 +618,7 @@ struct WalkthroughView: View {
             Button("Отмена", role: .cancel) {}
         } message: {
             Text((cineAvailable
-                  ? "ИИ превратит ракурсы комнат в фотореалистичные кадры, а видеокарта — в видео 4K с живым движением камеры, как съёмка с подвеса. Сохранится на iPhone."
+                  ? "ИИ превратит ракурсы комнат в фотореалистичные кадры, а iPhone — в видео с живым движением камеры, как съёмка с подвеса. Сохранится на iPhone."
                   : "ИИ превратит ракурсы каждой комнаты в фотореалистичные кадры — как рендер архитектора. Тур сохранится на iPhone.").tr)
         }
         .confirmationDialog(cineQuestion, isPresented: Binding(get: { confirmCine != nil }, set: { if !$0 { confirmCine = nil } }), titleVisibility: .visible) {
@@ -626,14 +626,11 @@ struct WalkthroughView: View {
             Button("Смотреть фото‑тур") { if let frames = confirmCine { photoTour = PhotoTourCover(frames: frames) } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Кадры уже готовы: видеокарта превратит их в видео 4K с живым движением камеры. Около 2–3 минут.")
+            Text("Кадры уже готовы: iPhone превратит их в видео с живым движением камеры. Около минуты, бесплатно.")
         }
     }
 
-    private var cineQuestion: String {
-        guard let credits = BillingCenter.shared.walkCredits(frames: confirmCine?.count ?? PhotoTourStore.poses(model.map).count), BillingCenter.shared.me?.enabled == true else { return "Кино‑прогулка 4K".tr }
-        return String(format: "Кино‑прогулка 4K — %lld кредитов".tr, credits)
-    }
+    private var cineQuestion: String { "Кино‑прогулка 4K".tr }
 
     private var photoTourQuestion: String {
         let count = PhotoTourStore.poses(model.map).count
@@ -641,7 +638,7 @@ struct WalkthroughView: View {
             return String(format: (cineAvailable ? "Кино‑прогулка: %lld кадров и видео" : "Фото‑тур: %lld кадров").tr, count)
         }
         if cineAvailable {
-            return String(format: "Кино‑прогулка: %lld кадров и видео — %lld кредитов".tr, count, count * credits + (BillingCenter.shared.walkCredits(frames: count) ?? 0))
+            return String(format: "Кино‑прогулка: %lld кадров и видео — %lld кредитов".tr, count, count * credits)
         }
         return String(format: "Фото‑тур: %lld кадров — %lld кредитов".tr, count, count * credits)
     }
@@ -658,7 +655,7 @@ struct WalkthroughView: View {
         }
     }
 
-    /// Кадры → видеокарта → кино‑прогулка; не вышло — показываем хотя бы фото‑тур.
+    /// Кадры → iPhone снимает кино‑прогулку; не вышло — показываем хотя бы фото‑тур.
     private func makeCine(frames: [PhotoTourFrame]) async {
         model.stopTour()
         do {

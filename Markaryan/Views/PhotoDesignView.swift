@@ -11,7 +11,6 @@ struct PhotoDesignView: View {
     @State private var results: [UIImage] = []
     /// Which model drew each variant (the picked one, or the next one when it failed).
     @State private var resultModels: [String] = []
-    @State private var showModels = false
     @State private var shown = 0
     @State private var room: PhotoDesignRoom?
     @State private var mode: PhotoDesignMode = .redesign
@@ -43,9 +42,6 @@ struct PhotoDesignView: View {
                 if source != nil {
                     settings
                     MaterialReferencesSection(items: $materials, screen: "Дизайн по фото / Live", room: room?.title ?? "не выбрано")
-                    if store.photorealAvailable {
-                        AIModelsRow(value: store.renderModel.title, title: "Модель ИИ") { showModels = true }
-                    }
                     generateButton
                 }
                 if isLoading { loadingCard }
@@ -86,7 +82,6 @@ struct PhotoDesignView: View {
         }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Дизайн · \((room ?? .other).title)") } }
-        .sheet(isPresented: $showModels) { NavigationStack { AIModelsView(showsDesign: false) }.presentationDetents([.medium, .large]) }
     }
 
     // MARK: Parts
@@ -251,7 +246,7 @@ struct PhotoDesignView: View {
             ProgressView().tint(Theme.sky)
             VStack(alignment: .leading, spacing: 3) {
                 Text("ИИ создаёт дизайн").font(.subheadline.weight(.semibold))
-                Text(store.modelChoiceWorks.render && store.renderModel == .seedream ? "Seedream рисует 1–3 минуты. Не сворачивайте приложение." : "Обычно 20–60 секунд. Не сворачивайте приложение.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Обычно 20–60 секунд. Не сворачивайте приложение.").font(.caption).foregroundStyle(Theme.muted)
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)

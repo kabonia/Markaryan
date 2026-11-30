@@ -46,7 +46,7 @@ jobs:
             -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | tail -5
       - name: Скриншоты (RU и EN)
         run: |
-          ROUTES=$(cat .github/ui-shots.request | grep -v '^#' | tr '\n' ' ')
+          ROUTES=$(cat .github/ui-shots.request | grep -v '^#' | grep -v '^frames:' | tr '\n' ' ')
           APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl install "$UDID" "$APP"
@@ -56,11 +56,25 @@ jobs:
           for lang in ru en; do
             LOC=$([ "$lang" = ru ] && echo ru_RU || echo en_US)
             for r in $ROUTES; do
+              # «маршрут@20» — подождать 20 секунд вместо 6 (тяжёлые экраны: нейросеть, видео).
+              NAME="${r%@*}"; WAIT=6
+              case "$r" in *@*) WAIT="${r##*@}";; esac
               xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-              xcrun simctl launch "$UDID" "$BID" -AppleLanguages "($lang)" -AppleLocale "$LOC" -onboardingCompleted YES -screenshotRoute "$r"
-              sleep 6
-              xcrun simctl io "$UDID" screenshot "shots/$lang-$(echo $r | tr ':' '-').png"
+              xcrun simctl launch "$UDID" "$BID" -AppleLanguages "($lang)" -AppleLocale "$LOC" -onboardingCompleted YES -screenshotRoute "$NAME"
+              sleep "$WAIT"
+              xcrun simctl io "$UDID" screenshot "shots/$lang-$(echo $NAME | tr ':' '-').png"
             done
+          done
+          # Проверки на симуляторе (строки «frames:имя»): приложение само считает и кладёт PNG и отчёт, мы ждём done-имя.
+          for fr in $(grep '^frames:' .github/ui-shots.request || true); do
+            FNAME="${fr#frames:}"
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES -screenshotRoute "$fr"
+            DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
+            for i in $(seq 1 240); do [ -f "$DATA/Documents/demo-frames/done-$FNAME" ] && break; sleep 2; done
+            xcrun simctl io "$UDID" screenshot "shots/ru-check-$FNAME.png"
+            mkdir -p shots/frames
+            cp "$DATA/Documents/demo-frames/$FNAME-"* shots/frames/ 2>/dev/null || true
           done
           for f in shots/*.png; do sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; done
           # Кадры‑основы фото‑демо (маршрут demoframes): ждём, пока приложение их дорендерит, и забираем PNG целиком.

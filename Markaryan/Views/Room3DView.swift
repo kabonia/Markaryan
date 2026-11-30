@@ -840,48 +840,13 @@ struct RenderResultView: View {
     let title: String
     @State private var shareFile: SharedFile?
     @State private var saved = false
-    /// Версия 4K с видеокарты (нейросеть дорисовала детали).
-    @State private var better: UIImage?
-    @State private var enhancing: Double?
-    @State private var note: String?
 
-    private var shown: UIImage { better ?? image }
-    private var canEnhance: Bool {
-        better == nil && store.aiCapabilities.media && GPUMediaClient.shared != nil && max(image.size.width, image.size.height) * image.scale < 3200
-    }
+    private var shown: UIImage { image }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 Image(uiImage: shown).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(alignment: .topLeading) {
-                        if better != nil {
-                            Text("4K").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
-                                .padding(.horizontal, 8).padding(.vertical, 4).background(Lux.goldGradient, in: Capsule()).padding(10)
-                        }
-                    }
-                if let enhancing {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ProgressView(value: enhancing).tint(Theme.orange)
-                        Text("Нейросеть доводит картинку до 4K…").font(.footnote.weight(.semibold))
-                    }
-                    .padding(14).panelCard(16)
-                } else if canEnhance {
-                    Button { Task { await enhance() } } label: {
-                        HStack {
-                            Image(systemName: "sparkles.rectangle.stack")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Улучшить до 4K").fontWeight(.semibold)
-                                Text("Нейросеть на видеокарте дорисует детали: дерево, ткань, камень").font(.caption).opacity(0.85)
-                            }
-                            Spacer()
-                        }
-                        .padding(16).foregroundStyle(Theme.onAccent)
-                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                }
-                if let note { Text(note).font(.footnote).foregroundStyle(Theme.danger) }
                 Button { share() } label: { SecondaryActionLabel(title: "Поделиться", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
                 Button {
                     if (try? store.addProjectPhoto(shown, caption: "Визуализация: \(title)")) != nil { saved = true; Haptics.success() }
@@ -896,23 +861,6 @@ struct RenderResultView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } } }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
-    }
-
-    private func enhance() async {
-        guard let client = GPUMediaClient.shared, enhancing == nil else { return }
-        note = nil
-        enhancing = 0.02
-        defer { enhancing = nil }
-        do {
-            let result = try await client.enhance(image) { value, _ in enhancing = value }
-            withAnimation(.snappy) { better = result }
-            saved = false
-            Haptics.success()
-            store.registerMeaningfulAction()
-        } catch {
-            note = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Улучшить до 4K")
-        }
     }
 
     private func share() {

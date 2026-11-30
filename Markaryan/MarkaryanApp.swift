@@ -27,7 +27,7 @@ import StoreKit
             if phase == .active {
                 Task { await store.refreshPriceBook(silent: true) }
                 Task { await SupportCenter.shared.refresh() }
-                // Возможности сервера (видеокарта на связи или нет) — при каждом возвращении в приложение.
+                // Возможности сервера ИИ — при каждом возвращении в приложение.
                 Task { await store.refreshAICapabilities() }
                 // Подлинность приложения для запросов к ИИ (App Attest) — тихо, в фоне, раз в несколько дней.
                 Task { await AppIntegrity.refreshIfNeeded() }

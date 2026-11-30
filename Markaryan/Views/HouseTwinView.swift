@@ -4,12 +4,34 @@ import SceneKit
 
 // MARK: - «Цифровой двойник дома»: 3D‑конструктор, солнце и тени, панели, энергоаудит, ведомость, чертежи
 
+/// Правки обмера руками: окна и двери, убранные человеком (ошибка обмера или проём заложен). Хранится на iPhone.
+enum TwinEdits {
+    static func key(_ twin: HouseTwin) -> String {
+        "\(Int((twin.worldOrigin.x * 100).rounded()))_\(Int((twin.worldOrigin.z * 100).rounded()))_\(twin.polygon.count)"
+    }
+    static func removedOpenings(_ key: String) -> Set<Int> {
+        Set((UserDefaults.standard.array(forKey: "twin.removedOpenings." + key) as? [Int]) ?? [])
+    }
+    static func setRemoved(_ ids: Set<Int>, key: String) {
+        UserDefaults.standard.set(Array(ids).sorted(), forKey: "twin.removedOpenings." + key)
+    }
+    /// Двойник без убранных окон и дверей: стена там сплошная, площади и ведомость — без них.
+    static func applied(_ twin: HouseTwin) -> HouseTwin {
+        var edited = twin
+        let removed = removedOpenings(key(twin))
+        edited.openings.removeAll { removed.contains($0.id) }
+        return edited
+    }
+}
+
 struct HouseTwinEntry: View {
     let result: HouseResult
     var initialTab: HouseTwinView.Tab = .model
+    @State private var revision = 0
     var body: some View {
-        if let twin = HouseTwin.from(result) {
-            HouseTwinView(twin: twin, look: Self.look(result), initialTab: initialTab)
+        if let twin = HouseTwin.from(result).map(TwinEdits.applied) {
+            HouseTwinView(twin: twin, look: Self.look(result), initialTab: initialTab) { revision += 1 }
+                .id(revision)
         } else {
             ContentUnavailableView("Мало данных для модели", systemImage: "house.lodge", description: Text("Обмер без контура стен — доснимите дом со всех сторон."))
         }
@@ -70,8 +92,12 @@ struct HouseTwinView: View {
     @State private var houseNote: String?
     struct HousePhotoCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
 
-    @MainActor init(twin: HouseTwin, look: TwinLook, initialTab: Tab = .model) {
+    /// Окно или дверь убраны/возвращены — двойник пересобирается.
+    var onEdited: () -> Void = {}
+
+    @MainActor init(twin: HouseTwin, look: TwinLook, initialTab: Tab = .model, onEdited: @escaping () -> Void = {}) {
         self.twin = twin
+        self.onEdited = onEdited
         let key = "\(Int((twin.worldOrigin.x * 100).rounded()))_\(Int((twin.worldOrigin.z * 100).rounded()))_\(twin.polygon.count)"
         _scene = StateObject(wrappedValue: TwinSceneController(twin: twin, look: look, stateKey: key))
         _tab = State(initialValue: initialTab)
@@ -211,6 +237,7 @@ struct HouseTwinView: View {
                 swatches(TwinLook.frameColors.map(\.1), selected: scene.look.frameColor) { scene.look.frameColor = $0 }
                 Text("Окна и двери — на своих местах из обмера: \(twin.openings.filter { !$0.isDoor }.count) окон, \(twin.openings.filter(\.isDoor).count) дверей.")
                     .font(.caption).foregroundStyle(Theme.muted)
+                openingsEditor
             }
             sunCard
             surroundingsCard
@@ -293,6 +320,52 @@ struct HouseTwinView: View {
                 }
             }
         }
+    }
+
+    /// Убрать лишнее окно или дверь (обмер ошибся или проём заложен) — стена станет сплошной; вернуть — одной кнопкой.
+    @ViewBuilder private var openingsEditor: some View {
+        let key = TwinEdits.key(twin)
+        let removed = TwinEdits.removedOpenings(key)
+        DisclosureGroup {
+            VStack(spacing: 6) {
+                ForEach(twin.openings) { o in
+                    HStack(spacing: 10) {
+                        Image(systemName: o.isDoor ? "door.left.hand.closed" : "window.vertical.closed").foregroundStyle(Theme.orange).frame(width: 24)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text((o.isDoor ? "Дверь" : "Окно").tr).font(.subheadline.weight(.semibold))
+                            Text(String(format: "Стена %lld · %@ × %@ м".tr, o.wall + 1, HouseTakeoff.fmt(o.width, 2), HouseTakeoff.fmt(o.height, 2)))
+                                .font(.caption2).foregroundStyle(Theme.muted)
+                        }
+                        Spacer()
+                        Button {
+                            var set = removed
+                            set.insert(o.id)
+                            TwinEdits.setRemoved(set, key: key)
+                            Haptics.tap()
+                            onEdited()
+                        } label: {
+                            Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
+                                .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Убрать")
+                    }
+                }
+                if !removed.isEmpty {
+                    Button {
+                        TwinEdits.setRemoved([], key: key)
+                        Haptics.tap()
+                        onEdited()
+                    } label: {
+                        Label(String(format: "Вернуть убранные (%lld)".tr, removed.count), systemImage: "arrow.uturn.backward").font(.caption.weight(.semibold))
+                    }
+                }
+            }
+            .padding(.top, 6)
+        } label: {
+            Text("Убрать лишнее окно или дверь").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+        }
+        .tint(Theme.orange)
     }
 
     private func objectRow(_ o: TwinObject) -> some View {

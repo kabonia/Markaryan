@@ -2,7 +2,7 @@ import SwiftUI
 import AVFoundation
 
 // MARK: - «Кино‑прогулка»: видео по фотореалистичным кадрам с живым движением камеры,
-// мини‑карта‑синька показывает, где камера и куда смотрит (по треку камеры из видеокарты).
+// мини‑карта‑синька показывает, где камера и куда смотрит (по треку камеры). Видео снимает сам iPhone.
 
 /// Видео без звука по кругу; текущее время — для мини‑карты и подписей (всё на главном потоке).
 final class CineVideoModel: ObservableObject {
@@ -211,18 +211,31 @@ struct CineWalkScreen: View {
         return (try? FileManager.default.copyItem(at: url, to: target)).map { target } ?? url
     }
 
+    /// Видео 4K с мини‑картой и подписями — снимает iPhone (1–2 минуты), дальше берётся готовое.
     private func share4K() async {
-        guard let key else { return }
+        guard let key, busy == nil else { return }
         if let ready = CineWalkStore.video4K(key) { share = SharedFile(url: named(ready, "4K")); return }
-        guard let job = CineWalkStore.job(key), let client = GPUMediaClient.shared else { return }
-        busy = "Скачиваем видео 4K…".tr
-        defer { busy = nil }
-        let target = CineWalkStore.folder(key).appendingPathComponent("walk-4k.mp4")
+        busy = "Снимаем видео 4K…".tr
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { busy = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        let folder = CineWalkStore.folder(key)
+        var depths = CineParallax.loadDepths(count: frames.count, from: folder)
+        if depths.contains(where: { $0 == nil }) {
+            depths = await CineParallax.depths(for: frames) { _ in }
+            CineParallax.saveDepths(depths, to: folder)
+        }
+        let target = folder.appendingPathComponent("walk-4k.mp4")
         do {
-            try await client.download(job, file: "walk-4k.mp4", to: target)
+            _ = try await CineParallax.render(frames: frames, depths: depths, map: map, title: title, exterior: map == nil,
+                                              size: CGSize(width: 3840, height: 2160), overlays: true, to: target) { value in
+                busy = "Снимаем видео 4K…".tr + " \(Int(value * 100)) %"
+            }
             share = SharedFile(url: named(target, "4K"))
             store.registerMeaningfulAction()
-        } catch { note = error.localizedDescription }
+        } catch {
+            try? FileManager.default.removeItem(at: target)
+            note = error.localizedDescription
+        }
     }
 
     private func shareFrames() {
@@ -235,7 +248,7 @@ struct CineWalkScreen: View {
     }
 }
 
-// MARK: - Снять кино‑прогулку на видеокарте: кадры → видео, кадры 4K заменяют кадры фото‑тура
+// MARK: - Снять кино‑прогулку на iPhone: глубина кадров (нейросеть на iPhone) → объёмные кадры → видео и трек камеры
 
 @MainActor
 final class CineWalkMaker: ObservableObject {
@@ -244,38 +257,30 @@ final class CineWalkMaker: ObservableObject {
 
     struct Output { let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
 
-    /// key — ключ фото‑тура этого проекта; кадры 4K сохраняются вместо прежних.
+    /// key — ключ фото‑тура этого проекта: видео, трек и глубина кадров хранятся рядом с кадрами.
     func make(key: String, frames: [PhotoTourFrame], map: WalkMap?, title: String, exterior: Bool = false) async throws -> Output {
-        guard let client = GPUMediaClient.shared else { throw ClaudeError.api("Видеокарта сервера недоступна.".tr) }
+        guard frames.count >= 2 else { throw CineParallax.Failure.frames }
         progress = 0
-        stage = "Отправляем кадры на видеокарту".tr
-        defer { progress = nil }
-        let plan = CineWalkPlan.make(map: map, frames: frames, title: title, exterior: exterior)
-        let state = try await client.run(.walk, plan: plan, images: frames.map(\.image)) { [weak self] p, text in
-            self?.progress = p
-            self?.stage = text
-        }
-        CineWalkStore.remember(job: state.id, key: key)
+        stage = "Нейросеть iPhone находит глубину кадров".tr
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { progress = nil; UIApplication.shared.isIdleTimerDisabled = false }
         let folder = CineWalkStore.folder(key)
-        stage = "Забираем видео".tr
-        try await client.download(state.id, file: "walk.mp4", to: folder.appendingPathComponent("walk.mp4"))
-        try? await client.download(state.id, file: "track.json", to: folder.appendingPathComponent("track.json"))
-        // Кадры 4K — те же ракурсы, нейросеть довела детали: теперь фото‑тур и «Кадры» в 4K.
-        var better = frames
-        for (index, file) in (state.files ?? []).filter({ $0.hasPrefix("stills-") }).sorted().enumerated() where better.indices.contains(index) {
-            let url = folder.appendingPathComponent(file)
-            if (try? await client.download(state.id, file: file, to: url)) != nil, let image = UIImage(contentsOfFile: url.path) {
-                better[index] = PhotoTourFrame(image: image, pose: frames[index].pose, room: frames[index].room)
-            }
-            try? FileManager.default.removeItem(at: url)
+        let depths = await CineParallax.depths(for: frames) { [weak self] value in self?.progress = 0.2 * value }
+        CineParallax.saveDepths(depths, to: folder)
+        stage = "Камера проходит по комнатам".tr
+        let video = folder.appendingPathComponent("walk.mp4")
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("walk-4k.mp4"))
+        let track = try await CineParallax.render(frames: frames, depths: depths, map: map, title: title, exterior: exterior,
+                                                  size: CGSize(width: 1920, height: 1080), overlays: false, to: video) { [weak self] value in
+            self?.progress = 0.2 + 0.79 * value
         }
-        if !exterior { PhotoTourStore.save(better, key: key) }
+        if let data = try? JSONEncoder().encode(track) { try? data.write(to: folder.appendingPathComponent("track.json")) }
         Haptics.success()
-        return Output(video: folder.appendingPathComponent("walk.mp4"), track: CineWalkStore.track(key), frames: better)
+        return Output(video: video, track: track, frames: frames)
     }
 }
 
-/// Полоса прогресса «видеокарта снимает» поверх экрана.
+/// Полоса прогресса «iPhone снимает» поверх экрана.
 struct CineWalkProgressOverlay: View {
     let progress: Double
     let stage: String
@@ -285,7 +290,7 @@ struct CineWalkProgressOverlay: View {
             ProgressView(value: progress).tint(Theme.goldLight).frame(width: 230)
             Text("Снимаем кино‑прогулку".tr + " · \(Int(progress * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
             Text(stage).font(.subheadline).foregroundStyle(.white.opacity(0.75))
-            Text("Видеокарта превращает кадры в видео с живым движением камеры. Около 2–3 минут.").font(.footnote).foregroundStyle(.white.opacity(0.6))
+            Text("iPhone превращает кадры в видео с живым движением камеры. Около минуты.").font(.footnote).foregroundStyle(.white.opacity(0.6))
                 .multilineTextAlignment(.center).padding(.horizontal, 34)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.88))

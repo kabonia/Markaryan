@@ -15,6 +15,17 @@
 		62CE50039C12941EF4975E4F /* Markaryan/MarkaryanApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14600005F965A4565541595B /* Markaryan/MarkaryanApp.swift */; };
 		7EC411016DD3A84EE22689FE /* Markaryan/Views/CalculatorsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F0A62D50EEE9C1BCE3DBDD /* Markaryan/Views/CalculatorsView.swift */; };
 		7FCFA250E8AB4FF673D67220 /* Markaryan/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D67512BC6A8D96BD001C0498 /* Markaryan/Assets.xcassets */; };
+		C3F27FA4314E84B8B0EBF906 /* Markaryan/FinishSwatches/texture-walnut.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4F27FA4314E84B8B0EBF906 /* Markaryan/FinishSwatches/texture-walnut.jpg */; };
+		C329DB7FFD7FF92EA7A97665 /* Markaryan/FinishSwatches/texture-tile-white.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C429DB7FFD7FF92EA7A97665 /* Markaryan/FinishSwatches/texture-tile-white.jpg */; };
+		C350D831982D62559FAFED31 /* Markaryan/FinishSwatches/texture-tile-checker.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C450D831982D62559FAFED31 /* Markaryan/FinishSwatches/texture-tile-checker.jpg */; };
+		C382511B600E64BF20B8543E /* Markaryan/FinishSwatches/texture-tile-azulejo.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C482511B600E64BF20B8543E /* Markaryan/FinishSwatches/texture-tile-azulejo.jpg */; };
+		C3BCBAC9A8530106C02DEC24 /* Markaryan/FinishSwatches/texture-oak.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4BCBAC9A8530106C02DEC24 /* Markaryan/FinishSwatches/texture-oak.jpg */; };
+		C3636CC95F03912852B2DC8B /* Markaryan/FinishSwatches/texture-oak-light.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4636CC95F03912852B2DC8B /* Markaryan/FinishSwatches/texture-oak-light.jpg */; };
+		C38E73EF75B495673DB9A487 /* Markaryan/FinishSwatches/texture-microcement.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C48E73EF75B495673DB9A487 /* Markaryan/FinishSwatches/texture-microcement.jpg */; };
+		C373200DFC2261A0631AC136 /* Markaryan/FinishSwatches/texture-marble.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C473200DFC2261A0631AC136 /* Markaryan/FinishSwatches/texture-marble.jpg */; };
+		C37A78237B36E0C4472F24E6 /* Markaryan/FinishSwatches/texture-loft.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C47A78237B36E0C4472F24E6 /* Markaryan/FinishSwatches/texture-loft.jpg */; };
+		C34E9C19CDF29F1372E32210 /* Markaryan/FinishSwatches/texture-concrete.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C44E9C19CDF29F1372E32210 /* Markaryan/FinishSwatches/texture-concrete.jpg */; };
+		C3347276B74BB390BD012679 /* Markaryan/FinishSwatches/texture-aged.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4347276B74BB390BD012679 /* Markaryan/FinishSwatches/texture-aged.jpg */; };
 		C3497F767ED93233909DBD21 /* Markaryan/DemoRenders/demo-house.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C4497F767ED93233909DBD21 /* Markaryan/DemoRenders/demo-house.mp4 */; };
 		C30CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C40CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg */; };
 		C31F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C41F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg */; };
@@ -53,6 +64,14 @@
 		AA10000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */; };
 		AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */; };
 		AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */; };
+		C1B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift */; };
+		C5F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = C6F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage */; };
+		C599411939D8D0592DEFE188 /* Markaryan/ML/DepthAnythingSmall.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = C699411939D8D0592DEFE188 /* Markaryan/ML/DepthAnythingSmall.mlpackage */; };
+		C191C83F5DC91EEE3FA0C575 /* Markaryan/Views/MeshEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C291C83F5DC91EEE3FA0C575 /* Markaryan/Views/MeshEditorView.swift */; };
+		C158F222BAE84161F3359896 /* Markaryan/Views/CineParallax.swift in Sources */ = {isa = PBXBuildFile; fileRef = C258F222BAE84161F3359896 /* Markaryan/Views/CineParallax.swift */; };
+		C14AB4B3E5A504C66F7C3814 /* Markaryan/Core/MeshEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24AB4B3E5A504C66F7C3814 /* Markaryan/Core/MeshEditing.swift */; };
+		C10EC0B63D7BC29134DF9AFD /* Markaryan/Core/FinishEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20EC0B63D7BC29134DF9AFD /* Markaryan/Core/FinishEngine.swift */; };
+		C12A2BC33F776D1BCC3F1067 /* Markaryan/Core/OnDeviceVision.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22A2BC33F776D1BCC3F1067 /* Markaryan/Core/OnDeviceVision.swift */; };
 		C1091B753CF859D10F30CF82 /* Markaryan/Core/ProjectModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2091B753CF859D10F30CF82 /* Markaryan/Core/ProjectModels.swift */; };
 		C120F455C4F850D04B4557CB /* Markaryan/Core/AppStore+AI.swift in Sources */ = {isa = PBXBuildFile; fileRef = C220F455C4F850D04B4557CB /* Markaryan/Core/AppStore+AI.swift */; };
 		C19AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift */; };
@@ -62,7 +81,7 @@
 		C13447667FC29D501969B5AD /* Markaryan/Views/DesignHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23447667FC29D501969B5AD /* Markaryan/Views/DesignHome.swift */; };
 		C1AF32B78C465CBE346C7B35 /* Markaryan/Views/FinishTryOn.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2AF32B78C465CBE346C7B35 /* Markaryan/Views/FinishTryOn.swift */; };
 		C15635926E6E5611B5E150AE /* Markaryan/Views/CineWalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25635926E6E5611B5E150AE /* Markaryan/Views/CineWalk.swift */; };
-		C1E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/GPUMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/GPUMedia.swift */; };
+		C1E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/CineTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/CineTrack.swift */; };
 		C1CD6BD693ED8F013A411E65 /* Markaryan/Views/PhotoTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CD6BD693ED8F013A411E65 /* Markaryan/Views/PhotoTour.swift */; };
 		C1154B1B1B2315051707610F /* Markaryan/Views/LiveDemos.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2154B1B1B2315051707610F /* Markaryan/Views/LiveDemos.swift */; };
 		C1ADE9F2ED78328B938CB5B8 /* Markaryan/Views/WalkthroughView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2ADE9F2ED78328B938CB5B8 /* Markaryan/Views/WalkthroughView.swift */; };
@@ -166,6 +185,14 @@
 		AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoCountView.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserRegion.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RegionViews.swift; sourceTree = "<group>"; };
+		C2B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CIChecks.swift; sourceTree = "<group>"; };
+		C6F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = Markaryan/ML/RoomSegmentation.mlpackage; sourceTree = "<group>"; };
+		C699411939D8D0592DEFE188 /* Markaryan/ML/DepthAnythingSmall.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = Markaryan/ML/DepthAnythingSmall.mlpackage; sourceTree = "<group>"; };
+		C291C83F5DC91EEE3FA0C575 /* Markaryan/Views/MeshEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MeshEditorView.swift; sourceTree = "<group>"; };
+		C258F222BAE84161F3359896 /* Markaryan/Views/CineParallax.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CineParallax.swift; sourceTree = "<group>"; };
+		C24AB4B3E5A504C66F7C3814 /* Markaryan/Core/MeshEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MeshEditing.swift; sourceTree = "<group>"; };
+		C20EC0B63D7BC29134DF9AFD /* Markaryan/Core/FinishEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FinishEngine.swift; sourceTree = "<group>"; };
+		C22A2BC33F776D1BCC3F1067 /* Markaryan/Core/OnDeviceVision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/OnDeviceVision.swift; sourceTree = "<group>"; };
 		C2091B753CF859D10F30CF82 /* Markaryan/Core/ProjectModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ProjectModels.swift; sourceTree = "<group>"; };
 		C220F455C4F850D04B4557CB /* Markaryan/Core/AppStore+AI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/AppStore+AI.swift"; sourceTree = "<group>"; };
 		C29AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppIntegrity.swift; sourceTree = "<group>"; };
@@ -175,7 +202,7 @@
 		C23447667FC29D501969B5AD /* Markaryan/Views/DesignHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DesignHome.swift; sourceTree = "<group>"; };
 		C2AF32B78C465CBE346C7B35 /* Markaryan/Views/FinishTryOn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FinishTryOn.swift; sourceTree = "<group>"; };
 		C25635926E6E5611B5E150AE /* Markaryan/Views/CineWalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CineWalk.swift; sourceTree = "<group>"; };
-		C2E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/GPUMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/GPUMedia.swift; sourceTree = "<group>"; };
+		C2E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/CineTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CineTrack.swift; sourceTree = "<group>"; };
 		C2CD6BD693ED8F013A411E65 /* Markaryan/Views/PhotoTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoTour.swift; sourceTree = "<group>"; };
 		C2154B1B1B2315051707610F /* Markaryan/Views/LiveDemos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LiveDemos.swift; sourceTree = "<group>"; };
 		C2ADE9F2ED78328B938CB5B8 /* Markaryan/Views/WalkthroughView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WalkthroughView.swift; sourceTree = "<group>"; };
@@ -258,6 +285,17 @@
 		AE7A221B5C03AA02418C806D /* Markaryan/Views/ARMeasureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ARMeasureView.swift; sourceTree = "<group>"; };
 		C1B2A3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PriceServerSettingsView.swift; sourceTree = "<group>"; };
 		D67512BC6A8D96BD001C0498 /* Markaryan/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Markaryan/Assets.xcassets; sourceTree = "<group>"; };
+		C4F27FA4314E84B8B0EBF906 /* Markaryan/FinishSwatches/texture-walnut.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-walnut.jpg; sourceTree = "<group>"; };
+		C429DB7FFD7FF92EA7A97665 /* Markaryan/FinishSwatches/texture-tile-white.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-tile-white.jpg; sourceTree = "<group>"; };
+		C450D831982D62559FAFED31 /* Markaryan/FinishSwatches/texture-tile-checker.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-tile-checker.jpg; sourceTree = "<group>"; };
+		C482511B600E64BF20B8543E /* Markaryan/FinishSwatches/texture-tile-azulejo.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-tile-azulejo.jpg; sourceTree = "<group>"; };
+		C4BCBAC9A8530106C02DEC24 /* Markaryan/FinishSwatches/texture-oak.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-oak.jpg; sourceTree = "<group>"; };
+		C4636CC95F03912852B2DC8B /* Markaryan/FinishSwatches/texture-oak-light.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-oak-light.jpg; sourceTree = "<group>"; };
+		C48E73EF75B495673DB9A487 /* Markaryan/FinishSwatches/texture-microcement.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-microcement.jpg; sourceTree = "<group>"; };
+		C473200DFC2261A0631AC136 /* Markaryan/FinishSwatches/texture-marble.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-marble.jpg; sourceTree = "<group>"; };
+		C47A78237B36E0C4472F24E6 /* Markaryan/FinishSwatches/texture-loft.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-loft.jpg; sourceTree = "<group>"; };
+		C44E9C19CDF29F1372E32210 /* Markaryan/FinishSwatches/texture-concrete.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-concrete.jpg; sourceTree = "<group>"; };
+		C4347276B74BB390BD012679 /* Markaryan/FinishSwatches/texture-aged.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-aged.jpg; sourceTree = "<group>"; };
 		C4497F767ED93233909DBD21 /* Markaryan/DemoRenders/demo-house.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house.mp4; sourceTree = "<group>"; };
 		C40CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-walnut.jpg; sourceTree = "<group>"; };
 		C41F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-tile-white.jpg; sourceTree = "<group>"; };
@@ -309,6 +347,14 @@
 				AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */,
 				AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */,
 				AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */,
+				C2B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift */,
+				C6F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage */,
+				C699411939D8D0592DEFE188 /* Markaryan/ML/DepthAnythingSmall.mlpackage */,
+				C291C83F5DC91EEE3FA0C575 /* Markaryan/Views/MeshEditorView.swift */,
+				C258F222BAE84161F3359896 /* Markaryan/Views/CineParallax.swift */,
+				C24AB4B3E5A504C66F7C3814 /* Markaryan/Core/MeshEditing.swift */,
+				C20EC0B63D7BC29134DF9AFD /* Markaryan/Core/FinishEngine.swift */,
+				C22A2BC33F776D1BCC3F1067 /* Markaryan/Core/OnDeviceVision.swift */,
 				C2091B753CF859D10F30CF82 /* Markaryan/Core/ProjectModels.swift */,
 				C220F455C4F850D04B4557CB /* Markaryan/Core/AppStore+AI.swift */,
 				C29AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift */,
@@ -318,7 +364,7 @@
 				C23447667FC29D501969B5AD /* Markaryan/Views/DesignHome.swift */,
 				C2AF32B78C465CBE346C7B35 /* Markaryan/Views/FinishTryOn.swift */,
 				C25635926E6E5611B5E150AE /* Markaryan/Views/CineWalk.swift */,
-				C2E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/GPUMedia.swift */,
+				C2E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/CineTrack.swift */,
 				C2CD6BD693ED8F013A411E65 /* Markaryan/Views/PhotoTour.swift */,
 				C2154B1B1B2315051707610F /* Markaryan/Views/LiveDemos.swift */,
 				C2ADE9F2ED78328B938CB5B8 /* Markaryan/Views/WalkthroughView.swift */,
@@ -411,6 +457,17 @@
 				C1B2A3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift */,
 				E3B8A7C6D5F40123456789AB /* Markaryan/Views/AppTabs.swift */,
 				D67512BC6A8D96BD001C0498 /* Markaryan/Assets.xcassets */,
+				C4F27FA4314E84B8B0EBF906 /* Markaryan/FinishSwatches/texture-walnut.jpg */,
+				C429DB7FFD7FF92EA7A97665 /* Markaryan/FinishSwatches/texture-tile-white.jpg */,
+				C450D831982D62559FAFED31 /* Markaryan/FinishSwatches/texture-tile-checker.jpg */,
+				C482511B600E64BF20B8543E /* Markaryan/FinishSwatches/texture-tile-azulejo.jpg */,
+				C4BCBAC9A8530106C02DEC24 /* Markaryan/FinishSwatches/texture-oak.jpg */,
+				C4636CC95F03912852B2DC8B /* Markaryan/FinishSwatches/texture-oak-light.jpg */,
+				C48E73EF75B495673DB9A487 /* Markaryan/FinishSwatches/texture-microcement.jpg */,
+				C473200DFC2261A0631AC136 /* Markaryan/FinishSwatches/texture-marble.jpg */,
+				C47A78237B36E0C4472F24E6 /* Markaryan/FinishSwatches/texture-loft.jpg */,
+				C44E9C19CDF29F1372E32210 /* Markaryan/FinishSwatches/texture-concrete.jpg */,
+				C4347276B74BB390BD012679 /* Markaryan/FinishSwatches/texture-aged.jpg */,
 				C4497F767ED93233909DBD21 /* Markaryan/DemoRenders/demo-house.mp4 */,
 				C40CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg */,
 				C41F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg */,
@@ -507,6 +564,17 @@
 			buildActionMask = 2147483647;
 			files = (
 				7FCFA250E8AB4FF673D67220 /* Markaryan/Assets.xcassets in Resources */,
+				C3F27FA4314E84B8B0EBF906 /* Markaryan/FinishSwatches/texture-walnut.jpg in Resources */,
+				C329DB7FFD7FF92EA7A97665 /* Markaryan/FinishSwatches/texture-tile-white.jpg in Resources */,
+				C350D831982D62559FAFED31 /* Markaryan/FinishSwatches/texture-tile-checker.jpg in Resources */,
+				C382511B600E64BF20B8543E /* Markaryan/FinishSwatches/texture-tile-azulejo.jpg in Resources */,
+				C3BCBAC9A8530106C02DEC24 /* Markaryan/FinishSwatches/texture-oak.jpg in Resources */,
+				C3636CC95F03912852B2DC8B /* Markaryan/FinishSwatches/texture-oak-light.jpg in Resources */,
+				C38E73EF75B495673DB9A487 /* Markaryan/FinishSwatches/texture-microcement.jpg in Resources */,
+				C373200DFC2261A0631AC136 /* Markaryan/FinishSwatches/texture-marble.jpg in Resources */,
+				C37A78237B36E0C4472F24E6 /* Markaryan/FinishSwatches/texture-loft.jpg in Resources */,
+				C34E9C19CDF29F1372E32210 /* Markaryan/FinishSwatches/texture-concrete.jpg in Resources */,
+				C3347276B74BB390BD012679 /* Markaryan/FinishSwatches/texture-aged.jpg in Resources */,
 				C3497F767ED93233909DBD21 /* Markaryan/DemoRenders/demo-house.mp4 in Resources */,
 				C30CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg in Resources */,
 				C31F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg in Resources */,
@@ -580,6 +648,14 @@
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,
 				AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */,
+				C1B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift in Sources */,
+				C5F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage in Sources */,
+				C599411939D8D0592DEFE188 /* Markaryan/ML/DepthAnythingSmall.mlpackage in Sources */,
+				C191C83F5DC91EEE3FA0C575 /* Markaryan/Views/MeshEditorView.swift in Sources */,
+				C158F222BAE84161F3359896 /* Markaryan/Views/CineParallax.swift in Sources */,
+				C14AB4B3E5A504C66F7C3814 /* Markaryan/Core/MeshEditing.swift in Sources */,
+				C10EC0B63D7BC29134DF9AFD /* Markaryan/Core/FinishEngine.swift in Sources */,
+				C12A2BC33F776D1BCC3F1067 /* Markaryan/Core/OnDeviceVision.swift in Sources */,
 				C1091B753CF859D10F30CF82 /* Markaryan/Core/ProjectModels.swift in Sources */,
 				C120F455C4F850D04B4557CB /* Markaryan/Core/AppStore+AI.swift in Sources */,
 				C19AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift in Sources */,
@@ -589,7 +665,7 @@
 				C13447667FC29D501969B5AD /* Markaryan/Views/DesignHome.swift in Sources */,
 				C1AF32B78C465CBE346C7B35 /* Markaryan/Views/FinishTryOn.swift in Sources */,
 				C15635926E6E5611B5E150AE /* Markaryan/Views/CineWalk.swift in Sources */,
-				C1E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/GPUMedia.swift in Sources */,
+				C1E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/CineTrack.swift in Sources */,
 				C1CD6BD693ED8F013A411E65 /* Markaryan/Views/PhotoTour.swift in Sources */,
 				C1154B1B1B2315051707610F /* Markaryan/Views/LiveDemos.swift in Sources */,
 				C1ADE9F2ED78328B938CB5B8 /* Markaryan/Views/WalkthroughView.swift in Sources */,

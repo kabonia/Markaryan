@@ -29,8 +29,9 @@ import UIKit
     @Published var aiPreference: AIPreference = .auto { didSet { UserDefaults.standard.set(aiPreference.rawValue, forKey: "aiPreference") } }
     @Published var claudeModel: ClaudeModel = .sonnet { didSet { UserDefaults.standard.set(claudeModel.rawValue, forKey: "claudeModel") } }
     /// Picked on the «Дизайн» step: the AI that designs and lays out the room, and the one that draws the 3D render.
-    @Published var designModel: DesignModel = .standard { didSet { UserDefaults.standard.set(designModel.rawValue, forKey: AIModelChoice.designKey) } }
-    @Published var renderModel: RenderModel = .standard { didSet { UserDefaults.standard.set(renderModel.rawValue, forKey: AIModelChoice.renderKey) } }
+    /// Модели ИИ не выбираются: под каждую задачу — лучшая по опыту (сервер держит порядок и запасные).
+    let designModel: DesignModel = .standard
+    let renderModel: RenderModel = .standard
     @Published private(set) var hasClaudeKey = false
     @Published var priceBook = PriceBook.default { didSet { scheduleSave(priceBook, key: "priceBook") } }
     @Published var priceServerURL = AppStore.productionServerURL { didSet { UserDefaults.standard.set(priceServerURL, forKey: "priceServerURL") } }
@@ -76,8 +77,8 @@ import UIKit
         floorPlans = Self.readList("floorPlans") ?? []
         aiPreference = AIPreference(rawValue: UserDefaults.standard.string(forKey: "aiPreference") ?? "") ?? .auto
         claudeModel = ClaudeModel(rawValue: UserDefaults.standard.string(forKey: "claudeModel") ?? "") ?? .sonnet
-        designModel = AIModelChoice.design(UserDefaults.standard.string(forKey: AIModelChoice.designKey))
-        renderModel = AIModelChoice.render(UserDefaults.standard.string(forKey: AIModelChoice.renderKey))
+        UserDefaults.standard.removeObject(forKey: AIModelChoice.designKey)
+        UserDefaults.standard.removeObject(forKey: AIModelChoice.renderKey)
         hasClaudeKey = ClaudeClient.currentKey != nil
         userRegion = Self.read("userRegion")
         priceBook = Self.read("priceBook") ?? .default

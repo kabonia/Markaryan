@@ -27,6 +27,8 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
         return f
     }
     static func model(_ id: UUID) -> URL { folder(id).appendingPathComponent("model.usdz") }
+    /// Модель до правки руками (чтобы вернуть).
+    static func original(_ id: UUID) -> URL { folder(id).appendingPathComponent("model-original.usdz") }
     /// Кадры съёмки (для сборки на Mac в полном качестве), если остались; размер, МБ.
     static func photos(_ id: UUID) -> (url: URL, megabytes: Int)? {
         let dir = root.appendingPathComponent(id.uuidString).appendingPathComponent("Images", isDirectory: true)
@@ -36,18 +38,6 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
         return (dir, max(1, bytes / 1_048_576))
     }
     static func deletePhotos(_ id: UUID) { try? FileManager.default.removeItem(at: root.appendingPathComponent(id.uuidString).appendingPathComponent("Images")) }
-    /// Кадры съёмки по порядку (для сборки на видеокарте).
-    static func imageFiles(_ id: UUID) -> [URL] {
-        let dir = root.appendingPathComponent(id.uuidString).appendingPathComponent("Images", isDirectory: true)
-        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { ["heic", "jpg", "jpeg", "png"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-    }
-    /// Задание сборки на видеокарте, которое ещё идёт (чтобы продолжить следить после закрытия экрана).
-    static func gpuJob(_ id: UUID) -> String? { try? String(contentsOf: folder(id).appendingPathComponent("gpu-job.txt"), encoding: .utf8) }
-    static func setGPUJob(_ job: String?, for id: UUID) {
-        let url = folder(id).appendingPathComponent("gpu-job.txt")
-        if let job { try? job.write(to: url, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(at: url) }
-    }
     static func list() -> [PhotoScanItem] {
         let dirs = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return dirs.compactMap { dir in
@@ -84,8 +74,6 @@ struct PhotoScanHubView: View {
     @State private var items: [PhotoScanItem] = []
     @State private var capture: CaptureRequest?
     @State private var opened: PhotoScanItem?
-    /// Только что снятая модель — её сразу отправляем на видеокарту (полное качество без искажений).
-    @State private var fresh: UUID?
     struct CaptureRequest: Identifiable { let id = UUID(); let area: Bool }
 
     var body: some View {
@@ -123,12 +111,11 @@ struct PhotoScanHubView: View {
         .fullScreenCover(item: $capture) { req in
             PhotoCaptureView(area: req.area) { item in
                 items = PhotoScanStore.list()
-                fresh = item.id
                 opened = item
                 store.registerMeaningfulAction()
             }
         }
-        .navigationDestination(item: $opened) { item in PhotoModelView(item: item, autoGPU: item.id == fresh) { items = PhotoScanStore.list() } }
+        .navigationDestination(item: $opened) { item in PhotoModelView(item: item) { items = PhotoScanStore.list() } }
         .onAppear { items = PhotoScanStore.list() }
     }
 
@@ -138,9 +125,7 @@ struct PhotoScanHubView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("ФОТО‑3D СКАН").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
                 Text("Живая 3D‑копия чего угодно").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(.white)
-                Text((store.aiCapabilities.photo3d
-                      ? "Снимите предмет или территорию — видеокарта соберёт точную копию без искажений: фототекстура и размеры в метрах."
-                      : "Собирается на iPhone за минуты и бесплатно — с фотографической текстурой и размерами в метрах.").tr)
+                Text("Собирается на iPhone за минуты и бесплатно — с фотографической текстурой и размерами в метрах.")
                     .font(.footnote).foregroundStyle(.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)
@@ -265,7 +250,7 @@ struct PhotoScanTile: View {
         session = nil
         phase = .processing(0)
         let output = PhotoScanStore.model(id)
-        // На iPhone Apple собирает только облегчённую детализацию; полная — на сервере с видеокартой или на Mac.
+        // На iPhone Apple собирает только облегчённую детализацию; полная — на Mac (Reality Composer Pro).
         let made = await build(detail: .reduced, output: output)
         guard made else {
             if case .processing = phase { phase = .failed("Не хватило кадров — снимите ещё круг медленнее и с разной высоты.") }
@@ -429,9 +414,7 @@ struct PhotoCaptureView: View {
             FeatureScene(kind: .capture, fps: 24).frame(height: 220)
             ProgressView(value: f).tint(Theme.goldLight).frame(width: 240)
             Text("Собираем фото‑модель…".tr + " \(Int(f * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text((store.aiCapabilities.photo3d
-                  ? "Сначала быстрый черновик на iPhone (2–10 минут), затем видеокарта соберёт модель в полном качестве — без искажений и «плывущих» краёв."
-                  : "Всё считается на iPhone, бесплатно. Обычно 2–10 минут — не сворачивайте приложение.").tr).font(.footnote).foregroundStyle(.white.opacity(0.75))
+            Text("Всё считается на iPhone, бесплатно. Обычно 2–10 минут — не сворачивайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.75))
                 .multilineTextAlignment(.center).padding(.horizontal, 40)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.92))
@@ -474,7 +457,9 @@ private struct CaptureHint: ViewModifier {
 // MARK: Модель: смотреть, мерить, объём, выгрузка
 
 @MainActor final class PhotoModelController: ObservableObject {
-    let scene: SCNScene?
+    private(set) var scene: SCNScene?
+    /// Растёт, когда модель перечитана с диска (после правки).
+    @Published private(set) var revision = 0
     private let overlay = SCNNode()
     private(set) var vertices: [P3] = []
     private(set) var triangles: [(Int, Int, Int)] = []
@@ -484,7 +469,17 @@ private struct CaptureHint: ViewModifier {
     @Published var pit = false
     weak var view: SCNView?
 
-    init(url: URL) {
+    init(url: URL) { load(url) }
+
+    /// Перечитать модель после правки: новая сцена, новые треугольники для замеров.
+    func reload(url: URL) {
+        clear()
+        overlay.removeFromParentNode()
+        load(url)
+        revision += 1
+    }
+
+    private func load(_ url: URL) {
         scene = try? SCNScene(url: url, options: nil)
         if let root = scene?.rootNode {
             // Чёткая фототекстура: мип‑уровни и анизотропная фильтрация.
@@ -641,7 +636,14 @@ struct PhotoModelSceneView: UIViewRepresentable {
         view.backgroundColor = UIColor(red: 0.07, green: 0.12, blue: 0.10, alpha: 1)
         view.defaultCameraController.interactionMode = .orbitTurntable
         view.defaultCameraController.inertiaEnabled = true
-        // Начальный вид — сверху под углом, модель целиком в кадре.
+        Self.frame(view, controller: controller)
+        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
+        controller.view = view
+        return view
+    }
+
+    /// Начальный вид — сверху под углом, модель целиком в кадре.
+    static func frame(_ view: SCNView, controller: PhotoModelController) {
         if let root = controller.scene?.rootNode {
             let (lo, hi) = root.boundingBox
             let center = SCNVector3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2)
@@ -659,11 +661,15 @@ struct PhotoModelSceneView: UIViewRepresentable {
                 view.defaultCameraController.target = center
             }
         }
-        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
-        controller.view = view
-        return view
     }
-    func updateUIView(_ view: SCNView, context: Context) { context.coordinator.onTap = onTap }
+    func updateUIView(_ view: SCNView, context: Context) {
+        context.coordinator.onTap = onTap
+        // Модель поправили и перечитали — показываем новую.
+        if view.scene !== controller.scene {
+            view.scene = controller.scene
+            Self.frame(view, controller: controller)
+        }
+    }
 }
 
 struct PhotoModelView: View {
@@ -685,10 +691,8 @@ struct PhotoModelView: View {
     @State private var newTitle = ""
     @State private var confirmDelete = false
     @State private var photos: (url: URL, megabytes: Int)?
-    @State private var gpuProgress: Double?
-    @State private var gpuStage = ""
-    @State private var confirmGPU = false
-    @State private var gpuDone: String?
+    @State private var editing = false
+    @State private var confirmRestore = false
     @AppStorage("photoScan.material") private var materialIndex = 0
     @AppStorage("photoScan.tripPrice") private var tripPrice = 0.0
 
@@ -696,12 +700,8 @@ struct PhotoModelView: View {
     /// Насыпная плотность, т/м³ — для тонн и машин.
     static let materials: [(name: String, density: Double)] = [("Песок", 1.6), ("Щебень", 1.5), ("Грунт", 1.7), ("Строительный мусор", 1.2), ("Снег", 0.4)]
 
-    /// Открыта сразу после съёмки: полная сборка на видеокарте запускается сама.
-    private let autoGPU: Bool
-
-    init(item: PhotoScanItem, initialTool: Tool = .look, demoTap: P3? = nil, autoGPU: Bool = false, onChange: @escaping () -> Void = {}) {
+    init(item: PhotoScanItem, initialTool: Tool = .look, demoTap: P3? = nil, onChange: @escaping () -> Void = {}) {
         self.item = item
-        self.autoGPU = autoGPU
         self.onChange = onChange
         self.demoTap = demoTap
         _controller = StateObject(wrappedValue: PhotoModelController(url: PhotoScanStore.model(item.id)))
@@ -729,21 +729,6 @@ struct PhotoModelView: View {
                 }
                 .frame(height: 400).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
-                if let gpuProgress {
-                    // Сразу видно, что полное качество уже собирается (подробности — ниже, в «Максимальное качество»).
-                    HStack(spacing: 10) {
-                        ProgressView(value: gpuProgress).tint(Theme.gold).frame(width: 70)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Видеокарта собирает полное качество").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(gpuStage).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(12).panelCard(14)
-                } else if let gpuDone {
-                    Label(gpuDone, systemImage: "checkmark.seal.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading).panelCard(14)
-                }
                 Picker("", selection: $tool) {
                     Label("Смотреть", systemImage: "hand.draw").tag(Tool.look)
                     Label("Замер", systemImage: "ruler").tag(Tool.measure)
@@ -771,6 +756,10 @@ struct PhotoModelView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { newTitle = title; renaming = true } label: { Label("Переименовать", systemImage: "pencil") }
+                    Button { editing = true } label: { Label("Править модель", systemImage: "eraser") }
+                    if FileManager.default.fileExists(atPath: PhotoScanStore.original(item.id).path) {
+                        Button { confirmRestore = true } label: { Label("Вернуть исходную модель", systemImage: "arrow.uturn.backward") }
+                    }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить модель", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
                 .accessibilityLabel("Ещё")
@@ -785,110 +774,21 @@ struct PhotoModelView: View {
         .confirmationDialog("Удалить 3D‑модель?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { PhotoScanStore.delete(item.id); onChange(); dismiss() }
         }
-        .confirmationDialog(gpuQuestion, isPresented: $confirmGPU, titleVisibility: .visible) {
-            Button("Собрать на видеокарте") { Task { await buildOnGPU() } }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text(String(format: "Отправим %lld кадров (%lld МБ) — лучше по Wi‑Fi. Сборка 5–15 минут; модель iPhone сохранится как запасная. Если не получится — кредиты вернутся.".tr,
-                        min(400, PhotoScanStore.imageFiles(item.id).count), photos?.megabytes ?? 0))
+        .confirmationDialog("Вернуть модель, какой она была до правки?", isPresented: $confirmRestore, titleVisibility: .visible) {
+            Button("Вернуть исходную") { restoreOriginal() }
+        }
+        .fullScreenCover(isPresented: $editing) {
+            MeshEditorView(url: PhotoScanStore.model(item.id), original: PhotoScanStore.original(item.id), title: title) {
+                controller.reload(url: PhotoScanStore.model(item.id))
+                shareURL = namedCopy()
+                onChange()
+            }
         }
         .task {
             shareURL = namedCopy()
             photos = PhotoScanStore.photos(item.id)
             if tripPrice == 0 { tripPrice = CalculationEngine.currencySymbol == "₽" ? 6000 : 450 }
             if let demoTap { controller.measureHeap(at: demoTap) }
-            if let job = PhotoScanStore.gpuJob(item.id) { await follow(job) }
-            else if autoGPU, store.aiCapabilities.photo3d, gpuProgress == nil, gpuDone == nil, PhotoScanStore.imageFiles(item.id).count >= 12 {
-                // Не привязываем к экрану: отправка кадров продолжится, даже если человек перейдёт на другой экран.
-                Task { await buildOnGPU() }
-            }
-        }
-    }
-
-    // MARK: Сборка на видеокарте
-
-    private var gpuQuestion: String {
-        guard let credits = BillingCenter.shared.credits(for: "photo3d"), BillingCenter.shared.me?.enabled == true else { return "Собрать модель на видеокарте?".tr }
-        return String(format: "Собрать модель на видеокарте — %lld кредитов?".tr, credits)
-    }
-
-    /// Наибольший габарит модели iPhone, м — видеокарта соберёт в том же масштабе (размеры из лидара).
-    private var modelSize: Double {
-        guard let first = controller.vertices.first else { return 0 }
-        var lo = first, hi = first
-        for p in controller.vertices {
-            lo = P3(x: min(lo.x, p.x), y: min(lo.y, p.y), z: min(lo.z, p.z))
-            hi = P3(x: max(hi.x, p.x), y: max(hi.y, p.y), z: max(hi.z, p.z))
-        }
-        return max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
-    }
-
-    private func buildOnGPU() async {
-        guard let client = GPUMediaClient.shared, gpuProgress == nil else { return }
-        let files = Array(PhotoScanStore.imageFiles(item.id).prefix(400))
-        guard files.count >= 12 else { note = "Мало кадров для сборки — снимите модель ещё раз.".tr; return }
-        note = nil
-        gpuProgress = 0.01
-        gpuStage = "Отправляем кадры".tr
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { UIApplication.shared.isIdleTimerDisabled = false }
-        do {
-            let job = try await client.photo3dCreate()
-            for (index, url) in files.enumerated() {
-                guard let image = UIImage(contentsOfFile: url.path), let jpeg = GPUMediaClient.jpeg(image, maxSide: 3200) else { continue }
-                try await client.photo3dUpload(job, index: index, jpeg: jpeg)
-                gpuProgress = 0.02 + 0.28 * Double(index + 1) / Double(files.count)
-                gpuStage = String(format: "Отправляем кадры: %lld из %lld".tr, index + 1, files.count)
-            }
-            _ = try await client.photo3dStart(job, scaleTo: modelSize)
-            PhotoScanStore.setGPUJob(job, for: item.id)
-            await follow(job)
-        } catch {
-            gpuProgress = nil
-            note = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Фото‑3D скан на видеокарте")
-        }
-    }
-
-    /// Следим за сборкой; готово — модель видеокарты заменяет модель iPhone (та остаётся запасной).
-    private func follow(_ job: String) async {
-        guard let client = GPUMediaClient.shared else { return }
-        gpuProgress = max(gpuProgress ?? 0, 0.3)
-        if gpuStage.isEmpty { gpuStage = "Видеокарта собирает модель".tr }
-        while !Task.isCancelled {
-            if let state = try? await client.photo3dStatus(job) {
-                if state.status == "done" {
-                    gpuStage = "Забираем модель".tr
-                    do {
-                        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("gpu-\(job).usdz")
-                        try await client.photo3dModel(job, to: temp)
-                        let model = PhotoScanStore.model(item.id)
-                        let backup = PhotoScanStore.folder(item.id).appendingPathComponent("model-iphone.usdz")
-                        if !FileManager.default.fileExists(atPath: backup.path) { try? FileManager.default.copyItem(at: model, to: backup) }
-                        try? FileManager.default.removeItem(at: model)
-                        try FileManager.default.moveItem(at: temp, to: model)
-                        PhotoScanStore.setGPUJob(nil, for: item.id)
-                        gpuProgress = nil
-                        Haptics.success()
-                        store.registerMeaningfulAction()
-                        gpuDone = "Готово: модель собрана на видеокарте в полном качестве. Откройте её заново, чтобы увидеть.".tr
-                        onChange()
-                    } catch {
-                        gpuProgress = nil
-                        note = error.localizedDescription
-                    }
-                    return
-                }
-                if state.status == "failed" {
-                    PhotoScanStore.setGPUJob(nil, for: item.id)
-                    gpuProgress = nil
-                    note = state.error ?? "Сборка не удалась — кредиты не списаны.".tr
-                    return
-                }
-                gpuProgress = 0.3 + 0.7 * min(1, max(0, state.progress))
-                gpuStage = GPUMediaClient.photo3dStage(state)
-            }
-            try? await Task.sleep(nanoseconds: 8_000_000_000)
         }
     }
 
@@ -1058,6 +958,8 @@ struct PhotoModelView: View {
 
     private var actions: some View {
         VStack(spacing: 10) {
+            Button { editing = true } label: { SecondaryActionLabel(title: "Править: стереть лишнее, замазать, срезать низ", icon: "eraser") }
+                .buttonStyle(PremiumPressStyle())
             HStack(spacing: 10) {
                 Button { arURL = PhotoScanStore.model(item.id) } label: { SecondaryActionLabel(title: "В комнату", icon: "arkit") }
                 ShareLink(item: shareURL ?? PhotoScanStore.model(item.id)) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
@@ -1072,41 +974,13 @@ struct PhotoModelView: View {
             if let photos {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("МАКСИМАЛЬНОЕ КАЧЕСТВО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-                    if store.aiCapabilities.photo3d {
-                        Text("На iPhone модель собирается облегчённой. Видеокарта сервера соберёт её из тех же кадров в полной детализации, с чёткой фототекстурой и тем же масштабом.")
-                            .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                        if let gpuDone {
-                            Label(gpuDone, systemImage: "checkmark.seal.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
-                        }
-                        if let gpuProgress {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ProgressView(value: gpuProgress).tint(Theme.gold)
-                                Text(gpuStage).font(.caption.weight(.semibold))
-                                Text("Можно закрыть экран — сборка продолжится, результат появится здесь.").font(.caption2).foregroundStyle(Theme.muted)
-                            }
-                        } else if gpuDone == nil {
-                            Button { confirmGPU = true } label: {
-                                HStack {
-                                    Image(systemName: "cpu")
-                                    Text("Собрать на видеокарте").fontWeight(.semibold)
-                                    Spacer()
-                                    Text("5–15 мин").font(.caption)
-                                }
-                                .padding(14).foregroundStyle(Theme.onAccent)
-                                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                            .buttonStyle(PremiumPressStyle())
-                        }
-                    } else {
-                        Text("На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.")
-                            .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text("На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.")
+                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
                         ShareLink(item: photos.url) { SecondaryActionLabel(title: "Кадры для Mac", icon: "desktopcomputer") }
                         Button { PhotoScanStore.deletePhotos(item.id); self.photos = nil } label: {
                             SecondaryActionLabel(title: String(format: "Удалить кадры (%lld МБ)".tr, photos.megabytes), icon: "trash")
                         }
-                        .disabled(gpuProgress != nil)
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
@@ -1155,6 +1029,18 @@ struct PhotoModelView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe).obj")
         try? FileManager.default.removeItem(at: url)
         do { try asset.export(to: url); Haptics.success(); return url } catch { note = "Не получилось выгрузить OBJ — отправьте USDZ."; return nil }
+    }
+
+    /// Вернуть модель до правки руками.
+    private func restoreOriginal() {
+        let original = PhotoScanStore.original(item.id), model = PhotoScanStore.model(item.id)
+        guard FileManager.default.fileExists(atPath: original.path) else { return }
+        try? FileManager.default.removeItem(at: model)
+        guard (try? FileManager.default.moveItem(at: original, to: model)) != nil else { return }
+        controller.reload(url: model)
+        shareURL = namedCopy()
+        Haptics.success()
+        onChange()
     }
 
     private func rename() {

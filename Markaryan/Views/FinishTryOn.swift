@@ -3,7 +3,7 @@ import PhotosUI
 import Photos
 
 // MARK: - «Примерка отделки»: фото своей комнаты → новый цвет стен, пол и потолок.
-// Видеокарта: нейросеть находит стены, пол и потолок; свет, тени и мебель остаются как на фото; пол — в перспективе.
+// Нейросеть на iPhone находит стены, пол и потолок; свет, тени и мебель остаются как на фото; пол — в перспективе.
 
 struct FinishSwatch: Identifiable, Hashable {
     let id: String
@@ -45,6 +45,9 @@ enum FinishCatalog {
 struct FinishTryOnView: View {
     @EnvironmentObject private var store: AppStore
     var title = "Примерка отделки"
+    /// Фото, открытое сразу (проверки и скриншоты).
+    var initialSource: UIImage? = nil
+    var autoTryOn = false
     @State private var source: UIImage?
     @State private var wall: FinishSwatch? = FinishCatalog.walls[3]
     @State private var floor: FinishFloor? = FinishCatalog.floors[0]
@@ -99,15 +102,15 @@ struct FinishTryOnView: View {
             start(with: image)
         }
         .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
+        .task {
+            guard let initialSource, source == nil else { return }
+            start(with: initialSource)
+            if autoTryOn { await tryOn() }
+        }
     }
 
-    private var cost: String? {
-        guard let credits = BillingCenter.shared.credits(for: "finish"), BillingCenter.shared.me?.enabled == true else { return nil }
-        if let free = BillingCenter.shared.freePerDay("finish") {
-            return String(format: "%lld примерок в день — бесплатно, дальше %lld кредит за примерку.".tr, free, credits)
-        }
-        return String(format: "Одна примерка — %lld кредит. Сколько угодно вариантов на одном фото.".tr, credits)
-    }
+    /// Примерка считается на iPhone — бесплатно и без интернета.
+    private var cost: String? { "Бесплатно: считает сам iPhone, фото никуда не отправляется.".tr }
 
     // MARK: Части экрана
 
@@ -223,8 +226,8 @@ struct FinishTryOnView: View {
     private func progressCard(_ value: Double) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ProgressView(value: value).tint(Theme.orange)
-            Text(stage.isEmpty ? "Видеокарта работает".tr : stage).font(.subheadline.weight(.semibold))
-            Text("Обычно 10–20 секунд.").font(.caption).foregroundStyle(Theme.muted)
+            Text(stage.isEmpty ? "Нейросеть работает".tr : stage).font(.subheadline.weight(.semibold))
+            Text("Обычно несколько секунд.").font(.caption).foregroundStyle(Theme.muted)
         }
         .padding(16)
         .panelCard(18)
@@ -276,29 +279,27 @@ struct FinishTryOnView: View {
 
     private func tryOn() async {
         guard let source, progress == nil else { return }
-        guard let client = GPUMediaClient.shared, store.aiCapabilities.media else {
-            error = "Видеокарта сервера сейчас недоступна — попробуйте позже.".tr
-            return
-        }
         error = nil
         saved = false
         progress = 0.02
-        stage = "Отправляем фото".tr
+        stage = "Нейросеть находит стены, пол и потолок".tr
         UIApplication.shared.isIdleTimerDisabled = true
         defer { progress = nil; UIApplication.shared.isIdleTimerDisabled = false }
-        var plan: [String: Any] = ["hfov": 68]
-        if let wall { plan["walls"] = wall.hex }
-        if let floor { plan["floor"] = floor.id }
-        if let ceiling { plan["ceiling"] = ceiling.hex }
+        var choice = FinishChoice()
+        choice.wall = wall.flatMap { FinishChoice.linear(hex: $0.hex) }
+        choice.ceiling = ceiling.flatMap { FinishChoice.linear(hex: $0.hex) }
+        choice.floor = floor?.id
         do {
-            let state = try await client.run(.finish, plan: plan, images: [source], maxSide: 2048) { value, text in
+            let output = try await FinishEngine.apply(source, choice: choice) { value, text in
                 progress = value
                 stage = text
             }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("finish-\(state.id).jpg")
-            try await client.download(state.id, file: "out-0000.jpg", to: url)
-            guard let image = UIImage(contentsOfFile: url.path) else { throw ClaudeError.badResponse }
-            withAnimation(.snappy) { result = image }
+            withAnimation(.snappy) { result = output.image }
+            var missing: [String] = []
+            if wall != nil && !output.found.walls { missing.append("стены".tr) }
+            if floor != nil && !output.found.floor { missing.append("пол".tr) }
+            if ceiling != nil && !output.found.ceiling { missing.append("потолок".tr) }
+            if !missing.isEmpty { error = "На этом фото не видно: ".tr + missing.joined(separator: ", ") + "." }
             Haptics.success()
             store.registerMeaningfulAction()
         } catch {

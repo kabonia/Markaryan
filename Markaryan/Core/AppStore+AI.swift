@@ -28,21 +28,13 @@ extension AppStore {
     /// The AI for the concept and the layout: the same engine as `claudeClient`, with the model picked on the
     /// «Дизайн» step first and the other models behind it. A key of Anthropic itself runs Claude models only.
     private var designEngine: (any AIEngine)? {
-        if let base = AIServerConfig.baseURL { return ServerAIClient(base: base, designModel: designModel.rawValue) }
+        // Сервер сам ставит первой лучшую модель для дизайна и держит запасные.
+        if let base = AIServerConfig.baseURL { return ServerAIClient(base: base) }
         guard usesClaude, let key = ClaudeClient.currentKey else { return nil }
         if ClaudeClient.isOpenRouterKey(key) {
             return ClaudeClient(apiKey: key, model: designModel.rawValue, workspaceID: nil, fallbacks: designModel.fallbacks)
         }
         return ClaudeClient(apiKey: key, model: designModel.anthropicID ?? claudeModel.rawValue, workspaceID: ClaudeClient.currentWorkspaceID)
-    }
-
-    /// Whether the picks on the «Дизайн» step reach the AI: (design, render). An older server or another gateway
-    /// chooses by itself; a key of Anthropic runs only the Claude models.
-    var modelChoiceWorks: (design: Bool, render: Bool) {
-        if AIServerConfig.baseURL != nil { return (!aiCapabilities.designModels.isEmpty, !aiCapabilities.renderModels.isEmpty) }
-        guard usesClaude, let key = ClaudeClient.currentKey else { return (false, false) }
-        if ClaudeClient.isOpenRouterKey(key) { return (true, true) }
-        return (designModel.anthropicID != nil, false)
     }
 
     /// Some AI answers now: the server or a key on this iPhone.
@@ -105,7 +97,7 @@ extension AppStore {
         if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
             // A server before 1.3 knows only "flux" and "gpt".
             let chosen = engine ?? (aiCapabilities.imageEngines.isEmpty && aiCapabilities.renderModels.isEmpty ? aiCapabilities.imageEdit.first ?? "auto" : "auto")
-            let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: engine == nil ? renderModel.engineID : nil, references: references)
+            let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: nil, references: references)
             track("photoreal_server")
             registerMeaningfulAction()
             return result
@@ -142,7 +134,7 @@ extension AppStore {
     /// FLUX.2 with a key in the owner's debug build.
     func pictureByDescription(_ prompt: String) async throws -> UIImage {
         if let base = AIServerConfig.baseURL, aiCapabilities.imageGenerate || !aiCapabilities.imageEngines.isEmpty {
-            let picture = try await ServerAIClient(base: base).generateImage(prompt: prompt, prefer: renderModel.engineID)
+            let picture = try await ServerAIClient(base: base).generateImage(prompt: prompt, prefer: nil)
             track("picture_server")
             registerMeaningfulAction()
             return picture
@@ -188,12 +180,11 @@ extension AppStore {
 
     private func aiDesign(for plan: FloorPlan, planImage: UIImage?, purpose: String, request: String) async throws -> DesignProposal {
         guard let claude = designEngine else { throw ClaudeError.noKey }
-        let picked = designModel
         func ask(_ text: String) async throws -> DesignProposal {
             let answer = try await claude.structuredAnswer(system: ClaudePrompts.designSystem, turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
             var proposal = try DesignComposer.proposal(from: answer.data, plan: plan, purpose: purpose)
             // Which model made it: the one that answered, or the picked one when the engine does not say.
-            proposal.designModel = answer.model ?? (modelChoiceWorks.design ? picked.rawValue : nil)
+            proposal.designModel = answer.model
             return proposal
         }
         var proposal = try await ask(request)

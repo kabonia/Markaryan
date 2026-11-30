@@ -21,7 +21,7 @@ struct BillingMe: Decodable {
     var autopay: Autopay?
     var prices: [String: Int]
     var helperFreePerDay: Int?
-    /// Бесплатно в день: помощник, «Улучшить до 4K», примерка отделки.
+    /// Бесплатно в день (помощник и другие недорогие функции).
     var freePerDay: [String: Int]?
     var products: [Item]
     var payUrl: String?
@@ -345,12 +345,6 @@ extension BillingCenter {
     func credits(for kind: String) -> Int? {
         guard let me, me.enabled, let price = me.prices[kind], price > 0 else { return nil }
         return price
-    }
-
-    /// Кино‑прогулка: 1 кредит за каждые 4 кадра.
-    func walkCredits(frames: Int) -> Int? {
-        guard let per = credits(for: "walk4") else { return nil }
-        return max(1, (frames + 3) / 4) * per
     }
 
     /// Сколько бесплатно в день (nil — квоты нет).

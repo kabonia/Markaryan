@@ -27,10 +27,8 @@ struct FloorPlansView: View {
                             DesignTile(icon: "house.lodge", title: "3D‑обмер дома", subtitle: "Размеры дома, окон и крыши, площади", badge: "НОВОЕ", accent: Theme.gold)
                         }
                     }
-                    if store.aiCapabilities.media {
-                        NavigationLink { FinishTryOnView() } label: { FinishTryOnPromo() }
-                            .accessibilityLabel("Примерка отделки: краска, пол и потолок на фото вашей комнаты")
-                    }
+                    NavigationLink { FinishTryOnView() } label: { FinishTryOnPromo() }
+                        .accessibilityLabel("Примерка отделки: краска, пол и потолок на фото вашей комнаты")
                     Button { store.showAR = true } label: {
                         SecondaryActionLabel(title: "Нет iPhone Pro? Обведите комнату камерой", icon: "point.topleft.down.to.point.bottomright.curvepath")
                     }

@@ -53,7 +53,6 @@ struct FloorPlanDetailView: View {
     @State private var showFinish = false
     @State private var edits = ""
     @State private var showEdits = false
-    @State private var showModels = false
     @State private var showAssistant = false
     @State private var savedPictures = false
     @State private var editPlan = false
@@ -112,7 +111,6 @@ struct FloorPlanDetailView: View {
         }
         .sheet(item: $openedPhoto) { item in NavigationStack { RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Интерьер") } }
         .sheet(item: $comparison) { item in NavigationStack { EngineComparisonView(comparison: item) } }
-        .sheet(isPresented: $showModels) { NavigationStack { AIModelsView() }.presentationDetents([.large]) }
         .navigationDestination(isPresented: $showAssistant) {
             if let plan, let proposal { AIAssistantView(context: assistantContext(proposal, plan: plan)) }
         }
@@ -259,9 +257,6 @@ struct FloorPlanDetailView: View {
                 }
             }
         }
-        if !isGenerating && (store.aiAvailable || store.photorealAvailable) {
-            modelsRow
-        }
     }
 
     /// Corrections in plain words: the AI remakes the concept, the render follows it.
@@ -282,11 +277,6 @@ struct FloorPlanDetailView: View {
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
 
-    /// One quiet line with the AI models; the choice opens in its own window.
-    private var modelsRow: some View {
-        AIModelsRow(value: "\(store.designModel.title) · \(store.renderModel.title)") { showModels = true }
-    }
-
     /// Step 3: photoreal renders of the exact 3D model in the style, the PDF and the working drawings.
     @ViewBuilder private func resultStep(_ plan: FloorPlan, flow: PlanFlow) -> some View {
         if let proposal {
@@ -302,16 +292,12 @@ struct FloorPlanDetailView: View {
                 presentationGallery(presentation)
             }
             Button { Haptics.tap(); showWalk = true } label: {
-                WalkthroughHeroCard(subtitle: store.aiCapabilities.media
-                    ? "Кино‑прогулка: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная 3D‑прогулка днём и вечером."
-                    : "Пройдитесь по комнате с этим дизайном, днём и вечером. Видео тура — для соцсетей и подрядчика.")
+                WalkthroughHeroCard(subtitle: "Кино‑прогулка: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная 3D‑прогулка днём и вечером.")
             }
             .buttonStyle(PremiumCardPressStyle())
-            if store.aiCapabilities.media {
-                Button { Haptics.tap(); showFinish = true } label: { FinishTryOnPromo() }
-                    .buttonStyle(PremiumCardPressStyle())
-                    .accessibilityLabel("Примерить отделку на фото этой комнаты")
-            }
+            Button { Haptics.tap(); showFinish = true } label: { FinishTryOnPromo() }
+                .buttonStyle(PremiumCardPressStyle())
+                .accessibilityLabel("Примерить отделку на фото этой комнаты")
             if flow.conceptReady && !isRendering && flow.canRender {
                 MaterialReferencesSection(items: $materials, screen: "Дизайн комнаты по скану", room: RoomKind.detect(plan: plan, proposal: proposal).russianName)
             }
@@ -459,9 +445,7 @@ struct FloorPlanDetailView: View {
             Button { movingToObject = true } label: { Label(store.inObject ? "Перенести в другой объект" : "Сохранить в объект", systemImage: "folder.badge.plus") }
             Button { show3D = true } label: { Label("3D‑просмотр комнаты", systemImage: "rotate.3d") }
             Button { showWalk = true } label: { Label("3D‑прогулка и видео тура", systemImage: "figure.walk") }
-            if store.aiCapabilities.media {
-                Button { showFinish = true } label: { Label("Примерить отделку на фото комнаты", systemImage: "paintbrush.pointed") }
-            }
+            Button { showFinish = true } label: { Label("Примерить отделку на фото комнаты", systemImage: "paintbrush.pointed") }
             if let plan {
                 Button { sharePlan(plan) } label: { Label("Поделиться планом", systemImage: "square.and.arrow.up") }
             }
@@ -473,12 +457,6 @@ struct FloorPlanDetailView: View {
                     Label("Пересобрать презентацию", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .disabled(isRendering)
-            }
-            if let plan, let proposal, store.imageEngines.count > 1 {
-                Button { Task { await compareEngines(proposal, plan: plan) } } label: {
-                    Label("Сравнить движки рендера", systemImage: "square.grid.2x2")
-                }
-                .disabled(isComparing || isRendering)
             }
             Divider()
             Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить план", systemImage: "trash") }
@@ -657,9 +635,7 @@ struct FloorPlanDetailView: View {
             photoPrompt += " The whole room follows the chosen style down to the smallest detail — finishes, furniture design, fabrics, fittings, lighting and decor: \(style.english)."
         }
 
-        let painter = store.modelChoiceWorks.render ? store.renderModel.title : "ИИ"
-        let minutes = store.modelChoiceWorks.render && store.renderModel == .seedream ? "2–4" : "1–2"
-        progressText = exact.isEmpty ? "Собираем PDF‑презентацию…" : "\(painter) делает фотореализм по точной модели… \(minutes) мин"
+        progressText = exact.isEmpty ? "Собираем PDF‑презентацию…" : "ИИ делает фотореализм по точной модели… 1–2 мин"
         let samples = await materials.preparedForRender(store)
         async let first = verifiedPhoto(references.count > 0 ? references[0] : nil, prompt: photoPrompt, samples: samples)
         async let second = verifiedPhoto(references.count > 1 ? references[1] : nil, prompt: photoPrompt, samples: samples)
