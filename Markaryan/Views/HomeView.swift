@@ -77,13 +77,13 @@ struct HomeView: View {
                         .buttonStyle(PremiumCardPressStyle())
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         NavigationLink { PhotoScanHubView() } label: {
-                            HomeToolCard(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и вывоз, AR, Unreal и Blender.", accent: Theme.sky, badge: "НОВОЕ")
+                            HomeToolCard(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ")
                         }
                         NavigationLink { DocEstimateHubView() } label: {
-                            HomeToolCard(icon: "doc.text.magnifyingglass", title: "Смета по документам", text: "АР, КР, ТЗ или перечень работ — точная смета ИИ‑сметчиками с ценами рынка.", accent: Theme.orange, badge: "НОВОЕ")
+                            HomeToolCard(icon: "doc.text.magnifyingglass", title: "Смета по документам", text: "Чертежи проекта, ТЗ или список работ — ИИ посчитает точную смету с ценами рынка.", accent: Theme.orange, badge: "НОВОЕ")
                         }
                         Button { store.tab = 2 } label: {
-                            HomeToolCard(icon: "cube.transparent", title: "Дизайн комнаты", text: "Скан лидаром, обмеры, стиль и фотореалистичный рендер по точной геометрии.", accent: Theme.orange, badge: "ХИТ")
+                            HomeToolCard(icon: "cube.transparent", title: "Дизайн комнаты", text: "Скан комнаты, обмеры, стиль и фотореалистичная картинка точно по вашей планировке.", accent: Theme.orange, badge: "ХИТ")
                         }
                         Button { store.showAR = true } label: {
                             HomeToolCard(icon: "viewfinder", title: "AR‑рулетка", text: "Длины, площадь и периметр камерой телефона — без рулетки.", accent: Theme.success)
@@ -98,7 +98,7 @@ struct HomeView: View {
                             HomeToolCard(icon: "house.fill", title: "Смета дома", text: "Работы и материалы по рыночным ценам вашего города с вилкой цен.", accent: Theme.orange)
                         }
                         NavigationLink { AcceptanceView() } label: {
-                            HomeToolCard(icon: "checkmark.seal.fill", title: "Приёмка ремонта", text: "Лидар меряет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.", accent: Theme.success, badge: "НОВОЕ")
+                            HomeToolCard(icon: "checkmark.seal.fill", title: "Приёмка ремонта", text: "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.", accent: Theme.success, badge: "НОВОЕ")
                         }
                         NavigationLink { QuoteCheckView() } label: {
                             HomeToolCard(icon: "checkmark.shield.fill", title: "Проверка сметы", text: "Фото сметы подрядчика → где завышено, переплата и что забыли.", accent: Theme.sky, badge: "НОВОЕ")
@@ -862,7 +862,7 @@ enum LiveExample: String, CaseIterable, Identifiable, Hashable {
     var text: String {
         switch self {
         case .capture: "Обойдите кучу, двор или предмет — живая 3D‑копия, объём, тонны и машины вывоза."
-        case .documents: "Загрузите АР, КР или Excel — ИИ прочитает листы и посчитает смету с ценами."
+        case .documents: "Загрузите чертежи проекта или таблицу Excel — ИИ прочитает листы и посчитает смету с ценами."
         case .design: "Было и стало: та же комната в новом стиле, с вашими материалами."
         case .ar: "Обведите комнату камерой — получите длины и площадь."
         case .count: "Сфотографируйте торцы — ИИ посчитает арматуру и трубы."

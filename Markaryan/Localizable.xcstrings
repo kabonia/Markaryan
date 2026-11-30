@@ -4425,6 +4425,28 @@
         }
       }
     },
+    "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro checks how flat the walls and floor are against standards, AI finds defects — a ready inspection report."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone Pro comprueba la planitud de paredes y suelo según la normativa, la IA encuentra defectos: acta lista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro 按规范检查墙面和地面平整度，AI 找出缺陷——验收报告一键生成。"
+          }
+        }
+      }
+    },
     "iPhone перегрет — дайте ему остыть несколько минут, иначе кадры будут реже.": {
       "extractionState": "manual",
       "localizations": {
@@ -22314,6 +22336,28 @@
         }
       }
     },
+    "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A live 3D copy of anything: measure with a finger, pile volume and haul‑away cost, view it in your room through the camera."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una copia 3D viva de cualquier cosa: mide con el dedo, volumen de un montón y coste de retirada, y verla en tu habitación con la cámara."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任何物体的实时 3D 副本：手指测量、堆体体积与清运费用，还能通过相机放到房间里看。"
+          }
+        }
+      }
+    },
     "Живая фотореалистичная 3D‑копия чего угодно — кучи песка, двора, комнаты, мебели. Собирается прямо на iPhone, бесплатно: замеры пальцем, объём и машины вывоза, AR и выгрузка в Unreal Engine и Blender.": {
       "localizations": {
         "en": {
@@ -22851,6 +22895,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "上传房屋或地块照片,或描述您的想法。"
+          }
+        }
+      }
+    },
+    "Загрузите чертежи проекта или таблицу Excel — ИИ прочитает листы и посчитает смету с ценами.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload project drawings or an Excel sheet — AI reads the pages and calculates an estimate with prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sube los planos del proyecto o una hoja de Excel: la IA lee las hojas y calcula el presupuesto con precios."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传项目图纸或 Excel 表格——AI 读取各页并计算带价格的预算。"
           }
         }
       }
@@ -65688,6 +65754,28 @@
         }
       }
     },
+    "Скан комнаты, обмеры, стиль и фотореалистичная картинка точно по вашей планировке.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room scan, measurements, style and a photorealistic picture exactly matching your layout."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo de la habitación, medidas, estilo y una imagen fotorrealista exacta a tu distribución."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间扫描、测量、风格，以及完全符合您户型的写实效果图。"
+          }
+        }
+      }
+    },
     "Скан лидаром, обмеры, стиль и фотореалистичный рендер по точной геометрии.": {
       "extractionState": "manual",
       "localizations": {
@@ -79806,6 +79894,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "PDF图纸"
+          }
+        }
+      }
+    },
+    "Чертежи проекта, ТЗ или список работ — ИИ посчитает точную смету с ценами рынка.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project drawings, a brief or a list of works — AI calculates an accurate estimate with market prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos del proyecto, pliego o lista de trabajos: la IA calcula un presupuesto preciso con precios de mercado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目图纸、任务书或工程清单——AI 按市场价格算出精确预算。"
           }
         }
       }
