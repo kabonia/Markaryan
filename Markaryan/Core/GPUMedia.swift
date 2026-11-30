@@ -18,7 +18,7 @@ struct GPUMediaStatus: Decodable {
 
 struct GPUMediaClient {
     let base: URL
-    enum Kind: String { case walk, enhance }
+    enum Kind: String { case walk, enhance, finish }
 
     /// Сервер приложения с видеокартой (иначе — функции не показываем).
     static var shared: GPUMediaClient? { AIServerConfig.baseURL.map { GPUMediaClient(base: $0) } }
