@@ -96,6 +96,7 @@ export const config = {
     json: int('LIMIT_JSON', 25),
     vision: int('LIMIT_VISION', 40),
     imageEdit: int('LIMIT_IMAGE_EDIT', 24),
+    photo3d: int('LIMIT_PHOTO3D', 6),
     image: int('LIMIT_IMAGE', 15),
     smeta: int('LIMIT_SMETA', 12),
     ipMultiplier: int('LIMIT_IP_MULTIPLIER', 4),

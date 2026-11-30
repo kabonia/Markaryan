@@ -23,6 +23,7 @@ import * as shares from './shares.js';
 import * as objectSync from './object-sync.js';
 import * as solar from './solar.js';
 import * as tenders from './tenders.js';
+import * as photo3d from './photo3d.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
@@ -55,6 +56,18 @@ async function readBody(req, limit = config.maxBodyBytes) {
     chunks.push(chunk);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw new ApiError(400, 'Неверный формат запроса.'); }
+}
+
+/** Сырое тело (кадр JPEG для сборки на видеокарте). */
+async function readRaw(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new ApiError(413, 'Слишком большой кадр.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 
 /** Тело формы из браузера (x-www-form-urlencoded) — для страниц тендера. */
@@ -154,7 +167,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/create') return send(res, 200, await payments.createYookassa(await readBody(req, 64 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/webhook') return send(res, 200, await payments.yookassaWebhook(await readBody(req, 256 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
-  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
+  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/photo3d')) return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !sameToken(req.headers['x-app-token'], config.appToken)) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
@@ -188,6 +201,24 @@ async function handle(req, res) {
   if (tenderApi && req.method === 'POST' && tenderApi[2] === 'choose') return send(res, 200, tenders.choose(installId, tenderApi[1], String((await readBody(req, 4096)).bidId || '')));
   if (tenderApi && req.method === 'POST' && tenderApi[2] === 'review') return send(res, 200, tenders.review(installId, tenderApi[1], await readBody(req, 4096)));
   if (url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
+  // Фото‑3D скан в полном качестве: кадры → видеокарта → модель USDZ. Кредиты — при запуске, при сбое возвращаются.
+  if (req.method === 'POST' && url.pathname === '/v1/photo3d') return send(res, 200, photo3d.create(installId));
+  const p3 = /^\/v1\/photo3d\/([0-9a-f-]{36})(?:\/(?:images\/(\d{1,3})|(start|model)))?$/.exec(url.pathname);
+  if (p3 && req.method === 'PUT' && p3[2] !== undefined) return send(res, 200, photo3d.addImage(installId, p3[1], Number(p3[2]), await readRaw(req, photo3d.MAX_IMAGE_BYTES)));
+  if (p3 && req.method === 'POST' && p3[3] === 'start') {
+    const body = await readBody(req, 4096);
+    if (!photo3d.readyToStart(installId, p3[1])) return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo));
+    const paid = consume('photo3d', installId, ip);
+    try { return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo, { paid, ip })); } catch (error) { refund('photo3d', installId, ip, paid); throw error; }
+  }
+  if (p3 && req.method === 'GET' && !p3[3]) return send(res, 200, photo3d.status(installId, p3[1]));
+  if (p3 && req.method === 'GET' && p3[3] === 'model') {
+    const file = photo3d.modelFile(installId, p3[1]);
+    res.writeHead(200, { 'Content-Type': 'model/vnd.usdz+zip', 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store' });
+    fs.createReadStream(file).pipe(res);
+    return;
+  }
+  if (url.pathname.startsWith('/v1/photo3d')) return send(res, 404, { error: 'Не найдено' });
 
   if (req.method === 'GET' && url.pathname === '/v1/ai/capabilities') {
     const providers = ai.activeProviders();
@@ -197,6 +228,7 @@ async function handle(req, res) {
       imageEdit: legacyEditEngines(), imageEngines: engines, providers, remaining: remaining(installId),
       // What the app offers to choose on the «Дизайн» step.
       designModels: providers.includes('openrouter') ? designChoices() : [], renderModels: renderChoices(),
+      photo3d: photo3d.available(),
     });
   }
   // «Смета по документам»: create a job (drawings as page pictures — a bigger body), follow it, long-poll for the end.
@@ -528,4 +560,7 @@ server.listen(config.port, () => console.log(`АртСтрой server on :${conf
 // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
 houseScans.resume();
 support.startPolling();
+// Сборки на видеокарте: после перезапуска — продолжить; при сбое — вернуть кредиты.
+photo3d.onFailure((job) => refund('photo3d', job.installId, job.ip || '', job.paid || 0));
+photo3d.resume();
 setInterval(() => houseScans.cleanup(), 6 * 3600_000).unref();

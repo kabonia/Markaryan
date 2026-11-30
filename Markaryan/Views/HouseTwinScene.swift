@@ -236,7 +236,7 @@ struct TwinObjectState: Codable, Equatable {
         cameraNode.camera = camera
         let d = Float(max(8, twin.size * 1.25))
         cameraNode.position = SCNVector3(d * 0.85, d * 0.55, d * 1.05)
-        cameraNode.look(at: SCNVector3(0, Float(twin.eave * 0.6), 0))
+        cameraNode.aim(at: SCNVector3(0, Float(twin.eave * 0.6), 0))
         scene.rootNode.addChildNode(cameraNode)
         scene.rootNode.addChildNode(northArrow())
         buildHouse()
@@ -395,6 +395,26 @@ struct TwinObjectState: Codable, Equatable {
             root.addChildNode(box(l, h, w, h / 2, color(UIColor(white: 0.6, alpha: 1), roughness: 0.8)))
         }
         return root
+    }
+
+    // MARK: Ракурс для фото
+
+    /// Центр дома вместе с крышей (в координатах сцены) и радиус описанной сферы.
+    var houseBounds: (center: SCNVector3, radius: Float) {
+        let (center, radius) = houseNode.boundingSphere
+        return (houseNode.convertPosition(center, to: nil), radius)
+    }
+
+    /// Ракурс архитектурного фотографа: дом по центру кадра 4 : 3, горизонт ровный, дом — около `fill` ширины кадра.
+    /// `angle` — с какой стороны (радианы вокруг дома), `elevation` — насколько сверху.
+    func frameHouse(_ node: SCNNode, angle: Double, elevation: Double = 0.3, fill: Double = 0.58) {
+        let (center, radius) = houseBounds
+        let vfov = Double(node.camera?.fieldOfView ?? 48) * .pi / 180
+        let hfov = 2 * atan(tan(vfov / 2) * 4 / 3)
+        let distance = Double(max(radius, 3)) / tan(hfov / 2 * fill)
+        let flat = distance * cos(elevation)
+        node.position = SCNVector3(center.x + Float(flat * cos(angle)), center.y + Float(distance * sin(elevation)), center.z + Float(flat * sin(angle)))
+        node.aim(at: center)
     }
 
     // MARK: Солнце
@@ -652,5 +672,14 @@ struct TwinSceneView: UIViewRepresentable {
         // Пока двигаем предмет — камера стоит, палец двигает предмет.
         view.allowsCameraControl = controller.movingObject == nil
         context.coordinator.panRecognizer?.isEnabled = controller.movingObject != nil
+    }
+}
+
+
+extension SCNNode {
+    /// Навести на точку без завала горизонта: «верх» — всегда вертикаль сцены.
+    /// (`look(at:)` без `up` берёт нынешний «верх» узла, и при смене ракурса горизонт заваливается.)
+    func aim(at target: SCNVector3) {
+        look(at: target, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
     }
 }

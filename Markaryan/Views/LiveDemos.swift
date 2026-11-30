@@ -88,11 +88,8 @@ extension DemoContent {
         c.timeZone = TimeZone(identifier: "Europe/Moscow") ?? .current
         return c.date(from: DateComponents(year: 2026, month: 6, day: 21, hour: 18, minute: 40)) ?? Date()
     }
-    @MainActor static func placeHouseCamera(_ c: TwinSceneController, angle: Double, height: Float = 0.45) {
-        let d = Float(max(8, c.twin.size * 1.25))
-        let r = d * 1.28
-        c.cameraNode.position = SCNVector3(r * Float(cos(angle)), d * height, r * Float(sin(angle)))
-        c.cameraNode.look(at: SCNVector3(0, Float(c.twin.eave * 0.55), 0))
+    @MainActor static func placeHouseCamera(_ c: TwinSceneController, angle: Double) {
+        c.frameHouse(c.cameraNode, angle: angle)
     }
 }
 
@@ -282,11 +279,8 @@ struct LiveWalkDemo: View {
         guard let c = controller else { return }
         angle += dt * 0.16
         clock += dt
-        // Облёт по кругу, чуть сверху.
-        let d = Float(max(8, c.twin.size * 1.25))
-        let r = d * 1.3, h = d * 0.5
-        c.cameraNode.position = SCNVector3(r * Float(cos(angle)), h, r * Float(sin(angle)))
-        c.cameraNode.look(at: SCNVector3(0, Float(c.twin.eave * 0.55), 0))
+        // Облёт по кругу, чуть сверху; дом по центру, горизонт ровный.
+        c.frameHouse(c.cameraNode, angle: angle, elevation: 0.34, fill: 0.5)
         // Солнце идёт по небу с 14:00 до 19:00 летнего дня — тени живые.
         let minutes = 14 * 60 + (clock.truncatingRemainder(dividingBy: 40) / 40) * 300
         if let date = calendar.date(from: DateComponents(year: 2026, month: 6, day: 21, hour: Int(minutes) / 60, minute: Int(minutes) % 60)) {

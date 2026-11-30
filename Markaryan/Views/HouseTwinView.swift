@@ -390,9 +390,7 @@ struct HouseTwinView: View {
         var frames: [PhotoTourFrame] = []
         for (index, angle) in angles.enumerated() {
             scene.setSun(DemoContent.goldenHour)
-            let d = Float(max(8, twin.size * 1.25)), r = d * 1.28
-            shooter.position = SCNVector3(r * Float(cos(angle)), d * 0.45, r * Float(sin(angle)))
-            shooter.look(at: SCNVector3(0, Float(twin.eave * 0.55), 0))
+            scene.frameHouse(shooter, angle: angle)
             let base = renderer.snapshot(atTime: 0, with: CGSize(width: 1536, height: 1152), antialiasingMode: .multisampling4X)
             do {
                 frames.append(PhotoTourFrame(image: try await store.photorealRender(base, prompt: PhotoTourStore.exteriorPrompt).image))
