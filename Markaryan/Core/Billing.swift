@@ -152,10 +152,13 @@ struct BillingView: View {
                 if let me = billing.me, !me.enabled {
                     InfoNote(text: "Сейчас все функции бесплатны. Когда включится оплата, баланс и тарифы будут здесь.")
                 }
-                packsCard
-                if billing.russia { russiaCard } else { storeCard }
-                if let message = billing.message { Text(message.tr).font(.footnote).foregroundStyle(Theme.muted) }
-                pricesCard
+                // Покупки — только когда оплата включена на сервере (пока выключена, всё бесплатно и покупать нечего).
+                if billing.me?.enabled == true {
+                    packsCard
+                    if billing.russia { russiaCard } else { storeCard }
+                    if let message = billing.message { Text(message.tr).font(.footnote).foregroundStyle(Theme.muted) }
+                    pricesCard
+                }
                 NavigationLink { SupportView(presetTopic: "paid") } label: {
                     AppTabRow(icon: "bubble.left.and.exclamationmark.bubble.right.fill", title: "Списались кредиты, а результата нет?",
                               subtitle: "Напишите в поддержку — проверим и вернём кредиты")
