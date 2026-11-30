@@ -53,6 +53,8 @@
 		AA10000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */; };
 		AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */; };
 		AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */; };
+		C1091B753CF859D10F30CF82 /* Markaryan/Core/ProjectModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2091B753CF859D10F30CF82 /* Markaryan/Core/ProjectModels.swift */; };
+		C120F455C4F850D04B4557CB /* Markaryan/Core/AppStore+AI.swift in Sources */ = {isa = PBXBuildFile; fileRef = C220F455C4F850D04B4557CB /* Markaryan/Core/AppStore+AI.swift */; };
 		C19AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift */; };
 		C169C8E621B832E716AA1149 /* Markaryan/Views/AIModelsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C269C8E621B832E716AA1149 /* Markaryan/Views/AIModelsViews.swift */; };
 		C17557DCC4860F5AAEE3170E /* Markaryan/Views/DesignRequestSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27557DCC4860F5AAEE3170E /* Markaryan/Views/DesignRequestSheet.swift */; };
@@ -164,6 +166,8 @@
 		AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoCountView.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserRegion.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RegionViews.swift; sourceTree = "<group>"; };
+		C2091B753CF859D10F30CF82 /* Markaryan/Core/ProjectModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ProjectModels.swift; sourceTree = "<group>"; };
+		C220F455C4F850D04B4557CB /* Markaryan/Core/AppStore+AI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppStore+AI.swift; sourceTree = "<group>"; };
 		C29AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppIntegrity.swift; sourceTree = "<group>"; };
 		C269C8E621B832E716AA1149 /* Markaryan/Views/AIModelsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AIModelsViews.swift; sourceTree = "<group>"; };
 		C27557DCC4860F5AAEE3170E /* Markaryan/Views/DesignRequestSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DesignRequestSheet.swift; sourceTree = "<group>"; };
@@ -305,6 +309,8 @@
 				AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */,
 				AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */,
 				AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */,
+				C2091B753CF859D10F30CF82 /* Markaryan/Core/ProjectModels.swift */,
+				C220F455C4F850D04B4557CB /* Markaryan/Core/AppStore+AI.swift */,
 				C29AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift */,
 				C269C8E621B832E716AA1149 /* Markaryan/Views/AIModelsViews.swift */,
 				C27557DCC4860F5AAEE3170E /* Markaryan/Views/DesignRequestSheet.swift */,
@@ -574,6 +580,8 @@
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,
 				AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */,
+				C1091B753CF859D10F30CF82 /* Markaryan/Core/ProjectModels.swift in Sources */,
+				C120F455C4F850D04B4557CB /* Markaryan/Core/AppStore+AI.swift in Sources */,
 				C19AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift in Sources */,
 				C169C8E621B832E716AA1149 /* Markaryan/Views/AIModelsViews.swift in Sources */,
 				C17557DCC4860F5AAEE3170E /* Markaryan/Views/DesignRequestSheet.swift in Sources */,
