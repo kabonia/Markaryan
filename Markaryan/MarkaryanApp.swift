@@ -16,13 +16,21 @@ import StoreKit
     var body: some Scene {
         WindowGroup {
             LaunchGateView().environmentObject(store).tint(Theme.orange).foregroundStyle(Theme.ink).preferredColorScheme(.light).environment(\.colorScheme, .light)
+                // Крупный шрифт из настроек iPhone — да; самые огромные размеры ломают карточки — до xxxLarge.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .alert("Сохранение", isPresented: Binding(get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } })) {
                     Button("Понятно") { store.storageError = nil }
                 } message: { Text(store.storageError ?? "") }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { store.flush() }
-            if phase == .active { Task { await store.refreshPriceBook(silent: true) }; Task { await SupportCenter.shared.refresh() }; DocEstimateCenter.shared.resumeAll() }
+            if phase == .active {
+                Task { await store.refreshPriceBook(silent: true) }
+                Task { await SupportCenter.shared.refresh() }
+                // Возможности сервера (видеокарта на связи или нет) — при каждом возвращении в приложение.
+                Task { await store.refreshAICapabilities() }
+                DocEstimateCenter.shared.resumeAll()
+            }
         }
     }
 }
