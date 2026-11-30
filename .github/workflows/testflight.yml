@@ -207,7 +207,7 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISS" > "$RUNNER_TEMP/export.log" 2>&1 || {
               tail -40 "$RUNNER_TEMP/export.log"
               # Причина — в аннотации запуска (видно без входа в GitHub).
-              grep -iE "error|fail|invalid|entitlement|profile|version|must|not " "$RUNNER_TEMP/export.log" | tail -20 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+              grep -iE "error|fail|invalid|entitlement|profile|version|must|not " "$RUNNER_TEMP/export.log" | tail -9 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
               exit 70
             }
           tail -40 "$RUNNER_TEMP/export.log"
