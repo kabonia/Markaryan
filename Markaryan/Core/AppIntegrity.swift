@@ -13,6 +13,11 @@ enum AppIntegrity {
     private static let sessionAccount = "app-attest-session"
     private static let expiryKey = "appAttest.expires"
     @MainActor private static var refreshing = false
+    private static let fractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
 
     /// Действующая сессия для заголовка запросов.
     static var session: String? {
@@ -82,16 +87,9 @@ enum AppIntegrity {
 
     private static func save(_ json: [String: Any]) {
         guard let token = json["session"] as? String, let expires = json["expiresAt"] as? String,
-              let date = ISO8601DateFormatter.withFraction.date(from: expires) ?? ISO8601DateFormatter().date(from: expires) else { return }
+              let date = fractional.date(from: expires) ?? ISO8601DateFormatter().date(from: expires) else { return }
         KeychainStore.save(token, account: sessionAccount)
         UserDefaults.standard.set(date.timeIntervalSince1970, forKey: expiryKey)
     }
 }
 
-private extension ISO8601DateFormatter {
-    static let withFraction: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-}
