@@ -77,7 +77,7 @@ jobs:
           fastlane deliver "${ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/deliver.log"
           code=${PIPESTATUS[0]}
           if [ "$code" != 0 ]; then
-            sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/deliver.log" | grep -v "^\s*$" | grep -v "gems/" | tail -40 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+            sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/deliver.log" | grep -v "^\s*$" | grep -v "gems/" | grep -v "Loading '" | tail -9 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
           fi
           exit $code
       - name: Убрать ключ
