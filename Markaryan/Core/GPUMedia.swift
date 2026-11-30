@@ -132,6 +132,73 @@ struct GPUMediaClient {
     }
 }
 
+extension GPUMediaClient {
+    /// «Улучшить до 4K»: картинка → длинная сторона 3840 px, нейросеть дорисовывает настоящие детали.
+    func enhance(_ image: UIImage, progress: @escaping @MainActor (Double, String) -> Void) async throws -> UIImage {
+        let plan: [String: Any] = ["width": 3840]
+        let state = try await run(.enhance, plan: plan, images: [image], maxSide: 2400, progress: progress)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("enhance-\(state.id).jpg")
+        try await download(state.id, file: "out-0000.jpg", to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        guard let data = try? Data(contentsOf: url), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
+        return result
+    }
+}
+
+// MARK: - Фото‑3D скан на видеокарте: кадры съёмки → COLMAP + OpenMVS → модель USDZ в полном качестве
+
+struct Photo3DStatus: Decodable {
+    var id: String
+    var status: String
+    var stage: String?
+    var progress: Double
+    var error: String?
+    var position: Int?
+}
+
+extension GPUMediaClient {
+    func photo3dCreate() async throws -> String {
+        let data = try await send(request("v1/photo3d", method: "POST", type: "application/json", body: Data("{}".utf8)))
+        guard let id = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["id"] as? String else { throw ClaudeError.badResponse }
+        return id
+    }
+
+    func photo3dUpload(_ id: String, index: Int, jpeg: Data) async throws {
+        _ = try await send(request("v1/photo3d/\(id)/images/\(index)", method: "PUT", type: "image/jpeg", body: jpeg))
+    }
+
+    func photo3dStart(_ id: String, scaleTo: Double) async throws -> Photo3DStatus {
+        let body = try JSONSerialization.data(withJSONObject: ["scaleTo": scaleTo] as [String: Any])
+        return try JSONDecoder().decode(Photo3DStatus.self, from: try await send(request("v1/photo3d/\(id)/start", method: "POST", type: "application/json", body: body)))
+    }
+
+    func photo3dStatus(_ id: String) async throws -> Photo3DStatus {
+        try JSONDecoder().decode(Photo3DStatus.self, from: try await send(request("v1/photo3d/\(id)")))
+    }
+
+    func photo3dModel(_ id: String, to target: URL) async throws {
+        let (temp, response) = try await Self.session.download(for: request("v1/photo3d/\(id)/model"))
+        guard ((response as? HTTPURLResponse)?.statusCode ?? 0) == 200 else {
+            try? FileManager.default.removeItem(at: temp)
+            throw ClaudeError.api("Модель не скачалась — попробуйте ещё раз.".tr)
+        }
+        try? FileManager.default.removeItem(at: target)
+        try FileManager.default.moveItem(at: temp, to: target)
+    }
+
+    static func photo3dStage(_ s: Photo3DStatus) -> String {
+        switch s.stage {
+        case "upload": return "Видеокарта получает кадры".tr
+        case "features", "matching": return "Ищем общие точки на кадрах".tr
+        case "mapping", "undistort": return "Восстанавливаем, откуда снят каждый кадр".tr
+        case "densify": return "Строим плотное облако точек".tr
+        case "mesh": return "Собираем поверхность".tr
+        case "texture", "package": return "Натягиваем фототекстуру".tr
+        default: return s.status == "queued" ? String(format: "В очереди на видеокарту: %lld‑е место".tr, s.position ?? 1) : "Видеокарта собирает модель".tr
+        }
+    }
+}
+
 // MARK: - Трек камеры: где камера на плане в каждый момент видео
 
 struct CineTrack: Decodable {

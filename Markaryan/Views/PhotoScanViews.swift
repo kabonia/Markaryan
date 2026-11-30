@@ -36,6 +36,18 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
         return (dir, max(1, bytes / 1_048_576))
     }
     static func deletePhotos(_ id: UUID) { try? FileManager.default.removeItem(at: root.appendingPathComponent(id.uuidString).appendingPathComponent("Images")) }
+    /// Кадры съёмки по порядку (для сборки на видеокарте).
+    static func imageFiles(_ id: UUID) -> [URL] {
+        let dir = root.appendingPathComponent(id.uuidString).appendingPathComponent("Images", isDirectory: true)
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { ["heic", "jpg", "jpeg", "png"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+    /// Задание сборки на видеокарте, которое ещё идёт (чтобы продолжить следить после закрытия экрана).
+    static func gpuJob(_ id: UUID) -> String? { try? String(contentsOf: folder(id).appendingPathComponent("gpu-job.txt"), encoding: .utf8) }
+    static func setGPUJob(_ job: String?, for id: UUID) {
+        let url = folder(id).appendingPathComponent("gpu-job.txt")
+        if let job { try? job.write(to: url, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(at: url) }
+    }
     static func list() -> [PhotoScanItem] {
         let dirs = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return dirs.compactMap { dir in
@@ -659,6 +671,10 @@ struct PhotoModelView: View {
     @State private var newTitle = ""
     @State private var confirmDelete = false
     @State private var photos: (url: URL, megabytes: Int)?
+    @State private var gpuProgress: Double?
+    @State private var gpuStage = ""
+    @State private var confirmGPU = false
+    @State private var gpuDone: String?
     @AppStorage("photoScan.material") private var materialIndex = 0
     @AppStorage("photoScan.tripPrice") private var tripPrice = 0.0
 
@@ -736,11 +752,105 @@ struct PhotoModelView: View {
         .confirmationDialog("Удалить 3D‑модель?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { PhotoScanStore.delete(item.id); onChange(); dismiss() }
         }
+        .confirmationDialog(gpuQuestion, isPresented: $confirmGPU, titleVisibility: .visible) {
+            Button("Собрать на видеокарте") { Task { await buildOnGPU() } }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text(String(format: "Отправим %lld кадров (%lld МБ) — лучше по Wi‑Fi. Сборка 5–15 минут; модель iPhone сохранится как запасная. Если не получится — кредиты вернутся.".tr,
+                        min(400, PhotoScanStore.imageFiles(item.id).count), photos?.megabytes ?? 0))
+        }
         .task {
             shareURL = namedCopy()
             photos = PhotoScanStore.photos(item.id)
             if tripPrice == 0 { tripPrice = CalculationEngine.currencySymbol == "₽" ? 6000 : 450 }
             if let demoTap { controller.measureHeap(at: demoTap) }
+            if let job = PhotoScanStore.gpuJob(item.id) { await follow(job) }
+        }
+    }
+
+    // MARK: Сборка на видеокарте
+
+    private var gpuQuestion: String {
+        guard let credits = BillingCenter.shared.credits(for: "photo3d"), BillingCenter.shared.me?.enabled == true else { return "Собрать модель на видеокарте?".tr }
+        return String(format: "Собрать модель на видеокарте — %lld кредитов?".tr, credits)
+    }
+
+    /// Наибольший габарит модели iPhone, м — видеокарта соберёт в том же масштабе (размеры из лидара).
+    private var modelSize: Double {
+        guard let first = controller.vertices.first else { return 0 }
+        var lo = first, hi = first
+        for p in controller.vertices {
+            lo = P3(x: min(lo.x, p.x), y: min(lo.y, p.y), z: min(lo.z, p.z))
+            hi = P3(x: max(hi.x, p.x), y: max(hi.y, p.y), z: max(hi.z, p.z))
+        }
+        return max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
+    }
+
+    private func buildOnGPU() async {
+        guard let client = GPUMediaClient.shared, gpuProgress == nil else { return }
+        let files = Array(PhotoScanStore.imageFiles(item.id).prefix(400))
+        guard files.count >= 12 else { note = "Мало кадров для сборки — снимите модель ещё раз.".tr; return }
+        note = nil
+        gpuProgress = 0.01
+        gpuStage = "Отправляем кадры".tr
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        do {
+            let job = try await client.photo3dCreate()
+            for (index, url) in files.enumerated() {
+                guard let image = UIImage(contentsOfFile: url.path), let jpeg = GPUMediaClient.jpeg(image, maxSide: 3200) else { continue }
+                try await client.photo3dUpload(job, index: index, jpeg: jpeg)
+                gpuProgress = 0.02 + 0.28 * Double(index + 1) / Double(files.count)
+                gpuStage = String(format: "Отправляем кадры: %lld из %lld".tr, index + 1, files.count)
+            }
+            _ = try await client.photo3dStart(job, scaleTo: modelSize)
+            PhotoScanStore.setGPUJob(job, for: item.id)
+            await follow(job)
+        } catch {
+            gpuProgress = nil
+            note = error.localizedDescription
+        }
+    }
+
+    /// Следим за сборкой; готово — модель видеокарты заменяет модель iPhone (та остаётся запасной).
+    private func follow(_ job: String) async {
+        guard let client = GPUMediaClient.shared else { return }
+        gpuProgress = max(gpuProgress ?? 0, 0.3)
+        if gpuStage.isEmpty { gpuStage = "Видеокарта собирает модель".tr }
+        while !Task.isCancelled {
+            if let state = try? await client.photo3dStatus(job) {
+                if state.status == "done" {
+                    gpuStage = "Забираем модель".tr
+                    do {
+                        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("gpu-\(job).usdz")
+                        try await client.photo3dModel(job, to: temp)
+                        let model = PhotoScanStore.model(item.id)
+                        let backup = PhotoScanStore.folder(item.id).appendingPathComponent("model-iphone.usdz")
+                        if !FileManager.default.fileExists(atPath: backup.path) { try? FileManager.default.copyItem(at: model, to: backup) }
+                        try? FileManager.default.removeItem(at: model)
+                        try FileManager.default.moveItem(at: temp, to: model)
+                        PhotoScanStore.setGPUJob(nil, for: item.id)
+                        gpuProgress = nil
+                        Haptics.success()
+                        store.registerMeaningfulAction()
+                        gpuDone = "Готово: модель собрана на видеокарте в полном качестве. Откройте её заново, чтобы увидеть.".tr
+                        onChange()
+                    } catch {
+                        gpuProgress = nil
+                        note = error.localizedDescription
+                    }
+                    return
+                }
+                if state.status == "failed" {
+                    PhotoScanStore.setGPUJob(nil, for: item.id)
+                    gpuProgress = nil
+                    note = state.error ?? "Сборка не удалась — кредиты не списаны.".tr
+                    return
+                }
+                gpuProgress = 0.3 + 0.7 * min(1, max(0, state.progress))
+                gpuStage = GPUMediaClient.photo3dStage(state)
+            }
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
         }
     }
 
@@ -924,13 +1034,41 @@ struct PhotoModelView: View {
             if let photos {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("МАКСИМАЛЬНОЕ КАЧЕСТВО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-                    Text("На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    if store.aiCapabilities.photo3d {
+                        Text("На iPhone модель собирается облегчённой. Видеокарта сервера соберёт её из тех же кадров в полной детализации, с чёткой фототекстурой и тем же масштабом.")
+                            .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        if let gpuDone {
+                            Label(gpuDone, systemImage: "checkmark.seal.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                        }
+                        if let gpuProgress {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ProgressView(value: gpuProgress).tint(Theme.gold)
+                                Text(gpuStage).font(.caption.weight(.semibold))
+                                Text("Можно закрыть экран — сборка продолжится, результат появится здесь.").font(.caption2).foregroundStyle(Theme.muted)
+                            }
+                        } else if gpuDone == nil {
+                            Button { confirmGPU = true } label: {
+                                HStack {
+                                    Image(systemName: "cpu")
+                                    Text("Собрать на видеокарте").fontWeight(.semibold)
+                                    Spacer()
+                                    Text("5–15 мин").font(.caption)
+                                }
+                                .padding(14).foregroundStyle(Theme.onAccent)
+                                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .buttonStyle(PremiumPressStyle())
+                        }
+                    } else {
+                        Text("На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.")
+                            .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    }
                     HStack(spacing: 10) {
                         ShareLink(item: photos.url) { SecondaryActionLabel(title: "Кадры для Mac", icon: "desktopcomputer") }
                         Button { PhotoScanStore.deletePhotos(item.id); self.photos = nil } label: {
                             SecondaryActionLabel(title: String(format: "Удалить кадры (%lld МБ)".tr, photos.megabytes), icon: "trash")
                         }
+                        .disabled(gpuProgress != nil)
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
