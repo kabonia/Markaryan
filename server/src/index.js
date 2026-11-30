@@ -589,7 +589,7 @@ const server = http.createServer((req, res) => {
 setInterval(() => payments.renewPlans().catch((error) => console.warn('[pay]', error.message)), 3_600_000).unref();
 server.requestTimeout = 300_000;
 server.headersTimeout = 60_000;
-server.listen(config.port, () => console.log(`АртСтрой server on :${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
+server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
 // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
 houseScans.resume();
 support.startPolling();
