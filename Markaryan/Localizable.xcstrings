@@ -18878,6 +18878,28 @@
         }
       }
     },
+    "Дизайн по фото и кино‑прогулка по будущей квартире — фотореалистичное видео 4K.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design from a photo and a cinematic walkthrough of your future apartment — a photorealistic 4K video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diseño a partir de una foto y recorrido cinematográfico por tu futuro piso: vídeo fotorrealista en 4K."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片设计，加上未来住宅的电影级漫游——4K 写实视频。"
+          }
+        }
+      }
+    },
     "Дизайн по фото сейчас недоступен: картинки ИИ не подключены.": {
       "extractionState": "manual",
       "localizations": {
@@ -27350,6 +27372,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "КЗМС，钻孔灌注桩钢筋笼制作费（不含材料，估算）"
+          }
+        }
+      }
+    },
+    "КИНО‑ПРОГУЛКА": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CINEMATIC WALKTHROUGH"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RECORRIDO CINEMATOGRÁFICO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级漫游"
           }
         }
       }

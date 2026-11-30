@@ -256,7 +256,7 @@ struct HomeView: View {
                 DemoApartmentVisual(showMap: true, paused: !visible)
                 LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("ФОТО‑ТУР").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
+                    Text(DemoCine.video("demo-walk") != nil ? "КИНО‑ПРОГУЛКА" : "ФОТО‑ТУР").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
                     Text("Ваш будущий ремонт — как в кино").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
                     HStack(spacing: 6) {
                         Text("Скан → дизайн → фотореалистичная прогулка и видео 4K").font(.caption).foregroundStyle(.white.opacity(0.85))
