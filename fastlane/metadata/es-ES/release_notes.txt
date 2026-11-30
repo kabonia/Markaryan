@@ -1,6 +1,5 @@
-• Recorrido 3D por tu casa: minimapa del plano, tour automático, «Con diseño / Como está ahora», día y noche.
-• Fotos y vídeo del recorrido en 4K, 16:9 y 9:16 para Reels, Stories y anuncios.
-• Escaneo 3D por fotos: copia 3D realista de cualquier cosa, volumen de montones y excavaciones con un toque, viajes y costo de acarreo, exportación a Unreal Engine y Blender.
-• Gemelo digital de la casa: terreno y objetos alrededor, mediciones de tejado, pérdidas de calor y paneles solares.
-• Traducciones y animaciones más fluidas.
-• Se eliminaron las indicaciones de voz: solo texto claro en pantalla.
+• Recorrido cinematográfico: un vídeo fotorrealista en 4K de tu futura reforma; la cámara recorre las habitaciones como con estabilizador, con minimapa del plano.
+• Prueba de acabados: fotografía tu habitación y prueba colores de pared, suelos y techos; la IA encuentra las superficies y mantiene tu luz y tus sombras.
+• Mejorar a 4K: la IA añade detalle real a cualquier render: madera, tela, piedra.
+• Escaneo 3D por fotos en calidad máxima: los modelos se construyen en una GPU.
+• Las casas en las fotos salen rectas y centradas; textos más claros para quien reforma por primera vez.
