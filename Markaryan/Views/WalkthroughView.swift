@@ -667,6 +667,7 @@ struct WalkthroughView: View {
             cineCover = CineCover(video: result.video, track: result.track, frames: result.frames)
         } catch {
             note = error.localizedDescription
+            HelperCenter.shared.failed(error, action: "Кино‑прогулка")
             photoTour = PhotoTourCover(frames: frames)
         }
     }

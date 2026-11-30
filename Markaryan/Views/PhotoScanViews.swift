@@ -809,6 +809,7 @@ struct PhotoModelView: View {
         } catch {
             gpuProgress = nil
             note = error.localizedDescription
+            HelperCenter.shared.failed(error, action: "Фото‑3D скан на видеокарте")
         }
     }
 

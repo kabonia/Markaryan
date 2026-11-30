@@ -300,6 +300,7 @@ struct FinishTryOnView: View {
             store.registerMeaningfulAction()
         } catch {
             self.error = error.localizedDescription
+            HelperCenter.shared.failed(error, action: "Примерка отделки")
         }
     }
 

@@ -909,7 +909,10 @@ struct RenderResultView: View {
             saved = false
             Haptics.success()
             store.registerMeaningfulAction()
-        } catch { note = error.localizedDescription }
+        } catch {
+            note = error.localizedDescription
+            HelperCenter.shared.failed(error, action: "Улучшить до 4K")
+        }
     }
 
     private func share() {
