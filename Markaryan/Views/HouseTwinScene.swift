@@ -176,6 +176,8 @@ struct TwinObjectState: Codable, Equatable {
     /// Какой предмет сейчас двигаем пальцем (nil — камера крутится как обычно).
     @Published var movingObject: Int?
     let cameraNode = SCNNode()
+    /// Стрелка «север» на земле — подсказка в 3D; на фото для рендера её прячем (ИИ превращает её в красный предмет).
+    private(set) var compass = SCNNode()
     private let houseNode = SCNNode()
     private let panelsNode = SCNNode()
     private let sunNode = SCNNode()
@@ -238,7 +240,8 @@ struct TwinObjectState: Codable, Equatable {
         cameraNode.position = SCNVector3(d * 0.85, d * 0.55, d * 1.05)
         cameraNode.aim(at: SCNVector3(0, Float(twin.eave * 0.6), 0))
         scene.rootNode.addChildNode(cameraNode)
-        scene.rootNode.addChildNode(northArrow())
+        compass = northArrow()
+        scene.rootNode.addChildNode(compass)
         buildHouse()
         buildPanels()
         buildObjects()

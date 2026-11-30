@@ -125,6 +125,7 @@ struct DemoFramesRoute: View {
         if let twin = HouseTwin.from(DemoContent.house()) {
             let c = TwinSceneController(twin: twin, look: DemoContent.houseLook, stateKey: "demo-frames")
             c.setSun(DemoContent.goldenHour)
+            c.compass.isHidden = true
             let houseRenderer = SCNRenderer(device: device, options: nil)
             houseRenderer.scene = c.scene
             houseRenderer.pointOfView = c.cameraNode

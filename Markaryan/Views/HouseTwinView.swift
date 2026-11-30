@@ -388,6 +388,8 @@ struct HouseTwinView: View {
         renderer.scene = scene.scene
         renderer.pointOfView = shooter
         var frames: [PhotoTourFrame] = []
+        scene.compass.isHidden = true
+        defer { scene.compass.isHidden = false }
         for (index, angle) in angles.enumerated() {
             scene.setSun(DemoContent.goldenHour)
             scene.frameHouse(shooter, angle: angle)
