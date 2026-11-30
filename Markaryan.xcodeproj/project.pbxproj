@@ -53,6 +53,7 @@
 		AA10000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */; };
 		AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */; };
 		AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */; };
+		C19AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift */; };
 		C169C8E621B832E716AA1149 /* Markaryan/Views/AIModelsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C269C8E621B832E716AA1149 /* Markaryan/Views/AIModelsViews.swift */; };
 		C17557DCC4860F5AAEE3170E /* Markaryan/Views/DesignRequestSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27557DCC4860F5AAEE3170E /* Markaryan/Views/DesignRequestSheet.swift */; };
 		C18655400FC080A5A29F1B61 /* Markaryan/Views/FloorPlanDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28655400FC080A5A29F1B61 /* Markaryan/Views/FloorPlanDetailView.swift */; };
@@ -163,6 +164,7 @@
 		AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoCountView.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserRegion.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RegionViews.swift; sourceTree = "<group>"; };
+		C29AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppIntegrity.swift; sourceTree = "<group>"; };
 		C269C8E621B832E716AA1149 /* Markaryan/Views/AIModelsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AIModelsViews.swift; sourceTree = "<group>"; };
 		C27557DCC4860F5AAEE3170E /* Markaryan/Views/DesignRequestSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DesignRequestSheet.swift; sourceTree = "<group>"; };
 		C28655400FC080A5A29F1B61 /* Markaryan/Views/FloorPlanDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FloorPlanDetailView.swift; sourceTree = "<group>"; };
@@ -303,6 +305,7 @@
 				AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */,
 				AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */,
 				AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */,
+				C29AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift */,
 				C269C8E621B832E716AA1149 /* Markaryan/Views/AIModelsViews.swift */,
 				C27557DCC4860F5AAEE3170E /* Markaryan/Views/DesignRequestSheet.swift */,
 				C28655400FC080A5A29F1B61 /* Markaryan/Views/FloorPlanDetailView.swift */,
@@ -571,6 +574,7 @@
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,
 				AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */,
+				C19AC9DFD47E9E00F6394ED5 /* Markaryan/Core/AppIntegrity.swift in Sources */,
 				C169C8E621B832E716AA1149 /* Markaryan/Views/AIModelsViews.swift in Sources */,
 				C17557DCC4860F5AAEE3170E /* Markaryan/Views/DesignRequestSheet.swift in Sources */,
 				C18655400FC080A5A29F1B61 /* Markaryan/Views/FloorPlanDetailView.swift in Sources */,
@@ -675,6 +679,7 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_ENTITLEMENTS = Markaryan/Markaryan.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -706,6 +711,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_ENTITLEMENTS = Markaryan/Markaryan.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;

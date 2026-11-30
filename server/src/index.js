@@ -25,6 +25,7 @@ import * as solar from './solar.js';
 import * as tenders from './tenders.js';
 import * as photo3d from './photo3d.js';
 import * as media from './media.js';
+import * as attest from './attest.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
@@ -188,6 +189,16 @@ async function handle(req, res) {
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const ip = clientIP(req);
+
+  // Подлинность приложения (App Attest): вызов, аттестация ключа, подтверждение подписью → сессия на 7 дней.
+  if (req.method === 'POST' && url.pathname === '/v1/ai/attest/challenge') return send(res, 200, attest.challenge(installId));
+  if (req.method === 'POST' && url.pathname === '/v1/ai/attest') return send(res, 200, attest.attest(installId, await readBody(req, 64 * 1024)));
+  if (req.method === 'POST' && url.pathname === '/v1/ai/attest/assert') return send(res, 200, attest.assert(installId, await readBody(req, 16 * 1024)));
+  // ИИ и видеокарта — только подлинному приложению (в мягком режиме пока пропускаем всех и считаем).
+  if (((url.pathname.startsWith('/v1/ai/') && url.pathname !== '/v1/ai/capabilities') || url.pathname.startsWith('/v1/media') || url.pathname.startsWith('/v1/photo3d'))
+    && !attest.allow(installId, req.headers['x-app-session'])) {
+    return send(res, 401, { error: 'Обновите приложение: нужна проверка подлинности.', attest: true });
+  }
 
   // Balance, plan and purchases of this installation.
   if (req.method === 'GET' && url.pathname === '/v1/billing/me') return send(res, 200, billing.me(installId));

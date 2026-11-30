@@ -71,6 +71,8 @@ enum AIServerConfig {
         request.setValue(installID, forHTTPHeaderField: "X-Install-ID")
         request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
         if !appToken.isEmpty { request.setValue(appToken, forHTTPHeaderField: "X-App-Token") }
+        // Подлинность приложения (App Attest): сессия от сервера после подтверждения Apple.
+        if let session = AppIntegrity.session { request.setValue(session, forHTTPHeaderField: "X-App-Session") }
         if let contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
         if let accept { request.setValue(accept, forHTTPHeaderField: "Accept") }
         return request

@@ -29,6 +29,8 @@ import StoreKit
                 Task { await SupportCenter.shared.refresh() }
                 // Возможности сервера (видеокарта на связи или нет) — при каждом возвращении в приложение.
                 Task { await store.refreshAICapabilities() }
+                // Подлинность приложения для запросов к ИИ (App Attest) — тихо, в фоне, раз в несколько дней.
+                Task { await AppIntegrity.refreshIfNeeded() }
                 DocEstimateCenter.shared.resumeAll()
             }
         }
