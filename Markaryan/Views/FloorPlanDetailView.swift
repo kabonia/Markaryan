@@ -215,7 +215,7 @@ struct FloorPlanDetailView: View {
                 .buttonStyle(PremiumPressStyle())
         }
         mainButton(flow.main(on: .measure), plan: plan)
-        Text(plan.source == .lidar ? "Лидар: точность около 1–2 см на метр." : "Контур AR: окна и двери добавьте в «Исправить».")
+        Text(plan.source == .lidar ? "Скан iPhone Pro: точность около 1–2 см на метр." : "Контур AR: окна и двери добавьте в «Исправить».")
             .font(.caption).foregroundStyle(Theme.muted)
     }
 

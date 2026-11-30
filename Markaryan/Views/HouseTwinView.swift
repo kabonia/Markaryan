@@ -276,7 +276,7 @@ struct HouseTwinView: View {
                     Label("Земля понижается к дому — вода пойдёт к стенам. Нужен дренаж или отмостка с уклоном от дома.", systemImage: "drop.triangle.fill")
                         .font(.caption).foregroundStyle(Theme.danger)
                 }
-                Text("Рельеф — по лидару: зелёная поверхность на 3D повторяет вашу землю. Объём грунта и дренаж — на вкладке «Ведомость».")
+                Text("Рельеф — по 3D‑обмеру: зелёная поверхность на 3D повторяет вашу землю. Объём грунта и дренаж — на вкладке «Ведомость».")
                     .font(.caption2).foregroundStyle(Theme.muted)
             }
             if twin.surroundingObjects.isEmpty {

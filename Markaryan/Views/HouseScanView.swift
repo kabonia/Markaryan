@@ -193,8 +193,8 @@ struct HouseScanView: View {
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: lidar ? "scope" : "ruler").font(.title3).foregroundStyle(Theme.gold)
             VStack(alignment: .leading, spacing: 4) {
-                Text(lidar ? "Есть лидар: точность до сантиметров" : "Без лидара: точность ±2–5 %").font(.subheadline.weight(.semibold))
-                Text(lidar ? "Стены и проёмы измеряются лидаром, крыша — по фото и геометрии стен."
+                Text(lidar ? "iPhone Pro: точность до сантиметров" : "Обычный iPhone: точность ±2–5 %").font(.subheadline.weight(.semibold))
+                Text(lidar ? "Стены и проёмы меряет iPhone Pro, крышу — по фото и геометрии стен."
                            : "После обхода измерьте рулеткой одну стену — макет подгонится под этот размер.")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }

@@ -440,7 +440,7 @@ struct PhotoCaptureView: View {
     let onDone: (PhotoScanItem) -> Void
     var body: some View {
         VStack(spacing: 16) {
-            InfoNote(text: "Съёмка работает на iPhone с лидаром.")
+            InfoNote(text: "Съёмка работает на iPhone Pro (12 Pro и новее).")
             Button("Закрыть") { dismiss() }
         }
         .padding(30)

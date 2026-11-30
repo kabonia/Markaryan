@@ -316,7 +316,7 @@ struct HouseResultView: View {
                         }
                     }
                 }
-                Text("Размеры — по фото и стенам, снятым лидаром (±2–3 см). Окно, отмеченное на одном фото, — с серой меткой: проверьте рулеткой.")
+                Text("Размеры — по фото и стенам, снятым iPhone Pro (±2–3 см). Окно, отмеченное на одном фото, — с серой меткой: проверьте рулеткой.")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)

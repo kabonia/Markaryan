@@ -4425,6 +4425,50 @@
         }
       }
     },
+    "iPhone Pro меряет ровность стен и пола по нормам СП и рисует карту отклонений. ИИ находит дефекты на фото. В конце — акт осмотра с фото и нормами для застройщика или бригады.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An iPhone Pro measures wall and floor flatness against building codes and draws a deviation map. The AI finds defects in photos. At the end you get an inspection report with photos and codes for the developer or crew."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone Pro mide la planitud de paredes y suelos según la norma y dibuja un mapa de desviaciones. La IA encuentra defectos en las fotos. Al final obtiene un acta con fotos y normas para la constructora o la cuadrilla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro 按规范测量墙面和地面平整度并绘制偏差图，AI从照片中找出缺陷。最后生成附照片和规范条款的验收报告，交给开发商或施工队。"
+          }
+        }
+      }
+    },
+    "iPhone Pro меряет ровность стен и пола по нормам СП, ИИ находит дефекты на фото — готовый акт для застройщика или бригады.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR checks wall and floor flatness against codes, the AI finds defects in photos — a ready report for the developer or crew."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone Pro comprueba la planitud según la norma, la IA encuentra defectos en fotos: acta lista para la constructora o la cuadrilla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro 按规范检测平整度，AI从照片找缺陷——为开发商或施工队生成现成报告。"
+          }
+        }
+      }
+    },
     "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.": {
       "localizations": {
         "en": {
@@ -4443,6 +4487,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPhone Pro 按规范检查墙面和地面平整度，AI 找出缺陷——验收报告一键生成。"
+          }
+        }
+      }
+    },
+    "iPhone Pro сканирует комнату: стены, окна, двери и мебель. Получите точный план сверху с размерами, 3D‑модель и дизайн‑проект от ИИ прямо по этой планировке.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An iPhone Pro scans the room — walls, windows, doors and furniture. Get an accurate floor plan with dimensions, a 3D model, and an AI-generated interior design based on your layout."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone escanea las paredes, las ventanas, las puertas y los muebles de la habitación con iPhone Pro. Obtén un plano preciso con medidas, un modelo 3D y una propuesta de diseño generada por IA a partir de esa distribución."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 用 LiDAR 扫描房间:墙体、窗、门和家具。获得带尺寸的精确俯视平面图、3D 模型,以及 AI 基于该户型生成的设计方案。"
+          }
+        }
+      }
+    },
+    "iPhone Pro: точность до сантиметров": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro: centimeter-level accuracy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro: precisión al centímetro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro：厘米级精度"
           }
         }
       }
@@ -13175,6 +13263,28 @@
         }
       }
     },
+    "Впишите комнату и измерьте каждую стену, пол и потолок — по одному замеру на участок 1–1,5 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the room and measure each wall, the floor and ceiling — one measurement per 1–1.5 m section"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indique la habitación y mida cada pared, suelo y techo: una medición por tramo de 1–1,5 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填写房间并测量每面墙、地面和天花板——每1–1.5米测一次"
+          }
+        }
+      }
+    },
     "Впишите комнату и измерьте лидаром каждую стену, пол и потолок — по одному замеру на участок 1–1,5 м": {
       "localizations": {
         "en": {
@@ -17186,6 +17296,28 @@
         }
       }
     },
+    "Г‑образная комната и ниши — обойдите все углы, iPhone сам соберёт сложный контур.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L-shaped rooms and alcoves — walk past every corner; the iPhone assembles the complex outline itself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitación en L y nichos: recorra todas las esquinas; el iPhone armará el contorno complejo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L形房间和壁龛——走遍所有角落，iPhone会自动拼出复杂轮廓。"
+          }
+        }
+      }
+    },
     "Г‑образная комната и ниши — обойдите все углы, лидар сам соберёт сложный контур.": {
       "localizations": {
         "en": {
@@ -19647,6 +19779,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "农业生产用地"
+          }
+        }
+      }
+    },
+    "Для скана нужен iPhone Pro (начиная с iPhone 12 Pro). На этом iPhone постройте план по углам пола: AR‑студия → «Площадь» → обойдите углы → «Сохранить как план».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room scanning requires an iPhone Pro (iPhone 12 Pro or later). On this iPhone, you can draw a floor plan using the floor corners: AR Studio → \"Area\" → walk to each corner → \"Save as plan\"."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para escanear necesitas un iPhone Pro (modelos Pro a partir del iPhone 12 Pro). En este iPhone, crea el plano marcando las esquinas del piso: Estudio AR → «Área» → recorre las esquinas → «Guardar como plano»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描需要配备 LiDAR 的 iPhone（iPhone 12 Pro 或更新的 Pro 机型）。你可以在这部 iPhone 上沿地面各角点测绘平面图：AR 工作室 →「面积」→ 依次走过各角点 →「保存为平面图」。"
           }
         }
       }
@@ -24173,6 +24327,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "苔绿色 RAL 6005"
+          }
+        }
+      }
+    },
+    "Зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма. Точность измерений ±2 мм: спорные места проверьте 2‑метровым правилом.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green is within tolerance, yellow borderline, red a bump, blue a dip. Measurement accuracy is ±2 mm: check disputed spots with a 2 m straightedge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verde: en norma; amarillo: al límite; rojo: saliente; azul: hundimiento. Precisión del de medición ±2 mm: compruebe los puntos dudosos con una regla de 2 m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绿色为合格，黄色为临界，红色为凸起，蓝色为凹陷。测量精度±2毫米：有争议处请用2米靠尺复核。"
           }
         }
       }
@@ -38809,6 +38985,28 @@
         }
       }
     },
+    "Нажмите «Сканировать помещение» (iPhone Pro) или выберите «Фото / Live».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap “Scan room” (iPhone Pro) or choose “Photo / Live.”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca «Escanear espacio» (iPhone Pro) o elige «Foto / Live»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点“扫描房间”(配备 LiDAR 的 iPhone),或选择“照片 / Live”。"
+          }
+        }
+      }
+    },
     "Нажмите «Сканировать помещение» (iPhone с лидаром) или выберите «Фото / Live».": {
       "extractionState": "manual",
       "localizations": {
@@ -42193,6 +42391,50 @@
         }
       }
     },
+    "Нет iPhone Pro — не беда. Сфотографируйте комнату из угла (1–3 фото, чтобы были видны пол, потолок и дверь). ИИ оценит размеры по двери и потолку, вы поправите цифры — и получите материалы, цены и визуализацию.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No iPhone Pro? No problem. Photograph the room from a corner (1–3 photos showing the floor, ceiling and a door). The AI estimates the size from the door and ceiling, you adjust the numbers, and get materials, prices and a visualization."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Sin iPhone Pro? No pasa nada. Fotografíe la habitación desde una esquina (1–3 fotos con suelo, techo y puerta). La IA estimará las medidas por la puerta y el techo, usted las ajusta y obtiene materiales, precios y visualización."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有iPhone Pro也没关系。从角落拍摄房间（1–3张，需拍到地面、天花板和门）。AI会根据门和天花板估算尺寸，您修正数字后即可获得材料、价格和效果图。"
+          }
+        }
+      }
+    },
+    "Нет iPhone Pro — размеры комнаты по фото, дальше материалы, цены и визуализация.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No iPhone Pro — room size from a photo, then materials, prices and a visualization."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin iPhone Pro: medidas de la habitación por foto, luego materiales, precios y visualización."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有iPhone Pro——通过照片估算房间尺寸，然后计算材料、价格并生成效果图。"
+          }
+        }
+      }
+    },
     "Нет iPhone Pro? Обведите комнату камерой": {
       "localizations": {
         "en": {
@@ -45427,6 +45669,28 @@
         }
       }
     },
+    "Обычный iPhone: точность ±2–5 %": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regular iPhone: ±2–5% accuracy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone normal: precisión ±2–5 %"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "普通 iPhone：精度 ±2–5%"
+          }
+        }
+      }
+    },
     "Ограждения и декоративные элементы": {
       "extractionState": "manual",
       "localizations": {
@@ -48453,6 +48717,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "逐个扫描房间——它们会拼成整套公寓。"
+          }
+        }
+      }
+    },
+    "Отсканируйте помещение iPhone Pro или сфотографируйте — получите план, стиль, фотореалистичные визуализации, чертежи и смету дизайн‑проекта.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan your room with an iPhone Pro or take a photo to get a floor plan, a design concept, photorealistic renderings, drawings, and a cost estimate for the design."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea el espacio con un iPhone Pro o tómale una foto: obtendrás el plano, el estilo, renders fotorrealistas, planos técnicos y el presupuesto del proyecto de diseño."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 LiDAR 扫描房间或拍照，即可获得平面图、风格方案、照片级效果图、图纸和装修预算。"
           }
         }
       }
@@ -57353,6 +57639,28 @@
         }
       }
     },
+    "Приёмка с iPhone Pro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspection with iPhone Pro"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspección con iPhone Pro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iPhone Pro 验收"
+          }
+        }
+      }
+    },
     "Пров.": {
       "extractionState": "manual",
       "localizations": {
@@ -57820,6 +58128,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "自己验收装修或新房"
+          }
+        }
+      }
+    },
+    "Проверьте ремонт или новостройку сами: iPhone Pro меряет ровность по нормам СП, ИИ находит дефекты на фото, в конце — акт осмотра.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspect your renovation or new flat yourself: an iPhone Pro measures flatness against codes, the AI finds defects in photos, and you get an inspection report."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspeccione usted mismo la reforma o la vivienda nueva: el iPhone Pro mide la planitud según la norma, la IA encuentra defectos y obtiene un acta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己验收装修或新房：iPhone Pro 按规范测平整度，AI从照片找缺陷，最后生成验收报告。"
           }
         }
       }
@@ -60194,6 +60524,28 @@
         }
       }
     },
+    "Размеры — по фото и стенам, снятым iPhone Pro (±2–3 см). Окно, отмеченное на одном фото, — с серой меткой: проверьте рулеткой.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimensions are based on photos and iPhone Pro scans of the walls (±2–3 cm). Windows identified in only one photo have a gray marker. Verify their dimensions with a tape measure."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las dimensiones se calculan con fotos y con paredes medidas con iPhone Pro (±2–3 cm). Una ventana marcada en una sola foto lleva una etiqueta gris: verifícala con cinta métrica."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尺寸根据照片和 LiDAR 扫描的墙体得出（±2–3 cm）。仅在一张照片中可见的窗户会用灰色标记，请用卷尺复核。"
+          }
+        }
+      }
+    },
     "Размеры — по фото и стенам, снятым лидаром (±2–3 см). Окно, отмеченное на одном фото, — с серой меткой: проверьте рулеткой.": {
       "localizations": {
         "en": {
@@ -61420,6 +61772,28 @@
         }
       }
     },
+    "Рельеф — по 3D‑обмеру: зелёная поверхность на 3D повторяет вашу землю. Объём грунта и дренаж — на вкладке «Ведомость».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terrain comes from the 3D survey: the green surface in 3D follows your ground. Earthwork volume and drainage are on the Takeoff tab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El relieve proviene del el escaneo 3D: la superficie verde en 3D reproduce su terreno. El volumen de tierra y el drenaje están en la pestaña «Mediciones»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地形来自3D 测量：3D中的绿色表面就是您的地面。土方量和排水见“工程量清单”页。"
+          }
+        }
+      }
+    },
     "Рельеф — по лидару: зелёная поверхность на 3D повторяет вашу землю. Объём грунта и дренаж — на вкладке «Ведомость».": {
       "localizations": {
         "en": {
@@ -61958,6 +62332,50 @@
         }
       }
     },
+    "Ровность с iPhone Pro и дефекты по фото → акт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro flatness and photo defects → report"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud con iPhone Pro y defectos por foto → acta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro 平整度与照片缺陷 → 报告"
+          }
+        }
+      }
+    },
+    "Ровность стен и пола — iPhone Pro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall and floor flatness with an iPhone Pro"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud de paredes y suelo con iPhone Pro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iPhone Pro 测墙面和地面平整度"
+          }
+        }
+      }
+    },
     "Ровность стен и пола — лидаром": {
       "localizations": {
         "en": {
@@ -61976,6 +62394,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "用激光雷达测墙地面平整度"
+          }
+        }
+      }
+    },
+    "Ровность стен меряет только iPhone Pro. На этом iPhone доступен поиск дефектов по фото.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only an iPhone Pro measures flatness. On this iPhone you can find defects from photos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo el iPhone Pro mide la planitud. En este iPhone puedes buscar defectos por foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平整度只能用 iPhone Pro 测量。本机可通过照片查找缺陷。"
           }
         }
       }
@@ -65708,6 +66148,28 @@
         }
       }
     },
+    "Скан iPhone Pro: точность около 1–2 см на метр.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro scan: accuracy of about 1–2 cm per meter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo con iPhone Pro: precisión de unos 1–2 cm por metro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Pro 扫描：每米误差约 1–2 厘米。"
+          }
+        }
+      }
+    },
     "Скан дома не отправлен — продолжить загрузку": {
       "localizations": {
         "en": {
@@ -67877,6 +68339,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escanea de día, preferiblemente con el cielo nublado. En un iPhone Pro con LiDAR, el margen de error es de unos centímetros. En un iPhone sin LiDAR, es de ±2–5 %, así que debes verificar las medidas con una cinta métrica."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在白天拍摄，阴天最佳。配备 LiDAR 的 iPhone Pro 可达到厘米级精度；普通机型的测量误差约为 ±2–5%，务必用卷尺复核。"
+          }
+        }
+      }
+    },
+    "Снимайте днём, лучше в пасмурную погоду. На iPhone Pro точность — сантиметры; на обычном — ±2–5 %, и тогда рулетка обязательна.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan in daylight, ideally when it’s overcast. An iPhone Pro can measure to within a few centimeters. On an iPhone that isn't a Pro, measurements can be off by 2–5%, so always verify them with a tape measure."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea de día, preferiblemente con el cielo nublado. En un iPhone Pro , el margen de error es de unos centímetros. En un iPhone normal, es de ±2–5 %, así que debes verificar las medidas con una cinta métrica."
           }
         },
         "zh-Hans": {
@@ -70837,6 +71321,28 @@
         }
       }
     },
+    "Стены и проёмы меряет iPhone Pro, крышу — по фото и геометрии стен.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An iPhone Pro measures the walls and openings; the roof comes from photos and wall geometry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone Pro mide paredes y huecos; el tejado, por fotos y la geometría de las paredes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙体和门窗洞口由 iPhone Pro 测量，屋顶根据照片和墙体几何计算。"
+          }
+        }
+      }
+    },
     "Стены нумеруются по часовой стрелке от входа. Мебель всех концепций двигается вместе со стенами; 3D‑модель скана (USDZ) остаётся исходной.": {
       "extractionState": "manual",
       "localizations": {
@@ -72299,6 +72805,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片计数可快速核对到货数量，但不能替代正式验收。物品摆放过密时，AI 可能漏计或重复计数，请检查标记并轻点修正。"
+          }
+        }
+      }
+    },
+    "Съёмка работает на iPhone Pro (12 Pro и новее).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture works on iPhone Pro (12 Pro and newer)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La captura funciona en iPhone Pro (12 Pro o posterior)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄需使用 iPhone Pro（12 Pro 及更新机型）。"
           }
         }
       }
@@ -73865,6 +74393,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "激光雷达精确尺寸、A3图纸和立面展开图。"
+          }
+        }
+      }
+    },
+    "Точные размеры с iPhone Pro, чертежи А3 и развёртки.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact dimensions with an iPhone Pro, A3 drawings and wall elevations."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medidas exactas con iPhone Pro, planos A3 y alzados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iPhone Pro 获得精确尺寸、A3 图纸和立面展开图。"
           }
         }
       }
@@ -88812,6 +89362,28 @@
         }
       }
     },
+    "по камере": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "camera outline"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机勾画"
+          }
+        }
+      }
+    },
     "по карнизу, СП 17.13330": {
       "localizations": {
         "en": {
@@ -90805,6 +91377,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "网络"
+          }
+        }
+      }
+    },
+    "скан": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描"
           }
         }
       }

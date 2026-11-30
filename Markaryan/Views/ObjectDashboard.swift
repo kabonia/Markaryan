@@ -193,7 +193,7 @@ struct ObjectDashboard: View {
     private var acceptanceDone: Bool { let c = acceptanceChecks; return !c.isEmpty && c.allSatisfy { $0.ok || $0.fixed } }
     private var acceptanceDetail: String {
         let c = acceptanceChecks
-        if c.isEmpty { return "Ровность лидаром и дефекты по фото → акт" }
+        if c.isEmpty { return "Ровность с iPhone Pro и дефекты по фото → акт" }
         let open = c.filter { !$0.ok && !$0.fixed }.count
         return open == 0 ? "Проверок \(c.count), замечаний нет" : "Замечаний: \(open) из \(c.count) проверок"
     }
