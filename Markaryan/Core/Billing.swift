@@ -155,7 +155,9 @@ struct BillingView: View {
                 // Покупки — только когда оплата включена на сервере (пока выключена, всё бесплатно и покупать нечего).
                 if billing.me?.enabled == true {
                     packsCard
-                    if billing.russia { russiaCard } else { storeCard }
+                    // Пока везде — оплата через Apple (и в России); ЮKassa подключится позже (server/scripts/enable-yookassa.sh).
+                    storeCard
+                    if billing.russia { russiaCard }
                     if let message = billing.message { Text(message.tr).font(.footnote).foregroundStyle(Theme.muted) }
                     pricesCard
                 }
