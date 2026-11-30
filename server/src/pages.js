@@ -1,0 +1,141 @@
+// Публичные страницы для App Store: политика конфиденциальности и поддержка (русский и английский).
+// Обращение с формы поддержки уходит менеджеру так же, как из приложения (support.js → Telegram).
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/** Язык страницы: ?lang=en|ru, иначе по Accept-Language (по умолчанию русский). */
+export function language(req, url) {
+  const asked = url.searchParams.get('lang');
+  if (asked === 'en' || asked === 'ru') return asked;
+  return /^\s*ru/i.test(String(req.headers['accept-language'] || 'ru')) ? 'ru' : 'en';
+}
+
+function layout(lang, title, body) {
+  const other = lang === 'ru' ? 'en' : 'ru';
+  return `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title>
+<style>
+body{font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;background:#f6f2ea;color:#1f2a25}
+main{max-width:760px;margin:0 auto;padding:28px 20px 60px}
+h1{font-family:Georgia,serif;font-size:28px;margin:.2em 0 .6em;color:#163d31}
+h2{font-size:18px;margin:1.6em 0 .4em;color:#163d31}
+a{color:#0f6b52}.muted{color:#5d6b64;font-size:14px}
+.lang{float:right;font-size:14px}
+textarea,input{width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px solid #cfc6b6;border-radius:10px;background:#fff}
+button{font:inherit;font-weight:600;padding:12px 18px;border:0;border-radius:12px;background:#163d31;color:#f3d892;margin-top:10px}
+.card{background:#fff;border-radius:16px;padding:16px 18px;margin:14px 0;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.err{color:#a3261d}
+</style>
+<main><a class="lang" href="?lang=${other}">${other === 'en' ? 'English' : 'Русский'}</a>${body}</main></html>`;
+}
+
+// MARK: Политика конфиденциальности
+
+const PRIVACY = {
+  ru: {
+    title: 'Политика конфиденциальности СметаПро',
+    updated: 'Действует с 30 ноября 2026 г.',
+    sections: [
+      ['Коротко', 'Ваши проекты, сметы, сканы, фото и 3D‑модели хранятся на вашем iPhone. На сервер уходит только то, что нужно для функции, которую вы сами запустили (вопрос ИИ, фотореалистичная картинка, смета по документам, обмер дома). Мы не продаём данные и не показываем рекламу.'],
+      ['Что остаётся только на iPhone', 'Расчёты, сметы, объекты, планы комнат, сканы, фото‑дневник, 3D‑модели и их правка. Примерка отделки, кино‑прогулка и правка 3D‑моделей считаются на самом iPhone — фото для них никуда не отправляются. Удаление приложения удаляет эти данные.'],
+      ['Что уходит на сервер и зачем', 'Текст запроса и выбранные вами фото, кадры 3D‑модели или документы — когда вы просите ИИ ответить, нарисовать фотореалистичный кадр, составить смету или обработать 3D‑обмер дома. Сервер передаёт их поставщику модели ИИ только для ответа. Файлы заданий удаляются автоматически (обычно через 48 часов, модели — через 7 дней).'],
+      ['Поставщики ИИ', 'Запросы обрабатывают модели через OpenRouter (Anthropic Claude, Google Gemini, OpenAI GPT, ByteDance Seedream, Black Forest Labs FLUX), а также GigaChat (Сбер) и YandexGPT. Они получают запрос без ваших контактных данных.'],
+      ['Идентификатор установки', 'Приложение создаёт случайный номер установки. По нему сервер считает дневные лимиты, баланс кредитов и покупки и отвечает в поддержке. С вашей личностью он не связан.'],
+      ['Местоположение', 'Только с вашего разрешения и только чтобы определить город для рыночных цен региона. На сервер уходит название города, не координаты.'],
+      ['Камера и микрофон', 'Камера — для сканов, замеров и съёмки; микрофон и распознавание речи — для голосовых команд. Записи не сохраняются на сервере.'],
+      ['Технические события', 'Анонимные события (открытие экранов, ошибки) помогают исправлять проблемы и не содержат личных данных. Подлинность приложения проверяет Apple (App Attest), ключ хранится на iPhone.'],
+      ['Оплата', 'Покупки — через Apple (App Store) или ЮKassa на сайте. Данные карты мы не получаем: сервер хранит только номер установки, кредиты и чеки покупок.'],
+      ['Поддержка', 'Сообщения и фото, которые вы отправляете в поддержку, видит менеджер (через Telegram), чтобы помочь вам. Обращения хранятся, пока нужны для ответа.'],
+      ['Удаление данных', 'Напишите в поддержку (в приложении: Профиль → Поддержка, или на странице поддержки) — удалим баланс, обращения и всё, что сервер хранит по вашей установке.'],
+      ['Дети', 'Приложение не предназначено для детей младше 13 лет, и мы сознательно не собираем их данные.'],
+      ['Изменения', 'Если политика изменится, новая версия появится на этой странице с новой датой.'],
+    ],
+    contact: 'Вопросы о данных — на странице поддержки:',
+  },
+  en: {
+    title: 'SmetaPro (Estimate 3D) Privacy Policy',
+    updated: 'Effective November 30, 2026.',
+    sections: [
+      ['In short', 'Your projects, estimates, scans, photos and 3D models stay on your iPhone. Only what a feature you start needs is sent to the server (an AI question, a photoreal image, an estimate from documents, a house measurement). We do not sell data and show no ads.'],
+      ['What stays on your iPhone', 'Calculations, estimates, projects, room plans, scans, the photo diary, 3D models and their edits. Finish try-on, the cinematic walkthrough and 3D model editing run on the iPhone itself — their photos are never uploaded. Deleting the app deletes this data.'],
+      ['What is sent to the server and why', 'Your request text and the photos, 3D model frames or documents you choose — when you ask the AI to answer, draw a photoreal frame, make an estimate or process a house measurement. The server passes them to an AI model provider only to produce the answer. Job files are deleted automatically (usually after 48 hours; models after 7 days).'],
+      ['AI providers', 'Requests are processed by models via OpenRouter (Anthropic Claude, Google Gemini, OpenAI GPT, ByteDance Seedream, Black Forest Labs FLUX), and by GigaChat (Sber) and YandexGPT. They receive the request without your contact details.'],
+      ['Installation ID', 'The app creates a random installation number. The server uses it for daily limits, the credit balance and purchases, and to answer support requests. It is not linked to your identity.'],
+      ['Location', 'Only with your permission and only to find your city for regional market prices. The server receives the city name, not coordinates.'],
+      ['Camera and microphone', 'The camera is used for scans, measurements and photos; the microphone and speech recognition for voice commands. Recordings are not stored on the server.'],
+      ['Technical events', 'Anonymous events (screens opened, errors) help us fix problems and contain no personal data. App authenticity is verified by Apple (App Attest); the key stays on the iPhone.'],
+      ['Payments', 'Purchases go through Apple (App Store) or YooKassa on our website. We never receive card details: the server keeps only the installation number, credits and purchase receipts.'],
+      ['Support', 'Messages and photos you send to support are seen by our support manager (via Telegram) to help you. Requests are kept as long as needed to answer them.'],
+      ['Deleting your data', 'Contact support (in the app: Profile → Support, or on the support page) and we will delete your balance, requests and everything the server keeps for your installation.'],
+      ['Children', 'The app is not directed to children under 13, and we do not knowingly collect their data.'],
+      ['Changes', 'If this policy changes, the new version will appear on this page with a new date.'],
+    ],
+    contact: 'Questions about your data — on the support page:',
+  },
+};
+
+export function privacy(lang) {
+  const p = PRIVACY[lang] || PRIVACY.ru;
+  const body = `<h1>${esc(p.title)}</h1><p class="muted">${esc(p.updated)}</p>`
+    + p.sections.map(([h, t]) => `<h2>${esc(h)}</h2><p>${esc(t)}</p>`).join('')
+    + `<h2>${lang === 'en' ? 'Contact' : 'Связь'}</h2><p>${esc(p.contact)} <a href="/support?lang=${lang}">/support</a></p>`;
+  return layout(lang, p.title, body);
+}
+
+// MARK: Поддержка
+
+const SUPPORT = {
+  ru: {
+    title: 'Поддержка СметаПро',
+    intro: 'Быстрее всего — из приложения: Профиль → Поддержка. Там видно ваш баланс и ответы приходят прямо в приложение.',
+    faq: [
+      ['Не работает функция ИИ', 'Проверьте интернет и попробуйте ещё раз. Если не получилось, кредиты возвращаются сами. Напишите нам, что именно не вышло.'],
+      ['Скан комнаты или дома', 'Скан комнаты и 3D‑обмер дома работают на iPhone с LiDAR (iPhone 12 Pro и новее, модели Pro). На других iPhone доступны контур комнаты по камере и замеры по фото.'],
+      ['Лишнее в 3D‑модели', 'Откройте модель → «Править»: сотрите лишнее кистью, замажьте дыры, срежьте низ. Исходную модель можно вернуть.'],
+      ['Оплата и возврат', 'Покупки в App Store возвращает Apple: reportaproblem.apple.com. Если кредиты не пришли после оплаты — напишите нам.'],
+    ],
+    formTitle: 'Написать в поддержку',
+    contact: 'Как с вами связаться (e‑mail, телефон или Telegram)',
+    message: 'Что случилось',
+    send: 'Отправить',
+    privacy: 'Политика конфиденциальности',
+    thanks: 'Спасибо! Сообщение отправлено — ответим по указанному контакту.',
+    back: 'Вернуться',
+  },
+  en: {
+    title: 'SmetaPro (Estimate 3D) Support',
+    intro: 'The fastest way is in the app: Profile → Support. Your balance is attached and replies arrive right in the app.',
+    faq: [
+      ['An AI feature does not work', 'Check your internet connection and try again. If it fails, credits are refunded automatically. Tell us what went wrong.'],
+      ['Room or house scan', 'Room scans and the 3D house measurement need an iPhone with LiDAR (iPhone 12 Pro and later Pro models). Other iPhones can trace a room outline with the camera and measure from photos.'],
+      ['Unwanted parts in a 3D model', 'Open the model → Edit: erase extras with a brush, patch holes, trim the bottom. You can always restore the original.'],
+      ['Payments and refunds', 'App Store purchases are refunded by Apple: reportaproblem.apple.com. If credits did not arrive after paying, contact us.'],
+    ],
+    formTitle: 'Contact support',
+    contact: 'How to reach you (email, phone or Telegram)',
+    message: 'What happened',
+    send: 'Send',
+    privacy: 'Privacy Policy',
+    thanks: 'Thank you! Your message has been sent — we will reply to the contact you gave.',
+    back: 'Back',
+  },
+};
+
+export function support(lang, error = '', draft = {}) {
+  const s = SUPPORT[lang] || SUPPORT.ru;
+  const body = `<h1>${esc(s.title)}</h1><p>${esc(s.intro)}</p>`
+    + s.faq.map(([h, t]) => `<div class="card"><b>${esc(h)}</b><br>${esc(t)}</div>`).join('')
+    + `<h2>${esc(s.formTitle)}</h2>${error ? `<p class="err">${esc(error)}</p>` : ''}
+<form method="post" action="/support?lang=${lang}">
+<label>${esc(s.contact)}<input name="contact" maxlength="120" value="${esc(draft.contact)}"></label><br><br>
+<label>${esc(s.message)}<textarea name="text" rows="6" maxlength="2000" required>${esc(draft.text)}</textarea></label>
+<input type="text" name="website" style="display:none" tabindex="-1" autocomplete="off">
+<button type="submit">${esc(s.send)}</button></form>
+<p class="muted"><a href="/privacy?lang=${lang}">${esc(s.privacy)}</a></p>`;
+  return layout(lang, s.title, body);
+}
+
+export function supportThanks(lang) {
+  const s = SUPPORT[lang] || SUPPORT.ru;
+  return layout(lang, s.title, `<h1>${esc(s.title)}</h1><p>${esc(s.thanks)}</p><p><a href="/support?lang=${lang}">${esc(s.back)}</a></p>`);
+}

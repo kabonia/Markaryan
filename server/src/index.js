@@ -26,6 +26,7 @@ import * as tenders from './tenders.js';
 import * as photo3d from './photo3d.js';
 import * as media from './media.js';
 import * as attest from './attest.js';
+import * as pages from './pages.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
@@ -178,6 +179,24 @@ async function handle(req, res) {
   const contractorPath = /^\/c\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
   if (req.method === 'GET' && contractorPath) {
     try { return html(res, tenders.contractorPage(contractorPath[1])); } catch (error) { return html(res, tenders.errorPage(error.message)); }
+  }
+  // Публичные страницы для App Store: политика конфиденциальности и поддержка (форма → менеджеру в Telegram).
+  if (req.method === 'GET' && (url.pathname === '/privacy' || url.pathname === '/privacy/')) return html(res, pages.privacy(pages.language(req, url)));
+  if (url.pathname === '/support' || url.pathname === '/support/') {
+    const lang = pages.language(req, url);
+    if (req.method === 'GET') return html(res, pages.support(lang));
+    if (req.method === 'POST') {
+      const form = await readForm(req, 16 * 1024);
+      if (form.get('website')) return html(res, pages.supportThanks(lang));
+      const text = form.get('text') || '', contact = form.get('contact') || '';
+      try {
+        const visitor = `web-${crypto.createHash('sha256').update(clientIP(req)).digest('hex').slice(0, 16)}`;
+        await support.create(visitor, { text, contact, topic: 'other', language: lang, screen: 'Сайт: поддержка' });
+        return html(res, pages.supportThanks(lang));
+      } catch (error) {
+        return html(res, pages.support(lang, error instanceof ApiError ? error.message : 'Не получилось — попробуйте позже.', { text, contact }));
+      }
+    }
   }
   if (req.method === 'GET' && url.pathname === '/pay') return html(res, payPage());
   if (req.method === 'GET' && url.pathname === '/pay/done') return html(res, donePage());
