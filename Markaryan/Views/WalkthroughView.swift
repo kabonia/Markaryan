@@ -1037,9 +1037,9 @@ struct WalkthroughHeroCard: View {
                 Image(systemName: "figure.walk").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text("3D‑прогулка").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
+                Text("Прогулка по дизайну").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
                 Text(subtitle.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) { chip("Авто‑тур"); chip("Мини‑карта"); chip("Видео 4K") }
+                HStack(spacing: 6) { chip("Кино 4K"); chip("Мини‑карта"); chip("3D") }
             }
             Spacer(minLength: 0)
             Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundStyle(Theme.goldLight)

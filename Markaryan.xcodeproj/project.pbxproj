@@ -15,6 +15,19 @@
 		62CE50039C12941EF4975E4F /* Markaryan/MarkaryanApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14600005F965A4565541595B /* Markaryan/MarkaryanApp.swift */; };
 		7EC411016DD3A84EE22689FE /* Markaryan/Views/CalculatorsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F0A62D50EEE9C1BCE3DBDD /* Markaryan/Views/CalculatorsView.swift */; };
 		7FCFA250E8AB4FF673D67220 /* Markaryan/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D67512BC6A8D96BD001C0498 /* Markaryan/Assets.xcassets */; };
+		C30CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C40CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg */; };
+		C31F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C41F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg */; };
+		C300BC328BC13A3F5E7BF46C /* Markaryan/FinishSwatches/floor-tile-checker.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C400BC328BC13A3F5E7BF46C /* Markaryan/FinishSwatches/floor-tile-checker.jpg */; };
+		C34C642FB377FFC1E4D11CE7 /* Markaryan/FinishSwatches/floor-tile-azulejo.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C44C642FB377FFC1E4D11CE7 /* Markaryan/FinishSwatches/floor-tile-azulejo.jpg */; };
+		C3CEEA1567F3569D7A591494 /* Markaryan/FinishSwatches/floor-oak.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4CEEA1567F3569D7A591494 /* Markaryan/FinishSwatches/floor-oak.jpg */; };
+		C3A327D4DB34EB275E3022A4 /* Markaryan/FinishSwatches/floor-oak-light.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4A327D4DB34EB275E3022A4 /* Markaryan/FinishSwatches/floor-oak-light.jpg */; };
+		C35671BEB9FF69D0342C4589 /* Markaryan/FinishSwatches/floor-microcement.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C45671BEB9FF69D0342C4589 /* Markaryan/FinishSwatches/floor-microcement.jpg */; };
+		C3BB79D343E295537E21F851 /* Markaryan/FinishSwatches/floor-marble.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4BB79D343E295537E21F851 /* Markaryan/FinishSwatches/floor-marble.jpg */; };
+		C3324F96FD0EBCBF3F421C6F /* Markaryan/FinishSwatches/floor-loft.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4324F96FD0EBCBF3F421C6F /* Markaryan/FinishSwatches/floor-loft.jpg */; };
+		C3542B9A6E4092FA24B413D7 /* Markaryan/FinishSwatches/floor-concrete.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4542B9A6E4092FA24B413D7 /* Markaryan/FinishSwatches/floor-concrete.jpg */; };
+		C3BC2585D406361C1B962367 /* Markaryan/FinishSwatches/floor-aged.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4BC2585D406361C1B962367 /* Markaryan/FinishSwatches/floor-aged.jpg */; };
+		C3C6A99F9D49B06DAA13D7D3 /* Markaryan/FinishSwatches/finish-demo-before.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4C6A99F9D49B06DAA13D7D3 /* Markaryan/FinishSwatches/finish-demo-before.jpg */; };
+		C3E4D43D22F22DE62BBC3B3A /* Markaryan/FinishSwatches/finish-demo-after.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4E4D43D22F22DE62BBC3B3A /* Markaryan/FinishSwatches/finish-demo-after.jpg */; };
 		C3738C7323594D5102234D05 /* Markaryan/DemoRenders/demo-walk.json in Resources */ = {isa = PBXBuildFile; fileRef = C4738C7323594D5102234D05 /* Markaryan/DemoRenders/demo-walk.json */; };
 		C39481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C49481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 */; };
 		C384B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */; };
@@ -39,6 +52,7 @@
 		AA10000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */; };
 		AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */; };
 		AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */; };
+		C1AF32B78C465CBE346C7B35 /* Markaryan/Views/FinishTryOn.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2AF32B78C465CBE346C7B35 /* Markaryan/Views/FinishTryOn.swift */; };
 		C15635926E6E5611B5E150AE /* Markaryan/Views/CineWalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25635926E6E5611B5E150AE /* Markaryan/Views/CineWalk.swift */; };
 		C1E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/GPUMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/GPUMedia.swift */; };
 		C1CD6BD693ED8F013A411E65 /* Markaryan/Views/PhotoTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CD6BD693ED8F013A411E65 /* Markaryan/Views/PhotoTour.swift */; };
@@ -144,6 +158,7 @@
 		AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoCountView.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserRegion.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RegionViews.swift; sourceTree = "<group>"; };
+		C2AF32B78C465CBE346C7B35 /* Markaryan/Views/FinishTryOn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FinishTryOn.swift; sourceTree = "<group>"; };
 		C25635926E6E5611B5E150AE /* Markaryan/Views/CineWalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CineWalk.swift; sourceTree = "<group>"; };
 		C2E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/GPUMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/GPUMedia.swift; sourceTree = "<group>"; };
 		C2CD6BD693ED8F013A411E65 /* Markaryan/Views/PhotoTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoTour.swift; sourceTree = "<group>"; };
@@ -228,6 +243,19 @@
 		AE7A221B5C03AA02418C806D /* Markaryan/Views/ARMeasureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ARMeasureView.swift; sourceTree = "<group>"; };
 		C1B2A3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PriceServerSettingsView.swift; sourceTree = "<group>"; };
 		D67512BC6A8D96BD001C0498 /* Markaryan/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Markaryan/Assets.xcassets; sourceTree = "<group>"; };
+		C40CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-walnut.jpg; sourceTree = "<group>"; };
+		C41F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-tile-white.jpg; sourceTree = "<group>"; };
+		C400BC328BC13A3F5E7BF46C /* Markaryan/FinishSwatches/floor-tile-checker.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-tile-checker.jpg; sourceTree = "<group>"; };
+		C44C642FB377FFC1E4D11CE7 /* Markaryan/FinishSwatches/floor-tile-azulejo.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-tile-azulejo.jpg; sourceTree = "<group>"; };
+		C4CEEA1567F3569D7A591494 /* Markaryan/FinishSwatches/floor-oak.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-oak.jpg; sourceTree = "<group>"; };
+		C4A327D4DB34EB275E3022A4 /* Markaryan/FinishSwatches/floor-oak-light.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-oak-light.jpg; sourceTree = "<group>"; };
+		C45671BEB9FF69D0342C4589 /* Markaryan/FinishSwatches/floor-microcement.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-microcement.jpg; sourceTree = "<group>"; };
+		C4BB79D343E295537E21F851 /* Markaryan/FinishSwatches/floor-marble.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-marble.jpg; sourceTree = "<group>"; };
+		C4324F96FD0EBCBF3F421C6F /* Markaryan/FinishSwatches/floor-loft.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-loft.jpg; sourceTree = "<group>"; };
+		C4542B9A6E4092FA24B413D7 /* Markaryan/FinishSwatches/floor-concrete.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-concrete.jpg; sourceTree = "<group>"; };
+		C4BC2585D406361C1B962367 /* Markaryan/FinishSwatches/floor-aged.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-aged.jpg; sourceTree = "<group>"; };
+		C4C6A99F9D49B06DAA13D7D3 /* Markaryan/FinishSwatches/finish-demo-before.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/finish-demo-before.jpg; sourceTree = "<group>"; };
+		C4E4D43D22F22DE62BBC3B3A /* Markaryan/FinishSwatches/finish-demo-after.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/finish-demo-after.jpg; sourceTree = "<group>"; };
 		C4738C7323594D5102234D05 /* Markaryan/DemoRenders/demo-walk.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Markaryan/DemoRenders/demo-walk.json; sourceTree = "<group>"; };
 		C49481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-walk.mp4; sourceTree = "<group>"; };
 		C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house-2.jpg; sourceTree = "<group>"; };
@@ -265,6 +293,7 @@
 				AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */,
 				AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */,
 				AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */,
+				C2AF32B78C465CBE346C7B35 /* Markaryan/Views/FinishTryOn.swift */,
 				C25635926E6E5611B5E150AE /* Markaryan/Views/CineWalk.swift */,
 				C2E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/GPUMedia.swift */,
 				C2CD6BD693ED8F013A411E65 /* Markaryan/Views/PhotoTour.swift */,
@@ -359,6 +388,19 @@
 				C1B2A3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift */,
 				E3B8A7C6D5F40123456789AB /* Markaryan/Views/AppTabs.swift */,
 				D67512BC6A8D96BD001C0498 /* Markaryan/Assets.xcassets */,
+				C40CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg */,
+				C41F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg */,
+				C400BC328BC13A3F5E7BF46C /* Markaryan/FinishSwatches/floor-tile-checker.jpg */,
+				C44C642FB377FFC1E4D11CE7 /* Markaryan/FinishSwatches/floor-tile-azulejo.jpg */,
+				C4CEEA1567F3569D7A591494 /* Markaryan/FinishSwatches/floor-oak.jpg */,
+				C4A327D4DB34EB275E3022A4 /* Markaryan/FinishSwatches/floor-oak-light.jpg */,
+				C45671BEB9FF69D0342C4589 /* Markaryan/FinishSwatches/floor-microcement.jpg */,
+				C4BB79D343E295537E21F851 /* Markaryan/FinishSwatches/floor-marble.jpg */,
+				C4324F96FD0EBCBF3F421C6F /* Markaryan/FinishSwatches/floor-loft.jpg */,
+				C4542B9A6E4092FA24B413D7 /* Markaryan/FinishSwatches/floor-concrete.jpg */,
+				C4BC2585D406361C1B962367 /* Markaryan/FinishSwatches/floor-aged.jpg */,
+				C4C6A99F9D49B06DAA13D7D3 /* Markaryan/FinishSwatches/finish-demo-before.jpg */,
+				C4E4D43D22F22DE62BBC3B3A /* Markaryan/FinishSwatches/finish-demo-after.jpg */,
 				C4738C7323594D5102234D05 /* Markaryan/DemoRenders/demo-walk.json */,
 				C49481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 */,
 				C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */,
@@ -441,6 +483,19 @@
 			buildActionMask = 2147483647;
 			files = (
 				7FCFA250E8AB4FF673D67220 /* Markaryan/Assets.xcassets in Resources */,
+				C30CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg in Resources */,
+				C31F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg in Resources */,
+				C300BC328BC13A3F5E7BF46C /* Markaryan/FinishSwatches/floor-tile-checker.jpg in Resources */,
+				C34C642FB377FFC1E4D11CE7 /* Markaryan/FinishSwatches/floor-tile-azulejo.jpg in Resources */,
+				C3CEEA1567F3569D7A591494 /* Markaryan/FinishSwatches/floor-oak.jpg in Resources */,
+				C3A327D4DB34EB275E3022A4 /* Markaryan/FinishSwatches/floor-oak-light.jpg in Resources */,
+				C35671BEB9FF69D0342C4589 /* Markaryan/FinishSwatches/floor-microcement.jpg in Resources */,
+				C3BB79D343E295537E21F851 /* Markaryan/FinishSwatches/floor-marble.jpg in Resources */,
+				C3324F96FD0EBCBF3F421C6F /* Markaryan/FinishSwatches/floor-loft.jpg in Resources */,
+				C3542B9A6E4092FA24B413D7 /* Markaryan/FinishSwatches/floor-concrete.jpg in Resources */,
+				C3BC2585D406361C1B962367 /* Markaryan/FinishSwatches/floor-aged.jpg in Resources */,
+				C3C6A99F9D49B06DAA13D7D3 /* Markaryan/FinishSwatches/finish-demo-before.jpg in Resources */,
+				C3E4D43D22F22DE62BBC3B3A /* Markaryan/FinishSwatches/finish-demo-after.jpg in Resources */,
 				C3738C7323594D5102234D05 /* Markaryan/DemoRenders/demo-walk.json in Resources */,
 				C39481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 in Resources */,
 				C384B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg in Resources */,
@@ -500,6 +555,7 @@
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,
 				AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */,
+				C1AF32B78C465CBE346C7B35 /* Markaryan/Views/FinishTryOn.swift in Sources */,
 				C15635926E6E5611B5E150AE /* Markaryan/Views/CineWalk.swift in Sources */,
 				C1E6BA0B8B0F0AC4136368C0 /* Markaryan/Core/GPUMedia.swift in Sources */,
 				C1CD6BD693ED8F013A411E65 /* Markaryan/Views/PhotoTour.swift in Sources */,

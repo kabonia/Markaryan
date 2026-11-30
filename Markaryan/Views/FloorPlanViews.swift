@@ -225,6 +225,10 @@ struct FloorPlansView: View {
                             DesignTile(icon: "house.lodge", title: "3D‑обмер дома", subtitle: "Размеры дома, окон и крыши, площади", badge: "НОВОЕ", accent: Theme.gold)
                         }
                     }
+                    if store.aiCapabilities.media {
+                        NavigationLink { FinishTryOnView() } label: { FinishTryOnPromo() }
+                            .accessibilityLabel("Примерка отделки: краска, пол и потолок на фото вашей комнаты")
+                    }
                     Button { store.showAR = true } label: {
                         SecondaryActionLabel(title: "Без лидара: контур комнаты в AR", icon: "point.topleft.down.to.point.bottomright.curvepath")
                     }
@@ -422,6 +426,7 @@ struct FloorPlanDetailView: View {
     @State private var stepChosen = false
     @State private var show3D = false
     @State private var showWalk = false
+    @State private var showFinish = false
     @State private var edits = ""
     @State private var showEdits = false
     @State private var showModels = false
@@ -487,6 +492,7 @@ struct FloorPlanDetailView: View {
         .navigationDestination(isPresented: $showAssistant) {
             if let plan, let proposal { AIAssistantView(context: assistantContext(proposal, plan: plan)) }
         }
+        .navigationDestination(isPresented: $showFinish) { FinishTryOnView(title: plan?.name ?? "Примерка отделки") }
         .fullScreenCover(isPresented: $show3D) {
             if let plan {
                 NavigationStack {
@@ -672,9 +678,16 @@ struct FloorPlanDetailView: View {
                 presentationGallery(presentation)
             }
             Button { Haptics.tap(); showWalk = true } label: {
-                WalkthroughHeroCard(subtitle: "Пройдитесь по комнате с этим дизайном, днём и вечером. Видео тура — для соцсетей и подрядчика.")
+                WalkthroughHeroCard(subtitle: store.aiCapabilities.media
+                    ? "Кино‑прогулка: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная 3D‑прогулка днём и вечером."
+                    : "Пройдитесь по комнате с этим дизайном, днём и вечером. Видео тура — для соцсетей и подрядчика.")
             }
             .buttonStyle(PremiumCardPressStyle())
+            if store.aiCapabilities.media {
+                Button { Haptics.tap(); showFinish = true } label: { FinishTryOnPromo() }
+                    .buttonStyle(PremiumCardPressStyle())
+                    .accessibilityLabel("Примерить отделку на фото этой комнаты")
+            }
             if flow.conceptReady && !isRendering && flow.canRender {
                 MaterialReferencesSection(items: $materials, screen: "Дизайн комнаты по скану", room: RoomKind.detect(plan: plan, proposal: proposal).russianName)
             }
@@ -822,6 +835,9 @@ struct FloorPlanDetailView: View {
             Button { movingToObject = true } label: { Label(store.inObject ? "Перенести в другой объект" : "Сохранить в объект", systemImage: "folder.badge.plus") }
             Button { show3D = true } label: { Label("3D‑просмотр комнаты", systemImage: "rotate.3d") }
             Button { showWalk = true } label: { Label("3D‑прогулка и видео тура", systemImage: "figure.walk") }
+            if store.aiCapabilities.media {
+                Button { showFinish = true } label: { Label("Примерить отделку на фото комнаты", systemImage: "paintbrush.pointed") }
+            }
             if let plan {
                 Button { sharePlan(plan) } label: { Label("Поделиться планом", systemImage: "square.and.arrow.up") }
             }

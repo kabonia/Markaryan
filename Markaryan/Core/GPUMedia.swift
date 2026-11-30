@@ -111,7 +111,10 @@ struct GPUMediaClient {
         case "upload": return "Отправляем кадры на видеокарту".tr
         case "enhance": return "Нейросеть доводит кадры до 4K".tr
         case "render": return "Камера проходит по комнатам".tr
-        case "download": return "Забираем видео".tr
+        case "download": return "Забираем результат".tr
+        case "segment": return "Нейросеть находит стены, пол и потолок".tr
+        case "declutter": return "Убираем мебель".tr
+        case "finish": return "Кладём отделку с вашим светом и тенями".tr
         default: return s.status == "queued" ? "Ждём свободную видеокарту".tr : "Видеокарта работает".tr
         }
     }

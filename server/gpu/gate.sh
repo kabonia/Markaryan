@@ -6,6 +6,7 @@
 #   run     <id> <масштаб>  фото‑3D скан: COLMAP + OpenMVS → USDZ
 #   walk    <id>            «Кино‑прогулка» (по одному на видеокарте)
 #   enhance <id>            «Улучшить до 4K» (по одному на видеокарте)
+#   finish  <id>            «Примерка отделки» на фото комнаты
 #   status  <id> | get <id> | fetch <id> <файл> | clean <id>
 set -euo pipefail
 deny() { echo "denied" >&2; exit 2; }
@@ -25,10 +26,10 @@ case "$cmd" in
   run)     [[ "${arg:-}" =~ ^[0-9]{1,3}(\.[0-9]{1,3})?$ ]] || deny
            [ -d "$JOB/images" ] || { echo "no images" >&2; exit 3; }
            nohup "$HOME/pipeline/photo3d.sh" "$JOB" "$arg" > "$JOB/run.log" 2>&1 < /dev/null & ;;
-  walk|enhance)
+  walk|enhance|finish)
            [ -z "${arg:-}" ] || deny
            [ -d "$JOB/frames" ] || { echo "no frames" >&2; exit 3; }
-           script="$HOME/pipeline/cinewalk.py"; [ "$cmd" = enhance ] && script="$HOME/pipeline/enhance.py"
+           script="$HOME/pipeline/cinewalk.py"; [ "$cmd" = enhance ] && script="$HOME/pipeline/enhance.py"; [ "$cmd" = finish ] && script="$HOME/pipeline/finish.py"
            nohup flock -w 3600 "$HOME/locks/media.lock" "$PY" "$script" "$JOB" > "$JOB/run.log" 2>&1 < /dev/null & ;;
   status)  cat "$JOB/status.json" 2>/dev/null || echo '{"stage":"queued","progress":0}' ;;
   get)     [ -f "$JOB/model.usdz" ] || { echo "not ready" >&2; exit 3; }; cat "$JOB/model.usdz" ;;

@@ -112,3 +112,16 @@ test('чужое задание не видно; мусор и лишние ка
   assert.throws(() => media.addFrame(ME, id, media.KINDS.enhance.max, jpeg()), /номер кадра/);
   assert.throws(() => media.addFrame(ME, id, 0, jpeg(media.MAX_FRAME_BYTES)), /JPEG/);
 });
+
+test('примерка отделки: цвета — только #RRGGBB, пол — из списка, по одному фото', async () => {
+  assert.deepEqual(media.cleanPlan('finish', { walls: 'b7c4a8', ceiling: '#fff', floor: 'oak', declutter: 'yes', hfov: 5 }),
+    { walls: '#B7C4A8', ceiling: null, floor: 'oak', declutter: false, hfov: 40 });
+  assert.equal(media.cleanPlan('finish', { floor: '../../etc' }).floor, null);
+  media.setTransport(fakeGPU(), 2);
+  const { id } = media.create(ME, 'finish', { walls: '#A9B79E', floor: 'walnut' });
+  media.addFrame(ME, id, 0, jpeg());
+  assert.throws(() => media.addFrame(ME, id, 1, jpeg()), /номер кадра/);
+  media.start(ME, id);
+  await media.idle();
+  assert.deepEqual(media.status(ME, id).files, ['out-0000.jpg']);
+});

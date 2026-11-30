@@ -18,7 +18,10 @@ export const KINDS = {
     files: (n) => ['walk.mp4', 'walk-4k.mp4', 'track.json', ...Array.from({ length: n }, (_, i) => `stills/${pad(i)}.jpg`)] },
   enhance: { min: 1, max: 10, command: 'enhance', timeoutMin: 15,
     files: (n) => Array.from({ length: n }, (_, i) => `out/${pad(i)}.jpg`) },
+  finish: { min: 1, max: 1, command: 'finish', timeoutMin: 10, files: () => ['out/0000.jpg'] },
 };
+/** Полы для «Примерки отделки» (текстуры CC0 на видеокарте). */
+export const FLOORS = ['oak-light', 'oak', 'walnut', 'aged', 'loft', 'marble', 'microcement', 'concrete', 'tile-white', 'tile-checker', 'tile-azulejo'];
 const pad = (n) => String(n).padStart(4, '0');
 /** Имя файла у нас: «stills/0001.jpg» → «stills-0001.jpg». */
 const local = (name) => name.replace('/', '-');
@@ -54,6 +57,10 @@ const segment = (s) => Array.isArray(s) && s.length === 4 ? s.map((v) => num(v, 
 export function cleanPlan(kind, raw) {
   const p = raw && typeof raw === 'object' ? raw : {};
   if (kind === 'enhance') return { width: [1920, 2560, 3840].includes(Number(p.width)) ? Number(p.width) : 3840 };
+  if (kind === 'finish') {
+    const hex = (v) => (typeof v === 'string' && /^#?[0-9a-fA-F]{6}$/.test(v) ? `#${v.replace('#', '').toUpperCase()}` : null);
+    return { walls: hex(p.walls), ceiling: hex(p.ceiling), floor: FLOORS.includes(p.floor) ? p.floor : null, declutter: p.declutter === true, hfov: num(p.hfov, 40, 110, 68) };
+  }
   const exterior = p.scene === 'exterior';
   const shots = (Array.isArray(p.shots) ? p.shots.slice(0, KINDS.walk.max) : []).map((s) => {
     const pose = Array.isArray(s?.pose) && s.pose.length >= 3 ? [num(s.pose[0], -500, 500, 0), num(s.pose[1], -500, 500, 0), num(s.pose[2], -50, 50, 0)] : undefined;

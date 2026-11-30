@@ -99,6 +99,7 @@ export const config = {
     photo3d: int('LIMIT_PHOTO3D', 6),
     walk: int('LIMIT_WALK', 10),
     enhance: int('LIMIT_ENHANCE', 40),
+    finish: int('LIMIT_FINISH', 60),
     image: int('LIMIT_IMAGE', 15),
     smeta: int('LIMIT_SMETA', 12),
     ipMultiplier: int('LIMIT_IP_MULTIPLIER', 4),
