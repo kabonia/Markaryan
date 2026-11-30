@@ -65,10 +65,7 @@ jobs:
           SUBMIT: ${{ contains(github.event.head_commit.message, '[appstore-submit]') }}
         run: |
           command -v fastlane >/dev/null || brew install fastlane
-          # Из main — версия как в проекте (MARKETING_VERSION).
-          if [ -z "$VERSION" ] && [ "${{ github.event_name }}" = push ]; then
-            VERSION=$(grep -m1 -o 'MARKETING_VERSION = [0-9.]*' Markaryan.xcodeproj/project.pbxproj | awk '{print $3}')
-          fi
+          # Версия не указана — текущая редактируемая («Подготовка к отправке»).
           ARGS=(--api_key_path "$RUNNER_TEMP/asc.json")
           [ -n "$VERSION" ] && ARGS+=(--app_version "$VERSION")
           [ "$SHOTS" = "true" ] && ARGS+=(--skip_screenshots false --overwrite_screenshots true --screenshots_path ./fastlane/screenshots)
