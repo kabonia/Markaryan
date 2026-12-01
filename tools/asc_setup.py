@@ -303,6 +303,29 @@ def submit(app):
     note("Версия", f"{VERSION} — {state.get('appVersionState') or state.get('appStoreState')}")
 
 
+def fix_group(app):
+    """Черновик проверки: убрать из него всё, кроме версии (группа подписок в черновике заблокирована),
+    дать группе название RU/EN."""
+    for r in get_all(f"v1/reviewSubmissions?filter[app]={app}&filter[platform]=IOS"):
+        if r["attributes"].get("state") not in ("READY_FOR_REVIEW",): continue
+        for item in get_all(f"v1/reviewSubmissions/{r['id']}/items?limit=50"):
+            rels = item.get("relationships") or {}
+            kinds = [k for k, v in rels.items() if isinstance(v, dict) and v.get("data")]
+            if "appStoreVersion" not in kinds:
+                attempt("Черновик", lambda item=item: api("DELETE", f"v1/reviewSubmissionItems/{item['id']}"))
+                note("Черновик", f"убран элемент {kinds or item['id']}")
+    groups = api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10").get("data") or []
+    for g in groups:
+        locs = {l["attributes"]["locale"] for l in get_all(f"v1/subscriptionGroups/{g['id']}/subscriptionGroupLocalizations?limit=50")}
+        for locale, title in (("ru", GROUP[0]), ("en-US", GROUP[1])):
+            if locale not in locs:
+                attempt(f"Группа {locale}", lambda locale=locale, title=title: api("POST", "v1/subscriptionGroupLocalizations", {"data": {
+                    "type": "subscriptionGroupLocalizations", "attributes": {"locale": locale, "name": title, "customAppName": None},
+                    "relationships": {"subscriptionGroup": rel("subscriptionGroups", g["id"])}}}))
+        locs = [l["attributes"]["locale"] for l in get_all(f"v1/subscriptionGroups/{g['id']}/subscriptionGroupLocalizations?limit=50")]
+        note("Группа подписок", f"локализации: {locs}")
+
+
 def clean_media(app):
     """Удалить ролики и скриншоты версии, которые Apple не обработал (состояние не COMPLETE)."""
     versions = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={VERSION}")
@@ -332,6 +355,8 @@ def main():
         setup_app_price(app)
         setup_iaps(app, terr)
         setup_subs(app, terr)
+    if "fixgroup" in mode:
+        fix_group(app)
     if "clean" in mode:
         clean_media(app)
     if "submit" in mode:

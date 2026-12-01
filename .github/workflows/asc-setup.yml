@@ -16,4 +16,4 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: python3 tools/asc_setup.py $(grep -E '^(setup|clean|submit)$' .github/asc-setup.request | tr '\n' ' ')
+        run: python3 tools/asc_setup.py $(grep -E '^(setup|fixgroup|clean|submit)$' .github/asc-setup.request | tr '\n' ' ')
