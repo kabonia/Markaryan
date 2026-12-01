@@ -326,6 +326,16 @@ struct CIGLBCheck: View {
             do { keep(try GLBExport.export(scene: scene, name: "room"), "glb-room.glb") } catch { report.append("комната: \(error)") }
             snapshot(scene, "glb-room", from: SIMD3(0.35, 0.9, 0.75))
         }
+        // Фигура SceneKit: размеры вершин сами по себе и в выгрузке (ожидается 0,2 × 0,3 × 0,4 м).
+        let box = SCNScene()
+        box.rootNode.addChildNode(SCNNode(geometry: SCNBox(width: 0.2, height: 0.3, length: 0.4, chamferRadius: 0)))
+        if let g = box.rootNode.childNodes.first?.geometry, let src = g.sources(for: .vertex).first {
+            let pts = EditableMesh.floats(src, components: 3)
+            let xs = pts.map { $0[0] }, ys = pts.map { $0[1] }, zs = pts.map { $0[2] }
+            report.append(String(format: "SCNBox: вершин %d, сами по себе %.2f × %.2f × %.2f", pts.count,
+                                 (xs.max() ?? 0) - (xs.min() ?? 0), (ys.max() ?? 0) - (ys.min() ?? 0), (zs.max() ?? 0) - (zs.min() ?? 0)))
+        }
+        do { keep(try GLBExport.export(scene: box, name: "box"), "glb-box.glb") } catch { report.append("коробка: \(error)") }
         // 3. Скан‑пример (куча песка, два материала).
         let item = PhotoScanStore.sample()
         do { keep(try GLBExport.export(model: PhotoScanStore.model(item.id), name: "scan"), "glb-scan.glb") } catch { report.append("скан: \(error)") }

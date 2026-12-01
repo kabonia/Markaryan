@@ -16,6 +16,9 @@ enum GLBExport {
     static func data(scene: SCNScene, package: URL? = nil) throws -> Data {
         let builder = GLBBuilder()
         let entries = package.map { USDZPackage.entries(in: $0) } ?? []
+        // Фигуры SceneKit (SCNBox, SCNCylinder, SCNShape, SCNText…) хранят размеры отдельно от вершин:
+        // настоящие вершины есть только в «склеенной» копии. Их собираем вместе и склеиваем одним узлом.
+        let figures = SCNNode()
         scene.rootNode.enumerateHierarchy { node, _ in
             guard let geometry = node.geometry, !(geometry is SCNFloor), !GLBBuilder.hidden(node) else { return }
             if let package {
@@ -24,7 +27,25 @@ enum GLBExport {
                     USDZPackage.resolveOpaque(material.diffuse, package: package, entries: entries)
                 }
             }
-            builder.add(geometry, transform: node.simdWorldTransform, name: node.name)
+            let transform = node.simdWorldTransform
+            if type(of: geometry) == SCNGeometry.self {
+                builder.add(geometry, transform: transform, name: node.name)
+            } else {
+                let copy = SCNNode(geometry: geometry)
+                copy.simdTransform = transform
+                figures.addChildNode(copy)
+            }
+        }
+        if !figures.childNodes.isEmpty {
+            // Одна фигура склеивается «сама в себя» — добавляем пустышку (вырожденный треугольник, его отбросим).
+            let dummy = SCNGeometry(sources: [SCNGeometrySource(vertices: [SCNVector3(0, 0, 0), SCNVector3(0, 0, 0), SCNVector3(0, 0, 0)])],
+                                    elements: [SCNGeometryElement(indices: [Int32(0), 1, 2], primitiveType: .triangles)])
+            figures.addChildNode(SCNNode(geometry: dummy))
+            let flat = figures.flattenedClone()
+            flat.enumerateHierarchy { node, _ in
+                guard let geometry = node.geometry else { return }
+                builder.add(geometry, transform: node.simdWorldTransform, name: nil)
+            }
         }
         guard builder.hasMeshes else { throw Failure.empty }
         return try builder.glb()
@@ -112,7 +133,9 @@ final class GLBBuilder {
         let mirrored = determinant < 0
         var primitives: [[String: Any]] = []
         for (index, element) in geometry.elements.enumerated() {
-            var triangles = Self.triangles(element, positions: positions)
+            var triangles = Self.triangles(element, positions: positions).filter { t in
+                simd_length_squared(simd_cross(positions[Int(t.y)] - positions[Int(t.x)], positions[Int(t.z)] - positions[Int(t.x)])) > 1e-18
+            }
             guard !triangles.isEmpty else { continue }
             if mirrored { triangles = triangles.map { SIMD3($0.x, $0.z, $0.y) } }
             let material = geometry.materials.isEmpty ? nil : geometry.materials[index % geometry.materials.count]
