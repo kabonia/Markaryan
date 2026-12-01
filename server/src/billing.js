@@ -100,6 +100,12 @@ export const RETIRED_PACKS = [
 ];
 for (const pack of PACKS) PRODUCTS.push({ ...pack, credits: 0 });
 
+/**
+ * Не показывать в приложении, пока Apple их не одобрил (01.12 на проверке только 100 и 500 кредитов и пакет «Смета»):
+ * проверяющий видит только то, что можно купить. Покупка по ним всё равно засчитается. Список — BILLING_HIDDEN (через запятую).
+ */
+export const HIDDEN_PRODUCTS = new Set((process.env.BILLING_HIDDEN ?? 'pro_month,pro_year,business_month,credits_1500,pack_renovation')
+  .split(',').map((x) => x.trim()).filter(Boolean));
 export const product = (id) => PRODUCTS.find((p) => p.id === id || p.apple === id || (p.appleOld || []).includes(id))
   ?? RETIRED_PACKS.map((pack) => ({ ...pack, credits: 0 })).find((p) => p.id === id || p.apple === id);
 
@@ -340,7 +346,7 @@ export function me(installId) {
     autopay: acc.autopay ? { on: acc.autopay.on, title: acc.autopay.title } : null,
     packs: Object.fromEntries(Object.entries(acc.packs || {}).filter(([, n]) => n > 0)),
     prices: PRICES, helperFreePerDay: HELPER_FREE_PER_DAY, freePerDay: FREE_PER_DAY, smetaMaxPages: SMETA_MAX_PAGES, textPerPage: TEXT_PER_PAGE,
-    products: PRODUCTS.map(({ id, title, titleEn, plan, credits, rub, usd, apple, days, grants, includes }) => ({ id, title, titleEn, plan: plan || null, credits, rub, usd, apple, days: days || null, grants: grants || null, includes: includes || null })),
+    products: PRODUCTS.filter((p) => !HIDDEN_PRODUCTS.has(p.id)).map(({ id, title, titleEn, plan, credits, rub, usd, apple, days, grants, includes }) => ({ id, title, titleEn, plan: plan || null, credits, rub, usd, apple, days: days || null, grants: grants || null, includes: includes || null })),
     payUrl: process.env.PAY_PAGE_URL || null,
   };
 }
