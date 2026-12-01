@@ -70,6 +70,9 @@ jobs:
           # Из main без кнопки: версия — строка «version: 1.4» в .github/release.request (иначе текущая редактируемая).
           [ -z "$VERSION" ] && VERSION=$(sed -n 's/^version: *//p' .github/release.request | head -1)
           [ -n "$VERSION" ] && ARGS+=(--app_version "$VERSION")
+          # Какую сборку отправить на проверку: строка «build: 121» в .github/release.request (иначе последняя обработанная).
+          BUILD=$(sed -n 's/^build: *//p' .github/release.request | head -1)
+          [ -n "$BUILD" ] && ARGS+=(--build_number "$BUILD")
           [ "$SHOTS" = "true" ] && ARGS+=(--skip_screenshots false --overwrite_screenshots true --screenshots_path ./fastlane/screenshots)
           # На проверку: последняя обработанная сборка этой версии; выпуск после одобрения — вручную (кнопкой в App Store Connect).
           [ "$SUBMIT" = "true" ] && ARGS+=(--submit_for_review true --automatic_release false
