@@ -340,16 +340,18 @@ struct CIGLBCheck: View {
         var quad = LidarMesh()
         quad.positions = [SIMD3(-0.5, 0, 0), SIMD3(0.5, 0, 0), SIMD3(0.5, 1, 0), SIMD3(-0.5, 1, 0)]
         quad.normals = Array(repeating: SIMD3(0, 0, 1), count: 4)
-        quad.colors = Array(repeating: SIMD3(0.5, 0.5, 0.5), count: 4)
+        quad.colors = [SIMD3(1, 0, 0), SIMD3(0, 0, 1), SIMD3(0, 0, 1), SIMD3(1, 0, 0)]
         quad.indices = [0, 1, 2, 0, 2, 3]
         let colored = LidarScanModel.scene(quad)
         colored.rootNode.childNodes.first?.geometry?.firstMaterial?.lightingModel = .constant
         snapshot(colored, "glb-vertexcolor", from: SIMD3(0, 0, 1.3))
-        if let shot = UIImage(contentsOfFile: CICheck.folder.appendingPathComponent("glb-vertexcolor.png").path)?.cgImage,
-           let px = PanoramaStitcher.rgba(shot, width: 64, height: 48) {
-            let i = (24 * 64 + 32) * 4
-            report.append("цвета вершин: серый 50 % → пиксель \(px[i]) \(px[i + 1]) \(px[i + 2]) (128 — цвета линейные, как надо)")
+        func sides(_ name: String) -> String {
+            guard let shot = UIImage(contentsOfFile: CICheck.folder.appendingPathComponent(name + ".png").path)?.cgImage,
+                  let px = PanoramaStitcher.rgba(shot, width: 64, height: 48) else { return "нет снимка" }
+            let l = (24 * 64 + 24) * 4, r = (24 * 64 + 40) * 4
+            return "слева \(px[l]) \(px[l + 1]) \(px[l + 2]), справа \(px[r]) \(px[r + 1]) \(px[r + 2])"
         }
+        report.append("LiDAR‑цвет в текстуре (слева красный, справа синий): \(sides("glb-vertexcolor"))")
         let coloredURL = FileManager.default.temporaryDirectory.appendingPathComponent("glb-colors.usdz")
         try? FileManager.default.removeItem(at: coloredURL)
         if colored.write(to: coloredURL, options: nil, delegate: nil, progressHandler: nil), let back = try? SCNScene(url: coloredURL, options: nil) {
@@ -361,6 +363,9 @@ struct CIGLBCheck: View {
                 }
             }
             report.append("цвета вершин в USDZ после открытия: \(found)")
+            back.rootNode.childNodes.first?.geometry?.firstMaterial?.lightingModel = .constant
+            snapshot(back, "glb-vertexcolor-usdz", from: SIMD3(0, 0, 1.3))
+            report.append("LiDAR‑цвет после USDZ: \(sides("glb-vertexcolor-usdz"))")
             do { keep(try GLBExport.export(model: coloredURL, name: "colors"), "glb-colors.glb") } catch { report.append("цвета GLB: \(error)") }
         }
         // 3. Скан‑пример (куча песка, два материала).

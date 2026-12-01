@@ -152,8 +152,9 @@ struct Room3DDemoRoute: View {
         guard let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }), var proposal = room.proposals.first else { return nil }
         if finish == "stairs" {
             let b = room.bounds
-            proposal.furniture.append(DesignFurniture(name: "Лестница компактная", kind: "stairs", x: b.minX + 0.55, y: b.minY + 1.45,
-                                                      width: 0.9, depth: 2.6, rotation: 0))
+            // Камера стоит в верхнем левом углу и смотрит в комнату — лестница у дальней (правой) стены.
+            proposal.furniture.append(DesignFurniture(name: "Лестница компактная", kind: "stairs", x: b.maxX - 1.5, y: b.maxY - 0.5,
+                                                      width: 0.9, depth: 2.6, rotation: 90))
         }
         if let wall = WallFinishCatalog.finish(finish) {
             proposal.walls.pattern = wall.id

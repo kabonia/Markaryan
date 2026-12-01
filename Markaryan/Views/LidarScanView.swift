@@ -121,22 +121,59 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         return LidarChunk(vertices: points(geometry.vertices), normals: points(geometry.normals), faces: indices, transform: flat(anchor.transform))
     }
 
-    /// Модель SceneKit: цвета вершин (линейные, как считает SceneKit), пол — на нуле, середина — в начале координат.
+    /// Модель SceneKit с цветом в текстуре: USDZ не хранит цвета вершин, поэтому у каждого треугольника — своя клетка
+    /// 4 × 4 точки в общей картинке (цвета вершин плавно внутри). Пол — на нуле, середина — в начале координат.
     static func scene(_ mesh: LidarMesh) -> SCNScene {
         var lower = SIMD3<Float>(repeating: .greatestFiniteMagnitude), upper = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
         for p in mesh.positions { lower = simd_min(lower, p); upper = simd_max(upper, p) }
         let shift = SIMD3<Float>(-(lower.x + upper.x) / 2, -lower.y, -(lower.z + upper.z) / 2)
-        let positions = mesh.positions.map { SCNVector3($0.x + shift.x, $0.y + shift.y, $0.z + shift.z) }
-        let normals = mesh.normals.map { SCNVector3($0.x, $0.y, $0.z) }
-        func linear(_ c: Float) -> Float { c <= 0.04045 ? c / 12.92 : powf((c + 0.055) / 1.055, 2.4) }
-        let colors: [Float] = mesh.colors.flatMap { [linear($0.x), linear($0.y), linear($0.z)] }
-        let colorSource = SCNGeometrySource(data: colors.withUnsafeBufferPointer { Data(buffer: $0) }, semantic: .color, vectorCount: mesh.colors.count,
-                                            usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12)
-        let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: positions), SCNGeometrySource(normals: normals), colorSource],
-                                   elements: [SCNGeometryElement(indices: mesh.indices, primitiveType: .triangles)])
+        let count = mesh.indices.count / 3
+        let cell = 4
+        var side = 256
+        while (side / cell) * (side / cell) < count && side < 8192 { side *= 2 }
+        let perRow = side / cell
+        var pixels = [UInt8](repeating: 180, count: side * side * 4)
+        var positions: [SCNVector3] = [], normals: [SCNVector3] = [], coords: [CGPoint] = []
+        positions.reserveCapacity(count * 3); normals.reserveCapacity(count * 3); coords.reserveCapacity(count * 3)
+        let corners: [(Float, Float)] = [(0.5, 0.5), (3.5, 0.5), (0.5, 3.5)]
+        for t in 0..<min(count, perRow * perRow) {
+            let ids = [Int(mesh.indices[t * 3]), Int(mesh.indices[t * 3 + 1]), Int(mesh.indices[t * 3 + 2])]
+            let px = (t % perRow) * cell, py = (t / perRow) * cell
+            for (k, i) in ids.enumerated() {
+                let p = mesh.positions[i] + shift, n = mesh.normals[i]
+                positions.append(SCNVector3(p.x, p.y, p.z))
+                normals.append(SCNVector3(n.x, n.y, n.z))
+                coords.append(CGPoint(x: (CGFloat(px) + CGFloat(corners[k].0)) / CGFloat(side), y: (CGFloat(py) + CGFloat(corners[k].1)) / CGFloat(side)))
+            }
+            // Клетка: цвет в каждой точке — по весам трёх углов (за пределами треугольника — ближайший край).
+            let a = mesh.colors[ids[0]], b = mesh.colors[ids[1]], c = mesh.colors[ids[2]]
+            for j in 0..<cell {
+                for i in 0..<cell {
+                    let u = max(0, min(1, (Float(i) + 0.5 - 0.5) / 3)), v = max(0, min(1, (Float(j) + 0.5 - 0.5) / 3))
+                    var wa = 1 - u - v, wb = u, wc = v
+                    if wa < 0 { let sum = wb + wc; wb /= sum; wc /= sum; wa = 0 }
+                    let color = a * wa + b * wb + c * wc
+                    let o = ((py + j) * side + px + i) * 4
+                    pixels[o] = UInt8(max(0, min(255, color.x * 255)))
+                    pixels[o + 1] = UInt8(max(0, min(255, color.y * 255)))
+                    pixels[o + 2] = UInt8(max(0, min(255, color.z * 255)))
+                    pixels[o + 3] = 255
+                }
+            }
+        }
+        let image: UIImage? = pixels.withUnsafeMutableBytes { raw in
+            CGContext(data: raw.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage().map { UIImage(cgImage: $0) }
+        }
+        let indices = (0..<Int32(positions.count)).map { $0 }
+        let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: positions), SCNGeometrySource(normals: normals),
+                                             SCNGeometrySource(textureCoordinates: coords)],
+                                   elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)])
         let material = SCNMaterial()
         material.lightingModel = .physicallyBased
-        material.diffuse.contents = UIColor.white
+        material.diffuse.contents = image ?? UIColor.lightGray
+        material.diffuse.mipFilter = .linear
         material.roughness.contents = 0.9
         material.isDoubleSided = true
         geometry.materials = [material]

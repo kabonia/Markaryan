@@ -1,10 +1,7 @@
-# Проверка 01.12 (8): свет в 3D (без пересвета), рейки, этажи и лестница, GLB фигур настоящего размера, цвета вершин
+# Проверка 01.12 (9): свет (споты уже, мягкая заливка), лестница в 3D, LiDAR‑цвет в текстуре через USDZ
 frames:glb
 room3d@10
 room3d-tile-metro@10
-room3d-panel-oak@10
-room3d-wallpaper-leaves@10
 room3d-stairs@10
 walk@14
-floors
 ipad: walk@14 room3d@10

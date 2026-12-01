@@ -53,6 +53,9 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
           xcrun simctl privacy "$UDID" grant location "$BID" || true
+          # Первый запуск после установки медленный (шейдеры, кэши): прогреваем, чтобы первый кадр не попал на заставку.
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES -screenshotRoute walk
+          sleep 25
           python3 tools/appstore_frames.py plan | while read -r key lang locale n route; do
             mkdir -p "raw/$key"
             xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
@@ -77,7 +80,9 @@ jobs:
           xcrun simctl install "$IPAD" "$APP"
           xcrun simctl status_bar "$IPAD" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
           xcrun simctl privacy "$IPAD" grant location "$BID" || true
-          python3 tools/appstore_frames.py plan | while read -r key lang locale n route; do
+          xcrun simctl launch "$IPAD" "$BID" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES -screenshotRoute walk
+          sleep 25
+          python3 tools/appstore_frames.py plan ipad | while read -r key lang locale n route; do
             mkdir -p "raw-ipad/$key"
             xcrun simctl terminate "$IPAD" "$BID" 2>/dev/null || true
             xcrun simctl launch "$IPAD" "$BID" -AppleLanguages "($lang)" -AppleLocale "$locale" -onboardingCompleted YES -screenshotRoute "$route"

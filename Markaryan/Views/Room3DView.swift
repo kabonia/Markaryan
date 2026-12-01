@@ -528,14 +528,14 @@ enum Room3DBuilder {
                 var x = b.minX + spacing / 2
                 while x < b.maxX { var z = b.minY + spacing / 2; while z < b.maxY { if pointInPolygon(PlanPoint(x: x, y: z), outline) { spots += 1 }; z += spacing }; x += spacing }
             }
-            let spotIntensity = CGFloat(min(130, max(55, plan.area * 24 / Double(max(1, spots)))))
+            let spotIntensity = CGFloat(min(120, max(50, plan.area * 22 / Double(max(1, spots)))))
             var x = b.minX + spacing / 2
             while x < b.maxX {
                 var z = b.minY + spacing / 2
                 while z < b.maxY {
                     if pointInPolygon(PlanPoint(x: x, y: z), outline) {
                         let lamp = SCNNode(); lamp.light = SCNLight(); lamp.light?.type = .spot; lamp.light?.intensity = spotIntensity
-                        lamp.light?.spotInnerAngle = 25; lamp.light?.spotOuterAngle = 78
+                        lamp.light?.spotInnerAngle = 22; lamp.light?.spotOuterAngle = 70
                         lamp.light?.color = UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
                         lamp.light?.attenuationStartDistance = 0.1; lamp.light?.attenuationEndDistance = 5
                         lamp.name = "roomLight"
@@ -553,7 +553,7 @@ enum Room3DBuilder {
                 x += spacing
             }
             sun.light?.intensity = plan.windows.isEmpty ? 60 : 450 // no daylight in a room without windows
-            ambient.light?.intensity = 140
+            ambient.light?.intensity = 165 // мягкая заливка: углы не проваливаются, когда споты стали уже
         }
 
         // Camera
@@ -570,7 +570,7 @@ enum Room3DBuilder {
         camera.camera?.screenSpaceAmbientOcclusionRadius = 0.35
         camera.camera?.vignettingIntensity = mode == .interior ? 0.25 : 0
         if mode == .interior {
-            camera.camera?.whitePoint = 2.4
+            camera.camera?.whitePoint = 2.6
             camera.camera?.exposureOffset = -0.25
         }
         if mode == .interior, let shot {
