@@ -75,6 +75,14 @@ enum ScreenshotRoute {
             WalkthroughView(apartment: Self.sampleApartment())
         } else if route.hasPrefix("onboarding") {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
+        } else if route == "pano-intro" {
+            PanoramaCaptureView(demo: false) { _ in }
+        } else if route == "pano-shoot" {
+            PanoramaCaptureView(demo: true) { _ in }
+        } else if route == "lidar-intro" {
+            LidarScanView(onSaved: { _ in })
+        } else if route == "lidar-scan" {
+            LidarScanView(onSaved: { _ in }, demo: true)
         } else if route == "finish" {
             NavigationStack { FinishTryOnView() }
         } else if route == "ideas" {

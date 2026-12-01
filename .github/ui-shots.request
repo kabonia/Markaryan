@@ -1,12 +1,7 @@
-# Проверка 01.12 (12): свои материалы, участок без кадастра, шаги в функциях, вкладка «Дизайн»
-usermaterials@8
-usermaterial-add
-room3d-userfloor@10
-room3d-iso@10
-finishpicker
+# Проверка 02.12: панорама и LiDAR (обучение, съёмка), прогулка с новыми кнопками, дизайн
+pano-intro
+pano-shoot
+lidar-intro
+lidar-scan
+walk@14
 design
-parcel
-calc:tiles
-photodesign
-finish
-estimate

@@ -92,6 +92,14 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
 
     func stop() { view?.session.pause() }
 
+    #if DEBUG
+    /// Снимки экрана в симуляторе (без лидара): съёмка в разгаре.
+    func showDemo() {
+        phase = .scanning; walls = 0.62; floorDone = true; ceilingDone = false; seconds = 84; triangles = 42_000
+        hint = "Медленнее — плавно ведите телефон."
+    }
+    #endif
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard phase == .scanning else { return }
         let now = frame.timestamp
@@ -364,6 +372,8 @@ struct LidarARView: UIViewRepresentable {
 
 struct LidarScanView: View {
     var onSaved: (PhotoScanItem) -> Void
+    /// Для снимков экрана: показать съёмку в разгаре.
+    var demo = false
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = LidarScanModel()
     @State private var confirmEarly = false
@@ -374,7 +384,7 @@ struct LidarScanView: View {
 
     var body: some View {
         ZStack {
-            LidarARView(model: model).ignoresSafeArea()
+            if LidarScanModel.supported { LidarARView(model: model).ignoresSafeArea() } else { Color(white: 0.2).ignoresSafeArea() }
             if model.phase == .intro {
                 intro
             } else {
@@ -395,6 +405,9 @@ struct LidarScanView: View {
                 onSaved(item)
                 dismiss()
             }
+            #if DEBUG
+            if demo { model.showDemo() }
+            #endif
         }
         .confirmationDialog("Снято не всё", isPresented: $confirmEarly, titleVisibility: .visible) {
             Button("Собрать модель сейчас") { model.finish(title: title) }

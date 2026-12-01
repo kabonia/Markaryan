@@ -88,6 +88,14 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
     }
 
     func begin() { phase = .shooting; origin = nil; steadySince = nil }
+
+    #if DEBUG
+    /// Снимки экрана в симуляторе (без камеры): съёмка в разгаре.
+    func showDemo() {
+        phase = .shooting; captured = 9; total = 30; rings = [9, 0, 0, 0]; hold = 0.6; arrow = 0.4
+        hint = "Медленнее — поворачивайте плавно."
+    }
+    #endif
     func pause() { phase = .paused; hold = 0; steadySince = nil }
     func resume() { phase = .shooting; steadySince = nil; origin = nil }
     func stop() { view?.session.pause() }
@@ -233,12 +241,17 @@ struct PanoramaARView: UIViewRepresentable {
 struct PanoramaCaptureView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = PanoramaCaptureModel()
+    /// Для снимков экрана: показать съёмку в разгаре.
+    var demo = false
     var onSaved: (PanoramaItem) -> Void
 
     var body: some View {
         ZStack {
             if ARWorldTrackingConfiguration.isSupported {
                 PanoramaARView(model: model).ignoresSafeArea()
+                if model.phase != .intro { aim.allowsHitTesting(false) }
+            } else if demo {
+                Color(white: 0.25).ignoresSafeArea()
                 if model.phase != .intro { aim.allowsHitTesting(false) }
             } else {
                 Text("Этот iPhone не поддерживает съёмку панорам.").foregroundStyle(.white)
@@ -254,7 +267,12 @@ struct PanoramaCaptureView: View {
         }
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden()
-        .onAppear { model.onSaved = { item in onSaved(item); dismiss() } }
+        .onAppear {
+            model.onSaved = { item in onSaved(item); dismiss() }
+            #if DEBUG
+            if demo { model.showDemo() }
+            #endif
+        }
     }
 
     /// Кольцо прицела с заполнением и стрелка к следующей точке.
