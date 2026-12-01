@@ -87,7 +87,7 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
         targets[index].done = true
         targets[index].node.isHidden = true
         captured += 1
-        Haptics.tap()
+        DispatchQueue.main.async { Haptics.tap() }
         let stitcher = self.stitcher
         queue.async {
             guard let pixels = PanoramaStitcher.rgba(cg, width: fw, height: fh) else { return }
