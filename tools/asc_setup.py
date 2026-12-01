@@ -188,6 +188,9 @@ def setup_subs(app, all_territories):
                     api("POST", "v1/subscriptionGroupLocalizations", {"data": {"type": "subscriptionGroupLocalizations",
                         "attributes": {"locale": locale, "name": title}, "relationships": {"subscriptionGroup": rel("subscriptionGroups", gid)}}})
         attempt("Группа подписок", group_loc)
+        g = api("GET", f"v1/subscriptionGroups/{gid}")["data"]["attributes"]
+        gl = [l["attributes"].get("locale") + ":" + str(l["attributes"].get("state")) + ":" + str(l["attributes"].get("name")) for l in get_all(f"v1/subscriptionGroups/{gid}/subscriptionGroupLocalizations?limit=50")]
+        note("Группа подписок", f"{g.get('referenceName')}: {gl}")
     for pid, period, usd, ru, en in SUBS:
         sid = subs.get(pid)
         if not sid:
@@ -221,8 +224,12 @@ def setup_subs(app, all_territories):
                         if "USA" in p["id"] or base["id"] == p["id"]: raise
             shot = api("GET", f"v1/subscriptions/{sid}/appStoreReviewScreenshot", ok_missing=True)
             upload_screenshot("v1/subscriptionAppStoreReviewScreenshots", "subscription", "subscriptions", sid, shot and shot.get("data"))
-            state = api("GET", f"v1/subscriptions/{sid}")["data"]["attributes"].get("state")
-            note(f"Подписка {pid}", f"${usd} — {state}")
+            info = api("GET", f"v1/subscriptions/{sid}")["data"]["attributes"]
+            locs = [l["attributes"].get("locale") + ":" + str(l["attributes"].get("state")) for l in get_all(f"v1/subscriptions/{sid}/subscriptionLocalizations?limit=50")]
+            prices = len(get_all(f"v1/subscriptions/{sid}/prices?limit=200"))
+            shot = api("GET", f"v1/subscriptions/{sid}/appStoreReviewScreenshot", ok_missing=True)
+            shot_state = ((shot or {}).get("data") or {}).get("attributes", {}).get("assetDeliveryState")
+            note(f"Подписка {pid}", f"${usd} — {info.get('state')}; период {info.get('subscriptionPeriod')}; тексты {locs}; цен {prices}; скриншот {shot_state}")
         attempt(f"Подписка {pid}", one)
 
 
