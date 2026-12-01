@@ -326,6 +326,25 @@ def fix_group(app):
         note("Группа подписок", f"локализации: {locs}")
 
 
+def report(app):
+    """Всё, что видно по API: версия, сборка, черновики/отправки проверки и их состав, покупки, подписки."""
+    v = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&limit=3&include=build")
+    for x in v:
+        b = (x.get("relationships") or {}).get("build", {}).get("data")
+        note("Версия", f"{x['attributes']['versionString']} — {x['attributes'].get('appVersionState') or x['attributes'].get('appStoreState')}")
+    for r in get_all(f"v1/reviewSubmissions?filter[app]={app}&limit=10"):
+        items = get_all(f"v1/reviewSubmissions/{r['id']}/items?limit=50&include=appStoreVersion,inAppPurchaseV2,subscription,subscriptionGroup")
+        desc = []
+        for it in items:
+            for k, val in (it.get("relationships") or {}).items():
+                if isinstance(val, dict) and val.get("data"): desc.append(f"{k}:{it['attributes'].get('state')}")
+        note("Отправка на проверку", f"{r['attributes'].get('state')} ({r['attributes'].get('submittedDate') or 'черновик'}): {desc or 'пусто'}")
+    iaps = get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=50")
+    note("Покупки", "; ".join(f"{p['attributes']['productId']} — {p['attributes'].get('state')}" for p in iaps))
+    g = api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10&include=subscriptions")
+    note("Подписки", "; ".join(f"{s['attributes']['productId']} — {s['attributes'].get('state')}" for s in g.get("included") or [] if s["type"] == "subscriptions"))
+
+
 def clean_media(app):
     """Удалить ролики и скриншоты версии, которые Apple не обработал (состояние не COMPLETE)."""
     versions = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={VERSION}")
@@ -355,6 +374,8 @@ def main():
         setup_app_price(app)
         setup_iaps(app, terr)
         setup_subs(app, terr)
+    if "report" in mode:
+        report(app)
     if "fixgroup" in mode:
         fix_group(app)
     if "clean" in mode:
