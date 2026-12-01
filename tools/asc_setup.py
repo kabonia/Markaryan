@@ -19,10 +19,10 @@ IAPS = [  # productId, имя (внутреннее), цена USD, RU (назв
     ("smetapro.v2.credits.100", "100 credits", "14.99", ("100 кредитов", "Кредиты на функции ИИ"), ("100 credits", "Credits for AI features")),
     ("smetapro.v2.credits.500", "500 credits", "69.99", ("500 кредитов", "Кредиты на функции ИИ"), ("500 credits", "Credits for AI features")),
     ("smetapro.v2.credits.1500", "1500 credits", "189.99", ("1500 кредитов", "Кредиты на функции ИИ"), ("1500 credits", "Credits for AI features")),
-    ("smetapro.v2.pack.renovation", "Renovation pack", "22.99", ("Ремонт квартиры", "6 дизайнов, 20 кадров, цены 100 позиций, смета до 6 листов"),
-     ("Apartment renovation", "6 designs, 20 renders, 100 prices, estimate up to 6 sheets")),
-    ("smetapro.v2.pack.smeta", "Estimate pack", "13.99", ("Смета по проекту", "Смета по документам до 10 листов и цены 40 позиций"),
-     ("Project estimate", "Estimate from documents up to 10 sheets and 40 prices")),
+    ("smetapro.v2.pack.renovation", "Renovation pack", "22.99", ("Ремонт квартиры", "6 дизайнов, 20 кадров, цены, смета до 6 листов"),
+     ("Apartment renovation", "6 designs, 20 renders, prices, 6-sheet estimate")),
+    ("smetapro.v2.pack.smeta", "Estimate pack", "13.99", ("Смета по проекту", "Смета по документам до 10 листов и цены"),
+     ("Project estimate", "Estimate from documents, up to 10 sheets")),
 ]
 SUBS = [  # productId, период, цена USD, RU, EN
     ("smetapro.pro.monthly2", "ONE_MONTH", "12.99", ("Про — месяц", "80 кредитов каждый месяц"), ("Pro — monthly", "80 credits every month")),
@@ -193,8 +193,8 @@ def setup_subs(app, all_territories):
         if not sid:
             note(f"Подписка {pid}", "нет в App Store Connect", "warning"); continue
         def one():
-            api("PATCH", f"v1/subscriptions/{sid}", {"data": {"type": "subscriptions", "id": sid, "attributes": {
-                "subscriptionPeriod": period, "reviewNote": NOTE, "familySharable": False}}})
+            attempt(f"Заметка {pid}", lambda: api("PATCH", f"v1/subscriptions/{sid}", {"data": {"type": "subscriptions", "id": sid,
+                                                                                         "attributes": {"reviewNote": NOTE}}}))
             locs = {l["attributes"]["locale"] for l in get_all(f"v1/subscriptions/{sid}/subscriptionLocalizations?limit=50")}
             for locale, (title, desc) in (("ru", ru), ("en-US", en)):
                 if locale not in locs:
