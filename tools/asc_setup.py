@@ -303,6 +303,25 @@ def submit(app):
     note("Версия", f"{VERSION} — {state.get('appVersionState') or state.get('appStoreState')}")
 
 
+def clean_media(app):
+    """Удалить ролики и скриншоты версии, которые Apple не обработал (состояние не COMPLETE)."""
+    versions = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={VERSION}")
+    if not versions: return
+    removed, kept = [], 0
+    for loc in get_all(f"v1/appStoreVersions/{versions[0]['id']}/appStoreVersionLocalizations?limit=50"):
+        lang = loc["attributes"]["locale"]
+        for kind, items in (("appPreviewSets", "appPreviews"), ("appScreenshotSets", "appScreenshots")):
+            for st in get_all(f"v1/appStoreVersionLocalizations/{loc['id']}/{kind}?limit=50"):
+                for item in get_all(f"v1/{kind}/{st['id']}/{items}?limit=50"):
+                    state = ((item["attributes"].get("assetDeliveryState") or {}).get("state"))
+                    if state != "COMPLETE":
+                        attempt(f"Удаление {items}", lambda item=item: api("DELETE", f"v1/{items}/{item['id']}"))
+                        removed.append(f"{lang} {st['attributes'].get('previewType') or st['attributes'].get('screenshotDisplayType')} {state}")
+                    else:
+                        kept += 1
+    note("Медиа версии", f"удалено {len(removed)}: {'; '.join(removed) or '—'}; исправных осталось {kept}")
+
+
 def main():
     mode = sys.argv[1:] or ["setup"]
     app = (get_all(f"v1/apps?filter[bundleId]={BUNDLE}") or [{}])[0].get("id")
@@ -313,6 +332,8 @@ def main():
         setup_app_price(app)
         setup_iaps(app, terr)
         setup_subs(app, terr)
+    if "clean" in mode:
+        clean_media(app)
     if "submit" in mode:
         submit(app)
 
