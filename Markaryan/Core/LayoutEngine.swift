@@ -11,8 +11,9 @@ enum LayoutEngine {
         var notes: [String] = []
     }
 
-    static func arrange(_ brief: DesignBrief, in plan: FloorPlan, room: RoomKind) -> Result {
-        var arranger = Arranger(plan: plan, room: room, items: brief.items)
+    /// `purpose` — назначение словами («Кухня‑гостиная», «Гостиная»): кухня и её техника — только там, где кухня есть.
+    static func arrange(_ brief: DesignBrief, in plan: FloorPlan, room: RoomKind, purpose: String = "") -> Result {
+        var arranger = Arranger(plan: plan, room: room, items: brief.items, purpose: purpose)
         return arranger.run()
     }
 }
@@ -61,7 +62,7 @@ private struct Arranger {
     var baseline: LayoutSpace.Reach
     let windowPoints: [PlanPoint]
 
-    init(plan: FloorPlan, room: RoomKind, items: [DesignBrief.Item]) {
+    init(plan: FloorPlan, room: RoomKind, items: [DesignBrief.Item], purpose: String = "") {
         self.plan = plan
         self.room = room
         let space = LayoutSpace(plan: plan)
@@ -76,6 +77,11 @@ private struct Arranger {
         let longestWall = max(1, space.walls.map(\.length).max() ?? max(b.maxX - b.minX, b.maxY - b.minY))
 
         var firstPiece: [Int: Int] = [:]
+        let kitchenHere = RoomKind.kitchenAllowed(room, text: purpose + " " + plan.name)
+        // Мест хранения — в меру: не больше 2 высоких шкафов и 4 предметов хранения в жилой комнате (в прихожей, на складе — больше).
+        let roomy = [RoomKind.hall, .warehouse, .garage, .shop].contains(room)
+        let maxTall = roomy ? 6 : 2, maxStorage = roomy ? 10 : 4
+        var tallStorage = 0, storage = 0
         for (index, raw) in items.enumerated() {
             var item = raw
             // Centimetres or millimetres instead of metres; sizes no room can hold.
@@ -87,9 +93,24 @@ private struct Arranger {
             }
             if let height = item.height, height > 12 { item.height = height > 300 ? height / 1000 : height / 100 }
             if FixtureModel.resolve(kind: item.kind, name: item.name) == "sink" && (room == .kitchen || room == .living) { item.kind = "kitchen" }
-            guard room.allows(FixtureModel.resolve(kind: item.kind, name: item.name)) else {
+            let model = FixtureModel.resolve(kind: item.kind, name: item.name)
+            guard room.allows(model) else {
                 notes.append("Убрано: «\(item.name)» — не для помещения «\(room.purposeTitle.lowercased())»")
                 continue
+            }
+            if !kitchenHere, RoomKind.isKitchenItem(model: model, name: item.name) {
+                notes.append("Убрано: «\(item.name)» — кухня и кухонная техника только на кухне или в кухне‑гостиной")
+                continue
+            }
+            if model == "storage" {
+                let pieces = max(1, item.count)
+                let tallOne = (item.height ?? 2.0) >= 1.2 && !["тумб", "комод", "полк", "обувниц", "консол", "банкетк"].contains { item.name.lowercased().contains($0) }
+                if (tallOne && tallStorage + pieces > maxTall) || storage + pieces > maxStorage {
+                    notes.append("Убрано: «\(item.name)» — мест хранения в комнате уже достаточно")
+                    continue
+                }
+                storage += pieces
+                if tallOne { tallStorage += pieces }
             }
             firstPiece[index] = pieces.count
             for _ in 0..<max(1, item.count) {

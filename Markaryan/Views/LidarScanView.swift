@@ -4,26 +4,59 @@ import RealityKit
 import SceneKit
 import CoreImage
 
-// MARK: - LiDAR‑скан за минуту (как «LiDAR mode» в сканерах): комната, предмет, фасад.
-// Сетка строится на глазах, цвет — с кадров камеры (с проверкой глубины), модель — в «Мои 3D‑модели»:
-// правка, замеры, объём, экспорт OBJ/STL/PLY/USDZ/GLB, ссылка и AR.
+// MARK: - LiDAR‑скан (как «LiDAR mode» в сканерах): комната, предмет, фасад — 3D‑модель с цветом.
+// Перед съёмкой — короткая инструкция; во время — что снято (стены по кругу, пол, потолок), одна понятная подсказка
+// «что делать сейчас» (медленнее, ближе, свет), таймер и пауза. Модель — в «Мои 3D‑модели»: правка, замеры, объём,
+// экспорт OBJ/STL/PLY/USDZ/GLB, ссылка и AR.
 
 final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
+    enum Phase { case intro, scanning, paused, building }
+
+    @Published var phase: Phase = .intro
     @Published var triangles = 0
     @Published var keyframeCount = 0
-    @Published var building = false
     @Published var failure: String?
-    @Published var tracking = "Наведите камеру"
+    /// Что мешает прямо сейчас (быстро, близко, темно, мало деталей); nil — всё хорошо.
+    @Published var hint: String?
+    /// Стены по кругу: доля направлений (по 15°), которые уже сняты с хорошего расстояния, 0…1.
+    @Published var walls: Double = 0
+    @Published var floorDone = false
+    @Published var ceilingDone = false
+    @Published var seconds = 0
     var onSaved: ((PhotoScanItem) -> Void)?
 
+    var building: Bool { phase == .building }
+    /// Можно собрать модель: сетки хоть немного есть.
+    var canFinish: Bool { triangles >= 300 && phase != .building }
+    /// Снято всё, что нужно для хорошей модели комнаты.
+    var complete: Bool { walls >= 0.85 && floorDone && ceilingDone }
+
+    /// Следующий шаг простыми словами.
+    var nextStep: String {
+        if walls < 0.85 { return "Медленно идите вдоль стен по кругу и ведите телефон от пола до потолка." }
+        if !floorDone { return "Опустите телефон и снимите пол — особенно под мебелью и у стен." }
+        if !ceilingDone { return "Поднимите телефон и снимите потолок и верх стен." }
+        return "Всё снято. Пройдитесь по углам и местам за мебелью или нажмите «Готово»."
+    }
+
     private weak var view: ARView?
+    private var configuration: ARWorldTrackingConfiguration?
     private var keyframes: [LidarKeyframe] = []
     private var lastPose: simd_float4x4?
     private var lastKeyframeTime: TimeInterval = 0
     private var lastCountTime: TimeInterval = 0
+    private var lastUITime: TimeInterval = 0
+    private var lastFrameTime: TimeInterval?
+    private var lastForward: SIMD3<Float>?
+    private var lastPosition: SIMD3<Float>?
+    private var scanned: TimeInterval = 0
+    private var yawBins = [Bool](repeating: false, count: 24)
+    private var floorTime: TimeInterval = 0
+    private var ceilingTime: TimeInterval = 0
     private let ci = CIContext()
-    /// Не больше 80 кадров цвета (≈ 40 МБ): лишние прореживаем, оставляя разнообразие ракурсов.
-    private let maxKeyframes = 80
+    /// Кадры цвета: 640 точек в ширину, не больше 60 (≈ 85 МБ). Лишние прореживаем, оставляя разнообразие ракурсов.
+    private let keyframeWidth = 640
+    private let maxKeyframes = 60
 
     static var supported: Bool { ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) }
 
@@ -32,43 +65,131 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         let configuration = ARWorldTrackingConfiguration()
         configuration.sceneReconstruction = .mesh
         configuration.environmentTexturing = .none
+        configuration.isLightEstimationEnabled = true
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) { configuration.frameSemantics.insert(.sceneDepth) }
+        self.configuration = configuration
         view.session.delegate = self
         view.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
     }
 
+    func begin() { phase = .scanning; lastFrameTime = nil }
+
+    func pause() {
+        guard phase == .scanning else { return }
+        phase = .paused
+        view?.session.pause()
+    }
+
+    /// Продолжить с того же места: ARKit находит, где был, и достраивает ту же сетку.
+    func resume() {
+        guard phase == .paused, let configuration else { return }
+        view?.session.run(configuration)
+        lastFrameTime = nil
+        lastForward = nil
+        lastPosition = nil
+        phase = .scanning
+    }
+
+    func stop() { view?.session.pause() }
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard !building else { return }
-        switch frame.camera.trackingState {
-        case .normal: tracking = ""
-        case .limited(.excessiveMotion): tracking = "Медленнее — камера не успевает"
-        case .limited(.insufficientFeatures): tracking = "Мало деталей: включите свет, наведите на предметы"
-        default: tracking = "Наведите камеру"
-        }
-        guard case .normal = frame.camera.trackingState else { return }
+        guard phase == .scanning else { return }
         let now = frame.timestamp
+        let dt = lastFrameTime.map { min(0.2, max(0, now - $0)) } ?? 0
+        lastFrameTime = now
+        var problem: String?
+        switch frame.camera.trackingState {
+        case .normal: break
+        case .limited(.excessiveMotion): problem = "Медленнее — камера не успевает."
+        case .limited(.insufficientFeatures): problem = "Мало деталей: включите свет, наведите на мебель и углы."
+        case .limited(.relocalizing): problem = "Наведите камеру туда, где снимали до паузы."
+        default: problem = "Наведите камеру на комнату и подождите секунду."
+        }
+        let t = frame.camera.transform
+        let forward = simd_normalize(-SIMD3(t.columns.2.x, t.columns.2.y, t.columns.2.z))
+        let position = SIMD3(t.columns.3.x, t.columns.3.y, t.columns.3.z)
+        var turning: Float = 0, moving: Float = 0
+        if dt > 0, let lf = lastForward, let lp = lastPosition {
+            turning = acosf(max(-1, min(1, simd_dot(lf, forward)))) / Float(dt)
+            moving = simd_distance(lp, position) / Float(dt)
+        }
+        lastForward = forward
+        lastPosition = position
+        let depth = Self.centerDepth(frame)
+        if problem == nil {
+            if turning > 1.3 || moving > 1.0 { problem = "Медленнее — плавно ведите телефон." }
+            else if let depth, depth < 0.3 { problem = "Слишком близко — отойдите на шаг." }
+            else if let depth, depth > 4.5 { problem = "Далеко — подойдите к стенам на 1–3 м." }
+            else if let light = frame.lightEstimate?.ambientIntensity, light < 250 { problem = "Темно — включите свет, так цвет будет точнее." }
+        }
+        guard case .normal = frame.camera.trackingState else { publish(now, problem: problem); return }
+        scanned += dt
+        // Что снято: направления по кругу (телефон почти горизонтально), пол (вниз), потолок (вверх) — при спокойном движении.
+        if problem == nil {
+            let pitch = asinf(max(-1, min(1, forward.y)))
+            let yaw = atan2f(forward.x, -forward.z)
+            if abs(pitch) < 0.55 {
+                let bin = Int(((yaw + .pi) / (2 * .pi) * Float(yawBins.count)).rounded(.down)) % yawBins.count
+                yawBins[max(0, bin)] = true
+            }
+            if pitch < -0.6 { floorTime += dt }
+            if pitch > 0.6 { ceilingTime += dt }
+        }
         if now - lastCountTime > 0.8 {
             lastCountTime = now
             triangles = frame.anchors.reduce(0) { $0 + (($1 as? ARMeshAnchor)?.geometry.faces.count ?? 0) }
         }
+        publish(now, problem: problem)
         let pose = frame.camera.transform
         if let last = lastPose {
             let moved = simd_distance(SIMD3(pose.columns.3.x, pose.columns.3.y, pose.columns.3.z), SIMD3(last.columns.3.x, last.columns.3.y, last.columns.3.z))
-            let forward = SIMD3(pose.columns.2.x, pose.columns.2.y, pose.columns.2.z), before = SIMD3(last.columns.2.x, last.columns.2.y, last.columns.2.z)
-            let turned = acos(max(-1, min(1, simd_dot(forward, before))))
-            guard now - lastKeyframeTime > 0.35, moved > 0.12 || turned > 0.2 else { return }
+            let before = SIMD3(last.columns.2.x, last.columns.2.y, last.columns.2.z), now2 = SIMD3(pose.columns.2.x, pose.columns.2.y, pose.columns.2.z)
+            let turned = acos(max(-1, min(1, simd_dot(now2, before))))
+            // Смазанный кадр (быстро вращали) для цвета не берём.
+            guard now - lastKeyframeTime > 0.35, moved > 0.12 || turned > 0.2, turning < 0.9 else { return }
         }
         capture(frame)
         lastPose = pose
         lastKeyframeTime = now
     }
 
-    /// Кадр для цвета: картинка 400 точек в ширину, глубина лидара, оптика и положение камеры.
+    /// Обновить экран не чаще 5 раз в секунду (иначе SwiftUI перерисовывает всё 60 раз в секунду).
+    private func publish(_ now: TimeInterval, problem: String?) {
+        guard now - lastUITime > 0.2 else { return }
+        lastUITime = now
+        if hint != problem { hint = problem }
+        let covered = Double(yawBins.filter { $0 }.count) / Double(yawBins.count)
+        if abs(covered - walls) > 0.001 { walls = covered }
+        if floorTime > 2.5 && !floorDone { floorDone = true; Haptics.tap() }
+        if ceilingTime > 2.5 && !ceilingDone { ceilingDone = true; Haptics.tap() }
+        let whole = Int(scanned)
+        if whole != seconds { seconds = whole }
+    }
+
+    /// Расстояние до того, что в центре кадра (лидар), м.
+    private static func centerDepth(_ frame: ARFrame) -> Float? {
+        guard let map = frame.sceneDepth?.depthMap else { return nil }
+        CVPixelBufferLockBaseAddress(map, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
+        let w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map), row = CVPixelBufferGetBytesPerRow(map)
+        guard let base = CVPixelBufferGetBaseAddress(map), w > 8, h > 8 else { return nil }
+        var values: [Float] = []
+        for y in stride(from: h / 2 - 3, through: h / 2 + 3, by: 3) {
+            for x in stride(from: w / 2 - 3, through: w / 2 + 3, by: 3) {
+                let d = base.load(fromByteOffset: y * row + x * 4, as: Float32.self)
+                if d > 0, d.isFinite { values.append(d) }
+            }
+        }
+        guard !values.isEmpty else { return nil }
+        return values.sorted()[values.count / 2]
+    }
+
+    /// Кадр для цвета: картинка 640 точек в ширину, глубина лидара, оптика и положение камеры.
     private func capture(_ frame: ARFrame) {
         let buffer = frame.capturedImage
         let sw = CVPixelBufferGetWidth(buffer), sh = CVPixelBufferGetHeight(buffer)
         guard sw > 0, sh > 0 else { return }
-        let w = 400, h = max(1, Int((Double(sh) / Double(sw) * 400).rounded()))
+        let w = keyframeWidth, h = max(1, Int((Double(sh) / Double(sw) * Double(keyframeWidth)).rounded()))
         let sx = CGFloat(w) / CGFloat(sw), sy = CGFloat(h) / CGFloat(sh)
         let image = CIImage(cvPixelBuffer: buffer).transformed(by: CGAffineTransform(scaleX: sx, y: sy))
         guard let cg = ci.createCGImage(image, from: CGRect(x: 0, y: 0, width: w, height: h)),
@@ -121,21 +242,23 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         return LidarChunk(vertices: points(geometry.vertices), normals: points(geometry.normals), faces: indices, transform: flat(anchor.transform))
     }
 
-    /// Модель SceneKit с цветом в текстуре: USDZ не хранит цвета вершин, поэтому у каждого треугольника — своя клетка
-    /// 4 × 4 точки в общей картинке (цвета вершин плавно внутри). Пол — на нуле, середина — в начале координат.
+    /// Модель SceneKit с цветом в текстуре: у каждого треугольника — своя клетка в общей картинке. Есть клетки
+    /// из кадров (`mesh.texels`) — берём их (чётко), нет — цвета вершин плавно внутри. Пол — на нуле, середина — в начале координат.
     static func scene(_ mesh: LidarMesh) -> SCNScene {
         var lower = SIMD3<Float>(repeating: .greatestFiniteMagnitude), upper = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
         for p in mesh.positions { lower = simd_min(lower, p); upper = simd_max(upper, p) }
         let shift = SIMD3<Float>(-(lower.x + upper.x) / 2, -lower.y, -(lower.z + upper.z) / 2)
         let count = mesh.indices.count / 3
-        let cell = 4
+        let textured = mesh.cell >= 2 && mesh.texels.count >= count * mesh.cell * mesh.cell * 3
+        let cell = textured ? mesh.cell : 4
         var side = 256
         while (side / cell) * (side / cell) < count && side < 8192 { side *= 2 }
         let perRow = side / cell
         var pixels = [UInt8](repeating: 180, count: side * side * 4)
         var positions: [SCNVector3] = [], normals: [SCNVector3] = [], coords: [CGPoint] = []
         positions.reserveCapacity(count * 3); normals.reserveCapacity(count * 3); coords.reserveCapacity(count * 3)
-        let corners: [(Float, Float)] = [(0.5, 0.5), (3.5, 0.5), (0.5, 3.5)]
+        let far = Float(cell) - 0.5
+        let corners: [(Float, Float)] = [(0.5, 0.5), (far, 0.5), (0.5, far)]
         for t in 0..<min(count, perRow * perRow) {
             let ids = [Int(mesh.indices[t * 3]), Int(mesh.indices[t * 3 + 1]), Int(mesh.indices[t * 3 + 2])]
             let px = (t % perRow) * cell, py = (t / perRow) * cell
@@ -145,11 +268,23 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
                 normals.append(SCNVector3(n.x, n.y, n.z))
                 coords.append(CGPoint(x: (CGFloat(px) + CGFloat(corners[k].0)) / CGFloat(side), y: (CGFloat(py) + CGFloat(corners[k].1)) / CGFloat(side)))
             }
+            if textured {
+                for j in 0..<cell {
+                    for i in 0..<cell {
+                        let src = ((t * cell + j) * cell + i) * 3
+                        let o = ((py + j) * side + px + i) * 4
+                        pixels[o] = mesh.texels[src]; pixels[o + 1] = mesh.texels[src + 1]; pixels[o + 2] = mesh.texels[src + 2]; pixels[o + 3] = 255
+                    }
+                }
+                continue
+            }
             // Клетка: цвет в каждой точке — по весам трёх углов (за пределами треугольника — ближайший край).
-            let a = mesh.colors[ids[0]], b = mesh.colors[ids[1]], c = mesh.colors[ids[2]]
+            let a = mesh.colors.indices.contains(ids[0]) ? mesh.colors[ids[0]] : SIMD3<Float>(repeating: 0.72)
+            let b = mesh.colors.indices.contains(ids[1]) ? mesh.colors[ids[1]] : SIMD3<Float>(repeating: 0.72)
+            let c = mesh.colors.indices.contains(ids[2]) ? mesh.colors[ids[2]] : SIMD3<Float>(repeating: 0.72)
             for j in 0..<cell {
                 for i in 0..<cell {
-                    let u = max(0, min(1, (Float(i) + 0.5 - 0.5) / 3)), v = max(0, min(1, (Float(j) + 0.5 - 0.5) / 3))
+                    let u = max(0, min(1, Float(i) / Float(cell - 1))), v = max(0, min(1, Float(j) / Float(cell - 1)))
                     var wa = 1 - u - v, wb = u, wc = v
                     if wa < 0 { let sum = wb + wc; wb /= sum; wc /= sum; wa = 0 }
                     let color = a * wa + b * wb + c * wc
@@ -186,8 +321,8 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
 
     /// Собрать модель с цветом и сохранить в «Мои 3D‑модели».
     @MainActor func finish(title: String) {
-        guard !building, let frame = view?.session.currentFrame else { return }
-        building = true
+        guard phase != .building, let frame = view?.session.currentFrame else { return }
+        phase = .building
         failure = nil
         view?.session.pause()
         let chunks = frame.anchors.compactMap { $0 as? ARMeshAnchor }.map(Self.chunk)
@@ -195,18 +330,18 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         let item = PhotoScanItem(id: UUID(), title: title, area: true, createdAt: Date())
         let url = PhotoScanStore.model(item.id)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let mesh = LidarMesher.build(chunks: chunks, keyframes: keyframes)
+            // Мусор (клочки от рук, людей, отражений) — прочь; цвет — точками внутри каждого треугольника.
+            let mesh = LidarMesher.build(chunks: chunks, keyframes: keyframes, minIsland: 150, cell: nil)
             let saved = mesh.triangleCount > 0 && Self.scene(mesh).write(to: url, options: nil, delegate: nil, progressHandler: nil)
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.building = false
                 if saved {
                     PhotoScanStore.save(item)
                     Haptics.success()
                     self.onSaved?(item)
                 } else {
                     self.failure = "Сетки мало — обойдите комнату или предмет медленнее и нажмите «Готово» ещё раз.".tr
-                    self.view?.session.run(self.view?.session.configuration ?? ARWorldTrackingConfiguration())
+                    self.phase = .paused
                 }
             }
         }
@@ -231,6 +366,7 @@ struct LidarScanView: View {
     var onSaved: (PhotoScanItem) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = LidarScanModel()
+    @State private var confirmEarly = false
 
     private var title: String {
         String(format: "LiDAR‑скан %@".tr, Date().formatted(date: .abbreviated, time: .shortened))
@@ -239,40 +375,19 @@ struct LidarScanView: View {
     var body: some View {
         ZStack {
             LidarARView(model: model).ignoresSafeArea()
-            VStack(spacing: 10) {
-                HStack {
-                    Text("LIDAR‑СКАН").font(.headline).tracking(2).foregroundStyle(.white).shadow(radius: 4)
-                    Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.headline).foregroundStyle(.white).padding(12).background(.black.opacity(0.45), in: Circle())
-                    }
-                    .accessibilityLabel("Закрыть")
-                }
-                if !model.tracking.isEmpty && !model.building {
-                    Text(model.tracking.tr).font(.caption.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.5), in: Capsule())
-                }
-                Spacer()
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(model.building ? "Собираем модель с цветом…" : "Медленно обведите комнату или предмет с 0,5–3 м. Сетка показывает, что уже снято; углы и низ — тоже.")
-                        .font(.footnote).foregroundStyle(Theme.ink)
-                    HStack(spacing: 14) {
-                        Label("\(model.triangles)", systemImage: "triangle").font(.caption.weight(.semibold)).monospacedDigit()
-                        Label(String(format: "%lld кадров цвета".tr, model.keyframeCount), systemImage: "camera").font(.caption.weight(.semibold))
-                    }
-                    .foregroundStyle(Theme.muted)
-                    if let failure = model.failure { Text(failure).font(.caption).foregroundStyle(Theme.danger) }
-                    PrimaryButton(title: model.building ? "Собираем…" : "Готово", icon: model.building ? "hourglass" : "checkmark.circle") {
-                        model.finish(title: title)
-                    }
-                    .disabled(model.building || model.triangles < 300)
-                    .opacity(model.building || model.triangles < 300 ? 0.6 : 1)
-                }
-                .padding(16)
-                .background(Theme.background.opacity(0.96), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .readableWidth(560)
+            if model.phase == .intro {
+                intro
+            } else {
+                scanning
             }
-            .padding(16)
+            if model.building {
+                VStack(spacing: 12) {
+                    ProgressView().tint(Theme.goldLight).controlSize(.large)
+                    Text("Собираем 3D‑модель с цветом…").font(.headline).foregroundStyle(.white)
+                    Text("Обычно до минуты. Не закрывайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.75))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.75))
+            }
         }
         .preferredColorScheme(.light)
         .onAppear {
@@ -281,5 +396,141 @@ struct LidarScanView: View {
                 dismiss()
             }
         }
+        .confirmationDialog("Снято не всё", isPresented: $confirmEarly, titleVisibility: .visible) {
+            Button("Собрать модель сейчас") { model.finish(title: title) }
+            Button("Продолжить съёмку", role: .cancel) {}
+        } message: {
+            Text(String(format: "Стены сняты на %lld %%%@%@. Модель будет с дырами в этих местах.".tr, Int((model.walls * 100).rounded()),
+                        model.floorDone ? "" : ", пол — нет".tr, model.ceilingDone ? "" : ", потолок — нет".tr))
+        }
+    }
+
+    // MARK: Инструкция перед съёмкой
+
+    private var intro: some View {
+        VStack {
+            HStack {
+                Spacer()
+                closeButton
+            }
+            Spacer()
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Как снять комнату").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                step(1, "lightbulb.fill", "Включите весь свет. Уберите из кадра людей и животных.")
+                step(2, "figure.walk", "Встаньте у стены и медленно идите по кругу вдоль стен на расстоянии 1–3 м.")
+                step(3, "arrow.up.and.down", "Ведите телефон от пола до потолка, как кисточкой. Цветная сетка — то, что уже снято.")
+                step(4, "checklist", "Снимите пол и потолок, углы и места за мебелью. Галочки внизу покажут, что готово.")
+                step(5, "timer", "На комнату обычно уходит 1,5–3 минуты. Можно ставить на паузу.")
+                Text("Нужен чистый план с размерами стен, окон и дверей — используйте «Скан комнаты»; этот скан делает 3D‑модель с цветом как есть.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                PrimaryButton(title: "Начать скан", icon: "record.circle") { model.begin() }
+            }
+            .padding(20)
+            .background(Theme.background.opacity(0.97), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .readableWidth(560)
+        }
+        .padding(16)
+    }
+
+    private func step(_ number: Int, _ icon: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
+                .frame(width: 30, height: 30).background(Theme.orange.opacity(0.12), in: Circle())
+            Text(text.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(String(format: "Шаг %lld: %@".tr, number, text.tr))
+    }
+
+    private var closeButton: some View {
+        Button { model.stop(); dismiss() } label: {
+            Image(systemName: "xmark").font(.headline).foregroundStyle(.white).padding(12).background(.black.opacity(0.45), in: Circle())
+        }
+        .accessibilityLabel("Закрыть")
+    }
+
+    // MARK: Съёмка
+
+    private var scanning: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Text(String(format: "%lld:%02lld", model.seconds / 60, model.seconds % 60)).font(.headline.monospacedDigit()).foregroundStyle(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.45), in: Capsule())
+                if model.phase == .paused {
+                    Text("ПАУЗА").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.orange, in: Capsule())
+                }
+                Spacer()
+                closeButton
+            }
+            if let hint = model.hint, model.phase == .scanning {
+                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 9).background(Theme.danger.opacity(0.85), in: Capsule())
+                    .transition(.opacity)
+            }
+            Spacer()
+            VStack(alignment: .leading, spacing: 12) {
+                Text((model.phase == .paused ? "Пауза. Продолжите с того же места — наведите камеру туда, где снимали." : model.nextStep).tr)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    coverage("Стены", value: model.walls, icon: "square.split.bottomrightquarter")
+                    coverage("Пол", done: model.floorDone, icon: "arrow.down.to.line")
+                    coverage("Потолок", done: model.ceilingDone, icon: "arrow.up.to.line")
+                }
+                if let failure = model.failure { Text(failure).font(.caption).foregroundStyle(Theme.danger) }
+                HStack(spacing: 10) {
+                    Button {
+                        Haptics.tap()
+                        if model.phase == .paused { model.resume() } else { model.pause() }
+                    } label: {
+                        Label(model.phase == .paused ? "Продолжить" : "Пауза", systemImage: model.phase == .paused ? "play.fill" : "pause.fill")
+                            .font(.headline).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).padding(.vertical, 15)
+                            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(PremiumPressStyle())
+                    .disabled(model.building)
+                    Button {
+                        Haptics.tap()
+                        if model.complete { model.finish(title: title) } else { confirmEarly = true }
+                    } label: {
+                        Label("Готово", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Theme.onAccent)
+                            .frame(maxWidth: .infinity).padding(.vertical, 15)
+                            .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(PremiumPressStyle())
+                    .disabled(!model.canFinish)
+                    .opacity(model.canFinish ? 1 : 0.5)
+                }
+            }
+            .padding(16)
+            .background(Theme.background.opacity(0.96), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .readableWidth(560)
+        }
+        .padding(16)
+        .animation(.easeInOut(duration: 0.2), value: model.hint)
+    }
+
+    private func coverage(_ title: String, value: Double, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: value >= 0.85 ? "checkmark.circle.fill" : icon).foregroundStyle(value >= 0.85 ? Theme.success : Theme.muted)
+                Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 0)
+                Text("\(Int((value * 100).rounded())) %").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(Theme.muted)
+            }
+            ProgressView(value: min(1, value)).tint(value >= 0.85 ? Theme.success : Theme.orange)
+        }
+        .padding(10).frame(maxWidth: .infinity).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func coverage(_ title: String, done: Bool, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: done ? "checkmark.circle.fill" : icon).foregroundStyle(done ? Theme.success : Theme.muted)
+                Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+            }
+            Text((done ? "Снят" : "Ещё нет").tr).font(.caption2).foregroundStyle(done ? Theme.success : Theme.muted)
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

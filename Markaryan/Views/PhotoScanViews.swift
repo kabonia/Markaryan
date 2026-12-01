@@ -95,7 +95,7 @@ struct PhotoScanHubView: View {
                 // LiDAR‑скан за минуту: сетка на глазах, цвет с кадров (iPhone/iPad с лидаром).
                 if LidarScanModel.supported {
                     Button { lidar = true } label: {
-                        SecondaryActionLabel(title: "LiDAR‑скан за минуту: комната, предмет, фасад", icon: "dot.radiowaves.left.and.right")
+                        SecondaryActionLabel(title: "LiDAR‑скан: 3D‑модель комнаты или предмета с цветом", icon: "dot.radiowaves.left.and.right")
                     }
                     .buttonStyle(PremiumPressStyle())
                 }

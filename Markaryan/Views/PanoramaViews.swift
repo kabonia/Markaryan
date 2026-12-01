@@ -3,25 +3,55 @@ import ARKit
 import SceneKit
 import CoreImage
 
-// MARK: - Съёмка панорамы 360°: стойте на месте и наводите круг на точки вокруг — кадры снимаются сами.
+// MARK: - Съёмка панорамы 360°: стойте на месте, наводите кольцо на золотую точку и замрите — кадр снимается сам.
+// Точки висят на сфере вокруг телефона (а не вокруг места старта): куда навели — туда и снимается, даже если
+// человек чуть сдвинулся. Следующая точка подсвечена, стрелка показывает, куда повернуться; кольцо заполняется,
+// пока телефон неподвижен на точке. Пауза — в любой момент.
 
 final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate {
-    struct Target { let direction: SIMD3<Float>; let node: SCNNode; var done = false }
+    struct Target { let direction: SIMD3<Float>; let ring: Int; let node: SCNNode; var done = false }
+    enum Phase { case intro, shooting, paused }
 
+    /// Ряды точек: горизонт (12), выше (8), ниже (8), потолок и пол (2).
+    static let ringSizes = [12, 8, 8, 2]
+    static let ringTitles = ["Горизонт", "Выше", "Ниже", "Потолок и пол"]
+
+    @Published var phase: Phase = .intro
     @Published var captured = 0
     @Published var total = 0
     @Published var processing = false
     @Published var failed: String?
+    /// Кольцо удержания на точке, 0…1.
+    @Published var hold: Double = 0
+    /// Куда повернуться к следующей точке (угол на экране, радианы); nil — точка рядом с кольцом.
+    @Published var arrow: Double?
+    /// Что мешает (быстро, сошли с места, мало света); nil — всё хорошо.
+    @Published var hint: String?
+    /// Снято по рядам (как в `ringSizes`).
+    @Published var rings: [Int] = [0, 0, 0, 0]
     var onSaved: ((PanoramaItem) -> Void)?
 
     private var targets: [Target] = []
+    private var steadySince: TimeInterval?
     private var lastForward: SIMD3<Float>?
+    private var lastTime: TimeInterval?
+    private var lastUI: TimeInterval = 0
+    private var origin: SIMD3<Float>?
+    private var highlighted: Int?
     private let stitcher = PanoramaStitcher(width: 2560)
     private let queue = DispatchQueue(label: "panorama.stitch", qos: .userInitiated)
     private let ci = CIContext()
     private weak var view: ARSCNView?
 
-    var canFinish: Bool { targets.prefix(12).filter(\.done).count >= 12 }
+    var canFinish: Bool { rings[0] >= Self.ringSizes[0] }
+
+    /// Что делать сейчас — одной фразой.
+    var instruction: String {
+        if phase == .paused { return "Пауза. Нажмите «Продолжить», когда будете готовы." }
+        if rings[0] < Self.ringSizes[0] { return "Наведите белое кольцо на золотую точку и замрите — кадр снимется сам. Стрелка покажет, куда дальше." }
+        if rings[1] < Self.ringSizes[1] || rings[2] < Self.ringSizes[2] { return "Горизонт готов! Снимите точки выше и ниже — или нажмите «Готово»." }
+        return "Всё снято — нажмите «Готово»."
+    }
 
     func start(_ view: ARSCNView) {
         self.view = view
@@ -29,46 +59,118 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
         configuration.worldAlignment = .gravity
         view.session.delegate = self
         view.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
-        // Точки: 12 по горизонту, по 8 выше и ниже, потолок и пол.
-        var directions: [SIMD3<Float>] = []
+        var directions: [(SIMD3<Float>, Int)] = []
         func dir(_ pitch: Float, _ yaw: Float) -> SIMD3<Float> {
             PanoramaStitcher.direction(lat: pitch * .pi / 180, lon: yaw * .pi / 180)
         }
-        for i in 0..<12 { directions.append(dir(0, Float(i) * 30)) }
-        for i in 0..<8 { directions.append(dir(42, Float(i) * 45 + 22.5)) }
-        for i in 0..<8 { directions.append(dir(-42, Float(i) * 45 + 22.5)) }
-        directions.append(dir(82, 0))
-        directions.append(dir(-82, 0))
+        for i in 0..<12 { directions.append((dir(0, Float(i) * 30), 0)) }
+        for i in 0..<8 { directions.append((dir(42, Float(i) * 45 + 22.5), 1)) }
+        for i in 0..<8 { directions.append((dir(-42, Float(i) * 45 + 22.5), 2)) }
+        directions.append((dir(82, 0), 3))
+        directions.append((dir(-82, 0), 3))
         view.scene.rootNode.childNodes.forEach { $0.removeFromParentNode() }
-        targets = directions.map { d in
-            let sphere = SCNSphere(radius: 0.035)
+        targets = directions.map { d, ring in
+            let sphere = SCNSphere(radius: 0.03)
             let material = SCNMaterial()
             material.diffuse.contents = UIColor.white
-            material.emission.contents = UIColor(red: 0.95, green: 0.8, blue: 0.45, alpha: 1)
+            material.emission.contents = UIColor.white
             material.lightingModel = .constant
+            material.transparency = 0.75
             sphere.firstMaterial = material
             let node = SCNNode(geometry: sphere)
             node.simdPosition = d * 1.2
             view.scene.rootNode.addChildNode(node)
-            return Target(direction: d, node: node)
+            return Target(direction: d, ring: ring, node: node)
         }
         total = targets.count
         captured = 0
+        rings = [0, 0, 0, 0]
     }
 
+    func begin() { phase = .shooting; origin = nil; steadySince = nil }
+    func pause() { phase = .paused; hold = 0; steadySince = nil }
+    func resume() { phase = .shooting; steadySince = nil; origin = nil }
     func stop() { view?.session.pause() }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard !processing, case .normal = frame.camera.trackingState else { return }
+        guard !processing else { return }
         let t = frame.camera.transform
-        let forward = -simd_normalize(SIMD3<Float>(t.columns.2.x, t.columns.2.y, t.columns.2.z))
-        defer { lastForward = forward }
-        // Телефон держат ровно (поворот меньше 0,3° за кадр) — иначе кадр смажется.
-        guard let last = lastForward, acosf(max(-1, min(1, simd_dot(last, forward)))) < 0.3 * .pi / 180 else { return }
-        guard let index = targets.indices.filter({ !targets[$0].done })
-                .min(by: { simd_dot(targets[$0].direction, forward) > simd_dot(targets[$1].direction, forward) }),
-              acosf(max(-1, min(1, simd_dot(targets[index].direction, forward)))) < 4 * .pi / 180 else { return }
-        capture(frame, index: index)
+        let forward = simd_normalize(-SIMD3<Float>(t.columns.2.x, t.columns.2.y, t.columns.2.z))
+        let position = SIMD3<Float>(t.columns.3.x, t.columns.3.y, t.columns.3.z)
+        let now = frame.timestamp
+        let dt = lastTime.map { max(1e-3, now - $0) } ?? 0
+        let turning = lastForward.map { acosf(max(-1, min(1, simd_dot($0, forward)))) / Float(max(dt, 1e-3)) } ?? 0
+        lastForward = forward
+        lastTime = now
+        // Точки — на сфере вокруг телефона: на экране точка там же, где её проверяет съёмка.
+        for target in targets where !target.done { target.node.simdPosition = position + target.direction * 1.2 }
+        guard phase == .shooting else { publish(now, hint: nil); return }
+        guard case .normal = frame.camera.trackingState else {
+            steadySince = nil
+            publish(now, hint: "Держите телефон на месте секунду — камера ориентируется.", force: true)
+            return
+        }
+        if origin == nil { origin = position }
+        let pending = targets.indices.filter { !targets[$0].done }
+        guard !pending.isEmpty else { publish(now, hint: nil); return }
+        func angle(_ i: Int) -> Float { acosf(max(-1, min(1, simd_dot(targets[i].direction, forward)))) }
+        // Следующая — ближайшая точка текущего ряда (сначала горизонт, потом выше, ниже, полюса).
+        let ring = pending.map { targets[$0].ring }.min() ?? 0
+        let next = pending.filter { targets[$0].ring == ring }.min { angle($0) < angle($1) } ?? pending[0]
+        highlight(next)
+        // Снимать можно любую несделанную точку, на которую навели.
+        let aimed = pending.min { angle($0) < angle($1) }!
+        var problem: String?
+        if let origin, simd_distance(origin, position) > 0.3 { problem = "Не сходите с места: поворачивайтесь сами, телефон вращайте вокруг камеры." }
+        else if turning > 1.2 { problem = "Медленнее — поворачивайте плавно." }
+        if angle(aimed) < 5 * .pi / 180, turning < 0.3 {
+            if steadySince == nil { steadySince = now }
+            let held = now - (steadySince ?? now)
+            hold = min(1, held / 0.35)
+            if held >= 0.35 {
+                capture(frame, index: aimed)
+                steadySince = nil
+                hold = 0
+            }
+        } else {
+            steadySince = nil
+            if hold != 0 { hold = 0 }
+        }
+        // Стрелка к следующей точке, если она далеко от кольца.
+        if angle(next) > 9 * .pi / 180, let view {
+            let world = position + targets[next].direction * 1.2
+            let p = view.projectPoint(SCNVector3(world.x, world.y, world.z))
+            var dx = Double(p.x) - Double(view.bounds.midX), dy = Double(p.y) - Double(view.bounds.midY)
+            if simd_dot(forward, targets[next].direction) < 0 { dx = -dx; dy = -dy }
+            arrow = atan2(dy, dx)
+        } else {
+            arrow = nil
+        }
+        publish(now, hint: problem)
+    }
+
+    private func publish(_ now: TimeInterval, hint problem: String?, force: Bool = false) {
+        guard force || now - lastUI > 0.15 else { return }
+        lastUI = now
+        if hint != problem { hint = problem }
+    }
+
+    /// Следующая точка — крупнее и золотая, остальные — белые и мельче.
+    private func highlight(_ index: Int) {
+        guard highlighted != index else { return }
+        if let old = highlighted, targets.indices.contains(old) {
+            targets[old].node.scale = SCNVector3(1, 1, 1)
+            targets[old].node.geometry?.firstMaterial?.emission.contents = UIColor.white
+            targets[old].node.geometry?.firstMaterial?.transparency = 0.75
+            targets[old].node.removeAllActions()
+        }
+        highlighted = index
+        let node = targets[index].node
+        node.geometry?.firstMaterial?.emission.contents = UIColor(red: 0.98, green: 0.78, blue: 0.3, alpha: 1)
+        node.geometry?.firstMaterial?.transparency = 1
+        node.scale = SCNVector3(1.7, 1.7, 1.7)
+        let pulse = SCNAction.sequence([.scale(to: 2.1, duration: 0.5), .scale(to: 1.7, duration: 0.5)])
+        node.runAction(.repeatForever(pulse))
     }
 
     private func capture(_ frame: ARFrame, index: Int) {
@@ -85,9 +187,12 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
                                      SIMD3(t.columns.1.x, t.columns.1.y, t.columns.1.z),
                                      SIMD3(t.columns.2.x, t.columns.2.y, t.columns.2.z))
         targets[index].done = true
+        targets[index].node.removeAllActions()
         targets[index].node.isHidden = true
+        if highlighted == index { highlighted = nil }
         captured += 1
-        DispatchQueue.main.async { Haptics.tap() }
+        rings[targets[index].ring] += 1
+        Haptics.tap()
         let stitcher = self.stitcher
         queue.async {
             guard let pixels = PanoramaStitcher.rgba(cg, width: fw, height: fh) else { return }
@@ -134,36 +239,11 @@ struct PanoramaCaptureView: View {
         ZStack {
             if ARWorldTrackingConfiguration.isSupported {
                 PanoramaARView(model: model).ignoresSafeArea()
-                Circle().strokeBorder(.white, lineWidth: 3).frame(width: 64, height: 64).shadow(radius: 4).allowsHitTesting(false)
+                if model.phase != .intro { aim.allowsHitTesting(false) }
             } else {
                 Text("Этот iPhone не поддерживает съёмку панорам.").foregroundStyle(.white)
             }
-            VStack {
-                HStack {
-                    Button("Отмена") { model.stop(); dismiss() }.font(.headline).foregroundStyle(.white)
-                        .padding(.horizontal, 14).padding(.vertical, 9).background(.black.opacity(0.45), in: Capsule())
-                    Spacer()
-                    Text(String(format: "Кадры: %lld из %lld".tr, model.captured, model.total)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                        .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.45), in: Capsule())
-                }
-                .padding(.horizontal, 16).padding(.top, 8)
-                Spacer()
-                VStack(spacing: 10) {
-                    Text((model.captured < 12
-                          ? "Стойте на месте. Наводите круг на светлые точки и задерживайте на секунду — кадр снимется сам."
-                          : "Отлично! Снимите точки выше и ниже — или нажмите «Готово».").tr)
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
-                        .padding(12).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    if let failed = model.failed { Text(failed).font(.footnote).foregroundStyle(Theme.danger) }
-                    Button { model.finish(title: "Панорама".tr + " " + Date().formatted(date: .abbreviated, time: .shortened)) } label: {
-                        Text(model.processing ? "Склеиваем…" : "Готово").font(.headline).foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity).padding(15).background(Theme.accentGradient, in: Capsule())
-                    }
-                    .disabled(!model.canFinish || model.processing)
-                    .opacity(model.canFinish ? 1 : 0.5)
-                }
-                .padding(16)
-            }
+            if model.phase == .intro { intro } else { controls }
             if model.processing {
                 VStack(spacing: 12) {
                     ProgressView().tint(Theme.goldLight).controlSize(.large)
@@ -175,6 +255,105 @@ struct PanoramaCaptureView: View {
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden()
         .onAppear { model.onSaved = { item in onSaved(item); dismiss() } }
+    }
+
+    /// Кольцо прицела с заполнением и стрелка к следующей точке.
+    private var aim: some View {
+        ZStack {
+            Circle().strokeBorder(.white, lineWidth: 3).frame(width: 70, height: 70).shadow(radius: 4)
+            Circle().trim(from: 0, to: model.hold).stroke(Theme.goldLight, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .frame(width: 64, height: 64).rotationEffect(.degrees(-90))
+            if let arrow = model.arrow {
+                Image(systemName: "arrow.right").font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.goldLight).shadow(radius: 4)
+                    .rotationEffect(.radians(arrow))
+                    .offset(x: CGFloat(cos(arrow)) * 82, y: CGFloat(sin(arrow)) * 82)
+                    .animation(.easeOut(duration: 0.15), value: arrow)
+            }
+        }
+    }
+
+    private var intro: some View {
+        VStack {
+            HStack { Spacer(); cancelButton }.padding(.horizontal, 16).padding(.top, 8)
+            Spacer()
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Как снять панораму 360°").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                step("figure.stand", "Встаньте в центр комнаты. Держите телефон вертикально, на уровне глаз.")
+                step("arrow.triangle.2.circlepath", "Не сходите с места: поворачивайтесь сами, а телефон вращайте вокруг его камеры, не вытягивая руку.")
+                step("scope", "Наведите белое кольцо на золотую точку и замрите — кольцо заполнится, кадр снимется сам.")
+                step("arrow.right.circle", "Стрелка покажет, куда повернуться дальше. Сначала круг по горизонту, потом выше и ниже.")
+                PrimaryButton(title: "Начать", icon: "camera.fill") { model.begin() }
+            }
+            .padding(20)
+            .background(Theme.background.opacity(0.97), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .readableWidth(560)
+            .padding(16)
+        }
+    }
+
+    private func step(_ icon: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
+                .frame(width: 30, height: 30).background(Theme.orange.opacity(0.12), in: Circle())
+            Text(text.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var cancelButton: some View {
+        Button("Отмена") { model.stop(); dismiss() }.font(.headline).foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 9).background(.black.opacity(0.45), in: Capsule())
+    }
+
+    private var controls: some View {
+        VStack(spacing: 10) {
+            HStack {
+                cancelButton
+                Spacer()
+                Text(String(format: "Кадры: %lld из %lld".tr, model.captured, model.total)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.45), in: Capsule())
+            }
+            .padding(.horizontal, 16).padding(.top, 8)
+            HStack(spacing: 6) {
+                ForEach(0..<PanoramaCaptureModel.ringSizes.count, id: \.self) { i in
+                    let done = model.rings[i] >= PanoramaCaptureModel.ringSizes[i]
+                    Text("\(PanoramaCaptureModel.ringTitles[i].tr) \(model.rings[i])/\(PanoramaCaptureModel.ringSizes[i])")
+                        .font(.caption2.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(done ? Theme.onAccent : .white)
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.black.opacity(0.45)), in: Capsule())
+                }
+            }
+            if let hint = model.hint {
+                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.danger.opacity(0.85), in: Capsule())
+                    .padding(.horizontal, 16)
+            }
+            Spacer()
+            VStack(spacing: 10) {
+                Text(model.instruction.tr)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                    .padding(12).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                if let failed = model.failed { Text(failed).font(.footnote).foregroundStyle(Theme.danger) }
+                HStack(spacing: 10) {
+                    Button {
+                        Haptics.tap()
+                        if model.phase == .paused { model.resume() } else { model.pause() }
+                    } label: {
+                        Label(model.phase == .paused ? "Продолжить" : "Пауза", systemImage: model.phase == .paused ? "play.fill" : "pause.fill")
+                            .font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(15)
+                            .background(.black.opacity(0.55), in: Capsule())
+                    }
+                    Button { model.finish(title: "Панорама".tr + " " + Date().formatted(date: .abbreviated, time: .shortened)) } label: {
+                        Text(model.processing ? "Склеиваем…" : "Готово").font(.headline).foregroundStyle(Theme.onAccent)
+                            .frame(maxWidth: .infinity).padding(15).background(Theme.accentGradient, in: Capsule())
+                    }
+                    .disabled(!model.canFinish || model.processing)
+                    .opacity(model.canFinish ? 1 : 0.5)
+                }
+            }
+            .padding(16)
+        }
     }
 }
 

@@ -117,7 +117,8 @@ enum Room3DBuilder {
 
     // MARK: Furniture models (local x = width, z = depth, y = up, origin at the floor centre)
 
-    static func furniture(kind: String, name: String, width w: CGFloat, depth d: CGFloat, color: UIColor, accent: UIColor, ceiling: CGFloat = 2.7, withMirror: Bool = true) -> SCNNode {
+    /// `height` — высота из концепции или скана (м); нет — по названию («тумба» ниже «шкафа», журнальный столик ниже обеденного).
+    static func furniture(kind: String, name: String, width w: CGFloat, depth d: CGFloat, color: UIColor, accent: UIColor, ceiling: CGFloat = 2.7, withMirror: Bool = true, height given: CGFloat? = nil) -> SCNNode {
         let node = SCNNode()
         let fabric = material(color, roughness: 0.95)
         let wood = material(UIColor(red: 0.55, green: 0.40, blue: 0.27, alpha: 1), roughness: 0.6)
@@ -156,10 +157,24 @@ enum Room3DBuilder {
             for x in [-w / 4, w / 4] { add(box(w / 2 - 0.15, 0.12, 0.35, white, at: SCNVector3(Float(x), 0.58, Float(-d / 2 + 0.3)), chamfer: 0.05)) }
         case "table", "desk":
             let top = material(color, roughness: 0.5)
-            add(box(w, 0.04, d, top, at: SCNVector3(0, 0.74, 0), chamfer: 0.01))
+            // Журнальный столик — 45 см, барная стойка — 1,05 м, остальное — как сказано в концепции или 74 см.
+            let surface: CGFloat = {
+                if lower.contains("журнальн") || lower.contains("кофейн") || lower.contains("coffee") { return 0.45 }
+                if lower.contains("барн") { return 1.05 }
+                if let given, given >= 0.3, given <= 1.15 { return given }
+                return 0.74
+            }()
+            add(box(w, 0.04, d, top, at: SCNVector3(0, Float(surface), 0), chamfer: 0.01))
             for sx in [-1.0, 1.0] { for sz in [-1.0, 1.0] {
-                add(box(0.05, 0.72, 0.05, wood, at: SCNVector3(Float(sx * Double(w / 2 - 0.06)), 0.36, Float(sz * Double(d / 2 - 0.06)))))
+                add(box(0.05, surface - 0.02, 0.05, wood, at: SCNVector3(Float(sx * Double(w / 2 - 0.06)), Float((surface - 0.02) / 2), Float(sz * Double(d / 2 - 0.06)))))
             } }
+        case "chair" where lower.contains("кресл") && !lower.contains("офисн") && !lower.contains("компьютерн") && !lower.contains("рабоч"):
+            // Кресло — мягкое, с подлокотниками (а не обеденный стул).
+            add(box(w, 0.4, d, fabric, at: SCNVector3(0, 0.2, 0), chamfer: 0.04))
+            add(box(w, 0.42, 0.18, fabric, at: SCNVector3(0, 0.6, Float(-d / 2 + 0.09)), chamfer: 0.06))
+            add(box(0.14, 0.2, d, fabric, at: SCNVector3(Float(-w / 2 + 0.07), 0.5, 0), chamfer: 0.05))
+            add(box(0.14, 0.2, d, fabric, at: SCNVector3(Float(w / 2 - 0.07), 0.5, 0), chamfer: 0.05))
+            add(box(w - 0.3, 0.1, d - 0.22, fabric, at: SCNVector3(0, 0.45, 0.05), chamfer: 0.04))
         case "chair":
             add(box(w, 0.05, d, fabric, at: SCNVector3(0, 0.45, 0), chamfer: 0.02))
             add(box(w, 0.42, 0.05, fabric, at: SCNVector3(0, 0.68, Float(-d / 2 + 0.03)), chamfer: 0.02))
@@ -168,7 +183,11 @@ enum Room3DBuilder {
             } }
         case "storage":
             let wallHung = lower.contains("навесн") || lower.contains("подвесн")
-            let height: CGFloat = lower.contains("тумб") || lower.contains("комод") ? 0.85 : (lower.contains("полк") ? 0.4 : (lower.contains("пенал") ? 1.6 : 2.2))
+            // Высота: из концепции или скана, иначе по названию — тумба, комод, обувница и консоль не превращаются в шкаф до потолка.
+            let byName: CGFloat = lower.contains("прикроват") ? 0.55 : (lower.contains("тумб") || lower.contains("комод") ? 0.85
+                : (lower.contains("обувниц") ? 1.0 : (lower.contains("консол") ? 0.8 : (lower.contains("банкетк") || lower.contains("пуф") ? 0.45
+                : (lower.contains("полк") ? 0.4 : (lower.contains("пенал") ? 1.6 : (lower.contains("стеллаж") ? 2.0 : 2.2)))))))
+            let height = given.map { min(max($0, 0.2), max(0.4, ceiling - 0.1)) } ?? byName
             let base: CGFloat = wallHung || lower.contains("полк") ? 1.3 : (lower.contains("пенал") ? 0.25 : 0)
             let body = material(color, roughness: 0.55)
             add(box(w, height, d, body, at: SCNVector3(0, Float(base + height / 2), 0), chamfer: 0.01))
@@ -200,7 +219,7 @@ enum Room3DBuilder {
         case "appliance":
             let steel = material(UIColor(white: 0.78, alpha: 1), roughness: 0.25, metalness: 0.85)
             let tall = lower.contains("холод") || lower.contains("колонн") || lower.contains("духов")
-            let height: CGFloat = tall ? 2.0 : 0.85
+            let height: CGFloat = given.map { min(max($0, 0.3), 2.3) } ?? (tall ? 2.0 : 0.85)
             add(box(w, height, d, steel, at: SCNVector3(0, Float(height / 2), 0), chamfer: 0.02))
             add(box(0.02, min(0.6, height * 0.4), 0.03, dark, at: SCNVector3(Float(w / 2 - 0.08), Float(height * 0.6), Float(d / 2 + 0.015))))
 
@@ -323,7 +342,8 @@ enum Room3DBuilder {
             if lower.contains("ковёр") || lower.contains("ковер") || lower.contains("коврик") || kind == "decor" {
                 add(box(w, 0.015, d, material(accent, roughness: 1), at: SCNVector3(0, 0.0075, 0), chamfer: 0.005))
             } else {
-                add(box(w, 0.5, d, material(color, roughness: 0.7), at: SCNVector3(0, 0.25, 0), chamfer: 0.03))
+                let h = given.map { min(max($0, 0.1), 2.5) } ?? 0.5
+                add(box(w, h, d, material(color, roughness: 0.7), at: SCNVector3(0, Float(h / 2), 0), chamfer: 0.03))
             }
         }
         return node
@@ -493,10 +513,13 @@ enum Room3DBuilder {
         // Furniture
         if let proposal {
             let separateMirror = proposal.furniture.contains { $0.model == "mirror" }
+            // Холодильник и кухня — только на кухне или в кухне‑гостиной (старые концепции могли поставить их в гостиную).
+            let kitchenHere = RoomKind.kitchenAllowed(RoomKind.detect(plan: plan, proposal: proposal), text: [proposal.roomPurpose, proposal.title, plan.name].joined(separator: " "))
             for (index, item) in proposal.furniture.enumerated() {
+                if !kitchenHere, RoomKind.isKitchenItem(model: item.model, name: item.name) { continue }
                 let paletteColor = palette.count > 2 ? palette[2 + index % max(1, palette.count - 2)] : UIColor(FurnitureStyle.color(item.model))
                 let baseColor = item.color.flatMap { UIColor(hexString: $0) } ?? paletteColor
-                let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror)
+                let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror, height: item.height.map { CGFloat($0) })
                 node.position = SCNVector3(Float(item.x), 0.02, Float(item.y))
                 node.eulerAngles.y = -Float(item.rotation * .pi / 180)
                 if let id = item.material {
@@ -507,8 +530,10 @@ enum Room3DBuilder {
                 scene.rootNode.addChildNode(node)
             }
         } else {
+            // Предметы из скана — своими моделями (кровать — кроватью, диван — диваном), а не шкафами до потолка.
             for object in plan.objects {
-                let node = furniture(kind: "storage", name: object.name, width: CGFloat(max(0.2, object.width)), depth: CGFloat(max(0.2, object.depth)), color: UIColor(white: 0.75, alpha: 1), accent: accent)
+                let kind = FixtureModel.scanned(object.name)
+                let node = furniture(kind: kind, name: object.name, width: CGFloat(max(0.2, object.width)), depth: CGFloat(max(0.2, object.depth)), color: UIColor(white: 0.78, alpha: 1), accent: accent, ceiling: wallHeight, height: object.height.map { CGFloat($0) })
                 node.position = SCNVector3(Float(object.center.x), 0.02, Float(object.center.y))
                 node.eulerAngles.y = -Float(object.rotation)
                 scene.rootNode.addChildNode(node)

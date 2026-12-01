@@ -210,7 +210,7 @@ enum FloorPlanBuilder {
         let objects = room.objects.map { object -> PlanObject in
             let c = object.transform.columns.3
             let axis = object.transform.columns.0
-            return PlanObject(name: objectName(object.category), center: flat(c), width: Double(object.dimensions.x), depth: Double(object.dimensions.z), rotation: atan2(Double(axis.z), Double(axis.x)))
+            return PlanObject(name: objectName(object.category), center: flat(c), width: Double(object.dimensions.x), depth: Double(object.dimensions.z), rotation: atan2(Double(axis.z), Double(axis.x)), height: Double(object.dimensions.y))
         }
         let heights = room.walls.map { Double($0.dimensions.y) }
         let height = heights.isEmpty ? 2.7 : heights.reduce(0, +) / Double(heights.count)

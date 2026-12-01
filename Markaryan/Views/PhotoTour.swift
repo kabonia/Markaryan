@@ -312,6 +312,11 @@ enum PhotoTourStore {
         return frames.count == meta.count ? frames : nil
     }
 
+    /// Кадры уже есть (без чтения картинок — для подписи на кнопке).
+    static func exists(_ key: String) -> Bool {
+        FileManager.default.fileExists(atPath: folder(key).appendingPathComponent("meta.json").path)
+    }
+
     static func save(_ frames: [PhotoTourFrame], key: String) {
         let dir = folder(key)
         try? FileManager.default.removeItem(at: dir)

@@ -58,6 +58,8 @@ struct PlanObject: Codable, Identifiable {
     var depth: Double
     /// Radians, clockwise in plan coordinates.
     var rotation: Double
+    /// Высота по скану, м (нет — у старых сканов и предметов, добавленных руками).
+    var height: Double? = nil
 }
 
 // MARK: - Turned rectangles (furniture footprints, door swings, clearances)

@@ -144,7 +144,7 @@ enum DesignComposer {
 
     /// Lays out the brief and puts the result into `base`.
     static func compose(_ base: DesignProposal, brief: DesignBrief, plan: FloorPlan, room: RoomKind) -> DesignProposal {
-        let layout = LayoutEngine.arrange(brief, in: plan, room: room)
+        let layout = LayoutEngine.arrange(brief, in: plan, room: room, purpose: [base.roomPurpose, base.title].joined(separator: " "))
         var proposal = base
         proposal.furniture = layout.furniture
         proposal.zones = layout.zones

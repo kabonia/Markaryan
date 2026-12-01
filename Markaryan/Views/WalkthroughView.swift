@@ -574,6 +574,8 @@ struct WalkthroughView: View {
     @State private var confirmCine: [PhotoTourFrame]?
     @State private var cineCover: CineCover?
     @StateObject private var cine = CineWalkMaker()
+    /// Есть ли готовые кадры фотореалистичной прогулки и сколько ракурсов — для подписи на кнопке.
+    @State private var tourInfo: (ready: Bool, count: Int)?
     struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
     struct CineCover: Identifiable { let id = UUID(); let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
     /// Кино‑прогулку снимает сам iPhone (глубина кадров — нейросетью на iPhone).
@@ -602,7 +604,10 @@ struct WalkthroughView: View {
             if let progress = cine.progress { CineWalkProgressOverlay(progress: progress, stage: cine.stage) }
         }
         .statusBarHidden()
-        .task { await model.build() }
+        .task {
+            tourInfo = (PhotoTourStore.exists(PhotoTourStore.key(model.map)), PhotoTourStore.poses(model.map).count)
+            await model.build()
+        }
         .onDisappear { model.stop() }
         .sheet(item: $video) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(isPresented: Binding(get: { aiShot != nil }, set: { if !$0 { aiShot = nil } })) {
@@ -690,7 +695,7 @@ struct WalkthroughView: View {
             photoProgress = (index + 1, poses.count)
         }
         guard !frames.isEmpty else { return }
-        if frames.count == poses.count { PhotoTourStore.save(frames, key: PhotoTourStore.key(model.map)) }
+        if frames.count == poses.count { PhotoTourStore.save(frames, key: PhotoTourStore.key(model.map)); tourInfo = (true, poses.count) }
         Haptics.success()
         if cineAvailable, frames.count >= 2 { await makeCine(frames: frames) } else { photoTour = PhotoTourCover(frames: frames) }
     }
@@ -730,20 +735,34 @@ struct WalkthroughView: View {
                     .padding(.top, 12)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
+            if model.after, let room = model.room, model.map.rooms.indices.contains(room), model.map.rooms[room].plan.proposals.isEmpty, model.stage?.hasDesign == true {
+                Text("В этой комнате ещё нет дизайна — она показана как снята. Создайте дизайн в разделе «Дизайн».").font(.caption.weight(.semibold))
+                    .foregroundStyle(.white).multilineTextAlignment(.center).padding(10)
+                    .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12)).padding(.top, 10).padding(.horizontal, 24)
+            }
             Spacer()
             if let note { Text(note.tr).font(.caption).foregroundStyle(.white).padding(10).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12)).padding(.bottom, 8) }
             HStack(alignment: .bottom) {
                 WalkJoystick { model.stick = $0 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 10) {
+                    // Переключатели показывают оба варианта и выбранный — не надо гадать, это состояние или действие.
                     if model.stage?.hasDesign == true {
-                        pill(model.after ? "С дизайном" : "Как сейчас", icon: model.after ? "sparkles" : "cube") { model.after.toggle() }
+                        segmented("Сейчас", "С дизайном", icons: ("cube", "sparkles"), right: model.after) { model.after = $0 }
                     }
-                    pill(model.evening ? "Вечер" : "День", icon: model.evening ? "moon.stars.fill" : "sun.max.fill") { withAnimation { model.evening.toggle() } }
-                    pill(model.touring ? "Стоп" : "Авто‑тур", icon: model.touring ? "pause.fill" : "play.fill") {
+                    segmented("День", "Вечер", icons: ("sun.max.fill", "moon.stars.fill"), right: model.evening) { value in withAnimation { model.evening = value } }
+                    pill(model.touring ? "Остановить тур" : "Авто‑тур по комнатам", icon: model.touring ? "pause.fill" : "play.fill") {
                         if model.touring { model.stopTour() } else { model.startTour() }
                     }
-                    pill(cineAvailable ? "Кино‑прогулка" : "Фото‑тур", icon: cineAvailable ? "film.stack" : "sparkles", filled: true) { openPhotoTour() }
+                    Button { Haptics.tap(); openPhotoTour() } label: {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Label("Фотореалистичная прогулка", systemImage: "film.stack").font(.subheadline.weight(.bold))
+                            Text(photoTourPrice).font(.caption2.weight(.semibold)).opacity(0.85)
+                        }
+                        .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+                    .buttonStyle(PremiumPressStyle())
                     Menu {
                         Section("Фото этого вида") {
                             Button { photo4K(vertical: false) } label: { Label("Фото 4K — 3840 × 2160", systemImage: "photo") }
@@ -764,7 +783,8 @@ struct WalkthroughView: View {
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 14)
-            Text("Тяните по экрану — смотреть, двойное касание пола — подойти").font(.caption2).foregroundStyle(.white.opacity(0.7)).padding(.bottom, 6)
+            Text("Это быстрый 3D‑просмотр. Тяните по экрану — смотреть, джойстик — идти, двойное касание пола — подойти. Фото как в жизни — «Фотореалистичная прогулка».")
+                .font(.caption2).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 6)
         }
         .overlay {
             if bigMap { bigPlan }
@@ -774,6 +794,41 @@ struct WalkthroughView: View {
     private var mapAspect: CGFloat {
         let b = model.map.bounds
         return CGFloat(max(0.5, b.maxY - b.minY) / max(0.5, b.maxX - b.minX))
+    }
+
+    /// Готовые кадры и число ракурсов — считаются один раз при открытии (не на каждом кадре прогулки).
+    private var photoTourReady: Bool { tourInfo?.ready ?? false }
+    private var photoTourCount: Int { tourInfo?.count ?? 0 }
+
+    /// Цена фотореалистичной прогулки под кнопкой: «8 кадров · 16 кредитов» (готовые кадры — бесплатно).
+    private var photoTourPrice: String {
+        if photoTourReady { return "Готово — смотреть бесплатно".tr }
+        let count = photoTourCount
+        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+            return String(format: "ИИ · %lld кадров и видео".tr, count)
+        }
+        return String(format: "ИИ · %lld кадров · %lld кредитов".tr, count, count * credits)
+    }
+
+    /// Два варианта рядом, выбранный подсвечен.
+    private func segmented(_ left: String, _ right: String, icons: (String, String), right isRight: Bool, _ set: @escaping (Bool) -> Void) -> some View {
+        HStack(spacing: 0) {
+            segment(left, icon: icons.0, on: !isRight) { set(false) }
+            segment(right, icon: icons.1, on: isRight) { set(true) }
+        }
+        .padding(3)
+        .background(Color.black.opacity(0.45), in: Capsule())
+    }
+
+    private func segment(_ text: String, icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Label(text.tr, systemImage: icon).font(.caption.weight(.bold))
+                .foregroundStyle(on ? Theme.onAccent : .white.opacity(0.85))
+                .padding(.horizontal, 11).padding(.vertical, 8)
+                .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func pill(_ text: String, icon: String, filled: Bool = false, _ action: @escaping () -> Void) -> some View {

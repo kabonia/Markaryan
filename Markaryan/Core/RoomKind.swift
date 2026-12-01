@@ -107,6 +107,26 @@ enum RoomKind: String, CaseIterable {
     }
     func allows(_ model: String) -> Bool { !forbiddenModels.contains(model) }
 
+    /// Кухня здесь уместна: кухня, кухня‑гостиная или студия, кафе, магазин (холодильная витрина), склад, прочее.
+    static func kitchenAllowed(_ room: RoomKind, text: String) -> Bool {
+        switch room {
+        case .kitchen, .cafe, .shop, .warehouse, .other: return true
+        case .living:
+            let t = text.lowercased()
+            return ["кухн", "студи", "kitchen", "studio", "столов"].contains { t.contains($0) }
+        default: return false
+        }
+    }
+
+    /// Кухонный гарнитур или кухонная техника (холодильник, плита, духовка, посудомойка, вытяжка, микроволновка).
+    static func isKitchenItem(model: String, name: String) -> Bool {
+        if model == "kitchen" { return true }
+        guard model == "appliance" else { return false }
+        let n = name.lowercased()
+        return ["холод", "морозил", "плит", "вароч", "духов", "посудомо", "вытяж", "микроволн", "кофемаш", "fridge", "refrigerator", "oven", "stove", "dishwasher", "hood"]
+            .contains { n.contains($0) }
+    }
+
     /// What the client will get in this room (shown in the design sheet).
     var allowedShort: String {
         switch self {

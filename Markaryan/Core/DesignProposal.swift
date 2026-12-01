@@ -171,6 +171,26 @@ enum FixtureModel {
         if kind == "bath" { return "bathtub" }
         return kind
     }
+
+    /// Предмет из скана комнаты (RoomPlan) → вид модели.
+    static func scanned(_ name: String) -> String {
+        switch name {
+        case "Кровать": return "bed"
+        case "Диван": return "sofa"
+        case "Стол": return "table"
+        case "Стул": return "chair"
+        case "Холодильник", "Духовка", "Посудомойка": return "appliance"
+        case "Плита": return "kitchen"
+        case "Стиральная машина": return "washer"
+        case "Раковина": return "sink"
+        case "Ванна": return "bathtub"
+        case "Унитаз": return "toilet"
+        case "Телевизор": return "tv"
+        case "Лестница": return "stairs"
+        case "Шкаф": return "storage"
+        default: return "object"
+        }
+    }
 }
 
 /// A finished client presentation: the PDF and its pictures in Application Support/MarkaryanPresentations/<folder>.
