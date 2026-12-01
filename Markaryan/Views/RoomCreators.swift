@@ -375,6 +375,9 @@ struct DesignFinishPicker: View {
     @State private var wall: FinishSwatch?
     @State private var floor: FinishFloor?
     @State private var ceiling: FinishSwatch?
+    /// Обои, плитка, рейки, кирпич, камень; nil — покраска.
+    @State private var wallPattern: WallFinish?
+    @State private var paintChosen = false
 
     var body: some View {
         ScrollView {
@@ -382,8 +385,17 @@ struct DesignFinishPicker: View {
                 Text("Выберите отделку сами — 3D, прогулка, фотореализм и смета материалов возьмут её.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 StepCard(number: 1, title: "Стены") {
+                    Text("Цвет").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                     chips(FinishCatalog.walls, selected: wall) { wall = $0 }
                     if let wall { Text(wall.name.tr).font(.caption).foregroundStyle(Theme.muted) }
+                    Text("Отделка: краска, обои, плитка, рейки, кирпич, камень").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 10) {
+                            patternTile(nil)
+                            ForEach(WallFinishCatalog.all) { patternTile($0) }
+                        }
+                        .padding(6)
+                    }
                 }
                 StepCard(number: 2, title: "Пол") {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -408,7 +420,7 @@ struct DesignFinishPicker: View {
                     chips(FinishCatalog.ceilings, selected: ceiling) { ceiling = $0 }
                 }
                 PrimaryButton(title: "Применить отделку", icon: "checkmark.circle") { apply() }
-                    .disabled(wall == nil && floor == nil && ceiling == nil)
+                    .disabled(wall == nil && floor == nil && ceiling == nil && wallPattern == nil && !paintChosen)
             }
             .padding(20)
             .readableWidth()
@@ -416,6 +428,40 @@ struct DesignFinishPicker: View {
         .background(Theme.background)
         .navigationTitle("Отделка").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+        .onAppear {
+            // Уже выбранная отделка стен — подсвечена.
+            let current = store.floorPlans.first { $0.id == planID }?.proposals.first { $0.id == proposalID }
+            if wallPattern == nil { wallPattern = WallFinishCatalog.finish(current?.walls.pattern) }
+        }
+    }
+
+    /// Образец отделки стен: картинка в цвете выбранной краски (обои, белёный кирпич) и название.
+    private func patternTile(_ finish: WallFinish?) -> some View {
+        let chosen = finish == nil ? paintChosen && wallPattern == nil : wallPattern?.id == finish?.id
+        let tinted = finish.map { $0.kind == .wallpaper || $0.id == "brick-white" } ?? false
+        return Button {
+            Haptics.tap()
+            wallPattern = finish
+            paintChosen = finish == nil
+        } label: {
+            VStack(spacing: 4) {
+                Group {
+                    if let finish {
+                        Image(uiImage: WallFinishCatalog.texture(finish, base: tinted ? wall.flatMap { UIColor(hexString: $0.hex) } : nil))
+                            .resizable().scaledToFill()
+                    } else {
+                        wall?.color ?? Color(white: 0.93)
+                    }
+                }
+                .frame(width: 54, height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(chosen ? Theme.gold : .black.opacity(0.08), lineWidth: chosen ? 3 : 1))
+                Text((finish?.name ?? "Покраска").tr).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)
+                    .lineLimit(2).multilineTextAlignment(.center).frame(width: 66)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel((finish?.name ?? "Покраска").tr)
     }
 
     private func chips(_ items: [FinishSwatch], selected: FinishSwatch?, pick: @escaping (FinishSwatch) -> Void) -> some View {
@@ -437,10 +483,21 @@ struct DesignFinishPicker: View {
     private func apply() {
         guard var plan = store.floorPlans.first(where: { $0.id == planID }),
               let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) else { dismiss(); return }
-        if let wall {
+        if let pattern = wallPattern {
+            // Обои и белёный кирпич — в цвете выбранной краски; плитка, рейки, кирпич, камень — свои.
+            let tinted = pattern.kind == .wallpaper || pattern.id == "brick-white"
+            let hex = tinted ? (wall?.hex ?? pattern.hex) : pattern.hex
+            plan.proposals[index].walls.pattern = pattern.id
+            plan.proposals[index].walls.material = pattern.name
+            plan.proposals[index].walls.color = hex
+            plan.proposals[index].walls.english = tinted && wall != nil ? "\(pattern.english) in \(hex) colour" : pattern.english
+        } else if let wall {
+            plan.proposals[index].walls.pattern = ""
             plan.proposals[index].walls.material = "Краска: \(wall.name)"
             plan.proposals[index].walls.color = wall.hex
             plan.proposals[index].walls.english = "smooth matte painted walls in \(wall.hex) colour"
+        } else if paintChosen {
+            plan.proposals[index].walls.pattern = ""
         }
         if let floor, let info = FinishNames.floors[floor.id] {
             plan.proposals[index].floor.material = floor.name

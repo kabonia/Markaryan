@@ -387,6 +387,12 @@ enum Room3DBuilder {
         wallMaterial.normal.intensity = 0.25
         wallMaterial.normal.wrapS = .repeat; wallMaterial.normal.wrapT = .repeat
         wallMaterial.normal.contentsTransform = SCNMatrix4MakeScale(4, 4, 1)
+        // Отделка с рисунком (обои, плитка, рейки, кирпич, камень) вместо краски: стены — с текстурой в метрах.
+        let wallFinish = WallFinishCatalog.finish(proposal?.walls.pattern)
+        if let wallFinish {
+            let tinted = wallFinish.kind == .wallpaper || wallFinish.id == "brick-white"
+            WallFinishCatalog.apply(wallFinish, base: tinted ? UIColor(hexString: proposal?.walls.color ?? "") : nil, to: wallMaterial)
+        }
         let skirting = material(UIColor(white: 0.96, alpha: 1), roughness: 0.6)
         // The scanned line is the inner face of the wall: the wall goes outward with mitred corners (`WallBody`), the same
         // as on the drawings, so furniture stands against the wall and not inside it. Doors and windows are real
@@ -394,6 +400,10 @@ enum Room3DBuilder {
         let body = bodyOverride ?? WallBody(plan: plan)
         func prism(_ polygon: [PlanPoint], from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial) {
             guard top - bottom > 0.005, polygon.count >= 3 else { return }
+            if wallFinish != nil, materialValue === wallMaterial {
+                if let node = meterPrism(polygon, from: bottom, to: top, material: materialValue) { scene.rootNode.addChildNode(node) }
+                return
+            }
             let path = UIBezierPath()
             path.move(to: CGPoint(x: polygon[0].x, y: polygon[0].y))
             for point in polygon.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
@@ -467,6 +477,9 @@ enum Room3DBuilder {
                 let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror)
                 node.position = SCNVector3(Float(item.x), 0.02, Float(item.y))
                 node.eulerAngles.y = -Float(item.rotation * .pi / 180)
+                if let id = item.material {
+                    FurnitureMaterialCatalog.apply(id, to: node, baseColor: baseColor, tint: item.color.flatMap { UIColor(hexString: $0) })
+                }
                 // Имя — номер предмета: в режиме «Дуо» по нему выбирают и двигают мебель прямо в 3D.
                 node.name = "furniture-\(index)"
                 scene.rootNode.addChildNode(node)

@@ -1,3 +1,10 @@
-# Проверка 01.12 (5): выгрузка GLB (плоскость с буквой F, комната, скан) и исправленная проверка панорамы
+# Проверка 01.12 (6): GLB, панорама, отделка стен в 3D (кирпич, плитка, рейки, обои), материалы мебели
 frames:glb
 frames:pano
+room3d
+room3d-brick-red@10
+room3d-tile-metro@10
+room3d-panel-oak@10
+room3d-wallpaper-leaves@10
+finishpicker
+furniture

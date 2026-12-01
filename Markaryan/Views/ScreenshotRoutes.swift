@@ -81,6 +81,10 @@ enum ScreenshotRoute {
             NavigationStack { IdeasGalleryView() }
         } else if route == "furniture" {
             NavigationStack { FurnitureDemoRoute() }
+        } else if route == "finishpicker" {
+            NavigationStack { FurnitureDemoRoute(finishes: true) }
+        } else if route.hasPrefix("room3d") {
+            NavigationStack { Room3DDemoRoute(finish: String(route.dropFirst(6).drop { $0 == "-" })) }
         } else if route == "manualroom" {
             NavigationStack { ManualRoomView() }
         } else if route == "planimage" {
@@ -117,11 +121,16 @@ enum ScreenshotRoute {
 struct FurnitureDemoRoute: View {
     struct Target { let plan: FloorPlan.ID; let proposal: UUID }
     @EnvironmentObject private var store: AppStore
+    /// true — экран «Отделка» (стены, пол, потолок) той же комнаты.
+    var finishes = false
     @State private var target: Target?
 
     var body: some View {
         Group {
-            if let target { FurnitureEditorView(planID: target.plan, proposalID: target.proposal) } else { ProgressView() }
+            if let target {
+                if finishes { DesignFinishPicker(planID: target.plan, proposalID: target.proposal) }
+                else { FurnitureEditorView(planID: target.plan, proposalID: target.proposal) }
+            } else { ProgressView() }
         }
         .onAppear {
             guard target == nil, let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }),
@@ -129,6 +138,25 @@ struct FurnitureDemoRoute: View {
             if !store.floorPlans.contains(where: { $0.id == room.id }) { store.floorPlans.append(room) }
             target = Target(plan: room.id, proposal: proposal.id)
         }
+    }
+}
+/// 3D комнаты из примера: «room3d» — как есть; «room3d-<отделка>» — стены с этой отделкой и мебель из разных материалов.
+struct Room3DDemoRoute: View {
+    let finish: String
+
+    static func sample(_ finish: String) -> (plan: FloorPlan, proposal: DesignProposal)? {
+        guard let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }), var proposal = room.proposals.first else { return nil }
+        if let wall = WallFinishCatalog.finish(finish) {
+            proposal.walls.pattern = wall.id
+            proposal.walls.material = wall.name
+            let materials = ["velvet", "oak", "leather", "brass", "marble", "fabric"]
+            for i in proposal.furniture.indices { proposal.furniture[i].material = materials[i % materials.count] }
+        }
+        return (room, proposal)
+    }
+
+    var body: some View {
+        if let sample = Self.sample(finish) { Room3DView(plan: sample.plan, proposal: sample.proposal) } else { Text("Нет примера") }
     }
 }
 #endif

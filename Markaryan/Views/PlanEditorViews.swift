@@ -131,6 +131,20 @@ struct FurnitureEditorView: View {
         .padding(.vertical, 12)
     }
 
+    private func materialChip(_ material: FurnitureMaterial?, selected: Int) -> some View {
+        let chosen = furniture.indices.contains(selected) && furniture[selected].material == material?.id
+        return Button { change { if furniture.indices.contains(selected) { furniture[selected].material = material?.id } } } label: {
+            HStack(spacing: 5) {
+                if let material { Circle().fill(Color(hex: material.hex) ?? .gray).frame(width: 12, height: 12).overlay(Circle().strokeBorder(.black.opacity(0.12), lineWidth: 1)) }
+                Text((material?.name ?? "Как в концепции").tr).font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: Capsule())
+            .overlay(Capsule().strokeBorder(chosen ? Theme.gold : .clear, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
+    }
+
     /// The selected item in orange, items with a problem dashed in red.
     private func marks(_ viewport: PlanViewport) -> some View {
         let flagged = self.flagged
@@ -239,6 +253,14 @@ struct FurnitureEditorView: View {
                         }
                     }
                     .padding(.vertical, 3).padding(.horizontal, 3)
+                }
+                // Материал предмета: дерево, ткань, кожа, металл, мрамор, стекло — в 3D, GLB и фотореализме.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        materialChip(nil, selected: selected)
+                        ForEach(FurnitureMaterialCatalog.all) { materialChip($0, selected: selected) }
+                    }
+                    .padding(.vertical, 2).padding(.horizontal, 3)
                 }
             } else {
                 Text("Нажмите на предмет и перетащите его. У стены он встанет вплотную и ровно.").font(.caption).foregroundStyle(Theme.muted)

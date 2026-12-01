@@ -27,8 +27,8 @@ enum GLBExport {
     /// Файл модели (USDZ, OBJ…) → GLB во временной папке.
     static func export(model url: URL, name: String) throws -> URL {
         let scene = try SCNScene(url: url, options: nil)
-        let data = try data(scene: scene, package: url.pathExtension.lowercased() == "usdz" ? url : nil)
-        return try save(data, name: name)
+        let bytes = try Self.data(scene: scene, package: url.pathExtension.lowercased() == "usdz" ? url : nil)
+        return try save(bytes, name: name)
     }
 
     /// Готовая сцена (комната, дом) → GLB во временной папке.
@@ -203,7 +203,8 @@ final class GLBBuilder {
     }
 
     private func texture(_ contents: Any?, property: SCNMaterialProperty) -> (index: Int, alpha: Bool)? {
-        guard let contents, let (key, image) = Self.image(contents) else { return nil }
+        guard let contents, let found = Self.image(contents) else { return nil }
+        let (key, image) = found
         let picture: (index: Int, alpha: Bool)
         if let cached = imageIndex[key] {
             picture = cached
