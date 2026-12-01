@@ -57,6 +57,7 @@ struct FloorPlanDetailView: View {
     @State private var savedPictures = false
     @State private var editPlan = false
     @State private var furnitureTarget: FurnitureTarget?
+    @State private var finishTarget: FurnitureTarget?
     /// Расчёт материалов раскрыт прямо на странице комнаты.
     @AppStorage("roomMaterialsOpen") private var materialsOpen = true
     @State private var movingToObject = false
@@ -126,6 +127,7 @@ struct FloorPlanDetailView: View {
         .fullScreenCover(isPresented: $showWalk) { if let plan { WalkthroughView(plan: plan) } }
         .fullScreenCover(isPresented: $editPlan) { NavigationStack { PlanEditorView(planID: planID) } }
         .fullScreenCover(item: $furnitureTarget) { target in NavigationStack { FurnitureEditorView(planID: planID, proposalID: target.id) } }
+        .sheet(item: $finishTarget) { target in NavigationStack { DesignFinishPicker(planID: planID, proposalID: target.id) } }
         .quickLookPreview($modelURL)
         .alert("Название плана", isPresented: $showRename) {
             TextField("Например, гостиная", text: $newName)
@@ -152,6 +154,8 @@ struct FloorPlanDetailView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PlanStepBar(step: $step, done: flow.done)
+                Text(stepHint(step, hasConcept: !plan.proposals.isEmpty))
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
                         .transition(.opacity)
@@ -173,6 +177,15 @@ struct FloorPlanDetailView: View {
             .animation(.snappy(duration: 0.32), value: step)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// Что делать на этом шаге — одной строкой.
+    private func stepHint(_ step: PlanStep, hasConcept: Bool) -> String {
+        switch step {
+        case .measure: return String(format: "Шаг %lld из %lld: %@".tr, 1, 3, "проверьте размеры; материалы и цены — ниже. Дальше — «Дизайн».".tr)
+        case .design: return String(format: "Шаг %lld из %lld: %@".tr, 2, 3, (hasConcept ? "двигайте мебель, меняйте отделку — или создайте ещё вариант." : "нажмите «Выбрать стиль и создать дизайн» — ИИ расставит мебель и подберёт отделку.").tr)
+        case .result: return String(format: "Шаг %lld из %lld: %@".tr, 3, 3, "3D, прогулка, фото и презентация для заказчика.".tr)
+        }
     }
 
     /// Step 1: the room as scanned — the plan, the main numbers, 3D and the plan editor; every other number
@@ -244,11 +257,16 @@ struct FloorPlanDetailView: View {
             mainButton(flow.main(on: .design), plan: plan)
         }
         if let proposal, !isGenerating {
+            // Руками: мебель и отделка; словами: правки ИИ и стиль.
             HStack(spacing: 10) {
                 if !proposal.furniture.isEmpty {
                     Button { furnitureTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Мебель", icon: "hand.draw") }
                         .buttonStyle(PremiumPressStyle())
                 }
+                Button { finishTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Отделка", icon: "paintbrush") }
+                    .buttonStyle(PremiumPressStyle())
+            }
+            HStack(spacing: 10) {
                 Button { withAnimation(.snappy) { showEdits.toggle() } } label: { SecondaryActionLabel(title: "Правки", icon: "text.bubble") }
                     .buttonStyle(PremiumPressStyle())
                 if flow.main(on: .design).action != .createDesign {

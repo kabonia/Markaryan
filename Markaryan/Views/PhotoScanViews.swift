@@ -74,12 +74,15 @@ struct PhotoScanHubView: View {
     @State private var items: [PhotoScanItem] = []
     @State private var capture: CaptureRequest?
     @State private var opened: PhotoScanItem?
+    @State private var lidar = false
     struct CaptureRequest: Identifiable { let id = UUID(); let area: Bool }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 hero
+                StepsBar(steps: ["Снять", "iPhone соберёт", "Мерить и править"], current: items.isEmpty ? 0 : 2,
+                         hint: items.isEmpty ? "выберите «Предмет» или «Территорию» и обойдите объект" : "откройте модель — меряйте, правьте, выгружайте")
                 if PhotoScanStore.captureSupported {
                     HStack(spacing: 10) {
                         startTile(icon: "cube.fill", title: "Предмет", text: "Куча, мебель, деталь, техника", area: false)
@@ -89,10 +92,19 @@ struct PhotoScanHubView: View {
                 } else {
                     InfoNote(text: "Фото‑3D скан снимает iPhone Pro (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».")
                 }
+                // LiDAR‑скан за минуту: сетка на глазах, цвет с кадров (iPhone/iPad с лидаром).
+                if LidarScanModel.supported {
+                    Button { lidar = true } label: {
+                        SecondaryActionLabel(title: "LiDAR‑скан за минуту: комната, предмет, фасад", icon: "dot.radiowaves.left.and.right")
+                    }
+                    .buttonStyle(PremiumPressStyle())
+                }
+                // Панорама 360° — на любом iPhone (как у 3D‑сканеров): комната, двор, объект из одной точки.
+                PanoramaSection()
                 uses
                 if !items.isEmpty {
                     Text("МОИ 3D‑МОДЕЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         ForEach(items) { item in
                             Button { opened = item } label: { PhotoScanTile(item: item) }
                                 .buttonStyle(PremiumCardPressStyle())
@@ -104,6 +116,7 @@ struct PhotoScanHubView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Фото‑3D скан").navigationBarTitleDisplayMode(.inline)
@@ -113,6 +126,14 @@ struct PhotoScanHubView: View {
                 items = PhotoScanStore.list()
                 opened = item
                 store.registerMeaningfulAction()
+            }
+        }
+        .fullScreenCover(isPresented: $lidar) {
+            LidarScanView { item in
+                items = PhotoScanStore.list()
+                opened = item
+                store.registerMeaningfulAction()
+                store.track("lidar_scan_saved")
             }
         }
         .navigationDestination(item: $opened) { item in PhotoModelView(item: item) { items = PhotoScanStore.list() } }
@@ -693,6 +714,9 @@ struct PhotoModelView: View {
     @State private var photos: (url: URL, megabytes: Int)?
     @State private var editing = false
     @State private var confirmRestore = false
+    @State private var linking = false
+    @State private var modelLink: SharedLink?
+    struct SharedLink: Identifiable { let id = UUID(); let url: URL }
     @AppStorage("photoScan.material") private var materialIndex = 0
     @AppStorage("photoScan.tripPrice") private var tripPrice = 0.0
 
@@ -749,6 +773,7 @@ struct PhotoModelView: View {
                 SaveToObjectButton(kind: .photoScan, id: item.id.uuidString, title: title, subtitle: item.createdAt.formatted(date: .abbreviated, time: .omitted))
             }
             .padding(16)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
@@ -777,6 +802,7 @@ struct PhotoModelView: View {
         .confirmationDialog("Вернуть модель, какой она была до правки?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Вернуть исходную") { restoreOriginal() }
         }
+        .sheet(item: $modelLink) { link in ActivityShareSheet(items: [link.url]) }
         .fullScreenCover(isPresented: $editing) {
             MeshEditorView(url: PhotoScanStore.model(item.id), original: PhotoScanStore.original(item.id), title: title) {
                 controller.reload(url: PhotoScanStore.model(item.id))
@@ -960,16 +986,27 @@ struct PhotoModelView: View {
         VStack(spacing: 10) {
             Button { editing = true } label: { SecondaryActionLabel(title: "Править: стереть лишнее, замазать, срезать низ", icon: "eraser") }
                 .buttonStyle(PremiumPressStyle())
+            Button { Task { await shareLink() } } label: {
+                SecondaryActionLabel(title: linking ? "Загружаем модель…" : "Ссылка на 3D: открыть в AR без приложения", icon: "link")
+            }
+            .buttonStyle(PremiumPressStyle())
+            .disabled(linking)
             HStack(spacing: 10) {
                 Button { arURL = PhotoScanStore.model(item.id) } label: { SecondaryActionLabel(title: "В комнату", icon: "arkit") }
                 ShareLink(item: shareURL ?? PhotoScanStore.model(item.id)) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
-                Button { objURL = exportOBJ() } label: { SecondaryActionLabel(title: "OBJ", icon: "shippingbox") }
+                Menu {
+                    Button { objURL = export("obj") } label: { Label("OBJ — SketchUp, ArchiCAD, 3ds Max", systemImage: "shippingbox") }
+                    Button { objURL = export("stl") } label: { Label("STL — 3D‑печать", systemImage: "printer") }
+                    Button { objURL = export("ply") } label: { Label("PLY — облако точек, MeshLab", systemImage: "circle.grid.3x3") }
+                    Button { objURL = namedCopy() } label: { Label("USDZ — Blender, Unreal, AR", systemImage: "arkit") }
+                    Button { Task { await exportGLB() } } label: { Label("GLB — Blender, Unity, Sketchfab, сайты", systemImage: "cube") }
+                } label: { SecondaryActionLabel(title: "Экспорт", icon: "shippingbox") }
             }
             .buttonStyle(PremiumPressStyle())
             if let objURL {
-                ShareLink(item: objURL) { Label("Отправить OBJ", systemImage: "square.and.arrow.up").font(.caption.weight(.semibold)) }
+                ShareLink(item: objURL) { Label(String(format: "Отправить %@".tr, objURL.pathExtension.uppercased()), systemImage: "square.and.arrow.up").font(.caption.weight(.semibold)) }
             }
-            Text("USDZ с фототекстурой открывают Unreal Engine 5 (плагин USD), Blender, Reality Composer; OBJ — SketchUp, ArchiCAD, 3ds Max. Размеры — в метрах.")
+            Text("USDZ с фототекстурой открывают Unreal Engine 5 (плагин USD), Blender, Reality Composer; GLB — Blender, Unity, Sketchfab, сайты и Android; OBJ — SketchUp, ArchiCAD, 3ds Max; STL — 3D‑печать; PLY — MeshLab, CloudCompare. Размеры — в метрах.")
                 .font(.caption2).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
             if let photos {
                 VStack(alignment: .leading, spacing: 8) {
@@ -1023,12 +1060,45 @@ struct PhotoModelView: View {
         do { try FileManager.default.copyItem(at: PhotoScanStore.model(item.id), to: url); return url } catch { return nil }
     }
 
-    private func exportOBJ() -> URL? {
+    /// Выгрузка в другие форматы (ModelIO): OBJ, STL, PLY. Не вышло — USDZ подходит везде.
+    private func export(_ ext: String) -> URL? {
+        guard MDLAsset.canExportFileExtension(ext) else { note = String(format: "Формат %@ на этом iPhone недоступен — отправьте USDZ.".tr, ext.uppercased()); return nil }
         let asset = MDLAsset(url: PhotoScanStore.model(item.id))
         let safe = title.replacingOccurrences(of: "/", with: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe).obj")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe).\(ext)")
         try? FileManager.default.removeItem(at: url)
-        do { try asset.export(to: url); Haptics.success(); return url } catch { note = "Не получилось выгрузить OBJ — отправьте USDZ."; return nil }
+        do { try asset.export(to: url); Haptics.success(); return url } catch {
+            note = String(format: "Не получилось выгрузить %@ — отправьте USDZ.".tr, ext.uppercased())
+            return nil
+        }
+    }
+
+    /// GLB (glTF) с фототекстурой: Blender, Unity, Unreal, Sketchfab, сайты и Android.
+    private func exportGLB() async {
+        let model = PhotoScanStore.model(item.id)
+        let name = title
+        note = nil
+        do {
+            objURL = try await Task.detached(priority: .userInitiated) { try GLBExport.export(model: model, name: name) }.value
+            Haptics.success()
+            store.track("model_export_glb")
+        } catch {
+            note = String(format: "Не получилось выгрузить %@ — отправьте USDZ.".tr, "GLB")
+        }
+    }
+
+    /// Ссылка на модель: на iPhone получателя она откроется в AR, на компьютере — скачается.
+    private func shareLink() async {
+        guard !linking else { return }
+        linking = true
+        note = nil
+        defer { linking = false }
+        do {
+            let url = try await ModelShare.upload(model: PhotoScanStore.model(item.id), title: title, poster: controller.view?.snapshot())
+            modelLink = SharedLink(url: url)
+            Haptics.success()
+            store.track("model_link_shared")
+        } catch { note = error.localizedDescription }
     }
 
     /// Вернуть модель до правки руками.

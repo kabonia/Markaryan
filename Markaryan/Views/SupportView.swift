@@ -37,6 +37,7 @@ struct SupportView: View {
                 }
             }
             .padding(16)
+            .readableWidth()
         }
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("Поддержка")
@@ -177,6 +178,7 @@ struct SupportTicketView: View {
                         }
                     }
                     .padding(16)
+                    .readableWidth()
                 }
                 .onChange(of: ticket?.messages.count) { _, _ in
                     if let last = ticket?.messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }

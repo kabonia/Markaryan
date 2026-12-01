@@ -175,6 +175,21 @@ struct TwinObjectState: Codable, Equatable {
     @Published private(set) var objectStates: [Int: TwinObjectState] = [:]
     /// Какой предмет сейчас двигаем пальцем (nil — камера крутится как обычно).
     @Published var movingObject: Int?
+    /// Что человек сам поставил на участок (деревья, дорожки, бассейн…) — хранится на iPhone для этого обмера.
+    @Published private(set) var userObjects: [TwinObject] = []
+    private var userKey: String { stateKey + ".added" }
+    private struct SavedObject: Codable { var id: Int; var kind: String; var x: Double; var z: Double; var length: Double; var width: Double; var height: Double; var yaw: Double }
+
+    /// Что можно поставить на участок: вид, название, значок, размер (длина, ширина, высота, м).
+    static let plotKinds: [(kind: String, title: String, icon: String, size: (Double, Double, Double))] = [
+        ("tree", "Дерево", "tree.fill", (3, 3, 5)), ("bush", "Куст", "leaf.fill", (1.2, 1.2, 1.2)),
+        ("flowerbed", "Клумба", "camera.macro", (2, 1, 0.3)), ("garden", "Грядка", "carrot.fill", (3, 1.2, 0.25)),
+        ("path", "Дорожка", "road.lanes", (6, 1.2, 0.05)), ("fence", "Забор, секция 3 м", "square.split.bottomrightquarter", (3, 0.1, 1.8)),
+        ("pool", "Бассейн", "figure.pool.swim", (6, 3, 0.1)), ("gazebo", "Беседка", "house.fill", (3.5, 3.5, 3)),
+        ("structure", "Баня или сарай", "house.lodge.fill", (4, 3, 3.2)), ("greenhouse", "Теплица", "sun.max.fill", (4, 3, 2.2)),
+        ("playground", "Детская площадка", "figure.play", (4, 3, 2.4)), ("parking", "Парковка", "parkingsign", (5.5, 3, 0.05)),
+        ("car", "Машина", "car.fill", (4.5, 1.8, 1.5)),
+    ]
     let cameraNode = SCNNode()
     /// Стрелка «север» на земле — подсказка в 3D; на фото для рендера её прячем (ИИ превращает её в красный предмет).
     private(set) var compass = SCNNode()
@@ -209,6 +224,10 @@ struct TwinObjectState: Codable, Equatable {
         }
         if let data = UserDefaults.standard.data(forKey: self.stateKey), let saved = try? JSONDecoder().decode([Int: TwinObjectState].self, from: data) {
             objectStates = saved
+        }
+        if let data = UserDefaults.standard.data(forKey: self.stateKey + ".added"), let saved = try? JSONDecoder().decode([SavedObject].self, from: data) {
+            userObjects = saved.map { TwinObject(id: $0.id, kind: $0.kind, center: P2(x: $0.x, z: $0.z), base: 0, length: $0.length, width: $0.width,
+                                                 height: $0.height, yawDeg: $0.yaw, crown: nil, hiddenByDefault: false) }
         }
         scene.rootNode.addChildNode(objectsNode)
         scene.rootNode.addChildNode(houseNode)
@@ -306,10 +325,38 @@ struct TwinObjectState: Codable, Equatable {
     func setHidden(_ id: Int, _ hidden: Bool) { var s = state(of: id); s.hidden = hidden; save(id, s) }
     func setKind(_ id: Int, _ kind: String) { var s = state(of: id); s.kind = kind; save(id, s) }
     func move(_ id: Int, to p: P2) {
-        guard let o = twin.surroundingObjects.first(where: { $0.id == id }) else { return }
+        guard let o = (twin.surroundingObjects + userObjects).first(where: { $0.id == id }) else { return }
         var s = state(of: id); s.dx = p.x - o.center.x; s.dz = p.z - o.center.z; s.hidden = false; save(id, s)
     }
     func resetObjects() { objectStates = [:]; UserDefaults.standard.removeObject(forKey: stateKey); buildObjects() }
+
+    /// Поставить на участок: перед домом, со сдвигом, чтобы новые предметы не вставали друг в друга.
+    func addUserObject(_ kind: String) {
+        guard let info = Self.plotKinds.first(where: { $0.kind == kind }) else { return }
+        let middle = TwinMath.centroid(twin.polygon)
+        let n = Double(userObjects.count)
+        let reach = max(4, twin.size * 0.75) + info.size.0 / 2
+        let angle = 0.6 + n * 0.9
+        let center = P2(x: middle.x + cos(angle) * reach, z: middle.z + sin(angle) * reach)
+        let id = 100_000 + (userObjects.map(\.id).max().map { $0 - 100_000 + 1 } ?? 0)
+        userObjects.append(TwinObject(id: id, kind: kind, center: center, base: 0, length: info.size.0, width: info.size.1,
+                                      height: info.size.2, yawDeg: 0, crown: kind == "tree" ? info.size.0 / 2 : nil, hiddenByDefault: false))
+        saveUserObjects()
+        movingObject = id
+    }
+
+    func removeUserObject(_ id: Int) {
+        userObjects.removeAll { $0.id == id }
+        objectStates[id] = nil
+        if movingObject == id { movingObject = nil }
+        saveUserObjects()
+    }
+
+    private func saveUserObjects() {
+        let saved = userObjects.map { SavedObject(id: $0.id, kind: $0.kind, x: $0.center.x, z: $0.center.z, length: $0.length, width: $0.width, height: $0.height, yaw: $0.yawDeg) }
+        if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: userKey) }
+        buildObjects()
+    }
     private func save(_ id: Int, _ s: TwinObjectState) {
         objectStates[id] = s
         if let data = try? JSONEncoder().encode(objectStates) { UserDefaults.standard.set(data, forKey: stateKey) }
@@ -318,7 +365,7 @@ struct TwinObjectState: Codable, Equatable {
 
     private func buildObjects() {
         objectsNode.childNodes.forEach { $0.removeFromParentNode() }
-        for o in twin.surroundingObjects {
+        for o in twin.surroundingObjects + userObjects {
             let st = state(of: o.id)
             guard !st.hidden else { continue }
             let center = P2(x: o.center.x + st.dx, z: o.center.z + st.dz)
@@ -387,6 +434,54 @@ struct TwinObjectState: Codable, Equatable {
             root.addChildNode(n)
         case "fence":
             root.addChildNode(box(l, h, 0.06, h / 2, color(UIColor(red: 0.45, green: 0.38, blue: 0.3, alpha: 1), roughness: 0.8), chamfer: 0))
+        case "path", "parking":
+            let stone = color(kind == "path" ? UIColor(red: 0.72, green: 0.68, blue: 0.6, alpha: 1) : UIColor(white: 0.42, alpha: 1), roughness: 0.9)
+            root.addChildNode(box(o.length, 0.05, o.width, 0.03, stone, chamfer: 0))
+        case "pool":
+            root.addChildNode(box(o.length + 0.4, 0.08, o.width + 0.4, 0.04, color(UIColor(white: 0.9, alpha: 1), roughness: 0.6), chamfer: 0))
+            let water = color(UIColor(red: 0.2, green: 0.6, blue: 0.82, alpha: 1), roughness: 0.05, metalness: 0.1)
+            water.transparency = 0.85
+            root.addChildNode(box(o.length, 0.06, o.width, 0.06, water, chamfer: 0))
+        case "flowerbed", "garden":
+            root.addChildNode(box(o.length, 0.2, o.width, 0.1, color(UIColor(red: 0.36, green: 0.27, blue: 0.2, alpha: 1), roughness: 1), chamfer: 0.02))
+            let plants = kind == "garden" ? [UIColor(red: 0.3, green: 0.55, blue: 0.25, alpha: 1)]
+                : [UIColor(red: 0.85, green: 0.3, blue: 0.4, alpha: 1), UIColor(red: 0.95, green: 0.8, blue: 0.3, alpha: 1), UIColor(red: 0.6, green: 0.4, blue: 0.85, alpha: 1)]
+            let rows = max(2, Int(o.length / 0.4)), cols = max(1, Int(o.width / 0.4))
+            for i in 0..<rows {
+                for j in 0..<cols {
+                    let sphere = SCNSphere(radius: 0.12); sphere.materials = [color(plants[(i + j) % plants.count], roughness: 0.9)]
+                    let n = SCNNode(geometry: sphere)
+                    n.position = SCNVector3(Float(-o.length / 2 + (Double(i) + 0.5) * o.length / Double(rows)), 0.28,
+                                            Float(-o.width / 2 + (Double(j) + 0.5) * o.width / Double(cols)))
+                    root.addChildNode(n)
+                }
+            }
+        case "gazebo", "playground":
+            let wood = color(UIColor(red: 0.5, green: 0.36, blue: 0.24, alpha: 1), roughness: 0.85)
+            for (sx, sz) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                let post = SCNBox(width: 0.12, height: CGFloat(h * 0.8), length: 0.12, chamferRadius: 0); post.materials = [wood]
+                let n = SCNNode(geometry: post); n.position = SCNVector3(Float(sx * (l / 2 - 0.1)), Float(h * 0.4), Float(sz * (w / 2 - 0.1))); n.castsShadow = true
+                root.addChildNode(n)
+            }
+            if kind == "gazebo" {
+                let roof = SCNPyramid(width: CGFloat(l + 0.3), height: CGFloat(h * 0.3), length: CGFloat(w + 0.3))
+                roof.materials = [color(look.roof, roughness: 0.4, metalness: 0.3)]
+                let rn = SCNNode(geometry: roof); rn.position = SCNVector3(0, Float(h * 0.8), 0); rn.castsShadow = true
+                root.addChildNode(rn)
+                root.addChildNode(box(l * 0.5, 0.75, w * 0.35, 0.375, wood))
+            } else {
+                root.addChildNode(box(l, 0.1, 0.1, h * 0.8, wood, chamfer: 0))
+                let slide = box(0.5, 0.05, w * 0.9, h * 0.3, color(UIColor(red: 0.9, green: 0.35, blue: 0.25, alpha: 1), roughness: 0.4))
+                slide.eulerAngles.x = 0.6
+                root.addChildNode(slide)
+            }
+        case "greenhouse":
+            let glass = color(UIColor(red: 0.85, green: 0.95, blue: 0.95, alpha: 1), roughness: 0.05, metalness: 0.1)
+            glass.transparency = 0.35
+            root.addChildNode(box(l, h * 0.7, w, h * 0.35, glass, chamfer: 0))
+            let top = SCNCylinder(radius: CGFloat(w / 2), height: CGFloat(l)); top.materials = [glass]
+            let tn = SCNNode(geometry: top); tn.eulerAngles.z = .pi / 2; tn.position = SCNVector3(0, Float(h * 0.7), 0)
+            root.addChildNode(tn)
         case "structure":
             let wallMat = color(UIColor(red: 0.62, green: 0.55, blue: 0.47, alpha: 1), roughness: 0.85)
             root.addChildNode(box(l, h * 0.72, w, h * 0.36, wallMat, chamfer: 0))
@@ -658,6 +753,14 @@ struct TwinObjectState: Codable, Equatable {
     }
 
     // MARK: AR
+
+    /// Модель дома в натуральную величину для Blender, Unity, Sketchfab (GLB).
+    func glb() -> URL? {
+        let export = SCNScene()
+        export.rootNode.addChildNode(houseNode.clone())
+        if showPanels { export.rootNode.addChildNode(panelsNode.clone()) }
+        return try? GLBExport.export(scene: export, name: "Дом".tr)
+    }
 
     /// Модель для AR Quick Look: «на столе» (1:50) или в натуральную величину.
     func usdz(scale: Float) -> URL? {

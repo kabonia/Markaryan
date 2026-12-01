@@ -36,6 +36,7 @@ struct EngineComparisonView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Сравнение движков").helperScreen("Сравнение движков")

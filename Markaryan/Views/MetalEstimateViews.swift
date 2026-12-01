@@ -59,6 +59,8 @@ struct MetalEstimateParamsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 SectionTitle(eyebrow: "Металлоконструкции", title: "Посчитаем по весу металла")
+                StepsBar(steps: ["Опишите конструкцию", "Смета"], current: busy || result != nil ? 1 : 0,
+                         hint: busy ? "считаем смету…" : "впишите размеры и выберите профиль — внизу «Рассчитать смету»")
                 RegionChip()
                 Text("Металл считается по длине каждого профиля и весу метра, работа — по тоннам, окраска — по площади поверхности. Цены — реальные предложения вашего города, раз в неделю.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
@@ -111,6 +113,7 @@ struct MetalEstimateParamsView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)

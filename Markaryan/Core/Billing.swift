@@ -135,6 +135,7 @@ struct BillingView: View {
     static let functions: [(key: String, title: String, note: String, icon: String)] = [
         ("houseScan", "3D‑обмер дома", "стены, окна, двери и крыша по фото", "house.lodge.fill"),
         ("json", "Дизайн‑проект комнаты", "стиль, мебель, отделка по скану", "paintpalette.fill"),
+        ("json", "План квартиры по картинке", "комнаты, стены, двери и окна по фото плана", "doc.viewfinder"),
         ("imageEdit", "Визуализация", "1 фотореалистичный кадр", "photo.fill"),
         ("vision", "Счёт по фото", "сколько штук на фото, разбор фото", "camera.viewfinder"),
         ("smeta", "Смета по документам", "до 2 листов чертежей", "doc.text.fill"),
@@ -263,7 +264,7 @@ struct BillingView: View {
         if let packs = billing.me?.packs, !packs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("ВАШИ ПАКЕТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.gold)
-                ForEach(BillingView.functions.filter { (packs[$0.key] ?? 0) > 0 }, id: \.key) { item in
+                ForEach(BillingView.functions.filter { (packs[$0.key] ?? 0) > 0 && $0.title != "План квартиры по картинке" }, id: \.title) { item in
                     HStack(spacing: 10) {
                         Image(systemName: item.icon).font(.subheadline).foregroundStyle(Theme.orange).frame(width: 26)
                         Text(item.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
@@ -280,7 +281,7 @@ struct BillingView: View {
     private var pricesCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("СКОЛЬКО СТОИТ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.gold)
-            ForEach(BillingView.functions, id: \.key) { item in
+            ForEach(BillingView.functions, id: \.title) { item in
                 if let credits = billing.me?.prices[item.key] {
                     HStack(spacing: 12) {
                         Image(systemName: item.icon).font(.subheadline).foregroundStyle(Theme.orange)
@@ -292,7 +293,7 @@ struct BillingView: View {
                         Spacer(minLength: 6)
                         CreditTag(credits: credits)
                     }
-                    if item.key != BillingView.functions.last?.key { Divider().padding(.leading, 44) }
+                    if item.title != BillingView.functions.last?.title { Divider().padding(.leading, 44) }
                 }
             }
             Label("Бесплатно: калькуляторы, AR‑рулетка, скан комнаты, расчёт материалов, сметы по ценам города, проекты", systemImage: "gift.fill")

@@ -27,6 +27,7 @@ import * as photo3d from './photo3d.js';
 import * as media from './media.js';
 import * as attest from './attest.js';
 import * as pages from './pages.js';
+import * as modelShares from './model-shares.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
@@ -155,6 +156,16 @@ async function handle(req, res) {
   if (req.method === 'GET' && (url.pathname === '/v1/market/resumes' || url.pathname === '/v1/market/owner')) return handleResumeSearch(req, res, url);
   if (url.pathname.startsWith('/v1/auth/avito/') || url.pathname.startsWith('/v1/avito/')) return handleMarket(req, res, url, avito, 'avito', 'Avito');
   // Payments: the page (Russia), ЮKassa and App Store notifications — no app token, every payment is checked with its provider.
+  // Ссылка на 3D‑модель: страница, модель USDZ (AR Quick Look) и снимок — без приложения.
+  const modelPath = /^\/m\/([A-Za-z0-9_-]{12})(?:\.(usdz|jpg))?$/.exec(url.pathname);
+  if (req.method === 'GET' && modelPath) {
+    if (modelPath[2]) {
+      const found = modelShares.file(modelPath[1], modelPath[2]);
+      return found ? sendFile(req, res, found) : send(res, 404, { error: 'Ссылка устарела или не найдена.' });
+    }
+    const page = modelShares.page(modelPath[1]);
+    return page ? html(res, page) : send(res, 404, { error: 'Ссылка устарела или не найдена.' });
+  }
   // Сводка объекта для подрядчика: открывается в браузере без приложения.
   const sharePath = /^\/s\/([A-Za-z0-9_-]{12})(?:\/([0-3])\.jpg)?$/.exec(url.pathname);
   if (req.method === 'GET' && sharePath) {
@@ -203,7 +214,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/create') return send(res, 200, await payments.createYookassa(await readBody(req, 64 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/webhook') return send(res, 200, await payments.yookassaWebhook(await readBody(req, 256 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
-  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media')) return send(res, 404, { error: 'Не найдено' });
+  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media')) return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !sameToken(req.headers['x-app-token'], config.appToken)) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
@@ -232,6 +243,11 @@ async function handle(req, res) {
   if (req.method === 'POST' && ticketPath) return send(res, 200, await support.reply(installId, ticketPath[1], await readBody(req, 2_200_000)));
   if (url.pathname.startsWith('/v1/support/')) return send(res, 404, { error: 'Не найдено' });
   if (req.method === 'POST' && url.pathname === '/v1/share') return send(res, 200, shares.create(installId, await readBody(req, 8_000_000)));
+  // Ссылка на 3D‑модель: тело — сам USDZ (до 80 МБ), потом снимок JPEG.
+  if (req.method === 'PUT' && url.pathname === '/v1/share/model') return send(res, 200, await modelShares.create(installId, req, url.searchParams.get('title')));
+  const posterPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/poster$/.exec(url.pathname);
+  if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024)));
+  if (url.pathname.startsWith('/v1/share/')) return send(res, 404, { error: 'Не найдено' });
   // Совместный доступ к объекту по коду.
   if (req.method === 'POST' && url.pathname === '/v1/objects') return send(res, 200, objectSync.share(installId, await readBody(req, 6_000_000)));
   const objectPath = /^\/v1\/objects\/([A-Z0-9]{8})(\/leave)?$/.exec(url.pathname);
@@ -630,3 +646,4 @@ media.onFailure((job) => refund(job.kind, job.installId, job.ip || '', job.paid 
 media.resume();
 setInterval(() => media.sweep(), 3_600_000).unref();
 setInterval(() => houseScans.cleanup(), 6 * 3600_000).unref();
+setInterval(() => modelShares.enforceCap(), 6 * 3600_000).unref();

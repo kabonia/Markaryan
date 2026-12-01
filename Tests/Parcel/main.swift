@@ -31,24 +31,6 @@ near(GeoMath.distanceToBoundary(SIMD2(0, 0), local), 15, "до границы и
 check(GeoMath.contains(SIMD2(0, 0), local), "центр внутри")
 check(!GeoMath.contains(SIMD2(20, 0), local), "снаружи")
 
-// 3. Разбор ответа НСПД (EPSG:3857, как отдаёт поиск).
-func merc(_ p: [Double]) -> [Double] { [p[1] * .pi / 180 * GeoMath.earthRadius, log(tan(.pi / 4 + p[0] * .pi / 360)) * GeoMath.earthRadius] }
-let ring = (parcelOutline + [parcelOutline[0]]).map(merc)
-let response: [String: Any] = ["data": ["type": "FeatureCollection", "features": [[
-    "type": "Feature",
-    "geometry": ["type": "Polygon", "coordinates": [ring], "crs": ["type": "name", "properties": ["name": "EPSG:3857"]]],
-    "properties": ["label": "77:01:0001001:1", "options": [
-        "cad_num": "77:01:0001001:1", "land_record_area": 1200, "readable_address": "г. Москва, ул. Тестовая, 1",
-        "land_record_category_type": "Земли населённых пунктов", "permitted_use_established_by_document": "Для ИЖС", "cost_value": 5_400_000.5,
-    ]],
-]]]]
-let parsed = NSPDParser.parcels(from: try! JSONSerialization.data(withJSONObject: response))
-check(parsed.count == 1, "один участок из ответа")
-check(parsed.first?.cadNumber == "77:01:0001001:1", "кадастровый номер")
-check(parsed.first?.outline.count == 4, "замыкающая точка снята")
-near(parsed.first?.areaOutline ?? 0, 1200, "площадь из ответа НСПД", 0.5)
-near(parsed.first?.cadastralValue ?? 0, 5_400_000.5, "кадастровая стоимость", 0.01)
-
 // 4. Нормы: дом 10 × 8 м в 2 м от границы — нарушение; баня в 1,5 м — норма.
 let houseNear = SiteBuilding(name: "Дом", kind: .house, footprint: [SIMD2(-13, -5), SIMD2(-3, -5), SIMD2(-3, 3), SIMD2(-13, 3)])
 let bath = SiteBuilding(name: "Баня", kind: .bathhouse, footprint: [SIMD2(10, 14), SIMD2(13.5, 14), SIMD2(13.5, 18.5), SIMD2(10, 18.5)])

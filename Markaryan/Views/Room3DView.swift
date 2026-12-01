@@ -1,5 +1,7 @@
 import SwiftUI
 import SceneKit
+import SceneKit.ModelIO
+import ModelIO
 import Metal
 #if canImport(ImagePlayground)
 import ImagePlayground
@@ -283,14 +285,14 @@ enum Room3DBuilder {
             shade.materials = [dark]
             let shadeNode = SCNNode(geometry: shade); shadeNode.position = SCNVector3(0, Float(ceiling - drop - 0.1), 0)
             add(shadeNode)
-            light(90, at: SCNVector3(0, Float(ceiling - drop - 0.18), 0), reach: 3)
+            light(70, at: SCNVector3(0, Float(ceiling - drop - 0.18), 0), reach: 3)
         case "sconce":
             add(box(0.1, 0.16, 0.04, dark, at: SCNVector3(0, 1.85, 0), chamfer: 0.01))
             let glow = cylinder(0.05, 0.12, material(UIColor(white: 1, alpha: 1), roughness: 0.9), at: SCNVector3(0, 1.85, 0.06))
             glow.geometry?.firstMaterial?.emission.contents = UIColor(red: 1, green: 0.9, blue: 0.75, alpha: 1)
             glow.geometry?.firstMaterial?.emission.intensity = 0.6
             add(glow)
-            light(45, at: SCNVector3(0, 1.85, 0.15), reach: 2.2)
+            light(35, at: SCNVector3(0, 1.85, 0.15), reach: 2.2)
         case "floorlamp":
             add(cylinder(0.15, 0.03, dark, at: SCNVector3(0, 0.015, 0)))
             add(cylinder(0.012, 1.5, dark, at: SCNVector3(0, 0.75, 0)))
@@ -298,9 +300,25 @@ enum Room3DBuilder {
             shade.materials = [material(UIColor(red: 1, green: 0.95, blue: 0.85, alpha: 1), roughness: 0.9)]
             let shadeNode = SCNNode(geometry: shade); shadeNode.position = SCNVector3(0, 1.55, 0)
             add(shadeNode)
-            light(80, at: SCNVector3(0, 1.45, 0), reach: 3)
+            light(55, at: SCNVector3(0, 1.45, 0), reach: 2.6)
         case "hiddenlight":
             break // LED strips and spots: the ceiling spot grid already lights the room
+        case "stairs":
+            // Прямой марш: подступенок 17 см, проступь — по глубине; низ спереди (+z), верх — у задней кромки, у потолка.
+            let rise: CGFloat = 0.17
+            let steps = max(3, Int((ceiling / rise).rounded(.down)))
+            let tread = d / CGFloat(steps)
+            for i in 0..<steps {
+                let top = CGFloat(i + 1) * rise
+                let z = Float(d / 2 - tread * (CGFloat(i) + 0.5))
+                add(box(w, top - 0.04, tread, white, at: SCNVector3(0, Float((top - 0.04) / 2), z), chamfer: 0.002))
+                add(box(w + 0.02, 0.04, tread + 0.02, wood, at: SCNVector3(0, Float(top - 0.02), z), chamfer: 0.006))
+            }
+            // Поручень вдоль марша на высоте 0,9 м.
+            let height = CGFloat(steps) * rise
+            let rail = box(0.05, 0.05, (d * d + height * height).squareRoot(), dark, at: SCNVector3(Float(w / 2 - 0.04), Float(height / 2 + 0.9), 0), chamfer: 0.02)
+            rail.eulerAngles.x = Float(atan2(height, d))
+            add(rail)
         default: // decor, rug, anything else
             if lower.contains("ковёр") || lower.contains("ковер") || lower.contains("коврик") || kind == "decor" {
                 add(box(w, 0.015, d, material(accent, roughness: 1), at: SCNVector3(0, 0.0075, 0), chamfer: 0.005))
@@ -362,6 +380,12 @@ enum Room3DBuilder {
         // or 2.4 m of tiles (4 × 600 mm).
         let tiles = Float(max(1, max(b.maxX - b.minX, b.maxY - b.minY) / (tiledFloor ? 2.4 : 1.6)))
         floorMaterial.diffuse.contentsTransform = SCNMatrix4MakeScale(tiles, tiles, 1)
+        // Пол, выбранный в «Отделке» (фото пола или свой материал): картинка образца, повтор — по его размеру.
+        if let pattern = proposal?.floor.pattern, !pattern.isEmpty, let photo = UserMaterialFiles.image(pattern) ?? SurfaceArt.photoImage(pattern) {
+            let span = UserMaterialFiles.material(pattern)?.sizeMeters ?? CGSize(width: 2, height: 2)
+            floorMaterial.diffuse.contents = photo
+            floorMaterial.diffuse.contentsTransform = SCNMatrix4MakeScale(Float((b.maxX - b.minX) / span.width), Float((b.maxY - b.minY) / span.height), 1)
+        }
         floorShape.materials = [floorMaterial]
         let floor = SCNNode(geometry: floorShape)
         floor.eulerAngles.x = .pi / 2
@@ -385,6 +409,12 @@ enum Room3DBuilder {
         wallMaterial.normal.intensity = 0.25
         wallMaterial.normal.wrapS = .repeat; wallMaterial.normal.wrapT = .repeat
         wallMaterial.normal.contentsTransform = SCNMatrix4MakeScale(4, 4, 1)
+        // Отделка с рисунком (обои, плитка, рейки, кирпич, камень) вместо краски: стены — с текстурой в метрах.
+        let wallFinish = WallFinishCatalog.finish(proposal?.walls.pattern)
+        if let wallFinish {
+            let tinted = wallFinish.kind == .wallpaper || wallFinish.id == "brick-white"
+            WallFinishCatalog.apply(wallFinish, base: tinted ? UIColor(hexString: proposal?.walls.color ?? "") : nil, to: wallMaterial)
+        }
         let skirting = material(UIColor(white: 0.96, alpha: 1), roughness: 0.6)
         // The scanned line is the inner face of the wall: the wall goes outward with mitred corners (`WallBody`), the same
         // as on the drawings, so furniture stands against the wall and not inside it. Doors and windows are real
@@ -392,6 +422,10 @@ enum Room3DBuilder {
         let body = bodyOverride ?? WallBody(plan: plan)
         func prism(_ polygon: [PlanPoint], from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial) {
             guard top - bottom > 0.005, polygon.count >= 3 else { return }
+            if wallFinish != nil, materialValue === wallMaterial {
+                if let node = meterPrism(polygon, from: bottom, to: top, material: materialValue) { scene.rootNode.addChildNode(node) }
+                return
+            }
             let path = UIBezierPath()
             path.move(to: CGPoint(x: polygon[0].x, y: polygon[0].y))
             for point in polygon.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
@@ -460,10 +494,16 @@ enum Room3DBuilder {
         if let proposal {
             let separateMirror = proposal.furniture.contains { $0.model == "mirror" }
             for (index, item) in proposal.furniture.enumerated() {
-                let baseColor = palette.count > 2 ? palette[2 + index % max(1, palette.count - 2)] : UIColor(FurnitureStyle.color(item.model))
+                let paletteColor = palette.count > 2 ? palette[2 + index % max(1, palette.count - 2)] : UIColor(FurnitureStyle.color(item.model))
+                let baseColor = item.color.flatMap { UIColor(hexString: $0) } ?? paletteColor
                 let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror)
                 node.position = SCNVector3(Float(item.x), 0.02, Float(item.y))
                 node.eulerAngles.y = -Float(item.rotation * .pi / 180)
+                if let id = item.material {
+                    FurnitureMaterialCatalog.apply(id, to: node, baseColor: baseColor, tint: item.color.flatMap { UIColor(hexString: $0) })
+                }
+                // Имя — номер предмета: в режиме «Дуо» по нему выбирают и двигают мебель прямо в 3D.
+                node.name = "furniture-\(index)"
                 scene.rootNode.addChildNode(node)
             }
         } else {
@@ -494,16 +534,16 @@ enum Room3DBuilder {
                 var x = b.minX + spacing / 2
                 while x < b.maxX { var z = b.minY + spacing / 2; while z < b.maxY { if pointInPolygon(PlanPoint(x: x, y: z), outline) { spots += 1 }; z += spacing }; x += spacing }
             }
-            let spotIntensity = CGFloat(min(170, max(70, plan.area * 32 / Double(max(1, spots)))))
+            let spotIntensity = CGFloat(min(120, max(50, plan.area * 22 / Double(max(1, spots)))))
             var x = b.minX + spacing / 2
             while x < b.maxX {
                 var z = b.minY + spacing / 2
                 while z < b.maxY {
                     if pointInPolygon(PlanPoint(x: x, y: z), outline) {
                         let lamp = SCNNode(); lamp.light = SCNLight(); lamp.light?.type = .spot; lamp.light?.intensity = spotIntensity
-                        lamp.light?.spotInnerAngle = 30; lamp.light?.spotOuterAngle = 95
+                        lamp.light?.spotInnerAngle = 22; lamp.light?.spotOuterAngle = 70
                         lamp.light?.color = UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
-                        lamp.light?.attenuationStartDistance = 0.4; lamp.light?.attenuationEndDistance = 5
+                        lamp.light?.attenuationStartDistance = 0.1; lamp.light?.attenuationEndDistance = 5
                         lamp.name = "roomLight"
                         lamp.light?.castsShadow = !walk; lamp.light?.shadowRadius = 10; lamp.light?.shadowSampleCount = 6
                         lamp.light?.shadowColor = UIColor.black.withAlphaComponent(0.28)
@@ -519,7 +559,7 @@ enum Room3DBuilder {
                 x += spacing
             }
             sun.light?.intensity = plan.windows.isEmpty ? 60 : 450 // no daylight in a room without windows
-            ambient.light?.intensity = 140
+            ambient.light?.intensity = 165 // мягкая заливка: углы не проваливаются, когда споты стали уже
         }
 
         // Camera
@@ -535,6 +575,12 @@ enum Room3DBuilder {
         camera.camera?.screenSpaceAmbientOcclusionIntensity = 1.1 // contact shadows in corners and under furniture
         camera.camera?.screenSpaceAmbientOcclusionRadius = 0.35
         camera.camera?.vignettingIntensity = mode == .interior ? 0.25 : 0
+        if mode == .interior {
+            camera.camera?.whitePoint = 2.6
+            camera.camera?.exposureOffset = -0.25
+        } else {
+            camera.camera?.whitePoint = 2.0
+        }
         if mode == .interior, let shot {
             // Exact shot computed from the real plan and furniture.
             camera.camera?.fieldOfView = plan.area < 8 ? 78 : (plan.area < 16 ? 70 : 64)
@@ -756,10 +802,14 @@ struct Room3DView: View {
     @EnvironmentObject private var store: AppStore
     let plan: FloorPlan
     let proposal: DesignProposal?
+    /// Вид при открытии (проверочные кадры); обычно — интерьер.
+    var initialMode: Room3DViewMode = .interior
     @State private var scene: SCNScene?
     @State private var controller = Room3DController()
     @State private var shareFile: SharedFile?
     @State private var mode: Room3DViewMode = .interior
+    @State private var linkFile: LinkItem?
+    struct LinkItem: Identifiable { let id = UUID(); let url: URL }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -774,6 +824,14 @@ struct Room3DView: View {
                     .padding(.horizontal, 12).padding(.vertical, 7).background(.ultraThinMaterial, in: Capsule())
                 HStack(spacing: 10) {
                     Button { scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: mode) } label: { SecondaryActionLabel(title: "Сбросить вид", icon: "arrow.counterclockwise") }
+                    // Модель комнаты для архитектора: USDZ (Blender, 3ds Max, AR), OBJ (SketchUp, ArchiCAD), STL.
+                    Menu {
+                        Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
+                        Button { exportModel("glb") } label: { Label("GLB — Blender, Unity, Sketchfab, сайты", systemImage: "cube") }
+                        Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
+                        Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
+                        Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
+                    } label: { SecondaryActionLabel(title: "3D‑модель", icon: "square.and.arrow.up") }
                 }
                 .buttonStyle(PremiumPressStyle())
             }
@@ -786,8 +844,47 @@ struct Room3DView: View {
         .navigationTitle(proposal?.title ?? plan.name).helperScreen(proposal?.title ?? plan.name)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
-        .task { if scene == nil { scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: mode); store.track("room_3d_open") } }
+        .sheet(item: $linkFile) { link in ActivityShareSheet(items: [link.url]) }
+        .task {
+            if scene == nil {
+                if mode != initialMode { mode = initialMode }
+                scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: initialMode)
+                store.track("room_3d_open")
+            }
+        }
         .onChange(of: mode) { _, newMode in scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: newMode) }
+    }
+
+    /// Ссылка на модель комнаты: заказчик откроет её в AR на своём iPhone.
+    private func shareModelLink() async {
+        let model = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: .top)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("room-\(UUID().uuidString).usdz")
+        guard model.write(to: file, options: nil, delegate: nil, progressHandler: nil) else { return }
+        defer { try? FileManager.default.removeItem(at: file) }
+        if let url = try? await ModelShare.upload(model: file, title: proposal?.title ?? plan.name, poster: controller.snapshot()) {
+            Haptics.success()
+            linkFile = LinkItem(url: url)
+            store.track("room_link_shared")
+        }
+    }
+
+    /// Выгрузить модель комнаты с мебелью (вид «сверху», без потолка) в файл для других программ.
+    private func exportModel(_ ext: String) {
+        let model = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: .top)
+        let safe = (proposal?.title ?? plan.name).replacingOccurrences(of: "/", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe).\(ext)")
+        try? FileManager.default.removeItem(at: url)
+        if ext == "usdz" {
+            guard model.write(to: url, options: nil, delegate: nil, progressHandler: nil) else { return }
+        } else if ext == "glb" {
+            guard let data = try? GLBExport.data(scene: model), (try? data.write(to: url, options: .atomic)) != nil else { return }
+        } else {
+            guard MDLAsset.canExportFileExtension(ext) else { return }
+            do { try MDLAsset(scnScene: model).export(to: url) } catch { return }
+        }
+        Haptics.success()
+        shareFile = SharedFile(url: url)
+        store.track("room_model_export_\(ext)")
     }
 
     private func share() {
@@ -855,6 +952,7 @@ struct RenderResultView: View {
                 InfoNote(text: "Фото создано ИИ по 3D‑макету. Материалы и детали — художественные; размеры и расстановка соответствуют плану.")
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Фотореализм").helperScreen("Фотореализм")

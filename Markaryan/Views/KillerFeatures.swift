@@ -77,6 +77,7 @@ struct QuoteCheckView: View {
                 if let reading { resultView(reading) }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Проверка сметы").navigationBarTitleDisplayMode(.inline).featureIntro(.quoteCheck)
@@ -298,6 +299,7 @@ struct ReceiptScanView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Чек → в бюджет").navigationBarTitleDisplayMode(.inline).featureIntro(.receipt)
@@ -409,6 +411,7 @@ struct PhotoRoomView: View {
                 if let reading { sizesCard(reading) }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Размеры по фото").navigationBarTitleDisplayMode(.inline).featureIntro(.photoRoom)

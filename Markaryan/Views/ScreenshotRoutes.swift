@@ -77,6 +77,26 @@ enum ScreenshotRoute {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
         } else if route == "finish" {
             NavigationStack { FinishTryOnView() }
+        } else if route == "ideas" {
+            NavigationStack { IdeasGalleryView() }
+        } else if route == "furniture" {
+            NavigationStack { FurnitureDemoRoute() }
+        } else if route == "usermaterials" {
+            NavigationStack { UserMaterialsView().onAppear { UserMaterialDemo.seed() } }
+        } else if route == "usermaterial-add" {
+            UserMaterialEditor(use: .floor)
+        } else if route == "floors" {
+            NavigationStack { FloorsDemoRoute() }
+        } else if route == "templates" {
+            NavigationStack { RoomTemplatesView() }
+        } else if route == "finishpicker" {
+            NavigationStack { FurnitureDemoRoute(finishes: true) }
+        } else if route.hasPrefix("room3d") {
+            NavigationStack { Room3DDemoRoute(finish: String(route.dropFirst(6).drop { $0 == "-" })) }
+        } else if route == "manualroom" {
+            NavigationStack { ManualRoomView() }
+        } else if route == "planimage" {
+            NavigationStack { PlanFromImageView() }
         } else if route == "finishrun" {
             NavigationStack { FinishTryOnView(initialSource: DemoRenders.image("finish-demo-before"), autoTryOn: true) }
         } else if route == "frames:finish" {
@@ -85,6 +105,10 @@ enum ScreenshotRoute {
             CICineCheck()
         } else if route == "frames:mesh" {
             CIMeshCheck()
+        } else if route == "frames:pano" {
+            CIPanoramaCheck()
+        } else if route == "frames:glb" {
+            CIGLBCheck()
         } else if route == "meshedit" {
             let item = PhotoScanStore.sample()
             MeshEditorView(url: PhotoScanStore.model(item.id), original: FileManager.default.temporaryDirectory.appendingPathComponent("original.usdz"), title: item.title)
@@ -99,6 +123,109 @@ enum ScreenshotRoute {
         } else {
             Text("Неизвестный маршрут: \(route)")
         }
+    }
+}
+/// Редактор мебели на примере квартиры — проверка «Дуо» (план и 3D вместе) на телефоне, iPad и широком экране.
+struct FurnitureDemoRoute: View {
+    struct Target { let plan: FloorPlan.ID; let proposal: UUID }
+    @EnvironmentObject private var store: AppStore
+    /// true — экран «Отделка» (стены, пол, потолок) той же комнаты.
+    var finishes = false
+    @State private var target: Target?
+
+    var body: some View {
+        Group {
+            if let target {
+                if finishes { DesignFinishPicker(planID: target.plan, proposalID: target.proposal) }
+                else { FurnitureEditorView(planID: target.plan, proposalID: target.proposal) }
+            } else { ProgressView() }
+        }
+        .onAppear {
+            guard target == nil, let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }),
+                  let proposal = room.proposals.first else { return }
+            if !store.floorPlans.contains(where: { $0.id == room.id }) { store.floorPlans.append(room) }
+            target = Target(plan: room.id, proposal: proposal.id)
+        }
+    }
+}
+/// 3D комнаты из примера: «room3d» — как есть; «room3d-<отделка>» — стены с этой отделкой и мебель из разных материалов.
+struct Room3DDemoRoute: View {
+    let finish: String
+
+    static func sample(_ finish: String) -> (plan: FloorPlan, proposal: DesignProposal)? {
+        guard let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }), var proposal = room.proposals.first else { return nil }
+        if finish == "userfloor" {
+            let (floorKey, wallKey) = UserMaterialDemo.seed()
+            proposal.floor.pattern = floorKey
+            proposal.walls.pattern = wallKey
+        }
+        if finish == "stairs" {
+            let b = room.bounds
+            // Камера стоит в верхнем левом углу и смотрит в комнату — лестница у дальней (правой) стены.
+            proposal.furniture.append(DesignFurniture(name: "Лестница компактная", kind: "stairs", x: b.maxX - 1.5, y: b.maxY - 0.5,
+                                                      width: 0.9, depth: 2.6, rotation: 90))
+        }
+        if let wall = WallFinishCatalog.finish(finish) {
+            proposal.walls.pattern = wall.id
+            proposal.walls.material = wall.name
+            let materials = ["velvet", "oak", "leather", "brass", "marble", "fabric"]
+            for i in proposal.furniture.indices { proposal.furniture[i].material = materials[i % materials.count] }
+        }
+        return (room, proposal)
+    }
+
+    var body: some View {
+        if let sample = Self.sample(finish == "iso" ? "" : finish) {
+            Room3DView(plan: sample.plan, proposal: sample.proposal, initialMode: finish == "iso" ? .top : .interior)
+        } else { Text("Нет примера") }
+    }
+}
+/// Двухэтажная квартира из примера: последняя комната — на втором этаже (переключатель этажей и бледный этаж под планом).
+struct FloorsDemoRoute: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var apartmentID: UUID?
+
+    var body: some View {
+        Group {
+            if let apartmentID { ApartmentView(apartmentID: apartmentID) } else { ProgressView() }
+        }
+        .onAppear {
+            guard apartmentID == nil else { return }
+            let id = UUID()
+            var rooms = DemoContent.apartment().rooms.enumerated().map { index, plan -> FloorPlan in
+                var copy = plan
+                copy.id = UUID()
+                copy.apartmentID = id
+                copy.apartmentName = "Двухэтажная квартира"
+                copy.createdAt = Date().addingTimeInterval(Double(index) * 0.001)
+                return copy
+            }
+            if rooms.count > 1 { rooms[rooms.count - 1].level = 1 }
+            store.floorPlans.append(contentsOf: rooms)
+            apartmentID = id
+        }
+    }
+}
+/// Образцы «своих материалов» для проверочных кадров: шахматная плитка 30 × 30 (пол) и полосатые обои 53 см (стены).
+@MainActor enum UserMaterialDemo {
+    @discardableResult static func seed() -> (floor: String, wall: String) {
+        let store = UserMaterialStore.shared
+        func art(_ draw: (CGContext, CGFloat) -> Void) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512)).image { ctx in draw(ctx.cgContext, 512) }
+        }
+        let floor = store.items.first { $0.name == "Плитка шахматка 30×30" } ?? store.add(image: art { c, s in
+            for i in 0..<2 { for j in 0..<2 {
+                c.setFillColor((i + j) % 2 == 0 ? UIColor(white: 0.92, alpha: 1).cgColor : UIColor(red: 0.18, green: 0.25, blue: 0.3, alpha: 1).cgColor)
+                c.fill(CGRect(x: CGFloat(i) * s / 2, y: CGFloat(j) * s / 2, width: s / 2, height: s / 2))
+            } }
+            c.setFillColor(UIColor.systemRed.cgColor); c.fill(CGRect(x: 0, y: 0, width: s, height: 10))   // верх картинки — красная полоса
+        }, name: "Плитка шахматка 30×30", uses: [.floor], width: 30, height: 30, price: 1890)
+        let wall = store.items.first { $0.name == "Обои «Полоса»" } ?? store.add(image: art { c, s in
+            c.setFillColor(UIColor(red: 0.86, green: 0.82, blue: 0.74, alpha: 1).cgColor); c.fill(CGRect(x: 0, y: 0, width: s, height: s))
+            c.setFillColor(UIColor(red: 0.42, green: 0.52, blue: 0.47, alpha: 1).cgColor)
+            for k in 0..<4 { c.fill(CGRect(x: CGFloat(k) * s / 4, y: 0, width: s / 10, height: s)) }
+        }, name: "Обои «Полоса»", uses: [.wall], width: 53, height: 53, price: 650)
+        return (floor?.key ?? "", wall?.key ?? "")
     }
 }
 #endif

@@ -77,6 +77,7 @@ struct TendersListView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Тендеры подрядчиков").navigationBarTitleDisplayMode(.inline)

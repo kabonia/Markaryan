@@ -147,6 +147,7 @@ struct RoomScanView: View {
                 Image(systemName: "cube.transparent").font(.system(size: 52, weight: .semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 96, height: 96).background(Theme.orange, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                 Text("Планировка за минуту").font(.system(.largeTitle, weight: .bold)).tracking(-1)
+                StepsBar(steps: ["Подготовка", "Скан", "План и дизайн"], current: 0, hint: "включите свет, откройте двери — затем «Начать сканирование»")
                 Text("iPhone Pro сканирует комнату: стены, окна, двери и мебель. Получите точный план сверху с размерами, 3D‑модель и дизайн‑проект от ИИ прямо по этой планировке.").foregroundStyle(Theme.muted)
                 VStack(alignment: .leading, spacing: 10) {
                     Label("Включите свет и откройте двери", systemImage: "lightbulb")
@@ -187,6 +188,7 @@ struct RoomScanView: View {
                 }
             }
             .padding(24)
+            .readableWidth()
         }
     }
 

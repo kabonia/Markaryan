@@ -47,7 +47,7 @@ struct DesignRequestSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(style == nil ? "Стиль — выберите карточку" : "Стиль").font(.headline)
                         .foregroundStyle(style == nil ? Theme.orange : Theme.ink)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         ForEach(DesignStyle.all) { item in
                             Button { Haptics.tap(); withAnimation(.snappy) { style = item } } label: {
                                 StyleCard(style: item, selected: style?.id == item.id, preview: previews[item.id], loading: loadingStyle == item.id)
@@ -73,6 +73,7 @@ struct DesignRequestSheet: View {
                 .opacity(purpose.isEmpty || style == nil ? 0.5 : 1)
             }
             .padding(20)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)

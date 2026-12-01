@@ -250,6 +250,7 @@ struct OnboardingView: View {
                 }
             }
             .padding(.horizontal, 22).padding(.bottom, 30)
+            .readableWidth()
         }
         .scrollIndicators(.hidden)
     }

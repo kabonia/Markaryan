@@ -59,7 +59,9 @@ enum FinishEngine {
             depth = try? await OnDeviceVision.shared.depth(cg)
         }
         await progress(0.55, "Кладём отделку с вашим светом и тенями".tr)
-        let texture = choice.floor.flatMap { Bundle.main.url(forResource: "texture-\($0)", withExtension: "jpg") }.flatMap { UIImage(contentsOfFile: $0.path)?.cgImage }
+        let texture = choice.floor.flatMap { id in
+            UserMaterialFiles.image(id)?.cgImage ?? Bundle.main.url(forResource: "texture-\(id)", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path)?.cgImage }
+        }
         let result = try await Task.detached(priority: .userInitiated) {
             try FinishEngine.render(cg, segmentation: segmentation, depth: depth, choice: choice, floorTexture: texture)
         }.value
@@ -247,7 +249,7 @@ enum FinishEngine {
     /// дальше — точное пересечение луча камеры с полом. Доски идут «вглубь» комнаты.
     static func layFloor(_ r: inout [Float], _ g: inout [Float], _ b: inout [Float], lum: [Float], mask raw: [Float],
                          w: Int, h: Int, depth: VisionGrid?, choice: FinishChoice, texture: CGImage, wallRef: Float?, k: Float) {
-        guard let id = choice.floor, let span = spans[id] else { return }
+        guard let id = choice.floor, let span = spans[id] ?? UserMaterialFiles.span(id) else { return }
         let n = w * h
         let mask = keepLights(raw, lum: lum)
         // Верхний край пола: горизонт обязан быть выше.

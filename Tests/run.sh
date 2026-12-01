@@ -24,3 +24,15 @@ swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE
 
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" Tests/Walk/main.swift -o "$OUT/markaryan-walk-tests"
 "$OUT/markaryan-walk-tests"
+
+# LiDAR‑скан: куски сетки в мире, цвет из кадров, закрытые кадры не красят.
+swiftc -swift-version 5 -O "$CORE/LidarMesher.swift" Tests/Lidar/main.swift -o "$OUT/markaryan-lidar-tests"
+"$OUT/markaryan-lidar-tests"
+
+# Готовые комнаты: строятся, мебель стоит по правилам (проходы, двери, окна), отделка и материалы читаются.
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/RoomTemplates.swift" Tests/Templates/main.swift -o "$OUT/markaryan-templates-tests"
+"$OUT/markaryan-templates-tests"
+
+# Этажи: квартира по этажам в общих координатах, этаж сохраняется, лестница в каталоге.
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" Tests/Levels/main.swift -o "$OUT/markaryan-levels-tests"
+"$OUT/markaryan-levels-tests"

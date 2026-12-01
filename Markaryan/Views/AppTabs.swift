@@ -83,6 +83,7 @@ struct ProjectsTabView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Проект").helperScreen("Проект").featureIntro(.project)
@@ -432,6 +433,7 @@ struct ProfileTabView: View {
                     }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Профиль").helperScreen("Профиль")

@@ -75,7 +75,7 @@ struct HomeView: View {
                     HomeSectionHeader(eyebrow: "Популярное", title: "Инструменты")
                     Button { store.showHouseScan = true } label: { HouseScanHomeCard(paused: !visible) }
                         .buttonStyle(PremiumCardPressStyle())
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         NavigationLink { PhotoScanHubView() } label: {
                             HomeToolCard(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ")
                         }
@@ -159,6 +159,7 @@ struct HomeView: View {
 
             }
             .padding(20)
+            .readableWidth()
         }
         .background(HomeBackdrop())
         .toolbar(.hidden, for: .navigationBar)
@@ -805,6 +806,7 @@ struct ProjectPhotoDiaryView: View {
                     }
                 }
             }.padding(20)
+            .readableWidth()
         }.background(Theme.background).navigationTitle("Фото‑дневник").helperScreen("Фото‑дневник").navigationBarTitleDisplayMode(.inline)
             .onChange(of: item) { _, selected in Task { await importPhoto(selected) } }
             .sheet(isPresented: $showCamera) { CameraCaptureView(image: $cameraImage).ignoresSafeArea() }
@@ -973,12 +975,12 @@ struct HouseScanHomeCard: View {
                     Spacer()
                     Image(systemName: "arrow.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
                 }
-                Text("Обойдите дом с iPhone — получите 3D‑модель с точными размерами стен и крыши, площади кровли и фасадов для сметы и проверку по границам участка из Росреестра.")
+                Text("Обойдите дом с iPhone — получите 3D‑модель с точными размерами стен и крыши, площади кровли и фасадов для сметы.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {
                     Label("5–10 мин обход", systemImage: "figure.walk")
                     Label("до сантиметров", systemImage: "scope")
-                    Label("кадастр", systemImage: "map")
+                    Label("крыша и фасады", systemImage: "house")
                 }
                 .font(.caption2.weight(.semibold)).foregroundStyle(Theme.gold)
             }

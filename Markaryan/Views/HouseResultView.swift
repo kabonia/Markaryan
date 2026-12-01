@@ -44,6 +44,7 @@ struct HouseScansView: View {
                     if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 }
                 .padding(20)
+                .readableWidth()
             }
             .background(Theme.background)
             .navigationTitle("Мои обмеры")
@@ -183,6 +184,7 @@ struct HouseResultView: View {
                 quality
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Макет дома")

@@ -67,6 +67,8 @@ jobs:
           command -v fastlane >/dev/null || brew install fastlane
           # Версия не указана — текущая редактируемая («Подготовка к отправке»).
           ARGS=(--api_key_path "$RUNNER_TEMP/asc.json")
+          # Из main без кнопки: версия — строка «version: 1.4» в .github/release.request (иначе текущая редактируемая).
+          [ -z "$VERSION" ] && VERSION=$(sed -n 's/^version: *//p' .github/release.request | head -1)
           [ -n "$VERSION" ] && ARGS+=(--app_version "$VERSION")
           [ "$SHOTS" = "true" ] && ARGS+=(--skip_screenshots false --overwrite_screenshots true --screenshots_path ./fastlane/screenshots)
           # На проверку: последняя обработанная сборка этой версии; выпуск после одобрения — вручную (кнопкой в App Store Connect).

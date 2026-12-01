@@ -130,6 +130,7 @@ struct HouseScanView: View {
                     .frame(width: 96, height: 96).background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Theme.goldLight.opacity(0.5), lineWidth: 1))
                 Text("3D‑обмер дома").font(.system(.largeTitle, design: .serif, weight: .bold)).tracking(-0.5)
+                StepsBar(steps: ["Участок", "Обход дома", "Макет"], current: 0, hint: "по желанию впишите участок — затем «Начать обход»")
                 Text("Обойдите дом с iPhone — получите точный 3D‑макет дома с размерами стен, окон и крыши. Потом в нём можно менять крышу, фасад и окна и сразу видеть смету.")
                     .foregroundStyle(Theme.muted)
                 accuracyNote
@@ -162,17 +163,18 @@ struct HouseScanView: View {
                 HouseScansInline()
             }
             .padding(24)
+            .readableWidth()
         }
     }
 
-    /// Участок по кадастру — до скана: макет сразу встанет на свою границу.
+    /// Участок по выписке ЕГРН — до скана: проверим категорию земли и вид использования.
     private var parcelCard: some View {
         Button { showParcel = true } label: {
             HStack(spacing: 12) {
                 Image(systemName: "map").font(.title3).foregroundStyle(Theme.gold)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(parcelTitle).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("Граница, площадь, ВРИ из Росреестра и проверка отступов").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Площадь, категория земли и вид использования — проверим, можно ли строить").font(.caption).foregroundStyle(Theme.muted)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
@@ -184,7 +186,7 @@ struct HouseScanView: View {
     }
 
     private var parcelTitle: String {
-        guard let parcel = ParcelStore.load() else { return "Участок по кадастру" }
+        guard let parcel = ParcelStore.load() else { return "Участок (по выписке ЕГРН)" }
         return String(localized: "Участок \(parcel.cadNumber)")
     }
 

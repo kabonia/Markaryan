@@ -36,6 +36,15 @@ extension DesignZone {
     }
 }
 
+/// Материалы мебели по‑английски — для описания картинок ИИ (образцы и 3D — `FurnitureMaterialCatalog`).
+enum FurnitureMaterialNames {
+    static let english: [String: String] = [
+        "oak": "oak wood", "walnut": "walnut wood", "white-gloss": "white high-gloss lacquer", "fabric": "woven fabric upholstery",
+        "velvet": "velvet upholstery", "leather": "leather upholstery", "metal-black": "matte black metal", "brass": "brushed brass",
+        "marble": "white marble", "glass": "clear glass",
+    ]
+}
+
 struct DesignFurniture: Codable, Hashable {
     var name: String
     var kind: String
@@ -51,6 +60,10 @@ struct DesignFurniture: Codable, Hashable {
     var wall: Int? = nil
     /// Zone of the room the item belongs to («Кухня», «Гостиная»…), when the concept has zones.
     var zone: String? = nil
+    /// Colour chosen by hand (#RRGGBB); nil — the concept's palette.
+    var color: String? = nil
+    /// Материал из `FurnitureMaterialCatalog` (дуб, ткань, кожа, металл…); nil — как в концепции.
+    var material: String? = nil
 }
 
 extension DesignFurniture {
@@ -67,6 +80,8 @@ extension DesignFurniture {
         height = flexibleDouble(c, .height).flatMap { $0 > 0 ? $0 : nil }
         wall = try? c.decode(Int.self, forKey: .wall)
         zone = (try? c.decode(String.self, forKey: .zone)).flatMap { $0.isEmpty ? nil : $0 }
+        color = (try? c.decode(String.self, forKey: .color)).flatMap { $0.isEmpty ? nil : $0 }
+        material = (try? c.decode(String.self, forKey: .material)).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Exact model to draw (toilet, sink, shower…) — the AI often gives a generic kind.
@@ -184,8 +199,10 @@ struct DesignFinish: Codable, Hashable {
     var color: String = ""
     var details: String = ""
     var english: String = ""
+    /// Отделка с рисунком из `WallFinishCatalog` (обои, плитка, рейки, кирпич, камень); пусто — покраска.
+    var pattern: String = ""
     var isEmpty: Bool { material.isEmpty && details.isEmpty }
-    private enum CodingKeys: String, CodingKey { case material, color, details, english }
+    private enum CodingKeys: String, CodingKey { case material, color, details, english, pattern }
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -193,6 +210,7 @@ struct DesignFinish: Codable, Hashable {
         color = (try? c.decode(String.self, forKey: .color)) ?? ""
         details = (try? c.decode(String.self, forKey: .details)) ?? ""
         english = (try? c.decode(String.self, forKey: .english)) ?? ""
+        pattern = (try? c.decode(String.self, forKey: .pattern)) ?? ""
     }
 }
 
@@ -237,6 +255,11 @@ struct DesignProposal: Codable, Identifiable {
         if !floor.english.isEmpty { parts.append("Floor: \(floor.english)") }
         if !walls.english.isEmpty { parts.append("Walls: \(walls.english)") }
         if !ceiling.english.isEmpty { parts.append("Ceiling: \(ceiling.english)") }
+        // Материалы мебели, выбранные вручную: «sofa in velvet upholstery».
+        let chosen = furniture.compactMap { item -> String? in
+            item.material.flatMap { FurnitureMaterialNames.english[$0] }.map { "\(item.kind) in \($0)" }
+        }
+        if !chosen.isEmpty { parts.append("Furniture: " + chosen.joined(separator: ", ")) }
         guard !parts.isEmpty else { return "" }
         return parts.joined(separator: ". ") + ". Floor, walls and ceiling finishes clearly visible and precisely executed: straight even lines, clean corners and junctions, neat skirting boards and ceiling cornices, flush built-in lighting."
     }

@@ -125,6 +125,12 @@ struct LaunchGateView: View {
         }
         .background(KeyboardDismissInstaller().frame(width: 0, height: 0))
         .task {
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "screenshotLandscape"),
+               let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
+            }
+            #endif
             KeyboardHelper.install()
             Task { await store.refreshPriceBook(silent: true) }
             withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { revealsLogo = true }
@@ -186,25 +192,42 @@ struct RootView: View {
     @ObservedObject private var support = SupportCenter.shared
     @Environment(\.requestReview) private var requestReview
 
-    var body: some View {
-        TabView(selection: $store.tab) {
-            NavigationStack { HomeView() }
-                .tabItem { Label("Главная", systemImage: "square.grid.2x2.fill") }
-                .tag(0)
-            NavigationStack { CalculatorsView() }
-                .tabItem { Label("Смета", systemImage: "doc.text.fill") }
-                .tag(1)
-            NavigationStack { FloorPlansView() }
-                .tabItem { Label("Дизайн", systemImage: "cube.transparent.fill") }
-                .tag(2)
-            NavigationStack { ProjectsTabView() }
-                .tabItem { Label("Проект", systemImage: "folder.fill") }
-                .tag(3)
-            NavigationStack { ProfileTabView() }
-                .tabItem { Label("Профиль", systemImage: "person.crop.circle") }
-                .badge(support.unread)
-                .tag(4)
+    /// Вкладки: на iPhone — внизу; на широком экране (iPad, разложенный iPhone Duo) — боковая панель.
+    @ViewBuilder private var tabs: some View {
+        if #available(iOS 18.0, *) {
+            TabView(selection: $store.tab) {
+                Tab("Главная", systemImage: "square.grid.2x2.fill", value: 0) { NavigationStack { HomeView() } }
+                Tab("Смета", systemImage: "doc.text.fill", value: 1) { NavigationStack { CalculatorsView() } }
+                Tab("Дизайн", systemImage: "cube.transparent.fill", value: 2) { NavigationStack { FloorPlansView() } }
+                Tab("Проект", systemImage: "folder.fill", value: 3) { NavigationStack { ProjectsTabView() } }
+                Tab("Профиль", systemImage: "person.crop.circle", value: 4) { NavigationStack { ProfileTabView() } }
+                    .badge(support.unread)
+            }
+            .tabViewStyle(.sidebarAdaptable)
+        } else {
+            TabView(selection: $store.tab) {
+                NavigationStack { HomeView() }
+                    .tabItem { Label("Главная", systemImage: "square.grid.2x2.fill") }
+                    .tag(0)
+                NavigationStack { CalculatorsView() }
+                    .tabItem { Label("Смета", systemImage: "doc.text.fill") }
+                    .tag(1)
+                NavigationStack { FloorPlansView() }
+                    .tabItem { Label("Дизайн", systemImage: "cube.transparent.fill") }
+                    .tag(2)
+                NavigationStack { ProjectsTabView() }
+                    .tabItem { Label("Проект", systemImage: "folder.fill") }
+                    .tag(3)
+                NavigationStack { ProfileTabView() }
+                    .tabItem { Label("Профиль", systemImage: "person.crop.circle") }
+                    .badge(support.unread)
+                    .tag(4)
+            }
         }
+    }
+
+    var body: some View {
+        tabs
         .tint(Theme.orange)
         .toolbarBackground(Theme.background, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
