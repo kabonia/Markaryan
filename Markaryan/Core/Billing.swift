@@ -158,6 +158,8 @@ struct BillingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 balance
+                // Номер аккаунта — всегда (для поддержки и входа на другом устройстве), в любой стране.
+                if billing.me != nil { accountCard }
                 if let me = billing.me, !me.enabled {
                     InfoNote(text: "Сейчас все функции бесплатны. Когда включится оплата, баланс и тарифы будут здесь.")
                 }
@@ -166,7 +168,6 @@ struct BillingView: View {
                     packsCard
                     // Пока везде — оплата через Apple (и в России); ЮKassa подключится позже (server/scripts/enable-yookassa.sh).
                     storeCard
-                    if billing.russia { russiaCard }
                     if let message = billing.message { Text(message.tr).font(.footnote).foregroundStyle(Theme.muted) }
                     pricesCard
                 }
@@ -208,8 +209,8 @@ struct BillingView: View {
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
     }
 
-    /// Russia: the App Store takes no payments, so plans and credits are paid on the website by the account number.
-    private var russiaCard: some View {
+    /// Номер аккаунта (и автопродление, если оплата шла картой на сайте).
+    private var accountCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Правило App Store 3.1.1/3.1.3(b): внутри приложения не указываем, где и как оплатить мимо App Store —
             // только номер аккаунта (кредиты, купленные в других местах, появляются здесь сами).

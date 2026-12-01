@@ -540,6 +540,54 @@ def submit_versions(app):
     note("Отправка", f"версия {VERSION} отправлена: {a.get('appVersionState') or a.get('appStoreState')}; покупки {iaps}; подписки {subs}")
 
 
+def replace_build(app):
+    """Заменить сборку в проверке на самую свежую: снять с проверки, новая сборка, тексты, версия + покупки +
+    подписки (по их версиям) снова на проверку. Если новая сборка ещё обрабатывается — ничего не трогает."""
+    global BUILD
+    versions = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={VERSION}")
+    if not versions:
+        note("Замена сборки", f"нет версии {VERSION}", "error"); return
+    vid = versions[0]["id"]
+    def state():
+        a = api("GET", f"v1/appStoreVersions/{vid}")["data"]["attributes"]
+        return a.get("appVersionState") or a.get("appStoreState")
+    builds = get_all(f"v1/builds?filter[app]={app}&filter[preReleaseVersion.version]={VERSION}&filter[processingState]=VALID&sort=-uploadedDate&limit=5")
+    if not builds:
+        note("Замена сборки", "нет готовой сборки", "error"); return
+    newest = builds[0]
+    current = ((api("GET", f"v1/appStoreVersions/{vid}/build", ok_missing=True) or {}).get("data") or {}).get("attributes", {}).get("version")
+    s = state()
+    note("Замена сборки", f"версия {VERSION}: {s}, в ней сборка {current}, новая {newest['attributes']['version']}")
+    if str(newest["attributes"]["version"]) == str(current) and s not in EDITABLE:
+        note("Замена сборки", "в проверке уже самая свежая сборка — ничего не делаем"); return
+    if s not in EDITABLE:
+        for r in get_all(f"v1/reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=20"):
+            if r["attributes"].get("state") in ("WAITING_FOR_REVIEW", "IN_REVIEW", "UNRESOLVED_ISSUES"):
+                api("PATCH", f"v1/reviewSubmissions/{r['id']}", {"data": {"type": "reviewSubmissions", "id": r["id"], "attributes": {"canceled": True}}})
+                note("Проверка", f"отправка {r['id'][:8]} снята с проверки")
+        for _ in range(60):
+            s = state()
+            if s in EDITABLE: break
+            time.sleep(10)
+    if s not in EDITABLE:
+        note("Замена сборки", f"версия не стала доступной для изменений: {s}", "error"); return
+    BUILD = newest["attributes"]["version"]
+    attempt("Сборка", lambda: api("PATCH", f"v1/appStoreVersions/{vid}/relationships/build", {"data": {"type": "builds", "id": newest["id"]}}))
+    attempt("Шифрование", lambda: api("PATCH", f"v1/builds/{newest['id']}", {"data": {"type": "builds", "id": newest["id"],
+                                                                                    "attributes": {"usesNonExemptEncryption": False}}}))
+    def review_details():
+        current_detail = api("GET", f"v1/appStoreVersions/{vid}/appStoreReviewDetail", ok_missing=True)
+        attrs = {"demoAccountRequired": False, "notes": NOTE}
+        if current_detail and current_detail.get("data"):
+            api("PATCH", f"v1/appStoreReviewDetails/{current_detail['data']['id']}", {"data": {"type": "appStoreReviewDetails", "id": current_detail["data"]["id"], "attributes": attrs}})
+        else:
+            api("POST", "v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
+                                                              "relationships": {"appStoreVersion": rel("appStoreVersions", vid)}}})
+    attempt("Сведения для проверки", review_details)
+    eula(vid)
+    submit_versions(app)
+
+
 # ---------- приложение ----------
 
 def setup_app_price(app):
@@ -689,6 +737,8 @@ def main():
         fix_submit(app)
     if "submitv" in mode:
         submit_versions(app)
+    if "replace" in mode:
+        replace_build(app)
     if "setup" in mode:
         terr = territories()
         setup_app_price(app)

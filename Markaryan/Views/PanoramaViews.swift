@@ -150,8 +150,10 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
             let p = view.projectPoint(SCNVector3(world.x, world.y, world.z))
             var dx = Double(p.x) - Double(view.bounds.midX), dy = Double(p.y) - Double(view.bounds.midY)
             if simd_dot(forward, targets[next].direction) < 0 { dx = -dx; dy = -dy }
-            arrow = atan2(dy, dx)
-        } else {
+            let heading = atan2(dy, dx)
+            // Стрелку обновляем, только когда она заметно повернулась (экран не перерисовывается 60 раз в секунду).
+            if arrow.map({ abs(remainder($0 - heading, 2 * .pi)) > 0.04 }) ?? true { arrow = heading }
+        } else if arrow != nil {
             arrow = nil
         }
         publish(now, hint: problem)
@@ -200,7 +202,7 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
         if highlighted == index { highlighted = nil }
         captured += 1
         rings[targets[index].ring] += 1
-        Haptics.tap()
+        DispatchQueue.main.async { Haptics.tap() }
         let stitcher = self.stitcher
         queue.async {
             guard let pixels = PanoramaStitcher.rgba(cg, width: fw, height: fh) else { return }

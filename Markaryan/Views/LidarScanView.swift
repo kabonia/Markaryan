@@ -132,8 +132,10 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         }
         guard case .normal = frame.camera.trackingState else { publish(now, problem: problem); return }
         scanned += dt
-        // Что снято: направления по кругу (телефон почти горизонтально), пол (вниз), потолок (вверх) — при спокойном движении.
-        if problem == nil {
+        // Что снято: направления по кругу (телефон почти горизонтально), пол (вниз), потолок (вверх) — при спокойном
+        // движении и с хорошего расстояния (полумрак не мешает считать — только предупреждаем).
+        let calm = turning <= 1.3 && moving <= 1.0 && (depth.map { $0 >= 0.3 && $0 <= 4.5 } ?? true)
+        if calm {
             let pitch = asinf(max(-1, min(1, forward.y)))
             let yaw = atan2f(forward.x, -forward.z)
             if abs(pitch) < 0.55 {
@@ -168,8 +170,8 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         if hint != problem { hint = problem }
         let covered = Double(yawBins.filter { $0 }.count) / Double(yawBins.count)
         if abs(covered - walls) > 0.001 { walls = covered }
-        if floorTime > 2.5 && !floorDone { floorDone = true; Haptics.tap() }
-        if ceilingTime > 2.5 && !ceilingDone { ceilingDone = true; Haptics.tap() }
+        if floorTime > 2.5 && !floorDone { floorDone = true; DispatchQueue.main.async { Haptics.tap() } }
+        if ceilingTime > 2.5 && !ceilingDone { ceilingDone = true; DispatchQueue.main.async { Haptics.tap() } }
         let whole = Int(scanned)
         if whole != seconds { seconds = whole }
     }
