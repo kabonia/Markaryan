@@ -425,6 +425,35 @@ enum USDZPackage {
         return nil
     }
 
+    /// Имена файлов в пакете (картинки текстур, сама сцена).
+    static func entries(in url: URL) -> [String] {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
+        func u16(_ o: Int) -> Int { Int(data[o]) | Int(data[o + 1]) << 8 }
+        func u32(_ o: Int) -> Int { u16(o) | u16(o + 2) << 16 }
+        var names: [String] = []
+        var offset = 0
+        while offset + 30 <= data.count, u32(offset) == 0x04034b50 {
+            let packed = u32(offset + 18), nameLength = u16(offset + 26), extraLength = u16(offset + 28)
+            let nameStart = offset + 30
+            guard nameStart + nameLength <= data.count else { break }
+            names.append(String(decoding: data[nameStart..<(nameStart + nameLength)], as: UTF8.self))
+            offset = nameStart + nameLength + extraLength + packed
+        }
+        return names
+    }
+
+    /// Текстура, которую SceneKit держит в своём виде (ссылка внутрь пакета и т. п.): ищем файл пакета,
+    /// имя которого есть в её описании.
+    static func resolveOpaque(_ property: SCNMaterialProperty, package: URL, entries: [String]) {
+        guard let contents = property.contents, !(contents is UIImage), !(contents is UIColor) else { return }
+        if CFGetTypeID(contents as CFTypeRef) == CGImage.typeID || CFGetTypeID(contents as CFTypeRef) == CGColor.typeID { return }
+        let text = String(describing: contents)
+        let images = entries.filter { ["png", "jpg", "jpeg"].contains(($0 as NSString).pathExtension.lowercased()) }
+        guard let entry = images.first(where: { text.contains(($0 as NSString).lastPathComponent) }) ?? (images.count == 1 ? images.first : nil),
+              let data = file(named: entry, in: package), let image = UIImage(data: data) else { return }
+        property.contents = image
+    }
+
     /// Ссылки на файлы текстур (в том числе внутри пакета) → картинки в памяти.
     static func resolveTextures(_ material: SCNMaterial, package: URL) {
         for property in [material.diffuse, material.normal, material.ambientOcclusion, material.roughness, material.metalness, material.emission] {

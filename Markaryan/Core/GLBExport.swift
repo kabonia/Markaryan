@@ -15,9 +15,15 @@ enum GLBExport {
     /// Сцена целиком. package — USDZ, из которого сцена загружена: текстуры внутри пакета достаём сами.
     static func data(scene: SCNScene, package: URL? = nil) throws -> Data {
         let builder = GLBBuilder()
+        let entries = package.map { USDZPackage.entries(in: $0) } ?? []
         scene.rootNode.enumerateHierarchy { node, _ in
             guard let geometry = node.geometry, !(geometry is SCNFloor), !GLBBuilder.hidden(node) else { return }
-            if let package { geometry.materials.forEach { USDZPackage.resolveTextures($0, package: package) } }
+            if let package {
+                for material in geometry.materials {
+                    USDZPackage.resolveTextures(material, package: package)
+                    USDZPackage.resolveOpaque(material.diffuse, package: package, entries: entries)
+                }
+            }
             builder.add(geometry, transform: node.simdWorldTransform, name: node.name)
         }
         guard builder.hasMeshes else { throw Failure.empty }
@@ -105,8 +111,8 @@ final class GLBBuilder {
         // Зеркальное положение узла выворачивает треугольники — возвращаем обход.
         let mirrored = determinant < 0
         var primitives: [[String: Any]] = []
-        for (index, element) in geometry.elements.enumerated() where element.primitiveType == .triangles {
-            var triangles = EditableMesh.triangles(element, vertexCount: positions.count)
+        for (index, element) in geometry.elements.enumerated() {
+            var triangles = Self.triangles(element, positions: positions)
             guard !triangles.isEmpty else { continue }
             if mirrored { triangles = triangles.map { SIMD3($0.x, $0.z, $0.y) } }
             let material = geometry.materials.isEmpty ? nil : geometry.materials[index % geometry.materials.count]
@@ -118,6 +124,109 @@ final class GLBBuilder {
         if let name, !name.isEmpty { mesh["name"] = name; node["name"] = name }
         meshes.append(mesh)
         nodes.append(node)
+    }
+
+    // MARK: Треугольники из любых граней SceneKit
+
+    /// Треугольники, полосы треугольников и многоугольники (так SceneKit хранит SCNShape: пол, стены). Линии и точки — пропускаем.
+    static func triangles(_ element: SCNGeometryElement, positions: [SIMD3<Float>]) -> [SIMD3<Int32>] {
+        switch element.primitiveType {
+        case .triangles:
+            return EditableMesh.triangles(element, vertexCount: positions.count)
+        case .triangleStrip:
+            let list = indices(element)
+            guard list.count >= 3 else { return [] }
+            var out: [SIMD3<Int32>] = []
+            for k in 0..<(min(list.count, element.primitiveCount + 2) - 2) {
+                let t = k % 2 == 0 ? SIMD3(list[k], list[k + 1], list[k + 2]) : SIMD3(list[k + 1], list[k], list[k + 2])
+                if t.x != t.y, t.y != t.z, t.x != t.z, valid(t, positions.count) { out.append(t) }
+            }
+            return out
+        case .polygon:
+            // Сначала primitiveCount чисел — сколько углов у каждого многоугольника, затем сами номера вершин.
+            let list = indices(element)
+            let count = element.primitiveCount
+            guard list.count > count else { return [] }
+            var out: [SIMD3<Int32>] = []
+            var cursor = count
+            for p in 0..<count {
+                let corners = Int(list[p])
+                guard corners >= 3, cursor + corners <= list.count else { cursor += max(0, corners); continue }
+                let polygon = Array(list[cursor..<(cursor + corners)])
+                cursor += corners
+                guard polygon.allSatisfy({ $0 >= 0 && Int($0) < positions.count }) else { continue }
+                for (a, b, c) in earClip(polygon.map { positions[Int($0)] }) {
+                    out.append(SIMD3(polygon[a], polygon[b], polygon[c]))
+                }
+            }
+            return out
+        default:
+            return []
+        }
+    }
+
+    private static func valid(_ t: SIMD3<Int32>, _ count: Int) -> Bool {
+        t.x >= 0 && t.y >= 0 && t.z >= 0 && Int(t.x) < count && Int(t.y) < count && Int(t.z) < count
+    }
+
+    private static func indices(_ element: SCNGeometryElement) -> [Int32] {
+        let bytes = max(1, element.bytesPerIndex)
+        return element.data.withUnsafeBytes { raw in
+            (0..<(raw.count / bytes)).map { k -> Int32 in
+                switch bytes {
+                case 1: return Int32(raw.load(fromByteOffset: k, as: UInt8.self))
+                case 2: return Int32(raw.loadUnaligned(fromByteOffset: k * 2, as: UInt16.self))
+                default: return Int32(bitPattern: raw.loadUnaligned(fromByteOffset: k * 4, as: UInt32.self))
+                }
+            }
+        }
+    }
+
+    /// Многоугольник (в том числе невыпуклый — пол Г‑образной комнаты) → треугольники «отрезанием ушей».
+    /// Обход сохраняется, поэтому лицевая сторона остаётся той же.
+    static func earClip(_ corners: [SIMD3<Float>]) -> [(Int, Int, Int)] {
+        let n = corners.count
+        guard n >= 3 else { return [] }
+        if n == 3 { return [(0, 1, 2)] }
+        // Нормаль по Ньюэллу → проекция на плоскость без самой «длинной» оси.
+        var normal = SIMD3<Float>(repeating: 0)
+        for i in 0..<n {
+            let a = corners[i], b = corners[(i + 1) % n]
+            normal += SIMD3((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y))
+        }
+        let m = simd_abs(normal)
+        let flat: [SIMD2<Float>] = corners.map { p in
+            m.x >= m.y && m.x >= m.z ? SIMD2(p.y, p.z) : (m.y >= m.z ? SIMD2(p.z, p.x) : SIMD2(p.x, p.y))
+        }
+        var area: Float = 0
+        for i in 0..<n { let a = flat[i], b = flat[(i + 1) % n]; area += a.x * b.y - b.x * a.y }
+        let ccw = area > 0
+        func inside(_ p: SIMD2<Float>, _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>) -> Bool {
+            func side(_ u: SIMD2<Float>, _ v: SIMD2<Float>, _ w: SIMD2<Float>) -> Float { (v.x - u.x) * (w.y - u.y) - (v.y - u.y) * (w.x - u.x) }
+            let d1 = side(a, b, p), d2 = side(b, c, p), d3 = side(c, a, p)
+            let negative = d1 < 0 || d2 < 0 || d3 < 0, positive = d1 > 0 || d2 > 0 || d3 > 0
+            return !(negative && positive)
+        }
+        var ring = Array(0..<n)
+        var out: [(Int, Int, Int)] = []
+        while ring.count > 3 {
+            var clipped = false
+            for i in ring.indices {
+                let ip = ring[(i + ring.count - 1) % ring.count], ic = ring[i], inx = ring[(i + 1) % ring.count]
+                let a = flat[ip], b = flat[ic], c = flat[inx]
+                let cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+                guard abs(cross) > 1e-10, (cross > 0) == ccw else { continue }
+                if ring.contains(where: { $0 != ip && $0 != ic && $0 != inx && inside(flat[$0], a, b, c) }) { continue }
+                out.append((ip, ic, inx))
+                ring.remove(at: i)
+                clipped = true
+                break
+            }
+            // Вырожденный остаток (точки на одной прямой) — веером.
+            if !clipped { break }
+        }
+        for k in 1..<max(1, ring.count - 1) { out.append((ring[0], ring[k], ring[k + 1])) }
+        return out
     }
 
     /// Кусок с одной отделкой: только его вершины, по порядку.

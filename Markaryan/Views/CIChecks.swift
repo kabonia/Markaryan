@@ -299,13 +299,30 @@ struct CIGLBCheck: View {
         try? FileManager.default.removeItem(at: usdz)
         if flat.write(to: usdz, options: nil, delegate: nil, progressHandler: nil) {
             do { keep(try GLBExport.export(model: usdz, name: "plane-usdz"), "glb-plane-usdz.glb") } catch { report.append("плоскость из USDZ: \(error)") }
-            if let reopened = try? SCNScene(url: usdz, options: nil) { snapshot(reopened, "glb-plane-usdz", from: SIMD3(0, 0, 1.3)) }
+            if let reopened = try? SCNScene(url: usdz, options: nil) {
+                snapshot(reopened, "glb-plane-usdz", from: SIMD3(0, 0, 1.3))
+                var seen: [String] = []
+                reopened.rootNode.enumerateHierarchy { node, _ in
+                    for m in node.geometry?.materials ?? [] {
+                        let c = m.diffuse.contents
+                        seen.append("\(c.map { String(describing: type(of: $0)) } ?? "nil"): \(String(String(describing: c ?? "nil").prefix(160)))")
+                    }
+                }
+                report.append("USDZ: файлы \(USDZPackage.entries(in: usdz).joined(separator: ", ")); отделка после открытия: \(seen.joined(separator: " | "))")
+            }
         } else {
             report.append("USDZ плоскости не записался")
         }
         // 2. Комната с мебелью (как «3D‑модель → GLB» в приложении).
         if let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }) {
             let scene = Room3DBuilder.scene(plan: room, proposal: room.proposals.first, mode: .top)
+            var kinds: [String: Int] = [:]
+            scene.rootNode.enumerateHierarchy { node, _ in
+                guard let g = node.geometry else { return }
+                let key = "\(type(of: g))[\(g.sources(for: .vertex).first?.vectorCount ?? 0)]:" + g.elements.map { "\($0.primitiveType.rawValue)" }.joined(separator: ",")
+                kinds[key, default: 0] += 1
+            }
+            report.append("комната: " + kinds.map { "\($0.key)×\($0.value)" }.sorted().prefix(30).joined(separator: " "))
             do { keep(try GLBExport.export(scene: scene, name: "room"), "glb-room.glb") } catch { report.append("комната: \(error)") }
             snapshot(scene, "glb-room", from: SIMD3(0.35, 0.9, 0.75))
         }
