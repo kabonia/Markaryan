@@ -75,6 +75,8 @@ jobs:
           [ -n "$BUILD" ] && ARGS+=(--build_number "$BUILD")
           [ "$SHOTS" = "true" ] && ARGS+=(--skip_screenshots false --overwrite_screenshots true --screenshots_path ./fastlane/screenshots)
           # На проверку: последняя обработанная сборка этой версии; выпуск после одобрения — вручную (кнопкой в App Store Connect).
+          # Предпроверка покупок с ключом API не работает (fastlane) — тексты проверяет, покупки — нет.
+          [ "$SUBMIT" = "true" ] && ARGS+=(--precheck_include_in_app_purchases false)
           [ "$SUBMIT" = "true" ] && ARGS+=(--submit_for_review true --automatic_release false
             --submission_information '{"add_id_info_uses_idfa": false, "export_compliance_uses_encryption": false, "content_rights_contains_third_party_content": false}')
           # Ошибки fastlane — в аннотации запуска (их видно без входа в GitHub).
