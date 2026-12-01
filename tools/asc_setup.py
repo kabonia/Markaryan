@@ -276,16 +276,6 @@ def submit(app):
     attempt("Сведения для проверки", review_details)
     attempt("Выпуск", lambda: api("PATCH", f"v1/appStoreVersions/{vid}", {"data": {"type": "appStoreVersions", "id": vid,
                                                                                    "attributes": {"releaseType": "MANUAL"}}}))
-    # Первые покупки и подписки уходят на проверку вместе с версией.
-    for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200"):
-        if p["attributes"]["productId"] in {x[0] for x in IAPS} and p["attributes"].get("state") == "READY_TO_SUBMIT":
-            attempt(f"К проверке {p['attributes']['productId']}", lambda p=p: api("POST", "v1/inAppPurchaseSubmissions", {"data": {
-                "type": "inAppPurchaseSubmissions", "relationships": {"inAppPurchaseV2": rel("inAppPurchases", p["id"])}}}))
-    groups = api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10&include=subscriptions")
-    for s in groups.get("included") or []:
-        if s["type"] == "subscriptions" and s["attributes"].get("state") == "READY_TO_SUBMIT":
-            attempt(f"К проверке {s['attributes']['productId']}", lambda s=s: api("POST", "v1/subscriptionSubmissions", {"data": {
-                "type": "subscriptionSubmissions", "relationships": {"subscription": rel("subscriptions", s["id"])}}}))
     def review():
         open_subs = [r for r in get_all(f"v1/reviewSubmissions?filter[app]={app}&filter[platform]=IOS")
                      if r["attributes"].get("state") in ("READY_FOR_REVIEW", None)]
@@ -296,6 +286,16 @@ def submit(app):
                 "reviewSubmission": rel("reviewSubmissions", rid), "appStoreVersion": rel("appStoreVersions", vid)}}})
         except Exception as e:
             if "already" not in str(e).lower(): note("Версия в проверку", str(e), "warning")
+        # Первые покупки и подписки — к той же отправке, когда версия уже в ней.
+        for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200"):
+            if p["attributes"]["productId"] in {x[0] for x in IAPS} and p["attributes"].get("state") == "READY_TO_SUBMIT":
+                attempt(f"К проверке {p['attributes']['productId']}", lambda p=p: api("POST", "v1/inAppPurchaseSubmissions", {"data": {
+                    "type": "inAppPurchaseSubmissions", "relationships": {"inAppPurchaseV2": rel("inAppPurchases", p["id"])}}}))
+        groups = api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10&include=subscriptions")
+        for s in groups.get("included") or []:
+            if s["type"] == "subscriptions" and s["attributes"].get("state") == "READY_TO_SUBMIT":
+                attempt(f"К проверке {s['attributes']['productId']}", lambda s=s: api("POST", "v1/subscriptionSubmissions", {"data": {
+                    "type": "subscriptionSubmissions", "relationships": {"subscription": rel("subscriptions", s["id"])}}}))
         api("PATCH", f"v1/reviewSubmissions/{rid}", {"data": {"type": "reviewSubmissions", "id": rid, "attributes": {"submitted": True}}})
         note("Отправка", f"версия {VERSION} (сборка {BUILD}) отправлена на проверку")
     attempt("Отправка", review)
