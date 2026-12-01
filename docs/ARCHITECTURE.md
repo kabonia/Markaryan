@@ -32,6 +32,11 @@ iPhone ──HTTPS──▶ Caddy (TLS) ──▶ сервер СметаПро 
   фото‑3D скана (исходная сохраняется как `model-original.usdz`); `PlanEditor` — убрать стену или предмет со скана;
   у дома — убрать лишнее окно или дверь (`TwinEdits`).
 - Модели ИИ не выбираются человеком: порядок (лучшая первой, запасные следом) держит сервер.
+- Как у планировщиков (Room Planner, Planner 5D, Polycam): «Комната по размерам» (`FloorPlanBuilder.manual`),
+  «План по картинке» (`PlanFromImage`: ИИ читает план → квартира), «Отделка» руками (`DesignFinishPicker`),
+  мебель — 143 предмета, размер/копия/цвет; участок вокруг дома (`TwinSceneController.plotKinds`); «Галерея идей»;
+  экспорт OBJ/STL/PLY/USDZ; ссылка на 3D (`ModelShare` → сервер `model-shares.js`, страница `/m/<id>` с AR Quick Look);
+  панорамы 360° (`Panorama.swift`: ARKit‑съёмка по точкам, склейка на iPhone, JPEG с XMP GPano); шаги `StepsBar`.
 - Язык: каталог строк `Localizable.xcstrings` (ru — исходный, en, es, zh‑Hans); `.tr` — перевод в коде.
 - Демо без сети: готовые кадры и видео в `DemoRenders/`, текстуры примерки — `FinishSwatches/`.
 
