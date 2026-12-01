@@ -98,8 +98,30 @@ export async function mapLimit(list, limit, fn) {
 // A long job (an estimate) runs inside withCost(meter, fn): every AI answer adds its price (OpenRouter usage.cost, $)
 // to the meter, by the job's current stage. Outside a meter nothing is counted.
 const costScope = new AsyncLocalStorage();
-export const newMeter = () => ({ total: 0, calls: 0, stage: 'start', stages: {} });
+/** `budget` ($) — сколько можно потратить на ИИ внутри этого счётчика (по умолчанию без ограничения). */
+export const newMeter = (budget = Infinity) => ({ total: 0, calls: 0, stage: 'start', stages: {}, budget });
 export const withCost = (meter, fn) => costScope.run(meter, fn);
+
+/** Сколько ещё можно потратить ($) в текущем платном вызове; Infinity — вызов без бюджета. */
+export function budgetLeft() {
+  const meter = costScope.getStore();
+  if (!meter || !Number.isFinite(meter.budget)) return Infinity;
+  return Math.max(0, meter.budget - meter.total);
+}
+
+/**
+ * Перед каждым обращением к ИИ: если следующий шаг (оценка `nextUsd`) не помещается в бюджет вызова — дальше не тратим.
+ * Бюджет = сколько чистыми принесли кредиты этого вызова, поэтому ни один вызов не обходится дороже своей цены.
+ */
+export function checkBudget(nextUsd = 0) {
+  const left = budgetLeft();
+  if (left === Infinity) return;
+  if (left <= 0 || nextUsd > left) {
+    const error = new ApiError(413, 'Запрос получился слишком большим для одной операции — сократите текст, число листов или фото и попробуйте ещё раз.');
+    error.budget = true;
+    throw error;
+  }
+}
 export function addCost(usage, { estimated = false } = {}) {
   const meter = costScope.getStore();
   const cost = Number(usage?.cost);

@@ -3,7 +3,7 @@
 // and OpenAI or Black Forest Labs directly. Every address is configurable, so calls can go through a proxy abroad.
 // Engine ids look like "openrouter:google/gemini-3-pro-image", "openai:gpt-image-2.6-sunburst", "bfl:flux-3-image".
 import { config } from '../config.js';
-import { ApiError, request, readJSON, sleep, addCost } from '../util.js';
+import { ApiError, request, readJSON, sleep, addCost, budgetLeft } from '../util.js';
 
 const TITLES = {
   'gemini-3-pro-image': 'Nano Banana Pro',
@@ -96,6 +96,13 @@ const IMAGE_PRICE_USD = {
   'google/gemini-3-pro-image': 0.134, 'google/gemini-nano-banana-2.1': 0.04, 'google/gemini-3.1-flash-image': 0.039,
   'openai/gpt-image-2.6-sunburst': 0.17, 'bytedance-seed/seedream-5-0-pro': 0.05, 'black-forest-labs/flux-3-image': 0.06,
 };
+
+/** Оценка цены одного кадра движка ($): по прайсу модели, с запасом для неизвестных. */
+export function engineCost(engine) {
+  if (engine.vendor === 'openrouter') return IMAGE_PRICE_USD[engine.model] ?? 0.15;
+  if (engine.vendor === 'openai') return IMAGE_PRICE_USD[`openai/${engine.model}`] ?? 0.2;
+  return IMAGE_PRICE_USD[`black-forest-labs/${engine.model}`] ?? 0.1;
+}
 
 async function openrouterImage(model, { image, prompt, aspectRatio, references = [] }) {
   const vendor = model.split('/')[0];
@@ -190,6 +197,11 @@ export function render(engine, params) {
 export async function renderWithFallback(engines, params) {
   let last;
   for (const engine of engines) {
+    // Кадр этого движка не помещается в остаток бюджета вызова — пробуем следующий (обычно дешевле), но не тратим сверх.
+    if (engineCost(engine) > budgetLeft()) {
+      last = Object.assign(new ApiError(413, 'Этот кадр получился бы дороже своей цены — попробуйте ещё раз чуть позже.'), { budget: true });
+      continue;
+    }
     try {
       return { image: await render(engine, params), engine };
     } catch (error) {

@@ -90,7 +90,8 @@ function next() {
       const reason = failure || (code === 137 || code === null ? 'не хватило памяти сервера' : 'ошибка обработки');
       // Не получилось — кредиты за обмер возвращаются.
       const failedMeta = hooks.load(id);
-      if (failedMeta?.credits) { billing.refund(failedMeta.installId, 'houseScan', failedMeta.credits); update(id, { credits: 0, refunded: failedMeta.credits }); }
+      // И оплаченный пакетом обмер: единица пакета возвращается (расход на крышу по фото ≈ 2 ₽ — наш).
+      if (failedMeta?.installId && !failedMeta.refunded) { billing.refund(failedMeta.installId, 'houseScan', failedMeta.credits || 0); update(id, { credits: 0, refunded: failedMeta.credits || true }); }
       update(id, { status: 'failed', progress: null, message: `Не удалось собрать макет: ${reason}. Попробуйте снять дом ещё раз — медленнее и со всех сторон.`, seconds });
       console.warn(`[house] скан ${id}: код ${code}, ${reason}\n${tail.split('\n').slice(-8).join('\n')}`);
     }

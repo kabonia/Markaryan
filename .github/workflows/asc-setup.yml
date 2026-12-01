@@ -1,7 +1,9 @@
 name: App Store Connect — покупки и отправка
 
 # Запуск: изменить .github/asc-setup.request. Строка «setup» — создать и заполнить покупки, подписки и цену приложения;
-# «submit» — сборку в версию, покупки к проверке и отправить версию на проверку. Итоги — заметками запуска.
+# «submit» — сборку в версию, покупки к проверке и отправить версию на проверку; «subtexts» — тексты подписок;
+# «trial» — бесплатная неделя у Про; «notify» — уведомления App Store на сервер; «resubmit» — заменить сборку в проверке
+# на последнюю и отправить всё снова. Итоги — заметками запуска.
 on:
   push:
     paths: ['.github/asc-setup.request']
@@ -16,4 +18,6 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: python3 tools/asc_setup.py $(grep -E '^(setup|iaps|report|fixgroup|clean|submit)$' .github/asc-setup.request | tr '\n' ' ')
+          # Адрес сервера для уведомлений App Store (продления, возвраты денег) — из того же секрета, что и в сборке.
+          AI_SERVER_PLIST: ${{ secrets.SMETAPRO_SERVER_PLIST || secrets.AI_SERVER_PLIST }}
+        run: python3 tools/asc_setup.py $(grep -E '^(setup|iaps|report|fixgroup|clean|submit|subtexts|trial|notify|resubmit)$' .github/asc-setup.request | tr '\n' ' ')

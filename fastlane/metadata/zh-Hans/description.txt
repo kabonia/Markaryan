@@ -28,3 +28,5 @@
 计算器、房间扫描、AR卷尺、照片3D扫描和3D漫游免费。AI功能使用积分；AI未完成时积分退回。您的估价和扫描仅您本人可见。
 
 应用内即可联系客服：个人资料 → 客服。
+
+使用条款 (EULA)：https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

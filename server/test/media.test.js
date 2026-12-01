@@ -139,14 +139,14 @@ test('цены видеокарты: прогулка — 1 кредит за 4 
   try {
     billing.reset();
     const ID = '00000000-0000-4000-8000-000000000555';
-    billing.account(ID, '9.9.9.9');
+    billing.account(ID, '9.9.9.9', { attested: true });
     for (let i = 0; i < 10; i++) assert.equal(billing.charge(ID, 'finish'), 0);
     const before = billing.account(ID).credits;
     assert.equal(billing.charge(ID, 'finish'), 1);
     assert.equal(billing.account(ID).credits, before - 1);
     // Неудачная бесплатная примерка не тратит квоту.
     billing.reset();
-    billing.account(ID, '9.9.9.9');
+    billing.account(ID, '9.9.9.9', { attested: true });
     billing.charge(ID, 'enhance');
     billing.refund(ID, 'enhance', 0);
     for (let i = 0; i < 20; i++) assert.equal(billing.charge(ID, 'enhance'), 0);

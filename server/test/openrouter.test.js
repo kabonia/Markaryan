@@ -1,6 +1,7 @@
 // OpenRouter through the server, against a fake OpenRouter: fallbacks, strict JSON schema, streaming, errors.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { config } from '../src/config.js';
@@ -54,6 +55,11 @@ test('strict schema closes every object and requires every property', () => {
 
 test('OpenRouter through the server', async (t) => {
   const fake = fakeOpenRouter();
+  // Цены моделей (как из списка OpenRouter): потолок вызова считается по ним.
+  fs.mkdirSync('./data-test3', { recursive: true });
+  fs.writeFileSync('./data-test3/model-prices.json', JSON.stringify({ prices: {
+    'anthropic/claude-opus-5.5': { prompt: 4e-6, completion: 20e-6 }, 'openai/gpt-6.2-astra': { prompt: 8e-6, completion: 40e-6 },
+    'google/gemini-4-carbon': { prompt: 4e-6, completion: 20e-6 }, 'anthropic/claude-haiku-5.5': { prompt: 1e-7, completion: 5e-7 } } }));
   const child = spawn(process.execPath, ['src/index.js'], {
     env: { ...process.env, PORT: String(PORT), DATA_DIR: './data-test3', AI_PROVIDERS: 'openrouter,yandex', GIGACHAT_AUTH_KEY: '',
       OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE}/or`, OPENROUTER_EFFORT: '',
@@ -176,4 +182,37 @@ test('design models offered to the app', (t) => {
   assert.equal(openrouter.designChoices()[1].id, 'anthropic/claude-sonnet-5.5');
   Object.assign(config.openrouter, { apiKey: '' });
   assert.deepEqual(openrouter.designChoices(), []);
+});
+
+test('потолок вызова: длина ответа по остатку бюджета, дорогие запасные модели убираются, не помещается — отказ без вызова', async (t) => {
+  const { newMeter, withCost } = await import('../src/util.js');
+  const original = { fetch: globalThis.fetch, base: config.openrouter.base, models: config.openrouter.models, effort: config.openrouter.effort, apiKey: config.openrouter.apiKey };
+  const sent = [];
+  globalThis.fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    sent.push(body);
+    return new Response(JSON.stringify({ model: body.model, usage: { cost: 0.01 }, choices: [{ finish_reason: 'stop', message: { content: '{"ok":true}' } }] }), { status: 200 });
+  };
+  t.after(() => {
+    globalThis.fetch = original.fetch;
+    Object.assign(config.openrouter, { base: original.base, models: original.models, effort: original.effort, apiKey: original.apiKey, dataCollection: '' });
+    openrouter.setModelPrices({});
+  });
+  Object.assign(config.openrouter, { base: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-test', models: ['anthropic/claude-opus-5.5', 'openai/gpt-6.2-astra', 'google/gemini-4-carbon'], effort: '' });
+  openrouter.setModelPrices({
+    'anthropic/claude-opus-5.5': { prompt: 4e-6, completion: 20e-6 }, 'openai/gpt-6.2-astra': { prompt: 8e-6, completion: 40e-6 }, 'google/gemini-4-carbon': { prompt: 4e-6, completion: 20e-6 },
+  });
+  const ask = { system: 's', messages: [{ role: 'user', text: 'план' }], schema: { type: 'object', properties: { ok: { type: 'boolean' } } }, maxTokens: 16000 };
+  // Бюджет $0.2: GPT (вдвое дороже) из запасных убран, ответ ≤ (0.2 − вход) / $20 за млн ≈ 9 900 токенов.
+  await withCost(newMeter(0.2), () => openrouter.json(ask));
+  const body = sent.at(-1);
+  assert.deepEqual(body.models, ['google/gemini-4-carbon']);
+  assert.ok(body.max_tokens < 10_000 && body.max_tokens > 9_000, String(body.max_tokens));
+  // Без бюджета — как раньше.
+  await openrouter.json(ask);
+  assert.equal(sent.at(-1).max_tokens, 32_000);
+  // Бюджет почти исчерпан — отказ до вызова, ничего не потрачено.
+  const before = sent.length;
+  await assert.rejects(withCost(newMeter(0.005), () => openrouter.json(ask)), (e) => e.status === 413 && e.budget === true);
+  assert.equal(sent.length, before);
 });

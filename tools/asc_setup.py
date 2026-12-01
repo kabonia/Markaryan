@@ -7,13 +7,14 @@
 Ключ — из переменных ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (секреты GitHub). Повторный запуск безопасен:
 то, что уже есть, не создаётся заново. Итоги — заметками запуска GitHub (::notice / ::warning).
 """
-import base64, hashlib, json, os, subprocess, sys, time, urllib.error, urllib.request
+import base64, hashlib, json, os, plistlib, subprocess, sys, time, urllib.error, urllib.request
 
 BUNDLE = "com.sochiart.markaryan"
 VERSION = os.environ.get("ASC_VERSION", "1.3")
 BUILD = os.environ.get("ASC_BUILD", "121")
 SHOT = os.path.join(os.path.dirname(__file__), "..", ".github", "asc", "review.png")
-NOTE = "Login is not required. Purchases: Profile → Plans and balance (Профиль → Тарифы и баланс)."
+NOTE = ("Login is not required. Purchases: Profile → Plans and balance (Профиль → Тарифы и баланс). "
+        "Pro subscriptions have a 7-day free trial with 20 trial credits; the full monthly credits arrive with the first payment.")
 
 IAPS = [  # productId, имя (внутреннее), цена USD, RU (название, описание), EN
     ("smetapro.v2.credits.100", "100 credits", "14.99", ("100 кредитов", "Кредиты на функции ИИ"), ("100 credits", "Credits for AI features")),
@@ -25,11 +26,18 @@ IAPS = [  # productId, имя (внутреннее), цена USD, RU (назв
      ("Project estimate", "Estimate from documents, up to 10 sheets")),
 ]
 SUBS = [  # productId, период, цена USD, RU, EN
-    ("smetapro.pro.monthly2", "ONE_MONTH", "12.99", ("Про — месяц", "80 кредитов каждый месяц"), ("Pro — monthly", "80 credits every month")),
+    ("smetapro.pro.monthly2", "ONE_MONTH", "12.99", ("Про — месяц", "100 кредитов каждый месяц"), ("Pro — monthly", "100 credits every month")),
     ("smetapro.pro.yearly2", "ONE_YEAR", "119.99", ("Про — год", "80 кредитов каждый месяц"), ("Pro — yearly", "80 credits every month")),
-    ("smetapro.business.monthly2", "ONE_MONTH", "44.99", ("Бизнес — месяц", "350 кредитов каждый месяц"), ("Business — monthly", "350 credits every month")),
+    ("smetapro.business.monthly2", "ONE_MONTH", "44.99", ("Бизнес — месяц", "360 кредитов каждый месяц"), ("Business — monthly", "360 credits every month")),
 ]
 GROUP = ("СметаПро Про", "SmetaPro Pro")
+# Бесплатная неделя (вводное предложение) у подписок Про: один раз на Apple ID в группе. Сервер даёт на пробу 20 кредитов,
+# полный пакет — с первой оплатой.
+TRIAL = ("ONE_WEEK", ("smetapro.pro.monthly2", "smetapro.pro.yearly2"))
+EULA = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+EULA_LINE = {"ru": "Условия использования (EULA): ", "en-US": "Terms of Use (EULA): ", "es-ES": "Términos de uso (EULA): ",
+             "es-MX": "Términos de uso (EULA): ", "zh-Hans": "使用条款 (EULA)："}
+EDITABLE = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY")
 
 
 def note(title, text, level="notice"):
@@ -233,6 +241,132 @@ def setup_subs(app, all_territories):
         attempt(f"Подписка {pid}", one)
 
 
+# ---------- подписки: тексты, бесплатная неделя, уведомления ----------
+
+def sub_ids(app):
+    g = api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10&include=subscriptions")
+    return {s["attributes"]["productId"]: s["id"] for s in g.get("included") or [] if s["type"] == "subscriptions"}
+
+
+def sub_texts(app):
+    """Названия и описания подписок RU/EN — как в SUBS (сколько кредитов в месяц)."""
+    subs = sub_ids(app)
+    for pid, period, usd, ru, en in SUBS:
+        sid = subs.get(pid)
+        if not sid: continue
+        changed = []
+        for loc in get_all(f"v1/subscriptions/{sid}/subscriptionLocalizations?limit=50"):
+            locale = loc["attributes"]["locale"]
+            want = {"ru": ru, "en-US": en}.get(locale)
+            if want and (loc["attributes"].get("name"), loc["attributes"].get("description")) != want:
+                attempt(f"Текст {pid} {locale}", lambda loc=loc, want=want: api("PATCH", f"v1/subscriptionLocalizations/{loc['id']}", {"data": {
+                    "type": "subscriptionLocalizations", "id": loc["id"], "attributes": {"name": want[0], "description": want[1]}}}))
+                changed.append(locale)
+        attempt(f"Заметка {pid}", lambda sid=sid: api("PATCH", f"v1/subscriptions/{sid}", {"data": {"type": "subscriptions", "id": sid, "attributes": {"reviewNote": NOTE}}}))
+        note(f"Тексты {pid}", f"обновлены: {changed or 'без изменений'}")
+
+
+def trial(app, all_territories):
+    """Бесплатная неделя у подписок Про во всех странах (вводное предложение FREE_TRIAL)."""
+    subs = sub_ids(app)
+    for pid in TRIAL[1]:
+        sid = subs.get(pid)
+        if not sid:
+            note(f"Пробная неделя {pid}", "подписки нет", "warning"); continue
+        existing = get_all(f"v1/subscriptions/{sid}/introductoryOffers?include=territory&limit=200")
+        have = {((o.get("relationships") or {}).get("territory") or {}).get("data", {}).get("id") for o in existing}
+        made, errors = 0, []
+        for t in all_territories:
+            if t in have: continue
+            try:
+                api("POST", "v1/subscriptionIntroductoryOffers", {"data": {"type": "subscriptionIntroductoryOffers",
+                    "attributes": {"duration": TRIAL[0], "offerMode": "FREE_TRIAL", "numberOfPeriods": 1},
+                    "relationships": {"subscription": rel("subscriptions", sid), "territory": rel("territories", t)}}})
+                made += 1
+            except Exception as e:
+                errors.append(f"{t}: {str(e)[:200]}")
+                if made == 0 and len(errors) >= 3: break  # отклоняется всё — не тратим запросы
+        note(f"Пробная неделя {pid}", f"создано {made}, уже было {len(have)}" + (f"; ошибки: {errors[:3]}" if errors else ""),
+             "warning" if errors and not made else "notice")
+
+
+def server_url():
+    """Адрес сервера из секрета AI_SERVER_PLIST (в журнал не выводится: журнал запусков публичный)."""
+    raw = os.environ.get("AI_SERVER_PLIST", "").strip()
+    if not raw: return None
+    try:
+        data = raw.encode() if raw.startswith("<") else base64.b64decode(raw)
+        values = plistlib.loads(data)
+    except Exception:
+        return None
+    for key in ("MARKET_SERVER_URL", "AI_SERVER_URL"):
+        url = str(values.get(key) or "").strip().rstrip("/")
+        if url.lower().startswith("https://") and "example" not in url: return url
+    return None
+
+
+def notify(app):
+    """App Store Server Notifications V2 → сервер: продления, возвраты денег (кредиты покупки забираются), переходы."""
+    url = server_url()
+    if not url:
+        note("Уведомления App Store", "нет адреса сервера (секрет AI_SERVER_PLIST)", "warning"); return
+    hook = url + "/v1/pay/apple/notify"
+    print(f"::add-mask::{hook}")
+    api("PATCH", f"v1/apps/{app}", {"data": {"type": "apps", "id": app, "attributes": {
+        "subscriptionStatusUrl": hook, "subscriptionStatusUrlVersion": "V2",
+        "subscriptionStatusUrlForSandbox": hook, "subscriptionStatusUrlVersionForSandbox": "V2"}}})
+    a = api("GET", f"v1/apps/{app}")["data"]["attributes"]
+    note("Уведомления App Store", f"боевые: {'да' if a.get('subscriptionStatusUrl') == hook else 'нет'} ({a.get('subscriptionStatusUrlVersion')}), "
+         f"песочница: {'да' if a.get('subscriptionStatusUrlForSandbox') == hook else 'нет'}")
+
+
+def eula(vid):
+    """В описании версии — ссылка на условия использования (обязательно для подписок)."""
+    for loc in get_all(f"v1/appStoreVersions/{vid}/appStoreVersionLocalizations?limit=50"):
+        text = loc["attributes"].get("description") or ""
+        if "stdeula" in text: continue
+        new = text.rstrip() + "\n\n" + EULA_LINE.get(loc["attributes"]["locale"], "Terms of Use (EULA): ") + EULA
+        if len(new) > 4000:
+            note("EULA", f"{loc['attributes']['locale']}: описание длиннее 4000 знаков", "warning"); continue
+        attempt(f"EULA {loc['attributes']['locale']}", lambda loc=loc, new=new: api("PATCH", f"v1/appStoreVersionLocalizations/{loc['id']}", {"data": {
+            "type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": {"description": new}}}))
+
+
+def resubmit(app):
+    """Заменить сборку в проверке на последнюю: снять отправку с проверки, новая сборка, тексты, всё к проверке снова."""
+    global BUILD
+    versions = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={VERSION}")
+    if not versions:
+        note("Замена сборки", f"нет версии {VERSION}", "error"); return
+    vid = versions[0]["id"]
+    def state():
+        a = api("GET", f"v1/appStoreVersions/{vid}")["data"]["attributes"]
+        return a.get("appVersionState") or a.get("appStoreState")
+    builds = get_all(f"v1/builds?filter[app]={app}&filter[preReleaseVersion.version]={VERSION}&filter[processingState]=VALID&sort=-uploadedDate&limit=5")
+    if not builds:
+        note("Замена сборки", "нет готовой сборки", "error"); return
+    newest = builds[0]["attributes"]["version"]
+    current = ((api("GET", f"v1/appStoreVersions/{vid}/build", ok_missing=True) or {}).get("data") or {}).get("attributes", {}).get("version")
+    s = state()
+    note("Замена сборки", f"версия {VERSION}: {s}, в ней сборка {current}, новая {newest}")
+    if s not in EDITABLE and str(newest) == str(current):
+        note("Замена сборки", "новая сборка ещё обрабатывается Apple — проверку не трогаем, запустите позже", "warning"); return
+    if s not in EDITABLE:
+        for r in get_all(f"v1/reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=20"):
+            if r["attributes"].get("state") in ("WAITING_FOR_REVIEW", "IN_REVIEW", "UNRESOLVED_ISSUES"):
+                api("PATCH", f"v1/reviewSubmissions/{r['id']}", {"data": {"type": "reviewSubmissions", "id": r["id"], "attributes": {"canceled": True}}})
+                note("Проверка", f"отправка {r['id'][:8]} снята с проверки")
+        for _ in range(60):
+            s = state()
+            if s in EDITABLE: break
+            time.sleep(10)
+    if s not in EDITABLE:
+        note("Замена сборки", f"версия не стала доступной для изменений: {s}", "error"); return
+    BUILD = newest
+    eula(vid)
+    submit(app)
+
+
 # ---------- приложение ----------
 
 def setup_app_price(app):
@@ -370,6 +504,14 @@ def main():
     app = (get_all(f"v1/apps?filter[bundleId]={BUNDLE}") or [{}])[0].get("id")
     if not app:
         note("App Store Connect", "приложение не найдено", "error"); sys.exit(1)
+    if "subtexts" in mode:
+        attempt("Тексты подписок", lambda: sub_texts(app))
+    if "trial" in mode:
+        attempt("Пробная неделя", lambda: trial(app, territories()))
+    if "notify" in mode:
+        attempt("Уведомления App Store", lambda: notify(app))
+    if "resubmit" in mode:
+        resubmit(app)
     if "setup" in mode:
         terr = territories()
         setup_app_price(app)

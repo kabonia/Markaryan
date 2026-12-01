@@ -29,3 +29,5 @@ FREE AND FAIR
 Calculators, room scan, AR tape measure, Photo 3D Scan and the 3D walkthrough are free. AI features use credits; if the AI fails, your credits are returned. Your estimates and scans are visible only to you.
 
 Support is right in the app: Profile → Support.
+
+Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

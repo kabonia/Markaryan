@@ -24,7 +24,7 @@ globalThis.fetch = async (url, options) => {
 
 test('обращение уходит менеджеру с аккаунтом и балансом, ответ менеджера приходит в приложение', async () => {
   billing.reset(); support.reset();
-  billing.account(ID, '7.7.7.7');
+  billing.account(ID, '7.7.7.7', { attested: true });
   billing.charge(ID, 'json');
   const ticket = await support.create(ID, { topic: 'paid', feature: 'Дизайн‑проект комнаты', text: 'Оплатил дизайн, а картинки нет', appVersion: '1.4' });
   assert.equal(ticket.topicTitle, 'Оплатил, но не получил результат');

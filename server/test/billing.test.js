@@ -66,7 +66,7 @@ test('estimates from documents are paid per sheet and per 6 000 characters; 100 
 test('credits are taken before the work; a short balance stops it with 402; a failure gives them back', () => {
   billing.reset();
   const id = ID(1);
-  billing.account(id, '1.1.1.1');
+  billing.account(id, '1.1.1.1', { attested: true });
   assert.equal(billing.account(id).credits, 10);
   assert.equal(billing.charge(id, 'json'), 7);
   assert.throws(() => billing.charge(id, 'json'), (e) => e.status === 402 && /Недостаточно кредитов/.test(e.message));
@@ -77,22 +77,36 @@ test('credits are taken before the work; a short balance stops it with 402; a fa
 test('the helper is free 20 times a day, then 1 credit', () => {
   billing.reset();
   const id = ID(2);
-  billing.account(id, '2.2.2.2');
+  billing.account(id, '2.2.2.2', { attested: true });
   for (let i = 0; i < 20; i += 1) assert.equal(billing.charge(id, 'helper'), 0);
   assert.equal(billing.charge(id, 'helper'), 1);
   assert.equal(billing.account(id).credits, 9);
 });
 
-test('reinstalling is not a credit farm: welcome credits for 3 accounts per IP in 30 days', () => {
+test('подарочные кредиты: только подлинному приложению (App Attest), не больше 10 установок с адреса за 30 дней', () => {
   billing.reset();
-  const gifts = [1, 2, 3, 4, 5].map((n) => billing.account(ID(100 + n), '9.9.9.9').credits);
-  assert.deepEqual(gifts, [10, 10, 10, 0, 0]);
+  // Без подтверждения подлинности подарок ждёт; с ним — приходит.
+  assert.equal(billing.account(ID(100), '9.9.9.9').credits, 0);
+  assert.equal(billing.account(ID(100)).welcomePending, true);
+  assert.equal(billing.account(ID(100), '9.9.9.9', { attested: true }).credits, 10);
+  assert.equal(billing.account(ID(100), '9.9.9.9', { attested: true }).credits, 10); // второй раз не даётся
+  const gifts = Array.from({ length: 11 }, (_, n) => billing.account(ID(101 + n), '9.9.9.9', { attested: true }).credits);
+  assert.deepEqual(gifts, [10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0]); // 10 с одного адреса (вместе с первым)
+});
+
+test('подарки в сутки ограничены на всех: сверх лимита — на следующий день', () => {
+  billing.reset();
+  const cap = billing.welcomeCap();
+  for (let n = 0; n < cap; n += 1) assert.equal(billing.account(ID(1000 + n), `10.0.${n >> 8}.${n & 255}`, { attested: true }).credits, 10);
+  const late = billing.account(ID(5000), '10.9.9.9', { attested: true });
+  assert.equal(late.credits, 0);
+  assert.equal(late.welcomePending, true);
 });
 
 test('a purchase counts once (repeated webhook / sync); a refund takes the credits back even below zero', () => {
   billing.reset();
   const id = ID(3);
-  billing.account(id, '3.3.3.3');
+  billing.account(id, '3.3.3.3', { attested: true });
   assert.equal(billing.grant(id, 'credits_100', 'yookassa', 'yk:1').duplicate, false);
   assert.equal(billing.grant(id, 'credits_100', 'yookassa', 'yk:1').duplicate, true);
   assert.equal(billing.account(id).credits, 110);
@@ -102,7 +116,7 @@ test('a purchase counts once (repeated webhook / sync); a refund takes the credi
 test('refund below zero blocks further use', () => {
   billing.reset();
   const id = ID(4);
-  billing.account(id, '4.4.4.4');
+  billing.account(id, '4.4.4.4', { attested: true });
   billing.grant(id, 'credits_100', 'yookassa', 'yk:2');
   // 10 приветственных + 100 − смета на 7 листов (18 + 5 × 8 = 58) = 52.
   billing.charge(id, 'smeta', { pages: 7 });
@@ -115,7 +129,7 @@ test('refund below zero blocks further use', () => {
 test('plans: credits at once, the plan until its end; yearly plans top up monthly', () => {
   billing.reset();
   const id = ID(5);
-  billing.account(id, '5.5.5.5');
+  billing.account(id, '5.5.5.5', { attested: true });
   billing.grant(id, 'pro_year', 'yookassa', 'yk:3');
   const acc = billing.account(id);
   assert.equal(acc.credits, 90);
@@ -129,7 +143,7 @@ test('ЮKassa: payment by account number, credits only after ЮKassa itself conf
   billing.reset();
   process.env.YOOKASSA_SHOP_ID = '1'; process.env.YOOKASSA_SECRET_KEY = 'k';
   const id = ID(6);
-  const code = billing.account(id, '6.6.6.6').code;
+  const code = billing.account(id, '6.6.6.6', { attested: true }).code;
   const calls = [];
   payments.setFetch(async (url, options) => {
     calls.push({ url, body: options.body && JSON.parse(options.body) });
@@ -174,7 +188,7 @@ test('App Store: only transactions signed by the Apple chain count; forged ones 
   assert.equal(payload.transactionId, '2000001');
   assert.throws(() => payments.verifyAppleJWS(sign(tx)), /не от Apple/); // the real Apple root is required by default
   assert.throws(() => payments.verifyAppleJWS(sign(tx, 'mid'), { rootFingerprint: root.fingerprint256 }), /не сходится/);
-  billing.account(id, '7.7.7.7');
+  billing.account(id, '7.7.7.7', { attested: true });
   assert.equal(payments.applyAppleTransaction(id, payload).status, 'ok');
   assert.equal(payments.applyAppleTransaction(id, payload).duplicate, true);
   assert.equal(billing.account(id).credits, 110);
@@ -184,7 +198,7 @@ test('App Store: only transactions signed by the Apple chain count; forged ones 
 test('пакеты функций: сначала пакет, потом кредиты; возврат единицы при сбое; остаток листов сметы — кредитами', () => {
   billing.reset();
   const id = ID(9);
-  billing.account(id, '9.9.9.9');
+  billing.account(id, '9.9.9.9', { attested: true });
   billing.grant(id, 'pack_room', 'yookassa', 'yk:pack1');
   const acc = billing.account(id);
   assert.equal(acc.packs.json, 3);
@@ -201,4 +215,121 @@ test('пакеты функций: сначала пакет, потом кре�
   assert.equal(billing.account(id).packs.smeta, 1);
   assert.equal(billing.charge(id, 'smeta', { pages: 10 }), 0);
   assert.equal(billing.account(id).packs.smeta, 0);
+});
+
+test('никогда в минус: любой товар даже при комиссии Apple 30 % приносит за кредит не меньше потолка вызова', () => {
+  for (const p of billing.PRODUCTS.filter((x) => x.credits > 0 || x.grants)) {
+    const credits = p.grants ? Object.entries(p.grants).reduce((t, [kind, n]) => t + n * (kind === 'priceEstimateItem' ? billing.PRICES.priceEstimate25 / 25 : billing.PRICES[kind] || 0), 0)
+      : p.monthly ? p.credits * 12 : p.credits;
+    const apple = (p.usd * billing.RUB_PER_USD_INCOME * 0.7 * 0.94) / credits;
+    const site = (p.rub * 0.965 * 0.94) / credits;
+    assert.ok(apple >= billing.CREDIT_FLOOR_RUB, `${p.id}: App Store ${apple.toFixed(2)} ₽ за кредит`);
+    assert.ok(site >= billing.CREDIT_FLOOR_RUB, `${p.id}: сайт ${site.toFixed(2)} ₽ за кредит`);
+  }
+  // Подписка выгоднее пакетов кредитов: за кредит дешевле, чем 100 и 500 кредитов отдельно.
+  const perCredit = (id) => { const p = billing.product(id); return p.usd / (p.monthly ? p.credits * 12 : p.credits); };
+  for (const plan of ['pro_month', 'pro_year', 'business_month']) {
+    assert.ok(perCredit(plan) < perCredit('credits_100') && perCredit(plan) < perCredit('credits_500'), plan);
+  }
+});
+
+test('бюджет вызова: кредиты × худшая цена кредита; дороже цены — доплата из запаса; сбой — возврат за вычетом потраченного', () => {
+  billing.reset();
+  const id = ID(20);
+  billing.account(id, '20.0.0.1', { attested: true });
+  billing.grant(id, 'credits_100', 'appstore', 'as:budget1');
+  const call = billing.chargeCall(id, 'json');
+  assert.equal(call.credits, 7);
+  assert.equal(call.extraCredits, 7);
+  assert.ok(Math.abs(call.budgetUsd - (14 * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST) < 1e-9);
+  // Ответ обошёлся в 10 кредитов по худшей цене — дописано 3 сверх цены, не больше запаса.
+  const usd10 = (10 * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST;
+  assert.equal(billing.settle(id, 'json', undefined, usd10, call.extraCredits), 3);
+  assert.equal(billing.account(id).credits, 110 - 7 - 3);
+  // Дешевле цены — ничего не дописывается.
+  billing.chargeCall(id, 'json');
+  assert.equal(billing.settle(id, 'json', undefined, 0.01, 7), 0);
+  // Сбой после траты на 1 кредит: вернулся 1 из 2.
+  billing.chargeCall(id, 'chat');
+  assert.equal(billing.refund(id, 'chat', 2, { costUsd: (0.5 * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST }), 1);
+  // Бесплатный вызов помощника — маленький бюджет, без доплаты.
+  const free = billing.chargeCall(id, 'helper');
+  assert.equal(free.free, true);
+  assert.equal(free.extraCredits, 0);
+  assert.ok(free.budgetUsd * billing.RUB_PER_USD_COST <= 2.0001);
+});
+
+test('сбой после оплаты кредитами не возвращает единицу пакета прошлого вызова', () => {
+  billing.reset();
+  const id = ID(21);
+  billing.account(id, '21.0.0.1', { attested: true });
+  billing.grant(id, 'pack_smeta', 'yookassa', 'yk:p21');
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:c21');
+  assert.equal(billing.charge(id, 'smeta', { pages: 2 }), 0); // из пакета
+  assert.equal(billing.account(id).packs.smeta, 0);
+  assert.equal(billing.charge(id, 'smeta', { pages: 2 }), 18); // пакета больше нет — кредитами
+  billing.refund(id, 'smeta', 18);
+  assert.equal(billing.account(id).packs.smeta, 0); // единица первой (удачной) сметы не возвращается
+  assert.equal(billing.account(id).credits, 110);
+});
+
+test('пробный период: 20 кредитов на пробу один раз, полный пакет — с первой оплатой', () => {
+  billing.reset();
+  const id = ID(22);
+  billing.account(id, '22.0.0.1', { attested: true });
+  const week = Date.now() + 7 * 86_400_000;
+  const trial = { bundleId: 'com.sochiart.markaryan', productId: 'smetapro.pro.monthly2', transactionId: 't1', appAccountToken: id.toLowerCase(), offerType: 1, offerDiscountType: 'FREE_TRIAL', price: 0, expiresDate: week };
+  assert.equal(payments.applyAppleTransaction(id, trial).status, 'ok');
+  let acc = billing.account(id);
+  assert.equal(acc.credits, 10 + billing.TRIAL_CREDITS);
+  assert.equal(acc.plan.trial, true);
+  assert.equal(acc.netRub, 0);
+  // Второй пробный период на этом аккаунте кредитов не даёт.
+  payments.applyAppleTransaction(id, { ...trial, transactionId: 't2' });
+  assert.equal(billing.account(id).credits, 10 + billing.TRIAL_CREDITS);
+  // Первая оплата после пробного периода — полный пакет месяца.
+  payments.applyAppleTransaction(id, { ...trial, transactionId: 't3', offerType: undefined, offerDiscountType: undefined, price: 12990, expiresDate: week + 30 * 86_400_000 });
+  acc = billing.account(id);
+  assert.equal(acc.credits, 10 + billing.TRIAL_CREDITS + 100);
+  assert.ok(acc.netRub > 600);
+  assert.equal(acc.plan.trial, undefined);
+});
+
+test('годовая подписка: 12 раз по 80 кредитов, не больше; возврат денег забирает все выданные', () => {
+  billing.reset();
+  const id = ID(23);
+  billing.account(id, '23.0.0.1', { attested: true });
+  billing.grant(id, 'pro_year', 'appstore', 'as:year1', { until: new Date(Date.now() + 366 * 86_400_000).toISOString() });
+  for (let i = 0; i < 14; i += 1) {
+    billing.account(id).plan.monthly && (billing.account(id).plan.monthly.next = new Date(Date.now() - 1000).toISOString());
+    billing.monthlyTopUp(id);
+  }
+  assert.equal(billing.account(id).credits, 10 + 80 * 12);
+  billing.revoke('as:year1', 'appstore');
+  assert.equal(billing.account(id).credits, 10);
+  assert.ok(Date.parse(billing.account(id).plan.until) <= Date.now());
+});
+
+test('переход на подписку выше: неиспользованная часть старой забирается', () => {
+  billing.reset();
+  const id = ID(24);
+  billing.account(id, '24.0.0.1', { attested: true });
+  const now = Date.now();
+  const old = { bundleId: 'com.sochiart.markaryan', productId: 'smetapro.pro.monthly2', transactionId: 'u1', appAccountToken: id.toLowerCase(), purchaseDate: now - 10 * 86_400_000, expiresDate: now + 20 * 86_400_000, price: 12990 };
+  payments.applyAppleTransaction(id, old);
+  assert.equal(billing.account(id).credits, 110);
+  payments.applyAppleTransaction(id, { ...old, revocationDate: now, isUpgraded: true });
+  assert.equal(billing.account(id).credits, 110 - Math.round(100 * (20 / 30)));
+});
+
+test('аккаунт, который потратил больше, чем принёс (возврат денег после траты), останавливается', () => {
+  billing.reset();
+  const id = ID(25);
+  billing.account(id, '25.0.0.1', { attested: true });
+  billing.grant(id, 'credits_100', 'appstore', 'as:r25');
+  billing.spent(id, 600 / billing.RUB_PER_USD_COST); // потратили на ИИ 600 ₽
+  assert.equal(billing.charge(id, 'chat'), 2);
+  billing.revoke('as:r25', 'appstore'); // Apple вернул деньги
+  billing.account(id).credits = 50; // даже с кредитами на балансе
+  assert.throws(() => billing.charge(id, 'chat'), (e) => e.status === 402 && /приостановлены/.test(e.message));
 });

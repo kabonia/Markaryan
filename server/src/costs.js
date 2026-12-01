@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { newMeter, withCost } from './util.js';
+import * as billing from './billing.js';
 
 const file = () => path.join(config.dataDir, 'costs.log');
 
@@ -14,15 +15,24 @@ export function record(entry) {
   } catch { /* учёт не должен ломать ответ */ }
 }
 
-/** Выполняет `fn`, считая стоимость всех вызовов ИИ внутри (usage.cost OpenRouter), и пишет строку учёта. */
-export async function metered(kind, credits, fn) {
-  const meter = newMeter();
+/**
+ * Выполняет `fn`, считая стоимость всех вызовов ИИ внутри (usage.cost OpenRouter), и пишет строку учёта.
+ * `budgetUsd` — потолок расхода этого вызова (дальше ИИ не вызывается), `installId` — чей расход (учёт по аккаунту),
+ * `free` — бесплатный вызов. Потраченное ($) — в `track.usd` и, при ошибке, в `error.costUsd` (для честного возврата).
+ */
+export async function metered(kind, credits, fn, { budgetUsd = Infinity, installId, free = false, track } = {}) {
+  const meter = newMeter(budgetUsd);
   let ok = false;
   try {
     const result = await withCost(meter, fn);
     ok = true;
     return result;
+  } catch (error) {
+    if (error && typeof error === 'object') error.costUsd = meter.total;
+    throw error;
   } finally {
-    record({ kind, usd: Number(meter.total.toFixed(5)), calls: meter.calls, credits: credits || 0, ok, estimated: Boolean(meter.estimated) });
+    if (track) track.usd = meter.total;
+    if (installId) billing.spent(installId, meter.total, { free });
+    record({ kind, usd: Number(meter.total.toFixed(5)), calls: meter.calls, credits: credits || 0, ok, estimated: Boolean(meter.estimated), ...(Number.isFinite(budgetUsd) ? { budget: Number(budgetUsd.toFixed(4)) } : {}) });
   }
 }

@@ -28,3 +28,5 @@ GRATIS Y JUSTO
 Las calculadoras, el escaneo de habitaciones, la cinta métrica AR, el escaneo 3D por fotos y el recorrido 3D son gratis. Las funciones de IA usan créditos; si la IA falla, se devuelven. Tus presupuestos y escaneos solo los ves tú.
 
 Soporte dentro de la app: Perfil → Soporte.
+
+Términos de uso (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

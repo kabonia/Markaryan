@@ -131,15 +131,30 @@ export function verifyAppleJWS(jws, { rootFingerprint = APPLE_ROOT_G3_SHA256 } =
   return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
 }
 
-/** One App Store transaction → credits (and the plan until its expiry). Each renewal is a new transaction id. */
+/** Бесплатный пробный период подписки (вводное предложение FREE_TRIAL): денег нет — кредиты только на пробу. */
+export const isFreeTrial = (tx) => tx?.offerDiscountType === 'FREE_TRIAL' || (Number(tx?.offerType) === 1 && Number(tx?.price) === 0);
+
+/**
+ * One App Store transaction → credits (and the plan until its expiry). Each renewal is a new transaction id.
+ * Отозванная (возврат денег) — забрать всё, что она дала; переход на подписку выше — забрать неиспользованную часть
+ * старой (Apple вернул за неё деньги).
+ */
 export function applyAppleTransaction(installId, tx) {
   if (tx.bundleId !== bundleId()) throw new ApiError(400, 'Покупка из другого приложения.');
-  if (tx.revocationDate) return { status: 'revoked' };
   if (tx.appAccountToken && tx.appAccountToken.toLowerCase() !== String(installId).toLowerCase()) throw new ApiError(403, 'Покупка другого аккаунта.');
+  if (tx.revocationDate) {
+    if (tx.isUpgraded && tx.expiresDate && tx.purchaseDate) {
+      const unused = (tx.expiresDate - tx.revocationDate) / Math.max(1, tx.expiresDate - tx.purchaseDate);
+      return billing.revoke(`as:${tx.transactionId}`, 'appstore', { fraction: unused });
+    }
+    return billing.revoke(`as:${tx.transactionId}`, 'appstore');
+  }
   if (tx.expiresDate && tx.expiresDate < Date.now()) return { status: 'expired' };
   const p = billing.product(tx.productId);
   if (!p) return { status: 'unknown-product' };
-  const result = billing.grant(installId, p.id, 'appstore', `as:${tx.transactionId}`, { until: tx.expiresDate ? new Date(tx.expiresDate).toISOString() : undefined });
+  const result = billing.grant(installId, p.id, 'appstore', `as:${tx.transactionId}`, {
+    until: tx.expiresDate ? new Date(tx.expiresDate).toISOString() : undefined, trial: Boolean(p.plan) && isFreeTrial(tx),
+  });
   return { status: 'ok', duplicate: result.duplicate };
 }
 
@@ -155,8 +170,10 @@ export function appleNotification(body) {
   const signed = payload?.data?.signedTransactionInfo;
   if (!signed) return { status: 'ignored' };
   const tx = verifyAppleJWS(signed);
-  // Apple returned the money: the credits of that purchase are taken back.
+  // Apple returned the money: everything that purchase gave is taken back (also the monthly credits of a yearly plan).
   if (payload.notificationType === 'REFUND' || payload.notificationType === 'REVOKE') return billing.revoke(`as:${tx.transactionId}`, 'appstore');
+  // Возврат отменён (REFUND_REVERSED) — редкость: кредиты вернёт поддержка (журнал покажет покупку).
+  if (payload.notificationType === 'REFUND_REVERSED') return { status: 'ignored' };
   if (!tx.appAccountToken) return { status: 'no-account' };
   return applyAppleTransaction(tx.appAccountToken.toUpperCase(), tx);
 }

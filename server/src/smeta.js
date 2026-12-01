@@ -558,7 +558,8 @@ const usd = (x) => Math.round(x * 10_000) / 10_000;
 
 /** Runs a job; every AI answer inside is counted (job.cost, $ by stage — for the owner, not shown in the app). */
 export async function run(job, input) {
-  const meter = newMeter();
+  // Потолок расхода сметы — сколько чистыми принесли её кредиты (+ запас с баланса, доплачивается по факту).
+  const meter = newMeter(Number.isFinite(job.budgetUsd) ? job.budgetUsd : Infinity);
   try {
     await withCost(meter, () => runJob(job, input, meter));
   } finally {
@@ -634,6 +635,8 @@ async function runJob(job, input, meter) {
     };
     dropStages(key);
     update(job, { status: 'done', stage: 'done', stageTitle: 'Готово', progress: 1, result });
+    // Смета вышла дороже цены (много листов, сложные чертежи) — доплата из запаса, о котором известно до запуска.
+    billing.settle(job.installId, 'smeta', job.units, meter.total, job.extraCredits || 0);
   } catch (error) {
     const failedAt = job.stage;
     const broke = isOutOfFunds(error);
@@ -641,16 +644,17 @@ async function runJob(job, input, meter) {
     update(job, { status: 'failed', error: broke
       ? 'ИИ на сервере временно без баланса, поэтому смета остановлена, а не выдана с пустыми строками. Всё уже посчитанное сохранено: запустите эту смету ещё раз с теми же файлами чуть позже — расчёт продолжится с того же места.'
       : error instanceof ApiError ? error.message : 'Не удалось посчитать смету. Попробуйте ещё раз.' });
-    // The credits come back when the estimate could not be made.
-    // Before the expensive stages — everything back; after them — half (the AI work was already paid for); our empty balance — everything.
-    if (job.credits) billing.refund(job.installId, 'smeta', broke || ['queued', 'read', 'merge'].includes(failedAt) ? job.credits : Math.floor(job.credits / 2));
+    // Смету не сделать — кредиты (или единица пакета) возвращаются за вычетом того, что ИИ уже потратил (без наценки).
+    // Кончился наш баланс ИИ — всё целиком: посчитанное сохранено, повторный запуск продолжит с того же места.
+    billing.refund(job.installId, 'smeta', job.credits || 0, { costUsd: broke ? 0 : meter.total });
     if (!(error instanceof ApiError)) console.error('[smeta]', error);
   }
 }
 
-export function create(body, installId, { credits = 0 } = {}) {
+export function create(body, installId, { credits = 0, budgetUsd = Infinity, extraCredits = 0, units } = {}) {
   const input = cleanInput(body);
-  const job = { id: crypto.randomUUID(), installId, status: 'running', stage: 'queued', stageTitle: 'В очереди', progress: 0, createdAt: new Date().toISOString(), credits, title: input.title, pages: input.docs.reduce((t, d) => t + d.pages.length, 0) };
+  const job = { id: crypto.randomUUID(), installId, status: 'running', stage: 'queued', stageTitle: 'В очереди', progress: 0, createdAt: new Date().toISOString(), credits, title: input.title, pages: input.docs.reduce((t, d) => t + d.pages.length, 0),
+    budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : undefined, extraCredits, units };
   jobs.set(job.id, job);
   run(job, input);
   return view(job);
