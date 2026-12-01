@@ -51,6 +51,55 @@ jobs:
           json.dump({"key_id": os.environ["ASC_KEY_ID"], "issuer_id": os.environ["ASC_ISSUER_ID"],
                      "key": os.environ["ASC_KEY_P8"], "in_house": False}, open(path, "w"))
           PY
+      - name: Покупки и версии в App Store Connect (для отчёта)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          python3 - <<'PY' || true
+          # Состояние версий, сборок, покупок и подписок — заметками запуска (видно без входа в GitHub). Ключи не выводятся.
+          import base64, json, os, subprocess, time, urllib.request
+          def b64(b): return base64.urlsafe_b64encode(b).rstrip(b"=")
+          key = os.environ["ASC_KEY_P8"].replace("\r", "")
+          if "BEGIN" not in key:
+              try: key = base64.b64decode("".join(key.split())).decode()
+              except Exception: pass
+          if "\\n" in key and key.count("\n") < 2: key = key.replace("\\n", "\n")
+          path = os.path.join(os.environ["RUNNER_TEMP"], "asc-report.p8")
+          open(path, "w").write(key.strip() + "\n")
+          now = int(time.time())
+          head = b64(json.dumps({"alg": "ES256", "kid": os.environ["ASC_KEY_ID"].strip(), "typ": "JWT"}, separators=(",", ":")).encode())
+          body = b64(json.dumps({"iss": os.environ["ASC_ISSUER_ID"].strip(), "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}, separators=(",", ":")).encode())
+          msg = head + b"." + body
+          der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", path], input=msg, capture_output=True).stdout
+          os.remove(path)
+          i = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
+          def number(i):
+              n = der[i + 1]
+              return der[i + 2:i + 2 + n].lstrip(b"\0").rjust(32, b"\0"), i + 2 + n
+          r, i = number(i); s, _ = number(i)
+          token = (msg + b"." + b64(r + s)).decode()
+          def api(url):
+              url = url.replace("[", "%5B").replace("]", "%5D")
+              req = urllib.request.Request("https://api.appstoreconnect.apple.com/" + url, headers={"Authorization": "Bearer " + token})
+              try:
+                  return json.load(urllib.request.urlopen(req, timeout=30))
+              except Exception as e:
+                  print(f"::warning::App Store Connect: {url.split('?')[0]} — {e}")
+                  return {}
+          apps = api("v1/apps?filter[bundleId]=com.sochiart.markaryan").get("data") or []
+          if not apps: raise SystemExit(0)
+          app = apps[0]["id"]
+          versions = api(f"v1/apps/{app}/appStoreVersions?limit=5&fields[appStoreVersions]=versionString,appStoreState,appVersionState").get("data") or []
+          print("::notice title=Версии::" + "; ".join(f"{v['attributes']['versionString']} — {v['attributes'].get('appVersionState') or v['attributes'].get('appStoreState')}" for v in versions))
+          builds = api(f"v1/builds?filter[app]={app}&sort=-uploadedDate&limit=5&fields[builds]=version,processingState,uploadedDate").get("data") or []
+          print("::notice title=Последние сборки::" + "; ".join(f"{b['attributes']['version']} — {b['attributes'].get('processingState')}" for b in builds))
+          iaps = api(f"v1/apps/{app}/inAppPurchasesV2?limit=50&fields[inAppPurchases]=productId,state").get("data") or []
+          print("::notice title=Покупки::" + ("; ".join(f"{p['attributes']['productId']} — {p['attributes'].get('state')}" for p in iaps) or "нет"))
+          groups = api(f"v1/apps/{app}/subscriptionGroups?limit=10&include=subscriptions&fields[subscriptions]=productId,state").get("included") or []
+          print("::notice title=Подписки::" + ("; ".join(f"{p['attributes']['productId']} — {p['attributes'].get('state')}" for p in groups) or "нет"))
+          PY
       - name: Скриншоты из ветки appstore-shots
         if: inputs.screenshots || contains(github.event.head_commit.message, '[appstore-shots]')
         run: |
