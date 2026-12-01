@@ -64,6 +64,7 @@
 		AA10000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */; };
 		AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */; };
 		AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */; };
+		C1DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift */; };
 		C10B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift */; };
 		C1B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift */; };
 		C5F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = C6F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage */; };
@@ -186,6 +187,7 @@
 		AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoCountView.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserRegion.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RegionViews.swift; sourceTree = "<group>"; };
+		C2DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ModelShare.swift; sourceTree = "<group>"; };
 		C20B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RoomCreators.swift; sourceTree = "<group>"; };
 		C2B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CIChecks.swift; sourceTree = "<group>"; };
 		C6F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = Markaryan/ML/RoomSegmentation.mlpackage; sourceTree = "<group>"; };
@@ -349,6 +351,7 @@
 				AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */,
 				AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */,
 				AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */,
+				C2DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift */,
 				C20B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift */,
 				C2B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift */,
 				C6F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage */,
@@ -651,6 +654,7 @@
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,
 				AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */,
+				C1DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift in Sources */,
 				C10B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift in Sources */,
 				C1B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift in Sources */,
 				C5F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage in Sources */,

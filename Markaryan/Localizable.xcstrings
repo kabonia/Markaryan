@@ -2494,6 +2494,28 @@
         }
       }
     },
+    "3D‑модель": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelo 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 模型"
+          }
+        }
+      }
+    },
     "3D‑модель ещё не готова.": {
       "extractionState": "manual",
       "localizations": {
@@ -3944,6 +3966,28 @@
         }
       }
     },
+    "OBJ — SketchUp, ArchiCAD": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OBJ — SketchUp, ArchiCAD"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OBJ — SketchUp, ArchiCAD"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OBJ — SketchUp、ArchiCAD"
+          }
+        }
+      }
+    },
     "OpenAI: закончился баланс или лимит запросов. Пополните счёт на platform.openai.com.": {
       "extractionState": "manual",
       "localizations": {
@@ -4148,6 +4192,28 @@
         }
       }
     },
+    "STL — 3D‑печать макета": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "STL — 3D print a scale model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "STL — imprimir maqueta en 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "STL — 3D 打印模型"
+          }
+        }
+      }
+    },
     "Seedream рисует 1–3 минуты. Не сворачивайте приложение.": {
       "localizations": {
         "en": {
@@ -4256,6 +4322,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "带照片纹理的 USDZ 可在 Unreal Engine 5（USD 插件）、Blender、Reality Composer 中打开；OBJ — SketchUp、ArchiCAD、3ds Max；STL — 3D 打印；PLY — MeshLab、CloudCompare。尺寸单位为米。"
+          }
+        }
+      }
+    },
+    "USDZ — Blender, 3ds Max, AR": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USDZ — Blender, 3ds Max, AR"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USDZ — Blender, 3ds Max, AR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USDZ — Blender、3ds Max、AR"
           }
         }
       }
@@ -7556,6 +7644,28 @@
         }
       }
     },
+    "Баня или сарай": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauna or shed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauna o cobertizo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桑拿房或棚屋"
+          }
+        }
+      }
+    },
     "Барнаул": {
       "extractionState": "manual",
       "localizations": {
@@ -7665,6 +7775,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "天鹅绒"
+          }
+        }
+      }
+    },
+    "Бассейн": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pool"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piscina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "泳池"
           }
         }
       }
@@ -18088,6 +18220,28 @@
         }
       }
     },
+    "Грядка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vegetable bed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bancal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "菜畦"
+          }
+        }
+      }
+    },
     "Г‑образная": {
       "localizations": {
         "en": {
@@ -19455,6 +19609,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "婴儿床"
+          }
+        }
+      }
+    },
+    "Детская площадка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playground"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parque infantil"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儿童游乐场"
           }
         }
       }
@@ -21196,6 +21372,28 @@
         }
       }
     },
+    "Добавить на участок": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to the plot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir a la parcela"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加到地块"
+          }
+        }
+      }
+    },
     "Добавить объект": {
       "localizations": {
         "en": {
@@ -22048,6 +22246,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "优化现有设计"
+          }
+        }
+      }
+    },
+    "Дорожка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Path"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camino"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小路"
           }
         }
       }
@@ -24215,6 +24435,28 @@
         }
       }
     },
+    "Забор, секция 3 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fence, 3 m section"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valla, tramo de 3 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "围栏 3 米段"
+          }
+        }
+      }
+    },
     "Заглубление столба": {
       "extractionState": "manual",
       "localizations": {
@@ -24278,6 +24520,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "屋脊端盖"
+          }
+        }
+      }
+    },
+    "Загружаем модель…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uploading the model…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subiendo el modelo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在上传模型……"
           }
         }
       }
@@ -32110,6 +32374,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "保温板粘结剂25公斤"
+          }
+        }
+      }
+    },
+    "Клумба": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flower bed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parterre de flores"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "花坛"
           }
         }
       }
@@ -40505,6 +40791,28 @@
         }
       }
     },
+    "НА УЧАСТКЕ — ВЫ ДОБАВИЛИ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ON YOUR PLOT — ADDED BY YOU"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EN TU PARCELA — AÑADIDO POR TI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地块上——您添加的"
+          }
+        }
+      }
+    },
     "НАЧИСЛЕНИЯ": {
       "localizations": {
         "en": {
@@ -45269,6 +45577,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂无可靠的市场数据，请向卖家确认价格。"
+          }
+        }
+      }
+    },
+    "Нет связи с сервером приложения.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No connection to the app server."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión con el servidor de la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接应用服务器。"
           }
         }
       }
@@ -52624,6 +52954,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "原木色白蜡木实木复合地板"
+          }
+        }
+      }
+    },
+    "Парковка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aparcamiento"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停车位"
           }
         }
       }
@@ -74491,6 +74843,50 @@
         }
       }
     },
+    "Ссылка на 3D: открыть в AR без приложения": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link to 3D: open in AR without the app"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace al 3D: abrir en AR sin la app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 链接：无需应用即可在 AR 中打开"
+          }
+        }
+      }
+    },
+    "Ссылка: открыть в AR без приложения": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link: open in AR without the app"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace: abrir en AR sin la app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接：无需应用即可在 AR 中打开"
+          }
+        }
+      }
+    },
     "Ставрополь": {
       "extractionState": "manual",
       "localizations": {
@@ -77753,6 +78149,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "再点第二个点——显示距离。"
+          }
+        }
+      }
+    },
+    "Теплица": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Greenhouse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invernadero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温室"
           }
         }
       }

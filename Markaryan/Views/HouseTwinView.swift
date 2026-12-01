@@ -319,6 +319,42 @@ struct HouseTwinView: View {
                     Button("Как было") { scene.resetObjects() }.font(.caption.weight(.semibold))
                 }
             }
+            // Участок своими руками: деревья, дорожки, бассейн, беседка — двигаются пальцем по земле.
+            if !scene.userObjects.isEmpty {
+                Text("НА УЧАСТКЕ — ВЫ ДОБАВИЛИ").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(Theme.gold).padding(.top, 4)
+                ForEach(scene.userObjects) { o in userObjectRow(o) }
+            }
+            Menu {
+                ForEach(TwinSceneController.plotKinds, id: \.kind) { item in
+                    Button { scene.addUserObject(item.kind); Haptics.tap() } label: { Label(item.title.tr, systemImage: item.icon) }
+                }
+            } label: {
+                SecondaryActionLabel(title: "Добавить на участок", icon: "plus")
+            }
+            .buttonStyle(PremiumPressStyle())
+        }
+    }
+
+    private func userObjectRow(_ o: TwinObject) -> some View {
+        let info = TwinSceneController.plotKinds.first { $0.kind == o.kind }
+        return HStack(spacing: 10) {
+            Image(systemName: info?.icon ?? "shippingbox.fill").font(.body).foregroundStyle(Theme.orange).frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text((info?.title ?? "Предмет").tr).font(.subheadline.weight(.semibold))
+                Text("\(HouseTakeoff.fmt(o.length, 1)) × \(HouseTakeoff.fmt(o.width, 1)) м").font(.caption2).foregroundStyle(Theme.muted)
+            }
+            Spacer()
+            Button { scene.movingObject = scene.movingObject == o.id ? nil : o.id } label: {
+                Image(systemName: "arrow.up.and.down.and.arrow.left.and.right").font(.subheadline.weight(.semibold))
+                    .foregroundStyle(scene.movingObject == o.id ? Theme.onAccent : Theme.orange)
+                    .frame(width: 36, height: 36).background(scene.movingObject == o.id ? Theme.orange : Theme.accentTint, in: Circle())
+            }
+            .accessibilityLabel("Передвинуть")
+            Button { scene.removeUserObject(o.id); Haptics.tap() } label: {
+                Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
+                    .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+            }
+            .accessibilityLabel("Убрать")
         }
     }
 

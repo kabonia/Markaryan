@@ -694,6 +694,9 @@ struct PhotoModelView: View {
     @State private var photos: (url: URL, megabytes: Int)?
     @State private var editing = false
     @State private var confirmRestore = false
+    @State private var linking = false
+    @State private var modelLink: SharedLink?
+    struct SharedLink: Identifiable { let id = UUID(); let url: URL }
     @AppStorage("photoScan.material") private var materialIndex = 0
     @AppStorage("photoScan.tripPrice") private var tripPrice = 0.0
 
@@ -778,6 +781,7 @@ struct PhotoModelView: View {
         .confirmationDialog("Вернуть модель, какой она была до правки?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Вернуть исходную") { restoreOriginal() }
         }
+        .sheet(item: $modelLink) { link in ActivityShareSheet(items: [link.url]) }
         .fullScreenCover(isPresented: $editing) {
             MeshEditorView(url: PhotoScanStore.model(item.id), original: PhotoScanStore.original(item.id), title: title) {
                 controller.reload(url: PhotoScanStore.model(item.id))
@@ -961,6 +965,11 @@ struct PhotoModelView: View {
         VStack(spacing: 10) {
             Button { editing = true } label: { SecondaryActionLabel(title: "Править: стереть лишнее, замазать, срезать низ", icon: "eraser") }
                 .buttonStyle(PremiumPressStyle())
+            Button { Task { await shareLink() } } label: {
+                SecondaryActionLabel(title: linking ? "Загружаем модель…" : "Ссылка на 3D: открыть в AR без приложения", icon: "link")
+            }
+            .buttonStyle(PremiumPressStyle())
+            .disabled(linking)
             HStack(spacing: 10) {
                 Button { arURL = PhotoScanStore.model(item.id) } label: { SecondaryActionLabel(title: "В комнату", icon: "arkit") }
                 ShareLink(item: shareURL ?? PhotoScanStore.model(item.id)) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
@@ -1040,6 +1049,20 @@ struct PhotoModelView: View {
             note = String(format: "Не получилось выгрузить %@ — отправьте USDZ.".tr, ext.uppercased())
             return nil
         }
+    }
+
+    /// Ссылка на модель: на iPhone получателя она откроется в AR, на компьютере — скачается.
+    private func shareLink() async {
+        guard !linking else { return }
+        linking = true
+        note = nil
+        defer { linking = false }
+        do {
+            let url = try await ModelShare.upload(model: PhotoScanStore.model(item.id), title: title, poster: controller.view?.snapshot())
+            modelLink = SharedLink(url: url)
+            Haptics.success()
+            store.track("model_link_shared")
+        } catch { note = error.localizedDescription }
     }
 
     /// Вернуть модель до правки руками.

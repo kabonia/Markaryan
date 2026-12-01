@@ -763,6 +763,8 @@ struct Room3DView: View {
     @State private var controller = Room3DController()
     @State private var shareFile: SharedFile?
     @State private var mode: Room3DViewMode = .interior
+    @State private var linkFile: LinkItem?
+    struct LinkItem: Identifiable { let id = UUID(); let url: URL }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -782,6 +784,7 @@ struct Room3DView: View {
                         Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
                         Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
                         Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
+                        Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
                     } label: { SecondaryActionLabel(title: "3D‑модель", icon: "square.and.arrow.up") }
                 }
                 .buttonStyle(PremiumPressStyle())
@@ -795,8 +798,22 @@ struct Room3DView: View {
         .navigationTitle(proposal?.title ?? plan.name).helperScreen(proposal?.title ?? plan.name)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
+        .sheet(item: $linkFile) { link in ActivityShareSheet(items: [link.url]) }
         .task { if scene == nil { scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: mode); store.track("room_3d_open") } }
         .onChange(of: mode) { _, newMode in scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: newMode) }
+    }
+
+    /// Ссылка на модель комнаты: заказчик откроет её в AR на своём iPhone.
+    private func shareModelLink() async {
+        let model = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: .top)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("room-\(UUID().uuidString).usdz")
+        guard model.write(to: file, options: nil, delegate: nil, progressHandler: nil) else { return }
+        defer { try? FileManager.default.removeItem(at: file) }
+        if let url = try? await ModelShare.upload(model: file, title: proposal?.title ?? plan.name, poster: controller.snapshot()) {
+            Haptics.success()
+            linkFile = LinkItem(url: url)
+            store.track("room_link_shared")
+        }
     }
 
     /// Выгрузить модель комнаты с мебелью (вид «сверху», без потолка) в файл для других программ.
