@@ -54,7 +54,7 @@ struct RoomTemplatesView: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             Text(template.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            Text("\(template.style.tr) · \(CalculationEngine.format(template.area)) м²").font(.caption).foregroundStyle(Theme.muted)
+            Text(template.style.tr + " · " + CalculationEngine.format(template.area) + " " + "м²".tr).font(.caption).foregroundStyle(Theme.muted)
             HStack(spacing: 4) {
                 ForEach(template.palette, id: \.self) { hex in
                     Circle().fill(Color(hex: hex) ?? .gray).frame(width: 12, height: 12)
