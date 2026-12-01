@@ -27,6 +27,9 @@ struct BillingMe: Decodable {
     var payUrl: String?
     /// Остатки купленных пакетов: вид функции → единиц.
     var packs: [String: Int]?
+    /// Пробный период подписки: сколько кредитов на пробу (полный пакет — после первой оплаты).
+    struct Trial: Decodable { var days: Int; var credits: Int }
+    var trial: Trial?
 }
 
 @MainActor
@@ -37,6 +40,8 @@ final class BillingCenter: ObservableObject {
     @Published private(set) var russia = false
     @Published var busy = false
     @Published var message: String?
+    /// Пробный период ещё не брали (Apple даёт его один раз на Apple ID в группе подписок).
+    @Published private(set) var trialEligible = false
     private var updates: Task<Void, Never>?
 
     /// At launch: listen for renewals and purchases made elsewhere, send what the App Store has, load the balance.
@@ -65,6 +70,9 @@ final class BillingCenter: ObservableObject {
         }
         if !russia, storeProducts.isEmpty, let ids = me?.products.compactMap(\.apple), !ids.isEmpty {
             storeProducts = ((try? await Product.products(for: ids)) ?? []).sorted { $0.price < $1.price }
+        }
+        if let subscription = storeProducts.first(where: { BillingView.hasFreeTrial($0) })?.subscription {
+            trialEligible = await subscription.isEligibleForIntroOffer
         }
     }
 
@@ -236,15 +244,20 @@ struct BillingView: View {
                 Text("Загружаем предложения App Store…").font(.subheadline).foregroundStyle(Theme.muted)
             }
             ForEach(billing.storeProducts, id: \.id) { product in
+                let item = billing.me?.products.first { $0.apple == product.id }
                 Button { Task { await billing.buy(product) } } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            ProductBadge(item: billing.me?.products.first { $0.apple == product.id })
+                            ProductBadge(item: item)
                             Text(product.displayName).font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
-                            Text(billing.me?.products.first { $0.apple == product.id }?.includes ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
+                            Text((AppLanguage.isRussian ? item?.includes : nil) ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
+                            if let trial = trialLine(product) {
+                                Text(trial).font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                            }
                         }
                         Spacer()
-                        Text(product.displayPrice).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                        Text(priceText(product)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                            .multilineTextAlignment(.center)
                             .padding(.horizontal, 14).padding(.vertical, 9).background(Theme.accentGradient, in: Capsule())
                     }
                     .padding(14).panelCard(18)
@@ -255,8 +268,54 @@ struct BillingView: View {
             Button("Восстановить покупки") { Task { await billing.restore() } }.font(.subheadline.weight(.semibold))
             Text("Подписка продлевается автоматически, пока её не отменят в настройках Apple ID не позднее чем за 24 часа до конца периода.")
                 .font(.caption2).foregroundStyle(Theme.muted)
+            if let note = trialNote {
+                Text(note).font(.caption2).foregroundStyle(Theme.muted)
+            }
+            HStack(spacing: 16) {
+                Link("Условия использования (EULA)", destination: BillingView.termsURL)
+                if let privacy = BillingView.privacyURL { Link("Политика конфиденциальности", destination: privacy) }
+            }
+            .font(.caption2.weight(.semibold))
         }
         .padding(18).panelCard(20)
+    }
+
+    // MARK: Подписка: период, пробный период, ссылки (требования App Store к экрану подписки)
+
+    static let termsURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
+    static var privacyURL: URL? { (AIServerConfig.marketURL ?? AIServerConfig.baseURL)?.appendingPathComponent("privacy") }
+
+    static func hasFreeTrial(_ product: Product) -> Bool {
+        product.subscription?.introductoryOffer.map { $0.paymentMode == .freeTrial } ?? false
+    }
+
+    /// «7 дней», «месяц», «год» — длина периода подписки или пробного периода.
+    static func period(_ period: Product.SubscriptionPeriod) -> String {
+        switch period.unit {
+        case .day: return period.value == 7 ? "7 дней".tr : String(format: "%lld дн.".tr, period.value)
+        case .week: return period.value == 1 ? "7 дней".tr : String(format: "%lld дн.".tr, period.value * 7)
+        case .month: return period.value == 1 ? "месяц".tr : String(format: "%lld мес.".tr, period.value)
+        case .year: return period.value == 1 ? "год".tr : String(format: "%lld г.".tr, period.value)
+        default: return ""
+        }
+    }
+
+    /// Цена подписки — с периодом: «$12.99 / месяц»; у покупок — просто цена.
+    private func priceText(_ product: Product) -> String {
+        guard let subscription = product.subscription else { return product.displayPrice }
+        return "\(product.displayPrice) / \(Self.period(subscription.subscriptionPeriod))"
+    }
+
+    /// «7 дней бесплатно, затем $12.99 / месяц» — пока человек не брал пробный период.
+    private func trialLine(_ product: Product) -> String? {
+        guard billing.trialEligible, Self.hasFreeTrial(product), let offer = product.subscription?.introductoryOffer else { return nil }
+        return String(format: "%@ бесплатно, затем %@".tr, Self.period(offer.period), priceText(product))
+    }
+
+    /// Что входит в пробный период — честно и под списком подписок.
+    private var trialNote: String? {
+        guard billing.trialEligible, let trial = billing.me?.trial, billing.storeProducts.contains(where: { Self.hasFreeTrial($0) }) else { return nil }
+        return String(format: "Пробный период — %lld кредитов на пробу, полный пакет подписки — после первой оплаты. Отменить можно в любой момент в настройках Apple ID; если отменить до конца пробного периода, списания не будет.".tr, trial.credits)
     }
 
     /// Остатки купленных пакетов: пока они есть, функции не тратят кредиты.
