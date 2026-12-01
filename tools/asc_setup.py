@@ -467,7 +467,14 @@ def pending_version(list_url, create_url, create_type, rel_name, rel_type, owner
         return latest["id"], f"v{latest['attributes'].get('version')} {state}"
     if state in ("WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED", "ACCEPTED"):
         return None, f"v{latest['attributes'].get('version')} {state}"
-    created = api("POST", create_url, {"data": {"type": create_type, "relationships": {rel_name: rel(rel_type, owner_id)}}})["data"]
+    try:
+        created = api("POST", create_url, {"data": {"type": create_type, "relationships": {rel_name: rel(rel_type, owner_id)}}})["data"]
+    except Exception as e:
+        # «There is already an inflight version with id '…'» — она и есть ожидающая версия.
+        import re
+        found = re.search(r"inflight version with id '([0-9a-f-]+)'", str(e))
+        if found: return found.group(1), "версия в работе " + found.group(1)[:8]
+        raise
     return created["id"], f"новая v{created['attributes'].get('version')} {created['attributes'].get('state')} (была {state})"
 
 
