@@ -328,7 +328,7 @@ def fix_group(app):
 
 def report(app):
     """Всё, что видно по API: версия, сборка, черновики/отправки проверки и их состав, покупки, подписки."""
-    v = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&limit=3&include=build")
+    v = get_all(f"v1/apps/{app}/appStoreVersions?limit=5")
     for x in v:
         b = (x.get("relationships") or {}).get("build", {}).get("data")
         note("Версия", f"{x['attributes']['versionString']} — {x['attributes'].get('appVersionState') or x['attributes'].get('appStoreState')}")
@@ -339,7 +339,7 @@ def report(app):
         for it in items:
             for k, val in (it.get("relationships") or {}).items():
                 if isinstance(val, dict) and val.get("data"): desc.append(f"{k}:{it['attributes'].get('state')}")
-        note("Отправка на проверку", f"{r['attributes'].get('state')} ({r['attributes'].get('submittedDate') or 'черновик'}): {desc or 'пусто'}")
+        note("Отправка на проверку", f"{r['id'][:8]} {r['attributes'].get('state')} ({r['attributes'].get('submittedDate') or 'черновик'}): {desc or 'пусто'}")
     iaps = get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=50")
     note("Покупки", "; ".join(f"{p['attributes']['productId']} — {p['attributes'].get('state')}" for p in iaps))
     g = api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10&include=subscriptions")
