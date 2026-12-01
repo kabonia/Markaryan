@@ -264,7 +264,7 @@ struct BillingView: View {
         if let packs = billing.me?.packs, !packs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("ВАШИ ПАКЕТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.gold)
-                ForEach(BillingView.functions.filter { (packs[$0.key] ?? 0) > 0 }, id: \.title) { item in
+                ForEach(BillingView.functions.filter { (packs[$0.key] ?? 0) > 0 && $0.title != "План квартиры по картинке" }, id: \.title) { item in
                     HStack(spacing: 10) {
                         Image(systemName: item.icon).font(.subheadline).foregroundStyle(Theme.orange).frame(width: 26)
                         Text(item.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
