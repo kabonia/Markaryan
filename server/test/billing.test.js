@@ -13,36 +13,54 @@ const billing = await import('../src/billing.js');
 const payments = await import('../src/payments.js');
 const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-test('цена = 3–4 × себестоимости: отдельные функции и пакеты (сайт и App Store 15 %)', () => {
-  // Обычная себестоимость, ₽ (docs/audit/ECONOMICS-2026-11.md); 1 кредит ≈ 10 ₽ чистыми.
-  const cost = { chat: 6, vision: 12, json: 27, imageEdit: 12, image: 12, smeta: 90, smetaPage: 40, houseScan: 26 };
+test('наценка: функции от +150 %, смета от +100 %, пакеты дешевле кредитов и не ниже +95 % (сайт и App Store 15 %)', () => {
+  // Средняя себестоимость, ₽: data/costs.log за 7 дней (кадр, разбор фото, цены рынка), остальное — ECONOMICS-2026-11.md.
+  // 1 кредит ≈ 10 ₽ чистыми.
+  const cost = { chat: 6, vision: 9.58, json: 27, imageEdit: 7.4, image: 7.4, houseScan: 26 };
   for (const [kind, rub] of Object.entries(cost)) {
     const markup = (billing.PRICES[kind] * 10) / rub - 1;
-    assert.ok(markup >= 2.0 && markup <= 3.0, `${kind}: ${Math.round(markup * 100)} %`);
+    assert.ok(markup >= 1.5 && markup <= 2.4, `${kind}: ${Math.round(markup * 100)} %`);
   }
+  for (const [kind, rub] of Object.entries({ smeta: 90, smetaPage: 40 })) {
+    const markup = (billing.PRICES[kind] * 10) / rub - 1;
+    assert.ok(markup >= 1.0 && markup <= 1.3, `${kind}: ${Math.round(markup * 100)} %`);
+  }
+  assert.ok((billing.price('priceEstimate', { items: 25 }) * 10) / 27 - 1 >= 1.5, 'цены по рынку: лист 25 строк ≈ 27 ₽');
   // Видеокарта (1,5 ₽/мин): фото‑3D 10–13 мин ≈ 17 ₽; кино‑прогулка на 8 кадров ≈ 5,5 ₽.
   for (const [kind, rub, units] of [['photo3d', 17, {}], ['walk', 5.5, { frames: 8 }], ['walk', 3.5, { frames: 4 }]]) {
     const markup = (billing.price(kind, units) * 10) / rub - 1;
-    assert.ok(markup >= 1.85 && markup <= 3.0, `${kind}: ${Math.round(markup * 100)} %`);
+    assert.ok(markup >= 1.5, `${kind}: ${Math.round(markup * 100)} %`);
   }
-  const unit = { ...cost, material: 2.5, helper: 0.05, priceEstimateItem: 0.3, photo3d: 17, walk: 5.5, finish: 0.4, enhance: 0.3 };
+  const unit = { ...cost, smeta: 90, smetaPage: 40, material: 2.5, helper: 0.05, priceEstimateItem: 27 / 25 };
+  const credits = { ...billing.PRICES, priceEstimateItem: billing.PRICES.priceEstimate25 / 25 };
+  assert.ok(billing.PACKS.length <= 2, 'на продаже не больше двух пакетов');
   for (const pack of billing.PACKS) {
     const packCost = Object.entries(pack.grants).reduce((sum, [kind, n]) => sum + unit[kind] * n, 0);
     const site = (pack.rub * 0.905) / packCost - 1, apple = (pack.usd * 82.13 * 0.85 * 0.94) / packCost - 1;
-    for (const m of [site, apple]) assert.ok(m >= 2.0 && m <= 3.0, `${pack.id}: ${Math.round(site * 100)} % / ${Math.round(apple * 100)} %`);
+    for (const m of [site, apple]) assert.ok(m >= 0.95 && m <= 2.0, `${pack.id}: ${Math.round(site * 100)} % / ${Math.round(apple * 100)} %`);
+    // Те же функции за кредиты (пакет 100 кредитов: 1 190 ₽ / $14,99) — дороже пакета.
+    // Цены рынка за кредиты считаются листами по 25 строк.
+    const asCredits = Object.entries(pack.grants).reduce((sum, [kind, n]) =>
+      sum + (kind === 'priceEstimateItem' ? Math.ceil(n / 25) * billing.PRICES.priceEstimate25 : credits[kind] * n), 0);
+    assert.ok(pack.rub < asCredits * 11.9 && pack.usd < asCredits * 0.1499, `${pack.id}: в пакете не дешевле (${asCredits} кр.)`);
+  }
+  // Снятые с продажи пакеты не продаются, но покупка по ним засчитывается.
+  for (const old of billing.RETIRED_PACKS) {
+    assert.ok(!billing.PRODUCTS.some((p) => p.id === old.id), `${old.id} в продаже`);
+    assert.equal(billing.product(old.apple)?.id, old.id);
   }
 });
 
 test('estimates from documents are paid per sheet and per 6 000 characters; 100 sheets max', () => {
-  assert.equal(billing.price('smeta', { pages: 2 }), 30);
-  assert.equal(billing.price('smeta', { pages: 100 }), 30 + 98 * 14);
-  assert.equal(billing.price('smeta', { pages: 500 }), 30 + 98 * 14);
-  assert.equal(billing.price('smeta', { textChars: 60_000 }), 30 + 8 * 14);
-  // Цены по рынку: лист до 25 строк — 8 кредитов (≈ 95 ₽), следующий лист — ещё 8.
-  assert.equal(billing.price('priceEstimate', { items: 20 }), 8);
-  assert.equal(billing.price('priceEstimate', { items: 25 }), 8);
-  assert.equal(billing.price('priceEstimate', { items: 26 }), 16);
-  assert.equal(billing.price('priceEstimate', { items: 0 }), 8);
+  assert.equal(billing.price('smeta', { pages: 2 }), 18);
+  assert.equal(billing.price('smeta', { pages: 100 }), 18 + 98 * 8);
+  assert.equal(billing.price('smeta', { pages: 500 }), 18 + 98 * 8);
+  assert.equal(billing.price('smeta', { textChars: 60_000 }), 18 + 8 * 8);
+  // Цены по рынку: лист до 25 строк — 7 кредитов (≈ 70 ₽), следующий лист — ещё 7.
+  assert.equal(billing.price('priceEstimate', { items: 20 }), 7);
+  assert.equal(billing.price('priceEstimate', { items: 25 }), 7);
+  assert.equal(billing.price('priceEstimate', { items: 26 }), 14);
+  assert.equal(billing.price('priceEstimate', { items: 0 }), 7);
 });
 
 test('credits are taken before the work; a short balance stops it with 402; a failure gives them back', () => {
@@ -50,9 +68,9 @@ test('credits are taken before the work; a short balance stops it with 402; a fa
   const id = ID(1);
   billing.account(id, '1.1.1.1');
   assert.equal(billing.account(id).credits, 10);
-  assert.equal(billing.charge(id, 'json'), 9);
+  assert.equal(billing.charge(id, 'json'), 7);
   assert.throws(() => billing.charge(id, 'json'), (e) => e.status === 402 && /Недостаточно кредитов/.test(e.message));
-  billing.refund(id, 'json', 9);
+  billing.refund(id, 'json', 7);
   assert.equal(billing.account(id).credits, 10);
 });
 
@@ -78,7 +96,7 @@ test('a purchase counts once (repeated webhook / sync); a refund takes the credi
   assert.equal(billing.grant(id, 'credits_100', 'yookassa', 'yk:1').duplicate, false);
   assert.equal(billing.grant(id, 'credits_100', 'yookassa', 'yk:1').duplicate, true);
   assert.equal(billing.account(id).credits, 110);
-  assert.throws(() => billing.charge(id, 'smeta', { pages: 100 }), (e) => e.status === 402); // 1402 > 110
+  assert.throws(() => billing.charge(id, 'smeta', { pages: 100 }), (e) => e.status === 402); // 802 > 110
 });
 
 test('refund below zero blocks further use', () => {
@@ -86,11 +104,11 @@ test('refund below zero blocks further use', () => {
   const id = ID(4);
   billing.account(id, '4.4.4.4');
   billing.grant(id, 'credits_100', 'yookassa', 'yk:2');
-  // 10 приветственных + 100 − смета на 7 листов (30 + 5 × 14 = 100) = 10.
+  // 10 приветственных + 100 − смета на 7 листов (18 + 5 × 8 = 58) = 52.
   billing.charge(id, 'smeta', { pages: 7 });
-  assert.equal(billing.account(id).credits, 10);
+  assert.equal(billing.account(id).credits, 52);
   billing.revoke('yk:2', 'yookassa');
-  assert.equal(billing.account(id).credits, -90);
+  assert.equal(billing.account(id).credits, -48);
   assert.throws(() => billing.charge(id, 'material'), (e) => e.status === 402);
 });
 
@@ -175,7 +193,7 @@ test('пакеты функций: сначала пакет, потом кре�
   assert.equal(acc.credits, 10); // кредиты не тронуты
   billing.refund(id, 'json', 0);
   assert.equal(acc.packs.json, 3); // ИИ не справился — единица вернулась
-  assert.equal(billing.charge(id, 'priceEstimate', { items: 35 }), 8); // 30 из пакета + 5 строк = лист, 8 кредитов
+  assert.equal(billing.charge(id, 'priceEstimate', { items: 35 }), 7); // 30 из пакета + 5 строк = лист, 7 кредитов
   assert.equal(acc.packs.priceEstimateItem, 0);
   billing.grant(id, 'pack_smeta', 'yookassa', 'yk:pack2');
   // 12 листов: 2 входят в смету, 8 — листы пакета, 2 сверх — 28 кредитов, а на балансе 2 → отказ, пакет не тронут.

@@ -1,37 +1,126 @@
 {
   "languages": {
-    "ru": {"lang": "ru", "locale": "ru_RU", "stores": ["ru"]},
-    "en": {"lang": "en", "locale": "en_US", "stores": ["en-US"]},
-    "es": {"lang": "es", "locale": "es_MX", "stores": ["es-MX", "es-ES"]},
-    "zh": {"lang": "zh-Hans", "locale": "zh_CN", "stores": ["zh-Hans"]}
+    "ru": {
+      "lang": "ru",
+      "locale": "ru_RU",
+      "stores": [
+        "ru"
+      ]
+    },
+    "en": {
+      "lang": "en",
+      "locale": "en_US",
+      "stores": [
+        "en-US"
+      ]
+    },
+    "es": {
+      "lang": "es",
+      "locale": "es_MX",
+      "stores": [
+        "es-MX",
+        "es-ES"
+      ]
+    },
+    "zh": {
+      "lang": "zh-Hans",
+      "locale": "zh_CN",
+      "stores": [
+        "zh-Hans"
+      ]
+    }
   },
   "shots": [
-    {"route": "walk", "caption": {
-      "ru": "Пройдитесь по ремонту\nдо его начала", "en-US": "Walk through your remodel\nbefore it starts",
-      "es-MX": "Recorre tu remodelación\nantes de empezar", "es-ES": "Recorre tu reforma\nantes de empezar", "zh-Hans": "开工前\n先漫游您的新家"}},
-    {"route": "home", "caption": {
-      "ru": "Дизайн, смета и 3D —\nв одном приложении", "en-US": "Design, estimate and 3D\nin one app",
-      "es-MX": "Diseño, presupuesto y 3D\nen una app", "es-ES": "Diseño, presupuesto y 3D\nen una app", "zh-Hans": "设计、估价与3D\n一个应用全搞定"}},
-    {"route": "kp", "caption": {
-      "ru": "Точная смета\nпо ценам вашего города", "en-US": "Accurate estimates\nwith local prices",
-      "es-MX": "Presupuestos precisos\ncon precios locales", "es-ES": "Presupuestos precisos\ncon precios locales", "zh-Hans": "精确估价\n本地真实价格"}},
-    {"route": "twin", "caption": {
-      "ru": "Дом в 3D:\nкрыша, фасад, площади", "en-US": "Your house in 3D:\nroof, siding, areas",
-      "es-MX": "Tu casa en 3D:\ntecho, fachada, áreas", "es-ES": "Tu casa en 3D:\ntejado, fachada, superficies", "zh-Hans": "房屋3D模型\n屋顶、立面、面积"}},
-    {"route": "photomodel-volume", "caption": {
-      "ru": "Объём и вывоз —\nодним касанием", "en-US": "Volume and hauling\nin one tap",
-      "es-MX": "Volumen y acarreo\ncon un toque", "es-ES": "Volumen y transporte\ncon un toque", "zh-Hans": "一键测量\n体积与运输车次"}},
-    {"route": "twin-energy", "caption": {
-      "ru": "Теплопотери\nи солнечные панели", "en-US": "Heat loss\nand solar panels",
-      "es-MX": "Pérdidas de calor\ny paneles solares", "es-ES": "Pérdidas de calor\ny paneles solares", "zh-Hans": "热损失\n与太阳能板"}},
-    {"route": "twin-draw", "caption": {
-      "ru": "Обмерные чертежи\nза минуту", "en-US": "Survey drawings\nin a minute",
-      "es-MX": "Planos de medición\nen un minuto", "es-ES": "Planos de medición\nen un minuto", "zh-Hans": "一分钟\n生成测绘图纸"}},
-    {"route": "photoscan", "caption": {
-      "ru": "3D‑копия чего угодно —\nдля Unreal и Blender", "en-US": "A 3D copy of anything —\nfor Unreal and Blender",
-      "es-MX": "Copia 3D de lo que sea,\npara Unreal y Blender", "es-ES": "Copia 3D de lo que sea,\npara Unreal y Blender", "zh-Hans": "任何物体的3D副本\n可导入Unreal和Blender"}},
-    {"route": "calcs", "caption": {
-      "ru": "Калькуляторы материалов —\nбесплатно", "en-US": "Material calculators —\nfree",
-      "es-MX": "Calculadoras de materiales,\ngratis", "es-ES": "Calculadoras de materiales,\ngratis", "zh-Hans": "材料计算器\n免费使用"}}
+    {
+      "route": "walk",
+      "caption": {
+        "ru": "Пройдитесь по ремонту\nдо его начала",
+        "en-US": "Walk through your remodel\nbefore it starts",
+        "es-MX": "Recorre tu remodelación\nantes de empezar",
+        "es-ES": "Recorre tu reforma\nantes de empezar",
+        "zh-Hans": "开工前\n先漫游您的新家"
+      },
+      "ipadRoute": "room3d"
+    },
+    {
+      "route": "home",
+      "caption": {
+        "ru": "Дизайн, смета и 3D —\nв одном приложении",
+        "en-US": "Design, estimate and 3D\nin one app",
+        "es-MX": "Diseño, presupuesto y 3D\nen una app",
+        "es-ES": "Diseño, presupuesto y 3D\nen una app",
+        "zh-Hans": "设计、估价与3D\n一个应用全搞定"
+      }
+    },
+    {
+      "route": "kp",
+      "caption": {
+        "ru": "Точная смета\nпо ценам вашего города",
+        "en-US": "Accurate estimates\nwith local prices",
+        "es-MX": "Presupuestos precisos\ncon precios locales",
+        "es-ES": "Presupuestos precisos\ncon precios locales",
+        "zh-Hans": "精确估价\n本地真实价格"
+      }
+    },
+    {
+      "route": "twin",
+      "caption": {
+        "ru": "Дом в 3D:\nкрыша, фасад, площади",
+        "en-US": "Your house in 3D:\nroof, siding, areas",
+        "es-MX": "Tu casa en 3D:\ntecho, fachada, áreas",
+        "es-ES": "Tu casa en 3D:\ntejado, fachada, superficies",
+        "zh-Hans": "房屋3D模型\n屋顶、立面、面积"
+      }
+    },
+    {
+      "route": "photomodel-volume",
+      "caption": {
+        "ru": "Объём и вывоз —\nодним касанием",
+        "en-US": "Volume and hauling\nin one tap",
+        "es-MX": "Volumen y acarreo\ncon un toque",
+        "es-ES": "Volumen y transporte\ncon un toque",
+        "zh-Hans": "一键测量\n体积与运输车次"
+      }
+    },
+    {
+      "route": "twin-energy",
+      "caption": {
+        "ru": "Теплопотери\nи солнечные панели",
+        "en-US": "Heat loss\nand solar panels",
+        "es-MX": "Pérdidas de calor\ny paneles solares",
+        "es-ES": "Pérdidas de calor\ny paneles solares",
+        "zh-Hans": "热损失\n与太阳能板"
+      }
+    },
+    {
+      "route": "twin-draw",
+      "caption": {
+        "ru": "Обмерные чертежи\nза минуту",
+        "en-US": "Survey drawings\nin a minute",
+        "es-MX": "Planos de medición\nen un minuto",
+        "es-ES": "Planos de medición\nen un minuto",
+        "zh-Hans": "一分钟\n生成测绘图纸"
+      }
+    },
+    {
+      "route": "photoscan",
+      "caption": {
+        "ru": "3D‑копия чего угодно —\nдля Unreal и Blender",
+        "en-US": "A 3D copy of anything —\nfor Unreal and Blender",
+        "es-MX": "Copia 3D de lo que sea,\npara Unreal y Blender",
+        "es-ES": "Copia 3D de lo que sea,\npara Unreal y Blender",
+        "zh-Hans": "任何物体的3D副本\n可导入Unreal和Blender"
+      }
+    },
+    {
+      "route": "calcs",
+      "caption": {
+        "ru": "Калькуляторы материалов —\nбесплатно",
+        "en-US": "Material calculators —\nfree",
+        "es-MX": "Calculadoras de materiales,\ngratis",
+        "es-ES": "Calculadoras de materiales,\ngratis",
+        "zh-Hans": "材料计算器\n免费使用"
+      }
+    }
   ]
 }

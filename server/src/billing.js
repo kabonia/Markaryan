@@ -20,25 +20,26 @@ export const FREE_PER_DAY = { helper: HELPER_FREE_PER_DAY, enhance: 20, finish: 
 const WELCOME_PER_IP = 3;
 
 /**
- * Credits per use. Правило владельца (26.11): цена = 3–4 × обычной себестоимости (отдельная функция ≈ 3,3×,
- * пакеты 3,0–3,3×). Считаем на 1 кредит ≈ 10 ₽ чистыми (сайт; App Store при комиссии 15 % — так же, цены в $ выровнены).
- * Наценка = чистая выручка / обычная себестоимость − 1. Себестоимость: docs/audit/ECONOMICS-2026-11.md.
- * Худший случай (самая дорогая модель, длинный ответ, повтор) у чата, фото и сметы может быть дороже цены — смотрите
- * data/costs.log (`node scripts/cost-report.mjs 7`) и поднимайте цену, если средняя себестоимость вырастет.
+ * Credits per use. Правило владельца (01.12): наценка +150 % на функции и +100 % на смету по документам; в пакетах
+ * дешевле. Кредит ≈ 10 ₽ чистыми (сайт; App Store при комиссии 15 % — так же, цены в $ выровнены).
+ * Наценка = чистая выручка / средняя себестоимость − 1. Себестоимость — средняя по data/costs.log за 7 дней, где вызовов
+ * много (кадр 7,4 ₽, разбор фото 9,6 ₽, цены по рынку ≈ 27 ₽ за лист), иначе — расчёт docs/audit/ECONOMICS-2026-11.md.
+ * Меньше 1 кредита цену не поставить, поэтому дешёвые функции — с наценкой выше. Худший случай (самая дорогая модель,
+ * длинный ответ) может быть дороже цены — смотрите `node scripts/cost-report.mjs 7` и поднимайте цену, если средняя растёт.
  */
 export const PRICES = {
   helper: 1,          // помощник после HELPER_FREE_PER_DAY бесплатных (0,05 ₽; меньше 1 кредита нельзя)
-  chat: 2,            // вопрос сильной модели: 6 ₽ → 20 ₽, +233 % (худшая 43 ₽)
+  chat: 2,            // вопрос сильной модели: 6 ₽ → 20 ₽, +233 % (1 кредит — уже +67 %, ниже правила)
   material: 1,        // «свой материал»: 2,5 ₽ → 10 ₽, +300 % (меньше 1 кредита нельзя)
-  priceEstimate25: 8, // цены по рынку со ссылками: лист до 25 строк ≈ 95 ₽ (поиск сейчас 20–75 ₽ за лист, цель после удешевления 5–12 ₽)
-  imageEdit: 4,       // фотореалистичный кадр: 12 ₽ → 40 ₽, +233 % (худшая 30 ₽)
-  image: 4,
-  vision: 4,          // счёт и анализ по фото: 12 ₽ → 40 ₽, +233 % (худшая 58 ₽)
-  json: 9,            // дизайн‑концепция комнаты: 27 ₽ → 90 ₽, +233 % (худшая 50 ₽)
-  smeta: 30,          // смета по документам до 2 листов / 6 000 знаков: ≈ 90 ₽ → 300 ₽, +233 % (худшая 450 ₽)
-  smetaPage: 14,      // каждый следующий лист: ≈ 40 ₽ → 140 ₽, +250 %
+  priceEstimate25: 7, // цены по рынку со ссылками: лист до 25 строк ≈ 27 ₽ → 70 ₽, +159 %
+  imageEdit: 2,       // фотореалистичный кадр: 7,4 ₽ → 20 ₽, +170 %
+  image: 2,
+  vision: 3,          // счёт и анализ по фото: 9,6 ₽ → 30 ₽, +213 %
+  json: 7,            // дизайн‑концепция комнаты и план по картинке: 27 ₽ → 70 ₽, +159 %
+  smeta: 18,          // смета по документам до 2 листов / 6 000 знаков: ≈ 90 ₽ → 180 ₽, +100 %
+  smetaPage: 8,       // каждый следующий лист: ≈ 40 ₽ → 80 ₽, +100 %
   houseRoof: 1,       // только прямой вызов API: в приложении крыша по фото входит в «3D‑обмер дома» (2,7 ₽)
-  houseScan: 9,       // 3D‑обмер дома с крышей по фото: с GPU ≈ 26 ₽ → 90 ₽, +246 % (без GPU ≈ 3 ₽); при неудаче — возврат
+  houseScan: 7,       // 3D‑обмер дома с крышей по фото: с GPU ≈ 26 ₽ → 70 ₽, +169 % (без GPU ≈ 3 ₽); при неудаче — возврат
   // Видеокарта RTX 4090 ≈ 90 ₽/ч = 1,5 ₽/мин (посекундно). Себестоимость — время задания + передача кадров.
   photo3d: 6,         // фото‑3D скан на видеокарте: 10–13 мин ≈ 15–19 ₽ → 60 ₽ (×3,2–4); при неудаче — возврат
   walk4: 1,           // «Кино‑прогулка»: 1 кредит за каждые 4 кадра (≈ 0,5 ₽/кадр + 1,5 ₽ на задание): 8 кадров ≈ 5,5 ₽ → 20 ₽ (×3,6)
@@ -69,36 +70,38 @@ export const PRODUCTS = [
   { id: 'credits_1500', title: '1500 кредитов', titleEn: '1500 credits', credits: 1500, rub: 14990, usd: 189.99, apple: 'smetapro.credits.1500' },
 ];
 /**
- * Пакеты функций: человек покупает набор под задачу, а не кредиты. Пока в пакете есть единицы функции — кредиты не
- * тратятся; ИИ не справился — единица возвращается. Цена = 3–3,3 × обычной себестоимости (сайт и App Store 15 %),
- * для покупателя — на 12–25 % дешевле, чем те же функции за кредиты. Расчёт: docs/audit/ECONOMICS-2026-11.md.
+ * Пакеты функций (01.12 — два на продажу): человек покупает набор под задачу, а не кредиты. Пока в пакете есть единицы
+ * функции — кредиты не тратятся; ИИ не справился — единица возвращается. В пакете дешевле, чем те же функции за кредиты
+ * (на 3–15 %), наценка — не ниже +100 % и на сайте, и в App Store (комиссия 15 %).
  */
 export const PACKS = [
-  { id: 'pack_house', title: '3D‑обмер дома', titleEn: '3D house measurement', rub: 390, usd: 5.49, apple: 'smetapro.pack.house',
-    grants: { houseScan: 1, imageEdit: 6, chat: 3 },
-    includes: '1 3D‑обмер дома (стены, окна и двери, крыша: тип, уклон, высота конька), 6 визуализаций фасада, 3 вопроса ИИ' },
-  { id: 'pack_room', title: 'Дизайн комнаты', titleEn: 'Room design', rub: 790, usd: 10.99, apple: 'smetapro.pack.room',
-    grants: { json: 3, imageEdit: 10, priceEstimateItem: 30, material: 5 },
-    includes: '3 дизайн‑концепции, 10 фотореалистичных кадров, цены рынка на 30 позиций, 5 своих материалов' },
-  { id: 'pack_smeta', title: 'Смета по проекту', titleEn: 'Project estimate', rub: 1490, usd: 19.99, apple: 'smetapro.pack.smeta',
+  { id: 'pack_renovation', title: 'Ремонт квартиры', titleEn: 'Apartment renovation', rub: 1790, usd: 22.99, apple: 'smetapro.pack.renovation',
+    grants: { json: 6, imageEdit: 20, priceEstimateItem: 100, smeta: 1, smetaPage: 4, vision: 5 },
+    includes: '6 дизайн‑концепций, 20 фотореалистичных кадров, цены рынка на 100 позиций, 1 смета по документам до 6 листов, 5 разборов фото' },
+  { id: 'pack_smeta', title: 'Смета по проекту', titleEn: 'Project estimate', rub: 990, usd: 13.99, apple: 'smetapro.pack.smeta',
     grants: { smeta: 1, smetaPage: 8, priceEstimateItem: 40 },
     includes: '1 смета по документам до 10 листов, цены рынка на 40 позиций' },
+];
+/**
+ * Сняты с продажи 01.12: у купивших остаются единицы, покупка, которую App Store пришлёт позже, тоже засчитается,
+ * но в списке товаров их нет.
+ */
+export const RETIRED_PACKS = [
+  { id: 'pack_house', title: '3D‑обмер дома', titleEn: '3D house measurement', rub: 390, usd: 5.49, apple: 'smetapro.pack.house',
+    grants: { houseScan: 1, imageEdit: 6, chat: 3 } },
+  { id: 'pack_room', title: 'Дизайн комнаты', titleEn: 'Room design', rub: 790, usd: 10.99, apple: 'smetapro.pack.room',
+    grants: { json: 3, imageEdit: 10, priceEstimateItem: 30, material: 5 } },
   { id: 'pack_smeta3', title: '3 сметы по проектам', titleEn: '3 project estimates', rub: 4290, usd: 59.99, apple: 'smetapro.pack.smeta3',
-    grants: { smeta: 3, smetaPage: 24, priceEstimateItem: 120 },
-    includes: '3 сметы по документам до 10 листов, цены рынка на 120 позиций' },
-  { id: 'pack_renovation', title: 'Ремонт квартиры', titleEn: 'Apartment renovation', rub: 2490, usd: 34.99, apple: 'smetapro.pack.renovation',
-    grants: { json: 6, imageEdit: 20, priceEstimateItem: 100, smeta: 1, smetaPage: 4, vision: 5 },
-    includes: '6 дизайн‑концепций, 20 кадров, цены на 100 позиций, 1 смета до 6 листов, 5 разборов фото' },
+    grants: { smeta: 3, smetaPage: 24, priceEstimateItem: 120 } },
   { id: 'pack_object', title: 'Объект под ключ', titleEn: 'Turnkey project', rub: 1090, usd: 14.99, apple: 'smetapro.pack.object',
-    grants: { houseScan: 1, json: 2, imageEdit: 10, priceEstimateItem: 100, vision: 5, chat: 5 },
-    includes: '1 3D‑обмер дома, 2 дизайна комнат, 10 визуализаций, цены на 100 позиций, 5 разборов фото, 5 вопросов ИИ' },
+    grants: { houseScan: 1, json: 2, imageEdit: 10, priceEstimateItem: 100, vision: 5, chat: 5 } },
   { id: 'pack_foreman', title: 'Прораб на месяц', titleEn: 'Site manager — month', rub: 1390, usd: 18.99, apple: 'smetapro.pack.foreman',
-    grants: { vision: 20, chat: 20, material: 10, helper: 300 },
-    includes: '20 счётов и разборов по фото, 20 вопросов ИИ, 10 своих материалов, 300 вопросов помощнику' },
+    grants: { vision: 20, chat: 20, material: 10, helper: 300 } },
 ];
 for (const pack of PACKS) PRODUCTS.push({ ...pack, credits: 0 });
 
-export const product = (id) => PRODUCTS.find((p) => p.id === id || p.apple === id);
+export const product = (id) => PRODUCTS.find((p) => p.id === id || p.apple === id)
+  ?? RETIRED_PACKS.map((pack) => ({ ...pack, credits: 0 })).find((p) => p.id === id || p.apple === id);
 
 // ---------- storage ----------
 

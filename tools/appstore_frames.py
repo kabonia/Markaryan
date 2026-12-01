@@ -2,7 +2,8 @@
 """Скриншоты App Store из снимков экрана: подпись сверху, экран снизу, фирменный фон.
 iPhone 6,9″ — 1320 × 2868; iPad 13″ — 2064 × 2752 (нужны, раз приложение работает и на iPad).
 
-  python3 tools/appstore_frames.py plan                   # строки «язык lang locale номер маршрут» для съёмки
+  python3 tools/appstore_frames.py plan [ipad]            # строки «язык lang locale номер маршрут» для съёмки
+                                                          # (у кадра может быть свой маршрут для iPad: "ipadRoute")
   python3 tools/appstore_frames.py compose RAW OUT        # RAW/<язык>/<номер>.png → OUT/<магазин>/<номер>_<маршрут>.png
   python3 tools/appstore_frames.py compose RAW OUT ipad   # то же для iPad → OUT/<магазин>/ipad_<номер>_<маршрут>.png
 """
@@ -19,10 +20,11 @@ DEVICES = {
 }
 
 
-def plan():
+def plan(device="iphone"):
     for key, lang in CONFIG["languages"].items():
         for i, shot in enumerate(CONFIG["shots"], 1):
-            print(key, lang["lang"], lang["locale"], f"{i:02d}", shot["route"])
+            route = shot.get("ipadRoute", shot["route"]) if device == "ipad" else shot["route"]
+            print(key, lang["lang"], lang["locale"], f"{i:02d}", route)
 
 
 def font(store, size):
@@ -116,7 +118,7 @@ def compose(raw, out, device="iphone"):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["plan"]:
-        plan()
+        plan(*sys.argv[2:3])
     elif sys.argv[1:2] == ["compose"] and len(sys.argv) in (4, 5) and sys.argv[4:5] in ([], ["ipad"]):
         compose(sys.argv[2], sys.argv[3], *sys.argv[4:5])
     else:

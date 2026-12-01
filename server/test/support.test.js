@@ -31,7 +31,7 @@ test('обращение уходит менеджеру с аккаунтом �
   const first = sent.at(-1).body.text;
   assert.match(first, /Обращение №1001/);
   assert.match(first, new RegExp(billing.codeFor(ID)));
-  assert.match(first, /баланс 1 кр\./);
+  assert.match(first, /баланс 3 кр\./);
   assert.match(first, /charge json -?9|json/);
 
   // Менеджер отвечает ответом на сообщение бота.
@@ -42,7 +42,7 @@ test('обращение уходит менеджеру с аккаунтом �
   assert.equal(mine.messages.at(-1).text, 'Проверим за 10 минут');
 
   // Компенсация и закрытие.
-  await support.managerMessage({ message_id: 901, chat: { id: 42 }, reply_to_message: { message_id: 900 }, text: '/кредиты 9' });
+  await support.managerMessage({ message_id: 901, chat: { id: 42 }, reply_to_message: { message_id: 900 }, text: '/кредиты 7' });
   assert.equal(billing.account(ID).credits, 10);
   await support.managerMessage({ message_id: 902, chat: { id: 42 }, reply_to_message: { message_id: 501 }, text: '/закрыть' });
   [mine] = support.list(ID).tickets;
