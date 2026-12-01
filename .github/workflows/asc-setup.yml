@@ -20,4 +20,4 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           # Адрес сервера для уведомлений App Store (продления, возвраты денег) — из того же секрета, что и в сборке.
           AI_SERVER_PLIST: ${{ secrets.SMETAPRO_SERVER_PLIST || secrets.AI_SERVER_PLIST }}
-        run: python3 tools/asc_setup.py $(grep -E '^(setup|iaps|report|fixgroup|clean|submit|subtexts|trial|notify|resubmit)$' .github/asc-setup.request | tr '\n' ' ')
+        run: python3 tools/asc_setup.py $(grep -E '^(setup|iaps|report|fixgroup|clean|submit|subtexts|trial|notify|resubmit|fixsubmit)$' .github/asc-setup.request | tr '\n' ' ')

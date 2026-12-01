@@ -315,7 +315,7 @@ def notify(app):
     api("PATCH", f"v1/apps/{app}", {"data": {"type": "apps", "id": app, "attributes": {
         "subscriptionStatusUrl": hook, "subscriptionStatusUrlVersion": "V2",
         "subscriptionStatusUrlForSandbox": hook, "subscriptionStatusUrlVersionForSandbox": "V2"}}})
-    a = api("GET", f"v1/apps/{app}")["data"]["attributes"]
+    a = api("GET", f"v1/apps/{app}?fields[apps]=subscriptionStatusUrl,subscriptionStatusUrlVersion,subscriptionStatusUrlForSandbox,subscriptionStatusUrlVersionForSandbox")["data"]["attributes"]
     note("Уведомления App Store", f"боевые: {'да' if a.get('subscriptionStatusUrl') == hook else 'нет'} ({a.get('subscriptionStatusUrlVersion')}), "
          f"песочница: {'да' if a.get('subscriptionStatusUrlForSandbox') == hook else 'нет'}")
 
@@ -365,6 +365,92 @@ def resubmit(app):
     BUILD = newest
     eula(vid)
     submit(app)
+
+
+def submissions(app):
+    """Отправки на проверку и их состав (для разбора): [(id, state, [вид:состояние…])]."""
+    out = []
+    for r in get_all(f"v1/reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=20"):
+        items = attempt("Состав", lambda r=r: get_all(f"v1/reviewSubmissions/{r['id']}/items?limit=50")) or []
+        kinds = []
+        for it in items:
+            for k, val in (it.get("relationships") or {}).items():
+                if isinstance(val, dict) and val.get("data"): kinds.append(f"{k}:{it['attributes'].get('state')}:{it['id'][:6]}")
+        out.append((r["id"], r["attributes"].get("state"), kinds))
+    return out
+
+
+def iap_states(app):
+    iaps = {p["attributes"]["productId"]: p["attributes"].get("state") for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200")}
+    subs = {s["attributes"]["productId"]: s["attributes"].get("state") for s in (api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10&include=subscriptions").get("included") or []) if s["type"] == "subscriptions"}
+    return iaps, subs
+
+
+def fix_submit(app):
+    """Покупки и подписки не прикрепились к отправке: снять версию с проверки, положить версию в черновик отправки,
+    прикрепить покупки и подписки (с повторами), отправить, только если они прикрепились."""
+    versions = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={VERSION}")
+    vid = versions[0]["id"]
+    def vstate():
+        a = api("GET", f"v1/appStoreVersions/{vid}")["data"]["attributes"]
+        return a.get("appVersionState") or a.get("appStoreState")
+    for sid, st, kinds in submissions(app): note("Отправка до", f"{sid[:8]} {st}: {kinds or 'пусто'}")
+    iaps, subs = iap_states(app)
+    note("Покупки до", f"{iaps}; подписки {subs}")
+    wanted_iaps = [x[0] for x in IAPS]
+    if all(iaps.get(p) in ("WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED") for p in wanted_iaps) and all(v in ("WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED") for v in subs.values()):
+        note("Отправка", "покупки и подписки уже на проверке — ничего не делаем"); return
+    # 1. Снять с проверки отправку с версией.
+    if vstate() not in EDITABLE:
+        for sid, st, kinds in submissions(app):
+            if st in ("WAITING_FOR_REVIEW", "IN_REVIEW", "UNRESOLVED_ISSUES"):
+                api("PATCH", f"v1/reviewSubmissions/{sid}", {"data": {"type": "reviewSubmissions", "id": sid, "attributes": {"canceled": True}}})
+                note("Проверка", f"отправка {sid[:8]} снята с проверки")
+        for _ in range(60):
+            if vstate() in EDITABLE and not any(st == "CANCELING" for _, st, _k in submissions(app)): break
+            time.sleep(10)
+    note("Версия", f"{VERSION}: {vstate()}")
+    for sid, st, kinds in submissions(app): note("Отправка после снятия", f"{sid[:8]} {st}: {kinds or 'пусто'}")
+    # 2. Черновик с версией: тот, где версия уже лежит, иначе первый черновик (или новый) + версия.
+    drafts = [(sid, kinds) for sid, st, kinds in submissions(app) if st == "READY_FOR_REVIEW"]
+    with_version = [sid for sid, kinds in drafts if any(k.startswith("appStoreVersion:") for k in kinds)]
+    rid = with_version[0] if with_version else (drafts[0][0] if drafts else api("POST", "v1/reviewSubmissions", {"data": {
+        "type": "reviewSubmissions", "attributes": {"platform": "IOS"}, "relationships": {"app": rel("apps", app)}}})["data"]["id"])
+    if not with_version:
+        try:
+            api("POST", "v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+                "reviewSubmission": rel("reviewSubmissions", rid), "appStoreVersion": rel("appStoreVersions", vid)}}})
+            note("Черновик", f"версия добавлена в {rid[:8]}")
+        except Exception as e:
+            note("Черновик", f"версия в {rid[:8]}: {e}", "warning")
+    time.sleep(20)
+    # 3. Покупки и подписки — к этой отправке (Apple прикрепляет первые покупки к версии в черновике), с повторами.
+    for attempt_no in range(4):
+        iaps, subs = iap_states(app)
+        pending = [(pid, "iap") for pid in wanted_iaps if iaps.get(pid) == "READY_TO_SUBMIT"] + [(pid, "sub") for pid, v in subs.items() if v == "READY_TO_SUBMIT"]
+        if not pending: break
+        ids = {p["attributes"]["productId"]: p["id"] for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200")}
+        sids = sub_ids(app)
+        errors = []
+        for pid, kind in pending:
+            try:
+                if kind == "iap":
+                    api("POST", "v1/inAppPurchaseSubmissions", {"data": {"type": "inAppPurchaseSubmissions", "relationships": {"inAppPurchaseV2": rel("inAppPurchases", ids[pid])}}})
+                else:
+                    api("POST", "v1/subscriptionSubmissions", {"data": {"type": "subscriptionSubmissions", "relationships": {"subscription": rel("subscriptions", sids[pid])}}})
+            except Exception as e:
+                errors.append(f"{pid}: {str(e)[:220]}")
+        note(f"Покупки к проверке, попытка {attempt_no + 1}", f"ошибки: {errors}" if errors else "все прикреплены", "warning" if errors else "notice")
+        if not errors: break
+        time.sleep(30)
+    iaps, subs = iap_states(app)
+    note("Покупки после", f"{iaps}; подписки {subs}")
+    for sid, st, kinds in submissions(app): note("Отправка перед отправкой", f"{sid[:8]} {st}: {kinds or 'пусто'}")
+    attached = all(iaps.get(p) in ("WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED") for p in wanted_iaps)
+    if not attached:
+        note("Отправка", "покупки не прикрепились — версию НЕ отправляем, черновик оставлен (разбор по заметкам выше)", "error"); return
+    api("PATCH", f"v1/reviewSubmissions/{rid}", {"data": {"type": "reviewSubmissions", "id": rid, "attributes": {"submitted": True}}})
+    note("Отправка", f"версия {VERSION} с покупками и подписками отправлена на проверку; версия: {vstate()}")
 
 
 # ---------- приложение ----------
@@ -512,6 +598,8 @@ def main():
         attempt("Уведомления App Store", lambda: notify(app))
     if "resubmit" in mode:
         resubmit(app)
+    if "fixsubmit" in mode:
+        fix_submit(app)
     if "setup" in mode:
         terr = territories()
         setup_app_price(app)
