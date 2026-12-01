@@ -375,6 +375,16 @@ def main():
         setup_app_price(app)
         setup_iaps(app, terr)
         setup_subs(app, terr)
+    if "iaps" in mode:
+        for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200"):
+            if p["attributes"].get("state") == "READY_TO_SUBMIT":
+                attempt(f"К проверке {p['attributes']['productId']}", lambda p=p: api("POST", "v1/inAppPurchaseSubmissions", {"data": {
+                    "type": "inAppPurchaseSubmissions", "relationships": {"inAppPurchaseV2": rel("inAppPurchases", p["id"])}}}))
+        g = api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10&include=subscriptions")
+        for x in g.get("included") or []:
+            if x["type"] == "subscriptions" and x["attributes"].get("state") == "READY_TO_SUBMIT":
+                attempt(f"К проверке {x['attributes']['productId']}", lambda x=x: api("POST", "v1/subscriptionSubmissions", {"data": {
+                    "type": "subscriptionSubmissions", "relationships": {"subscription": rel("subscriptions", x["id"])}}}))
     if "report" in mode:
         report(app)
     if "fixgroup" in mode:
