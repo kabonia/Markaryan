@@ -784,7 +784,10 @@ struct WalkthroughView: View {
             }
             .padding(.horizontal, 16).padding(.bottom, 14)
             Text("Это быстрый 3D‑просмотр. Тяните по экрану — смотреть, джойстик — идти, двойное касание пола — подойти. Фото как в жизни — «Фотореалистичная прогулка».")
-                .font(.caption2).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 6)
+                .font(.caption2).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(.horizontal, 16).padding(.bottom, 6)
         }
         .overlay {
             if bigMap { bigPlan }

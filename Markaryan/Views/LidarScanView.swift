@@ -529,11 +529,12 @@ struct LidarScanView: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
                 Image(systemName: value >= 0.85 ? "checkmark.circle.fill" : icon).foregroundStyle(value >= 0.85 ? Theme.success : Theme.muted)
-                Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                Spacer(minLength: 0)
-                Text("\(Int((value * 100).rounded())) %").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(Theme.muted)
+                Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
             }
-            ProgressView(value: min(1, value)).tint(value >= 0.85 ? Theme.success : Theme.orange)
+            HStack(spacing: 6) {
+                ProgressView(value: min(1, value)).tint(value >= 0.85 ? Theme.success : Theme.orange)
+                Text("\(Int((value * 100).rounded()))%").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(Theme.muted).fixedSize()
+            }
         }
         .padding(10).frame(maxWidth: .infinity).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
@@ -542,7 +543,7 @@ struct LidarScanView: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
                 Image(systemName: done ? "checkmark.circle.fill" : icon).foregroundStyle(done ? Theme.success : Theme.muted)
-                Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
             }
             Text((done ? "Снят" : "Ещё нет").tr).font(.caption2).foregroundStyle(done ? Theme.success : Theme.muted)
         }
