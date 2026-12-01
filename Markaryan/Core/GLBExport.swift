@@ -126,9 +126,7 @@ final class GLBBuilder {
         let rawUVs = geometry.sources(for: .texcoord).first.map { EditableMesh.floats($0, components: 2) } ?? []
         let uvs: [SIMD2<Float>] = rawUVs.count == positions.count ? rawUVs.map { SIMD2($0[0], $0[1]) } : []
         let rawColors = geometry.sources(for: .color).first.map { EditableMesh.floats($0, components: 3) } ?? []
-        let colors: [SIMD3<Float>] = rawColors.count == positions.count ? rawColors.map { c in
-            SIMD3(Self.linear(c[0]), Self.linear(c[1]), Self.linear(c[2]))
-        } : []
+        let colors: [SIMD3<Float>] = rawColors.count == positions.count ? rawColors.map { SIMD3($0[0], $0[1], $0[2]) } : []
         // Зеркальное положение узла выворачивает треугольники — возвращаем обход.
         let mirrored = determinant < 0
         var primitives: [[String: Any]] = []

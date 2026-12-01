@@ -336,6 +336,33 @@ struct CIGLBCheck: View {
                                  (xs.max() ?? 0) - (xs.min() ?? 0), (ys.max() ?? 0) - (ys.min() ?? 0), (zs.max() ?? 0) - (zs.min() ?? 0)))
         }
         do { keep(try GLBExport.export(scene: box, name: "box"), "glb-box.glb") } catch { report.append("коробка: \(error)") }
+        // Цвета вершин (LiDAR‑скан): квадрат «серый 50 %» без света. Линейные цвета → пиксель ≈ 128.
+        var quad = LidarMesh()
+        quad.positions = [SIMD3(-0.5, 0, 0), SIMD3(0.5, 0, 0), SIMD3(0.5, 1, 0), SIMD3(-0.5, 1, 0)]
+        quad.normals = Array(repeating: SIMD3(0, 0, 1), count: 4)
+        quad.colors = Array(repeating: SIMD3(0.5, 0.5, 0.5), count: 4)
+        quad.indices = [0, 1, 2, 0, 2, 3]
+        let colored = LidarScanModel.scene(quad)
+        colored.rootNode.childNodes.first?.geometry?.firstMaterial?.lightingModel = .constant
+        snapshot(colored, "glb-vertexcolor", from: SIMD3(0, 0, 1.3))
+        if let shot = UIImage(contentsOfFile: CICheck.folder.appendingPathComponent("glb-vertexcolor.png").path)?.cgImage,
+           let px = PanoramaStitcher.rgba(shot, width: 64, height: 48) {
+            let i = (24 * 64 + 32) * 4
+            report.append("цвета вершин: серый 50 % → пиксель \(px[i]) \(px[i + 1]) \(px[i + 2]) (128 — цвета линейные, как надо)")
+        }
+        let coloredURL = FileManager.default.temporaryDirectory.appendingPathComponent("glb-colors.usdz")
+        try? FileManager.default.removeItem(at: coloredURL)
+        if colored.write(to: coloredURL, options: nil, delegate: nil, progressHandler: nil), let back = try? SCNScene(url: coloredURL, options: nil) {
+            var found = "нет"
+            back.rootNode.enumerateHierarchy { node, _ in
+                if let source = node.geometry?.sources(for: .color).first {
+                    let values = EditableMesh.floats(source, components: 3).first ?? []
+                    found = "есть: \(source.vectorCount), первый \(values.map { String(format: "%.3f", $0) }.joined(separator: " "))"
+                }
+            }
+            report.append("цвета вершин в USDZ после открытия: \(found)")
+            do { keep(try GLBExport.export(model: coloredURL, name: "colors"), "glb-colors.glb") } catch { report.append("цвета GLB: \(error)") }
+        }
         // 3. Скан‑пример (куча песка, два материала).
         let item = PhotoScanStore.sample()
         do { keep(try GLBExport.export(model: PhotoScanStore.model(item.id), name: "scan"), "glb-scan.glb") } catch { report.append("скан: \(error)") }

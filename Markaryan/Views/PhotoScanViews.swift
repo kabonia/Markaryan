@@ -74,6 +74,7 @@ struct PhotoScanHubView: View {
     @State private var items: [PhotoScanItem] = []
     @State private var capture: CaptureRequest?
     @State private var opened: PhotoScanItem?
+    @State private var lidar = false
     struct CaptureRequest: Identifiable { let id = UUID(); let area: Bool }
 
     var body: some View {
@@ -89,6 +90,13 @@ struct PhotoScanHubView: View {
                     }
                 } else {
                     InfoNote(text: "Фото‑3D скан снимает iPhone Pro (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».")
+                }
+                // LiDAR‑скан за минуту: сетка на глазах, цвет с кадров (iPhone/iPad с лидаром).
+                if LidarScanModel.supported {
+                    Button { lidar = true } label: {
+                        SecondaryActionLabel(title: "LiDAR‑скан за минуту: комната, предмет, фасад", icon: "dot.radiowaves.left.and.right")
+                    }
+                    .buttonStyle(PremiumPressStyle())
                 }
                 // Панорама 360° — на любом iPhone (как у 3D‑сканеров): комната, двор, объект из одной точки.
                 PanoramaSection()
@@ -117,6 +125,14 @@ struct PhotoScanHubView: View {
                 items = PhotoScanStore.list()
                 opened = item
                 store.registerMeaningfulAction()
+            }
+        }
+        .fullScreenCover(isPresented: $lidar) {
+            LidarScanView { item in
+                items = PhotoScanStore.list()
+                opened = item
+                store.registerMeaningfulAction()
+                store.track("lidar_scan_saved")
             }
         }
         .navigationDestination(item: $opened) { item in PhotoModelView(item: item) { items = PhotoScanStore.list() } }

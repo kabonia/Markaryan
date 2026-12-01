@@ -1,0 +1,248 @@
+import SwiftUI
+import ARKit
+import RealityKit
+import SceneKit
+import CoreImage
+
+// MARK: - LiDAR‑скан за минуту (как «LiDAR mode» в сканерах): комната, предмет, фасад.
+// Сетка строится на глазах, цвет — с кадров камеры (с проверкой глубины), модель — в «Мои 3D‑модели»:
+// правка, замеры, объём, экспорт OBJ/STL/PLY/USDZ/GLB, ссылка и AR.
+
+final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
+    @Published var triangles = 0
+    @Published var keyframeCount = 0
+    @Published var building = false
+    @Published var failure: String?
+    @Published var tracking = "Наведите камеру"
+    var onSaved: ((PhotoScanItem) -> Void)?
+
+    private weak var view: ARView?
+    private var keyframes: [LidarKeyframe] = []
+    private var lastPose: simd_float4x4?
+    private var lastKeyframeTime: TimeInterval = 0
+    private var lastCountTime: TimeInterval = 0
+    private let ci = CIContext()
+    /// Не больше 80 кадров цвета (≈ 40 МБ): лишние прореживаем, оставляя разнообразие ракурсов.
+    private let maxKeyframes = 80
+
+    static var supported: Bool { ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) }
+
+    func start(_ view: ARView) {
+        self.view = view
+        let configuration = ARWorldTrackingConfiguration()
+        configuration.sceneReconstruction = .mesh
+        configuration.environmentTexturing = .none
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) { configuration.frameSemantics.insert(.sceneDepth) }
+        view.session.delegate = self
+        view.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+    }
+
+    func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        guard !building else { return }
+        switch frame.camera.trackingState {
+        case .normal: tracking = ""
+        case .limited(.excessiveMotion): tracking = "Медленнее — камера не успевает"
+        case .limited(.insufficientFeatures): tracking = "Мало деталей: включите свет, наведите на предметы"
+        default: tracking = "Наведите камеру"
+        }
+        guard case .normal = frame.camera.trackingState else { return }
+        let now = frame.timestamp
+        if now - lastCountTime > 0.8 {
+            lastCountTime = now
+            triangles = frame.anchors.reduce(0) { $0 + (($1 as? ARMeshAnchor)?.geometry.faces.count ?? 0) }
+        }
+        let pose = frame.camera.transform
+        if let last = lastPose {
+            let moved = simd_distance(SIMD3(pose.columns.3.x, pose.columns.3.y, pose.columns.3.z), SIMD3(last.columns.3.x, last.columns.3.y, last.columns.3.z))
+            let forward = SIMD3(pose.columns.2.x, pose.columns.2.y, pose.columns.2.z), before = SIMD3(last.columns.2.x, last.columns.2.y, last.columns.2.z)
+            let turned = acos(max(-1, min(1, simd_dot(forward, before))))
+            guard now - lastKeyframeTime > 0.35, moved > 0.12 || turned > 0.2 else { return }
+        }
+        capture(frame)
+        lastPose = pose
+        lastKeyframeTime = now
+    }
+
+    /// Кадр для цвета: картинка 400 точек в ширину, глубина лидара, оптика и положение камеры.
+    private func capture(_ frame: ARFrame) {
+        let buffer = frame.capturedImage
+        let sw = CVPixelBufferGetWidth(buffer), sh = CVPixelBufferGetHeight(buffer)
+        guard sw > 0, sh > 0 else { return }
+        let w = 400, h = max(1, Int((Double(sh) / Double(sw) * 400).rounded()))
+        let sx = CGFloat(w) / CGFloat(sw), sy = CGFloat(h) / CGFloat(sh)
+        let image = CIImage(cvPixelBuffer: buffer).transformed(by: CGAffineTransform(scaleX: sx, y: sy))
+        guard let cg = ci.createCGImage(image, from: CGRect(x: 0, y: 0, width: w, height: h)),
+              let rgba = PanoramaStitcher.rgba(cg, width: w, height: h) else { return }
+        var depth: [Float] = [], dw = 0, dh = 0
+        if let map = frame.sceneDepth?.depthMap ?? frame.smoothedSceneDepth?.depthMap {
+            CVPixelBufferLockBaseAddress(map, .readOnly)
+            dw = CVPixelBufferGetWidth(map); dh = CVPixelBufferGetHeight(map)
+            let row = CVPixelBufferGetBytesPerRow(map)
+            if let base = CVPixelBufferGetBaseAddress(map) {
+                depth.reserveCapacity(dw * dh)
+                for y in 0..<dh { for x in 0..<dw { depth.append(base.load(fromByteOffset: y * row + x * 4, as: Float32.self)) } }
+            }
+            CVPixelBufferUnlockBaseAddress(map, .readOnly)
+        }
+        let k = frame.camera.intrinsics
+        let t = frame.camera.transform
+        keyframes.append(LidarKeyframe(width: w, height: h, rgba: rgba, depthWidth: dw, depthHeight: dh, depth: depth.count == dw * dh ? depth : [],
+                                       fx: k[0][0] * Float(sx), fy: k[1][1] * Float(sy), cx: k[2][0] * Float(sx), cy: k[2][1] * Float(sy),
+                                       cameraToWorld: Self.flat(t)))
+        if keyframes.count > maxKeyframes {
+            // Прореживание: каждый второй из старшей половины.
+            let half = keyframes.count / 2
+            keyframes = keyframes.prefix(half).enumerated().filter { $0.offset % 2 == 0 }.map(\.element) + keyframes.suffix(keyframes.count - half)
+        }
+        keyframeCount = keyframes.count
+    }
+
+    static func flat(_ m: simd_float4x4) -> [Float] {
+        [m.columns.0.x, m.columns.0.y, m.columns.0.z, m.columns.0.w, m.columns.1.x, m.columns.1.y, m.columns.1.z, m.columns.1.w,
+         m.columns.2.x, m.columns.2.y, m.columns.2.z, m.columns.2.w, m.columns.3.x, m.columns.3.y, m.columns.3.z, m.columns.3.w]
+    }
+
+    /// Кусок сетки ARKit → вершины, нормали, треугольники и положение.
+    static func chunk(_ anchor: ARMeshAnchor) -> LidarChunk {
+        let geometry = anchor.geometry
+        func points(_ source: ARGeometrySource) -> [SIMD3<Float>] {
+            let base = source.buffer.contents().advanced(by: source.offset)
+            return (0..<source.count).map { i in
+                let p = base.advanced(by: i * source.stride)
+                return SIMD3(p.load(as: Float.self), p.load(fromByteOffset: 4, as: Float.self), p.load(fromByteOffset: 8, as: Float.self))
+            }
+        }
+        let faces = geometry.faces
+        let count = faces.count * faces.indexCountPerPrimitive
+        let raw = faces.buffer.contents()
+        let indices: [UInt32] = (0..<count).map { i in
+            faces.bytesPerIndex == 2 ? UInt32(raw.load(fromByteOffset: i * 2, as: UInt16.self)) : raw.load(fromByteOffset: i * 4, as: UInt32.self)
+        }
+        return LidarChunk(vertices: points(geometry.vertices), normals: points(geometry.normals), faces: indices, transform: flat(anchor.transform))
+    }
+
+    /// Модель SceneKit: цвета вершин (линейные, как считает SceneKit), пол — на нуле, середина — в начале координат.
+    static func scene(_ mesh: LidarMesh) -> SCNScene {
+        var lower = SIMD3<Float>(repeating: .greatestFiniteMagnitude), upper = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
+        for p in mesh.positions { lower = simd_min(lower, p); upper = simd_max(upper, p) }
+        let shift = SIMD3<Float>(-(lower.x + upper.x) / 2, -lower.y, -(lower.z + upper.z) / 2)
+        let positions = mesh.positions.map { SCNVector3($0.x + shift.x, $0.y + shift.y, $0.z + shift.z) }
+        let normals = mesh.normals.map { SCNVector3($0.x, $0.y, $0.z) }
+        func linear(_ c: Float) -> Float { c <= 0.04045 ? c / 12.92 : powf((c + 0.055) / 1.055, 2.4) }
+        let colors: [Float] = mesh.colors.flatMap { [linear($0.x), linear($0.y), linear($0.z)] }
+        let colorSource = SCNGeometrySource(data: colors.withUnsafeBufferPointer { Data(buffer: $0) }, semantic: .color, vectorCount: mesh.colors.count,
+                                            usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12)
+        let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: positions), SCNGeometrySource(normals: normals), colorSource],
+                                   elements: [SCNGeometryElement(indices: mesh.indices, primitiveType: .triangles)])
+        let material = SCNMaterial()
+        material.lightingModel = .physicallyBased
+        material.diffuse.contents = UIColor.white
+        material.roughness.contents = 0.9
+        material.isDoubleSided = true
+        geometry.materials = [material]
+        let scene = SCNScene()
+        let node = SCNNode(geometry: geometry)
+        node.name = "lidar-scan"
+        scene.rootNode.addChildNode(node)
+        return scene
+    }
+
+    /// Собрать модель с цветом и сохранить в «Мои 3D‑модели».
+    @MainActor func finish(title: String) {
+        guard !building, let frame = view?.session.currentFrame else { return }
+        building = true
+        failure = nil
+        view?.session.pause()
+        let chunks = frame.anchors.compactMap { $0 as? ARMeshAnchor }.map(Self.chunk)
+        let keyframes = self.keyframes
+        let item = PhotoScanItem(id: UUID(), title: title, area: true, createdAt: Date())
+        let url = PhotoScanStore.model(item.id)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let mesh = LidarMesher.build(chunks: chunks, keyframes: keyframes)
+            let saved = mesh.triangleCount > 0 && Self.scene(mesh).write(to: url, options: nil, delegate: nil, progressHandler: nil)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.building = false
+                if saved {
+                    PhotoScanStore.save(item)
+                    Haptics.success()
+                    self.onSaved?(item)
+                } else {
+                    self.failure = "Сетки мало — обойдите комнату или предмет медленнее и нажмите «Готово» ещё раз.".tr
+                    view?.session.run(view?.session.configuration ?? ARWorldTrackingConfiguration())
+                }
+            }
+        }
+    }
+}
+
+struct LidarARView: UIViewRepresentable {
+    let model: LidarScanModel
+    func makeUIView(context: Context) -> ARView {
+        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        // Сетка лидара поверх камеры: видно, что уже снято.
+        view.debugOptions.insert(.showSceneUnderstanding)
+        view.renderOptions.insert(.disableMotionBlur)
+        model.start(view)
+        return view
+    }
+    func updateUIView(_ view: ARView, context: Context) {}
+    static func dismantleUIView(_ view: ARView, coordinator: ()) { view.session.pause() }
+}
+
+struct LidarScanView: View {
+    var onSaved: (PhotoScanItem) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var model = LidarScanModel()
+
+    private var title: String {
+        String(format: "LiDAR‑скан %@".tr, Date().formatted(date: .abbreviated, time: .shortened))
+    }
+
+    var body: some View {
+        ZStack {
+            LidarARView(model: model).ignoresSafeArea()
+            VStack(spacing: 10) {
+                HStack {
+                    Text("LIDAR‑СКАН").font(.headline).tracking(2).foregroundStyle(.white).shadow(radius: 4)
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.headline).foregroundStyle(.white).padding(12).background(.black.opacity(0.45), in: Circle())
+                    }
+                    .accessibilityLabel("Закрыть")
+                }
+                if !model.tracking.isEmpty && !model.building {
+                    Text(model.tracking.tr).font(.caption.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.5), in: Capsule())
+                }
+                Spacer()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(model.building ? "Собираем модель с цветом…" : "Медленно обведите комнату или предмет с 0,5–3 м. Сетка показывает, что уже снято; углы и низ — тоже.")
+                        .font(.footnote).foregroundStyle(Theme.ink)
+                    HStack(spacing: 14) {
+                        Label("\(model.triangles)", systemImage: "triangle").font(.caption.weight(.semibold)).monospacedDigit()
+                        Label(String(format: "%lld кадров цвета".tr, model.keyframeCount), systemImage: "camera").font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(Theme.muted)
+                    if let failure = model.failure { Text(failure).font(.caption).foregroundStyle(Theme.danger) }
+                    PrimaryButton(title: model.building ? "Собираем…" : "Готово", icon: model.building ? "hourglass" : "checkmark.circle") {
+                        model.finish(title: title)
+                    }
+                    .disabled(model.building || model.triangles < 300)
+                    .opacity(model.building || model.triangles < 300 ? 0.6 : 1)
+                }
+                .padding(16)
+                .background(Theme.background.opacity(0.96), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .readableWidth(560)
+            }
+            .padding(16)
+        }
+        .preferredColorScheme(.light)
+        .onAppear {
+            model.onSaved = { item in
+                onSaved(item)
+                dismiss()
+            }
+        }
+    }
+}
