@@ -6144,6 +6144,28 @@
         }
       }
     },
+    "Аквариум": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquarium"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acuario"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鱼缸"
+          }
+        }
+      }
+    },
     "Аксессуары": {
       "extractionState": "manual",
       "localizations": {
@@ -7580,6 +7602,50 @@
         }
       }
     },
+    "Барная стойка кафе": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Café bar counter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barra de cafetería"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "咖啡厅吧台"
+          }
+        }
+      }
+    },
+    "Барный стул": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bar stool"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taburete de bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "吧凳"
+          }
+        }
+      }
+    },
     "Бархат": {
       "extractionState": "manual",
       "localizations": {
@@ -7599,6 +7665,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "天鹅绒"
+          }
+        }
+      }
+    },
+    "Беговая дорожка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treadmill"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinta de correr"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跑步机"
           }
         }
       }
@@ -8937,6 +9025,28 @@
         }
       }
     },
+    "Бойлер 100 л": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Water heater, 100 L"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termo de 100 l"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "热水器 100 升"
+          }
+        }
+      }
+    },
     "Большая карточка — дизайн по фото: снимите комнату и увидите её в новом стиле.": {
       "extractionState": "manual",
       "localizations": {
@@ -9001,6 +9111,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "带栏板长货车或平板半挂车（КАМАЗ，货台长 12–14 m，载重最高 20 t）。Low 为索契超长货物运输的最低运价。Typical 和 hi…"
+          }
+        }
+      }
+    },
+    "Бра": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall lamp"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplique"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壁灯"
           }
         }
       }
@@ -9229,6 +9361,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "钻机或配钻具的挖掘机，最大成孔直径 450–530 mm。Ø400–450 mm 的直接报价较少。Low 取钻孔类服务均价。"
+          }
+        }
+      }
+    },
+    "Буфет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sideboard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aparador"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "餐边柜"
           }
         }
       }
@@ -10559,6 +10713,50 @@
         }
       }
     },
+    "Ванна 150×70": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bathtub 150×70"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bañera 150×70"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浴缸 150×70"
+          }
+        }
+      }
+    },
+    "Ванна 180×80": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bathtub 180×80"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bañera 180×80"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浴缸 180×80"
+          }
+        }
+      }
+    },
     "Ванна акриловая 1700×750": {
       "extractionState": "manual",
       "localizations": {
@@ -10578,6 +10776,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "亚克力浴缸 1700×750"
+          }
+        }
+      }
+    },
+    "Ванна угловая": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corner bathtub"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bañera de esquina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转角浴缸"
           }
         }
       }
@@ -11307,6 +11527,28 @@
         }
       }
     },
+    "Велотренажёр": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exercise bike"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bicicleta estática"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动感单车"
+          }
+        }
+      }
+    },
     "Вентиляцию с обратным клапаном ставьте над душем или унитазом.": {
       "extractionState": "manual",
       "localizations": {
@@ -11684,6 +11926,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "傍晚"
+          }
+        }
+      }
+    },
+    "Вешалка напольная": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coat stand"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perchero de pie"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "落地衣架"
           }
         }
       }
@@ -12530,6 +12794,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "价格区间：%@ – %@"
+          }
+        }
+      }
+    },
+    "Винный шкаф": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wine cooler"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vinoteca"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "酒柜"
           }
         }
       }
@@ -16044,6 +16330,50 @@
         }
       }
     },
+    "Гардероб в прихожую": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hallway wardrobe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Armario de recibidor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玄关衣柜"
+          }
+        }
+      }
+    },
+    "Гардеробная система": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk-in wardrobe system"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistema de vestidor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣帽间系统"
+          }
+        }
+      }
+    },
     "Гарнитур с мойкой и плитой, техника, обеденная зона, точки подключения. Без сантехники санузла и кровати.": {
       "extractionState": "manual",
       "localizations": {
@@ -16542,6 +16872,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "首页"
+          }
+        }
+      }
+    },
+    "Гладильная доска": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ironing board"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabla de planchar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熨衣板"
           }
         }
       }
@@ -18588,6 +18940,28 @@
         }
       }
     },
+    "Двойная раковина": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double basin"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lavabo doble"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双台盆"
+          }
+        }
+      }
+    },
     "Двор, комната, фасад": {
       "localizations": {
         "en": {
@@ -18674,6 +19048,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "三层中空玻璃"
+          }
+        }
+      }
+    },
+    "Двухъярусная кровать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunk bed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Litera"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双层床"
           }
         }
       }
@@ -19041,6 +19437,72 @@
         }
       }
     },
+    "Детская кроватка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crib"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuna"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "婴儿床"
+          }
+        }
+      }
+    },
+    "Детский стол": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kids' table"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesa infantil"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儿童桌"
+          }
+        }
+      }
+    },
+    "Детский стул": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kids' chair"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silla infantil"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儿童椅"
+          }
+        }
+      }
+    },
     "Дефектов не видно": {
       "localizations": {
         "en": {
@@ -19287,6 +19749,138 @@
           "stringUnit": {
             "state": "translated",
             "value": "沙发 2400"
+          }
+        }
+      }
+    },
+    "Диван 2‑местный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2-seater sofa"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofá de 2 plazas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双人沙发"
+          }
+        }
+      }
+    },
+    "Диван 3‑местный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3-seater sofa"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofá de 3 plazas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三人沙发"
+          }
+        }
+      }
+    },
+    "Диван для кафе": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Café banquette"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banqueta de cafetería"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "咖啡厅卡座"
+          }
+        }
+      }
+    },
+    "Диван для переговоров": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting sofa"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofá de reuniones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会客沙发"
+          }
+        }
+      }
+    },
+    "Диван угловой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corner sofa"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofá rinconero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转角沙发"
+          }
+        }
+      }
+    },
+    "Диван‑кровать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofa bed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofá cama"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沙发床"
           }
         }
       }
@@ -22092,6 +22686,28 @@
         }
       }
     },
+    "Духовой шкаф в колонне": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tall oven unit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Columna de horno"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高柜烤箱"
+          }
+        }
+      }
+    },
     "Душ": {
       "extractionState": "manual",
       "localizations": {
@@ -22134,6 +22750,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "淋浴间"
+          }
+        }
+      }
+    },
+    "Душевая 120×90": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shower 120×90"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ducha 120×90"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "淋浴区 120×90"
           }
         }
       }
@@ -22226,6 +22864,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "淋浴区(带地漏和玻璃隔断)"
+          }
+        }
+      }
+    },
+    "Душевая кабина 100×100": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shower cabin 100×100"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cabina de ducha 100×100"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "淋浴房 100×100"
+          }
+        }
+      }
+    },
+    "Душевой поддон 80×80": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shower tray 80×80"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plato de ducha 80×80"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "淋浴底盆 80×80"
           }
         }
       }
@@ -23213,6 +23895,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "决策日志"
+          }
+        }
+      }
+    },
+    "Журнальный стол круглый": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round coffee table"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesa de centro redonda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圆形茶几"
           }
         }
       }
@@ -30349,6 +31053,28 @@
         }
       }
     },
+    "Кассовая стойка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout counter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrador de caja"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收银台"
+          }
+        }
+      }
+    },
     "Кат.": {
       "extractionState": "manual",
       "localizations": {
@@ -30459,6 +31185,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "咖啡馆"
+          }
+        }
+      }
+    },
+    "Кашпо напольное": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floor planter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macetero de suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "落地花盆"
           }
         }
       }
@@ -31523,6 +32271,28 @@
         }
       }
     },
+    "Книжный шкаф": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookcase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Librería"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书柜"
+          }
+        }
+      }
+    },
     "Кнопка помощника есть на каждом экране. Спросите что угодно: нормы расхода, как пользоваться, что значит строка сметы — или пришлите фото.": {
       "extractionState": "manual",
       "localizations": {
@@ -31546,6 +32316,28 @@
         }
       }
     },
+    "Коврик для йоги": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yoga mat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esterilla de yoga"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瑜伽垫"
+          }
+        }
+      }
+    },
     "Ковёр": {
       "extractionState": "manual",
       "localizations": {
@@ -31565,6 +32357,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "地毯"
+          }
+        }
+      }
+    },
+    "Ковёр большой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large rug"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alfombra grande"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大地毯"
+          }
+        }
+      }
+    },
+    "Ковёр круглый": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round rug"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alfombra redonda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圆形地毯"
           }
         }
       }
@@ -32088,6 +32924,28 @@
         }
       }
     },
+    "Комод высокий": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tall chest of drawers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómoda alta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高斗柜"
+          }
+        }
+      }
+    },
     "Компания": {
       "localizations": {
         "en": {
@@ -32128,6 +32986,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "项目资料包（PDF）"
+          }
+        }
+      }
+    },
+    "Консоль": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Console table"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consola"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玄关桌"
           }
         }
       }
@@ -32980,6 +33860,28 @@
         }
       }
     },
+    "Котёл газовый": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gas boiler"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caldera de gas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "燃气锅炉"
+          }
+        }
+      }
+    },
     "Краска + молдинги": {
       "extractionState": "manual",
       "localizations": {
@@ -33390,6 +34292,94 @@
         }
       }
     },
+    "Кресло для спальни": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bedroom armchair"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Butaca de dormitorio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卧室扶手椅"
+          }
+        }
+      }
+    },
+    "Кресло офисное": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Office chair"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silla de oficina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "办公椅"
+          }
+        }
+      }
+    },
+    "Кресло‑качалка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rocking chair"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mecedora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "摇椅"
+          }
+        }
+      }
+    },
+    "Кресло‑мешок": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bean bag"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puf saco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "懒人沙发"
+          }
+        }
+      }
+    },
     "Крестики или клинья для шва": {
       "extractionState": "manual",
       "localizations": {
@@ -33436,6 +34426,28 @@
         }
       }
     },
+    "Кровать 120×200": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bed 120×200"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cama 120×200"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "床 120×200"
+          }
+        }
+      }
+    },
     "Кровать 1400×2000": {
       "extractionState": "manual",
       "localizations": {
@@ -33455,6 +34467,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "床 1400×2000"
+          }
+        }
+      }
+    },
+    "Кровать 140×200": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bed 140×200"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cama 140×200"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "床 140×200"
           }
         }
       }
@@ -33501,6 +34535,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "床 160×200"
+          }
+        }
+      }
+    },
+    "Кровать 180×200": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bed 180×200"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cama 180×200"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "床 180×200"
+          }
+        }
+      }
+    },
+    "Кровать 200×200": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bed 200×200"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cama 200×200"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "床 200×200"
           }
         }
       }
@@ -33593,6 +34671,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "床、床头柜、衣柜、工作区。不含卫浴洁具和厨房。"
+          }
+        }
+      }
+    },
+    "Кровать‑чердак": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loft bed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cama alta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高架床"
           }
         }
       }
@@ -34207,6 +35307,72 @@
         }
       }
     },
+    "Кухня 1,8 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kitchen, 1.8 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cocina de 1,8 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "厨房 1.8 米"
+          }
+        }
+      }
+    },
+    "Кухня прямая 3 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Straight kitchen, 3 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cocina lineal de 3 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一字型厨房 3 米"
+          }
+        }
+      }
+    },
+    "Кухня угловая": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corner kitchen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cocina en L"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L 型厨房"
+          }
+        }
+      }
+    },
     "Кухня: рабочая зона": {
       "extractionState": "manual",
       "localizations": {
@@ -34340,6 +35506,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "整体橱柜（含水槽和灶具）"
+          }
+        }
+      }
+    },
+    "Кухонный остров": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kitchen island"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isla de cocina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "厨房岛台"
           }
         }
       }
@@ -35662,6 +36850,28 @@
         }
       }
     },
+    "Люстра": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chandelier"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lámpara de techo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "吊灯"
+          }
+        }
+      }
+    },
     "Лён": {
       "extractionState": "manual",
       "localizations": {
@@ -36267,6 +37477,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "光线不足——模型效果会变差"
+          }
+        }
+      }
+    },
+    "Манеж": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playpen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parque infantil"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏围栏"
           }
         }
       }
@@ -38389,6 +39621,28 @@
         }
       }
     },
+    "Модульный диван": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modular sofa"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofá modular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模块沙发"
+          }
+        }
+      }
+    },
     "Можно бетонировать, вести кладку и кровельные работы.": {
       "extractionState": "manual",
       "localizations": {
@@ -38928,6 +40182,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "夜间气温低于冰点：混凝土需加热并覆盖保温。"
+          }
+        }
+      }
+    },
+    "Морозильник": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freezer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Congelador"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冷冻柜"
           }
         }
       }
@@ -40818,6 +42094,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索：混凝土、瓷砖、围栏…"
+          }
+        }
+      }
+    },
+    "Найти: диван, кровать, душ…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search: sofa, bed, shower…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar: sofá, cama, ducha…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索：沙发、床、淋浴……"
           }
         }
       }
@@ -45341,6 +46639,28 @@
         }
       }
     },
+    "Обеденная скамья": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dining bench"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banco de comedor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "餐椅长凳"
+          }
+        }
+      }
+    },
     "Обеденный стол": {
       "extractionState": "manual",
       "localizations": {
@@ -45360,6 +46680,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "餐桌"
+          }
+        }
+      }
+    },
+    "Обеденный стол круглый": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round dining table"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesa de comedor redonda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圆形餐桌"
+          }
+        }
+      }
+    },
+    "Обеденный стол на 6 персон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dining table for 6"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesa de comedor para 6"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 人餐桌"
           }
         }
       }
@@ -48674,6 +50038,28 @@
         }
       }
     },
+    "Отдельностоящая ванна": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freestanding bathtub"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bañera exenta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立式浴缸"
+          }
+        }
+      }
+    },
     "Отзыв помогает нам становиться лучше": {
       "extractionState": "manual",
       "localizations": {
@@ -51151,6 +52537,28 @@
         }
       }
     },
+    "Пальма": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palmera"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "棕榈"
+          }
+        }
+      }
+    },
     "Параметры": {
       "extractionState": "manual",
       "localizations": {
@@ -51326,6 +52734,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "已暂停——不拍摄画面。走到需要的位置后点“继续”；请从已拍过的地方开始，保证画面有重叠。"
+          }
+        }
+      }
+    },
+    "Пеленальный комод": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing dresser"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómoda cambiador"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尿布台斗柜"
+          }
+        }
+      }
+    },
+    "Пенал для ванной": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tall bathroom cabinet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Columna de baño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浴室高柜"
+          }
+        }
+      }
+    },
+    "Пенал кухонный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tall kitchen cabinet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Columna de cocina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "厨房高柜"
           }
         }
       }
@@ -52049,6 +53523,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Петров А. В."
+          }
+        }
+      }
+    },
+    "Пианино": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piano"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "钢琴"
           }
         }
       }
@@ -53045,6 +54541,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "底板 8 × 10 m"
+          }
+        }
+      }
+    },
+    "Плита отдельностоящая": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freestanding cooker"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cocina independiente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立式灶台"
           }
         }
       }
@@ -56846,6 +58364,28 @@
         }
       }
     },
+    "Полотенцесушитель электрический": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electric towel rail"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toallero eléctrico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电热毛巾架"
+          }
+        }
+      }
+    },
     "Полувальмовая": {
       "extractionState": "manual",
       "localizations": {
@@ -58665,6 +60205,28 @@
         }
       }
     },
+    "Прилавок": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop counter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrador"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柜台"
+          }
+        }
+      }
+    },
     "Прилавок с кассой": {
       "extractionState": "manual",
       "localizations": {
@@ -59194,6 +60756,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "把自然带回家"
+          }
+        }
+      }
+    },
+    "Приставной столик": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side table"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesa auxiliar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "边几"
           }
         }
       }
@@ -61178,6 +62762,28 @@
         }
       }
     },
+    "Пуф": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pouf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puf"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "坐墩"
+          }
+        }
+      }
+    },
     "Пыльная роза": {
       "localizations": {
         "en": {
@@ -62731,6 +64337,28 @@
         }
       }
     },
+    "Раковина на столешнице": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Countertop basin"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lavabo sobre encimera"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "台上盆"
+          }
+        }
+      }
+    },
     "Раковина с тумбой": {
       "extractionState": "manual",
       "localizations": {
@@ -63068,6 +64696,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "绿植"
+          }
+        }
+      }
+    },
+    "Растение большое": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large plant"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planta grande"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大型绿植"
           }
         }
       }
@@ -66688,6 +68338,28 @@
         }
       }
     },
+    "Светодиодная лента": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LED strip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tira LED"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LED 灯带"
+          }
+        }
+      }
+    },
     "Сводная ведомость объёмов": {
       "extractionState": "manual",
       "localizations": {
@@ -66977,6 +68649,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "今天的 AI 额度已用完。计算器和工程估算功能照常可用，明天可继续使用 AI。"
+          }
+        }
+      }
+    },
+    "Сейф": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caja fuerte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保险柜"
           }
         }
       }
@@ -68057,6 +69751,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "说出命令"
+          }
+        }
+      }
+    },
+    "Скамья с обувницей": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shoe bench"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banco zapatero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "换鞋凳"
           }
         }
       }
@@ -73294,6 +75010,28 @@
         }
       }
     },
+    "Стенка под ТВ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TV wall unit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mueble de salón para TV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电视墙柜"
+          }
+        }
+      }
+    },
     "Стены": {
       "extractionState": "manual",
       "localizations": {
@@ -73950,6 +75688,94 @@
         }
       }
     },
+    "Стол кафе квадратный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Square café table"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesa de cafetería cuadrada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方形咖啡桌"
+          }
+        }
+      }
+    },
+    "Стол кафе круглый": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round café table"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesa de cafetería redonda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圆形咖啡桌"
+          }
+        }
+      }
+    },
+    "Стол письменный угловой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corner desk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escritorio en esquina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转角书桌"
+          }
+        }
+      }
+    },
+    "Стол с регулировкой высоты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Height-adjustable desk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escritorio regulable en altura"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "升降桌"
+          }
+        }
+      }
+    },
     "Стол, кресло, стеллажи, хранение. Без сантехники и кухни.": {
       "extractionState": "manual",
       "localizations": {
@@ -74493,6 +76319,28 @@
         }
       }
     },
+    "Сундук": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chest"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baúl"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "储物箱"
+          }
+        }
+      }
+    },
     "Супруг или прораб видят смету, бюджет, задачи и комнаты и вносят свои правки. Фото остаются у каждого в телефоне.": {
       "localizations": {
         "en": {
@@ -74557,6 +76405,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "干混料（含损耗）"
+          }
+        }
+      }
+    },
+    "Сушилка для белья": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clothes airer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tendedero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "晾衣架"
+          }
+        }
+      }
+    },
+    "Сушильная машина": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tumble dryer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secadora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "干衣机"
           }
         }
       }
@@ -75300,6 +77192,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "电视区(含电视柜)"
+          }
+        }
+      }
+    },
+    "ТВ‑тумба подвесная": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floating TV unit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mueble TV suspendido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "悬挂电视柜"
           }
         }
       }
@@ -76460,6 +78374,28 @@
         }
       }
     },
+    "Торшер дуга": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc floor lamp"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lámpara de arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "弧形落地灯"
+          }
+        }
+      }
+    },
     "Тот же вид как в игре, в кино, ночью, зимой или после ремонта.": {
       "localizations": {
         "en": {
@@ -76478,6 +78414,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "同一视角呈现为游戏、电影、夜景、冬景或装修后的效果。"
+          }
+        }
+      }
+    },
+    "Точечные светильники": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlights"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focos empotrados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筒灯"
           }
         }
       }
@@ -76844,6 +78802,28 @@
         }
       }
     },
+    "Трековый светильник": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track light"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foco de carril"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轨道灯"
+          }
+        }
+      }
+    },
     "Третий круг — телефон к земле: рельеф, машины, деревья": {
       "localizations": {
         "en": {
@@ -76934,6 +78914,28 @@
         }
       }
     },
+    "Туалетный столик": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dressing table"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocador"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "梳妆台"
+          }
+        }
+      }
+    },
     "Туапсе": {
       "extractionState": "manual",
       "localizations": {
@@ -76999,6 +79001,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "图拉州"
+          }
+        }
+      }
+    },
+    "Тумба офисная": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Office pedestal"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cajonera de oficina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "办公矮柜"
+          }
+        }
+      }
+    },
+    "Тумба под принтер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Printer stand"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mueble para impresora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打印机柜"
           }
         }
       }
@@ -81154,6 +83200,28 @@
         }
       }
     },
+    "Холодильная витрина": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refrigerated display"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vitrina refrigerada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冷藏展示柜"
+          }
+        }
+      }
+    },
     "Холодильник": {
       "extractionState": "manual",
       "localizations": {
@@ -81173,6 +83241,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "冰箱"
+          }
+        }
+      }
+    },
+    "Холодильник Side‑by‑Side": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side-by-side fridge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frigorífico side by side"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对开门冰箱"
           }
         }
       }
@@ -84095,6 +86185,28 @@
         }
       }
     },
+    "Шведская стенка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall bars"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaldera"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "肋木架"
+          }
+        }
+      }
+    },
     "Шерсть": {
       "extractionState": "manual",
       "localizations": {
@@ -84324,6 +86436,28 @@
         }
       }
     },
+    "Ширма": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folding screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biombo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屏风"
+          }
+        }
+      }
+    },
     "Широкая доска, плинтус в цвет пола": {
       "extractionState": "manual",
       "localizations": {
@@ -84370,6 +86504,50 @@
         }
       }
     },
+    "Шкаф двухдверный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two-door wardrobe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Armario de dos puertas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双门衣柜"
+          }
+        }
+      }
+    },
+    "Шкаф для документов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filing cabinet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivador"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件柜"
+          }
+        }
+      }
+    },
     "Шкаф для одежды": {
       "extractionState": "manual",
       "localizations": {
@@ -84389,6 +86567,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "衣柜"
+          }
+        }
+      }
+    },
+    "Шкаф инструментальный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tool cabinet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Armario de herramientas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具柜"
+          }
+        }
+      }
+    },
+    "Шкаф угловой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corner wardrobe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Armario rinconero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转角衣柜"
           }
         }
       }
@@ -85116,6 +87338,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "电"
+          }
+        }
+      }
+    },
+    "Электрокамин": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electric fireplace"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chimenea eléctrica"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电壁炉"
           }
         }
       }

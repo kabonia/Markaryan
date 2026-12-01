@@ -20,6 +20,7 @@ struct FurnitureEditorView: View {
     @State private var loaded = false
     @State private var confirmDiscard = false
     @State private var sizing: Int?
+    @State private var query = ""
 
     /// Цвета мебели на выбор (вручную, поверх палитры концепции).
     static let colors: [(String, String)] = [
@@ -58,15 +59,16 @@ struct FurnitureEditorView: View {
         }
         .sheet(isPresented: $showCatalog) {
             NavigationStack {
-                List(catalog) { entry in
+                List(catalog.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.name.tr.localizedCaseInsensitiveContains(query) }) { entry in
                     Button { add(entry) } label: {
                         HStack {
-                            Text(entry.name)
+                            Text(entry.name.tr)
                             Spacer()
                             Text(size(entry.width, entry.depth)).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
                         }
                     }
                 }
+                .searchable(text: $query, prompt: "Найти: диван, кровать, душ…")
                 .navigationTitle("Добавить предмет").helperScreen("Добавить предмет")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { showCatalog = false } } }
