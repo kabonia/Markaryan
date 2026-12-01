@@ -95,6 +95,8 @@ enum ScreenshotRoute {
             CIMeshCheck()
         } else if route == "frames:pano" {
             CIPanoramaCheck()
+        } else if route == "frames:glb" {
+            CIGLBCheck()
         } else if route == "meshedit" {
             let item = PhotoScanStore.sample()
             MeshEditorView(url: PhotoScanStore.model(item.id), original: FileManager.default.temporaryDirectory.appendingPathComponent("original.usdz"), title: item.title)

@@ -784,6 +784,7 @@ struct Room3DView: View {
                     // Модель комнаты для архитектора: USDZ (Blender, 3ds Max, AR), OBJ (SketchUp, ArchiCAD), STL.
                     Menu {
                         Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
+                        Button { exportModel("glb") } label: { Label("GLB — Blender, Unity, Sketchfab, сайты", systemImage: "cube") }
                         Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
                         Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
                         Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
@@ -826,6 +827,8 @@ struct Room3DView: View {
         try? FileManager.default.removeItem(at: url)
         if ext == "usdz" {
             guard model.write(to: url, options: nil, delegate: nil, progressHandler: nil) else { return }
+        } else if ext == "glb" {
+            guard let data = try? GLBExport.data(scene: model), (try? data.write(to: url, options: .atomic)) != nil else { return }
         } else {
             guard MDLAsset.canExportFileExtension(ext) else { return }
             do { try MDLAsset(scnScene: model).export(to: url) } catch { return }

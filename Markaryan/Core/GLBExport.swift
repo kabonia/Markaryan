@@ -1,0 +1,342 @@
+import SceneKit
+import UIKit
+import simd
+
+// MARK: - Выгрузка 3D в glTF Binary (.glb) — формат Blender, Unity, Unreal, Sketchfab, сайтов и Android.
+// SceneKit и glTF считают одинаково: Y вверх, метры, текстурные координаты от левого верхнего угла картинки.
+// Положение каждого узла «запекается» в вершины; у каждого куска своя отделка: цвет или фототекстура.
+
+enum GLBExport {
+    enum Failure: LocalizedError {
+        case empty
+        var errorDescription: String? { "В модели нет поверхностей для выгрузки.".tr }
+    }
+
+    /// Сцена целиком. package — USDZ, из которого сцена загружена: текстуры внутри пакета достаём сами.
+    static func data(scene: SCNScene, package: URL? = nil) throws -> Data {
+        let builder = GLBBuilder()
+        scene.rootNode.enumerateHierarchy { node, _ in
+            guard let geometry = node.geometry, !(geometry is SCNFloor), !GLBBuilder.hidden(node) else { return }
+            if let package { geometry.materials.forEach { USDZPackage.resolveTextures($0, package: package) } }
+            builder.add(geometry, transform: node.simdWorldTransform, name: node.name)
+        }
+        guard builder.hasMeshes else { throw Failure.empty }
+        return try builder.glb()
+    }
+
+    /// Файл модели (USDZ, OBJ…) → GLB во временной папке.
+    static func export(model url: URL, name: String) throws -> URL {
+        let scene = try SCNScene(url: url, options: nil)
+        let data = try data(scene: scene, package: url.pathExtension.lowercased() == "usdz" ? url : nil)
+        return try save(data, name: name)
+    }
+
+    /// Готовая сцена (комната, дом) → GLB во временной папке.
+    static func export(scene: SCNScene, name: String) throws -> URL {
+        try save(data(scene: scene), name: name)
+    }
+
+    private static func save(_ data: Data, name: String) throws -> URL {
+        let safe = name.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe.isEmpty ? "model" : safe).glb")
+        try? FileManager.default.removeItem(at: url)
+        try data.write(to: url, options: .atomic)
+        return url
+    }
+}
+
+/// Сборщик файла: двоичный буфер (вершины, индексы, картинки) + описание glTF в JSON.
+final class GLBBuilder {
+    private struct MaterialKey: Hashable { let id: ObjectIdentifier?; let textured: Bool }
+
+    private var bin = Data()
+    private var bufferViews: [[String: Any]] = []
+    private var accessors: [[String: Any]] = []
+    private var meshes: [[String: Any]] = []
+    private var nodes: [[String: Any]] = []
+    private var materials: [[String: Any]] = []
+    private var textures: [[String: Any]] = []
+    private var images: [[String: Any]] = []
+    private var samplers: [[String: Any]] = []
+    private var materialIndex: [MaterialKey: Int] = [:]
+    private var imageIndex: [String: (index: Int, alpha: Bool)] = [:]
+    /// Картинки живут до конца выгрузки: их адреса — ключи в imageIndex.
+    private var retained: [AnyObject] = []
+    private var unlit = false
+
+    var hasMeshes: Bool { !meshes.isEmpty }
+
+    /// Скрытый узел (или скрыт кто‑то из родителей) не выгружаем.
+    static func hidden(_ node: SCNNode) -> Bool {
+        var current: SCNNode? = node
+        while let n = current {
+            if n.isHidden || n.opacity < 0.01 { return true }
+            current = n.parent
+        }
+        return false
+    }
+
+    func add(_ geometry: SCNGeometry, transform: simd_float4x4, name: String?) {
+        guard let vertexSource = geometry.sources(for: .vertex).first else { return }
+        let local = EditableMesh.floats(vertexSource, components: 3)
+        guard !local.isEmpty else { return }
+        let linear = simd_float3x3(SIMD3(transform.columns.0.x, transform.columns.0.y, transform.columns.0.z),
+                                   SIMD3(transform.columns.1.x, transform.columns.1.y, transform.columns.1.z),
+                                   SIMD3(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z))
+        let determinant = linear.determinant
+        guard abs(determinant) > 1e-12 else { return }
+        let normalMatrix = linear.inverse.transpose
+        let positions = local.map { p -> SIMD3<Float> in
+            let w = transform * SIMD4<Float>(p[0], p[1], p[2], 1)
+            return SIMD3(w.x.isFinite ? w.x : 0, w.y.isFinite ? w.y : 0, w.z.isFinite ? w.z : 0)
+        }
+        let rawNormals = geometry.sources(for: .normal).first.map { EditableMesh.floats($0, components: 3) } ?? []
+        let normals: [SIMD3<Float>] = rawNormals.count == positions.count ? rawNormals.map { n in
+            let v = normalMatrix * SIMD3<Float>(n[0], n[1], n[2])
+            let length = simd_length(v)
+            return length > 1e-8 && length.isFinite ? v / length : SIMD3(0, 1, 0)
+        } : []
+        let rawUVs = geometry.sources(for: .texcoord).first.map { EditableMesh.floats($0, components: 2) } ?? []
+        let uvs: [SIMD2<Float>] = rawUVs.count == positions.count ? rawUVs.map { SIMD2($0[0], $0[1]) } : []
+        let rawColors = geometry.sources(for: .color).first.map { EditableMesh.floats($0, components: 3) } ?? []
+        let colors: [SIMD3<Float>] = rawColors.count == positions.count ? rawColors.map { c in
+            SIMD3(Self.linear(c[0]), Self.linear(c[1]), Self.linear(c[2]))
+        } : []
+        // Зеркальное положение узла выворачивает треугольники — возвращаем обход.
+        let mirrored = determinant < 0
+        var primitives: [[String: Any]] = []
+        for (index, element) in geometry.elements.enumerated() where element.primitiveType == .triangles {
+            var triangles = EditableMesh.triangles(element, vertexCount: positions.count)
+            guard !triangles.isEmpty else { continue }
+            if mirrored { triangles = triangles.map { SIMD3($0.x, $0.z, $0.y) } }
+            let material = geometry.materials.isEmpty ? nil : geometry.materials[index % geometry.materials.count]
+            primitives.append(primitive(triangles, positions: positions, normals: normals, uvs: uvs, colors: colors, material: material))
+        }
+        guard !primitives.isEmpty else { return }
+        var mesh: [String: Any] = ["primitives": primitives]
+        var node: [String: Any] = ["mesh": meshes.count]
+        if let name, !name.isEmpty { mesh["name"] = name; node["name"] = name }
+        meshes.append(mesh)
+        nodes.append(node)
+    }
+
+    /// Кусок с одной отделкой: только его вершины, по порядку.
+    private func primitive(_ triangles: [SIMD3<Int32>], positions: [SIMD3<Float>], normals: [SIMD3<Float>], uvs: [SIMD2<Float>],
+                           colors: [SIMD3<Float>], material: SCNMaterial?) -> [String: Any] {
+        var map = [Int32](repeating: -1, count: positions.count)
+        var p: [Float] = [], n: [Float] = [], t: [Float] = [], c: [Float] = []
+        p.reserveCapacity(triangles.count * 3)
+        var indices: [UInt32] = []
+        indices.reserveCapacity(triangles.count * 3)
+        var lower = SIMD3<Float>(repeating: .greatestFiniteMagnitude), upper = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
+        let transform = material.map(\.diffuse.contentsTransform)
+        let moveUV = transform.map { !SCNMatrix4IsIdentity($0) } ?? false
+        for triangle in triangles {
+            for k in 0..<3 {
+                let old = Int(triangle[k])
+                if map[old] < 0 {
+                    map[old] = Int32(p.count / 3)
+                    let v = positions[old]
+                    p.append(v.x); p.append(v.y); p.append(v.z)
+                    lower = simd_min(lower, v); upper = simd_max(upper, v)
+                    if !normals.isEmpty { let m = normals[old]; n.append(m.x); n.append(m.y); n.append(m.z) }
+                    if !uvs.isEmpty {
+                        var u = uvs[old]
+                        // Повтор плитки в SceneKit (contentsTransform) — сразу в координатах текстуры.
+                        if moveUV, let m = transform {
+                            u = SIMD2(m.m11 * u.x + m.m21 * u.y + m.m41, m.m12 * u.x + m.m22 * u.y + m.m42)
+                        }
+                        t.append(u.x); t.append(u.y)
+                    }
+                    if !colors.isEmpty { let q = colors[old]; c.append(q.x); c.append(q.y); c.append(q.z) }
+                }
+                indices.append(UInt32(map[old]))
+            }
+        }
+        let count = p.count / 3
+        var attributes: [String: Any] = [:]
+        attributes["POSITION"] = accessor(view(floats: p), componentType: 5126, count: count, type: "VEC3", min: lower, max: upper)
+        if !n.isEmpty { attributes["NORMAL"] = accessor(view(floats: n), componentType: 5126, count: count, type: "VEC3") }
+        if !t.isEmpty { attributes["TEXCOORD_0"] = accessor(view(floats: t), componentType: 5126, count: count, type: "VEC2") }
+        if !c.isEmpty { attributes["COLOR_0"] = accessor(view(floats: c), componentType: 5126, count: count, type: "VEC3") }
+        let indexAccessor = accessor(view(indices.withUnsafeBufferPointer { Data(buffer: $0) }, target: 34963),
+                                     componentType: 5125, count: indices.count, type: "SCALAR")
+        return ["attributes": attributes, "indices": indexAccessor, "mode": 4,
+                "material": materialIndex(material, textured: !t.isEmpty)]
+    }
+
+    // MARK: Отделка
+
+    private func materialIndex(_ material: SCNMaterial?, textured: Bool) -> Int {
+        let key = MaterialKey(id: material.map { ObjectIdentifier($0) }, textured: textured)
+        if let index = materialIndex[key] { return index }
+        var pbr: [String: Any] = [:]
+        var entry: [String: Any] = [:]
+        var color = SIMD4<Double>(1, 1, 1, 1)
+        var metallic = 0.0, roughness = 0.85
+        if let material {
+            let contents = material.diffuse.contents
+            if let rgba = Self.color(contents) {
+                color = rgba
+            } else if textured, let texture = texture(contents, property: material.diffuse) {
+                pbr["baseColorTexture"] = ["index": texture.index]
+                if texture.alpha { entry["alphaMode"] = "MASK" }
+            }
+            color.w *= Double(material.transparency)
+            if let value = Self.number(material.metalness.contents) { metallic = min(1, max(0, value)) }
+            if let value = Self.number(material.roughness.contents) { roughness = min(1, max(0, value)) }
+            if material.isDoubleSided { entry["doubleSided"] = true }
+            if material.lightingModel == .constant {
+                entry["extensions"] = ["KHR_materials_unlit": [String: Any]()]
+                unlit = true
+            }
+            if let name = material.name, !name.isEmpty { entry["name"] = name }
+        }
+        if color.w < 0.995 { entry["alphaMode"] = "BLEND" }
+        pbr["baseColorFactor"] = [color.x, color.y, color.z, color.w]
+        pbr["metallicFactor"] = metallic
+        pbr["roughnessFactor"] = roughness
+        entry["pbrMetallicRoughness"] = pbr
+        materials.append(entry)
+        materialIndex[key] = materials.count - 1
+        return materials.count - 1
+    }
+
+    private func texture(_ contents: Any?, property: SCNMaterialProperty) -> (index: Int, alpha: Bool)? {
+        guard let contents, let (key, image) = Self.image(contents) else { return nil }
+        let picture: (index: Int, alpha: Bool)
+        if let cached = imageIndex[key] {
+            picture = cached
+        } else {
+            guard let encoded = Self.encode(image) else { return nil }
+            retained.append(image)
+            images.append(["bufferView": view(encoded.data, target: nil), "mimeType": encoded.mime])
+            picture = (images.count - 1, encoded.alpha)
+            imageIndex[key] = picture
+        }
+        samplers.append(["magFilter": 9729, "minFilter": 9987, "wrapS": Self.wrap(property.wrapS), "wrapT": Self.wrap(property.wrapT)])
+        textures.append(["source": picture.index, "sampler": samplers.count - 1])
+        return (textures.count - 1, picture.alpha)
+    }
+
+    private static func image(_ contents: Any) -> (String, UIImage)? {
+        if let image = contents as? UIImage { return ("object-\(ObjectIdentifier(image).hashValue)", image) }
+        if CFGetTypeID(contents as CFTypeRef) == CGImage.typeID {
+            let cg = contents as! CGImage
+            return ("object-\(ObjectIdentifier(cg).hashValue)", UIImage(cgImage: cg))
+        }
+        if let url = contents as? URL, let image = UIImage(contentsOfFile: url.path) { return ("url-\(url.absoluteString)", image) }
+        if let path = contents as? String, let image = UIImage(contentsOfFile: path) ?? UIImage(named: path) { return ("path-\(path)", image) }
+        return nil
+    }
+
+    /// Непрозрачная картинка — JPEG (меньше файл), с прозрачностью — PNG. Поворот EXIF — сразу в пикселях.
+    private static func encode(_ image: UIImage) -> (data: Data, mime: String, alpha: Bool)? {
+        var picture = image
+        if image.imageOrientation != .up || image.cgImage == nil {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            picture = UIGraphicsImageRenderer(size: image.size, format: format).image { _ in image.draw(at: .zero) }
+        }
+        guard let cg = picture.cgImage else { return nil }
+        let alpha = ![CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(cg.alphaInfo)
+        if alpha, let png = picture.pngData() { return (png, "image/png", true) }
+        guard let jpeg = UIImage(cgImage: cg).jpegData(compressionQuality: 0.9) else { return nil }
+        return (jpeg, "image/jpeg", false)
+    }
+
+    private static func wrap(_ mode: SCNWrapMode) -> Int {
+        switch mode {
+        case .repeat: return 10497
+        case .mirror: return 33648
+        default: return 33071
+        }
+    }
+
+    /// Цвет SceneKit (sRGB) → линейный, как требует glTF.
+    private static func color(_ contents: Any?) -> SIMD4<Double>? {
+        guard let contents else { return nil }
+        let ui: UIColor
+        if let color = contents as? UIColor {
+            ui = color
+        } else if CFGetTypeID(contents as CFTypeRef) == CGColor.typeID {
+            ui = UIColor(cgColor: contents as! CGColor)
+        } else {
+            return nil
+        }
+        var r: CGFloat = 1, g: CGFloat = 1, b: CGFloat = 1, a: CGFloat = 1
+        guard ui.getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
+        return SIMD4(Double(linear(Float(r))), Double(linear(Float(g))), Double(linear(Float(b))), Double(min(1, max(0, a))))
+    }
+
+    private static func linear(_ value: Float) -> Float {
+        let x = min(1, max(0, value))
+        return x <= 0.04045 ? x / 12.92 : powf((x + 0.055) / 1.055, 2.4)
+    }
+
+    private static func number(_ contents: Any?) -> Double? {
+        if let number = contents as? NSNumber { return number.doubleValue }
+        if let color = contents as? UIColor {
+            var white: CGFloat = 0, alpha: CGFloat = 0
+            if color.getWhite(&white, alpha: &alpha) { return Double(white) }
+        }
+        return nil
+    }
+
+    // MARK: Двоичный буфер и описание
+
+    private func view(_ data: Data, target: Int?) -> Int {
+        while bin.count % 4 != 0 { bin.append(0) }
+        var entry: [String: Any] = ["buffer": 0, "byteOffset": bin.count, "byteLength": data.count]
+        if let target { entry["target"] = target }
+        bin.append(data)
+        bufferViews.append(entry)
+        return bufferViews.count - 1
+    }
+
+    private func view(floats: [Float]) -> Int {
+        view(floats.withUnsafeBufferPointer { Data(buffer: $0) }, target: 34962)
+    }
+
+    private func accessor(_ view: Int, componentType: Int, count: Int, type: String,
+                          min: SIMD3<Float>? = nil, max: SIMD3<Float>? = nil) -> Int {
+        var entry: [String: Any] = ["bufferView": view, "componentType": componentType, "count": count, "type": type]
+        if let min, let max {
+            entry["min"] = [Double(min.x), Double(min.y), Double(min.z)]
+            entry["max"] = [Double(max.x), Double(max.y), Double(max.z)]
+        }
+        accessors.append(entry)
+        return accessors.count - 1
+    }
+
+    func glb() throws -> Data {
+        while bin.count % 4 != 0 { bin.append(0) }
+        var json: [String: Any] = [
+            "asset": ["version": "2.0", "generator": "SmetaPro"],
+            "scene": 0,
+            "scenes": [["nodes": Array(0..<nodes.count)]],
+            "nodes": nodes,
+            "meshes": meshes,
+            "accessors": accessors,
+            "bufferViews": bufferViews,
+            "buffers": [["byteLength": bin.count]],
+        ]
+        if !materials.isEmpty { json["materials"] = materials }
+        if !images.isEmpty { json["images"] = images }
+        if !textures.isEmpty { json["textures"] = textures; json["samplers"] = samplers }
+        if unlit { json["extensionsUsed"] = ["KHR_materials_unlit"] }
+        var text = try JSONSerialization.data(withJSONObject: json, options: [.withoutEscapingSlashes])
+        while text.count % 4 != 0 { text.append(0x20) }
+        var out = Data()
+        out.reserveCapacity(28 + text.count + bin.count)
+        func word(_ value: UInt32) { withUnsafeBytes(of: value.littleEndian) { out.append(contentsOf: $0) } }
+        word(0x4654_6C67)                                   // «glTF»
+        word(2)
+        word(UInt32(12 + 8 + text.count + 8 + bin.count))
+        word(UInt32(text.count)); word(0x4E4F_534A)         // «JSON»
+        out.append(text)
+        word(UInt32(bin.count)); word(0x004E_4942)          // «BIN»
+        out.append(bin)
+        return out
+    }
+}

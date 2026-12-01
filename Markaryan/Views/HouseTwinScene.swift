@@ -754,6 +754,14 @@ struct TwinObjectState: Codable, Equatable {
 
     // MARK: AR
 
+    /// Модель дома в натуральную величину для Blender, Unity, Sketchfab (GLB).
+    func glb() -> URL? {
+        let export = SCNScene()
+        export.rootNode.addChildNode(houseNode.clone())
+        if showPanels { export.rootNode.addChildNode(panelsNode.clone()) }
+        return try? GLBExport.export(scene: export, name: "Дом".tr)
+    }
+
     /// Модель для AR Quick Look: «на столе» (1:50) или в натуральную величину.
     func usdz(scale: Float) -> URL? {
         let export = SCNScene()

@@ -982,13 +982,14 @@ struct PhotoModelView: View {
                     Button { objURL = export("stl") } label: { Label("STL — 3D‑печать", systemImage: "printer") }
                     Button { objURL = export("ply") } label: { Label("PLY — облако точек, MeshLab", systemImage: "circle.grid.3x3") }
                     Button { objURL = namedCopy() } label: { Label("USDZ — Blender, Unreal, AR", systemImage: "arkit") }
+                    Button { Task { await exportGLB() } } label: { Label("GLB — Blender, Unity, Sketchfab, сайты", systemImage: "cube") }
                 } label: { SecondaryActionLabel(title: "Экспорт", icon: "shippingbox") }
             }
             .buttonStyle(PremiumPressStyle())
             if let objURL {
                 ShareLink(item: objURL) { Label(String(format: "Отправить %@".tr, objURL.pathExtension.uppercased()), systemImage: "square.and.arrow.up").font(.caption.weight(.semibold)) }
             }
-            Text("USDZ с фототекстурой открывают Unreal Engine 5 (плагин USD), Blender, Reality Composer; OBJ — SketchUp, ArchiCAD, 3ds Max; STL — 3D‑печать; PLY — MeshLab, CloudCompare. Размеры — в метрах.")
+            Text("USDZ с фототекстурой открывают Unreal Engine 5 (плагин USD), Blender, Reality Composer; GLB — Blender, Unity, Sketchfab, сайты и Android; OBJ — SketchUp, ArchiCAD, 3ds Max; STL — 3D‑печать; PLY — MeshLab, CloudCompare. Размеры — в метрах.")
                 .font(.caption2).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
             if let photos {
                 VStack(alignment: .leading, spacing: 8) {
@@ -1052,6 +1053,20 @@ struct PhotoModelView: View {
         do { try asset.export(to: url); Haptics.success(); return url } catch {
             note = String(format: "Не получилось выгрузить %@ — отправьте USDZ.".tr, ext.uppercased())
             return nil
+        }
+    }
+
+    /// GLB (glTF) с фототекстурой: Blender, Unity, Unreal, Sketchfab, сайты и Android.
+    private func exportGLB() async {
+        let model = PhotoScanStore.model(item.id)
+        let name = title
+        note = nil
+        do {
+            objURL = try await Task.detached(priority: .userInitiated) { try GLBExport.export(model: model, name: name) }.value
+            Haptics.success()
+            store.track("model_export_glb")
+        } catch {
+            note = String(format: "Не получилось выгрузить %@ — отправьте USDZ.".tr, "GLB")
         }
     }
 

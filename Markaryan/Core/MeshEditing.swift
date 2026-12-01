@@ -79,7 +79,7 @@ final class EditableMesh {
         }
     }
 
-    private static func floats(_ source: SCNGeometrySource, components: Int) -> [[Float]] {
+    static func floats(_ source: SCNGeometrySource, components: Int) -> [[Float]] {
         guard source.usesFloatComponents, source.componentsPerVector >= components else { return [] }
         let size = source.bytesPerComponent, stride = source.dataStride, offset = source.dataOffset
         var out: [[Float]] = []
@@ -97,7 +97,7 @@ final class EditableMesh {
         return out
     }
 
-    private static func triangles(_ element: SCNGeometryElement, vertexCount: Int) -> [SIMD3<Int32>] {
+    static func triangles(_ element: SCNGeometryElement, vertexCount: Int) -> [SIMD3<Int32>] {
         let bytes = element.bytesPerIndex, count = element.primitiveCount * 3
         var out: [SIMD3<Int32>] = []
         out.reserveCapacity(element.primitiveCount)

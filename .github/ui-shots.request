@@ -1,10 +1,3 @@
-# Проверка 01.12 (4): iPad и iPhone Duo — колонка по центру, плитки по ширине, вкладки сбоку, план и 3D рядом
-furniture
-manualroom
-photoscan
-ideas
+# Проверка 01.12 (5): выгрузка GLB (плоскость с буквой F, комната, скан) и исправленная проверка панорамы
+frames:glb
 frames:pano
-frames:mesh
-ipad: root home design furniture calcs photoscan billing
-ipadland: root furniture
-duo: root furniture photoscan

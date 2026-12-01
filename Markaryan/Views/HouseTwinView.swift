@@ -195,6 +195,9 @@ struct HouseTwinView: View {
             Menu {
                 Button { if let url = scene.usdz(scale: 0.02) { arURL = url } } label: { Label("Дом на столе (1:50)", systemImage: "cube") }
                 Button { if let url = scene.usdz(scale: 1) { arURL = url } } label: { Label("В натуральную величину", systemImage: "arkit") }
+                Divider()
+                Button { if let url = scene.usdz(scale: 1) { shareFile = SharedFile(url: url) } } label: { Label("Выгрузить USDZ — Blender, AR", systemImage: "square.and.arrow.up") }
+                Button { if let url = scene.glb() { shareFile = SharedFile(url: url); store.track("twin_export_glb") } } label: { Label("Выгрузить GLB — Blender, Unity, Sketchfab", systemImage: "cube") }
             } label: {
                 Label("AR", systemImage: "arkit").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.accentGradient, in: Capsule())

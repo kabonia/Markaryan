@@ -191,7 +191,7 @@ struct CIPanoramaCheck: View {
         let material = SCNMaterial()
         material.diffuse.contents = source
         material.diffuse.wrapS = .repeat
-        material.diffuse.contentsTransform = SCNMatrix4Mult(SCNMatrix4MakeScale(-1, 1, 1), SCNMatrix4MakeTranslation(1, 0, 0))
+        material.diffuse.contentsTransform = SCNMatrix4Mult(SCNMatrix4MakeScale(-1, 1, 1), SCNMatrix4MakeTranslation(1.5, 0, 0))
         material.cullMode = .front
         material.lightingModel = .constant
         sphere.firstMaterial = material
@@ -260,6 +260,90 @@ struct CIPanoramaCheck: View {
             UIColor.black.setFill()
             ctx.fill(CGRect(x: size.width / 2 - 6, y: size.height / 2 - 40, width: 12, height: 80))
         }
+    }
+}
+/// frames:glb — выгрузка GLB: картинка с буквой F на плоскости (текстура не перевёрнута?), та же плоскость через USDZ,
+/// комната с мебелью и скан‑пример. Рядом — снимки SceneKit для сравнения с любым просмотрщиком glTF.
+struct CIGLBCheck: View {
+    @State private var text = "GLB: выгружаем…"
+    var body: some View { Text(text).padding().task { run() } }
+
+    @MainActor private func run() {
+        var report: [String] = []
+        let folder = CICheck.folder
+        func keep(_ url: URL, _ name: String) {
+            let target = folder.appendingPathComponent(name)
+            try? FileManager.default.removeItem(at: target)
+            try? FileManager.default.copyItem(at: url, to: target)
+            report.append("\(name): \(Self.describe(target))")
+        }
+        // 1. Плоскость: верх картинки красный, буква F читается спереди (камера смотрит из +Z).
+        let letter = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256)).image { ctx in
+            UIColor.white.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 256, height: 256))
+            UIColor.systemRed.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 256, height: 48))
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 78, y: 72, width: 32, height: 150))
+            ctx.fill(CGRect(x: 78, y: 72, width: 104, height: 30))
+            ctx.fill(CGRect(x: 78, y: 138, width: 76, height: 26))
+        }
+        let plane = SCNPlane(width: 1, height: 1)
+        let material = SCNMaterial()
+        material.diffuse.contents = letter
+        material.lightingModel = .constant
+        plane.firstMaterial = material
+        let flat = SCNScene()
+        flat.rootNode.addChildNode(SCNNode(geometry: plane))
+        do { keep(try GLBExport.export(scene: flat, name: "plane"), "glb-plane.glb") } catch { report.append("плоскость: \(error)") }
+        snapshot(flat, "glb-plane", from: SIMD3(0, 0, 1.3))
+        let usdz = FileManager.default.temporaryDirectory.appendingPathComponent("glb-plane.usdz")
+        try? FileManager.default.removeItem(at: usdz)
+        if flat.write(to: usdz, options: nil, delegate: nil, progressHandler: nil) {
+            do { keep(try GLBExport.export(model: usdz, name: "plane-usdz"), "glb-plane-usdz.glb") } catch { report.append("плоскость из USDZ: \(error)") }
+            if let reopened = try? SCNScene(url: usdz, options: nil) { snapshot(reopened, "glb-plane-usdz", from: SIMD3(0, 0, 1.3)) }
+        } else {
+            report.append("USDZ плоскости не записался")
+        }
+        // 2. Комната с мебелью (как «3D‑модель → GLB» в приложении).
+        if let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }) {
+            let scene = Room3DBuilder.scene(plan: room, proposal: room.proposals.first, mode: .top)
+            do { keep(try GLBExport.export(scene: scene, name: "room"), "glb-room.glb") } catch { report.append("комната: \(error)") }
+            snapshot(scene, "glb-room", from: SIMD3(0.35, 0.9, 0.75))
+        }
+        // 3. Скан‑пример (куча песка, два материала).
+        let item = PhotoScanStore.sample()
+        do { keep(try GLBExport.export(model: PhotoScanStore.model(item.id), name: "scan"), "glb-scan.glb") } catch { report.append("скан: \(error)") }
+        text = report.joined(separator: "\n")
+        CICheck.finish("glb", report: text)
+    }
+
+    /// Размер, заголовок и состав файла.
+    static func describe(_ url: URL) -> String {
+        guard let data = try? Data(contentsOf: url), data.count > 20 else { return "нет файла" }
+        func word(_ offset: Int) -> UInt32 { data.subdata(in: offset..<(offset + 4)).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) } }
+        guard word(0) == 0x4654_6C67, Int(word(8)) == data.count else { return "плохой заголовок" }
+        let length = Int(word(12))
+        guard 20 + length <= data.count, let json = try? JSONSerialization.jsonObject(with: data.subdata(in: 20..<(20 + length))) as? [String: Any] else { return "плохой JSON" }
+        let count = { (key: String) in (json[key] as? [Any])?.count ?? 0 }
+        return "\(data.count / 1024) КБ, сеток \(count("meshes")), материалов \(count("materials")), картинок \(count("images"))"
+    }
+
+    private func snapshot(_ scene: SCNScene, _ name: String, from offset: SIMD3<Float>) {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        let (lo, hi) = scene.rootNode.boundingBox
+        let lower = SIMD3<Float>(Float(lo.x), Float(lo.y), Float(lo.z)), upper = SIMD3<Float>(Float(hi.x), Float(hi.y), Float(hi.z))
+        let center = (lower + upper) / 2, size = max(0.5, simd_length(upper - lower))
+        let camera = SCNNode()
+        camera.camera = SCNCamera()
+        camera.camera?.zFar = Double(size * 20)
+        camera.simdPosition = center + offset * size
+        camera.simdLook(at: center, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
+        scene.rootNode.addChildNode(camera)
+        let renderer = SCNRenderer(device: device, options: nil)
+        renderer.scene = scene
+        renderer.pointOfView = camera
+        renderer.autoenablesDefaultLighting = true
+        CICheck.save(renderer.snapshot(atTime: 0, with: CGSize(width: 640, height: 480), antialiasingMode: .multisampling4X), name)
+        camera.removeFromParentNode()
     }
 }
 #endif
