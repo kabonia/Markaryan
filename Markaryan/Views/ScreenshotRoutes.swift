@@ -166,7 +166,9 @@ struct Room3DDemoRoute: View {
     }
 
     var body: some View {
-        if let sample = Self.sample(finish) { Room3DView(plan: sample.plan, proposal: sample.proposal) } else { Text("Нет примера") }
+        if let sample = Self.sample(finish == "iso" ? "" : finish) {
+            Room3DView(plan: sample.plan, proposal: sample.proposal, initialMode: finish == "iso" ? .top : .interior)
+        } else { Text("Нет примера") }
     }
 }
 /// Двухэтажная квартира из примера: последняя комната — на втором этаже (переключатель этажей и бледный этаж под планом).

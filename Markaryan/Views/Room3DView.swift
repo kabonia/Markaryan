@@ -285,14 +285,14 @@ enum Room3DBuilder {
             shade.materials = [dark]
             let shadeNode = SCNNode(geometry: shade); shadeNode.position = SCNVector3(0, Float(ceiling - drop - 0.1), 0)
             add(shadeNode)
-            light(90, at: SCNVector3(0, Float(ceiling - drop - 0.18), 0), reach: 3)
+            light(70, at: SCNVector3(0, Float(ceiling - drop - 0.18), 0), reach: 3)
         case "sconce":
             add(box(0.1, 0.16, 0.04, dark, at: SCNVector3(0, 1.85, 0), chamfer: 0.01))
             let glow = cylinder(0.05, 0.12, material(UIColor(white: 1, alpha: 1), roughness: 0.9), at: SCNVector3(0, 1.85, 0.06))
             glow.geometry?.firstMaterial?.emission.contents = UIColor(red: 1, green: 0.9, blue: 0.75, alpha: 1)
             glow.geometry?.firstMaterial?.emission.intensity = 0.6
             add(glow)
-            light(45, at: SCNVector3(0, 1.85, 0.15), reach: 2.2)
+            light(35, at: SCNVector3(0, 1.85, 0.15), reach: 2.2)
         case "floorlamp":
             add(cylinder(0.15, 0.03, dark, at: SCNVector3(0, 0.015, 0)))
             add(cylinder(0.012, 1.5, dark, at: SCNVector3(0, 0.75, 0)))
@@ -300,7 +300,7 @@ enum Room3DBuilder {
             shade.materials = [material(UIColor(red: 1, green: 0.95, blue: 0.85, alpha: 1), roughness: 0.9)]
             let shadeNode = SCNNode(geometry: shade); shadeNode.position = SCNVector3(0, 1.55, 0)
             add(shadeNode)
-            light(80, at: SCNVector3(0, 1.45, 0), reach: 3)
+            light(55, at: SCNVector3(0, 1.45, 0), reach: 2.6)
         case "hiddenlight":
             break // LED strips and spots: the ceiling spot grid already lights the room
         case "stairs":
@@ -572,6 +572,8 @@ enum Room3DBuilder {
         if mode == .interior {
             camera.camera?.whitePoint = 2.6
             camera.camera?.exposureOffset = -0.25
+        } else {
+            camera.camera?.whitePoint = 2.0
         }
         if mode == .interior, let shot {
             // Exact shot computed from the real plan and furniture.
@@ -794,6 +796,8 @@ struct Room3DView: View {
     @EnvironmentObject private var store: AppStore
     let plan: FloorPlan
     let proposal: DesignProposal?
+    /// Вид при открытии (проверочные кадры); обычно — интерьер.
+    var initialMode: Room3DViewMode = .interior
     @State private var scene: SCNScene?
     @State private var controller = Room3DController()
     @State private var shareFile: SharedFile?
@@ -835,7 +839,13 @@ struct Room3DView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(item: $linkFile) { link in ActivityShareSheet(items: [link.url]) }
-        .task { if scene == nil { scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: mode); store.track("room_3d_open") } }
+        .task {
+            if scene == nil {
+                if mode != initialMode { mode = initialMode }
+                scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: initialMode)
+                store.track("room_3d_open")
+            }
+        }
         .onChange(of: mode) { _, newMode in scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: newMode) }
     }
 
