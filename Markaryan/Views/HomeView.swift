@@ -975,12 +975,12 @@ struct HouseScanHomeCard: View {
                     Spacer()
                     Image(systemName: "arrow.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
                 }
-                Text("Обойдите дом с iPhone — получите 3D‑модель с точными размерами стен и крыши, площади кровли и фасадов для сметы и проверку по границам участка из Росреестра.")
+                Text("Обойдите дом с iPhone — получите 3D‑модель с точными размерами стен и крыши, площади кровли и фасадов для сметы.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {
                     Label("5–10 мин обход", systemImage: "figure.walk")
                     Label("до сантиметров", systemImage: "scope")
-                    Label("кадастр", systemImage: "map")
+                    Label("крыша и фасады", systemImage: "house")
                 }
                 .font(.caption2.weight(.semibold)).foregroundStyle(Theme.gold)
             }

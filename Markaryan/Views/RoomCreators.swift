@@ -6,8 +6,11 @@ import PhotosUI
 struct StepsBar: View {
     let steps: [String]
     let current: Int
+    /// Что сделать сейчас — строкой под шагами: «Шаг 2 из 3: выберите стиль».
+    var hint: String? = nil
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
         HStack(spacing: 6) {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, title in
                 HStack(spacing: 5) {
@@ -26,6 +29,13 @@ struct StepsBar: View {
                 if index < steps.count - 1 {
                     Rectangle().fill(index < current ? Theme.success.opacity(0.6) : Theme.stroke).frame(height: 1.5).frame(maxWidth: 24)
                 }
+            }
+        }
+        .frame(maxWidth: .infinity)
+            if let hint, steps.indices.contains(current) {
+                Text(String(format: "Шаг %lld из %lld: %@".tr, current + 1, steps.count, hint.tr))
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)

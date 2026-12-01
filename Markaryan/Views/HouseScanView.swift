@@ -166,14 +166,14 @@ struct HouseScanView: View {
         }
     }
 
-    /// Участок по кадастру — до скана: макет сразу встанет на свою границу.
+    /// Участок по выписке ЕГРН — до скана: проверим категорию земли и вид использования.
     private var parcelCard: some View {
         Button { showParcel = true } label: {
             HStack(spacing: 12) {
                 Image(systemName: "map").font(.title3).foregroundStyle(Theme.gold)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(parcelTitle).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("Граница, площадь, ВРИ из Росреестра и проверка отступов").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Площадь, категория земли и вид использования — проверим, можно ли строить").font(.caption).foregroundStyle(Theme.muted)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
@@ -185,7 +185,7 @@ struct HouseScanView: View {
     }
 
     private var parcelTitle: String {
-        guard let parcel = ParcelStore.load() else { return "Участок по кадастру" }
+        guard let parcel = ParcelStore.load() else { return "Участок (по выписке ЕГРН)" }
         return String(localized: "Участок \(parcel.cadNumber)")
     }
 
