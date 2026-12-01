@@ -52258,6 +52258,28 @@
         }
       }
     },
+    "План квартиры по картинке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apartment plan from a picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano del piso desde una imagen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从图片生成公寓户型"
+          }
+        }
+      }
+    },
     "План квартиры: %lld комнат, %@ квадратных метров": {
       "localizations": {
         "en": {
@@ -88994,6 +89016,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "个房间"
+          }
+        }
+      }
+    },
+    "комнаты, стены, двери и окна по фото плана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rooms, walls, doors and windows from a photo of the plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "habitaciones, paredes, puertas y ventanas desde la foto del plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根据户型图照片识别房间、墙、门窗"
           }
         }
       }
