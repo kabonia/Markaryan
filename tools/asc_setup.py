@@ -332,8 +332,9 @@ def report(app):
     for x in v:
         b = (x.get("relationships") or {}).get("build", {}).get("data")
         note("Версия", f"{x['attributes']['versionString']} — {x['attributes'].get('appVersionState') or x['attributes'].get('appStoreState')}")
-    for r in get_all(f"v1/reviewSubmissions?filter[app]={app}&limit=10"):
-        items = get_all(f"v1/reviewSubmissions/{r['id']}/items?limit=50&include=appStoreVersion,inAppPurchaseV2,subscription,subscriptionGroup")
+    subs = attempt("Отправки", lambda: get_all(f"v1/reviewSubmissions?filter[app]={app}&limit=10")) or []
+    for r in subs:
+        items = attempt("Состав", lambda r=r: get_all(f"v1/reviewSubmissions/{r['id']}/items?limit=50")) or []
         desc = []
         for it in items:
             for k, val in (it.get("relationships") or {}).items():
