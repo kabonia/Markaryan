@@ -112564,6 +112564,420 @@
           }
         }
       }
+    },
+    "Создать прогулку по рендеру": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a walk through the render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear recorrido por el render"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建渲染漫游"
+          }
+        }
+      }
+    },
+    "ИИ отрисует ракурсы комнат в фотокачестве, и вы пройдёте по ним, как по готовому интерьеру. Кадры сохранятся на iPhone — повторно смотреть бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI renders views of your rooms in photo quality, and you walk through them like a finished interior. The shots are saved on your iPhone — watching again is free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA renderiza vistas de tus habitaciones con calidad de foto y las recorres como un interior terminado. Las imágenes se guardan en el iPhone: volver a verlas es gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会以照片级画质渲染房间视角，您可以像在完工的室内一样漫游。画面保存在 iPhone 上，再次观看免费。"
+          }
+        }
+      }
+    },
+    "Прогулка по рендеру: %lld кадров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the render: %lld shots"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido por el render: %lld imágenes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染漫游：%lld 张画面"
+          }
+        }
+      }
+    },
+    "Прогулка по рендеру: %lld кадров — %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the render: %lld shots — %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido por el render: %lld imágenes — %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染漫游：%lld 张画面——%lld 积分"
+          }
+        }
+      }
+    },
+    "Прогулка по рендеру": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido por el render"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染漫游"
+          }
+        }
+      }
+    },
+    "Это 3D‑модель без рендера. Тяните по экрану — смотреть, джойстик — идти. Гулять по готовому рендеру — «Прогулка по рендеру».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the 3D model without rendering. Drag to look around, use the joystick to walk. To walk through the finished render, tap Walk through the render."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es el modelo 3D sin render. Arrastra para mirar, usa el joystick para caminar. Para recorrer el render terminado, pulsa Recorrido por el render."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是未渲染的 3D 模型。拖动屏幕环视，用摇杆行走。要在完成的渲染中漫游，请点“渲染漫游”。"
+          }
+        }
+      }
+    },
+    "Прогулка по готовому рендеру": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the finished render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido por el render terminado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在完成的渲染中漫游"
+          }
+        }
+      }
+    },
+    "ИИ отрисует %lld кадров вашего дизайна в фотокачестве, и вы пройдёте по ним, как по готовому интерьеру: пальцем — осмотреться, «Вперёд» — шаг в следующую точку. Около 20–40 секунд на кадр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will render %lld shots of your design in photo quality, and you'll walk through them like a finished interior: swipe to look around, tap Forward to step to the next spot. About 20–40 seconds per shot."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA renderizará %lld imágenes de tu diseño con calidad de foto y las recorrerás como un interior terminado: desliza para mirar, pulsa Adelante para pasar al siguiente punto. Unos 20–40 segundos por imagen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 将以照片级画质渲染您设计的 %lld 张画面，您可以像在完工的室内一样漫游：滑动环视，点“前进”走到下一个点。每张约 20–40 秒。"
+          }
+        }
+      }
+    },
+    "Пока посмотреть 3D‑модель без рендера": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View the 3D model without rendering for now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver el modelo 3D sin render por ahora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先查看未渲染的 3D 模型"
+          }
+        }
+      }
+    },
+    "Снимаем видео прогулки…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Making the walk video…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creando el vídeo del recorrido…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在制作漫游视频……"
+          }
+        }
+      }
+    },
+    "Кино‑видео с движением камеры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic video with camera motion"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo cinematográfico con movimiento de cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带镜头运动的电影视频"
+          }
+        }
+      }
+    },
+    "Поделиться кадрами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share shots"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir imágenes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享画面"
+          }
+        }
+      }
+    },
+    "3D‑модель (без рендера)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D model (no render)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelo 3D (sin render)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 模型（未渲染）"
+          }
+        }
+      }
+    },
+    "точка %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spot %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "punto %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 个点，共 %lld 个"
+          }
+        }
+      }
+    },
+    "Ведите пальцем — осмотреться. «Вперёд» или кадр внизу — шагнуть в другую точку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swipe to look around. Tap Forward or a shot below to step to another spot."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza para mirar alrededor. Pulsa Adelante o una imagen de abajo para ir a otro punto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滑动环视。点“前进”或下方画面，走到另一个点。"
+          }
+        }
+      }
+    },
+    "Авто‑прогулка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido automático"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动漫游"
+          }
+        }
+      }
+    },
+    "Вперёд": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adelante"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前进"
+          }
+        }
+      }
+    },
+    "Точка %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spot %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Punto %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 个点"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -576,6 +576,11 @@ struct WalkthroughView: View {
     @StateObject private var cine = CineWalkMaker()
     /// Есть ли готовые кадры фотореалистичной прогулки и сколько ракурсов — для подписи на кнопке.
     @State private var tourInfo: (ready: Bool, count: Int)?
+    /// Прогулка по готовому рендеру (главный режим, когда кадры есть).
+    @State private var renderWalk: RenderWalkCover?
+    /// Предложение создать прогулку по рендеру — при первом открытии, если кадров ещё нет.
+    @State private var startCard = false
+    struct RenderWalkCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
     struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
     struct CineCover: Identifiable { let id = UUID(); let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
     /// Кино‑прогулку снимает сам iPhone (глубина кадров — нейросетью на iPhone).
@@ -599,13 +604,18 @@ struct WalkthroughView: View {
             }
             Color.black.opacity(model.dark).ignoresSafeArea().allowsHitTesting(false)
             if model.stage != nil { hud }
+            if startCard && photoProgress == nil && cine.progress == nil { startCardView }
             if let exporting { exportOverlay(exporting) }
             if let photoProgress { photoTourOverlay(photoProgress) }
             if let progress = cine.progress { CineWalkProgressOverlay(progress: progress, stage: cine.stage) }
         }
         .statusBarHidden()
         .task {
-            tourInfo = (PhotoTourStore.exists(PhotoTourStore.key(model.map)), PhotoTourStore.poses(model.map).count)
+            let key = PhotoTourStore.key(model.map)
+            tourInfo = (PhotoTourStore.exists(key), PhotoTourStore.poses(model.map).count)
+            // Гуляем по готовому рендеру: кадры есть — сразу они; нет — сначала предложение их сделать.
+            if tourInfo?.ready == true, let frames = PhotoTourStore.load(key) { renderWalk = RenderWalkCover(frames: frames) }
+            else { startCard = true }
             await model.build()
         }
         .onDisappear { model.stop() }
@@ -615,16 +625,18 @@ struct WalkthroughView: View {
         }
         .featureIntro(.walkthrough)
         .fullScreenCover(item: $photoTour) { cover in PhotoTourScreen(frames: cover.frames, map: model.map, title: title) }
+        .fullScreenCover(item: $renderWalk) { cover in
+            RenderWalkView(frames: cover.frames, map: model.map, title: title,
+                           onCine: { Task { await makeCine(frames: cover.frames) } }, onModel: {})
+        }
         .fullScreenCover(item: $cineCover) { cover in
             CineWalkScreen(video: cover.video, track: cover.track, map: model.map, frames: cover.frames, title: title, key: PhotoTourStore.key(model.map))
         }
         .confirmationDialog(photoTourQuestion, isPresented: $confirmPhotoTour, titleVisibility: .visible) {
-            Button((cineAvailable ? "Снять кино‑прогулку" : "Сделать фото‑тур").tr) { Task { await makePhotoTour() } }
+            Button("Создать прогулку по рендеру") { Task { await makePhotoTour() } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text((cineAvailable
-                  ? "ИИ превратит ракурсы комнат в фотореалистичные кадры, а iPhone — в видео с живым движением камеры, как съёмка с подвеса. Сохранится на iPhone."
-                  : "ИИ превратит ракурсы каждой комнаты в фотореалистичные кадры — как рендер архитектора. Тур сохранится на iPhone.").tr)
+            Text("ИИ отрисует ракурсы комнат в фотокачестве, и вы пройдёте по ним, как по готовому интерьеру. Кадры сохранятся на iPhone — повторно смотреть бесплатно.")
         }
         .confirmationDialog(cineQuestion, isPresented: Binding(get: { confirmCine != nil }, set: { if !$0 { confirmCine = nil } }), titleVisibility: .visible) {
             Button("Снять кино‑прогулку") { if let frames = confirmCine { Task { await makeCine(frames: frames) } } }
@@ -640,21 +652,16 @@ struct WalkthroughView: View {
     private var photoTourQuestion: String {
         let count = PhotoTourStore.poses(model.map).count
         guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
-            return String(format: (cineAvailable ? "Кино‑прогулка: %lld кадров и видео" : "Фото‑тур: %lld кадров").tr, count)
+            return String(format: "Прогулка по рендеру: %lld кадров".tr, count)
         }
-        if cineAvailable {
-            return String(format: "Кино‑прогулка: %lld кадров и видео — %lld кредитов".tr, count, count * credits)
-        }
-        return String(format: "Фото‑тур: %lld кадров — %lld кредитов".tr, count, count * credits)
+        return String(format: "Прогулка по рендеру: %lld кадров — %lld кредитов".tr, count, count * credits)
     }
 
     /// Фотореалистичная прогулка: готовое видео — сразу смотреть; есть кадры — снять видео или смотреть фото‑тур; иначе — всё с нуля.
     private func openPhotoTour() {
         let key = PhotoTourStore.key(model.map)
         if let cached = PhotoTourStore.load(key) {
-            if let video = CineWalkStore.video(key) { cineCover = CineCover(video: video, track: CineWalkStore.track(key), frames: cached) }
-            else if cineAvailable { confirmCine = cached }
-            else { photoTour = PhotoTourCover(frames: cached) }
+            renderWalk = RenderWalkCover(frames: cached)
         } else {
             confirmPhotoTour = true
         }
@@ -697,7 +704,8 @@ struct WalkthroughView: View {
         guard !frames.isEmpty else { return }
         if frames.count == poses.count { PhotoTourStore.save(frames, key: PhotoTourStore.key(model.map)); tourInfo = (true, poses.count) }
         Haptics.success()
-        if cineAvailable, frames.count >= 2 { await makeCine(frames: frames) } else { photoTour = PhotoTourCover(frames: frames) }
+        // Кадры готовы — сразу гуляем по рендеру (видео с движением камеры — в меню прогулки).
+        renderWalk = RenderWalkCover(frames: frames)
     }
 
     private func photoTourOverlay(_ p: (done: Int, total: Int)) -> some View {
@@ -756,7 +764,7 @@ struct WalkthroughView: View {
                     }
                     Button { Haptics.tap(); openPhotoTour() } label: {
                         VStack(alignment: .trailing, spacing: 2) {
-                            Label("Фотореалистичная прогулка", systemImage: "film.stack").font(.subheadline.weight(.bold))
+                            Label("Прогулка по рендеру", systemImage: "sparkles").font(.subheadline.weight(.bold))
                             Text(photoTourPrice).font(.caption2.weight(.semibold)).opacity(0.85)
                         }
                         .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
@@ -783,7 +791,7 @@ struct WalkthroughView: View {
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 14)
-            Text("Это быстрый 3D‑просмотр. Тяните по экрану — смотреть, джойстик — идти, двойное касание пола — подойти. Фото как в жизни — «Фотореалистичная прогулка».")
+            Text("Это 3D‑модель без рендера. Тяните по экрану — смотреть, джойстик — идти. Гулять по готовому рендеру — «Прогулка по рендеру».")
                 .font(.caption2).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -797,6 +805,31 @@ struct WalkthroughView: View {
     private var mapAspect: CGFloat {
         let b = model.map.bounds
         return CGFloat(max(0.5, b.maxY - b.minY) / max(0.5, b.maxX - b.minX))
+    }
+
+    /// Первое, что видит человек без готовых кадров: прогулка — по рендеру, 3D‑модель — по желанию.
+    private var startCardView: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.4).ignoresSafeArea().onTapGesture { startCard = false }
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Прогулка по готовому рендеру", systemImage: "sparkles").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                Text(String(format: "ИИ отрисует %lld кадров вашего дизайна в фотокачестве, и вы пройдёте по ним, как по готовому интерьеру: пальцем — осмотреться, «Вперёд» — шаг в следующую точку. Около 20–40 секунд на кадр.".tr, photoTourCount))
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(photoTourPrice).font(.footnote.weight(.semibold)).foregroundStyle(Theme.orange)
+                PrimaryButton(title: "Создать прогулку по рендеру", icon: "sparkles") {
+                    startCard = false
+                    Task { await makePhotoTour() }
+                }
+                Button { Haptics.tap(); startCard = false } label: {
+                    Text("Пока посмотреть 3D‑модель без рендера").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).padding(.vertical, 8)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(20)
+            .background(Theme.background, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .readableWidth(560)
+            .padding(16)
+        }
     }
 
     /// Готовые кадры и число ракурсов — считаются один раз при открытии (не на каждом кадре прогулки).

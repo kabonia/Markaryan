@@ -124,6 +124,241 @@ struct PhotoTourPlayer: View {
     }
 }
 
+// MARK: - Прогулка по готовому рендеру: точки обзора по комнатам, в каждой — фотореалистичный кадр ИИ.
+// Пальцем — осмотреться (кадр шире экрана), «Вперёд»/«Назад», кадры внизу — шаг к другой точке: кадр приближается
+// в сторону следующей точки и перетекает в неё, как шаг по комнате. Мини‑план показывает, где вы и куда смотрите.
+
+struct RenderWalkView: View {
+    let frames: [PhotoTourFrame]
+    var map: WalkMap?
+    let title: String
+    /// Снять «кино» — видео с живым движением камеры из этих кадров.
+    var onCine: (() -> Void)?
+    /// Открыть 3D‑модель (быстрый просмотр без рендера).
+    var onModel: (() -> Void)?
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: AppStore
+    @State private var shown = 0
+    @State private var incoming: Int?
+    @State private var phase: CGFloat = 0
+    /// Куда смотрим в пределах кадра: −1 — левый край, 1 — правый.
+    @State private var look: CGFloat = 0
+    @State private var lookStart: CGFloat?
+    @State private var autoplay = false
+    @State private var hint = true
+    @State private var exporting: Double?
+    @State private var share: SharedFile?
+    @State private var shareImages: [URL]?
+    @State private var note: String?
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black
+                if !frames.isEmpty {
+                    layer(shown, size: geo.size, look: look)
+                        .scaleEffect(incoming == nil ? 1 : 1 + 0.32 * phase, anchor: zoomAnchor)
+                        .opacity(incoming == nil ? 1 : Double(1 - phase))
+                    if let incoming {
+                        layer(incoming, size: geo.size, look: 0)
+                            .scaleEffect(1.12 - 0.12 * phase)
+                            .opacity(Double(phase))
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 4)
+                .onChanged { value in
+                    guard !frames.isEmpty else { return }
+                    let half = max(1, overflow(shown, size: geo.size) / 2)
+                    if lookStart == nil { lookStart = look; hint = false; autoplay = false }
+                    look = max(-1, min(1, (lookStart ?? 0) - value.translation.width / half))
+                }
+                .onEnded { _ in lookStart = nil })
+        }
+        .ignoresSafeArea()
+        .overlay { hud }
+        .overlay {
+            if let exporting {
+                VStack(spacing: 14) {
+                    ProgressView(value: exporting).tint(Theme.goldLight).frame(width: 220)
+                    Text("Снимаем видео прогулки…".tr + " \(Int(exporting * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
+            }
+        }
+        .statusBarHidden()
+        .task(id: autoplay) { await walkOn() }
+        .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
+        .sheet(isPresented: Binding(get: { shareImages != nil }, set: { if !$0 { shareImages = nil } })) {
+            ActivityShareSheet(items: shareImages ?? [])
+        }
+    }
+
+    // MARK: Кадр
+
+    private func size(of index: Int, in screen: CGSize) -> CGSize {
+        let image = frames[index].image
+        let aspect = image.size.width / max(1, image.size.height)
+        let height = max(screen.height, screen.width / max(0.1, aspect))
+        return CGSize(width: height * aspect, height: height)
+    }
+
+    private func overflow(_ index: Int, size screen: CGSize) -> CGFloat { max(0, size(of: index, in: screen).width - screen.width) }
+
+    private func layer(_ index: Int, size screen: CGSize, look: CGFloat) -> some View {
+        let full = size(of: index, in: screen)
+        return Image(uiImage: frames[index].image).resizable()
+            .frame(width: full.width, height: full.height)
+            .offset(x: -look * max(0, full.width - screen.width) / 2)
+            .frame(width: screen.width, height: screen.height)
+            .clipped()
+    }
+
+    /// Приближаемся в ту сторону, где следующая точка (если она в поле зрения).
+    private var zoomAnchor: UnitPoint {
+        guard let incoming, let a = frames[shown].pose, let b = frames[incoming].pose else { return .center }
+        let bearing = atan2(b.y - a.y, b.x - a.x)
+        let relative = remainder(bearing - a.yaw, 2 * .pi)
+        return UnitPoint(x: 0.5 + max(-0.42, min(0.42, relative / (78 * .pi / 180))), y: 0.55)
+    }
+
+    private func go(_ index: Int) {
+        guard frames.indices.contains(index), index != shown, incoming == nil else { return }
+        Haptics.tap()
+        hint = false
+        incoming = index
+        phase = 0
+        withAnimation(.easeInOut(duration: 0.85)) { phase = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            shown = index
+            incoming = nil
+            phase = 0
+            look = 0
+        }
+    }
+
+    /// Авто‑прогулка: в каждой точке плавно осмотреться и шагнуть дальше.
+    private func walkOn() async {
+        guard autoplay, frames.count > 1 else { return }
+        while autoplay, !Task.isCancelled {
+            withAnimation(.easeInOut(duration: 2.8)) { look = look > 0 ? -0.6 : 0.6 }
+            try? await Task.sleep(nanoseconds: 3_300_000_000)
+            guard autoplay, !Task.isCancelled else { return }
+            go((shown + 1) % frames.count)
+            try? await Task.sleep(nanoseconds: 1_100_000_000)
+        }
+    }
+
+    // MARK: Управление
+
+    private var hud: some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                if let map, frames.indices.contains(shown) {
+                    let b = map.bounds
+                    let aspect = min(1.2, max(0.55, CGFloat(max(0.5, b.maxY - b.minY) / max(0.5, b.maxX - b.minX))))
+                    MiniMapCanvas(map: map, pose: frames[shown].pose, current: frames[shown].room)
+                        .frame(width: 120, height: 120 * aspect)
+                        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+                }
+                Spacer()
+                Menu {
+                    if let onCine { Button { dismiss(); onCine() } label: { Label("Кино‑видео с движением камеры", systemImage: "film") } }
+                    Button { Task { await export(vertical: false) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
+                    Button { Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
+                    Button { shareFrames() } label: { Label("Поделиться кадрами", systemImage: "photo.on.rectangle") }
+                    if let onModel { Button { dismiss(); onModel() } label: { Label("3D‑модель (без рендера)", systemImage: "cube") } }
+                } label: {
+                    Image(systemName: "ellipsis").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
+                }
+                .accessibilityLabel("Видео и кадры")
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
+                }
+                .accessibilityLabel("Закрыть")
+            }
+            .padding(.horizontal, 16).padding(.top, 8)
+            if let map, frames.indices.contains(shown), let r = frames[shown].room, map.rooms.indices.contains(r) {
+                Text(map.rooms[r].name + " · " + String(format: "точка %lld из %lld".tr, shown + 1, frames.count))
+                    .font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 7).background(.black.opacity(0.4), in: Capsule())
+            }
+            if hint {
+                Text("Ведите пальцем — осмотреться. «Вперёд» или кадр внизу — шагнуть в другую точку.")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                    .padding(10).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal, 24)
+            }
+            Spacer()
+            if let note { Text(note.tr).font(.caption).foregroundStyle(.white).padding(10).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12)) }
+            HStack(spacing: 10) {
+                step("Назад", icon: "chevron.left") { go((shown - 1 + frames.count) % max(1, frames.count)) }
+                Button { Haptics.tap(); hint = false; autoplay.toggle() } label: {
+                    Label(autoplay ? "Пауза" : "Авто‑прогулка", systemImage: autoplay ? "pause.fill" : "play.fill")
+                        .font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+                        .padding(.horizontal, 14).padding(.vertical, 13).background(.black.opacity(0.5), in: Capsule())
+                }
+                .buttonStyle(PremiumPressStyle())
+                step("Вперёд", icon: "chevron.right", primary: true) { go((shown + 1) % max(1, frames.count)) }
+            }
+            .padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(frames.indices, id: \.self) { index in
+                        Button { go(index) } label: {
+                            Image(uiImage: frames[index].image).resizable().scaledToFill()
+                                .frame(width: 76, height: 50).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(index == shown ? Theme.goldLight : .white.opacity(0.35), lineWidth: index == shown ? 3 : 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(String(format: "Точка %lld".tr, index + 1))
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.bottom, 18)
+        }
+    }
+
+    private func step(_ title: String, icon: String, primary: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if !primary { Image(systemName: icon) }
+                Text(title.tr)
+                if primary { Image(systemName: icon) }
+            }
+            .font(.headline).foregroundStyle(primary ? Theme.onAccent : .white)
+            .frame(maxWidth: .infinity).padding(.vertical, 13)
+            .background(primary ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.black.opacity(0.5)), in: Capsule())
+        }
+        .buttonStyle(PremiumPressStyle())
+        .disabled(frames.count < 2)
+    }
+
+    private func export(vertical: Bool) async {
+        guard exporting == nil else { return }
+        autoplay = false
+        exporting = 0
+        defer { exporting = nil }
+        do {
+            let url = try await PhotoTourVideo.render(frames: frames, map: map, vertical: vertical, title: title) { exporting = $0 }
+            Haptics.success()
+            share = SharedFile(url: url)
+            store.registerMeaningfulAction()
+        } catch { note = error.localizedDescription }
+    }
+
+    private func shareFrames() {
+        let safe = title.replacingOccurrences(of: "/", with: "-")
+        shareImages = frames.enumerated().compactMap { index, frame -> URL? in
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — \(index + 1).jpg")
+            guard let data = frame.image.jpegData(compressionQuality: 0.92), (try? data.write(to: url)) != nil else { return nil }
+            return url
+        }
+    }
+}
+
 // MARK: Полноэкранный фото‑тур: смотреть, выгрузить видео 4K и кадры
 
 struct PhotoTourScreen: View {

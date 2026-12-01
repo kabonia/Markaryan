@@ -75,6 +75,8 @@ enum ScreenshotRoute {
             WalkthroughView(apartment: Self.sampleApartment())
         } else if route.hasPrefix("onboarding") {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
+        } else if route == "renderwalk", let demo = DemoRenders.apartment {
+            RenderWalkView(frames: demo.frames, map: demo.map, title: "Демо")
         } else if route == "pano-intro" {
             PanoramaCaptureView(demo: false) { _ in }
         } else if route == "pano-shoot" {
