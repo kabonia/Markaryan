@@ -76,6 +76,7 @@ struct FinishTryOnView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
+                StepsBar(steps: ["Фото", "Отделка", "Результат"], current: source == nil ? 0 : (result == nil ? 1 : 2))
                 photoCard
                 if source != nil {
                     choices

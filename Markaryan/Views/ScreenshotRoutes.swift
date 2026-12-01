@@ -77,6 +77,10 @@ enum ScreenshotRoute {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
         } else if route == "finish" {
             NavigationStack { FinishTryOnView() }
+        } else if route == "manualroom" {
+            NavigationStack { ManualRoomView() }
+        } else if route == "planimage" {
+            NavigationStack { PlanFromImageView() }
         } else if route == "finishrun" {
             NavigationStack { FinishTryOnView(initialSource: DemoRenders.image("finish-demo-before"), autoTryOn: true) }
         } else if route == "frames:finish" {

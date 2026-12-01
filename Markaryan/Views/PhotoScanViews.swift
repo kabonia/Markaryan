@@ -80,6 +80,7 @@ struct PhotoScanHubView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 hero
+                StepsBar(steps: ["Снять", "iPhone соберёт", "Мерить и править"], current: items.isEmpty ? 0 : 2)
                 if PhotoScanStore.captureSupported {
                     HStack(spacing: 10) {
                         startTile(icon: "cube.fill", title: "Предмет", text: "Куча, мебель, деталь, техника", area: false)
@@ -963,13 +964,18 @@ struct PhotoModelView: View {
             HStack(spacing: 10) {
                 Button { arURL = PhotoScanStore.model(item.id) } label: { SecondaryActionLabel(title: "В комнату", icon: "arkit") }
                 ShareLink(item: shareURL ?? PhotoScanStore.model(item.id)) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
-                Button { objURL = exportOBJ() } label: { SecondaryActionLabel(title: "OBJ", icon: "shippingbox") }
+                Menu {
+                    Button { objURL = export("obj") } label: { Label("OBJ — SketchUp, ArchiCAD, 3ds Max", systemImage: "shippingbox") }
+                    Button { objURL = export("stl") } label: { Label("STL — 3D‑печать", systemImage: "printer") }
+                    Button { objURL = export("ply") } label: { Label("PLY — облако точек, MeshLab", systemImage: "circle.grid.3x3") }
+                    Button { objURL = namedCopy() } label: { Label("USDZ — Blender, Unreal, AR", systemImage: "arkit") }
+                } label: { SecondaryActionLabel(title: "Экспорт", icon: "shippingbox") }
             }
             .buttonStyle(PremiumPressStyle())
             if let objURL {
-                ShareLink(item: objURL) { Label("Отправить OBJ", systemImage: "square.and.arrow.up").font(.caption.weight(.semibold)) }
+                ShareLink(item: objURL) { Label(String(format: "Отправить %@".tr, objURL.pathExtension.uppercased()), systemImage: "square.and.arrow.up").font(.caption.weight(.semibold)) }
             }
-            Text("USDZ с фототекстурой открывают Unreal Engine 5 (плагин USD), Blender, Reality Composer; OBJ — SketchUp, ArchiCAD, 3ds Max. Размеры — в метрах.")
+            Text("USDZ с фототекстурой открывают Unreal Engine 5 (плагин USD), Blender, Reality Composer; OBJ — SketchUp, ArchiCAD, 3ds Max; STL — 3D‑печать; PLY — MeshLab, CloudCompare. Размеры — в метрах.")
                 .font(.caption2).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
             if let photos {
                 VStack(alignment: .leading, spacing: 8) {
@@ -1023,12 +1029,17 @@ struct PhotoModelView: View {
         do { try FileManager.default.copyItem(at: PhotoScanStore.model(item.id), to: url); return url } catch { return nil }
     }
 
-    private func exportOBJ() -> URL? {
+    /// Выгрузка в другие форматы (ModelIO): OBJ, STL, PLY. Не вышло — USDZ подходит везде.
+    private func export(_ ext: String) -> URL? {
+        guard MDLAsset.canExportFileExtension(ext) else { note = String(format: "Формат %@ на этом iPhone недоступен — отправьте USDZ.".tr, ext.uppercased()); return nil }
         let asset = MDLAsset(url: PhotoScanStore.model(item.id))
         let safe = title.replacingOccurrences(of: "/", with: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe).obj")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe).\(ext)")
         try? FileManager.default.removeItem(at: url)
-        do { try asset.export(to: url); Haptics.success(); return url } catch { note = "Не получилось выгрузить OBJ — отправьте USDZ."; return nil }
+        do { try asset.export(to: url); Haptics.success(); return url } catch {
+            note = String(format: "Не получилось выгрузить %@ — отправьте USDZ.".tr, ext.uppercased())
+            return nil
+        }
     }
 
     /// Вернуть модель до правки руками.

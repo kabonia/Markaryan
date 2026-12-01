@@ -57,6 +57,7 @@ struct FloorPlanDetailView: View {
     @State private var savedPictures = false
     @State private var editPlan = false
     @State private var furnitureTarget: FurnitureTarget?
+    @State private var finishTarget: FurnitureTarget?
     /// Расчёт материалов раскрыт прямо на странице комнаты.
     @AppStorage("roomMaterialsOpen") private var materialsOpen = true
     @State private var movingToObject = false
@@ -126,6 +127,7 @@ struct FloorPlanDetailView: View {
         .fullScreenCover(isPresented: $showWalk) { if let plan { WalkthroughView(plan: plan) } }
         .fullScreenCover(isPresented: $editPlan) { NavigationStack { PlanEditorView(planID: planID) } }
         .fullScreenCover(item: $furnitureTarget) { target in NavigationStack { FurnitureEditorView(planID: planID, proposalID: target.id) } }
+        .sheet(item: $finishTarget) { target in NavigationStack { DesignFinishPicker(planID: planID, proposalID: target.id) } }
         .quickLookPreview($modelURL)
         .alert("Название плана", isPresented: $showRename) {
             TextField("Например, гостиная", text: $newName)
@@ -244,11 +246,16 @@ struct FloorPlanDetailView: View {
             mainButton(flow.main(on: .design), plan: plan)
         }
         if let proposal, !isGenerating {
+            // Руками: мебель и отделка; словами: правки ИИ и стиль.
             HStack(spacing: 10) {
                 if !proposal.furniture.isEmpty {
                     Button { furnitureTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Мебель", icon: "hand.draw") }
                         .buttonStyle(PremiumPressStyle())
                 }
+                Button { finishTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Отделка", icon: "paintbrush") }
+                    .buttonStyle(PremiumPressStyle())
+            }
+            HStack(spacing: 10) {
                 Button { withAnimation(.snappy) { showEdits.toggle() } } label: { SecondaryActionLabel(title: "Правки", icon: "text.bubble") }
                     .buttonStyle(PremiumPressStyle())
                 if flow.main(on: .design).action != .createDesign {

@@ -859,4 +859,17 @@ near(rmLine("Стяжка пола", "Пескобетон")!.quantity, 3.0 * 40
 check(rmLine("Напольное покрытие", "Ламинат") == nil, "В санузле нет ламината")
 check(RoomMaterials.text(rmBath, groups: rmGroups).contains("ГИДРОИЗОЛЯЦИЯ"), "Текст для отправки")
 
+// Комната по размерам: прямоугольная 4 × 3,5 с дверью и окном; Г‑образная — 6 стен; негодные размеры — nil.
+if let manualRect = FloorPlanBuilder.manual(name: "Спальня", width: 4, depth: 3.5) {
+    check(manualRect.walls.count == 4 && manualRect.doors.count == 1 && manualRect.windows.count == 1, "Manual room: 4 walls, a door and a window")
+    check(abs(manualRect.area - 14) < 0.01, "Manual room area is 14 m²")
+    check(!PlanWalls.numbered(manualRect).isEmpty, "Manual room walls are numbered")
+} else { check(false, "Manual rectangular room") }
+if let manualL = FloorPlanBuilder.manual(name: "Гостиная", width: 6, depth: 5, cutWidth: 2, cutDepth: 1.5, door: false, window: false) {
+    check(manualL.walls.count == 6 && manualL.doors.isEmpty && manualL.windows.isEmpty, "L-shaped room has 6 walls")
+    check(abs(manualL.area - (30 - 3)) < 0.01, "L-shaped room area is 27 m²")
+} else { check(false, "Manual L-shaped room") }
+check(FloorPlanBuilder.manual(name: "x", width: 0.5, depth: 3) == nil, "Too small a room is refused")
+check(FloorPlanBuilder.manual(name: "x", width: 4, depth: 3, ceilingHeight: 9) == nil, "Too high a ceiling is refused")
+
 print("PASS: \(passed) plan and design checks")

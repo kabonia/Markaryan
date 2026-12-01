@@ -33,10 +33,20 @@ struct FloorPlansView: View {
                         SecondaryActionLabel(title: "Нет iPhone Pro? Обведите комнату камерой", icon: "point.topleft.down.to.point.bottomright.curvepath")
                     }
                     .buttonStyle(PremiumPressStyle())
+                    // Без скана: по размерам или по картинке плана (как в планировщиках).
+                    HStack(spacing: 10) {
+                        NavigationLink { ManualRoomView() } label: { SecondaryActionLabel(title: "Комната по размерам", icon: "square.dashed") }
+                        NavigationLink { PlanFromImageView() } label: { SecondaryActionLabel(title: "План по картинке", icon: "doc.viewfinder") }
+                    }
+                    .buttonStyle(PremiumPressStyle())
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 if store.floorPlans.isEmpty {
                     DesignStepsStrip()
+                    Button { openExample() } label: {
+                        SecondaryActionLabel(title: "Открыть готовый пример: квартира с дизайном", icon: "sparkles.rectangle.stack")
+                    }
+                    .buttonStyle(PremiumPressStyle())
                 } else {
                     SectionTitle(eyebrow: "Мои помещения", title: "Планы и дизайны")
                     LazyVStack(spacing: 12) {
@@ -66,6 +76,26 @@ struct FloorPlansView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $store.planToOpen) { id in FloorPlanDetailView(planID: id) }
         .navigationDestination(item: $store.apartmentToOpen) { id in ApartmentView(apartmentID: id) }
+    }
+
+    /// Готовый проект для старта: квартира у моря с дизайном — копия, её можно менять как свою.
+    private func openExample() {
+        let demo = DemoContent.apartment()
+        let id = UUID()
+        let start = Date()
+        let rooms = demo.rooms.enumerated().map { index, plan -> FloorPlan in
+            var copy = plan
+            copy.id = UUID()
+            copy.apartmentID = id
+            copy.apartmentName = "Пример: квартира у моря".tr
+            copy.createdAt = start.addingTimeInterval(Double(index) * 0.001)
+            copy.proposals = plan.proposals.map { proposal in var p = proposal; p.id = UUID(); return p }
+            return copy
+        }
+        store.floorPlans.append(contentsOf: rooms)
+        store.track("example_opened")
+        Haptics.success()
+        store.apartmentToOpen = id
     }
 }
 

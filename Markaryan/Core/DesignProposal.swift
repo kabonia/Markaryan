@@ -51,6 +51,8 @@ struct DesignFurniture: Codable, Hashable {
     var wall: Int? = nil
     /// Zone of the room the item belongs to («Кухня», «Гостиная»…), when the concept has zones.
     var zone: String? = nil
+    /// Colour chosen by hand (#RRGGBB); nil — the concept's palette.
+    var color: String? = nil
 }
 
 extension DesignFurniture {
@@ -67,6 +69,7 @@ extension DesignFurniture {
         height = flexibleDouble(c, .height).flatMap { $0 > 0 ? $0 : nil }
         wall = try? c.decode(Int.self, forKey: .wall)
         zone = (try? c.decode(String.self, forKey: .zone)).flatMap { $0.isEmpty ? nil : $0 }
+        color = (try? c.decode(String.self, forKey: .color)).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Exact model to draw (toilet, sink, shower…) — the AI often gives a generic kind.

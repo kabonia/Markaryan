@@ -1,5 +1,7 @@
 import SwiftUI
 import SceneKit
+import SceneKit.ModelIO
+import ModelIO
 import Metal
 #if canImport(ImagePlayground)
 import ImagePlayground
@@ -460,7 +462,8 @@ enum Room3DBuilder {
         if let proposal {
             let separateMirror = proposal.furniture.contains { $0.model == "mirror" }
             for (index, item) in proposal.furniture.enumerated() {
-                let baseColor = palette.count > 2 ? palette[2 + index % max(1, palette.count - 2)] : UIColor(FurnitureStyle.color(item.model))
+                let paletteColor = palette.count > 2 ? palette[2 + index % max(1, palette.count - 2)] : UIColor(FurnitureStyle.color(item.model))
+                let baseColor = item.color.flatMap { UIColor(hexString: $0) } ?? paletteColor
                 let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror)
                 node.position = SCNVector3(Float(item.x), 0.02, Float(item.y))
                 node.eulerAngles.y = -Float(item.rotation * .pi / 180)
@@ -774,6 +777,12 @@ struct Room3DView: View {
                     .padding(.horizontal, 12).padding(.vertical, 7).background(.ultraThinMaterial, in: Capsule())
                 HStack(spacing: 10) {
                     Button { scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: mode) } label: { SecondaryActionLabel(title: "Сбросить вид", icon: "arrow.counterclockwise") }
+                    // Модель комнаты для архитектора: USDZ (Blender, 3ds Max, AR), OBJ (SketchUp, ArchiCAD), STL.
+                    Menu {
+                        Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
+                        Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
+                        Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
+                    } label: { SecondaryActionLabel(title: "3D‑модель", icon: "square.and.arrow.up") }
                 }
                 .buttonStyle(PremiumPressStyle())
             }
@@ -788,6 +797,23 @@ struct Room3DView: View {
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .task { if scene == nil { scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: mode); store.track("room_3d_open") } }
         .onChange(of: mode) { _, newMode in scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: newMode) }
+    }
+
+    /// Выгрузить модель комнаты с мебелью (вид «сверху», без потолка) в файл для других программ.
+    private func exportModel(_ ext: String) {
+        let model = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: .top)
+        let safe = (proposal?.title ?? plan.name).replacingOccurrences(of: "/", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe).\(ext)")
+        try? FileManager.default.removeItem(at: url)
+        if ext == "usdz" {
+            guard model.write(to: url, options: nil, delegate: nil, progressHandler: nil) else { return }
+        } else {
+            guard MDLAsset.canExportFileExtension(ext) else { return }
+            do { try MDLAsset(scnScene: model).export(to: url) } catch { return }
+        }
+        Haptics.success()
+        shareFile = SharedFile(url: url)
+        store.track("room_model_export_\(ext)")
     }
 
     private func share() {

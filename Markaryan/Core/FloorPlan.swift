@@ -134,6 +134,36 @@ enum FloorPlanBuilder {
         return plan
     }
 
+    /// Комната по размерам, без скана: прямоугольная или Г‑образная (вырезан угол cutWidth × cutDepth).
+    /// Дверь — посередине первой стены, окно — посередине противоположной (их потом можно поправить в «Правке плана»).
+    static func manual(name: String, width: Double, depth: Double, cutWidth: Double = 0, cutDepth: Double = 0,
+                       ceilingHeight: Double = 2.7, door: Bool = true, window: Bool = true) -> FloorPlan? {
+        guard width >= 0.8, depth >= 0.8, width <= 50, depth <= 50, ceilingHeight >= 1.8, ceilingHeight <= 6 else { return nil }
+        let lShape = cutWidth >= 0.3 && cutDepth >= 0.3 && cutWidth <= width - 0.6 && cutDepth <= depth - 0.6
+        let polygon: [PlanPoint] = lShape
+            ? [PlanPoint(x: 0, y: 0), PlanPoint(x: width, y: 0), PlanPoint(x: width, y: depth - cutDepth),
+               PlanPoint(x: width - cutWidth, y: depth - cutDepth), PlanPoint(x: width - cutWidth, y: depth), PlanPoint(x: 0, y: depth)]
+            : [PlanPoint(x: 0, y: 0), PlanPoint(x: width, y: 0), PlanPoint(x: width, y: depth), PlanPoint(x: 0, y: depth)]
+        var segments: [PlanSegment] = []
+        for index in polygon.indices {
+            segments.append(PlanSegment(kind: .wall, start: polygon[index], end: polygon[(index + 1) % polygon.count], height: ceilingHeight))
+        }
+        // Дверь — на стене x = 0 (левой), окно — на стене y = 0 (верхней): так они не мешают друг другу.
+        if door, depth >= 1.2 {
+            let middle = depth / 2
+            var segment = PlanSegment(kind: .door, start: PlanPoint(x: 0, y: middle + 0.4), end: PlanPoint(x: 0, y: middle - 0.4), height: min(2.1, ceilingHeight - 0.05))
+            segment.elevation = 0
+            segments.append(segment)
+        }
+        if window, width >= 1.6 {
+            let middle = width / 2
+            var segment = PlanSegment(kind: .window, start: PlanPoint(x: middle - 0.6, y: 0), end: PlanPoint(x: middle + 0.6, y: 0), height: min(1.5, ceilingHeight - 0.95))
+            segment.elevation = 0.85
+            segments.append(segment)
+        }
+        return normalize(FloorPlan(name: name, source: .contour, segments: segments, objects: [], floorPolygon: polygon, ceilingHeight: ceilingHeight, modelFilename: nil))
+    }
+
     /// Plan from an AR floor contour (works on any iPhone with ARKit).
     static func fromContour(_ points: [SIMD3<Float>], name: String, ceilingHeight: Double = 2.7) -> FloorPlan? {
         guard points.count >= 3 else { return nil }

@@ -19,6 +19,13 @@ struct FurnitureEditorView: View {
     @State private var showCatalog = false
     @State private var loaded = false
     @State private var confirmDiscard = false
+    @State private var sizing: Int?
+
+    /// Цвета мебели на выбор (вручную, поверх палитры концепции).
+    static let colors: [(String, String)] = [
+        ("#F2EEE6", "Белый"), ("#D9CBB4", "Бежевый"), ("#B89C7D", "Дуб"), ("#7A5A3E", "Орех"), ("#3D3F42", "Графит"),
+        ("#9AA59A", "Шалфей"), ("#4E6A82", "Синий"), ("#B5654A", "Терракота"), ("#C8A15A", "Золото"), ("#1F1F1F", "Чёрный"),
+    ]
 
     private var plan: FloorPlan? { store.floorPlans.first { $0.id == planID } }
     private var proposal: DesignProposal? { plan?.proposals.first { $0.id == proposalID } }
@@ -43,6 +50,11 @@ struct FurnitureEditorView: View {
         }
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
+        }
+        .sheet(isPresented: Binding(get: { sizing != nil }, set: { if !$0 { sizing = nil } })) {
+            if let index = sizing, furniture.indices.contains(index) {
+                NavigationStack { sizeSheet(index) }.presentationDetents([.medium])
+            }
         }
         .sheet(isPresented: $showCatalog) {
             NavigationStack {
@@ -172,12 +184,33 @@ struct FurnitureEditorView: View {
                     iconButton("goforward.15", "Повернуть на 15°") {
                         change { furniture[selected] = FurnitureEditor.rotated(furniture[selected], by: 15, walls: walls, snap: snap) }
                     }
+                    iconButton("arrow.up.left.and.arrow.down.right", "Размер") { sizing = selected }
+                    iconButton("plus.square.on.square", "Копия") { duplicate(selected) }
                     iconButton("trash", "Удалить", destructive: true) {
                         change {
                             furniture.remove(at: selected)
                             self.selected = nil
                         }
                     }
+                }
+                // Цвет предмета: в 3D и в рендерах — им.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        Button { change { furniture[selected].color = nil } } label: {
+                            Image(systemName: "paintpalette").font(.caption).frame(width: 30, height: 30).background(Theme.panelRaised, in: Circle())
+                                .overlay(Circle().strokeBorder(furniture[selected].color == nil ? Theme.gold : .clear, lineWidth: 2))
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("Цвет по концепции")
+                        ForEach(Self.colors, id: \.0) { hex, name in
+                            Button { change { furniture[selected].color = hex } } label: {
+                                Circle().fill(Color(hex: hex) ?? .gray).frame(width: 30, height: 30)
+                                    .overlay(Circle().strokeBorder(.black.opacity(0.1), lineWidth: 1))
+                                    .overlay(Circle().strokeBorder(furniture[selected].color == hex ? Theme.gold : .clear, lineWidth: 2).padding(-3))
+                            }
+                            .buttonStyle(.plain).accessibilityLabel(name.tr)
+                        }
+                    }
+                    .padding(.vertical, 3).padding(.horizontal, 3)
                 }
             } else {
                 Text("Нажмите на предмет и перетащите его. У стены он встанет вплотную и ровно.").font(.caption).foregroundStyle(Theme.muted)
@@ -246,6 +279,42 @@ struct FurnitureEditorView: View {
         }
         showCatalog = false
         store.track("furniture_added")
+    }
+
+    /// Размер предмета: ширина, глубина и высота (шаг 5 см).
+    private func sizeSheet(_ index: Int) -> some View {
+        Form {
+            Section {
+                stepper("Ширина", value: furniture[index].width) { value in change { furniture[index].width = value } }
+                stepper("Глубина", value: furniture[index].depth) { value in change { furniture[index].depth = value } }
+                stepper("Высота", value: furniture[index].estimatedHeight) { value in change { furniture[index].height = value } }
+            } footer: {
+                Text("Размеры как у вашей мебели — проходы и окна проверятся сами.")
+            }
+        }
+        .navigationTitle(furniture[index].name).navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sizing = nil } } }
+    }
+
+    private func stepper(_ title: String, value: Double, set: @escaping (Double) -> Void) -> some View {
+        Stepper(value: Binding(get: { value }, set: { set((max(0.05, min(6, $0)) * 100).rounded() / 100) }), in: 0.05...6, step: 0.05) {
+            HStack {
+                Text(title.tr)
+                Spacer()
+                Text(String(format: "%.2f м", value).replacingOccurrences(of: ".", with: ",")).monospacedDigit().foregroundStyle(Theme.muted)
+            }
+        }
+    }
+
+    /// Копия рядом: в свободном месте комнаты.
+    private func duplicate(_ index: Int) {
+        guard let plan, furniture.indices.contains(index) else { return }
+        change {
+            var copy = furniture[index]
+            copy.wall = nil
+            furniture.append(FurnitureEditor.placeNew(copy, plan: plan, furniture: furniture))
+            selected = furniture.count - 1
+        }
     }
 
     private func undo() {

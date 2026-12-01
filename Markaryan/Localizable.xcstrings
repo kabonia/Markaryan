@@ -4058,6 +4058,28 @@
         }
       }
     },
+    "PLY — облако точек, MeshLab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PLY — point cloud, MeshLab"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PLY — nube de puntos, MeshLab"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PLY — 点云，MeshLab"
+          }
+        }
+      }
+    },
     "Remontnik.ru — Бетонные работы в Краснодаре: вязка арматурных каркасов 250–2500 ": {
       "extractionState": "manual",
       "localizations": {
@@ -4100,6 +4122,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remontnik.ru — 索契混凝土工程价目表（钢筋骨架绑扎）"
+          }
+        }
+      }
+    },
+    "STL — 3D‑печать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "STL — 3D printing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "STL — impresión 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "STL — 3D 打印"
           }
         }
       }
@@ -4190,6 +4234,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "带照片纹理的USDZ可在Unreal Engine 5（USD插件）、Blender、Reality Composer中打开；OBJ可用于SketchUp、ArchiCAD、3ds Max。单位为米。"
+          }
+        }
+      }
+    },
+    "USDZ с фототекстурой открывают Unreal Engine 5 (плагин USD), Blender, Reality Composer; OBJ — SketchUp, ArchiCAD, 3ds Max; STL — 3D‑печать; PLY — MeshLab, CloudCompare. Размеры — в метрах.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USDZ with the photo texture opens in Unreal Engine 5 (USD plugin), Blender and Reality Composer; OBJ — SketchUp, ArchiCAD, 3ds Max; STL — 3D printing; PLY — MeshLab, CloudCompare. Dimensions are in metres."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USDZ con textura fotográfica se abre en Unreal Engine 5 (plugin USD), Blender y Reality Composer; OBJ — SketchUp, ArchiCAD, 3ds Max; STL — impresión 3D; PLY — MeshLab, CloudCompare. Medidas en metros."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带照片纹理的 USDZ 可在 Unreal Engine 5（USD 插件）、Blender、Reality Composer 中打开；OBJ — SketchUp、ArchiCAD、3ds Max；STL — 3D 打印；PLY — MeshLab、CloudCompare。尺寸单位为米。"
           }
         }
       }
@@ -4620,6 +4686,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPhone 用 LiDAR 扫描房间:墙体、窗、门和家具。获得带尺寸的精确俯视平面图、3D 模型,以及 AI 基于该户型生成的设计方案。"
+          }
+        }
+      }
+    },
+    "iPhone соберёт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone builds it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone lo crea"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 生成"
           }
         }
       }
@@ -7822,6 +7910,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 项暂无市场报价，请向供应商询价。"
+          }
+        }
+      }
+    },
+    "Без скана: задайте размеры рулеткой или из плана — получите план, 3D, дизайн и расчёт материалов.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No scan needed: enter dimensions from a tape measure or a plan — get a floor plan, 3D, a design and a materials estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin escaneo: introduce las medidas con una cinta o de un plano y obtén plano, 3D, diseño y cálculo de materiales."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需扫描：用卷尺或图纸输入尺寸——即可得到平面图、3D、设计和材料计算。"
           }
         }
       }
@@ -13841,6 +13951,28 @@
         }
       }
     },
+    "Всего: %@. Сверьте с площадью на плане — если не совпадает, поправьте стены в «Исправить план» каждой комнаты.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total: %@. Compare with the area on the plan — if it differs, fix the walls in each room's “Fix plan”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total: %@. Compáralo con la superficie del plano; si no coincide, corrige las paredes en «Corregir plano» de cada habitación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合计：%@。请与户型图上的面积核对——如不一致，在各房间的“修正平面图”中调整墙体。"
+          }
+        }
+      }
+    },
     "Встаньте в метре, держите телефон неподвижно и нажмите «Измерить» — появится цветная карта.": {
       "localizations": {
         "en": {
@@ -14399,6 +14531,28 @@
         }
       }
     },
+    "Выберите отделку сами — 3D, прогулка, фотореализм и смета материалов возьмут её.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the finishes yourself — 3D, the walkthrough, photoreal images and the materials estimate will use them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige los acabados tú mismo: el 3D, el recorrido, las imágenes fotorrealistas y el cálculo de materiales los usarán."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己选择饰面——3D、漫游、写实效果图和材料预算都会采用。"
+          }
+        }
+      }
+    },
     "Выберите стиль": {
       "extractionState": "manual",
       "localizations": {
@@ -14776,6 +14930,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "从文件选择图片"
+          }
+        }
+      }
+    },
+    "Выбрать план из Фото": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a plan from Photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir un plano de Fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从照片选择户型图"
           }
         }
       }
@@ -15159,6 +15335,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "将墙角调为直角"
+          }
+        }
+      }
+    },
+    "Вырезанный угол (справа внизу на плане):": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cut-out corner (bottom right on the plan):"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquina recortada (abajo a la derecha en el plano):"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺角（平面图右下）："
           }
         }
       }
@@ -16394,6 +16592,28 @@
         }
       }
     },
+    "Глубина": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depth"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profundidad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深度"
+          }
+        }
+      }
+    },
     "Глубокие цвета, латунь, геометрические узоры, мрамор и бархат.": {
       "extractionState": "manual",
       "localizations": {
@@ -17516,6 +17736,28 @@
         }
       }
     },
+    "Г‑образная": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L‑shaped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En forma de L"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L 形"
+          }
+        }
+      }
+    },
     "Г‑образная комната и ниши — обойдите все углы, iPhone сам соберёт сложный контур.": {
       "localizations": {
         "en": {
@@ -18100,6 +18342,28 @@
         }
       }
     },
+    "Двери и окна": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doors and windows"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puertas y ventanas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门窗"
+          }
+        }
+      }
+    },
     "Двери, площадь": {
       "extractionState": "manual",
       "localizations": {
@@ -18187,6 +18451,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "门 0.9 × 2.1 m"
+          }
+        }
+      }
+    },
+    "Дверь посередине левой стены": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Door in the middle of the left wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puerta en el centro de la pared izquierda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左墙中间设门"
           }
         }
       }
@@ -19453,6 +19739,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "砌块长度"
+          }
+        }
+      }
+    },
+    "Длина выреза": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cut-out length"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largo del recorte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺角长度"
           }
         }
       }
@@ -21533,6 +21841,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "定位权限已关闭。请从列表中选择城市，或在“设置”中允许访问。"
+          }
+        }
+      }
+    },
+    "Другая картинка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra imagen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "换一张图片"
           }
         }
       }
@@ -25066,6 +25396,28 @@
         }
       }
     },
+    "Золото": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gold"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dorado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金色"
+          }
+        }
+      }
+    },
     "Золотой дуб": {
       "localizations": {
         "en": {
@@ -25785,6 +26137,28 @@
         }
       }
     },
+    "ИИ сейчас недоступен — проверьте интернет.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI is unavailable right now — check your internet connection."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no está disponible ahora: revisa tu conexión."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 暂不可用——请检查网络。"
+          }
+        }
+      }
+    },
     "ИИ создаёт дизайн": {
       "localizations": {
         "en": {
@@ -25870,6 +26244,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 计算中…"
+          }
+        }
+      }
+    },
+    "ИИ читает": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI reads it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA lo lee"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 识别"
+          }
+        }
+      }
+    },
+    "ИИ читает план": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI reads the plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA lee el plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 识别户型图"
           }
         }
       }
@@ -29797,6 +30215,28 @@
         }
       }
     },
+    "Картинка плана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagen del plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "户型图片"
+          }
+        }
+      }
+    },
     "Картинки ИИ не подключены: впишите OPENROUTER_API_KEY в AIServer.plist.": {
       "extractionState": "manual",
       "localizations": {
@@ -31469,6 +31909,28 @@
         }
       }
     },
+    "Комната %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitación %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间 %lld"
+          }
+        }
+      }
+    },
     "Комната %lld сохранена. Перейдите в следующую комнату, не закрывая скан, — комнаты встанут на свои места на общем плане.": {
       "localizations": {
         "en": {
@@ -31487,6 +31949,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "房间 %lld 已保存。保持扫描开启，前往下一间房。各房间会自动定位到整屋平面图上。"
+          }
+        }
+      }
+    },
+    "Комната по размерам": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room by dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitación por medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按尺寸建房间"
           }
         }
       }
@@ -32108,6 +32592,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copiar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制"
+          }
+        }
+      }
+    },
+    "Копия": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicar"
           }
         },
         "zh-Hans": {
@@ -34976,6 +35482,28 @@
         }
       }
     },
+    "Лучше всего — ровный снимок сверху, где видны размеры или площади комнат.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Best: a straight top-down shot where the room dimensions or areas are visible."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo mejor: una foto recta desde arriba donde se vean las medidas o superficies."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最好是正上方拍摄、能看清房间尺寸或面积的图片。"
+          }
+        }
+      }
+    },
     "Лучше перенести бетон и кровлю": {
       "extractionState": "manual",
       "localizations": {
@@ -37116,6 +37644,28 @@
         }
       }
     },
+    "Мерить и править": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure and edit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medir y editar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测量与编辑"
+          }
+        }
+      }
+    },
     "Меряем… не двигайте": {
       "localizations": {
         "en": {
@@ -38451,6 +39001,28 @@
         }
       }
     },
+    "Моя квартира": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My apartment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mi piso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的公寓"
+          }
+        }
+      }
+    },
     "Моя плитка": {
       "localizations": {
         "en": {
@@ -38922,6 +39494,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenRouter 余额已用完，请前往 openrouter.ai 充值。"
+          }
+        }
+      }
+    },
+    "На картинке не удалось найти комнаты. Снимите план ровнее и крупнее.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rooms found in the picture. Shoot the plan straighter and closer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron habitaciones. Fotografía el plano más recto y más cerca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片中未识别到房间。请拍得更正、更清晰。"
           }
         }
       }
@@ -39907,6 +40501,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "俄文名称，例如「Диван 2200」或「Тумба с раковиной 600」"
+          }
+        }
+      }
+    },
+    "Название, например «Спальня»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name, e.g. “Bedroom”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre, p. ej. «Dormitorio»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称，例如“卧室”"
           }
         }
       }
@@ -41279,6 +41895,28 @@
         }
       }
     },
+    "Находим комнаты и размеры… 20–60 секунд": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding rooms and dimensions… 20–60 seconds"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando habitaciones y medidas… 20–60 segundos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在识别房间和尺寸……20–60 秒"
+          }
+        }
+      }
+    },
     "Начать": {
       "localizations": {
         "en": {
@@ -41703,6 +42341,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "失败"
+          }
+        }
+      }
+    },
+    "Не получилось выгрузить %@ — отправьте USDZ.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't export %@ — send USDZ instead."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo exportar %@: envía USDZ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导出 %@——请发送 USDZ。"
           }
         }
       }
@@ -46777,6 +47437,28 @@
         }
       }
     },
+    "Окно посередине верхней стены": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Window in the middle of the top wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ventana en el centro de la pared superior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上墙中间设窗"
+          }
+        }
+      }
+    },
     "Окон: %lld · дверей: %lld · площадь проёмов %@": {
       "localizations": {
         "en": {
@@ -48352,6 +49034,28 @@
         }
       }
     },
+    "Открыть готовый пример: квартира с дизайном": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a ready example: an apartment with a design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir un ejemplo listo: un piso con diseño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开现成示例：带设计的公寓"
+          }
+        }
+      }
+    },
     "Открыть кадастровую карту": {
       "extractionState": "manual",
       "localizations": {
@@ -48885,6 +49589,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "发送"
+          }
+        }
+      }
+    },
+    "Отправить %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送 %@"
           }
         }
       }
@@ -51594,6 +52320,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "屋顶平面图：坡面、坡度、面积、屋脊和檐口"
+          }
+        }
+      }
+    },
+    "План по картинке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan from a picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano desde una imagen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从图片生成户型"
           }
         }
       }
@@ -58007,6 +58755,28 @@
         }
       }
     },
+    "Применить отделку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply finishes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplicar acabados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用饰面"
+          }
+        }
+      }
+    },
     "Применить правки": {
       "localizations": {
         "en": {
@@ -58069,6 +58839,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片导览示例"
+          }
+        }
+      }
+    },
+    "Пример: квартира у моря": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example: seaside apartment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejemplo: piso junto al mar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例：海边公寓"
           }
         }
       }
@@ -58898,6 +59690,28 @@
         }
       }
     },
+    "Проверьте": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对"
+          }
+        }
+      }
+    },
     "Проверьте вид разрешённого использования": {
       "extractionState": "manual",
       "localizations": {
@@ -58962,6 +59776,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "在地图上核对边界和面积。"
+          }
+        }
+      }
+    },
+    "Проверьте комнаты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the rooms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对房间"
           }
         }
       }
@@ -60003,6 +60839,28 @@
         }
       }
     },
+    "Прочитать план": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer el plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别户型图"
+          }
+        }
+      }
+    },
     "Прочитать чек": {
       "localizations": {
         "en": {
@@ -60227,6 +61085,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "适用于直线围栏，不含大门和人行门。立柱长度 = 围栏高度 + 埋深（0.8–1.2 m，柱底应低于当地冻土线）。柱坑直径填 0，表示立柱直接打入土中，无需浇筑混凝土。自攻螺丝参考用量：每块板在每道横梁上用 6 颗。"
+          }
+        }
+      }
+    },
+    "Прямоугольная": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rectangular"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rectangular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "矩形"
           }
         }
       }
@@ -61131,6 +62011,28 @@
         }
       }
     },
+    "Размер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamaño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尺寸"
+          }
+        }
+      }
+    },
     "Размер кисти": {
       "localizations": {
         "en": {
@@ -61380,6 +62282,28 @@
         }
       }
     },
+    "Размеры как у вашей мебели — проходы и окна проверятся сами.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set the sizes of your own furniture — passages and windows are checked automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pon las medidas de tus muebles: los pasos y las ventanas se comprueban solos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按您家具的实际尺寸设置——通道和窗户会自动检查。"
+          }
+        }
+      }
+    },
     "Размеры по фото": {
       "localizations": {
         "en": {
@@ -61443,6 +62367,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "已从平面图自动填入面积：地面 %@ m²、墙面 %@ m²、门窗洞口 %@ m²。"
+          }
+        }
+      }
+    },
+    "Размеры — от 0,8 до 50 м, потолок — от 1,8 до 6 м.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sizes from 0.8 to 50 m, ceiling from 1.8 to 6 m."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medidas de 0,8 a 50 m; techo de 1,8 a 6 m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尺寸 0.8–50 米，层高 1.8–6 米。"
           }
         }
       }
@@ -66849,6 +67795,28 @@
         }
       }
     },
+    "Синий": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azul"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝色"
+          }
+        }
+      }
+    },
     "Синхронизация": {
       "localizations": {
         "en": {
@@ -70376,6 +71344,50 @@
         }
       }
     },
+    "Создать квартиру": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create apartment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear piso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建公寓"
+          }
+        }
+      }
+    },
+    "Создать комнату": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建房间"
+          }
+        }
+      }
+    },
     "Создать комнату и посчитать": {
       "localizations": {
         "en": {
@@ -73550,6 +74562,28 @@
         }
       }
     },
+    "Сфотографируйте или выберите план квартиры: от застройщика, БТИ или нарисованный от руки с размерами. ИИ найдёт комнаты, стены, двери и окна — получится квартира для дизайна, 3D и сметы.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo of or choose an apartment floor plan — from the developer, a survey or hand-drawn with dimensions. AI finds the rooms, walls, doors and windows — you get an apartment ready for design, 3D and estimates."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografía o elige el plano del piso: de la constructora, del catastro o dibujado a mano con medidas. La IA encuentra habitaciones, paredes, puertas y ventanas y obtienes un piso listo para diseño, 3D y presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄或选择公寓户型图：开发商图纸、测绘图或带尺寸的手绘图。AI 会识别房间、墙、门窗——得到可用于设计、3D 和预算的公寓。"
+          }
+        }
+      }
+    },
     "Сфотографируйте комнату или фасад — ИИ покажет их в новом стиле, с вашими материалами и сметой.": {
       "extractionState": "manual",
       "localizations": {
@@ -75492,6 +76526,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "与 3D 模型最吻合 · 每张约 $0.045 · 约 2 分钟"
+          }
+        }
+      }
+    },
+    "Точное место двери и окна — потом в «Исправить план».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set the exact door and window positions later in “Fix plan”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La posición exacta de puerta y ventana, después en «Corregir plano»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门窗的精确位置稍后在“修正平面图”中设置。"
           }
         }
       }
@@ -79026,6 +80082,50 @@
         }
       }
     },
+    "Форма": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shape"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forma"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "形状"
+          }
+        }
+      }
+    },
+    "Форма комнаты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room shape"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forma de la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间形状"
+          }
+        }
+      }
+    },
     "Формат": {
       "extractionState": "manual",
       "localizations": {
@@ -79045,6 +80145,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "规格"
+          }
+        }
+      }
+    },
+    "Формат %@ на этом iPhone недоступен — отправьте USDZ.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ isn't available on this iPhone — send USDZ instead."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no está disponible en este iPhone: envía USDZ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 iPhone 不支持 %@ 格式——请发送 USDZ。"
           }
         }
       }
@@ -80255,6 +81377,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "屋面颜色"
+          }
+        }
+      }
+    },
+    "Цвет по концепции": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Concept colour"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color del concepto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案配色"
           }
         }
       }
@@ -82705,6 +83849,28 @@
         }
       }
     },
+    "Чёрный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Black"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Negro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "黑色"
+          }
+        }
+      }
+    },
     "Чёрный металл": {
       "extractionState": "manual",
       "localizations": {
@@ -82792,6 +83958,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 1 步 · 扫描"
+          }
+        }
+      }
+    },
+    "Шаг %lld из %lld: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %lld of %lld: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paso %lld de %lld: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 步，共 %lld 步：%@"
           }
         }
       }
@@ -82905,6 +84093,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "宽度"
+          }
+        }
+      }
+    },
+    "Ширина выреза": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cut-out width"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancho del recorte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺角宽度"
           }
         }
       }
@@ -83750,6 +84960,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "明细表： "
+          }
+        }
+      }
+    },
+    "Экспорт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出"
           }
         }
       }

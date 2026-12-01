@@ -38,6 +38,7 @@ struct PhotoDesignView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
+                StepsBar(steps: ["Фото", "Стиль", "Результат"], current: source == nil ? 0 : (results.isEmpty ? 1 : 2))
                 sourceCard
                 if source != nil {
                     settings
