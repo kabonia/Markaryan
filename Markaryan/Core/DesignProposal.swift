@@ -36,6 +36,15 @@ extension DesignZone {
     }
 }
 
+/// Материалы мебели по‑английски — для описания картинок ИИ (образцы и 3D — `FurnitureMaterialCatalog`).
+enum FurnitureMaterialNames {
+    static let english: [String: String] = [
+        "oak": "oak wood", "walnut": "walnut wood", "white-gloss": "white high-gloss lacquer", "fabric": "woven fabric upholstery",
+        "velvet": "velvet upholstery", "leather": "leather upholstery", "metal-black": "matte black metal", "brass": "brushed brass",
+        "marble": "white marble", "glass": "clear glass",
+    ]
+}
+
 struct DesignFurniture: Codable, Hashable {
     var name: String
     var kind: String
@@ -248,7 +257,7 @@ struct DesignProposal: Codable, Identifiable {
         if !ceiling.english.isEmpty { parts.append("Ceiling: \(ceiling.english)") }
         // Материалы мебели, выбранные вручную: «sofa in velvet upholstery».
         let chosen = furniture.compactMap { item -> String? in
-            FurnitureMaterialCatalog.material(item.material).map { "\(item.kind) in \($0.english)" }
+            item.material.flatMap { FurnitureMaterialNames.english[$0] }.map { "\(item.kind) in \($0)" }
         }
         if !chosen.isEmpty { parts.append("Furniture: " + chosen.joined(separator: ", ")) }
         guard !parts.isEmpty else { return "" }

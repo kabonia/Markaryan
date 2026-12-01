@@ -102,21 +102,21 @@ struct FurnitureMaterial: Identifiable, Hashable {
     let name: String
     /// Цвет образца; ткань и кожа берут цвет предмета, если его выбрали.
     let hex: String
-    let english: String
+    var english: String { FurnitureMaterialNames.english[id] ?? id }
 }
 
 enum FurnitureMaterialCatalog {
     static let all: [FurnitureMaterial] = [
-        .init(id: "oak", name: "Дуб", hex: "#B08A62", english: "oak wood"),
-        .init(id: "walnut", name: "Орех", hex: "#6E4E36", english: "walnut wood"),
-        .init(id: "white-gloss", name: "Белый глянец", hex: "#F4F4F2", english: "white high-gloss lacquer"),
-        .init(id: "fabric", name: "Ткань", hex: "#A7A396", english: "woven fabric upholstery"),
-        .init(id: "velvet", name: "Бархат", hex: "#4E6A82", english: "velvet upholstery"),
-        .init(id: "leather", name: "Кожа", hex: "#7A4A2E", english: "leather upholstery"),
-        .init(id: "metal-black", name: "Чёрный металл", hex: "#2A2A2C", english: "matte black metal"),
-        .init(id: "brass", name: "Латунь", hex: "#C8A15A", english: "brushed brass"),
-        .init(id: "marble", name: "Мрамор", hex: "#ECEAE6", english: "white marble"),
-        .init(id: "glass", name: "Стекло", hex: "#CFE3EA", english: "clear glass"),
+        .init(id: "oak", name: "Дуб", hex: "#B08A62"),
+        .init(id: "walnut", name: "Орех", hex: "#6E4E36"),
+        .init(id: "white-gloss", name: "Белый глянец", hex: "#F4F4F2"),
+        .init(id: "fabric", name: "Ткань", hex: "#A7A396"),
+        .init(id: "velvet", name: "Бархат", hex: "#4E6A82"),
+        .init(id: "leather", name: "Кожа", hex: "#7A4A2E"),
+        .init(id: "metal-black", name: "Чёрный металл", hex: "#2A2A2C"),
+        .init(id: "brass", name: "Латунь", hex: "#C8A15A"),
+        .init(id: "marble", name: "Мрамор", hex: "#ECEAE6"),
+        .init(id: "glass", name: "Стекло", hex: "#CFE3EA"),
     ]
 
     static func material(_ id: String?) -> FurnitureMaterial? {
