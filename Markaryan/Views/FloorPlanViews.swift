@@ -70,6 +70,7 @@ struct FloorPlanCanvas: View {
                     let color = FurnitureStyle.color(item.model)
                     context.fill(path, with: .color(color.opacity(0.85)))
                     context.stroke(path, with: .color(ink.opacity(0.55)), lineWidth: 0.8)
+                    if item.model == "stairs" { context.stroke(stairs(item, pt: pt, scale: scale), with: .color(ink.opacity(0.7)), lineWidth: 0.7) }
                     if !compact && min(item.width, item.depth) * Double(scale) > 18 {
                         context.draw(Text(item.name).font(.system(size: 7.5, weight: .semibold)).foregroundColor(ink), at: pt(item.x, item.y))
                     }
@@ -297,4 +298,26 @@ struct PlanMaterialsView: View {
     }
 
     private func format(_ value: Double) -> String { CalculationEngine.format((value * 10).rounded() / 10) }
+}
+
+extension FloorPlanCanvas {
+    /// Лестница на плане: ступени поперёк марша и стрелка вверх (к задней кромке).
+    func stairs(_ item: DesignFurniture, pt: (Double, Double) -> CGPoint, scale: CGFloat) -> Path {
+        let rect = item.footprint
+        let steps = max(3, Int((item.depth / 0.28).rounded()))
+        var path = Path()
+        for k in 1..<steps {
+            let offset = rect.axisY * (item.depth / 2 - item.depth * Double(k) / Double(steps))
+            let a = rect.center + offset + rect.axisX * (-item.width / 2), b = rect.center + offset + rect.axisX * (item.width / 2)
+            path.move(to: pt(a.x, a.y)); path.addLine(to: pt(b.x, b.y))
+        }
+        let start = rect.center + rect.axisY * (item.depth / 2 - 0.15), end = rect.center + rect.axisY * (-item.depth / 2 + 0.2)
+        path.move(to: pt(start.x, start.y)); path.addLine(to: pt(end.x, end.y))
+        let wing = rect.axisY * 0.18
+        for side in [-1.0, 1.0] {
+            let tip = end + wing + rect.axisX * (0.12 * side)
+            path.move(to: pt(end.x, end.y)); path.addLine(to: pt(tip.x, tip.y))
+        }
+        return path
+    }
 }

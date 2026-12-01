@@ -45,6 +45,14 @@ struct Apartment: Identifiable {
     var rooms: [FloorPlan]
     var area: Double { rooms.reduce(0) { $0 + $1.area } }
 
+    /// Этажи, на которых есть комнаты (0 — первый).
+    var levels: [Int] { Array(Set(rooms.map { $0.level ?? 0 })).sorted() }
+
+    /// Только комнаты одного этажа (прогулка по этажу).
+    func onLevel(_ level: Int) -> Apartment {
+        Apartment(id: id, name: name, rooms: rooms.filter { ($0.level ?? 0) == level })
+    }
+
     /// Apartments among the plans, in the order of their first rooms; rooms without an apartment are left out.
     static func group(_ plans: [FloorPlan]) -> [Apartment] {
         var order: [UUID] = []
@@ -99,6 +107,21 @@ struct ApartmentLayout {
 
     let rooms: [Room]
     let bounds: (minX: Double, minY: Double, maxX: Double, maxY: Double)
+
+    private init(rooms: [Room], bounds: (minX: Double, minY: Double, maxX: Double, maxY: Double)) {
+        self.rooms = rooms
+        self.bounds = bounds
+    }
+
+    /// Один этаж в координатах всей квартиры: этажи совпадают друг над другом, рамка — общая.
+    init(_ apartment: Apartment, level: Int) {
+        let full = ApartmentLayout(apartment)
+        let ids = Set(apartment.rooms.filter { ($0.level ?? 0) == level }.map(\.id))
+        let picked = full.rooms.filter { ids.contains($0.id) }
+        self.init(rooms: picked.enumerated().map { index, room in Room(id: room.id, number: index + 1, name: room.name, plan: room.plan) },
+                  bounds: full.bounds)
+    }
+
     var width: Double { bounds.maxX - bounds.minX }
     var depth: Double { bounds.maxY - bounds.minY }
     var area: Double { rooms.reduce(0) { $0 + $1.area } }

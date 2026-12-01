@@ -174,6 +174,8 @@ enum FurnitureCatalog {
         Entry(name: "Водонагреватель", kind: "boiler", width: 0.45, depth: 0.45),
         Entry(name: "Растение", kind: "plant", width: 0.4, depth: 0.4),
         Entry(name: "Торшер", kind: "light", width: 0.35, depth: 0.35),
+        Entry(name: "Лестница прямая, марш 3,2 м", kind: "stairs", width: 1.0, depth: 3.2, height: 2.8),
+        Entry(name: "Лестница компактная, марш 2,6 м", kind: "stairs", width: 0.9, depth: 2.6, height: 2.8),
         Entry(name: "Подвесной светильник", kind: "light", width: 0.5, depth: 0.5),
         Entry(name: "Ковёр", kind: "decor", width: 2.0, depth: 1.4),
         // Расширенный каталог (как у планировщиков): типовые размеры, 3D рисует по виду предмета.

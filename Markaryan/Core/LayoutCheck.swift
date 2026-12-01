@@ -25,6 +25,7 @@ enum LayoutRules {
         case "desk": return 0.6
         case "sink", "toilet", "shower", "washer": return 0.6
         case "bathtub": return 0.5
+        case "stairs": return 0.8
         default: return 0
         }
     }

@@ -303,6 +303,22 @@ enum Room3DBuilder {
             light(80, at: SCNVector3(0, 1.45, 0), reach: 3)
         case "hiddenlight":
             break // LED strips and spots: the ceiling spot grid already lights the room
+        case "stairs":
+            // Прямой марш: подступенок 17 см, проступь — по глубине; низ спереди (+z), верх — у задней кромки, у потолка.
+            let rise: CGFloat = 0.17
+            let steps = max(3, Int((ceiling / rise).rounded(.down)))
+            let tread = d / CGFloat(steps)
+            for i in 0..<steps {
+                let top = CGFloat(i + 1) * rise
+                let z = Float(d / 2 - tread * (CGFloat(i) + 0.5))
+                add(box(w, top - 0.04, tread, white, at: SCNVector3(0, Float((top - 0.04) / 2), z), chamfer: 0.002))
+                add(box(w + 0.02, 0.04, tread + 0.02, wood, at: SCNVector3(0, Float(top - 0.02), z), chamfer: 0.006))
+            }
+            // Поручень вдоль марша на высоте 0,9 м.
+            let height = CGFloat(steps) * rise
+            let rail = box(0.05, 0.05, (d * d + height * height).squareRoot(), dark, at: SCNVector3(Float(w / 2 - 0.04), Float(height / 2 + 0.9), 0), chamfer: 0.02)
+            rail.eulerAngles.x = Float(atan2(height, d))
+            add(rail)
         default: // decor, rug, anything else
             if lower.contains("ковёр") || lower.contains("ковер") || lower.contains("коврик") || kind == "decor" {
                 add(box(w, 0.015, d, material(accent, roughness: 1), at: SCNVector3(0, 0.0075, 0), chamfer: 0.005))

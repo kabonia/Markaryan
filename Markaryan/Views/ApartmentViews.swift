@@ -60,7 +60,7 @@ struct ApartmentRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            ApartmentCanvas(layout: apartment.layout, compact: true)
+            ApartmentCanvas(layout: apartment.levels.count > 1 ? ApartmentLayout(apartment, level: apartment.levels[0]) : apartment.layout, compact: true)
                 .frame(width: 92, height: 72).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 5) {
                 Text(apartment.name).font(.headline).foregroundStyle(Theme.ink)
@@ -91,8 +91,20 @@ struct ApartmentView: View {
     @State private var confirmDelete = false
     @State private var confirmUngroup = false
     @State private var walk = false
+    /// Этаж на плане (0 — первый); переключатель — когда этажей больше одного.
+    @State private var level = 0
 
     private var apartment: Apartment? { store.apartments.first { $0.id == apartmentID } }
+
+    /// Комнату — на другой этаж (новый этаж появляется сам).
+    private func move(_ roomID: UUID, to newLevel: Int) {
+        guard var plan = store.floorPlans.first(where: { $0.id == roomID }) else { return }
+        plan.level = newLevel == 0 ? nil : newLevel
+        store.savePlan(plan)
+        level = newLevel
+        Haptics.success()
+        store.track("apartment_level_set")
+    }
 
     static func roomsWord(_ count: Int) -> String {
         let tens = count % 100, units = count % 10
@@ -121,7 +133,13 @@ struct ApartmentView: View {
             }
         }
         .navigationDestination(item: $openRoom) { id in FloorPlanDetailView(planID: id) }
-        .fullScreenCover(isPresented: $walk) { if let apartment { WalkthroughView(apartment: apartment) } }
+        .fullScreenCover(isPresented: $walk) {
+            if let apartment {
+                let levels = apartment.levels
+                let current = levels.contains(level) ? level : (levels.first ?? 0)
+                WalkthroughView(apartment: levels.count > 1 ? apartment.onLevel(current) : apartment)
+            }
+        }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .quickLookPreview($modelURL)
         .alert("Название квартиры", isPresented: $showRename) {
@@ -138,11 +156,25 @@ struct ApartmentView: View {
     }
 
     private func content(_ apartment: Apartment) -> some View {
-        let layout = apartment.layout
+        let levels = apartment.levels
+        let multi = levels.count > 1
+        let current = levels.contains(level) ? level : (levels.first ?? 0)
+        let layout = multi ? ApartmentLayout(apartment, level: current) : apartment.layout
+        // Этаж ниже — бледно под планом, чтобы ставить лестницу и стены над стенами.
+        let below = multi ? levels.last { $0 < current }.map { ApartmentLayout(apartment, level: $0) } : nil
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if multi {
+                    Picker("Этаж", selection: $level) {
+                        ForEach(levels, id: \.self) { Text(String(format: "Этаж %lld".tr, $0 + 1)).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
                 GeometryReader { geo in
-                    ApartmentCanvas(layout: layout)
+                    ZStack {
+                        if let below { ApartmentCanvas(layout: below).opacity(0.18).allowsHitTesting(false) }
+                        ApartmentCanvas(layout: layout)
+                    }
                         .contentShape(Rectangle())
                         .onTapGesture { location in
                             let viewport = PlanViewport(bounds: layout.bounds, width: Double(geo.size.width), height: Double(geo.size.height), margin: ApartmentCanvas.margin(compact: false))
@@ -185,14 +217,27 @@ struct ApartmentView: View {
                         .panelCard(14)
                     }
                     .buttonStyle(PremiumCardPressStyle())
+                    .contextMenu {
+                        // Этажи: двухуровневая квартира, дом, мансарда.
+                        ForEach(0...((levels.max() ?? 0) + 1), id: \.self) { target in
+                            if target != current {
+                                Button { move(room.id, to: target) } label: {
+                                    Label(target > (levels.max() ?? 0) ? String(format: "На новый этаж %lld".tr, target + 1) : String(format: "На этаж %lld".tr, target + 1),
+                                          systemImage: target > current ? "arrow.up.square" : "arrow.down.square")
+                                }
+                            }
+                        }
+                    }
                 }
+                Text(multi ? "Удерживайте комнату, чтобы перенести её на другой этаж. Лестница — в «Мебели» комнаты." : "Двухуровневая квартира или дом: удерживайте комнату — «На новый этаж 2».")
+                    .font(.caption).foregroundStyle(Theme.muted)
 
                 Text("ЧЕРТЕЖИ КВАРТИРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold).padding(.top, 6)
                 Text("Общий план с перегородками, номерами и площадями комнат и экспликацией — лист А3 со штампом. Листы каждой комнаты — в её разделе.")
                     .font(.caption).foregroundStyle(Theme.muted)
                 HStack(spacing: 10) {
-                    Button { openDrawings(layout, name: apartment.name) } label: { SecondaryActionLabel(title: "План PDF", icon: "doc.text.magnifyingglass") }
-                    Button { shareDXF(layout, name: apartment.name) } label: { SecondaryActionLabel(title: "DXF", icon: "square.and.arrow.up") }
+                    Button { openDrawings(layout, name: multi ? String(format: "%@, этаж %lld".tr, apartment.name, current + 1) : apartment.name) } label: { SecondaryActionLabel(title: "План PDF", icon: "doc.text.magnifyingglass") }
+                    Button { shareDXF(layout, name: multi ? String(format: "%@, этаж %lld".tr, apartment.name, current + 1) : apartment.name) } label: { SecondaryActionLabel(title: "DXF", icon: "square.and.arrow.up") }
                 }
                 .buttonStyle(PremiumPressStyle())
                 InfoNote(text: "Комнаты сняты одним сканом и стоят на своих местах. Перегородки показаны по фактическому зазору между комнатами, наружные стены — условной толщины 150 мм.")

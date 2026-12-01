@@ -26,6 +26,8 @@ struct FloorPlan: Codable, Identifiable {
     var placement: PlanPlacement? = nil
     /// Last correction by hand (`PlanEditor`); a presentation made before it is out of date.
     var editedAt: Date? = nil
+    /// Этаж в квартире или доме: nil или 0 — первый, 1 — второй…
+    var level: Int? = nil
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
     var doors: [PlanSegment] { segments.filter { $0.kind == .door || $0.kind == .opening } }
@@ -103,6 +105,7 @@ extension FloorPlan {
         apartmentName = try c.decodeIfPresent(String.self, forKey: .apartmentName)
         placement = try c.decodeIfPresent(PlanPlacement.self, forKey: .placement)
         editedAt = try c.decodeIfPresent(Date.self, forKey: .editedAt)
+        level = try c.decodeIfPresent(Int.self, forKey: .level)
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
