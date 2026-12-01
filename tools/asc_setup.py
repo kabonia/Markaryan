@@ -453,6 +453,86 @@ def fix_submit(app):
     note("Отправка", f"версия {VERSION} с покупками и подписками отправлена на проверку; версия: {vstate()}")
 
 
+# ---------- отправка по версиям покупок (API 4.x: у покупок, подписок и группы — свои версии) ----------
+
+PENDING = ("PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW")
+
+
+def pending_version(list_url, create_url, create_type, rel_name, rel_type, owner_id):
+    """Версия, которую можно отправить: последняя, если ещё не отправлялась, иначе новая. (id или None, пояснение)."""
+    versions = sorted(get_all(list_url), key=lambda v: v["attributes"].get("version") or 0, reverse=True)
+    latest = versions[0] if versions else None
+    state = latest and latest["attributes"].get("state")
+    if latest and state in PENDING:
+        return latest["id"], f"v{latest['attributes'].get('version')} {state}"
+    if state in ("WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED", "ACCEPTED"):
+        return None, f"v{latest['attributes'].get('version')} {state}"
+    created = api("POST", create_url, {"data": {"type": create_type, "relationships": {rel_name: rel(rel_type, owner_id)}}})["data"]
+    return created["id"], f"новая v{created['attributes'].get('version')} {created['attributes'].get('state')} (была {state})"
+
+
+def add_item(rid, rel_name, rel_type, item_id):
+    try:
+        api("POST", "v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+            "reviewSubmission": rel("reviewSubmissions", rid), rel_name: rel(rel_type, item_id)}}})
+        return None
+    except Exception as e:
+        return None if "already" in str(e).lower() else str(e)[:300]
+
+
+def submit_versions(app):
+    """Версия приложения + версии покупок, группы подписок и подписок — в один черновик проверки, затем отправка."""
+    versions = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={VERSION}")
+    vid = versions[0]["id"]
+    a = api("GET", f"v1/appStoreVersions/{vid}")["data"]["attributes"]
+    vstate = a.get("appVersionState") or a.get("appStoreState")
+    note("Версия", f"{VERSION}: {vstate}")
+    if vstate not in EDITABLE + ("READY_FOR_REVIEW",):
+        note("Отправка", f"версия в состоянии {vstate} — не трогаем", "warning"); return
+    subs_list = submissions(app)
+    drafts = [(sid, kinds) for sid, st, kinds in subs_list if st == "READY_FOR_REVIEW"]
+    with_version = [sid for sid, kinds in drafts if any(k.startswith("appStoreVersion:") for k in kinds)]
+    if with_version:
+        rid = with_version[0]
+    else:
+        rid = drafts[0][0] if drafts else api("POST", "v1/reviewSubmissions", {"data": {"type": "reviewSubmissions",
+            "attributes": {"platform": "IOS"}, "relationships": {"app": rel("apps", app)}}})["data"]["id"]
+        err = add_item(rid, "appStoreVersion", "appStoreVersions", vid)
+        if err: note("Черновик", f"версия: {err}", "error"); return
+    errors, done = [], []
+    ids = {x["attributes"]["productId"]: x["id"] for x in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200")}
+    for pid in [x[0] for x in IAPS]:
+        try:
+            ver, info = pending_version(f"v2/inAppPurchases/{ids[pid]}/versions?limit=50", "v1/inAppPurchaseVersions", "inAppPurchaseVersions", "inAppPurchase", "inAppPurchases", ids[pid])
+            err = ver and add_item(rid, "inAppPurchaseVersion", "inAppPurchaseVersions", ver)
+            (errors if err else done).append(f"{pid}: {info}" + (f" → {err}" if err else ""))
+        except Exception as e:
+            errors.append(f"{pid}: {str(e)[:300]}")
+    for g in api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10").get("data") or []:
+        try:
+            ver, info = pending_version(f"v1/subscriptionGroups/{g['id']}/versions?limit=50", "v1/subscriptionGroupVersions", "subscriptionGroupVersions", "subscriptionGroup", "subscriptionGroups", g["id"])
+            err = ver and add_item(rid, "subscriptionGroupVersion", "subscriptionGroupVersions", ver)
+            (errors if err else done).append(f"группа: {info}" + (f" → {err}" if err else ""))
+        except Exception as e:
+            errors.append(f"группа: {str(e)[:300]}")
+    for pid, sid in sub_ids(app).items():
+        try:
+            ver, info = pending_version(f"v1/subscriptions/{sid}/versions?limit=50", "v1/subscriptionVersions", "subscriptionVersions", "subscription", "subscriptions", sid)
+            err = ver and add_item(rid, "subscriptionVersion", "subscriptionVersions", ver)
+            (errors if err else done).append(f"{pid}: {info}" + (f" → {err}" if err else ""))
+        except Exception as e:
+            errors.append(f"{pid}: {str(e)[:300]}")
+    note("В отправку добавлено", "; ".join(done) or "—")
+    for sid, st, kinds in submissions(app):
+        if sid == rid: note("Состав отправки", f"{sid[:8]} {st}: {kinds}")
+    if errors:
+        note("Отправка", "не всё добавилось — версию НЕ отправляем: " + " | ".join(errors), "error"); return
+    api("PATCH", f"v1/reviewSubmissions/{rid}", {"data": {"type": "reviewSubmissions", "id": rid, "attributes": {"submitted": True}}})
+    a = api("GET", f"v1/appStoreVersions/{vid}")["data"]["attributes"]
+    iaps, subs = iap_states(app)
+    note("Отправка", f"версия {VERSION} отправлена: {a.get('appVersionState') or a.get('appStoreState')}; покупки {iaps}; подписки {subs}")
+
+
 # ---------- приложение ----------
 
 def setup_app_price(app):
@@ -600,6 +680,8 @@ def main():
         resubmit(app)
     if "fixsubmit" in mode:
         fix_submit(app)
+    if "submitv" in mode:
+        submit_versions(app)
     if "setup" in mode:
         terr = territories()
         setup_app_price(app)
