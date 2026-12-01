@@ -11477,6 +11477,28 @@
         }
       }
     },
+    "Ведите пальцем — смотрите вокруг, щипок — ближе.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to look around, pinch to zoom."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastra para mirar alrededor; pellizca para acercar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动环视四周，双指缩放。"
+          }
+        }
+      }
+    },
     "Ведомость": {
       "localizations": {
         "en": {
@@ -16371,6 +16393,50 @@
         }
       }
     },
+    "Галерея идей": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideas gallery"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Galería de ideas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵感画廊"
+          }
+        }
+      }
+    },
+    "Галерея идей: примеры и стили": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideas gallery: examples and styles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Galería de ideas: ejemplos y estilos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵感画廊：示例与风格"
+          }
+        }
+      }
+    },
     "Гараж": {
       "extractionState": "manual",
       "localizations": {
@@ -17630,6 +17696,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "在“我的预算”中打开已生成的预算表，查看分项、材料采购清单和编制依据，或导出 PDF、Excel。"
+          }
+        }
+      }
+    },
+    "Готовые фотореалистичные кадры, сделанные в СметаПро, и стили для вашей комнаты. Понравилось — нажмите «Сделать так у себя».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photoreal images made in SmetaPro and styles for your room. Like one? Tap “Do it at my place”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imágenes fotorrealistas hechas en SmetaPro y estilos para tu habitación. ¿Te gusta? Toca «Hacerlo en mi casa»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SmetaPro 制作的写实效果图和适合您房间的风格。喜欢就点“在我家这样做”。"
           }
         }
       }
@@ -22066,6 +22154,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "住宅 · 外立面 · 室内 · 家具 · 地块"
+          }
+        }
+      }
+    },
+    "Дом на закате": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House at sunset"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casa al atardecer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日落时的房子"
           }
         }
       }
@@ -29939,6 +30049,28 @@
         }
       }
     },
+    "Кадры: %lld из %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shots: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拍：%lld / %lld"
+          }
+        }
+      }
+    },
     "Каждый кадр — фотореалистичный рендер вашего дизайна. Около 20–40 секунд на кадр.": {
       "localizations": {
         "en": {
@@ -37451,6 +37583,28 @@
         }
       }
     },
+    "МОИ ПАНОРАМЫ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MY PANORAMAS"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIS PANORÁMICAS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的全景"
+          }
+        }
+      }
+    },
     "МОИ СМЕТЫ": {
       "localizations": {
         "en": {
@@ -44123,6 +44277,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法生成链接。"
+          }
+        }
+      }
+    },
+    "Не получилось склеить панораму — снимите ещё раз.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't stitch the panorama — please shoot again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo unir la panorámica: vuelve a capturarla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全景拼接失败——请重新拍摄。"
           }
         }
       }
@@ -50973,6 +51149,28 @@
         }
       }
     },
+    "Отлично! Снимите точки выше и ниже — или нажмите «Готово».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Great! Capture the dots above and below — or tap Done."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¡Bien! Captura los puntos de arriba y abajo, o toca «Listo»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "很好！再拍上方和下方的点——或点“完成”。"
+          }
+        }
+      }
+    },
     "Отмена": {
       "localizations": {
         "en": {
@@ -52885,6 +53083,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "棕榈"
+          }
+        }
+      }
+    },
+    "Панорама": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panorama"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panorámica"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全景"
+          }
+        }
+      }
+    },
+    "Панорама 360°: комната или двор из одной точки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° panorama: a room or yard from one spot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panorámica 360°: habitación o patio desde un punto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 全景：在一点拍下房间或院子"
           }
         }
       }
@@ -56817,6 +57059,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享"
+          }
+        }
+      }
+    },
+    "Поделиться 360°": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share 360°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享 360°"
           }
         }
       }
@@ -67133,6 +67397,28 @@
         }
       }
     },
+    "СДЕЛАНО В СМЕТАПРО": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MADE IN SMETAPRO"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HECHO EN SMETAPRO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SMETAPRO 作品"
+          }
+        }
+      }
+    },
     "СЕГОДНЯ": {
       "localizations": {
         "en": {
@@ -67665,6 +67951,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "墙体"
+          }
+        }
+      }
+    },
+    "СТИЛИ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "STYLES"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESTILOS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "风格"
           }
         }
       }
@@ -68911,6 +69219,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "做岩土勘察，或至少挖个探坑查看地基条件"
+          }
+        }
+      }
+    },
+    "Сделать так у себя — по фото комнаты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do it at my place — from a room photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacerlo en mi casa — con una foto de la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在我家这样做——用房间照片"
           }
         }
       }
@@ -70617,6 +70947,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "仓库/工作间"
+          }
+        }
+      }
+    },
+    "Склеиваем панораму…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stitching the panorama…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uniendo la panorámica…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在拼接全景……"
+          }
+        }
+      }
+    },
+    "Склеиваем…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stitching…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uniendo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在拼接……"
           }
         }
       }
@@ -76015,6 +76389,28 @@
         }
       }
     },
+    "Стойте на месте. Наводите круг на светлые точки и задерживайте на секунду — кадр снимется сам.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stand still. Aim the circle at the bright dots and hold for a second — each shot is taken automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quédate quieto. Apunta el círculo a los puntos brillantes y mantenlo un segundo: la foto se hace sola."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站在原地。将圆圈对准亮点并停留一秒——会自动拍摄。"
+          }
+        }
+      }
+    },
     "Стол": {
       "extractionState": "manual",
       "localizations": {
@@ -80598,6 +80994,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除项目"
+          }
+        }
+      }
+    },
+    "Удалить панораму?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the panorama?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar la panorámica?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除此全景？"
           }
         }
       }
@@ -88276,6 +88694,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "平面图上已没有这个洞口。"
+          }
+        }
+      }
+    },
+    "Этот iPhone не поддерживает съёмку панорам.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iPhone doesn't support panorama capture."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este iPhone no admite capturas panorámicas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 iPhone 不支持全景拍摄。"
           }
         }
       }

@@ -7,6 +7,8 @@ import Photos
 /// Every result is saved on the iPhone and can be corrected again in plain words.
 struct PhotoDesignView: View {
     @EnvironmentObject private var store: AppStore
+    /// Стиль, выбранный заранее (из «Галереи идей»).
+    var initialStyle: DesignStyle? = nil
     @State private var source: UIImage?
     @State private var results: [UIImage] = []
     /// Which model drew each variant (the picked one, or the next one when it failed).
@@ -70,7 +72,10 @@ struct PhotoDesignView: View {
             captured = nil
             start(with: image)
         }
-        .onAppear { library = PhotoDesignLibrary.all() }
+        .onAppear {
+            library = PhotoDesignLibrary.all()
+            if style == nil, let initialStyle { style = initialStyle }
+        }
         .confirmationDialog("Удалить этот дизайн с iPhone?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
                 if let item = confirmDelete {

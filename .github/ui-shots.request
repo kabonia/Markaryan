@@ -1,12 +1,9 @@
-# Проверка 01.12: функции как у планировщиков (комната по размерам, план по картинке, отделка, мебель), шаги, экспорт
+# Проверка 01.12 (2): всё как у планировщиков — каталог, участок, ссылки, панорамы 360°, галерея идей
 design
 manualroom
 planimage
-finish
-photodesign
 photoscan
-photomodel
-meshedit@10
-finishrun@45
-frames:finish
+twin
+ideas
+frames:pano
 frames:mesh

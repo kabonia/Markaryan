@@ -77,6 +77,8 @@ enum ScreenshotRoute {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
         } else if route == "finish" {
             NavigationStack { FinishTryOnView() }
+        } else if route == "ideas" {
+            NavigationStack { IdeasGalleryView() }
         } else if route == "manualroom" {
             NavigationStack { ManualRoomView() }
         } else if route == "planimage" {
@@ -89,6 +91,8 @@ enum ScreenshotRoute {
             CICineCheck()
         } else if route == "frames:mesh" {
             CIMeshCheck()
+        } else if route == "frames:pano" {
+            CIPanoramaCheck()
         } else if route == "meshedit" {
             let item = PhotoScanStore.sample()
             MeshEditorView(url: PhotoScanStore.model(item.id), original: FileManager.default.temporaryDirectory.appendingPathComponent("original.usdz"), title: item.title)

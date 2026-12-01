@@ -90,6 +90,8 @@ struct PhotoScanHubView: View {
                 } else {
                     InfoNote(text: "Фото‑3D скан снимает iPhone Pro (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».")
                 }
+                // Панорама 360° — на любом iPhone (как у 3D‑сканеров): комната, двор, объект из одной точки.
+                PanoramaSection()
                 uses
                 if !items.isEmpty {
                     Text("МОИ 3D‑МОДЕЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
