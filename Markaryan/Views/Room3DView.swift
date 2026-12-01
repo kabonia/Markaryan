@@ -528,16 +528,16 @@ enum Room3DBuilder {
                 var x = b.minX + spacing / 2
                 while x < b.maxX { var z = b.minY + spacing / 2; while z < b.maxY { if pointInPolygon(PlanPoint(x: x, y: z), outline) { spots += 1 }; z += spacing }; x += spacing }
             }
-            let spotIntensity = CGFloat(min(170, max(70, plan.area * 32 / Double(max(1, spots)))))
+            let spotIntensity = CGFloat(min(130, max(55, plan.area * 24 / Double(max(1, spots)))))
             var x = b.minX + spacing / 2
             while x < b.maxX {
                 var z = b.minY + spacing / 2
                 while z < b.maxY {
                     if pointInPolygon(PlanPoint(x: x, y: z), outline) {
                         let lamp = SCNNode(); lamp.light = SCNLight(); lamp.light?.type = .spot; lamp.light?.intensity = spotIntensity
-                        lamp.light?.spotInnerAngle = 30; lamp.light?.spotOuterAngle = 95
+                        lamp.light?.spotInnerAngle = 25; lamp.light?.spotOuterAngle = 78
                         lamp.light?.color = UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
-                        lamp.light?.attenuationStartDistance = 0.4; lamp.light?.attenuationEndDistance = 5
+                        lamp.light?.attenuationStartDistance = 0.1; lamp.light?.attenuationEndDistance = 5
                         lamp.name = "roomLight"
                         lamp.light?.castsShadow = !walk; lamp.light?.shadowRadius = 10; lamp.light?.shadowSampleCount = 6
                         lamp.light?.shadowColor = UIColor.black.withAlphaComponent(0.28)
@@ -569,6 +569,10 @@ enum Room3DBuilder {
         camera.camera?.screenSpaceAmbientOcclusionIntensity = 1.1 // contact shadows in corners and under furniture
         camera.camera?.screenSpaceAmbientOcclusionRadius = 0.35
         camera.camera?.vignettingIntensity = mode == .interior ? 0.25 : 0
+        if mode == .interior {
+            camera.camera?.whitePoint = 2.4
+            camera.camera?.exposureOffset = -0.25
+        }
         if mode == .interior, let shot {
             // Exact shot computed from the real plan and furniture.
             camera.camera?.fieldOfView = plan.area < 8 ? 78 : (plan.area < 16 ? 70 : 64)

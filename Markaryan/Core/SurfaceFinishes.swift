@@ -255,7 +255,7 @@ enum SurfaceArt {
 
     static func leaves(_ ctx: CGContext, _ size: CGSize, base: UIColor) {
         base.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
-        let leaf = shade(base, -0.22), vein = shade(base, -0.3)
+        let leaf = shade(base, -0.3), vein = shade(base, -0.38)
         for k in 0..<22 {
             let x = noise(k * 3) * size.width, y = noise(k * 3 + 1) * size.height
             let angle = noise(k * 3 + 2) * .pi * 2
@@ -276,7 +276,7 @@ enum SurfaceArt {
 
     /// Плитка: columns × rows в повторе, шов grout — доля ширины плитки, ряды со сдвигом — «кабанчик».
     static func tiles(_ ctx: CGContext, _ size: CGSize, base: UIColor, columns: Int, rows: Int, offset: Bool, grout: CGFloat) {
-        UIColor(white: 0.82, alpha: 1).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+        UIColor(white: 0.7, alpha: 1).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
         let tw = size.width / CGFloat(columns), th = size.height / CGFloat(rows)
         let gap = max(2, grout * tw)
         for r in 0..<rows {
@@ -313,7 +313,7 @@ enum SurfaceArt {
                 ctx.translateBy(x: slat.midX, y: slat.midY)
                 ctx.rotate(by: .pi / 2)
                 let side = max(size.width, size.height)
-                ctx.draw(image, in: CGRect(x: -side / 2 + CGFloat(i) * 37, y: -side / 2, width: side, height: side))
+                ctx.draw(image, in: CGRect(x: -side / 2, y: -side / 2 + CGFloat(i * 37 % 300) - 150, width: side, height: side))
                 ctx.restoreGState()
                 UIColor(white: 0, alpha: 0.25).setFill()
                 ctx.fill(CGRect(x: slat.maxX - pitch * 0.06, y: 0, width: pitch * 0.06, height: size.height))

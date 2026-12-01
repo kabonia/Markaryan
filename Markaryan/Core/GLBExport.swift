@@ -16,9 +16,6 @@ enum GLBExport {
     static func data(scene: SCNScene, package: URL? = nil) throws -> Data {
         let builder = GLBBuilder()
         let entries = package.map { USDZPackage.entries(in: $0) } ?? []
-        // Фигуры SceneKit (SCNBox, SCNCylinder, SCNShape, SCNText…) хранят размеры отдельно от вершин:
-        // настоящие вершины есть только в «склеенной» копии. Их собираем вместе и склеиваем одним узлом.
-        let figures = SCNNode()
         scene.rootNode.enumerateHierarchy { node, _ in
             guard let geometry = node.geometry, !(geometry is SCNFloor), !GLBBuilder.hidden(node) else { return }
             if let package {
@@ -27,24 +24,12 @@ enum GLBExport {
                     USDZPackage.resolveOpaque(material.diffuse, package: package, entries: entries)
                 }
             }
-            let transform = node.simdWorldTransform
-            if type(of: geometry) == SCNGeometry.self {
-                builder.add(geometry, transform: transform, name: node.name)
+            // Фигуры SceneKit (SCNBox, SCNCylinder, SCNShape…) отдают «единичную» заготовку, а размеры держат отдельно:
+            // строим их сетку сами по настоящим размерам.
+            if type(of: geometry) != SCNGeometry.self, let baked = FigureMesh.bake(geometry) {
+                builder.add(baked, transform: node.simdWorldTransform, name: node.name)
             } else {
-                let copy = SCNNode(geometry: geometry)
-                copy.simdTransform = transform
-                figures.addChildNode(copy)
-            }
-        }
-        if !figures.childNodes.isEmpty {
-            // Одна фигура склеивается «сама в себя» — добавляем пустышку (вырожденный треугольник, его отбросим).
-            let dummy = SCNGeometry(sources: [SCNGeometrySource(vertices: [SCNVector3(0, 0, 0), SCNVector3(0, 0, 0), SCNVector3(0, 0, 0)])],
-                                    elements: [SCNGeometryElement(indices: [Int32(0), 1, 2], primitiveType: .triangles)])
-            figures.addChildNode(SCNNode(geometry: dummy))
-            let flat = figures.flattenedClone()
-            flat.enumerateHierarchy { node, _ in
-                guard let geometry = node.geometry else { return }
-                builder.add(geometry, transform: node.simdWorldTransform, name: nil)
+                builder.add(geometry, transform: node.simdWorldTransform, name: node.name)
             }
         }
         guard builder.hasMeshes else { throw Failure.empty }
@@ -469,5 +454,237 @@ final class GLBBuilder {
         word(UInt32(bin.count)); word(0x004E_4942)          // «BIN»
         out.append(bin)
         return out
+    }
+}
+
+// MARK: - Фигуры SceneKit → обычные сетки настоящего размера
+
+/// Вершины, нормали и координаты текстуры фигуры; оси и центр — как у фигур SceneKit.
+struct FigureMesh {
+    var positions: [SCNVector3] = []
+    var normals: [SCNVector3] = []
+    var coords: [CGPoint] = []
+    var indices: [Int32] = []
+
+    private mutating func vertex(_ p: SIMD3<Float>, _ n: SIMD3<Float>, _ u: Float, _ v: Float) -> Int32 {
+        positions.append(SCNVector3(p.x, p.y, p.z))
+        normals.append(SCNVector3(n.x, n.y, n.z))
+        coords.append(CGPoint(x: CGFloat(u), y: CGFloat(v)))
+        return Int32(positions.count - 1)
+    }
+
+    /// Четырёхугольник a‑b‑c‑d (против часовой, если смотреть с лица).
+    private mutating func quad(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, _ d: SIMD3<Float>, _ n: SIMD3<Float>) {
+        let i0 = vertex(a, n, 0, 1), i1 = vertex(b, n, 1, 1), i2 = vertex(c, n, 1, 0), i3 = vertex(d, n, 0, 0)
+        indices += [i0, i1, i2, i0, i2, i3]
+    }
+
+    static func bake(_ geometry: SCNGeometry) -> SCNGeometry? {
+        var mesh = FigureMesh()
+        switch geometry {
+        case let box as SCNBox: mesh.box(Float(box.width), Float(box.height), Float(box.length))
+        case let plane as SCNPlane: mesh.plane(Float(plane.width), Float(plane.height))
+        case let cylinder as SCNCylinder: mesh.frustum(bottom: Float(cylinder.radius), top: Float(cylinder.radius), height: Float(cylinder.height))
+        case let cone as SCNCone: mesh.frustum(bottom: Float(cone.bottomRadius), top: Float(cone.topRadius), height: Float(cone.height))
+        case let tube as SCNTube: mesh.tube(inner: Float(tube.innerRadius), outer: Float(tube.outerRadius), height: Float(tube.height))
+        case let sphere as SCNSphere: mesh.sphere(Float(sphere.radius))
+        case let capsule as SCNCapsule: mesh.capsule(radius: Float(capsule.capRadius), height: Float(capsule.height))
+        case let pyramid as SCNPyramid: mesh.pyramid(Float(pyramid.width), Float(pyramid.height), Float(pyramid.length))
+        case let torus as SCNTorus: mesh.torus(ring: Float(torus.ringRadius), pipe: Float(torus.pipeRadius))
+        case let shape as SCNShape:
+            guard let path = shape.path else { return nil }
+            mesh.extrude(path, depth: Float(shape.extrusionDepth))
+        default: return nil
+        }
+        guard !mesh.indices.isEmpty else { return nil }
+        let baked = SCNGeometry(sources: [SCNGeometrySource(vertices: mesh.positions), SCNGeometrySource(normals: mesh.normals),
+                                          SCNGeometrySource(textureCoordinates: mesh.coords)],
+                                elements: [SCNGeometryElement(indices: mesh.indices, primitiveType: .triangles)])
+        baked.materials = geometry.firstMaterial.map { [$0] } ?? []
+        return baked
+    }
+
+    // Коробка по центру: ширина — x, высота — y, длина — z.
+    mutating func box(_ w: Float, _ h: Float, _ l: Float) {
+        let x = w / 2, y = h / 2, z = l / 2
+        quad(SIMD3(-x, -y, z), SIMD3(x, -y, z), SIMD3(x, y, z), SIMD3(-x, y, z), SIMD3(0, 0, 1))
+        quad(SIMD3(x, -y, -z), SIMD3(-x, -y, -z), SIMD3(-x, y, -z), SIMD3(x, y, -z), SIMD3(0, 0, -1))
+        quad(SIMD3(x, -y, z), SIMD3(x, -y, -z), SIMD3(x, y, -z), SIMD3(x, y, z), SIMD3(1, 0, 0))
+        quad(SIMD3(-x, -y, -z), SIMD3(-x, -y, z), SIMD3(-x, y, z), SIMD3(-x, y, -z), SIMD3(-1, 0, 0))
+        quad(SIMD3(-x, y, z), SIMD3(x, y, z), SIMD3(x, y, -z), SIMD3(-x, y, -z), SIMD3(0, 1, 0))
+        quad(SIMD3(-x, -y, -z), SIMD3(x, -y, -z), SIMD3(x, -y, z), SIMD3(-x, -y, z), SIMD3(0, -1, 0))
+    }
+
+    // Плоскость по центру в XY, лицом к +z.
+    mutating func plane(_ w: Float, _ h: Float) {
+        quad(SIMD3(-w / 2, -h / 2, 0), SIMD3(w / 2, -h / 2, 0), SIMD3(w / 2, h / 2, 0), SIMD3(-w / 2, h / 2, 0), SIMD3(0, 0, 1))
+    }
+
+    /// Цилиндр или усечённый конус по оси y, от −h/2 до h/2; с крышками.
+    mutating func frustum(bottom: Float, top: Float, height: Float, segments: Int = 32) {
+        let y0 = -height / 2, y1 = height / 2
+        let slope = (bottom - top) / max(height, 1e-6)
+        for k in 0..<segments {
+            let a0 = Float(k) / Float(segments) * 2 * .pi, a1 = Float(k + 1) / Float(segments) * 2 * .pi
+            let d0 = SIMD3(sinf(a0), 0, cosf(a0)), d1 = SIMD3(sinf(a1), 0, cosf(a1))
+            let n0 = simd_normalize(SIMD3(d0.x, slope, d0.z)), n1 = simd_normalize(SIMD3(d1.x, slope, d1.z))
+            let b0 = d0 * bottom + SIMD3(0, y0, 0), b1 = d1 * bottom + SIMD3(0, y0, 0)
+            let t0 = d0 * top + SIMD3(0, y1, 0), t1 = d1 * top + SIMD3(0, y1, 0)
+            let u0 = Float(k) / Float(segments), u1 = Float(k + 1) / Float(segments)
+            let i0 = vertex(b0, n0, u0, 1), i1 = vertex(b1, n1, u1, 1), i2 = vertex(t1, n1, u1, 0), i3 = vertex(t0, n0, u0, 0)
+            indices += [i0, i1, i2, i0, i2, i3]
+            if top > 0 {
+                let c = vertex(SIMD3(0, y1, 0), SIMD3(0, 1, 0), 0.5, 0.5)
+                let p0 = vertex(t0, SIMD3(0, 1, 0), 0.5 + d0.x / 2, 0.5 - d0.z / 2), p1 = vertex(t1, SIMD3(0, 1, 0), 0.5 + d1.x / 2, 0.5 - d1.z / 2)
+                indices += [c, p0, p1]
+            }
+            if bottom > 0 {
+                let c = vertex(SIMD3(0, y0, 0), SIMD3(0, -1, 0), 0.5, 0.5)
+                let p0 = vertex(b0, SIMD3(0, -1, 0), 0.5 + d0.x / 2, 0.5 + d0.z / 2), p1 = vertex(b1, SIMD3(0, -1, 0), 0.5 + d1.x / 2, 0.5 + d1.z / 2)
+                indices += [c, p1, p0]
+            }
+        }
+    }
+
+    /// Труба: наружная и внутренняя стенки, кольца сверху и снизу.
+    mutating func tube(inner: Float, outer: Float, height: Float, segments: Int = 32) {
+        let y0 = -height / 2, y1 = height / 2
+        for k in 0..<segments {
+            let a0 = Float(k) / Float(segments) * 2 * .pi, a1 = Float(k + 1) / Float(segments) * 2 * .pi
+            let d0 = SIMD3(sinf(a0), 0, cosf(a0)), d1 = SIMD3(sinf(a1), 0, cosf(a1))
+            let up = SIMD3<Float>(0, y1, 0), down = SIMD3<Float>(0, y0, 0)
+            quad(d0 * outer + down, d1 * outer + down, d1 * outer + up, d0 * outer + up, (d0 + d1) / 2)
+            quad(d1 * inner + down, d0 * inner + down, d0 * inner + up, d1 * inner + up, -(d0 + d1) / 2)
+            quad(d0 * outer + up, d1 * outer + up, d1 * inner + up, d0 * inner + up, SIMD3(0, 1, 0))
+            quad(d1 * outer + down, d0 * outer + down, d0 * inner + down, d1 * inner + down, SIMD3(0, -1, 0))
+        }
+    }
+
+    mutating func sphere(_ r: Float, rings: Int = 16, segments: Int = 32) {
+        ellipsoidBand(r, center: .zero, from: -.pi / 2, to: .pi / 2, rings: rings, segments: segments)
+    }
+
+    /// Пояс сферы между широтами (для сферы и концов капсулы).
+    private mutating func ellipsoidBand(_ r: Float, center: SIMD3<Float>, from lat0: Float, to lat1: Float, rings: Int, segments: Int) {
+        for j in 0..<rings {
+            let b0 = lat0 + (lat1 - lat0) * Float(j) / Float(rings), b1 = lat0 + (lat1 - lat0) * Float(j + 1) / Float(rings)
+            for k in 0..<segments {
+                let a0 = Float(k) / Float(segments) * 2 * .pi, a1 = Float(k + 1) / Float(segments) * 2 * .pi
+                func dir(_ lat: Float, _ lon: Float) -> SIMD3<Float> { SIMD3(cosf(lat) * sinf(lon), sinf(lat), cosf(lat) * cosf(lon)) }
+                let p00 = dir(b0, a0), p01 = dir(b0, a1), p11 = dir(b1, a1), p10 = dir(b1, a0)
+                let i0 = vertex(center + p00 * r, p00, Float(k) / Float(segments), 0.5 - b0 / .pi)
+                let i1 = vertex(center + p01 * r, p01, Float(k + 1) / Float(segments), 0.5 - b0 / .pi)
+                let i2 = vertex(center + p11 * r, p11, Float(k + 1) / Float(segments), 0.5 - b1 / .pi)
+                let i3 = vertex(center + p10 * r, p10, Float(k) / Float(segments), 0.5 - b1 / .pi)
+                indices += [i0, i1, i2, i0, i2, i3]
+            }
+        }
+    }
+
+    mutating func capsule(radius: Float, height: Float) {
+        let body = max(0, height - 2 * radius)
+        if body > 0 { frustumSide(radius: radius, height: body) }
+        ellipsoidBand(radius, center: SIMD3(0, body / 2, 0), from: 0, to: .pi / 2, rings: 8, segments: 32)
+        ellipsoidBand(radius, center: SIMD3(0, -body / 2, 0), from: -.pi / 2, to: 0, rings: 8, segments: 32)
+    }
+
+    private mutating func frustumSide(radius: Float, height: Float, segments: Int = 32) {
+        for k in 0..<segments {
+            let a0 = Float(k) / Float(segments) * 2 * .pi, a1 = Float(k + 1) / Float(segments) * 2 * .pi
+            let d0 = SIMD3(sinf(a0), 0, cosf(a0)), d1 = SIMD3(sinf(a1), 0, cosf(a1))
+            let up = SIMD3<Float>(0, height / 2, 0), down = SIMD3<Float>(0, -height / 2, 0)
+            let i0 = vertex(d0 * radius + down, d0, 0, 1), i1 = vertex(d1 * radius + down, d1, 1, 1)
+            let i2 = vertex(d1 * radius + up, d1, 1, 0), i3 = vertex(d0 * radius + up, d0, 0, 0)
+            indices += [i0, i1, i2, i0, i2, i3]
+        }
+    }
+
+    /// Пирамида: основание w × l на y = 0, вершина — на высоте h.
+    mutating func pyramid(_ w: Float, _ h: Float, _ l: Float) {
+        let a = SIMD3(-w / 2, 0, l / 2), b = SIMD3(w / 2, 0, l / 2), c = SIMD3(w / 2, 0, -l / 2), d = SIMD3(-w / 2, 0, -l / 2)
+        let apex = SIMD3<Float>(0, h, 0)
+        for (p, q) in [(a, b), (b, c), (c, d), (d, a)] {
+            let n = simd_normalize(simd_cross(q - p, apex - p))
+            let i0 = vertex(p, n, 0, 1), i1 = vertex(q, n, 1, 1), i2 = vertex(apex, n, 0.5, 0)
+            indices += [i0, i1, i2]
+        }
+        quad(d, c, b, a, SIMD3(0, -1, 0))
+    }
+
+    mutating func torus(ring: Float, pipe: Float, segments: Int = 32, sides: Int = 16) {
+        for k in 0..<segments {
+            for j in 0..<sides {
+                func point(_ s: Int, _ t: Int) -> (SIMD3<Float>, SIMD3<Float>) {
+                    let a = Float(s) / Float(segments) * 2 * .pi, b = Float(t) / Float(sides) * 2 * .pi
+                    let center = SIMD3(sinf(a) * ring, 0, cosf(a) * ring)
+                    let n = SIMD3(sinf(a) * cosf(b), sinf(b), cosf(a) * cosf(b))
+                    return (center + n * pipe, n)
+                }
+                let p0 = point(k, j), p1 = point(k + 1, j), p2 = point(k + 1, j + 1), p3 = point(k, j + 1)
+                let i0 = vertex(p0.0, p0.1, 0, 0), i1 = vertex(p1.0, p1.1, 1, 0), i2 = vertex(p2.0, p2.1, 1, 1), i3 = vertex(p3.0, p3.1, 0, 1)
+                indices += [i0, i1, i2, i0, i2, i3]
+            }
+        }
+    }
+
+    /// Контур (в плоскости XY) с выдавливанием по z от −depth/2 до depth/2 — как SCNShape. Кривые — по отрезкам.
+    mutating func extrude(_ path: UIBezierPath, depth: Float) {
+        var loops: [[SIMD2<Float>]] = []
+        var current: [SIMD2<Float>] = []
+        path.cgPath.applyWithBlock { element in
+            let e = element.pointee
+            switch e.type {
+            case .moveToPoint:
+                if current.count >= 3 { loops.append(current) }
+                current = [SIMD2(Float(e.points[0].x), Float(e.points[0].y))]
+            case .addLineToPoint:
+                current.append(SIMD2(Float(e.points[0].x), Float(e.points[0].y)))
+            case .addQuadCurveToPoint:
+                current.append(SIMD2(Float(e.points[1].x), Float(e.points[1].y)))
+            case .addCurveToPoint:
+                current.append(SIMD2(Float(e.points[2].x), Float(e.points[2].y)))
+            case .closeSubpath:
+                if current.count >= 3 { loops.append(current) }
+                current = []
+            @unknown default:
+                break
+            }
+        }
+        if current.count >= 3 { loops.append(current) }
+        let z0 = -depth / 2, z1 = depth / 2
+        for var loop in loops {
+            if let first = loop.first, let last = loop.last, simd_distance(first, last) < 1e-6 { loop.removeLast() }
+            guard loop.count >= 3 else { continue }
+            var area: Float = 0
+            for i in loop.indices { let a = loop[i], b = loop[(i + 1) % loop.count]; area += a.x * b.y - b.x * a.y }
+            let ccw = area > 0
+            let minX = loop.map(\.x).min() ?? 0, maxX = loop.map(\.x).max() ?? 1
+            let minY = loop.map(\.y).min() ?? 0, maxY = loop.map(\.y).max() ?? 1
+            func uv(_ p: SIMD2<Float>) -> (Float, Float) { ((p.x - minX) / max(maxX - minX, 1e-6), (maxY - p.y) / max(maxY - minY, 1e-6)) }
+            // Крышки: передняя (+z) и задняя (−z).
+            let triangles = GLBBuilder.earClip(loop.map { SIMD3($0.x, $0.y, 0) })
+            for (z, n) in [(z1, SIMD3<Float>(0, 0, 1)), (z0, SIMD3<Float>(0, 0, -1))] {
+                let front = n.z > 0
+                for (a, b, c) in triangles {
+                    let ids = [a, b, c].map { i -> Int32 in let t = uv(loop[i]); return vertex(SIMD3(loop[i].x, loop[i].y, z), n, t.0, t.1) }
+                    indices += front == ccw ? [ids[0], ids[1], ids[2]] : [ids[0], ids[2], ids[1]]
+                }
+            }
+            // Бока: нормаль наружу от контура.
+            var run: Float = 0
+            let perimeter = loop.indices.reduce(Float(0)) { $0 + simd_distance(loop[$1], loop[($1 + 1) % loop.count]) }
+            for i in loop.indices {
+                let a = loop[i], b = loop[(i + 1) % loop.count]
+                let length = simd_distance(a, b)
+                guard length > 1e-6 else { continue }
+                let d = (b - a) / length
+                let out = ccw ? SIMD3(d.y, -d.x, 0) : SIMD3(-d.y, d.x, 0)
+                let u0 = run / max(perimeter, 1e-6), u1 = (run + length) / max(perimeter, 1e-6)
+                run += length
+                let at = vertex(SIMD3(a.x, a.y, z1), out, u0, 0), ab = vertex(SIMD3(a.x, a.y, z0), out, u0, 1)
+                let bb = vertex(SIMD3(b.x, b.y, z0), out, u1, 1), bt = vertex(SIMD3(b.x, b.y, z1), out, u1, 0)
+                indices += ccw ? [at, ab, bb, at, bb, bt] : [at, bb, ab, at, bt, bb]
+            }
+        }
     }
 }

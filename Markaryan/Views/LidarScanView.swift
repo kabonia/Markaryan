@@ -169,7 +169,7 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
                     self.onSaved?(item)
                 } else {
                     self.failure = "Сетки мало — обойдите комнату или предмет медленнее и нажмите «Готово» ещё раз.".tr
-                    view?.session.run(view?.session.configuration ?? ARWorldTrackingConfiguration())
+                    self.view?.session.run(self.view?.session.configuration ?? ARWorldTrackingConfiguration())
                 }
             }
         }

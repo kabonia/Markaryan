@@ -378,7 +378,14 @@ struct CIGLBCheck: View {
         let length = Int(word(12))
         guard 20 + length <= data.count, let json = try? JSONSerialization.jsonObject(with: data.subdata(in: 20..<(20 + length))) as? [String: Any] else { return "плохой JSON" }
         let count = { (key: String) in (json[key] as? [Any])?.count ?? 0 }
-        return "\(data.count / 1024) КБ, сеток \(count("meshes")), материалов \(count("materials")), картинок \(count("images"))"
+        // Габарит модели по всем кускам: так видно, что фигуры выгружены своего размера.
+        var lower = [Double](repeating: .greatestFiniteMagnitude, count: 3), upper = [Double](repeating: -.greatestFiniteMagnitude, count: 3)
+        for accessor in json["accessors"] as? [[String: Any]] ?? [] {
+            guard let lo = accessor["min"] as? [Double], let hi = accessor["max"] as? [Double], lo.count == 3, hi.count == 3 else { continue }
+            for k in 0..<3 { lower[k] = min(lower[k], lo[k]); upper[k] = max(upper[k], hi[k]) }
+        }
+        let size = (0..<3).map { String(format: "%.2f", upper[$0] - lower[$0]) }.joined(separator: " × ")
+        return "\(data.count / 1024) КБ, сеток \(count("meshes")), материалов \(count("materials")), картинок \(count("images")), габарит \(size) м"
     }
 
     private func snapshot(_ scene: SCNScene, _ name: String, from offset: SIMD3<Float>) {

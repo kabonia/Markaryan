@@ -81,6 +81,8 @@ enum ScreenshotRoute {
             NavigationStack { IdeasGalleryView() }
         } else if route == "furniture" {
             NavigationStack { FurnitureDemoRoute() }
+        } else if route == "floors" {
+            NavigationStack { FloorsDemoRoute() }
         } else if route == "templates" {
             NavigationStack { RoomTemplatesView() }
         } else if route == "finishpicker" {
@@ -148,6 +150,11 @@ struct Room3DDemoRoute: View {
 
     static func sample(_ finish: String) -> (plan: FloorPlan, proposal: DesignProposal)? {
         guard let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }), var proposal = room.proposals.first else { return nil }
+        if finish == "stairs" {
+            let b = room.bounds
+            proposal.furniture.append(DesignFurniture(name: "Лестница компактная", kind: "stairs", x: b.minX + 0.55, y: b.minY + 1.45,
+                                                      width: 0.9, depth: 2.6, rotation: 0))
+        }
         if let wall = WallFinishCatalog.finish(finish) {
             proposal.walls.pattern = wall.id
             proposal.walls.material = wall.name
@@ -159,6 +166,32 @@ struct Room3DDemoRoute: View {
 
     var body: some View {
         if let sample = Self.sample(finish) { Room3DView(plan: sample.plan, proposal: sample.proposal) } else { Text("Нет примера") }
+    }
+}
+/// Двухэтажная квартира из примера: последняя комната — на втором этаже (переключатель этажей и бледный этаж под планом).
+struct FloorsDemoRoute: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var apartmentID: UUID?
+
+    var body: some View {
+        Group {
+            if let apartmentID { ApartmentView(apartmentID: apartmentID) } else { ProgressView() }
+        }
+        .onAppear {
+            guard apartmentID == nil else { return }
+            let id = UUID()
+            var rooms = DemoContent.apartment().rooms.enumerated().map { index, plan -> FloorPlan in
+                var copy = plan
+                copy.id = UUID()
+                copy.apartmentID = id
+                copy.apartmentName = "Двухэтажная квартира"
+                copy.createdAt = Date().addingTimeInterval(Double(index) * 0.001)
+                return copy
+            }
+            if rooms.count > 1 { rooms[rooms.count - 1].level = 1 }
+            store.floorPlans.append(contentsOf: rooms)
+            apartmentID = id
+        }
     }
 }
 #endif
