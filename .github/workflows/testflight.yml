@@ -35,10 +35,12 @@ jobs:
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       AI_SERVER_PLIST: ${{ secrets.SMETAPRO_SERVER_PLIST || secrets.AI_SERVER_PLIST }}
       BUNDLE_ID: com.sochiart.markaryan
-      # Номер сборки: выше уже загруженных из Xcode вручную (было до 29).
-      BUILD_NUMBER: ${{ github.run_number + 100 }}
     steps:
       - uses: actions/checkout@v4
+
+      # Номер сборки: выше уже загруженных из Xcode вручную (было до 29) — номер запуска + 100.
+      - name: Номер сборки
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
 
       - name: Проверка секретов
         run: |
