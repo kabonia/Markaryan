@@ -57,6 +57,7 @@ struct DocEstimateHubView: View {
                 InfoNote(text: "Точность зависит от документов: чем полнее АР и КР (планы с размерами, разрезы, спецификации, ведомости отделки и проёмов), тем точнее объёмы. Каждая цифра в смете — с формулой или ссылкой на лист.")
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Смета по документам").helperScreen("Смета по документам (АР, КР, ТЗ)", details: DocEstimateCenter.shared.running
@@ -201,6 +202,7 @@ struct DocEstimateNewView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Новая смета").helperScreen("Новая смета по документам", details: "Документов: \(docs.count), листов: \(pages)")
@@ -326,6 +328,7 @@ struct DocEstimateResultView: View {
                 PartnerOfferSection(category: "house", summary: "Здравствуйте! Смета «\(result.title)» по рыночным ценам: \(CalculationEngine.money(t.total)). Подскажите вашу цену?")
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle(result.title).helperScreen("Смета по документам: \(result.title)", details: "Итого \(CalculationEngine.money(t.total)); разделы: " + result.sections.map { "\($0.title) \(CalculationEngine.money($0.total))" }.joined(separator: "; "))

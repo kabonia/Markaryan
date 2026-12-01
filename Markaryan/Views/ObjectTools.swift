@@ -104,6 +104,7 @@ struct ObjectPurchaseView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Закупка объекта").navigationBarTitleDisplayMode(.inline).featureIntro(.purchase)

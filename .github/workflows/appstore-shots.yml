@@ -1,7 +1,8 @@
 name: App Store — скриншоты
 
-# Снимает экраны на симуляторе на 4 языках, добавляет подписи и фирменный фон (1320 × 2868, iPhone 6,9″)
-# и кладёт готовые PNG в ветку appstore-shots: appstore-shots/<язык магазина>/NN_маршрут.png.
+# Снимает экраны на симуляторе на 4 языках, добавляет подписи и фирменный фон (1320 × 2868, iPhone 6,9″;
+# 2064 × 2752, iPad 13″) и кладёт готовые PNG в ветку appstore-shots: appstore-shots/<язык магазина>/NN_маршрут.png
+# и ipad_NN_маршрут.png. App Store Connect различает iPhone и iPad по размеру картинки.
 # Запуск: Actions → «App Store — скриншоты» → Run workflow (или изменить fastlane/screenshots.json).
 on:
   push:
@@ -60,10 +61,35 @@ jobs:
             xcrun simctl io "$UDID" screenshot "raw/$key/$n.png"
           done
           ls -R raw | head -60
+      - name: Съёмка экранов на iPad 13″
+        run: |
+          IPAD=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          pads=[x for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPad Pro') and '13' in x['name']]
+          pads=pads or [x for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPad Pro')]
+          print(pads[-1]['udid'])")
+          xcrun simctl shutdown "$UDID" || true
+          xcrun simctl boot "$IPAD"
+          xcrun simctl bootstatus "$IPAD" -b
+          APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$IPAD" "$APP"
+          xcrun simctl status_bar "$IPAD" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+          xcrun simctl privacy "$IPAD" grant location "$BID" || true
+          python3 tools/appstore_frames.py plan | while read -r key lang locale n route; do
+            mkdir -p "raw-ipad/$key"
+            xcrun simctl terminate "$IPAD" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$IPAD" "$BID" -AppleLanguages "($lang)" -AppleLocale "$locale" -onboardingCompleted YES -screenshotRoute "$route"
+            sleep 8
+            xcrun simctl io "$IPAD" screenshot "raw-ipad/$key/$n.png"
+          done
+          ls -R raw-ipad | head -20
       - name: Подписи и фон
         run: |
           python3 -m pip install --quiet --user pillow || python3 -m pip install --quiet --break-system-packages pillow
           python3 tools/appstore_frames.py compose raw out
+          python3 tools/appstore_frames.py compose raw-ipad out ipad
       - name: В ветку appstore-shots
         run: |
           cd out

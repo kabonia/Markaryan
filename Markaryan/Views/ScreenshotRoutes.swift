@@ -79,6 +79,8 @@ enum ScreenshotRoute {
             NavigationStack { FinishTryOnView() }
         } else if route == "ideas" {
             NavigationStack { IdeasGalleryView() }
+        } else if route == "furniture" {
+            NavigationStack { FurnitureDemoRoute() }
         } else if route == "manualroom" {
             NavigationStack { ManualRoomView() }
         } else if route == "planimage" {
@@ -106,6 +108,24 @@ enum ScreenshotRoute {
             FeatureIntroSheet(intro: intro)
         } else {
             Text("Неизвестный маршрут: \(route)")
+        }
+    }
+}
+/// Редактор мебели на примере квартиры — проверка «Дуо» (план и 3D вместе) на телефоне, iPad и широком экране.
+struct FurnitureDemoRoute: View {
+    struct Target { let plan: FloorPlan.ID; let proposal: UUID }
+    @EnvironmentObject private var store: AppStore
+    @State private var target: Target?
+
+    var body: some View {
+        Group {
+            if let target { FurnitureEditorView(planID: target.plan, proposalID: target.proposal) } else { ProgressView() }
+        }
+        .onAppear {
+            guard target == nil, let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }),
+                  let proposal = room.proposals.first else { return }
+            if !store.floorPlans.contains(where: { $0.id == room.id }) { store.floorPlans.append(room) }
+            target = Target(plan: room.id, proposal: proposal.id)
         }
     }
 }

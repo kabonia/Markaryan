@@ -21,6 +21,10 @@ struct FurnitureEditorView: View {
     @State private var confirmDiscard = false
     @State private var sizing: Int?
     @State private var query = ""
+    /// «Дуо»: план и 3D вместе.
+    @AppStorage("furniture.duo") private var duo = true
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var duoMoving = false
 
     /// Цвета мебели на выбор (вручную, поверх палитры концепции).
     static let colors: [(String, String)] = [
@@ -87,7 +91,10 @@ struct FurnitureEditorView: View {
         let walls = PlanWalls.numbered(plan)
         var shown = proposal
         shown.furniture = furniture
+        // Широкий экран (iPad, разложенный iPhone Duo): план и 3D рядом; телефон — друг под другом.
+        let layout = sizeClass == .regular && duo ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
         return VStack(spacing: 12) {
+          layout {
             GeometryReader { geo in
                 let viewport = PlanViewport(plan: plan, width: Double(geo.size.width), height: Double(geo.size.height), margin: FloorPlanCanvas.margin(compact: false))
                 ZStack {
@@ -100,7 +107,26 @@ struct FurnitureEditorView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .padding(.horizontal, 16)
+            if duo {
+                // 3D той же комнаты: касание выбирает предмет, палец на выбранном — двигает его по полу.
+                DuoSceneView(plan: plan, proposal: shown, selected: selected,
+                             onPick: { index in selected = index },
+                             onMove: { index, point, ended in
+                                 guard furniture.indices.contains(index) else { return }
+                                 if !duoMoving { history.append(furniture); duoMoving = true }
+                                 furniture[index] = FurnitureEditor.move(furniture[index], to: point, walls: walls, snap: snap)
+                                 if ended { duoMoving = false; recheck(plan) }
+                             })
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .padding(.horizontal, 16)
+                    .overlay(alignment: .topLeading) {
+                        Text("3D").font(.caption2.weight(.heavy)).foregroundStyle(.white)
+                            .padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.45), in: Capsule()).padding(24)
+                    }
+            }
+          }
             controls(plan, walls: walls)
+                .readableWidth(720)
         }
         .padding(.vertical, 12)
     }
@@ -226,6 +252,7 @@ struct FurnitureEditorView: View {
                     .opacity(history.isEmpty ? 0.5 : 1)
             }
             Toggle("Прилипать к стенам", isOn: $snap).font(.subheadline).tint(Theme.orange)
+            Toggle("Дуо: план и 3D вместе", isOn: $duo).font(.subheadline).tint(Theme.orange)
             if issues.isEmpty {
                 Label("Проходы, двери и окна свободны", systemImage: "checkmark.seal.fill").font(.footnote).foregroundStyle(Theme.success)
             } else {

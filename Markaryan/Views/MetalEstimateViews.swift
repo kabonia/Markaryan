@@ -111,6 +111,7 @@ struct MetalEstimateParamsView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)

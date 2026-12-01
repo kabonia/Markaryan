@@ -92,6 +92,7 @@ struct FinishTryOnView: View {
             }
             .padding(20)
             .animation(.snappy(duration: 0.3), value: result != nil)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle(title.tr).navigationBarTitleDisplayMode(.inline)

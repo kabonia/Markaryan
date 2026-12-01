@@ -1,0 +1,129 @@
+import SwiftUI
+import SceneKit
+
+// MARK: - «Дуо»: план и 3D одновременно. Мебель двигается на плане — 3D обновляется сразу; в 3D её можно
+// выбрать касанием и перетащить пальцем по полу.
+
+struct DuoSceneView: UIViewRepresentable {
+    let plan: FloorPlan
+    let proposal: DesignProposal
+    let selected: Int?
+    var onPick: (Int?) -> Void
+    /// Предмет перетащили по полу: номер, точка на плане, палец отпущен.
+    var onMove: (Int, PlanPoint, Bool) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: DuoSceneView
+        weak var view: SCNView?
+        var shown: [DesignFurniture] = []
+        var rebuild: DispatchWorkItem?
+        var marker = SCNNode()
+        init(_ parent: DuoSceneView) { self.parent = parent }
+
+        /// Новая сцена с тем же ракурсом камеры (пересборка — не чаще раза в 0,15 с, пока палец двигает мебель).
+        func scheduleRebuild() {
+            rebuild?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.build() }
+            rebuild = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+        }
+
+        func build() {
+            guard let view else { return }
+            let scene = Room3DBuilder.scene(plan: parent.plan, proposal: parent.proposal, mode: .top)
+            let camera = scene.rootNode.childNode(withName: "camera", recursively: false)
+            if let old = view.pointOfView, let camera { camera.simdWorldTransform = old.simdWorldTransform }
+            view.scene = scene
+            view.pointOfView = camera
+            shown = parent.proposal.furniture
+            marker = SCNNode()
+            scene.rootNode.addChildNode(marker)
+            highlight()
+        }
+
+        /// Выбранный предмет — оранжевая рамка на полу.
+        func highlight() {
+            marker.childNodes.forEach { $0.removeFromParentNode() }
+            guard let index = parent.selected, parent.proposal.furniture.indices.contains(index) else { return }
+            let item = parent.proposal.furniture[index]
+            let plane = SCNPlane(width: CGFloat(item.width + 0.12), height: CGFloat(item.depth + 0.12))
+            let material = SCNMaterial()
+            material.diffuse.contents = UIColor.systemOrange.withAlphaComponent(0.35)
+            material.lightingModel = .constant
+            material.isDoubleSided = true
+            plane.firstMaterial = material
+            let node = SCNNode(geometry: plane)
+            node.eulerAngles = SCNVector3(-Float.pi / 2, -Float(item.rotation * .pi / 180), 0)
+            node.position = SCNVector3(Float(item.x), 0.03, Float(item.y))
+            marker.addChildNode(node)
+        }
+
+        private func furnitureIndex(at point: CGPoint) -> Int? {
+            guard let view else { return nil }
+            for hit in view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue]) {
+                var node: SCNNode? = hit.node
+                while let current = node {
+                    if let name = current.name, name.hasPrefix("furniture-"), let index = Int(name.dropFirst(10)) { return index }
+                    node = current.parent
+                }
+            }
+            return nil
+        }
+
+        /// Точка пола (y = 0) под пальцем.
+        private func floorPoint(_ point: CGPoint) -> PlanPoint? {
+            guard let view else { return nil }
+            let near = view.unprojectPoint(SCNVector3(Float(point.x), Float(point.y), 0))
+            let far = view.unprojectPoint(SCNVector3(Float(point.x), Float(point.y), 1))
+            let dy = far.y - near.y
+            guard abs(dy) > 1e-5 else { return nil }
+            let t = -near.y / dy
+            guard t > 0 else { return nil }
+            return PlanPoint(x: Double(near.x + (far.x - near.x) * t), y: Double(near.z + (far.z - near.z) * t))
+        }
+
+        @objc func tap(_ g: UITapGestureRecognizer) {
+            parent.onPick(furnitureIndex(at: g.location(in: g.view)))
+        }
+
+        @objc func pan(_ g: UIPanGestureRecognizer) {
+            guard let index = parent.selected, let p = floorPoint(g.location(in: g.view)) else { return }
+            let ended = g.state == .ended || g.state == .cancelled
+            parent.onMove(index, p, ended)
+        }
+
+        /// Палец на выбранном предмете — двигаем его; иначе — крутим камеру.
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard g is UIPanGestureRecognizer, let selected = parent.selected else { return true }
+            return furnitureIndex(at: g.location(in: g.view)) == selected
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> SCNView {
+        let view = SCNView()
+        view.allowsCameraControl = true
+        view.defaultCameraController.interactionMode = .orbitTurntable
+        view.antialiasingMode = .multisampling4X
+        view.backgroundColor = UIColor(Theme.panel)
+        context.coordinator.view = view
+        context.coordinator.build()
+        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
+        // Камера ждёт: сначала проверяем, не тащат ли выбранный предмет.
+        for recognizer in view.gestureRecognizers ?? [] where recognizer !== pan && recognizer is UIPanGestureRecognizer {
+            recognizer.require(toFail: pan)
+        }
+        return view
+    }
+
+    func updateUIView(_ view: SCNView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        if coordinator.shown != proposal.furniture { coordinator.scheduleRebuild() } else { coordinator.highlight() }
+    }
+}

@@ -2,6 +2,8 @@ name: UI‑аудит — скриншоты в ветку
 
 # Снимает экраны на симуляторе (русский и английский) и кладёт JPEG в ветку ui-shots, чтобы их можно было
 # посмотреть без скачивания артефактов. Запуск: изменить .github/ui-shots.request (список маршрутов через пробел).
+# Строки «ipad: маршруты» — iPad 13″ вертикально, «ipadland: маршруты» — горизонтально,
+# «duo: маршруты» — iPhone со складным экраном, если есть такой симулятор, иначе iPad mini (близкий размер).
 on:
   push:
     branches: [audit-2026-11, ui-audit-2026-11]
@@ -46,7 +48,7 @@ jobs:
             -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | tail -5
       - name: Скриншоты (RU и EN)
         run: |
-          ROUTES=$(cat .github/ui-shots.request | grep -v '^#' | grep -v '^frames:' | tr '\n' ' ')
+          ROUTES=$(cat .github/ui-shots.request | grep -v '^#' | grep -v '^frames:' | grep -v '^ipad' | grep -v '^duo:' | tr '\n' ' ')
           APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl install "$UDID" "$APP"
@@ -87,6 +89,51 @@ jobs:
             ls -la shots/frames || true
           fi
           ls shots | head -80
+      - name: Широкие экраны (iPad, iPhone Duo)
+        run: |
+          APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          # Устройство: ipad — iPad Pro 13″; duo — складной iPhone, а если его симулятора нет — iPad mini.
+          pick() {
+            xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          kind=sys.argv[1]
+          d=json.load(sys.stdin)['devices']
+          all=[x for r,l in d.items() if 'iOS' in r for x in l]
+          if kind=='duo':
+              c=[x for x in all if x['name'].startswith('iPhone') and ('Fold' in x['name'] or 'Duo' in x['name'])] or [x for x in all if x['name'].startswith('iPad mini')]
+          else:
+              c=[x for x in all if x['name'].startswith('iPad Pro') and '13' in x['name']] or [x for x in all if x['name'].startswith('iPad')]
+          print(c[-1]['udid'] if c else '', c[-1]['name'] if c else '')" "$1"
+          }
+          shoot() {  # устройство, приставка файла, маршруты, доп. аргументы
+            local DEV=$1 TAG=$2 LIST=$3; shift 3
+            for r in $LIST; do
+              NAME="${r%@*}"; WAIT=8
+              case "$r" in *@*) WAIT="${r##*@}";; esac
+              xcrun simctl terminate "$DEV" "$BID" 2>/dev/null || true
+              xcrun simctl launch "$DEV" "$BID" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES -screenshotRoute "$NAME" "$@"
+              sleep "$WAIT"
+              xcrun simctl io "$DEV" screenshot "shots/$TAG-$(echo $NAME | tr ':' '-').png"
+            done
+          }
+          for KIND in ipad duo; do
+            P=$(grep "^$KIND:" .github/ui-shots.request | cut -d: -f2- | tr '\n' ' ' || true)
+            L=$( [ "$KIND" = ipad ] && grep '^ipadland:' .github/ui-shots.request | cut -d: -f2- | tr '\n' ' ' || true)
+            [ -z "$(echo $P $L)" ] && continue
+            read -r DEV DNAME <<< "$(pick $KIND)"
+            [ -z "$DEV" ] && { echo "Нет симулятора для $KIND"; continue; }
+            echo "$KIND: $DNAME"
+            xcrun simctl shutdown "$UDID" 2>/dev/null || true
+            xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+            xcrun simctl install "$DEV" "$APP"
+            xcrun simctl status_bar "$DEV" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+            shoot "$DEV" "$KIND" "$P"
+            [ -n "$(echo $L)" ] && shoot "$DEV" "${KIND}land" "$L" -screenshotLandscape YES
+            xcrun simctl shutdown "$DEV" || true
+          done
+          for f in shots/*.png; do [ -f "$f" ] && { sips -s format jpeg -s formatOptions 55 -Z 1100 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; }; done
+          ls shots | grep -E '^(ipad|duo)' || true
       - name: В ветку ui-shots
         run: |
           cd shots

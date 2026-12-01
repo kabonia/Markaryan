@@ -252,6 +252,7 @@ struct PhotoCountView: View {
                 InfoNote(text: "Счёт по фото — быстрая проверка поставки, а не замена приёмки. При плотной укладке ИИ может пропустить или задвоить предметы: проверьте метки и поправьте касанием.")
             }
             .padding(20)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
@@ -575,9 +576,14 @@ final class CountCameraController: NSObject, ObservableObject, AVCapturePhotoCap
 
     func stop() { queue.async { if self.session.isRunning { self.session.stopRunning() } } }
 
-    func capture() {
+    @MainActor func capture() {
+        // Снимок — так же, как видно на экране (iPad могут держать горизонтально).
+        let angle = CameraOrientation.videoAngle(CameraOrientation.interface)
         queue.async {
             guard self.session.isRunning else { return }
+            if let connection = self.output.connection(with: .video), connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            }
             self.output.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
         }
     }
@@ -593,11 +599,27 @@ struct CameraPreview: UIViewRepresentable {
     final class PreviewView: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        nonisolated(unsafe) var started: NSObjectProtocol?
+
+        deinit { if let started { NotificationCenter.default.removeObserver(started) } }
+
+        /// Поворот экрана меняет размер — заодно поворачиваем картинку камеры горизонтом вниз.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let angle = CameraOrientation.videoAngle(window?.windowScene?.interfaceOrientation ?? .portrait)
+            if let connection = previewLayer.connection, connection.isVideoRotationAngleSupported(angle), connection.videoRotationAngle != angle {
+                connection.videoRotationAngle = angle
+            }
+        }
     }
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
         view.previewLayer.session = session
         view.previewLayer.videoGravity = .resizeAspectFill
+        // Камера запускается в фоне: как только поток пошёл, выставляем поворот.
+        view.started = NotificationCenter.default.addObserver(forName: AVCaptureSession.didStartRunningNotification, object: session, queue: .main) { [weak view] _ in
+            view?.setNeedsLayout()
+        }
         return view
     }
     func updateUIView(_ uiView: PreviewView, context: Context) {}

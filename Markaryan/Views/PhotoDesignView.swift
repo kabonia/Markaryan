@@ -60,6 +60,7 @@ struct PhotoDesignView: View {
             .padding(20)
             .animation(.snappy(duration: 0.3), value: results.count)
             .animation(.snappy(duration: 0.3), value: source != nil)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)

@@ -127,6 +127,7 @@ struct ManualRoomView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Комната по размерам").navigationBarTitleDisplayMode(.inline)
@@ -299,6 +300,7 @@ struct PlanFromImageView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("План по картинке").navigationBarTitleDisplayMode(.inline)
@@ -409,6 +411,7 @@ struct DesignFinishPicker: View {
                     .disabled(wall == nil && floor == nil && ceiling == nil)
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Отделка").navigationBarTitleDisplayMode(.inline)

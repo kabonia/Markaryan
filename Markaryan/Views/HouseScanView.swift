@@ -162,6 +162,7 @@ struct HouseScanView: View {
                 HouseScansInline()
             }
             .padding(24)
+            .readableWidth()
         }
     }
 

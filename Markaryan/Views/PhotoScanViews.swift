@@ -95,7 +95,7 @@ struct PhotoScanHubView: View {
                 uses
                 if !items.isEmpty {
                     Text("МОИ 3D‑МОДЕЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         ForEach(items) { item in
                             Button { opened = item } label: { PhotoScanTile(item: item) }
                                 .buttonStyle(PremiumCardPressStyle())
@@ -107,6 +107,7 @@ struct PhotoScanHubView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Фото‑3D скан").navigationBarTitleDisplayMode(.inline)
@@ -755,6 +756,7 @@ struct PhotoModelView: View {
                 SaveToObjectButton(kind: .photoScan, id: item.id.uuidString, title: title, subtitle: item.createdAt.formatted(date: .abbreviated, time: .omitted))
             }
             .padding(16)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)

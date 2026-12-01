@@ -187,6 +187,7 @@ struct RoomScanView: View {
                 }
             }
             .padding(24)
+            .readableWidth()
         }
     }
 

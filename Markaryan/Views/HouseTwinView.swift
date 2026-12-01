@@ -136,6 +136,7 @@ struct HouseTwinView: View {
                 }
             }
             .padding(16)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Цифровой двойник").navigationBarTitleDisplayMode(.inline)

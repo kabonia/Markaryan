@@ -89,6 +89,7 @@ struct CalculatorsView: View {
                 InfoNote(text: "Объёмы и цены предварительные. Конструкции и нагрузки проверяются по проекту.")
             }
             .padding(20)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.immediately)
         .background(Theme.background)
@@ -901,6 +902,7 @@ struct AIVisionStudioView: View {
                 InfoNote(text: "Концепт помогает обсудить образ объекта. Реальные материалы, размеры, стоимость и рабочие решения уточняются по проекту и смете.")
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Визуализация ИИ").helperScreen("Визуализация ИИ").featureIntro(.facade)

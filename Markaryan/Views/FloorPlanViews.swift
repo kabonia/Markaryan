@@ -289,6 +289,7 @@ struct PlanMaterialsView: View {
                 InfoNote(text: "Перед закупкой перепроверьте ключевые размеры рулеткой.")
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Материалы и смета").helperScreen("Материалы и смета")

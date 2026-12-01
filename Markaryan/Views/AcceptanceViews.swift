@@ -114,7 +114,7 @@ struct FlatnessResult {
 
 enum FlatnessMeter {
     /// Несколько кадров глубины подряд (телефон неподвижен) → средняя глубина → плоскость → отклонения и карта.
-    static func measure(frames: [ARFrame], surface: SurfaceKind) -> FlatnessResult? {
+    static func measure(frames: [ARFrame], surface: SurfaceKind, orientation: UIImage.Orientation = .right) -> FlatnessResult? {
         guard let last = frames.last, let depth0 = last.sceneDepth?.depthMap ?? last.smoothedSceneDepth?.depthMap else { return nil }
         let w = CVPixelBufferGetWidth(depth0), h = CVPixelBufferGetHeight(depth0)
         var sum = [Float](repeating: 0, count: w * h), count = [Float](repeating: 0, count: w * h)
@@ -183,13 +183,13 @@ enum FlatnessMeter {
         let meanZ = Double(-sz / n)
         let widthM = Double(x1 - x0) * meanZ / Double(fx), heightM = Double(y1 - y0) * meanZ / Double(fy)
         let tol = Float(surface.flatnessMM / 2)
-        let image = heatmap(frame: last, residual: residual, w: w, h: h, tolerance: tol)
+        let image = heatmap(frame: last, residual: residual, w: w, h: h, tolerance: tol, orientation: orientation)
         return FlatnessResult(spanMM: span, bumpMM: p95, dipMM: -p5, slopeMMPerM: slope, areaM2: widthM * heightM, distance: meanZ,
                               image: image, okFlat: span <= surface.flatnessMM + 1, okSlope: slope <= surface.slopeMMPerM * 1.5)
     }
 
     /// Кадр камеры + полупрозрачная карта: зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма.
-    private static func heatmap(frame: ARFrame, residual: [Float], w: Int, h: Int, tolerance: Float) -> UIImage {
+    private static func heatmap(frame: ARFrame, residual: [Float], w: Int, h: Int, tolerance: Float, orientation: UIImage.Orientation) -> UIImage {
         let ci = CIImage(cvPixelBuffer: frame.capturedImage)
         let context = CIContext()
         let size = CGSize(width: 1280, height: 960)
@@ -215,7 +215,7 @@ enum FlatnessMeter {
             if let overlay { cg.interpolationQuality = .none; cg.draw(overlay, in: CGRect(origin: .zero, size: size)) }
         }
         guard let cg = landscape.cgImage else { return landscape }
-        return UIImage(cgImage: cg, scale: 1, orientation: .right)
+        return UIImage(cgImage: cg, scale: 1, orientation: orientation)
     }
 }
 
@@ -308,8 +308,9 @@ struct FlatnessScanView: View {
             if failed { Text("Не хватило точек глубины: подойдите ближе, включите свет, не двигайте телефон.").font(.caption).foregroundStyle(Theme.danger) }
             PrimaryButton(title: measuring ? "Меряем… не двигайте" : "Измерить", icon: "ruler") {
                 measuring = true; failed = false
+                let orientation = CameraOrientation.image(CameraOrientation.interface)
                 camera.capture { frames in
-                    let r = FlatnessMeter.measure(frames: frames, surface: surface)
+                    let r = FlatnessMeter.measure(frames: frames, surface: surface, orientation: orientation)
                     measuring = false
                     if let r { result = r; Haptics.success() } else { failed = true; Haptics.warning() }
                 }
@@ -426,6 +427,7 @@ struct AcceptanceView: View {
                 if acceptance.checks.isEmpty { howTo } else { summary; checksList; actions }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Приёмка").navigationBarTitleDisplayMode(.inline).featureIntro(.acceptance)

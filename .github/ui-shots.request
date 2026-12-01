@@ -1,9 +1,10 @@
-# Проверка 01.12 (3): всё как у планировщиков — каталог, участок, ссылки, панорамы 360°, галерея идей
-design
+# Проверка 01.12 (4): iPad и iPhone Duo — колонка по центру, плитки по ширине, вкладки сбоку, план и 3D рядом
+furniture
 manualroom
-planimage
 photoscan
-twin
 ideas
 frames:pano
 frames:mesh
+ipad: root home design furniture calcs photoscan billing
+ipadland: root furniture
+duo: root furniture photoscan

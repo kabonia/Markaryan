@@ -467,6 +467,8 @@ enum Room3DBuilder {
                 let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror)
                 node.position = SCNVector3(Float(item.x), 0.02, Float(item.y))
                 node.eulerAngles.y = -Float(item.rotation * .pi / 180)
+                // Имя — номер предмета: в режиме «Дуо» по нему выбирают и двигают мебель прямо в 3D.
+                node.name = "furniture-\(index)"
                 scene.rootNode.addChildNode(node)
             }
         } else {
@@ -898,6 +900,7 @@ struct RenderResultView: View {
                 InfoNote(text: "Фото создано ИИ по 3D‑макету. Материалы и детали — художественные; размеры и расстановка соответствуют плану.")
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationTitle("Фотореализм").helperScreen("Фотореализм")

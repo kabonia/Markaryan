@@ -13,7 +13,7 @@ struct FloorPlansView: View {
                 // Разделы — всегда вверху, крупно; под каждым — что получите, чтобы не путаться.
                 VStack(alignment: .leading, spacing: 12) {
                     SectionTitle(eyebrow: "Что сделать", title: "Разделы дизайна")
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         Button { store.showRoomScan = true } label: {
                             DesignTile(icon: "cube.transparent", title: "Скан комнаты", subtitle: "План, 3D, дизайн и расчёт материалов", badge: "iPhone Pro", accent: Theme.orange)
                         }
@@ -68,6 +68,7 @@ struct FloorPlansView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .confirmationDialog("Удалить комнату со всеми дизайнами и чертежами?", isPresented: Binding(get: { planToDelete != nil }, set: { if !$0 { planToDelete = nil } }), titleVisibility: .visible) {

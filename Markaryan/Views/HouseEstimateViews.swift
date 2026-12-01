@@ -178,6 +178,7 @@ struct HouseEstimateParamsView: View {
                 HouseVisualCard(params: p)
             }
             .padding(20)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
