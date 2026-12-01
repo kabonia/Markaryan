@@ -39,6 +39,8 @@ struct FloorPlansView: View {
                         NavigationLink { PlanFromImageView() } label: { SecondaryActionLabel(title: "План по картинке", icon: "doc.viewfinder") }
                     }
                     .buttonStyle(PremiumPressStyle())
+                    NavigationLink { RoomTemplatesView() } label: { SecondaryActionLabel(title: "Готовые комнаты с мебелью и отделкой", icon: "square.grid.2x2") }
+                        .buttonStyle(PremiumPressStyle())
                     NavigationLink { IdeasGalleryView() } label: { SecondaryActionLabel(title: "Галерея идей: примеры и стили", icon: "sparkles.rectangle.stack") }
                         .buttonStyle(PremiumPressStyle())
                 }

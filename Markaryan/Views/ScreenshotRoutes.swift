@@ -81,6 +81,8 @@ enum ScreenshotRoute {
             NavigationStack { IdeasGalleryView() }
         } else if route == "furniture" {
             NavigationStack { FurnitureDemoRoute() }
+        } else if route == "templates" {
+            NavigationStack { RoomTemplatesView() }
         } else if route == "finishpicker" {
             NavigationStack { FurnitureDemoRoute(finishes: true) }
         } else if route.hasPrefix("room3d") {

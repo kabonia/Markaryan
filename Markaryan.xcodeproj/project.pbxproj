@@ -64,6 +64,8 @@
 		AA10000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */; };
 		AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */; };
 		AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */; };
+		C158F9A5A7405007917F9ED2 /* Markaryan/Views/RoomTemplatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C258F9A5A7405007917F9ED2 /* Markaryan/Views/RoomTemplatesView.swift */; };
+		C197E3FF14001CA9B6C6967C /* Markaryan/Core/RoomTemplates.swift in Sources */ = {isa = PBXBuildFile; fileRef = C297E3FF14001CA9B6C6967C /* Markaryan/Core/RoomTemplates.swift */; };
 		C139265DB0F5AD6F4FF94547 /* Markaryan/Core/SurfaceFinishes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C239265DB0F5AD6F4FF94547 /* Markaryan/Core/SurfaceFinishes.swift */; };
 		C15018E0AFEBBA0C24983FF3 /* Markaryan/Core/GLBExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25018E0AFEBBA0C24983FF3 /* Markaryan/Core/GLBExport.swift */; };
 		C1ED9E2979A3E240DA75C622 /* Markaryan/Views/Adaptive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2ED9E2979A3E240DA75C622 /* Markaryan/Views/Adaptive.swift */; };
@@ -194,6 +196,8 @@
 		AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoCountView.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserRegion.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RegionViews.swift; sourceTree = "<group>"; };
+		C258F9A5A7405007917F9ED2 /* Markaryan/Views/RoomTemplatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RoomTemplatesView.swift; sourceTree = "<group>"; };
+		C297E3FF14001CA9B6C6967C /* Markaryan/Core/RoomTemplates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomTemplates.swift; sourceTree = "<group>"; };
 		C239265DB0F5AD6F4FF94547 /* Markaryan/Core/SurfaceFinishes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SurfaceFinishes.swift; sourceTree = "<group>"; };
 		C25018E0AFEBBA0C24983FF3 /* Markaryan/Core/GLBExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/GLBExport.swift; sourceTree = "<group>"; };
 		C2ED9E2979A3E240DA75C622 /* Markaryan/Views/Adaptive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/Adaptive.swift; sourceTree = "<group>"; };
@@ -365,6 +369,8 @@
 				AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */,
 				AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */,
 				AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */,
+				C258F9A5A7405007917F9ED2 /* Markaryan/Views/RoomTemplatesView.swift */,
+				C297E3FF14001CA9B6C6967C /* Markaryan/Core/RoomTemplates.swift */,
 				C239265DB0F5AD6F4FF94547 /* Markaryan/Core/SurfaceFinishes.swift */,
 				C25018E0AFEBBA0C24983FF3 /* Markaryan/Core/GLBExport.swift */,
 				C2ED9E2979A3E240DA75C622 /* Markaryan/Views/Adaptive.swift */,
@@ -675,6 +681,8 @@
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,
 				AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */,
+				C158F9A5A7405007917F9ED2 /* Markaryan/Views/RoomTemplatesView.swift in Sources */,
+				C197E3FF14001CA9B6C6967C /* Markaryan/Core/RoomTemplates.swift in Sources */,
 				C139265DB0F5AD6F4FF94547 /* Markaryan/Core/SurfaceFinishes.swift in Sources */,
 				C15018E0AFEBBA0C24983FF3 /* Markaryan/Core/GLBExport.swift in Sources */,
 				C1ED9E2979A3E240DA75C622 /* Markaryan/Views/Adaptive.swift in Sources */,
