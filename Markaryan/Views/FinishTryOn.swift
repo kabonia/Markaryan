@@ -18,7 +18,7 @@ struct FinishSwatch: Identifiable, Hashable {
 struct FinishFloor: Identifiable, Hashable {
     let id: String
     let name: String
-    var image: UIImage? { Bundle.main.url(forResource: "floor-\(id)", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) } }
+    var image: UIImage? { UserMaterialFiles.image(id) ?? Bundle.main.url(forResource: "floor-\(id)", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) } }
 }
 
 enum FinishCatalog {
@@ -51,6 +51,8 @@ struct FinishTryOnView: View {
     @State private var source: UIImage?
     @State private var wall: FinishSwatch? = FinishCatalog.walls[3]
     @State private var floor: FinishFloor? = FinishCatalog.floors[0]
+    @ObservedObject private var materials = UserMaterialStore.shared
+    @State private var addingMaterial = false
     @State private var ceiling: FinishSwatch?
     @State private var result: UIImage?
     @State private var progress: Double?
@@ -76,7 +78,8 @@ struct FinishTryOnView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
-                StepsBar(steps: ["Фото", "Отделка", "Результат"], current: source == nil ? 0 : (result == nil ? 1 : 2))
+                StepsBar(steps: ["Фото", "Отделка", "Результат"], current: source == nil ? 0 : (result == nil ? 1 : 2),
+                         hint: source == nil ? "сфотографируйте комнату с порога" : (result == nil ? "выберите стены, пол и потолок — затем «Примерить»" : "сравните «до» и «после», сохраните фото"))
                 photoCard
                 if source != nil {
                     choices
@@ -169,6 +172,11 @@ struct FinishTryOnView: View {
             row(title: "Пол", value: floor?.name) {
                 keepChip(selected: floor == nil) { floor = nil }
                 ForEach(FinishCatalog.floors) { item in floorChip(item, selected: floor == item) { floor = item } }
+                ForEach(materials.items(for: .floor)) { material in
+                    let item = FinishFloor(id: material.key, name: material.name)
+                    floorChip(item, selected: floor == item) { floor = item }
+                }
+                Button { addingMaterial = true } label: { AddUserMaterialTile(size: 46) }.buttonStyle(.plain)
             }
             row(title: "Потолок", value: ceiling?.name) {
                 keepChip(selected: ceiling == nil) { ceiling = nil }
@@ -177,6 +185,9 @@ struct FinishTryOnView: View {
         }
         .padding(16)
         .panelCard(22)
+        .sheet(isPresented: $addingMaterial) {
+            UserMaterialEditor(use: .floor) { material in floor = FinishFloor(id: material.key, name: material.name) }
+        }
     }
 
     private func row<Content: View>(title: String, value: String?, @ViewBuilder content: () -> Content) -> some View {

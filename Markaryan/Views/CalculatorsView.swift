@@ -436,6 +436,8 @@ struct CalculatorView: View {
     var body: some View {
         ScrollView { VStack(alignment: .leading, spacing: 20) {
             SectionTitle(eyebrow: kind.category.title, title: kind.title)
+            StepsBar(steps: ["Размеры", "Расчёт", "Цены"], current: result == nil ? 0 : (cityPrices == nil ? 1 : 2),
+                     hint: result == nil ? "впишите размеры и нажмите «Рассчитать»" : (cityPrices == nil ? "проверьте объёмы — ниже можно узнать цены по городу" : "сохраните расчёт или отправьте"))
             if let measurementNote { InfoNote(text: measurementNote) }
             VStack(alignment: .leading, spacing: 10) {
                 Text("Объект").font(.subheadline).foregroundStyle(Theme.muted)

@@ -128,7 +128,8 @@ struct DocEstimateNewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Шаги сметы по документам: что загрузить, что настроить, что получите.
-                StepsBar(steps: ["Документы", "Настройки", "Смета"], current: docs.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).count <= 10 ? 0 : 1)
+                StepsBar(steps: ["Документы", "Настройки", "Смета"], current: docs.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).count <= 10 ? 0 : 1,
+                         hint: docs.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).count <= 10 ? "загрузите чертежи, ТЗ или таблицу — или опишите работы текстом" : "проверьте город и настройки — затем «Рассчитать смету»")
                 field("Название объекта") { TextField("Например: Жилой дом 10×12, Сочи", text: $title).foregroundStyle(Theme.ink) }
                 HStack {
                     Label("Цены: \(store.projectCity)", systemImage: "location.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)

@@ -52,6 +52,10 @@ enum WallFinishCatalog {
 
     static func finish(_ id: String?) -> WallFinish? {
         guard let id, !id.isEmpty else { return nil }
+        if let user = UserMaterialFiles.material(id) {
+            return WallFinish(id: id, name: user.name, kind: .stone, hex: UserMaterialFiles.averageHex(id), repeatSize: user.sizeMeters,
+                              roughness: 0.6, english: "custom wall finish from a product photo")
+        }
         return all.first { $0.id == id }
     }
 
@@ -59,6 +63,7 @@ enum WallFinishCatalog {
 
     /// Картинка одного повтора. base — цвет стены (обои, белёный кирпич); nil — цвет образца.
     static func texture(_ finish: WallFinish, base: UIColor? = nil) -> UIImage {
+        if let photo = UserMaterialFiles.image(finish.id) { return photo }
         let color = base ?? UIColor(hexString: finish.hex) ?? .white
         let key = "\(finish.id)-\(SurfaceArt.hex(color))" as NSString
         if let cached = cache.object(forKey: key) { return cached }
@@ -137,6 +142,23 @@ enum FurnitureMaterialCatalog {
     /// Главные поверхности предмета (те, что окрашены его основным цветом) получают выбранный материал;
     /// ножки, ручки и стекло остаются как были.
     static func apply(_ id: String, to node: SCNNode, baseColor: UIColor, tint: UIColor?) {
+        if let user = UserMaterialFiles.material(id), let photo = UserMaterialFiles.image(id) {
+            let repeats = Float(1 / max(0.05, max(user.sizeMeters.width, user.sizeMeters.height)))
+            var done = Set<ObjectIdentifier>()
+            node.enumerateHierarchy { child, _ in
+                for surface in child.geometry?.materials ?? [] where !done.contains(ObjectIdentifier(surface)) {
+                    guard let current = surface.diffuse.contents as? UIColor, SurfaceArt.same(current, baseColor) else { continue }
+                    done.insert(ObjectIdentifier(surface))
+                    surface.lightingModel = .physicallyBased
+                    surface.diffuse.contents = photo
+                    surface.diffuse.wrapS = .repeat; surface.diffuse.wrapT = .repeat
+                    surface.diffuse.contentsTransform = SCNMatrix4MakeScale(repeats, repeats, 1)
+                    surface.roughness.contents = 0.7
+                    surface.metalness.contents = 0.0
+                }
+            }
+            return
+        }
         guard let material = material(id) else { return }
         let color = tint ?? UIColor(hexString: material.hex) ?? baseColor
         var done = Set<ObjectIdentifier>()

@@ -154,6 +154,8 @@ struct FloorPlanDetailView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PlanStepBar(step: $step, done: flow.done)
+                Text(stepHint(step, hasConcept: !plan.proposals.isEmpty))
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
                         .transition(.opacity)
@@ -175,6 +177,15 @@ struct FloorPlanDetailView: View {
             .animation(.snappy(duration: 0.32), value: step)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// Что делать на этом шаге — одной строкой.
+    private func stepHint(_ step: PlanStep, hasConcept: Bool) -> String {
+        switch step {
+        case .measure: return String(format: "Шаг %lld из %lld: %@".tr, 1, 3, "проверьте размеры; материалы и цены — ниже. Дальше — «Дизайн».".tr)
+        case .design: return String(format: "Шаг %lld из %lld: %@".tr, 2, 3, (hasConcept ? "двигайте мебель, меняйте отделку — или создайте ещё вариант." : "нажмите «Выбрать стиль и создать дизайн» — ИИ расставит мебель и подберёт отделку.").tr)
+        case .result: return String(format: "Шаг %lld из %lld: %@".tr, 3, 3, "3D, прогулка, фото и презентация для заказчика.".tr)
+        }
     }
 
     /// Step 1: the room as scanned — the plan, the main numbers, 3D and the plan editor; every other number

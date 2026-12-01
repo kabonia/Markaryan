@@ -81,6 +81,10 @@ enum ScreenshotRoute {
             NavigationStack { IdeasGalleryView() }
         } else if route == "furniture" {
             NavigationStack { FurnitureDemoRoute() }
+        } else if route == "usermaterials" {
+            NavigationStack { UserMaterialsView().onAppear { UserMaterialDemo.seed() } }
+        } else if route == "usermaterial-add" {
+            UserMaterialEditor(use: .floor)
         } else if route == "floors" {
             NavigationStack { FloorsDemoRoute() }
         } else if route == "templates" {
@@ -150,6 +154,11 @@ struct Room3DDemoRoute: View {
 
     static func sample(_ finish: String) -> (plan: FloorPlan, proposal: DesignProposal)? {
         guard let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }), var proposal = room.proposals.first else { return nil }
+        if finish == "userfloor" {
+            let (floorKey, wallKey) = UserMaterialDemo.seed()
+            proposal.floor.pattern = floorKey
+            proposal.walls.pattern = wallKey
+        }
         if finish == "stairs" {
             let b = room.bounds
             // Камера стоит в верхнем левом углу и смотрит в комнату — лестница у дальней (правой) стены.
@@ -195,6 +204,28 @@ struct FloorsDemoRoute: View {
             store.floorPlans.append(contentsOf: rooms)
             apartmentID = id
         }
+    }
+}
+/// Образцы «своих материалов» для проверочных кадров: шахматная плитка 30 × 30 (пол) и полосатые обои 53 см (стены).
+@MainActor enum UserMaterialDemo {
+    @discardableResult static func seed() -> (floor: String, wall: String) {
+        let store = UserMaterialStore.shared
+        func art(_ draw: (CGContext, CGFloat) -> Void) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512)).image { ctx in draw(ctx.cgContext, 512) }
+        }
+        let floor = store.items.first { $0.name == "Плитка шахматка 30×30" } ?? store.add(image: art { c, s in
+            for i in 0..<2 { for j in 0..<2 {
+                c.setFillColor((i + j) % 2 == 0 ? UIColor(white: 0.92, alpha: 1).cgColor : UIColor(red: 0.18, green: 0.25, blue: 0.3, alpha: 1).cgColor)
+                c.fill(CGRect(x: CGFloat(i) * s / 2, y: CGFloat(j) * s / 2, width: s / 2, height: s / 2))
+            } }
+            c.setFillColor(UIColor.systemRed.cgColor); c.fill(CGRect(x: 0, y: 0, width: s, height: 10))   // верх картинки — красная полоса
+        }, name: "Плитка шахматка 30×30", uses: [.floor], width: 30, height: 30, price: 1890)
+        let wall = store.items.first { $0.name == "Обои «Полоса»" } ?? store.add(image: art { c, s in
+            c.setFillColor(UIColor(red: 0.86, green: 0.82, blue: 0.74, alpha: 1).cgColor); c.fill(CGRect(x: 0, y: 0, width: s, height: s))
+            c.setFillColor(UIColor(red: 0.42, green: 0.52, blue: 0.47, alpha: 1).cgColor)
+            for k in 0..<4 { c.fill(CGRect(x: CGFloat(k) * s / 4, y: 0, width: s / 10, height: s)) }
+        }, name: "Обои «Полоса»", uses: [.wall], width: 53, height: 53, price: 650)
+        return (floor?.key ?? "", wall?.key ?? "")
     }
 }
 #endif

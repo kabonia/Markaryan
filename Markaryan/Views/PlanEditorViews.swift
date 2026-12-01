@@ -25,6 +25,8 @@ struct FurnitureEditorView: View {
     @AppStorage("furniture.duo") private var duo = true
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var duoMoving = false
+    @ObservedObject private var materials = UserMaterialStore.shared
+    @State private var addingMaterial = false
 
     /// Цвета мебели на выбор (вручную, поверх палитры концепции).
     static let colors: [(String, String)] = [
@@ -129,6 +131,23 @@ struct FurnitureEditorView: View {
                 .readableWidth(720)
         }
         .padding(.vertical, 12)
+    }
+
+    /// Свой материал (фото образца) для предмета.
+    private func userMaterialChip(_ material: UserMaterial, selected: Int) -> some View {
+        let chosen = furniture.indices.contains(selected) && furniture[selected].material == material.key
+        return Button { change { if furniture.indices.contains(selected) { furniture[selected].material = material.key } } } label: {
+            HStack(spacing: 5) {
+                if let image = UserMaterialFiles.image(material.key) {
+                    Image(uiImage: image).resizable().scaledToFill().frame(width: 14, height: 14).clipShape(Circle())
+                }
+                Text(material.name).font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: Capsule())
+            .overlay(Capsule().strokeBorder(chosen ? Theme.gold : .clear, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
     }
 
     private func materialChip(_ material: FurnitureMaterial?, selected: Int) -> some View {
@@ -259,6 +278,18 @@ struct FurnitureEditorView: View {
                     HStack(spacing: 6) {
                         materialChip(nil, selected: selected)
                         ForEach(FurnitureMaterialCatalog.all) { materialChip($0, selected: selected) }
+                        ForEach(materials.items(for: .furniture)) { userMaterialChip($0, selected: selected) }
+                        Button { addingMaterial = true } label: {
+                            Label("Свой", systemImage: "plus").font(.caption2.weight(.semibold)).foregroundStyle(Theme.orange)
+                                .padding(.horizontal, 10).padding(.vertical, 7)
+                                .overlay(Capsule().strokeBorder(Theme.orange.opacity(0.5), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])))
+                        }
+                        .buttonStyle(.plain)
+                        .sheet(isPresented: $addingMaterial) {
+                            UserMaterialEditor(use: .furniture) { material in
+                                change { if furniture.indices.contains(selected) { furniture[selected].material = material.key } }
+                            }
+                        }
                     }
                     .padding(.vertical, 2).padding(.horizontal, 3)
                 }

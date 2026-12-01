@@ -94,7 +94,8 @@ struct ManualRoomView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                StepsBar(steps: ["Форма", "Размеры", "Двери и окна"], current: plan == nil ? 1 : 2)
+                StepsBar(steps: ["Форма", "Размеры", "Двери и окна"], current: plan == nil ? 1 : 2,
+                         hint: plan == nil ? "впишите ширину, длину и высоту потолка" : "отметьте дверь и окно — затем «Создать комнату»")
                 Text("Без скана: задайте размеры рулеткой или из плана — получите план, 3D, дизайн и расчёт материалов.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 StepCard(number: 1, title: "Форма комнаты") {
@@ -266,7 +267,8 @@ struct PlanFromImageView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                StepsBar(steps: ["Картинка плана", "ИИ читает", "Проверьте"], current: step)
+                StepsBar(steps: ["Картинка плана", "ИИ читает", "Проверьте"], current: step,
+                         hint: step == 0 ? "сфотографируйте план или выберите скриншот — затем «Прочитать план»" : (step == 1 ? "ждите 20–40 секунд" : "проверьте комнаты и размеры — затем «Создать квартиру»"))
                 Text("Сфотографируйте или выберите план квартиры: от застройщика, БТИ или нарисованный от руки с размерами. ИИ найдёт комнаты, стены, двери и окна — получится квартира для дизайна, 3D и сметы.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 StepCard(number: 1, title: "Картинка плана") {
@@ -388,6 +390,8 @@ struct DesignFinishPicker: View {
     /// Обои, плитка, рейки, кирпич, камень; nil — покраска.
     @State private var wallPattern: WallFinish?
     @State private var paintChosen = false
+    @ObservedObject private var materials = UserMaterialStore.shared
+    @State private var adding: UserMaterial.Use?
 
     var body: some View {
         ScrollView {
@@ -403,6 +407,10 @@ struct DesignFinishPicker: View {
                         HStack(alignment: .top, spacing: 10) {
                             patternTile(nil)
                             ForEach(WallFinishCatalog.all) { patternTile($0) }
+                            ForEach(materials.items(for: .wall)) { material in
+                                if let finish = WallFinishCatalog.finish(material.key) { patternTile(finish) }
+                            }
+                            Button { adding = .wall } label: { AddUserMaterialTile() }.buttonStyle(.plain)
                         }
                         .padding(6)
                     }
@@ -410,7 +418,7 @@ struct DesignFinishPicker: View {
                 StepCard(number: 2, title: "Пол") {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
-                            ForEach(FinishCatalog.floors) { item in
+                            ForEach(FinishCatalog.floors + materials.items(for: .floor).map { FinishFloor(id: $0.key, name: $0.name) }) { item in
                                 Button { Haptics.tap(); floor = item } label: {
                                     Group {
                                         if let image = item.image { Image(uiImage: image).resizable().scaledToFill() } else { Theme.panelRaised }
@@ -425,7 +433,10 @@ struct DesignFinishPicker: View {
                         .padding(6)
                     }
                     if let floor { Text(floor.name.tr).font(.caption).foregroundStyle(Theme.muted) }
+                    Button { adding = .floor } label: { Label("Свой материал пола: фото плитки или ламината", systemImage: "plus.circle").font(.caption.weight(.semibold)) }
+                        .foregroundStyle(Theme.orange)
                 }
+                costs
                 StepCard(number: 3, title: "Потолок") {
                     chips(FinishCatalog.ceilings, selected: ceiling) { ceiling = $0 }
                 }
@@ -436,12 +447,40 @@ struct DesignFinishPicker: View {
             .readableWidth()
         }
         .background(Theme.background)
+        .sheet(item: $adding) { use in
+            UserMaterialEditor(use: use) { material in
+                if use == .floor { floor = FinishFloor(id: material.key, name: material.name) }
+                else { wallPattern = WallFinishCatalog.finish(material.key); paintChosen = false }
+            }
+        }
         .navigationTitle("Отделка").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
         .onAppear {
             // Уже выбранная отделка стен — подсвечена.
             let current = store.floorPlans.first { $0.id == planID }?.proposals.first { $0.id == proposalID }
             if wallPattern == nil { wallPattern = WallFinishCatalog.finish(current?.walls.pattern) }
+        }
+    }
+
+    /// Сколько своего материала нужно на комнату и сколько это стоит (если указана цена), с запасом 10 %.
+    @ViewBuilder private var costs: some View {
+        if let plan = store.floorPlans.first(where: { $0.id == planID }) {
+            let surfaces = RoomMaterials.surfaces(plan)
+            let lines: [(String, Double, UserMaterial)] = [
+                wallPattern.flatMap { UserMaterialFiles.material($0.id) }.map { ("Стены".tr, surfaces.wallsNet * 1.1, $0) },
+                floor.flatMap { UserMaterialFiles.material($0.id) }.map { ("Пол".tr, surfaces.floor * 1.1, $0) },
+            ].compactMap { $0 }
+            if !lines.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("СВОИ МАТЕРИАЛЫ НА КОМНАТУ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        let amount = String(format: "%@: %@ — %@ м² с запасом 10 %%".tr, line.0, line.2.name, CalculationEngine.format((line.1 * 10).rounded() / 10))
+                        Text(line.2.pricePerM2.map { amount + " × " + CalculationEngine.money($0) + " = " + CalculationEngine.money(line.1 * $0) } ?? amount)
+                            .font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(14).panelCard(16)
+            }
         }
     }
 
@@ -513,6 +552,12 @@ struct DesignFinishPicker: View {
             plan.proposals[index].floor.material = floor.name
             plan.proposals[index].floor.color = info.hex
             plan.proposals[index].floor.english = info.english
+            plan.proposals[index].floor.pattern = floor.id
+        } else if let floor, let user = UserMaterialFiles.material(floor.id) {
+            plan.proposals[index].floor.material = user.name
+            plan.proposals[index].floor.color = UserMaterialFiles.averageHex(floor.id)
+            plan.proposals[index].floor.english = "custom floor finish from a product photo (\(user.sizeText))"
+            plan.proposals[index].floor.pattern = floor.id
         }
         if let ceiling {
             plan.proposals[index].ceiling.material = "Потолок: \(ceiling.name)"

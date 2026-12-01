@@ -81,7 +81,8 @@ struct PhotoScanHubView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 hero
-                StepsBar(steps: ["Снять", "iPhone соберёт", "Мерить и править"], current: items.isEmpty ? 0 : 2)
+                StepsBar(steps: ["Снять", "iPhone соберёт", "Мерить и править"], current: items.isEmpty ? 0 : 2,
+                         hint: items.isEmpty ? "выберите «Предмет» или «Территорию» и обойдите объект" : "откройте модель — меряйте, правьте, выгружайте")
                 if PhotoScanStore.captureSupported {
                     HStack(spacing: 10) {
                         startTile(icon: "cube.fill", title: "Предмет", text: "Куча, мебель, деталь, техника", area: false)

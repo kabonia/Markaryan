@@ -421,6 +421,8 @@ struct AcceptanceView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 hero
+                StepsBar(steps: ["Замер или фото", "Дефекты", "Акт"], current: acceptance.checks.isEmpty ? 0 : (problems.isEmpty ? 2 : 1),
+                         hint: acceptance.checks.isEmpty ? "померьте ровность лидаром или снимите фото — ИИ найдёт дефекты" : (problems.isEmpty ? "всё исправлено — отправьте акт" : "отметьте исправленное — затем сформируйте акт"))
                 tools
                 if finding { HStack(spacing: 10) { ProgressView(); Text("Ищем дефекты…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity) }
                 if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
