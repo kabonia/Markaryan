@@ -1,6 +1,7 @@
 import SwiftUI
 import SceneKit
 import AVFoundation
+import AVKit
 
 // MARK: - Фото‑тур: фотореалистичные кадры (ИИ по точному 3D проекта) играют как видео —
 // камера медленно наезжает, кадры перетекают, мини‑карта‑синька показывает, где мы и куда смотрим.
@@ -136,8 +137,13 @@ struct RenderWalkView: View {
     var onCine: (() -> Void)?
     /// Открыть 3D‑модель (быстрый просмотр без рендера).
     var onModel: (() -> Void)?
+    /// Подписи комнат по кадрам, когда плана квартиры нет (сохранённая прогулка из «Мои файлы»).
+    var roomNames: [String] = []
+    /// Только что нарисована и сохранена — сказать, где она и что с ней можно делать.
+    var justSaved = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: AppStore
+    @State private var sharingLink = false
     @State private var shown = 0
     @State private var incoming: Int?
     @State private var phase: CGFloat = 0
@@ -150,6 +156,7 @@ struct RenderWalkView: View {
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
     @State private var note: String?
+    @State private var saved: SavedNotice?
 
     var body: some View {
         GeometryReader { geo in
@@ -187,11 +194,47 @@ struct RenderWalkView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
             }
         }
+        .overlay {
+            if sharingLink {
+                VStack(spacing: 12) {
+                    ProgressView().tint(Theme.goldLight)
+                    Text("Готовим ссылку для клиента…").font(.headline).foregroundStyle(.white)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.7))
+            }
+        }
         .statusBarHidden()
         .task(id: autoplay) { await walkOn() }
+        .onAppear {
+            if justSaved {
+                saved = SavedNotice(text: "Прогулка сохранена: гулять по ней снова — бесплатно, она в «Профиль → Мои файлы». В меню «•••» — видео 4K, кадры и ссылка для клиента.".tr)
+            }
+        }
         .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(isPresented: Binding(get: { shareImages != nil }, set: { if !$0 { shareImages = nil } })) {
             ActivityShareSheet(items: shareImages ?? [])
+        }
+    }
+
+    /// Подпись комнаты кадра: по плану квартиры, а без плана — из сохранённой прогулки.
+    private func roomName(_ index: Int) -> String {
+        if let map, frames.indices.contains(index), let r = frames[index].room, map.rooms.indices.contains(r) { return map.rooms[r].name }
+        return roomNames.indices.contains(index) ? roomNames[index] : ""
+    }
+
+    /// Прогулка для клиента: страница в браузере без приложения, ссылка — сразу в буфере и в «Отправить».
+    private func shareLink() async {
+        guard !sharingLink else { return }
+        autoplay = false
+        sharingLink = true
+        defer { sharingLink = false }
+        do {
+            let url = try await WalkShareLink.create(frames: frames, title: title, rooms: frames.indices.map { roomName($0) })
+            UIPasteboard.general.url = url
+            Haptics.success()
+            withAnimation { saved = SavedNotice(text: "Ссылка для клиента готова и скопирована — действует 60 дней.".tr, files: [url]) }
+        } catch {
+            note = error.localizedDescription
         }
     }
 
@@ -264,11 +307,15 @@ struct RenderWalkView: View {
                 }
                 Spacer()
                 Menu {
-                    if let onCine { Button { dismiss(); onCine() } label: { Label("Кино‑видео с движением камеры", systemImage: "film") } }
-                    Button { Task { await export(vertical: false) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
-                    Button { Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
-                    Button { shareFrames() } label: { Label("Поделиться кадрами", systemImage: "photo.on.rectangle") }
-                    if let onModel { Button { dismiss(); onModel() } label: { Label("3D‑модель (без рендера)", systemImage: "cube") } }
+                    Section("Прогулка сохранена — откроется снова бесплатно") {
+                        if let onCine { Button { dismiss(); onCine() } label: { Label("Кино‑видео с движением камеры", systemImage: "film") } }
+                        Button { Task { await export(vertical: false) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
+                        Button { Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
+                        Button { Task { await shareLink() } } label: { Label("Ссылка для клиента — смотреть в браузере", systemImage: "link") }
+                        Button { Task { await saveFrames() } } label: { Label("Сохранить кадры в «Фото»", systemImage: "square.and.arrow.down") }
+                        Button { shareFrames() } label: { Label("Отправить кадры", systemImage: "square.and.arrow.up") }
+                        if let onModel { Button { dismiss(); onModel() } label: { Label("3D‑модель (без рендера)", systemImage: "cube") } }
+                    }
                 } label: {
                     Image(systemName: "ellipsis").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
                 }
@@ -279,8 +326,8 @@ struct RenderWalkView: View {
                 .accessibilityLabel("Закрыть")
             }
             .padding(.horizontal, 16).padding(.top, 8)
-            if let map, frames.indices.contains(shown), let r = frames[shown].room, map.rooms.indices.contains(r) {
-                Text(map.rooms[r].name + " · " + String(format: "точка %lld из %lld".tr, shown + 1, frames.count))
+            if frames.indices.contains(shown), !roomName(shown).isEmpty {
+                Text(roomName(shown) + " · " + String(format: "точка %lld из %lld".tr, shown + 1, frames.count))
                     .font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.vertical, 7).background(.black.opacity(0.4), in: Capsule())
             }
@@ -292,6 +339,9 @@ struct RenderWalkView: View {
             }
             Spacer()
             if let note { Text(note.tr).font(.caption).foregroundStyle(.white).padding(10).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12)) }
+            if let saved {
+                SavedNoticeBar(notice: saved, onShare: { share = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
+            }
             HStack(spacing: 10) {
                 step("Назад", icon: "chevron.left") { go((shown - 1 + frames.count) % max(1, frames.count)) }
                 Button { Haptics.tap(); hint = false; autoplay.toggle() } label: {
@@ -345,9 +395,27 @@ struct RenderWalkView: View {
         do {
             let url = try await PhotoTourVideo.render(frames: frames, map: map, vertical: vertical, title: title) { exporting = $0 }
             Haptics.success()
-            share = SharedFile(url: url)
             store.registerMeaningfulAction()
+            // Видео — сразу в «Фото» и в «Мои файлы» (раньше оно жило во временной папке до закрытия окна «Поделиться»).
+            MyFiles.add(file: url, to: .videos, title: title)
+            if await MediaSaver.save(videos: [url]) {
+                withAnimation { saved = SavedNotice(text: "Видео 4K сохранено в «Фото» и в «Мои файлы».".tr, files: [url]) }
+            } else {
+                note = "Нет доступа к «Фото» — видео есть в «Профиль → Мои файлы», можно отправить оттуда.".tr
+                share = SharedFile(url: url)
+            }
         } catch { note = error.localizedDescription }
+    }
+
+    /// Все кадры прогулки (фотореализм) — в «Фото».
+    private func saveFrames() async {
+        if await MediaSaver.save(images: frames.map(\.image)) {
+            Haptics.success()
+            withAnimation { saved = SavedNotice(text: String(format: "Кадров сохранено в «Фото»: %lld.".tr, frames.count)) }
+        } else {
+            note = "Нет доступа к «Фото» — отправьте кадры и сохраните их оттуда.".tr
+            shareFrames()
+        }
     }
 
     private func shareFrames() {
@@ -372,6 +440,7 @@ struct PhotoTourScreen: View {
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
     @State private var note: String?
+    @State private var saved: SavedNotice?
 
     var body: some View {
         ZStack {
@@ -391,10 +460,14 @@ struct PhotoTourScreen: View {
                 .padding(.leading, map == nil ? 0 : 120)
                 Spacer()
                 if let note { Text(note.tr).font(.caption).foregroundStyle(.white).padding(10).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12)) }
+                if let saved {
+                    SavedNoticeBar(notice: saved, onShare: { share = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
+                }
                 HStack(spacing: 10) {
                     Menu {
                         Button { Task { await export(vertical: false) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
                         Button { Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
+                        Button { Task { await saveFrames() } } label: { Label("Сохранить кадры в «Фото»", systemImage: "square.and.arrow.down") }
                     } label: {
                         Label("Видео тура", systemImage: "video.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.accentGradient, in: Capsule())
@@ -428,9 +501,27 @@ struct PhotoTourScreen: View {
         do {
             let url = try await PhotoTourVideo.render(frames: frames, map: map, vertical: vertical, title: title) { exporting = $0 }
             Haptics.success()
-            share = SharedFile(url: url)
             store.registerMeaningfulAction()
+            // Видео — сразу в «Фото» и в «Мои файлы» (раньше оно жило во временной папке до закрытия окна «Поделиться»).
+            MyFiles.add(file: url, to: .videos, title: title)
+            if await MediaSaver.save(videos: [url]) {
+                withAnimation { saved = SavedNotice(text: "Видео 4K сохранено в «Фото» и в «Мои файлы».".tr, files: [url]) }
+            } else {
+                note = "Нет доступа к «Фото» — видео есть в «Профиль → Мои файлы», можно отправить оттуда.".tr
+                share = SharedFile(url: url)
+            }
         } catch { note = error.localizedDescription }
+    }
+
+    /// Все кадры прогулки (фотореализм) — в «Фото».
+    private func saveFrames() async {
+        if await MediaSaver.save(images: frames.map(\.image)) {
+            Haptics.success()
+            withAnimation { saved = SavedNotice(text: String(format: "Кадров сохранено в «Фото»: %lld.".tr, frames.count)) }
+        } else {
+            note = "Нет доступа к «Фото» — отправьте кадры и сохраните их оттуда.".tr
+            shareFrames()
+        }
     }
 
     private func shareFrames() {
@@ -528,13 +619,54 @@ enum PhotoTourStore {
     static let interiorPrompt = "Transform this 3D render into a photorealistic high-end interior architectural visualization, like an Unreal Engine 5 or V-Ray archviz render: real materials (natural wood floor, matte plaster walls, soft fabrics, natural textures), soft natural daylight from the windows, warm recessed ceiling lights, realistic shadows and global illumination, a sunny landscape visible through the windows, tasteful decor (rugs, cushions, plants, art, lamps). Keep exactly the same camera angle, room geometry, walls, windows, doors, furniture placement and colors. No people, no text, no watermark."
     static let exteriorPrompt = "Transform this 3D render into a photorealistic architectural exterior visualization at golden hour, like an Unreal Engine 5 archviz render: real facade materials, the same roof covering and colors, glass windows with soft reflections, a landscaped lawn with trees and shrubs, a paved path, warm low sunlight with long soft shadows, blue sky with light clouds. Keep exactly the same house shape, proportions, roof, windows, door and camera angle. No people, no text, no watermark."
 
+    private static var root: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PhotoTours", isDirectory: true)
+    }
+
     private static func folder(_ key: String) -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PhotoTours", isDirectory: true)
-        let safe = key.replacingOccurrences(of: "/", with: "-")
-        return base.appendingPathComponent(safe, isDirectory: true)
+        root.appendingPathComponent(key.replacingOccurrences(of: "/", with: "-"), isDirectory: true)
     }
 
     private struct Meta: Codable { var room: Int?; var x: Double?; var y: Double?; var yaw: Double?; var pitch: Double? }
+    /// Подпись прогулки: название, когда сделана, комнаты кадров (подписи и ссылка клиенту — без плана квартиры).
+    private struct Info: Codable { var title: String; var createdAt: Date; var rooms: [String] }
+
+    /// Сохранённая прогулка: оплачена один раз — гулять, снимать видео и отправлять клиенту бесплатно, сколько угодно,
+    /// даже после смены дизайна (прежняя версия остаётся в «Мои файлы → Прогулки»).
+    struct SavedWalk: Identifiable, Hashable {
+        let key: String
+        var title: String
+        let date: Date
+        let frames: Int
+        let rooms: [String]
+        var id: String { key }
+    }
+
+    static func saved() -> [SavedWalk] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        return names.filter { !$0.hasSuffix("-partial") }.compactMap { name -> SavedWalk? in
+            let dir = root.appendingPathComponent(name, isDirectory: true)
+            guard let data = try? Data(contentsOf: dir.appendingPathComponent("meta.json")),
+                  let meta = try? JSONDecoder().decode([Meta].self, from: data), !meta.isEmpty else { return nil }
+            let info = (try? Data(contentsOf: dir.appendingPathComponent("info.json"))).flatMap { try? JSONDecoder().decode(Info.self, from: $0) }
+            let made = (try? FileManager.default.attributesOfItem(atPath: dir.path)[.creationDate]) as? Date
+            return SavedWalk(key: name, title: info?.title ?? "Прогулка".tr, date: info?.createdAt ?? made ?? .distantPast, frames: meta.count, rooms: info?.rooms ?? [])
+        }
+        .sorted { $0.date > $1.date }
+    }
+
+    static func cover(_ walk: SavedWalk) async -> UIImage? {
+        await UIImage(contentsOfFile: folder(walk.key).appendingPathComponent("0.jpg").path)?.byPreparingThumbnail(ofSize: CGSize(width: 640, height: 480))
+    }
+
+    static func rename(_ walk: SavedWalk, to title: String) {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let info = Info(title: name, createdAt: walk.date, rooms: walk.rooms)
+        if let data = try? JSONEncoder().encode(info) { try? data.write(to: folder(walk.key).appendingPathComponent("info.json")) }
+    }
+
+    static func delete(_ walk: SavedWalk) { try? FileManager.default.removeItem(at: folder(walk.key)) }
 
     static func load(_ key: String) -> [PhotoTourFrame]? {
         let dir = folder(key)
@@ -548,18 +680,47 @@ enum PhotoTourStore {
         return frames.count == meta.count ? frames : nil
     }
 
+    /// Готовые кадры незаконченной прогулки (по номеру ракурса): при повторе рисуются только недостающие.
+    private static func partialFolder(_ key: String) -> URL { folder(key + "-partial") }
+
+    static func partial(_ key: String, count: Int) -> [Int: UIImage] {
+        let dir = partialFolder(key)
+        var result: [Int: UIImage] = [:]
+        for index in 0..<count {
+            if let image = UIImage(contentsOfFile: dir.appendingPathComponent("\(index).jpg").path) { result[index] = image }
+        }
+        return result
+    }
+
+    static func savePartial(_ image: UIImage, index: Int, key: String) {
+        let dir = partialFolder(key)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? image.jpegData(compressionQuality: 0.92)?.write(to: dir.appendingPathComponent("\(index).jpg"))
+    }
+
+    static func clearPartial(_ key: String) { try? FileManager.default.removeItem(at: partialFolder(key)) }
+
+    /// Сколько кадров уже нарисовано (без чтения картинок — для цены на кнопке).
+    static func partialCount(_ key: String, count: Int) -> Int {
+        let dir = partialFolder(key)
+        return (0..<count).filter { FileManager.default.fileExists(atPath: dir.appendingPathComponent("\($0).jpg").path) }.count
+    }
+
     /// Кадры уже есть (без чтения картинок — для подписи на кнопке).
     static func exists(_ key: String) -> Bool {
         FileManager.default.fileExists(atPath: folder(key).appendingPathComponent("meta.json").path)
     }
 
-    static func save(_ frames: [PhotoTourFrame], key: String) {
+    static func save(_ frames: [PhotoTourFrame], key: String, title: String = "", rooms: [String] = []) {
         let dir = folder(key)
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for (index, frame) in frames.enumerated() { try? frame.image.jpegData(compressionQuality: 0.9)?.write(to: dir.appendingPathComponent("\(index).jpg")) }
         let meta = frames.map { Meta(room: $0.room, x: $0.pose?.x, y: $0.pose?.y, yaw: $0.pose?.yaw, pitch: $0.pose?.pitch) }
         if let data = try? JSONEncoder().encode(meta) { try? data.write(to: dir.appendingPathComponent("meta.json")) }
+        let info = Info(title: title.isEmpty ? "Прогулка".tr : title, createdAt: Date(), rooms: rooms)
+        if let data = try? JSONEncoder().encode(info) { try? data.write(to: dir.appendingPathComponent("info.json")) }
+        DispatchQueue.main.async { NotificationCenter.default.post(name: MyFiles.changed, object: nil) }
     }
 
     /// Ключ кэша: комнаты и их последние дизайны — новый дизайн, новый фото‑тур.
@@ -630,5 +791,337 @@ struct DemoHouseVisual: View {
         } else {
             LiveTwinDemo(paused: paused)
         }
+    }
+}
+
+// MARK: - «Мои файлы»: всё оплаченное и снятое — кадры, рендеры, видео, фото 4K — сохраняется само,
+// даже если человек не нажал «Сохранить». Отсюда — в «Фото», отправить или удалить.
+
+enum MyFiles {
+    static let changed = Notification.Name("MyFilesChanged")
+
+    enum Section: String, CaseIterable, Identifiable {
+        case renders, walks, videos, photos
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .renders: return "Визуализации".tr
+            case .walks: return "Кадры прогулок".tr
+            case .videos: return "Видео".tr
+            case .photos: return "Фото 4K".tr
+            }
+        }
+    }
+
+    struct Item: Identifiable, Hashable {
+        let url: URL
+        let section: Section
+        let date: Date
+        var id: URL { url }
+        var isVideo: Bool { ["mp4", "mov"].contains(url.pathExtension.lowercased()) }
+    }
+
+    static var root: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MyFiles", isDirectory: true)
+    }
+
+    static func folder(_ section: Section) -> URL {
+        let url = root.appendingPathComponent(section.rawValue, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private static func fileName(_ title: String, ext: String) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH-mm-ss"
+        let safe = String(title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").prefix(60))
+        return "\(format.string(from: Date())) \(safe) \(UUID().uuidString.prefix(4)).\(ext)"
+    }
+
+    private static func announce() {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) }
+    }
+
+    /// Кадр или фото — в «Мои файлы».
+    @discardableResult
+    static func add(_ image: UIImage, to section: Section, title: String) -> URL? {
+        let url = folder(section).appendingPathComponent(fileName(title, ext: "jpg"))
+        guard let data = image.jpegData(compressionQuality: 0.92), (try? data.write(to: url, options: .atomic)) != nil else { return nil }
+        announce()
+        return url
+    }
+
+    /// Готовый файл (видео) — копией в «Мои файлы».
+    @discardableResult
+    static func add(file source: URL, to section: Section, title: String) -> URL? {
+        let url = folder(section).appendingPathComponent(fileName(title, ext: source.pathExtension.isEmpty ? "mp4" : source.pathExtension))
+        guard (try? FileManager.default.copyItem(at: source, to: url)) != nil else { return nil }
+        announce()
+        return url
+    }
+
+    static func items() -> [Item] {
+        Section.allCases.flatMap { section -> [Item] in
+            let dir = root.appendingPathComponent(section.rawValue, isDirectory: true)
+            let urls = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.creationDateKey])) ?? []
+            return urls.map { url in
+                let date = (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
+                return Item(url: url, section: section, date: date)
+            }
+        }
+        .sorted { $0.date > $1.date }
+    }
+
+    static func delete(_ item: Item) {
+        try? FileManager.default.removeItem(at: item.url)
+        announce()
+    }
+
+    static func thumbnail(_ item: Item) async -> UIImage? {
+        if item.isVideo {
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: item.url))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 400, height: 400)
+            guard let frame = try? await generator.image(at: .zero) else { return nil }
+            return UIImage(cgImage: frame.image)
+        }
+        return await UIImage(contentsOfFile: item.url.path)?.byPreparingThumbnail(ofSize: CGSize(width: 320, height: 320))
+    }
+}
+
+struct MyFilesView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var items: [MyFiles.Item] = []
+    @State private var open: MyFiles.Item?
+    @State private var walks: [PhotoTourStore.SavedWalk] = []
+    @State private var openWalk: OpenWalk?
+    @State private var renaming: PhotoTourStore.SavedWalk?
+    @State private var deleting: PhotoTourStore.SavedWalk?
+    @State private var newTitle = ""
+
+    struct OpenWalk: Identifiable {
+        let id = UUID()
+        let walk: PhotoTourStore.SavedWalk
+        let frames: [PhotoTourFrame]
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Всё оплаченное и снятое — кадры, рендеры, видео и фото 4K — сохраняется здесь само, даже если вы не нажали «Сохранить». Отсюда можно сохранить в «Фото», отправить или удалить.")
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                if !walks.isEmpty {
+                    Text(("Прогулки".tr).uppercased() + " · \(walks.count)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("Оплачены один раз — гулять, снимать видео 4K и отправлять клиенту ссылкой можно бесплатно.")
+                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(walks) { walk in
+                                Button { openSaved(walk) } label: { SavedWalkCard(walk: walk) }
+                                    .buttonStyle(PremiumCardPressStyle())
+                                    .contextMenu {
+                                        Button { newTitle = walk.title; renaming = walk } label: { Label("Переименовать", systemImage: "pencil") }
+                                        Button(role: .destructive) { deleting = walk } label: { Label("Удалить", systemImage: "trash") }
+                                    }
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+                if items.isEmpty && walks.isEmpty {
+                    ContentUnavailableView {
+                        Label("Пока пусто", systemImage: "folder")
+                    } description: {
+                        Text("Сделайте визуализацию, прогулку по рендеру или видео — файлы появятся здесь.")
+                    }
+                }
+                ForEach(MyFiles.Section.allCases) { section in
+                    let list = items.filter { $0.section == section }
+                    if !list.isEmpty {
+                        Text(section.title.uppercased() + " · \(list.count)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+                            ForEach(list) { item in
+                                Button { open = item } label: { MyFileThumb(item: item) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .background(Theme.background)
+        .navigationTitle("Мои файлы")
+        .onAppear { reload() }
+        .onReceive(NotificationCenter.default.publisher(for: MyFiles.changed)) { _ in reload() }
+        .fullScreenCover(item: $open) { item in MyFileViewer(item: item) }
+        .fullScreenCover(item: $openWalk) { item in
+            RenderWalkView(frames: item.frames, map: nil, title: item.walk.title, roomNames: item.walk.rooms).environmentObject(store)
+        }
+        .alert("Название прогулки", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Название", text: $newTitle)
+            Button("Сохранить") { if let walk = renaming { PhotoTourStore.rename(walk, to: newTitle) }; reload() }
+            Button("Отмена", role: .cancel) {}
+        }
+        .confirmationDialog("Удалить прогулку? Гулять по ней снова можно будет только после новой оплаты.",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) { if let walk = deleting { PhotoTourStore.delete(walk) }; reload() }
+        }
+    }
+
+    private func reload() {
+        items = MyFiles.items()
+        walks = PhotoTourStore.saved()
+    }
+
+    private func openSaved(_ walk: PhotoTourStore.SavedWalk) {
+        guard let frames = PhotoTourStore.load(walk.key), !frames.isEmpty else { return }
+        Haptics.tap()
+        openWalk = OpenWalk(walk: walk, frames: frames)
+    }
+}
+
+struct MyFileThumb: View {
+    let item: MyFiles.Item
+    @State private var thumb: UIImage?
+
+    var body: some View {
+        Color.clear
+            .frame(height: 104).frame(maxWidth: .infinity)
+            .overlay {
+                if let thumb { Image(uiImage: thumb).resizable().scaledToFill() } else { Theme.panelRaised }
+            }
+            .overlay {
+                if item.isVideo { Image(systemName: "play.circle.fill").font(.largeTitle).foregroundStyle(.white).shadow(radius: 4) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .task(id: item.url) { thumb = await MyFiles.thumbnail(item) }
+            .accessibilityLabel(item.isVideo ? "Видео" : "Кадр")
+    }
+}
+
+struct MyFileViewer: View {
+    let item: MyFiles.Item
+    @Environment(\.dismiss) private var dismiss
+    @State private var player: AVPlayer?
+    @State private var share: SharedFile?
+    @State private var saved: SavedNotice?
+    @State private var note: String?
+    @State private var confirmDelete = false
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if item.isVideo {
+                VideoPlayer(player: player).ignoresSafeArea()
+                    .onAppear { player = AVPlayer(url: item.url); player?.play() }
+                    .onDisappear { player?.pause() }
+            } else if let image = UIImage(contentsOfFile: item.url.path) {
+                Image(uiImage: image).resizable().scaledToFit()
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.5), in: Circle())
+            }
+            .accessibilityLabel("Закрыть").padding(16)
+        }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 10) {
+                if let saved { SavedNoticeBar(notice: saved, onClose: { withAnimation { self.saved = nil } }) }
+                if let note { Text(note).font(.caption).foregroundStyle(.white).padding(10).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 12)) }
+                HStack(spacing: 10) {
+                    action("В «Фото»", icon: "square.and.arrow.down") { Task { await saveToPhotos() } }
+                    action("Отправить", icon: "square.and.arrow.up") { share = SharedFile(url: item.url) }
+                    action("Удалить", icon: "trash") { confirmDelete = true }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.bottom, 20)
+        }
+        .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
+        .confirmationDialog("Удалить файл из «Мои файлы»?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) { MyFiles.delete(item); dismiss() }
+        }
+    }
+
+    private func action(_ title: String, icon: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Label(title.tr, systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity).padding(.vertical, 13).background(.black.opacity(0.55), in: Capsule())
+        }
+        .buttonStyle(PremiumPressStyle())
+    }
+
+    private func saveToPhotos() async {
+        let ok = item.isVideo ? await MediaSaver.save(videos: [item.url])
+            : await MediaSaver.save(images: UIImage(contentsOfFile: item.url.path).map { [$0] } ?? [])
+        if ok {
+            Haptics.success()
+            withAnimation { saved = SavedNotice(text: "Сохранено в «Фото» → «Недавние».".tr) }
+        } else {
+            note = "Нет доступа к «Фото» — разрешите в Настройках или отправьте файл себе.".tr
+        }
+    }
+}
+
+// MARK: - Ссылка для клиента: прогулка открывается в браузере без приложения (/w/<id>, 60 дней)
+
+enum WalkShareLink {
+    static func create(frames: [PhotoTourFrame], title: String, rooms: [String]) async throws -> URL {
+        guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Ссылки работают через сервер приложения.") }
+        var request = AIServerConfig.request(base, "v1/share/walk", method: "POST", timeout: 180)
+        let items: [[String: Any]] = frames.prefix(12).enumerated().compactMap { index, frame in
+            guard let data = shrink(frame.image).jpegData(compressionQuality: 0.82) else { return nil }
+            return ["image": data.base64EncodedString(), "room": rooms.indices.contains(index) ? rooms[index] : ""]
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["title": title, "lang": AppLanguage.code, "frames": items])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status), let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let link = json["url"] as? String, let url = URL(string: link) else { throw ClaudeError.from(data, status: status) }
+        return url
+    }
+
+    /// Для браузера хватает 1600 px по длинной стороне: страница грузится быстро и на мобильном интернете.
+    private static func shrink(_ image: UIImage, maxSide: CGFloat = 1600) -> UIImage {
+        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        guard scale < 1 else { return image }
+        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+}
+
+/// Карточка сохранённой прогулки в «Мои файлы»: обложка, название, дата, «гулять бесплатно».
+struct SavedWalkCard: View {
+    let walk: PhotoTourStore.SavedWalk
+    @State private var cover: UIImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(width: 230, height: 150)
+                .overlay { if let cover { Image(uiImage: cover).resizable().scaledToFill() } else { Theme.panelRaised } }
+                .overlay(alignment: .bottomLeading) {
+                    Label("Гулять бесплатно", systemImage: "figure.walk").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.accentGradient, in: Capsule()).padding(10)
+                }
+                .clipped()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(walk.title).font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(walk.date.formatted(date: .abbreviated, time: .omitted) + " · " + String(format: "кадров: %lld".tr, walk.frames))
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            .padding(12)
+        }
+        .frame(width: 230)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+        .task(id: walk.key) { cover = await PhotoTourStore.cover(walk) }
+        .accessibilityElement(children: .combine)
     }
 }

@@ -286,7 +286,7 @@ struct FurnitureEditorView: View {
     private func barButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(.white).frame(width: 40, height: 40)
-                .background(.white.opacity(0.14), in: Circle())
+                .background(.white.opacity(0.14), in: Circle()).tapArea(2)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label.tr)
@@ -343,7 +343,7 @@ struct FurnitureEditorView: View {
                     Image(uiImage: item.image).resizable().scaledToFill().frame(width: 96, height: 96)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title).font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(item.title.tr).font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                         if item.isFinish {
                             Text(String(format: "Отделка · рисунок %@ × %@ см".tr, UserMaterial.format(item.tileWidthCM), UserMaterial.format(item.tileHeightCM)))
                                 .font(.caption).foregroundStyle(Theme.muted)
@@ -539,10 +539,10 @@ struct FurnitureEditorView: View {
                         Image(uiImage: reference.image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Поставить именно это:").font(.caption).foregroundStyle(Theme.muted)
-                            Text(reference.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(reference.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         }
                         Spacer()
-                        Button { editReference = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted) }
+                        Button { editReference = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted).tapArea(14) }
                             .accessibilityLabel("Убрать фото")
                     }
                 } else {
@@ -626,7 +626,7 @@ struct FurnitureEditorView: View {
                 if let image = UserMaterialFiles.image(material.key) {
                     Image(uiImage: image).resizable().scaledToFill().frame(width: 14, height: 14).clipShape(Circle())
                 }
-                Text(material.name).font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(material.name.tr).font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: Capsule())
@@ -708,7 +708,7 @@ struct FurnitureEditorView: View {
                 HStack(spacing: 8) {
                     ForEach(Array(furniture.enumerated()), id: \.offset) { index, item in
                         Button { Haptics.tap(); selected = index } label: {
-                            Text(item.name).font(.caption.weight(.semibold)).lineLimit(1)
+                            Text(item.name.tr).font(.caption.weight(.semibold)).lineLimit(1)
                                 .padding(.horizontal, 12).padding(.vertical, 8)
                                 .background(selected == index ? Theme.orange : (flagged.contains(index) ? Theme.danger.opacity(0.35) : Theme.panel), in: Capsule())
                                 .foregroundStyle(selected == index ? Theme.onAccent : Theme.ink)
@@ -744,14 +744,14 @@ struct FurnitureEditorView: View {
                     HStack(spacing: 8) {
                         Button { change { furniture[selected].color = nil } } label: {
                             Image(systemName: "paintpalette").font(.caption).frame(width: 30, height: 30).background(Theme.panelRaised, in: Circle())
-                                .overlay(Circle().strokeBorder(furniture[selected].color == nil ? Theme.gold : .clear, lineWidth: 2))
+                                .overlay(Circle().strokeBorder(furniture[selected].color == nil ? Theme.gold : .clear, lineWidth: 2)).tapArea(7)
                         }
                         .buttonStyle(.plain).accessibilityLabel("Цвет по концепции")
                         ForEach(Self.colors, id: \.0) { hex, name in
                             Button { change { furniture[selected].color = hex } } label: {
                                 Circle().fill(Color(hex: hex) ?? .gray).frame(width: 30, height: 30)
                                     .overlay(Circle().strokeBorder(.black.opacity(0.1), lineWidth: 1))
-                                    .overlay(Circle().strokeBorder(furniture[selected].color == hex ? Theme.gold : .clear, lineWidth: 2).padding(-3))
+                                    .overlay(Circle().strokeBorder(furniture[selected].color == hex ? Theme.gold : .clear, lineWidth: 2).padding(-3)).tapArea(7)
                             }
                             .buttonStyle(.plain).accessibilityLabel(name.tr)
                         }
@@ -1004,9 +1004,9 @@ struct PlanEditorView: View {
                     .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 if let error {
-                    Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
+                    Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
                 } else if let notice {
-                    Label(notice, systemImage: "checkmark.circle").font(.footnote).foregroundStyle(Theme.success)
+                    Label(notice.tr, systemImage: "checkmark.circle").font(.footnote).foregroundStyle(Theme.success)
                 }
 
                 Text("СТЕНЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
@@ -1048,7 +1048,7 @@ struct PlanEditorView: View {
                             Spacer(minLength: 8)
                             Text("\(PlanEditor.meters(object.width)) × \(PlanEditor.meters(object.depth)) м").font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
                             Button { removeObject(object.id, name: object.name) } label: {
-                                Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).frame(width: 34, height: 34)
+                                Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).frame(width: 34, height: 34).tapArea(5)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Убрать \(object.name)")
@@ -1115,7 +1115,7 @@ struct PlanEditorView: View {
                     Image(systemName: item.icon).foregroundStyle(Theme.orange).frame(width: 24).padding(.top, 2)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(item.detail).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                        Text(item.detail.tr).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "pencil").font(.caption).foregroundStyle(Theme.muted).padding(.top, 4)
@@ -1302,7 +1302,7 @@ struct OpeningFormView: View {
                 Text("«От начала» — по ходу нумерации стен, как на плане. Можно вводить в сантиметрах: 80 — это 0,8 м.")
             }
             if let error {
-                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.danger) }
+                Section { Label(error.tr, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.danger) }
             }
             if !isNew {
                 Section { Button("Удалить", role: .destructive) { onDelete(); dismiss() } }

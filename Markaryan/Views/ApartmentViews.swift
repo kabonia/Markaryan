@@ -46,7 +46,7 @@ struct ApartmentCanvas: View {
                 let center = p(room.labelPoint)
                 context.fill(Path(ellipseIn: CGRect(x: center.x - 11, y: center.y - 22, width: 22, height: 22)), with: .color(ink))
                 context.draw(Text("\(room.number)").font(.system(size: 11, weight: .bold)).foregroundColor(paper), at: CGPoint(x: center.x, y: center.y - 11))
-                context.draw(Text(room.name).font(.system(size: 10, weight: .semibold)).foregroundColor(ink), at: CGPoint(x: center.x, y: center.y + 7))
+                context.draw(Text(room.name.tr).font(.system(size: 10, weight: .semibold)).foregroundColor(ink), at: CGPoint(x: center.x, y: center.y + 7))
                 context.draw(Text(String(format: "%.1f м²", room.area).replacingOccurrences(of: ".", with: ",")).font(.system(size: 9).monospacedDigit()).foregroundColor(ink.opacity(0.75)), at: CGPoint(x: center.x, y: center.y + 20))
             }
         }
@@ -63,7 +63,7 @@ struct ApartmentRow: View {
             ApartmentCanvas(layout: apartment.levels.count > 1 ? ApartmentLayout(apartment, level: apartment.levels[0]) : apartment.layout, compact: true)
                 .frame(width: 92, height: 72).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 5) {
-                Text(apartment.name).font(.headline).foregroundStyle(Theme.ink)
+                Text(apartment.name.tr).font(.headline).foregroundStyle(Theme.ink)
                 Text("\(apartment.rooms.count) \(ApartmentView.roomsWord(apartment.rooms.count)) · \(CalculationEngine.format((apartment.area * 10).rounded() / 10)) м²")
                     .font(.caption).foregroundStyle(Theme.muted)
                 Text("Квартира целиком").font(.caption.weight(.semibold)).foregroundStyle(Theme.orange)
@@ -195,7 +195,7 @@ struct ApartmentView: View {
                     PlanStat(value: "\(CalculationEngine.format((layout.area * 10).rounded() / 10)) м²", title: "Площадь комнат")
                     PlanStat(value: "\(layout.rooms.count)", title: Self.roomsWord(layout.rooms.count).capitalized)
                 }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
 
                 Text("ЭКСПЛИКАЦИЯ ПОМЕЩЕНИЙ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
                 ForEach(layout.rooms) { room in
@@ -204,7 +204,7 @@ struct ApartmentView: View {
                             Text("\(room.number)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                                 .frame(width: 28, height: 28).background(Theme.orange, in: Circle())
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(room.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text(room.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                 let concepts = room.plan.proposals.count
                                 Text(concepts == 0 ? "Дизайн ещё не создан" : "Концепций: \(concepts)").font(.caption).foregroundStyle(Theme.muted)
                             }

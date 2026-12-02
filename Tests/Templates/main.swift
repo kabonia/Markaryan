@@ -23,5 +23,27 @@ for template in RoomTemplates.all {
         check(false, "\(template.id): \(issue.kind.rawValue) — \(issue.message) [\(names)]")
     }
 }
+// Вырожденные сканы не роняют проверку и геометрию: план без стен, нулевой площади, пустые многоугольники.
+let emptyPlan = FloorPlan(name: "Пусто", source: .contour, segments: [], objects: [], floorPolygon: [], ceilingHeight: 2.7, modelFilename: nil)
+let lonely = [DesignFurniture(name: "Стул", kind: "chair", x: 0, y: 0, width: 0.5, depth: 0.5, rotation: 0)]
+_ = LayoutCheck.issues(plan: emptyPlan, furniture: lonely)
+_ = LayoutCheck.issues(plan: emptyPlan, furniture: [])
+let flat = FloorPlan(name: "Ноль", source: .contour, segments: [PlanSegment(kind: .wall, start: PlanPoint(x: 0, y: 0), end: PlanPoint(x: 0, y: 0), height: 0)], objects: [], floorPolygon: [PlanPoint(x: 0, y: 0)], ceilingHeight: 0, modelFilename: nil)
+_ = LayoutCheck.issues(plan: flat, furniture: lonely)
+check(!PlanMath.convexOverlap([], lonely[0].footprint.corners), "пустой многоугольник ни с чем не пересекается")
+check(!lonely[0].footprint.overlaps(DesignFurniture(name: "Стол", kind: "table", x: 5, y: 5, width: 1, depth: 1, rotation: 0).footprint), "далёкие предметы не пересекаются")
+// Дверь шире 1,9 м (портал из скана) — не зона открывания на полкомнаты.
+if let base = RoomTemplates.all.lazy.compactMap({ $0.make(floorHex: "#9B7B5E", floorEnglish: "oak floor") }).first(where: { !$0.doors.isEmpty }) {
+    var wide = base
+    if let index = wide.segments.firstIndex(where: { $0.kind == PlanSegment.Kind.door }) {
+        let door = wide.segments[index]
+        let direction = (door.end - door.start) * (1 / max(1e-9, door.length))
+        wide.segments[index].end = door.start + direction * 3.0
+        let far = DesignFurniture(name: "Диван", kind: "sofa", x: door.start.x + direction.x * 1.5 + 2.2 * (wide.contains(PlanPoint(x: door.start.x + direction.y, y: door.start.y - direction.x)) ? direction.y : -direction.y),
+                                  y: door.start.y + direction.y * 1.5 + 2.2 * (wide.contains(PlanPoint(x: door.start.x + direction.y, y: door.start.y - direction.x)) ? -direction.x : direction.x),
+                                  width: 0.8, depth: 0.8, rotation: 0)
+        check(!LayoutCheck.issues(plan: wide, furniture: [far]).contains { $0.kind == .door }, "широкий портал не «мешает двери» в 2 м от него")
+    }
+}
 print(failures == 0 ? "Room templates tests passed: \(RoomTemplates.all.count)" : "Room templates: \(failures) problems")
 if failures > 0 { exit(1) }

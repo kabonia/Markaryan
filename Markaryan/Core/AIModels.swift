@@ -10,7 +10,9 @@ enum DesignModel: String, CaseIterable, Identifiable, Hashable {
     case gpt = "openai/gpt-6.2-astra"
     case gemini = "google/gemini-4-carbon"
 
-    static let standard: DesignModel = .opus
+    /// По умолчанию — Sonnet: замер 02.12 — концепция за 15 с против 34 с у Opus (оба со «средним» размышлением на сервере),
+    /// без ошибок расстановки, 13 предметов против 14; расстановку по правилам всё равно делает приложение.
+    static let standard: DesignModel = .sonnet
     var id: String { rawValue }
 
     var title: String {
@@ -25,8 +27,8 @@ enum DesignModel: String, CaseIterable, Identifiable, Hashable {
     /// Why one would pick it (prices of OpenRouter, November 2026).
     var note: String {
         switch self {
-        case .opus: return "Рекомендую: точнее держит правила расстановки · ≈ $0,10–0,15 за концепцию"
-        case .sonnet: return "Вдвое дешевле Opus"
+        case .opus: return "Самый подробный · концепция ≈ за 35 секунд"
+        case .sonnet: return "Рекомендую: концепция ≈ за 15 секунд, почти так же подробно"
         case .gpt: return "Модель OpenAI · вдвое дороже Opus"
         case .gemini: return "Модель Google · вдвое дешевле Opus"
         }
@@ -63,17 +65,21 @@ enum DesignModel: String, CaseIterable, Identifiable, Hashable {
 /// The image model that turns the exact 3D render of the scan into a photo without moving the walls or the furniture.
 /// The chosen model draws first; the others (and FLUX 3 at the end) step in when it fails.
 enum RenderModel: String, CaseIterable, Identifiable, Hashable {
+    case nanoBanana21 = "google/gemini-nano-banana-2.1"
     case nanoBananaPro = "google/gemini-3-pro-image"
     case gptImage = "openai/gpt-image-2.6-sunburst"
     case seedream = "bytedance-seed/seedream-5-0-pro"
 
-    static let standard: RenderModel = .nanoBananaPro
+    /// Замер 02.12 на одном 3D‑кадре: Nano Banana 2.1 точнее всех держит ракурс и расстановку, ≈ 25 с, $0,064;
+    /// Pro эффектнее, но сдвигает камеру и мебель (кадр бракует проверка геометрии), $0,14.
+    static let standard: RenderModel = .nanoBanana21
     /// The last resort when none of the three answers.
     static let lastResort = "black-forest-labs/flux-3-image"
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .nanoBanana21: return "Nano Banana 2.1"
         case .nanoBananaPro: return "Nano Banana Pro"
         case .gptImage: return "GPT Image 2.6 Sunburst"
         case .seedream: return "Seedream 5.0 Pro"
@@ -82,7 +88,8 @@ enum RenderModel: String, CaseIterable, Identifiable, Hashable {
 
     var note: String {
         switch self {
-        case .nanoBananaPro: return "Рекомендую: держит ракурс · ≈ 20 с · ≈ $0,13 за кадр"
+        case .nanoBanana21: return "Рекомендую: точнее всех держит ракурс и расстановку · ≈ 25 с"
+        case .nanoBananaPro: return "Эффектнее, но может сдвинуть ракурс и мебель"
         case .gptImage: return "Лучшее качество картинки · медленнее и дороже"
         case .seedream: return "Точнее всех совпадает с 3D‑моделью · ≈ $0,045 за кадр · ≈ 2 мин"
         }

@@ -267,13 +267,13 @@ struct HouseTwinView: View {
             HStack(spacing: 6) {
                 ForEach(days, id: \.0) { item in
                     Button { day = date(month: item.1, day: item.2); updateSun() } label: {
-                        Text(item.0.tr).font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 6)
+                        Text(item.0.tr).font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 6).tapArea(8, .vertical)
                             .background(sameDay(item.1, item.2) ? Theme.orange : Theme.panelRaised, in: Capsule())
                             .foregroundStyle(sameDay(item.1, item.2) ? Theme.onAccent : Theme.ink)
                     }
                 }
                 Button { day = Calendar.current.startOfDay(for: Date()); hour = Double(Calendar.current.component(.hour, from: Date())) + Double(Calendar.current.component(.minute, from: Date())) / 60; updateSun() } label: {
-                    Text("Сейчас").font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 6).background(Theme.accentTint, in: Capsule())
+                    Text("Сейчас").font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 6).tapArea(8, .vertical).background(Theme.accentTint, in: Capsule())
                 }
             }
             HStack {
@@ -351,12 +351,12 @@ struct HouseTwinView: View {
             Button { scene.movingObject = scene.movingObject == o.id ? nil : o.id } label: {
                 Image(systemName: "arrow.up.and.down.and.arrow.left.and.right").font(.subheadline.weight(.semibold))
                     .foregroundStyle(scene.movingObject == o.id ? Theme.onAccent : Theme.orange)
-                    .frame(width: 36, height: 36).background(scene.movingObject == o.id ? Theme.orange : Theme.accentTint, in: Circle())
+                    .frame(width: 36, height: 36).background(scene.movingObject == o.id ? Theme.orange : Theme.accentTint, in: Circle()).tapArea(4)
             }
             .accessibilityLabel("Передвинуть")
             Button { scene.removeUserObject(o.id); Haptics.tap() } label: {
                 Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
-                    .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+                    .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle()).tapArea(4)
             }
             .accessibilityLabel("Убрать")
         }
@@ -385,7 +385,7 @@ struct HouseTwinView: View {
                             onEdited()
                         } label: {
                             Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
-                                .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+                                .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle()).tapArea(4)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Убрать")
@@ -428,13 +428,13 @@ struct HouseTwinView: View {
             Button { scene.movingObject = scene.movingObject == o.id ? nil : o.id } label: {
                 Image(systemName: "arrow.up.and.down.and.arrow.left.and.right").font(.subheadline.weight(.semibold))
                     .foregroundStyle(scene.movingObject == o.id ? Theme.onAccent : Theme.orange)
-                    .frame(width: 36, height: 36).background(scene.movingObject == o.id ? Theme.orange : Theme.accentTint, in: Circle())
+                    .frame(width: 36, height: 36).background(scene.movingObject == o.id ? Theme.orange : Theme.accentTint, in: Circle()).tapArea(4)
             }
             .disabled(st.hidden)
             .accessibilityLabel("Передвинуть")
             Button { scene.setHidden(o.id, !st.hidden); Haptics.tap() } label: {
                 Image(systemName: st.hidden ? "eye.slash" : "eye").font(.subheadline.weight(.semibold)).foregroundStyle(st.hidden ? Theme.muted : Theme.orange)
-                    .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+                    .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle()).tapArea(4)
             }
             .accessibilityLabel(st.hidden ? "Показать" : "Убрать")
         }
@@ -508,7 +508,7 @@ struct HouseTwinView: View {
             scene.frameHouse(shooter, angle: angle)
             let base = renderer.snapshot(atTime: 0, with: CGSize(width: 1536, height: 1152), antialiasingMode: .multisampling4X)
             do {
-                frames.append(PhotoTourFrame(image: try await store.photorealRender(base, prompt: PhotoTourStore.exteriorPrompt).image))
+                frames.append(PhotoTourFrame(image: try await store.photorealRender(base, prompt: PhotoTourStore.exteriorPrompt, library: .walks).image))
             } catch {
                 houseNote = error.localizedDescription
                 if frames.isEmpty { return }
@@ -564,7 +564,7 @@ struct HouseTwinView: View {
                     .disabled(pricing)
                 PaidNote(kind: "priceEstimate25")
             }
-            if let priceError { Label(priceError, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+            if let priceError { Label(priceError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
             TenderStartButton(title: "Кровля и фасад · \(store.projectDisplayName)",
                               about: "Дом \(HouseTakeoff.fmt(twin.footprintArea, 0)) м² по 3D‑обмеру: кровля «\(scene.look.covering.title)» \(HouseTakeoff.fmt(twin.roofArea, 0)) м², уклон \(HouseTakeoff.fmt(twin.pitchDeg, 0))°; фасад «\(scene.look.facade.title)» \(HouseTakeoff.fmt(twin.wallNet, 0)) м².") {
                 HouseTakeoff.works(twin, covering: scene.look.covering, facade: scene.look.facade).map { TenderLineDraft(name: $0.name, unit: $0.unit, quantity: $0.quantity) }
@@ -589,7 +589,7 @@ struct HouseTwinView: View {
             Text(CalculationEngine.money(total)).font(.system(.title2, design: .serif, weight: .bold)).monospacedDigit()
             VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
             ForEach(estimate.items) { row in
-                HStack { Text(row.name).font(.footnote); Spacer(); Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit()) }
+                HStack { Text(row.name.tr).font(.footnote); Spacer(); Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit()) }
                 PriceSourceLinks(sources: row.sources ?? [], hasPrice: row.hasPrice)
             }
         }
@@ -795,7 +795,7 @@ struct HouseTwinView: View {
             ForEach(colors.indices, id: \.self) { i in
                 Button { pick(i); Haptics.tap() } label: {
                     Circle().fill(Color(colors[i])).frame(width: 30, height: 30)
-                        .overlay(Circle().strokeBorder(selected == i ? Theme.gold : Theme.stroke, lineWidth: selected == i ? 3 : 1))
+                        .overlay(Circle().strokeBorder(selected == i ? Theme.gold : Theme.stroke, lineWidth: selected == i ? 3 : 1)).tapArea(7)
                 }
                 .accessibilityLabel("Цвет \(i + 1)")
             }

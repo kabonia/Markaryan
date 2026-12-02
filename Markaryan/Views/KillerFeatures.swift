@@ -73,7 +73,7 @@ struct QuoteCheckView: View {
                 if let stage {
                     HStack(spacing: 10) { ProgressView(); Text(stage).font(.subheadline).foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity).padding(14)
                 }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if let reading { resultView(reading) }
             }
             .padding(20)
@@ -95,7 +95,7 @@ struct QuoteCheckView: View {
                         ForEach(pages.indices, id: \.self) { i in
                             Image(uiImage: pages[i]).resizable().scaledToFill().frame(width: 80, height: 110).clipShape(RoundedRectangle(cornerRadius: 10))
                                 .overlay(alignment: .topTrailing) {
-                                    Button { pages.remove(at: i) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white, Theme.danger) }.padding(3)
+                                    Button { pages.remove(at: i) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white, Theme.danger).tapArea(14) }.padding(3)
                                         .accessibilityLabel("Убрать страницу")
                                 }
                         }
@@ -138,7 +138,7 @@ struct QuoteCheckView: View {
         ForEach(verdicts.sorted { $0.overpay > $1.overpay }) { v in
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top) {
-                    Text(v.line.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(v.line.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     badge(v)
                 }
@@ -291,7 +291,7 @@ struct ReceiptScanView: View {
                 }
                 .buttonStyle(PremiumPressStyle())
                 if busy { HStack(spacing: 10) { ProgressView(); Text("Читаем чек…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity) }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if let reading { resultCard(reading) }
                 if reading == nil && photo != nil && !busy {
                     PrimaryButton(title: "Прочитать чек", icon: "text.viewfinder") { Task { await read() } }
@@ -313,7 +313,7 @@ struct ReceiptScanView: View {
             Text((r.store ?? "ЧЕК").uppercased() + (r.date.map { " · \($0)" } ?? "")).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
             Text(CalculationEngine.money(r.total)).font(.system(.title, design: .serif, weight: .bold)).monospacedDigit()
             ForEach((r.items ?? []).prefix(8), id: \.self) { item in
-                HStack { Text(item.name).font(.caption).lineLimit(1); Spacer(); Text(CalculationEngine.money(item.sum)).font(.caption.monospacedDigit()) }
+                HStack { Text(item.name.tr).font(.caption).lineLimit(1); Spacer(); Text(CalculationEngine.money(item.sum)).font(.caption.monospacedDigit()) }
             }
             Picker("Статья бюджета", selection: $category) {
                 ForEach(store.budgetItems.map(\.title), id: \.self) { Text($0.tr).tag($0) }
@@ -403,7 +403,7 @@ struct PhotoRoomView: View {
                 PhotosPicker(selection: $pickerItems, maxSelectionCount: 3, matching: .images) { SecondaryActionLabel(title: photos.isEmpty ? "Выбрать фото комнаты" : "Другие фото", icon: "photo.on.rectangle") }
                     .buttonStyle(PremiumPressStyle())
                 if busy { HStack(spacing: 10) { ProgressView(); Text("Оцениваем размеры…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity) }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if reading == nil && !photos.isEmpty && !busy {
                     PrimaryButton(title: "Оценить размеры", icon: "ruler") { Task { await read() } }
                     PaidNote(kind: "vision")

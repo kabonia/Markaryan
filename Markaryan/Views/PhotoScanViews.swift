@@ -204,7 +204,7 @@ struct PhotoScanTile: View {
                 if let thumb { Image(uiImage: thumb).resizable().scaledToFit().padding(6) } else { ProgressView().tint(Theme.goldLight) }
             }
             .frame(height: 120)
-            Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             Text(item.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(Theme.muted)
         }
         .padding(10).panelCard(18)

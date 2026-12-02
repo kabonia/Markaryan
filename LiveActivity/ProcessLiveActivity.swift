@@ -23,7 +23,11 @@ struct ProcessLiveActivity: Widget {
                     ProcessBadge(symbol: context.attributes.symbol, state: context.state, size: 42).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    ProcessTimeLabel(state: context.state).padding(.trailing, 4)
+                    VStack(alignment: .trailing, spacing: 6) {
+                        ProcessCloseButton(id: context.attributes.id, label: context.state.hide)
+                        ProcessTimeLabel(state: context.state)
+                    }
+                    .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(context.attributes.title).font(.system(.headline, design: .serif).weight(.bold)).foregroundStyle(.white).lineLimit(1)

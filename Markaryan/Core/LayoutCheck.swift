@@ -149,8 +149,8 @@ struct LayoutSpace {
         let corners = item.footprint.corners
         for wall in walls where !wall.windows.isEmpty {
             let projected = corners.map { wall.project($0) }
-            guard projected.map(\.offset).min()! < 0.35 else { continue }
-            let from = projected.map(\.along).min()!, to = projected.map(\.along).max()!
+            guard (projected.map(\.offset).min() ?? 0) < 0.35 else { continue }
+            let from = (projected.map(\.along).min() ?? 0), to = (projected.map(\.along).max() ?? 0)
             if wall.windows.contains(where: { min(to, $0.to) - max(from, $0.from) > 0.1 }) { return true }
         }
         return false
@@ -183,8 +183,8 @@ struct LayoutSpace {
     func block(_ map: inout [Bool], with rect: PlanRect) {
         let radius = LayoutSpace.walkRadius
         let corners = rect.grown(by: radius).corners
-        let c0 = max(0, Int(((corners.map(\.x).min()! - originX) / step).rounded(.down))), c1 = min(columns - 1, Int(((corners.map(\.x).max()! - originX) / step).rounded(.down)))
-        let r0 = max(0, Int(((corners.map(\.y).min()! - originY) / step).rounded(.down))), r1 = min(rows - 1, Int(((corners.map(\.y).max()! - originY) / step).rounded(.down)))
+        let c0 = max(0, Int((((corners.map(\.x).min() ?? 0) - originX) / step).rounded(.down))), c1 = min(columns - 1, Int((((corners.map(\.x).max() ?? 0) - originX) / step).rounded(.down)))
+        let r0 = max(0, Int((((corners.map(\.y).min() ?? 0) - originY) / step).rounded(.down))), r1 = min(rows - 1, Int((((corners.map(\.y).max() ?? 0) - originY) / step).rounded(.down)))
         guard c0 <= c1, r0 <= r1 else { return }
         for row in r0...r1 {
             for column in c0...c1 {

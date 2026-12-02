@@ -140,6 +140,29 @@ export function outOfFunds(message = 'На сервере закончился �
   return error;
 }
 
+// ---------- текст ошибки для приложения ----------
+// Подробности (провайдеры, ключи, коды ответов) — в журнал сервера; человеку — что случилось и что делать.
+const TECHNICAL = /openrouter|anthropic|claude|gemini|openai|\bgpt|gigachat|yandex|hermes|flux|seedream|nano banana|replicate|ideogram|recraft|bfl\.ai|api[_ ]?key|_KEY\b|\.env\b|ключ сервера|ключ не подошёл|сервис ии недоступен/i;
+const PROVIDER_CODE = /(недоступен|не ответил|ошибка)\s*\(?\s*[45]\d\d\b/i;
+
+/** Текст ошибки, который можно показать человеку (на русском; приложение переводит по каталогу). */
+export function publicMessage(error) {
+  if (!(error instanceof ApiError)) return 'Что‑то пошло не так на сервере. Попробуйте ещё раз через минуту.';
+  if (error.outOfFunds) return 'ИИ временно недоступен. Попробуйте через полчаса.';
+  const text = String(error.message || '');
+  if (!TECHNICAL.test(text) && !PROVIDER_CODE.test(text)) return text;
+  if (/модерац|moderat|safety/i.test(text)) return 'Картинку не удалось сделать: запрос не прошёл проверку содержания. Измените описание и попробуйте ещё раз.';
+  if (error.status === 429 || /занят/i.test(text)) return 'ИИ сейчас занят. Подождите минуту и попробуйте ещё раз.';
+  if (/картин|изображен/i.test(text)) return 'ИИ не смог нарисовать картинку. Попробуйте ещё раз — обычно со второго раза получается.';
+  if (/не успел|timeout|долго/i.test(text)) return 'ИИ отвечал слишком долго. Попробуйте ещё раз.';
+  return 'ИИ временно недоступен. Попробуйте через несколько минут.';
+}
+
+/** Тело ответа с ошибкой: текст для человека и `refunded`, если кредиты за этот вызов вернулись целиком. */
+export function errorBody(error) {
+  return { error: publicMessage(error), ...(error?.refunded ? { refunded: true } : {}) };
+}
+
 // ---------- язык ответа ИИ ----------
 const LANGUAGE_NAMES = { en: 'English (United States)', es: 'Spanish', zh: 'Simplified Chinese', de: 'German', fr: 'French', pt: 'Portuguese', it: 'Italian' };
 /** Язык приложения из заголовка X-App-Language (en, es, zh-Hans…); null — русский (по умолчанию). */

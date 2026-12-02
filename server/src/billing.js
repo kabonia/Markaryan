@@ -12,10 +12,10 @@ export const WELCOME_CREDITS = Number(process.env.BILLING_WELCOME || 10);
 /** Free helper questions per day; after them every question costs 1 credit. */
 export const HELPER_FREE_PER_DAY = Number(process.env.BILLING_HELPER_FREE || 20);
 /**
- * Бесплатно в день: функции дешевле минимальной цены (1 кредит ≈ 10 ₽ чистыми) — с ценой ×3–4 их не выставить,
- * поэтому они бесплатны в пределах квоты, дальше — 1 кредит (злоупотребление ограничено дневными лимитами).
+ * Бесплатно в день — только то, что владельцу ничего не стоит (помощник). Всё, за что платит владелец (ИИ, видеокарта),
+ * платно для всех с первого раза — правило владельца 02.12: «что мне платно — всем платно, с той же наценкой».
  */
-export const FREE_PER_DAY = { helper: HELPER_FREE_PER_DAY, enhance: 20, finish: 10 };
+export const FREE_PER_DAY = { helper: HELPER_FREE_PER_DAY };
 /**
  * Подарочные кредиты — только подлинному приложению на настоящем iPhone (App Attest: скриптом их не набрать), не больше
  * WELCOME_PER_IP новых установок с одного адреса за 30 дней и не больше дневного лимита на всех (дальше — на следующий день).
@@ -64,8 +64,10 @@ export const PRICES = {
   chat: 2,            // вопрос сильной модели: 6 ₽ → 20 ₽, +233 % (1 кредит — уже +67 %, ниже правила)
   material: 1,        // «свой материал»: 2,5 ₽ → 10 ₽, +300 % (меньше 1 кредита нельзя)
   priceEstimate25: 7, // цены по рынку со ссылками: лист до 25 строк ≈ 27 ₽ → 70 ₽, +159 %
-  imageEdit: 2,       // фотореалистичный кадр: 7,4 ₽ → 20 ₽, +170 %
-  image: 2,
+  // Фотореалистичный кадр: Nano Banana Pro 2K ≈ $0,14 = 12,7 ₽ (02.12, OpenRouter) → 40 ₽, +215 % (App Store 30 %: 26 ₽,
+  // +105 %). При 2 кредитах кадр Pro почти не приносил плюса — цена поднята, чтобы наценка была как у остальных функций.
+  imageEdit: 4,
+  image: 4,
   vision: 3,          // счёт и анализ по фото: 9,6 ₽ → 30 ₽, +213 %
   json: 7,            // дизайн‑концепция комнаты и план по картинке: 27 ₽ → 70 ₽, +159 %
   smeta: 18,          // смета по документам до 2 листов / 6 000 знаков: ≈ 90 ₽ → 180 ₽, +100 %
@@ -75,9 +77,14 @@ export const PRICES = {
   // Видеокарта RTX 4090 ≈ 90 ₽/ч = 1,5 ₽/мин (посекундно). Себестоимость — время задания + передача кадров.
   photo3d: 6,         // фото‑3D скан на видеокарте: 10–13 мин ≈ 15–19 ₽ → 60 ₽ (×3,2–4); при неудаче — возврат
   walk4: 1,           // «Кино‑прогулка»: 1 кредит за каждые 4 кадра (≈ 0,5 ₽/кадр + 1,5 ₽ на задание): 8 кадров ≈ 5,5 ₽ → 20 ₽ (×3,6)
-  enhance: 1,         // «Улучшить до 4K»: ≈ 0,3 ₽ — 20 в день бесплатно (FREE_PER_DAY), дальше 1 кредит
-  finish: 1,          // «Примерка отделки»: ≈ 0,4 ₽ — 10 в день бесплатно (FREE_PER_DAY), дальше 1 кредит
+  enhance: 1,         // «Улучшить до 4K» на видеокарте: ≈ 0,3 ₽ → 10 ₽ (меньше 1 кредита нельзя), платно с первого раза
+  finish: 1,          // «Примерка отделки» на видеокарте: ≈ 0,4 ₽ → 10 ₽, платно с первого раза
 };
+/**
+ * Потолок расхода для единиц пакета: пакеты собраны 01.12, когда кадр стоил 2 кредита, и их выручки на кредит хватает
+ * на потолок только по этой цене (кадр Pro ≈ 12,7 ₽ укладывается в 2 × 6,5 ₽). За кредиты — по новой цене.
+ */
+export const PACK_UNIT_CREDITS = { imageEdit: 2, image: 2 };
 export const SMETA_MAX_PAGES = 100;
 export const TEXT_PER_PAGE = 6000;
 
@@ -283,7 +290,8 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
   }
   save();
   const extraCredits = Math.min(Math.max(0, acc.credits), Math.ceil(base * (EXTRA_SHARE[kind] ?? 1)));
-  return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((base + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits };
+  const budgetBase = fromPack && PACK_UNIT_CREDITS[kind] ? PACK_UNIT_CREDITS[kind] : base;
+  return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((budgetBase + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits };
 }
 
 /** Takes the credits before the AI runs (см. chargeCall); returns the amount of credits. */

@@ -425,7 +425,7 @@ struct AcceptanceView: View {
                          hint: acceptance.checks.isEmpty ? "померьте ровность лидаром или снимите фото — ИИ найдёт дефекты" : (problems.isEmpty ? "всё исправлено — отправьте акт" : "отметьте исправленное — затем сформируйте акт"))
                 tools
                 if finding { HStack(spacing: 10) { ProgressView(); Text("Ищем дефекты…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity) }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if acceptance.checks.isEmpty { howTo } else { summary; checksList; actions }
             }
             .padding(20)
@@ -504,10 +504,10 @@ struct AcceptanceView: View {
                     HStack {
                         Image(systemName: check.ok ? "checkmark.circle.fill" : check.fixed ? "checkmark.circle" : "exclamationmark.circle.fill")
                             .foregroundStyle(check.ok ? Theme.success : check.fixed ? Theme.muted : Theme.danger)
-                        Text(check.title).font(.subheadline.weight(.semibold)).strikethrough(check.fixed)
+                        Text(check.title.tr).font(.subheadline.weight(.semibold)).strikethrough(check.fixed)
                     }
                     Text("\(check.room) · \(check.detail)").font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    Text(check.norm).font(.caption2).foregroundStyle(Theme.gold).lineLimit(2)
+                    Text(check.norm.tr).font(.caption2).foregroundStyle(Theme.gold).lineLimit(2)
                 }
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)

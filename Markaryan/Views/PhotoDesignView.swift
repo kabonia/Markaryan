@@ -50,7 +50,7 @@ struct PhotoDesignView: View {
                 }
                 if isLoading { loadingCard }
                 if let error {
-                    Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
+                    Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
                 }
                 if let source, let current { resultCard(before: source, after: current) }
                 savedDesigns
@@ -143,7 +143,7 @@ struct PhotoDesignView: View {
                     HStack(spacing: 8) {
                         ForEach(PhotoDesignRoom.allCases) { item in
                             Button { Haptics.tap(); withAnimation(.snappy) { room = item } } label: {
-                                Label(item.title, systemImage: item.icon).font(.subheadline.weight(.medium))
+                                Label(item.title.tr, systemImage: item.icon).font(.subheadline.weight(.medium))
                                     .padding(.horizontal, 12).padding(.vertical, 9)
                                     .background(room == item ? Theme.sky : Theme.panel, in: Capsule()).overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
                                     .foregroundStyle(room == item ? Theme.onAccent : Theme.ink)
@@ -159,8 +159,8 @@ struct PhotoDesignView: View {
                     ForEach(PhotoDesignMode.allCases) { item in
                         Button { Haptics.tap(); withAnimation(.snappy) { mode = item } } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title).font(.subheadline.weight(.semibold))
-                                Text(item.subtitle).font(.caption2).foregroundStyle(mode == item ? .black.opacity(0.7) : Theme.muted).fixedSize(horizontal: false, vertical: true)
+                                Text(item.title.tr).font(.subheadline.weight(.semibold))
+                                Text(item.subtitle.tr).font(.caption2).foregroundStyle(mode == item ? .black.opacity(0.7) : Theme.muted).fixedSize(horizontal: false, vertical: true)
                             }
                             .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading).padding(12)
                             .foregroundStyle(mode == item ? Theme.onAccent : Theme.ink)
@@ -196,7 +196,7 @@ struct PhotoDesignView: View {
                         }
                     }
                 }
-                if let style { Text(style.summary).font(.caption).foregroundStyle(Theme.muted) }
+                if let style { Text(style.summary.tr).font(.caption).foregroundStyle(Theme.muted) }
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Примечание").font(.headline)
@@ -220,7 +220,7 @@ struct PhotoDesignView: View {
                 .disabled(isLoading || missingChoice != nil)
                 .opacity(isLoading || missingChoice != nil ? 0.5 : 1)
             if let missingChoice, !isLoading {
-                Label(missingChoice, systemImage: "hand.point.up.left.fill").font(.caption).foregroundStyle(Theme.sky)
+                Label(missingChoice.tr, systemImage: "hand.point.up.left.fill").font(.caption).foregroundStyle(Theme.sky)
             }
             // Ремонт по этому же фото: размеры комнаты → материалы, цены, смета (без лидара).
             if let source {

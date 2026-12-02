@@ -14,6 +14,8 @@ struct FloorPlanDetailView: View {
     @State private var shareFile: SharedFile?
     @State private var isRendering = false
     @State private var progressText: String?
+    /// Фото презентации по мере готовности — видно сразу, а не после всех четырёх.
+    @State private var livePhotos: [UIImage] = []
     @State private var presentation: PresentationResult?
     /// The client's own tile, facade, sanitary ware… for the photoreal renders.
     @State private var materials: [MaterialReference] = []
@@ -185,7 +187,7 @@ struct FloorPlanDetailView: View {
                 Text(stepHint(step, hasConcept: !plan.proposals.isEmpty))
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 if let error {
-                    Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
+                    Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
                         .transition(.opacity)
                 }
                 if isComparing {
@@ -326,7 +328,7 @@ struct FloorPlanDetailView: View {
         if let proposal {
             VStack(alignment: .leading, spacing: 4) {
                 Text("РЕЗУЛЬТАТ · \(proposal.style.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-                Text(proposal.title).font(.title3.bold())
+                Text(proposal.title.tr).font(.title3.bold())
             }
             if flow.presentationOutdated {
                 Label("План, мебель или правки изменены после рендера — обновите его.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
@@ -395,7 +397,7 @@ struct FloorPlanDetailView: View {
                             .frame(maxWidth: .infinity).frame(height: 240).clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .onTapGesture { openedPhoto = PhotoSheetItem(image: item.image) }
-                        Text(item.title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text(item.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     .padding(.horizontal, 2)
                 }
@@ -443,16 +445,30 @@ struct FloorPlanDetailView: View {
     private func mainButton(_ button: PlanMainButton, plan: FloorPlan) -> some View {
         let busy = isRendering && button.action == .buildPresentation
         let blocked = (button.action == .buildPresentation && (isRendering || isComparing)) || (button.action == .createDesign && isGenerating)
-        return Button { perform(button.action, plan: plan) } label: {
-            HStack(spacing: 10) {
-                if busy { ProgressView().tint(.white) } else { Image(systemName: button.icon) }
-                Text(busy ? (progressText ?? "Готовим презентацию…") : button.title).font(.headline).lineLimit(2)
+        return VStack(spacing: 10) {
+            Button { perform(button.action, plan: plan) } label: {
+                HStack(spacing: 10) {
+                    if busy { ProgressView().tint(.white) } else { Image(systemName: button.icon) }
+                    Text(busy ? (progressText ?? "Готовим презентацию…").tr : button.title).font(.headline).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity).padding(16).foregroundStyle(Theme.onAccent)
+                .background(Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .frame(maxWidth: .infinity).padding(16).foregroundStyle(Theme.onAccent)
-            .background(Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .buttonStyle(PremiumPressStyle())
+            .disabled(blocked)
+            if busy && !livePhotos.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(livePhotos.indices, id: \.self) { index in
+                            Image(uiImage: livePhotos[index]).resizable().scaledToFill()
+                                .frame(width: 120, height: 90).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                }
+                .accessibilityLabel(String(format: "Готово фото: %lld".tr, livePhotos.count))
+            }
         }
-        .buttonStyle(PremiumPressStyle())
-        .disabled(blocked)
     }
 
     private func perform(_ action: PlanAction, plan: FloorPlan) {
@@ -512,15 +528,15 @@ struct FloorPlanDetailView: View {
     private func proposalCard(_ proposal: DesignProposal, plan: FloorPlan) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(proposal.roomPurpose.uppercased() + (proposal.style.isEmpty ? "" : " · " + proposal.style.uppercased())).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-            Text(proposal.title).font(.title3.bold())
-            Text(proposal.summary).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.88))
+            Text(proposal.title.tr).font(.title3.bold())
+            Text(proposal.summary.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.88))
             if let model = DesignModel.title(of: proposal.designModel) {
                 Label("Дизайн и расстановка: \(model)", systemImage: "cpu").font(.caption).foregroundStyle(Theme.muted)
             }
             if !proposal.layoutNotes.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(proposal.layoutNotes, id: \.self) { note in
-                        Label(note, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.muted)
+                        Label(note.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -556,7 +572,7 @@ struct FloorPlanDetailView: View {
                         ForEach(proposal.furniture, id: \.self) { item in
                             HStack {
                                 Circle().fill(FurnitureStyle.color(item.model)).frame(width: 9, height: 9)
-                                Text(item.name).font(.footnote)
+                                Text(item.name.tr).font(.footnote)
                                 Spacer()
                                 Text(String(format: "%.1f × %.1f м", item.width, item.depth).replacingOccurrences(of: ".", with: ",")).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
                             }
@@ -569,7 +585,7 @@ struct FloorPlanDetailView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(proposal.materials, id: \.self) { material in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(material.name).font(.footnote.weight(.semibold))
+                                Text(material.name.tr).font(.footnote.weight(.semibold))
                                 Text("\(material.where) · \(material.amount)").font(.caption).foregroundStyle(Theme.muted)
                             }
                         }
@@ -579,7 +595,7 @@ struct FloorPlanDetailView: View {
             if !proposal.lighting.isEmpty || !proposal.tips.isEmpty {
                 DisclosureGroup("Свет и советы") {
                     VStack(alignment: .leading, spacing: 8) {
-                        if !proposal.lighting.isEmpty { Label(proposal.lighting, systemImage: "lightbulb").font(.footnote) }
+                        if !proposal.lighting.isEmpty { Label(proposal.lighting.tr, systemImage: "lightbulb").font(.footnote) }
                         ForEach(proposal.tips, id: \.self) { Label($0, systemImage: "checkmark.circle").font(.footnote) }
                     }.padding(.top, 8)
                 }.tint(Theme.orange)
@@ -591,7 +607,7 @@ struct FloorPlanDetailView: View {
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); withAnimation(.snappy) { action() } } label: {
-            Text(title.tr).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 8)
+            Text(title.tr).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 8).tapArea(6, .vertical)
                 .background(selected ? Theme.orange : Theme.panel, in: Capsule()).overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1)).foregroundStyle(selected ? Theme.onAccent : Theme.ink)
         }
     }
@@ -651,7 +667,7 @@ struct FloorPlanDetailView: View {
         isRendering = true
         error = nil
         UIApplication.shared.isIdleTimerDisabled = true
-        defer { isRendering = false; progressText = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        defer { isRendering = false; progressText = nil; livePhotos = []; UIApplication.shared.isIdleTimerDisabled = false }
 
         // Every item inside the scanned outline; the room type decides titles, shots and what the AI may draw.
         let proposal = original.placed(in: plan)
@@ -669,10 +685,13 @@ struct FloorPlanDetailView: View {
                 exact.append((title: shot.title, image: image))
             }
         }
-        let names = proposal.furniture.filter { $0.model != "hiddenlight" }.map(\.name).joined(separator: ", ")
-        var items = ""
-        if !names.isEmpty { items = await store.englishPrompt(names) }
-        if items.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil { items = OfflineDesigner.englishNames(proposal.furniture) }
+        // Названия мебели по‑английски — словарём на iPhone (без лишнего запроса к ИИ, минус 5–15 секунд);
+        // ИИ — только если в словаре чего‑то нет.
+        var items = OfflineDesigner.englishNames(proposal.furniture)
+        if items.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil {
+            let names = proposal.furniture.filter { $0.model != "hiddenlight" }.map(\.name).joined(separator: ", ")
+            if !names.isEmpty { items = await store.englishPrompt(names) }
+        }
         let references = exact.map { $0.image }
         var photoPrompt = Room3DBuilder.photoPrompt(proposal: proposal, itemsEnglish: items, plan: plan)
         if let style = DesignStyle.named(proposal.style) {
@@ -681,11 +700,37 @@ struct FloorPlanDetailView: View {
 
         progressText = exact.isEmpty ? "Собираем PDF‑презентацию…" : "ИИ делает фотореализм по точной модели… 1–2 мин"
         let samples = await materials.preparedForRender(store)
-        async let first = verifiedPhoto(references.count > 0 ? references[0] : nil, prompt: photoPrompt, samples: samples)
-        async let second = verifiedPhoto(references.count > 1 ? references[1] : nil, prompt: photoPrompt, samples: samples)
-        async let third = verifiedPhoto(references.count > 2 ? references[2] : nil, prompt: photoPrompt, samples: samples)
-        async let fourth = verifiedPhoto(references.count > 3 ? references[3] : nil, prompt: photoPrompt, samples: samples)
-        let photos = await [first, second, third, fourth]
+        // Четыре фото одновременно; каждое готовое — сразу на экране и в Dynamic Island.
+        let prompt = photoPrompt
+        let liveID = "design-\(original.id.uuidString)"
+        livePhotos = []
+        if !exact.isEmpty {
+            LiveProgress.shared.start(liveID, kind: "render", title: "Дизайн‑презентация".tr, symbol: "wand.and.stars",
+                                      stage: "ИИ рисует фото комнаты…".tr, steps: exact.map { $0.title }, expected: 90)
+        }
+        var photos = Array(repeating: PhotoOutcome(), count: 4)
+        let started = Date()
+        await withTaskGroup(of: (Int, PhotoOutcome).self) { group in
+            for index in 0..<4 {
+                let reference = references.count > index ? references[index] : nil
+                group.addTask { (index, await verifiedPhoto(reference, prompt: prompt, samples: samples)) }
+            }
+            for await (index, outcome) in group {
+                photos[index] = outcome
+                if let image = outcome.image { withAnimation(.snappy) { livePhotos.append(image) } }
+                let done = photos.filter { $0.image != nil }.count
+                if !exact.isEmpty {
+                    progressText = String(format: "Готово фото: %lld из %lld…".tr, done, exact.count)
+                    let progress = Double(done) / Double(exact.count)
+                    LiveProgress.shared.update(liveID, stage: String(format: "Готово фото: %lld из %lld".tr, done, exact.count), progress: progress, step: done,
+                                               remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: 60))
+                }
+            }
+        }
+        if !exact.isEmpty {
+            LiveProgress.shared.finish(liveID, stage: livePhotos.isEmpty ? "Фото не получились — нажмите «Обновить»".tr : "Презентация готова".tr,
+                                       failed: livePhotos.isEmpty, action: "Смотреть".tr)
+        }
 
         var interiors: [(title: String, image: UIImage)] = []
         for (index, item) in exact.enumerated() {
@@ -882,7 +927,7 @@ struct PlanStepBar: View {
                             }
                         }
                         .frame(width: 30, height: 30)
-                        Text(item.title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(item.title.tr).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
@@ -915,7 +960,7 @@ struct MeasurementGroupCard: View {
             Text(title.tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
             ForEach(rows) { row in
                 HStack(alignment: .firstTextBaseline) {
-                    Text(row.title).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.9))
+                    Text(row.title.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.9))
                     Spacer(minLength: 8)
                     Text(value(row)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
@@ -945,7 +990,7 @@ struct FinishRow: View {
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.15)))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(title): \(finish.material)").font(.subheadline.weight(.semibold))
-                    if !finish.details.isEmpty { Text(finish.details).font(.caption).foregroundStyle(Theme.muted) }
+                    if !finish.details.isEmpty { Text(finish.details.tr).font(.caption).foregroundStyle(Theme.muted) }
                 }
             }
         }

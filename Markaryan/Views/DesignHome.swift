@@ -245,7 +245,7 @@ struct FloorPlanRow: View {
             FloorPlanCanvas(plan: plan, proposal: plan.proposals.last, showDimensions: false, compact: true)
                 .frame(width: 92, height: 72).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 5) {
-                Text(plan.name).font(.headline).foregroundStyle(Theme.ink)
+                Text(plan.name.tr).font(.headline).foregroundStyle(Theme.ink)
                 Text("\(CalculationEngine.format((plan.area * 10).rounded() / 10)) м² · \(plan.source == .lidar ? "скан".tr : "по камере".tr)").font(.caption).foregroundStyle(Theme.muted)
                 Text(plan.proposals.isEmpty ? "Дизайн ещё не создан" : "Концепций: \(plan.proposals.count)").font(.caption.weight(.semibold)).foregroundStyle(plan.proposals.isEmpty ? Theme.muted : Theme.orange)
             }

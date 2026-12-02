@@ -93,13 +93,17 @@ extension AppStore {
     /// Photoreal version of an image (the exact 3D render or a photo of the site).
     /// `engine`: nil — the render model picked on the «Дизайн» step first, the next engine when it fails;
     /// an engine id — only that engine (owner comparison).
-    func photorealRender(_ image: UIImage, prompt: String, engine: String? = nil, references: [MaterialReference] = []) async throws -> RenderedImage {
+    /// `library` — раздел «Мои файлы», куда кадр ляжет сам (оплаченное не теряется, даже если его не сохранили).
+    func photorealRender(_ image: UIImage, prompt: String, engine: String? = nil, references: [MaterialReference] = [],
+                         library: MyFiles.Section = .renders) async throws -> RenderedImage {
         if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
             // A server before 1.3 knows only "flux" and "gpt".
             let chosen = engine ?? (aiCapabilities.imageEngines.isEmpty && aiCapabilities.renderModels.isEmpty ? aiCapabilities.imageEdit.first ?? "auto" : "auto")
             let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: nil, references: references)
             track("photoreal_server")
             registerMeaningfulAction()
+            let picture = result.image, title = library == .walks ? "Прогулка".tr : "Визуализация".tr
+            Task.detached(priority: .utility) { MyFiles.add(picture, to: library, title: title) }
             return result
         }
         // The user's own OpenRouter key on this iPhone: the picked model first.
@@ -137,6 +141,8 @@ extension AppStore {
             let picture = try await ServerAIClient(base: base).generateImage(prompt: prompt, prefer: nil)
             track("picture_server")
             registerMeaningfulAction()
+            let title = "Картинка".tr
+            Task.detached(priority: .utility) { MyFiles.add(picture, to: .renders, title: title) }
             return picture
         }
         if let key = OpenRouterImageClient.configuredKey {

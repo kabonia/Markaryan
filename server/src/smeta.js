@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import { ApiError, mapLimit, newMeter, withCost, isOutOfFunds } from './util.js';
+import { ApiError, mapLimit, newMeter, withCost, isOutOfFunds, publicMessage } from './util.js';
 import * as ai from './ai.js';
 import { priceEstimate } from './estimate.js';
 import { xlsxToText } from './xlsx.js';
@@ -570,7 +570,11 @@ export async function run(job, input) {
 }
 
 async function runJob(job, input, meter) {
-  const stage = (name, title, progress = 0) => { meter.stage = name; update(job, { stage: name, stageTitle: title, progress }); };
+  // Сколько секунд шёл каждый этап — в задании и в журнале: видно, что тормозит и где менять модель.
+  const timings = {};
+  let current = null, since = Date.now();
+  const lap = () => { if (current) timings[current] = (timings[current] || 0) + Math.round((Date.now() - since) / 1000); since = Date.now(); };
+  const stage = (name, title, progress = 0) => { lap(); current = name; meter.stage = name; update(job, { stage: name, stageTitle: title, progress }); };
   const key = inputKey(input);
   try {
     const saved = loadStages(key);
@@ -634,16 +638,20 @@ async function runJob(job, input, meter) {
       unpriced: [...priced.works, ...priced.materials, ...priced.machines, ...(priced.deliveries || [])].filter((x) => x.price.missing).length,
     };
     dropStages(key);
-    update(job, { status: 'done', stage: 'done', stageTitle: 'Готово', progress: 1, result });
+    lap(); current = null;
+    console.warn(`[smeta] ${job.id}: этапы, с ${JSON.stringify(timings)}`);
+    update(job, { status: 'done', stage: 'done', stageTitle: 'Готово', progress: 1, result, timings });
     // Смета вышла дороже цены (много листов, сложные чертежи) — доплата из запаса, о котором известно до запуска.
     billing.settle(job.installId, 'smeta', job.units, meter.total, job.extraCredits || 0);
   } catch (error) {
+    lap(); current = null;
+    job.timings = timings;
     const failedAt = job.stage;
     const broke = isOutOfFunds(error);
     if (broke) console.warn(`[smeta] ${job.id}: остановлена на этапе ${failedAt} — ${error.message}`);
     update(job, { status: 'failed', error: broke
       ? 'ИИ на сервере временно без баланса, поэтому смета остановлена, а не выдана с пустыми строками. Всё уже посчитанное сохранено: запустите эту смету ещё раз с теми же файлами чуть позже — расчёт продолжится с того же места.'
-      : error instanceof ApiError ? error.message : 'Не удалось посчитать смету. Попробуйте ещё раз.' });
+      : error instanceof ApiError ? publicMessage(error) : 'Не удалось посчитать смету. Попробуйте ещё раз.' });
     // Смету не сделать — кредиты (или единица пакета) возвращаются за вычетом того, что ИИ уже потратил (без наценки).
     // Кончился наш баланс ИИ — всё целиком: посчитанное сохранено, повторный запуск продолжит с того же места.
     billing.refund(job.installId, 'smeta', job.credits || 0, { costUsd: broke ? 0 : meter.total });

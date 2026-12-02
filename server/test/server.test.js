@@ -16,7 +16,10 @@ test('server: health, auth headers, no providers configured', async (t) => {
   assert.equal(caps.chat, false);
   const chat = await fetch(`${base}/v1/ai/chat`, { method: 'POST', headers, body: JSON.stringify({ messages: [{ role: 'user', text: 'Привет' }] }) });
   assert.equal(chat.status, 503);
-  assert.match((await chat.json()).error, /не настроен/);
+  // Человеку — без ключей и названий провайдеров (подробность — в журнале сервера).
+  const failure = await chat.json();
+  assert.match(failure.error, /временно недоступен/);
+  assert.doesNotMatch(failure.error, /OpenRouter|\.env/);
 });
 
 test('server: скан дома частями с докачкой', async (t) => {

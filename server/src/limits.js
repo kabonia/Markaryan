@@ -25,15 +25,30 @@ setInterval(() => {
 
 const LABELS = { search: 'поисков вакансий', chat: 'вопросов ИИ', json: 'проектов дизайна', vision: 'анализов фото', imageEdit: 'фотореалистичных визуализаций', image: 'картинок', smeta: 'смет по документам', photo3d: 'сборок 3D на видеокарте', walk: 'кино‑прогулок', enhance: 'улучшений до 4K', finish: 'примерок отделки' };
 
-/** Throws 429 with a clear Russian message when a quota is used up; otherwise counts the request. */
+/** Оплаченных вызовов в минуту с одной установки — защита от зацикливания (бот, ошибка в приложении), не лимит. */
+const PER_MINUTE_PAID = Number(process.env.LIMIT_PER_MINUTE_PAID || 60);
+
+function burst(installId, max) {
+  const now = Date.now();
+  const recent = (minute.get(installId) || []).filter((t) => now - t < 60_000);
+  if (recent.length >= max) throw new ApiError(429, 'Слишком много запросов подряд. Подождите минуту.');
+  recent.push(now);
+  minute.set(installId, recent);
+}
+
+/**
+ * Вызов, оплаченный кредитами или пакетом: без дневных лимитов — человек делает сколько хочет и каждый раз платит
+ * (вызов не дороже своей цены, см. billing.js). Остаётся только защита от зацикливания.
+ */
+export function consumePaid(installId) {
+  burst(installId, PER_MINUTE_PAID);
+}
+
+/** Бесплатный вызов (квота дня, оплата выключена): 429 с понятным текстом, когда дневной лимит исчерпан; иначе считаем. */
 export function consume(kind, installId, ip) {
   if (state.day !== today()) state = { day: today(), counts: {} };
   const limit = config.limits[kind] ?? 50;
-  const now = Date.now();
-  const recent = (minute.get(installId) || []).filter((t) => now - t < 60_000);
-  if (recent.length >= config.limits.perMinute) throw new ApiError(429, 'Слишком много запросов подряд. Подождите минуту.');
-  recent.push(now);
-  minute.set(installId, recent);
+  burst(installId, config.limits.perMinute);
 
   const byInstall = `${kind}:i:${installId}`;
   const byIP = `${kind}:ip:${ip}`;

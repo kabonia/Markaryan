@@ -119,7 +119,7 @@ struct RoomScanView: View {
                     }
                     .padding(18).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(12)
                 }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12)).padding(.bottom, 20) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12)).padding(.bottom, 20) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -130,7 +130,7 @@ struct RoomScanView: View {
                             TorchButton()
                         }
                         if phase != .scanning {
-                            Button { showHelp = true } label: { Image(systemName: "questionmark").padding(12).background(.ultraThinMaterial, in: Circle()) }
+                            Button { showHelp = true } label: { Image(systemName: "questionmark").padding(12).background(.ultraThinMaterial, in: Circle()).tapArea(2) }
                                 .accessibilityLabel("Как пользоваться")
                         }
                         // Closing after some rooms keeps them and opens what was scanned.

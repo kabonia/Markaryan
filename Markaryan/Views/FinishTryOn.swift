@@ -89,7 +89,7 @@ struct FinishTryOnView: View {
                     if let cost { Text(cost).font(.caption).foregroundStyle(Theme.muted) }
                 }
                 if let progress { progressCard(progress) }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if let source, let result { resultCard(before: source, after: result) }
                 if source == nil { FinishTryOnPromo(compact: false) }
             }

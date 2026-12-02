@@ -114473,6 +114473,2766 @@
           }
         }
       }
+    },
+    "таблица Excel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel spreadsheet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoja de Excel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel 表格"
+          }
+        }
+      }
+    },
+    "текст · %lld зн.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "text · %lld chars"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "texto · %lld caracteres"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本 · %lld 字"
+          }
+        }
+      }
+    },
+    "Листов: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hojas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页数：%lld"
+          }
+        }
+      }
+    },
+    "Продолжаем расчёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resuming the estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuamos el cálculo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续计算"
+          }
+        }
+      }
+    },
+    "Аренда техники и доставка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equipment rental and delivery"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alquiler de maquinaria y entrega"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备租赁与运输"
+          }
+        }
+      }
+    },
+    "Что‑то пошло не так на сервере. Попробуйте ещё раз через минуту.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong on the server. Please try again in a minute."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algo salió mal en el servidor. Inténtalo de nuevo en un minuto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器出了点问题。请一分钟后再试。"
+          }
+        }
+      }
+    },
+    "ИИ временно недоступен. Попробуйте через полчаса.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI is temporarily unavailable. Please try again in half an hour."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no está disponible temporalmente. Inténtalo de nuevo en media hora."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 暂时不可用，请半小时后再试。"
+          }
+        }
+      }
+    },
+    "Картинку не удалось сделать: запрос не прошёл проверку содержания. Измените описание и попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the image: the request didn't pass the content check. Change the description and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo crear la imagen: la solicitud no pasó la revisión de contenido. Cambia la descripción e inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法生成图片：请求未通过内容审核。请修改描述后重试。"
+          }
+        }
+      }
+    },
+    "ИИ сейчас занят. Подождите минуту и попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI is busy right now. Wait a minute and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA está ocupada ahora. Espera un minuto e inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 正忙，请稍等一分钟后重试。"
+          }
+        }
+      }
+    },
+    "ИИ не смог нарисовать картинку. Попробуйте ещё раз — обычно со второго раза получается.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI couldn't draw the image. Try again — it usually works on the second attempt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no pudo crear la imagen. Inténtalo de nuevo; normalmente funciona al segundo intento."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 未能生成图片。请再试一次——通常第二次就能成功。"
+          }
+        }
+      }
+    },
+    "ИИ отвечал слишком долго. Попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI took too long to respond. Please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA tardó demasiado en responder. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 响应时间过长，请重试。"
+          }
+        }
+      }
+    },
+    "ИИ временно недоступен. Попробуйте через несколько минут.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI is temporarily unavailable. Please try again in a few minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no está disponible temporalmente. Inténtalo de nuevo en unos minutos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 暂时不可用，请几分钟后再试。"
+          }
+        }
+      }
+    },
+    "Не удалось проверить подлинность приложения. Перезапустите его, а если не поможет — обновите из App Store.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't verify the app. Restart it, and if that doesn't help, update it from the App Store."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo verificar la app. Reiníciala y, si no funciona, actualízala desde el App Store."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法验证应用。请重启应用；如仍无效，请在 App Store 中更新。"
+          }
+        }
+      }
+    },
+    "Кредиты не списаны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No credits were charged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se cobraron créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未扣除积分。"
+          }
+        }
+      }
+    },
+    "Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No connection to the server. Check your internet and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión con el servidor. Revisa tu conexión a internet e inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接服务器。请检查网络后重试。"
+          }
+        }
+      }
+    },
+    "Запрос не подошёл. Обновите приложение и попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The request was rejected. Update the app and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La solicitud no es válida. Actualiza la app e inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求无效。请更新应用后重试。"
+          }
+        }
+      }
+    },
+    "Не хватает кредитов. Пополните баланс в Профиле.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough credits. Top up your balance in Profile."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tienes suficientes créditos. Recarga tu saldo en Perfil."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分不足。请在“个人资料”中充值。"
+          }
+        }
+      }
+    },
+    "Не найдено: возможно, ссылка устарела.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not found: the link may have expired."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontrado: puede que el enlace haya caducado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到：链接可能已失效。"
+          }
+        }
+      }
+    },
+    "Файл слишком большой. Уменьшите его и попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is too large. Make it smaller and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo es demasiado grande. Redúcelo e inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件太大。请缩小后重试。"
+          }
+        }
+      }
+    },
+    "Слишком много запросов. Подождите минуту или продолжите завтра.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many requests. Wait a minute or continue tomorrow."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiadas solicitudes. Espera un minuto o continúa mañana."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求过多。请稍等一分钟或明天再继续。"
+          }
+        }
+      }
+    },
+    "ИИ сейчас недоступен. Обновите приложение из App Store или попробуйте позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI is unavailable right now. Update the app from the App Store or try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no está disponible ahora. Actualiza la app desde el App Store o inténtalo más tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 当前不可用。请在 App Store 更新应用或稍后再试。"
+          }
+        }
+      }
+    },
+    "%@: не получилось.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: failed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: no funcionó."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：未成功。"
+          }
+        }
+      }
+    },
+    "Что‑то пошло не так.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algo salió mal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出了点问题。"
+          }
+        }
+      }
+    },
+    "Нужно разрешение. Откройте Настройки → %@ и включите доступ, затем вернитесь сюда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permission needed. Open Settings → %@, allow access, then come back here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se necesita permiso. Abre Ajustes → %@, permite el acceso y vuelve aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要权限。请打开“设置”→ %@，允许访问后返回此处。"
+          }
+        }
+      }
+    },
+    "Ответ помощника": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assistant reply"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respuesta del asistente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助手回复"
+          }
+        }
+      }
+    },
+    "Обновите приложение.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please update the app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiza la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请更新应用。"
+          }
+        }
+      }
+    },
+    "Не удалось посчитать смету. Попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't calculate the estimate. Please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo calcular el presupuesto. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法计算估算，请重试。"
+          }
+        }
+      }
+    },
+    "Не удалось прочитать документы. Проверьте, что листы читаемы, и попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the documents. Make sure the sheets are legible and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron leer los documentos. Comprueba que las hojas sean legibles e inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取文件。请确认图纸清晰可读后重试。"
+          }
+        }
+      }
+    },
+    "В документах не нашлось работ для сметы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No work items for an estimate were found in the documents."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron trabajos para el presupuesto en los documentos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中未找到可用于估算的工程项目。"
+          }
+        }
+      }
+    },
+    "Добавьте документы или перечень работ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add documents or a list of work items."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade documentos o una lista de trabajos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请添加文件或工程清单。"
+          }
+        }
+      }
+    },
+    "Смета не найдена.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate not found."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto no encontrado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到估算。"
+          }
+        }
+      }
+    },
+    "ИИ на сервере временно без баланса, поэтому смета остановлена, а не выдана с пустыми строками. Всё уже посчитанное сохранено: запустите эту смету ещё раз с теми же файлами чуть позже — расчёт продолжится с того же места.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI on the server is temporarily unavailable, so the estimate was paused instead of being delivered with empty lines. Everything calculated so far is saved: run this estimate again with the same files a bit later — it will continue from the same point."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA del servidor no está disponible temporalmente, así que el presupuesto se detuvo en lugar de entregarse con líneas vacías. Todo lo calculado se guardó: vuelve a ejecutar este presupuesto con los mismos archivos un poco más tarde y continuará desde el mismo punto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器上的 AI 暂时不可用，因此估算已暂停，而不是输出空白行。已计算的内容均已保存：稍后用相同文件再次运行此估算，将从同一位置继续。"
+          }
+        }
+      }
+    },
+    "Поиск цен не ответил. Попробуйте позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price search didn't respond. Try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La búsqueda de precios no respondió. Inténtalo más tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格搜索没有响应，请稍后再试。"
+          }
+        }
+      }
+    },
+    "Нет позиций для сметы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No items for the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay partidas para el presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可估算的项目。"
+          }
+        }
+      }
+    },
+    "Слишком много запросов подряд. Подождите минуту.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many requests in a row. Wait a minute."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiadas solicitudes seguidas. Espera un minuto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连续请求过多，请稍等一分钟。"
+          }
+        }
+      }
+    },
+    "С этой сети сегодня слишком много запросов. Попробуйте завтра.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many requests from this network today. Try again tomorrow."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiadas solicitudes desde esta red hoy. Inténtalo mañana."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天来自此网络的请求过多，请明天再试。"
+          }
+        }
+      }
+    },
+    "Функции ИИ для этого аккаунта приостановлены: расходы превысили оплату (например, после возврата денег за покупку). Напишите в поддержку — разберёмся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI features are suspended for this account: usage exceeded payments (for example, after a purchase refund). Contact support and we'll sort it out."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las funciones de IA están suspendidas en esta cuenta: el uso superó los pagos (por ejemplo, tras el reembolso de una compra). Escribe a soporte y lo resolveremos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此账户的 AI 功能已暂停：使用费用超过了付款（例如购买退款后）。请联系客服，我们会处理。"
+          }
+        }
+      }
+    },
+    "Скан не найден.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan not found."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo no encontrado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到扫描。"
+          }
+        }
+      }
+    },
+    "Хранилище сканов заполнено. Попробуйте позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan storage is full. Try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El almacenamiento de escaneos está lleno. Inténtalo más tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描存储已满，请稍后再试。"
+          }
+        }
+      }
+    },
+    "Уже идут 3 скана — дождитесь, пока они обработаются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 scans are already processing — wait until they finish."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya se están procesando 3 escaneos; espera a que terminen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有 3 个扫描正在处理——请等待处理完成。"
+          }
+        }
+      }
+    },
+    "Не больше 10 сканов в сутки. Продолжите завтра.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No more than 10 scans per day. Continue tomorrow."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No más de 10 escaneos al día. Continúa mañana."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天最多 10 次扫描。请明天继续。"
+          }
+        }
+      }
+    },
+    "Модель ещё не готова.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model isn't ready yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo aún no está listo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型尚未就绪。"
+          }
+        }
+      }
+    },
+    "Скан сейчас обрабатывается — удалите его через пару минут.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scan is being processed — delete it in a couple of minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo se está procesando; elimínalo en un par de minutos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描正在处理——请几分钟后再删除。"
+          }
+        }
+      }
+    },
+    "ИИ не распознал материал. Попробуйте другое фото.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI couldn't recognize the material. Try another photo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no reconoció el material. Prueba con otra foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 未能识别材料。请换一张照片试试。"
+          }
+        }
+      }
+    },
+    "Слишком большой запрос (фото больше допустимого).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The request is too large (the photo exceeds the limit)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La solicitud es demasiado grande (la foto supera el límite)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求过大（照片超出限制）。"
+          }
+        }
+      }
+    },
+    "Слишком большой кадр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frame is too large."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El fotograma es demasiado grande."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面过大。"
+          }
+        }
+      }
+    },
+    "Сборка на видеокарте сейчас недоступна — модель останется в качестве iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU processing is unavailable right now — the model stays at iPhone quality."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El procesamiento en GPU no está disponible ahora; el modelo se queda con la calidad del iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU 处理暂不可用——模型将保持 iPhone 质量。"
+          }
+        }
+      }
+    },
+    "Уже идут две сборки — дождитесь их.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two builds are already running — wait for them to finish."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya hay dos procesos en marcha; espera a que terminen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有两个任务在运行——请等待完成。"
+          }
+        }
+      }
+    },
+    "Видеокарта сейчас недоступна — попробуйте позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The GPU is unavailable right now — try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La GPU no está disponible ahora; inténtalo más tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU 暂不可用——请稍后再试。"
+          }
+        }
+      }
+    },
+    "Уже идут три задания — дождитесь их.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Three jobs are already running — wait for them to finish."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya hay tres tareas en marcha; espera a que terminen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有三个任务在运行——请等待完成。"
+          }
+        }
+      }
+    },
+    "Файл ещё не готов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file isn't ready yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo aún no está listo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件尚未就绪。"
+          }
+        }
+      }
+    },
+    "Файл удалён — запустите заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was deleted — start again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo se eliminó; vuelve a empezar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件已删除——请重新开始。"
+          }
+        }
+      }
+    },
+    "Пришлите 3–5 фото дома с разных сторон.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send 3–5 photos of the house from different sides."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía 3–5 fotos de la casa desde distintos lados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请发送 3–5 张从不同角度拍摄的房屋照片。"
+          }
+        }
+      }
+    },
+    "ИИ ответил без данных. Попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI returned no data. Please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA respondió sin datos. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 未返回数据，请重试。"
+          }
+        }
+      }
+    },
+    "Не хватило кадров с перекрытием — снимите ещё круг медленнее.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough overlapping frames — shoot another, slower circle."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hubo suficientes fotogramas superpuestos: graba otra vuelta más despacio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重叠画面不足——请再慢慢拍一圈。"
+          }
+        }
+      }
+    },
+    "Сервер с видеокартой не ответил. Попробуйте позже — кредиты не списаны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The GPU server didn't respond. Try again later — no credits were charged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor con GPU no respondió. Inténtalo más tarde; no se cobraron créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU 服务器没有响应。请稍后再试——未扣除积分。"
+          }
+        }
+      }
+    },
+    "Сборка не удалась. Попробуйте ещё раз — кредиты не списаны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The build failed. Try again — no credits were charged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El procesamiento falló. Inténtalo de nuevo; no se cobraron créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "处理失败。请重试——未扣除积分。"
+          }
+        }
+      }
+    },
+    "Кадры не дошли до видеокарты — попробуйте ещё раз, кредиты не списаны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frames didn't reach the GPU — try again, no credits were charged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los fotogramas no llegaron a la GPU; inténtalo de nuevo, no se cobraron créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面未能传送到 GPU——请重试，未扣除积分。"
+          }
+        }
+      }
+    },
+    "Не получилось — попробуйте ещё раз, кредиты не списаны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That didn't work — try again, no credits were charged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No funcionó; inténtalo de nuevo, no se cobraron créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能完成——请重试，未扣除积分。"
+          }
+        }
+      }
+    },
+    "Опишите, что случилось.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Describe what happened."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Describe lo que pasó."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请描述发生了什么。"
+          }
+        }
+      }
+    },
+    "Сегодня уже 5 обращений — ответим на них, а завтра можно написать снова.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've already sent 5 requests today — we'll answer them, and you can write again tomorrow."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoy ya enviaste 5 solicitudes: las responderemos y mañana podrás escribir de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天已提交 5 个请求——我们会回复，明天可以再写。"
+          }
+        }
+      }
+    },
+    "Слишком много сообщений за сутки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many messages in one day."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiados mensajes en un día."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一天内消息过多。"
+          }
+        }
+      }
+    },
+    "Сегодня уже 10 ссылок на модели — попробуйте завтра.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've already created 10 model links today — try again tomorrow."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoy ya creaste 10 enlaces de modelos; inténtalo mañana."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天已创建 10 个模型链接——请明天再试。"
+          }
+        }
+      }
+    },
+    "Модель больше 80 МБ — отправьте файлом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model is larger than 80 MB — send it as a file."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo pesa más de 80 MB; envíalo como archivo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型大于 80 MB——请以文件形式发送。"
+          }
+        }
+      }
+    },
+    "Снимок слишком большой — до 1,5 МБ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The screenshot is too large — up to 1.5 MB."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La captura es demasiado grande: máximo 1,5 MB."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图过大——最大 1.5 MB。"
+          }
+        }
+      }
+    },
+    "Самый подробный · концепция ≈ за 35 секунд": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most detailed · concept in ≈ 35 seconds"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El más detallado · concepto en ≈ 35 segundos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最详细 · 约 35 秒生成方案"
+          }
+        }
+      }
+    },
+    "Рекомендую: концепция ≈ за 15 секунд, почти так же подробно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended: concept in ≈ 15 seconds, almost as detailed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recomendado: concepto en ≈ 15 segundos, casi igual de detallado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐：约 15 秒生成方案，细节几乎一样丰富"
+          }
+        }
+      }
+    },
+    "Прогулка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walkthrough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游"
+          }
+        }
+      }
+    },
+    "Картинка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片"
+          }
+        }
+      }
+    },
+    "Мои файлы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My files"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mis archivos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的文件"
+          }
+        }
+      }
+    },
+    "Все оплаченные кадры, рендеры, видео и фото 4K — сохраняются сами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All paid frames, renders, videos and 4K photos — saved automatically"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los fotogramas, renders, vídeos y fotos 4K pagados se guardan solos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有已付费的画面、渲染、视频和 4K 照片都会自动保存"
+          }
+        }
+      }
+    },
+    "Выбрать калькулятор": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a calculator"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir calculadora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择计算器"
+          }
+        }
+      }
+    },
+    "Готово фото: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos ready: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos listas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成照片：%lld"
+          }
+        }
+      }
+    },
+    "Дизайн‑презентация": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design presentation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presentación del diseño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设计演示"
+          }
+        }
+      }
+    },
+    "ИИ рисует фото комнаты…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI is drawing room photos…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA está creando las fotos de la habitación…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 正在生成房间照片…"
+          }
+        }
+      }
+    },
+    "Готово фото: %lld из %lld…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos ready: %lld of %lld…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos listas: %lld de %lld…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成照片：%lld / %lld…"
+          }
+        }
+      }
+    },
+    "Готово фото: %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos ready: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos listas: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成照片：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Фото не получились — нажмите «Обновить»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photos didn't work out — tap “Refresh”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fotos no salieron: pulsa «Actualizar»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片未能生成——请点击“刷新”"
+          }
+        }
+      }
+    },
+    "Презентация готова": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presentation ready"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presentación lista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示已就绪"
+          }
+        }
+      }
+    },
+    "Прогулка сохранена — откроется снова бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walkthrough saved — reopens for free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido guardado: se vuelve a abrir gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游已保存——再次打开免费"
+          }
+        }
+      }
+    },
+    "Сохранить кадры в «Фото»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save frames to Photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar fotogramas en Fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将画面保存到“照片”"
+          }
+        }
+      }
+    },
+    "Отправить кадры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送画面"
+          }
+        }
+      }
+    },
+    "Видео 4K сохранено в «Фото» и в «Мои файлы».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K video saved to Photos and My files."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo 4K guardado en Fotos y en Mis archivos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 视频已保存到“照片”和“我的文件”。"
+          }
+        }
+      }
+    },
+    "Нет доступа к «Фото» — видео есть в «Профиль → Мои файлы», можно отправить оттуда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access to Photos — the video is in Profile → My files, you can send it from there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin acceso a Fotos: el vídeo está en Perfil → Mis archivos y puedes enviarlo desde ahí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问“照片”——视频在“个人资料 → 我的文件”中，可从那里发送。"
+          }
+        }
+      }
+    },
+    "Кадров сохранено в «Фото»: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames saved to Photos: %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas guardados en Fotos: %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存到“照片”的画面：%lld。"
+          }
+        }
+      }
+    },
+    "Нет доступа к «Фото» — отправьте кадры и сохраните их оттуда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access to Photos — send the frames and save them from there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin acceso a Fotos: envía los fotogramas y guárdalos desde ahí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问“照片”——请发送画面并从那里保存。"
+          }
+        }
+      }
+    },
+    "Кадры прогулок": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walkthrough frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas de recorridos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游画面"
+          }
+        }
+      }
+    },
+    "Видео": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频"
+          }
+        }
+      }
+    },
+    "Фото 4K": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos 4K"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 照片"
+          }
+        }
+      }
+    },
+    "Всё оплаченное и снятое — кадры, рендеры, видео и фото 4K — сохраняется здесь само, даже если вы не нажали «Сохранить». Отсюда можно сохранить в «Фото», отправить или удалить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything you paid for or captured — frames, renders, videos and 4K photos — is saved here automatically, even if you didn't tap “Save”. From here you can save to Photos, send or delete."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo que pagaste o capturaste —fotogramas, renders, vídeos y fotos 4K— se guarda aquí solo, aunque no pulsaras «Guardar». Desde aquí puedes guardarlo en Fotos, enviarlo o eliminarlo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你付费或拍摄的一切——画面、渲染、视频和 4K 照片——都会自动保存在这里，即使你没有点“保存”。可以从这里保存到“照片”、发送或删除。"
+          }
+        }
+      }
+    },
+    "Сделайте визуализацию, прогулку по рендеру или видео — файлы появятся здесь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a visualization, a render walkthrough or a video — the files will appear here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haz una visualización, un recorrido renderizado o un vídeo: los archivos aparecerán aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作可视化、渲染漫游或视频——文件会出现在这里。"
+          }
+        }
+      }
+    },
+    "Кадр": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frame"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotograma"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面"
+          }
+        }
+      }
+    },
+    "В «Фото»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To Photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存到“照片”"
+          }
+        }
+      }
+    },
+    "Удалить файл из «Мои файлы»?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the file from My files?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar el archivo de Mis archivos?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要从“我的文件”中删除此文件吗？"
+          }
+        }
+      }
+    },
+    "Сохранено в «Фото» → «Недавние».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to Photos → Recents."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en Fotos → Recientes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存到“照片 → 最近项目”。"
+          }
+        }
+      }
+    },
+    "Нет доступа к «Фото» — разрешите в Настройках или отправьте файл себе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access to Photos — allow it in Settings or send the file to yourself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin acceso a Fotos: permítelo en Ajustes o envíate el archivo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问“照片”——请在“设置”中允许，或把文件发送给自己。"
+          }
+        }
+      }
+    },
+    "Готово кадров: %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames ready: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas listos: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成画面：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Не получилось нарисовать кадры.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't draw the frames."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron crear los fotogramas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能生成画面。"
+          }
+        }
+      }
+    },
+    "Прогулка сохранена в этой квартире: «Прогулка по рендеру» откроет её снова бесплатно. Видео и кадры — в меню прогулки, сохраняются в «Фото».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The walkthrough is saved in this apartment: “Render walkthrough” reopens it for free. Videos and frames are in the walkthrough menu and are saved to Photos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El recorrido se guardó en este piso: «Recorrido renderizado» lo vuelve a abrir gratis. Los vídeos y fotogramas están en el menú del recorrido y se guardan en Fotos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游已保存在此公寓中：“渲染漫游”可免费再次打开。视频和画面在漫游菜单中，并会保存到“照片”。"
+          }
+        }
+      }
+    },
+    "Готово %lld из %lld кадров. Нажмите «Прогулка по рендеру» ещё раз — дорисуем только недостающие.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld frames ready. Tap “Render walkthrough” again — only the missing ones will be drawn."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de %lld fotogramas listos. Pulsa «Recorrido renderizado» otra vez: solo se crearán los que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成 %lld / %lld 个画面。再次点击“渲染漫游”——只补画缺少的画面。"
+          }
+        }
+      }
+    },
+    "Рисуем по 4 кадра одновременно — обычно 2–3 минуты. Можно свернуть приложение: прогулка дорисуется, а в Dynamic Island видно, сколько осталось.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawing 4 frames at a time — usually 2–3 minutes. You can minimize the app: the walkthrough will finish, and the Dynamic Island shows what's left."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creamos 4 fotogramas a la vez: normalmente 2–3 minutos. Puedes minimizar la app: el recorrido se terminará y la Dynamic Island muestra cuánto falta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次同时生成 4 个画面——通常 2–3 分钟。可以把应用切到后台：漫游会继续完成，灵动岛会显示剩余进度。"
+          }
+        }
+      }
+    },
+    "Фото 4K сохранено в «Фото» и в «Мои файлы».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K photo saved to Photos and My files."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 4K guardada en Fotos y en Mis archivos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 照片已保存到“照片”和“我的文件”。"
+          }
+        }
+      }
+    },
+    "Нет доступа к «Фото» — фото есть в «Профиль → Мои файлы», можно отправить оттуда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access to Photos — the photo is in Profile → My files, you can send it from there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin acceso a Fotos: la foto está en Perfil → Mis archivos y puedes enviarla desde ahí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问“照片”——照片在“个人资料 → 我的文件”中，可从那里发送。"
+          }
+        }
+      }
+    },
+    "Видео сохранено в «Фото» и в «Мои файлы».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video saved to Photos and My files."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo guardado en Fotos y en Mis archivos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频已保存到“照片”和“我的文件”。"
+          }
+        }
+      }
+    },
+    "Рекомендую: точнее всех держит ракурс и расстановку · ≈ 25 с": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended: keeps the angle and layout most accurately · ≈ 25 s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recomendado: mantiene mejor el ángulo y la distribución · ≈ 25 s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐：最准确地保持视角和布局 · 约 25 秒"
+          }
+        }
+      }
+    },
+    "Эффектнее, но может сдвинуть ракурс и мебель": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More striking, but may shift the angle and furniture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más vistoso, pero puede mover el ángulo y los muebles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更有视觉冲击，但可能改变视角和家具位置"
+          }
+        }
+      }
+    },
+    "Процесс": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proceso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进程"
+          }
+        }
+      }
+    },
+    "Прогулки по рендеру, кадры, видео и фото 4K — всё оплаченное сохраняется само": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render walkthroughs, frames, videos and 4K photos — everything paid is saved automatically"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorridos, fotogramas, vídeos y fotos 4K: todo lo pagado se guarda solo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染漫游、画面、视频和 4K 照片——所有付费内容都会自动保存"
+          }
+        }
+      }
+    },
+    "Готовим ссылку для клиента…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing a link for the client…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando el enlace para el cliente…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备给客户的链接…"
+          }
+        }
+      }
+    },
+    "Прогулка сохранена: гулять по ней снова — бесплатно, она в «Профиль → Мои файлы». В меню «•••» — видео 4K, кадры и ссылка для клиента.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walkthrough saved: walking it again is free, it's in Profile → My files. The “•••” menu has 4K video, frames and a link for the client."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido guardado: volver a recorrerlo es gratis, está en Perfil → Mis archivos. En el menú «•••»: vídeo 4K, fotogramas y enlace para el cliente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游已保存：再次漫游免费，位于“个人资料 → 我的文件”。“•••”菜单中有 4K 视频、画面和给客户的链接。"
+          }
+        }
+      }
+    },
+    "Ссылка для клиента готова и скопирована — действует 60 дней.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The client link is ready and copied — valid for 60 days."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace para el cliente está listo y copiado: válido 60 días."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户链接已生成并复制——有效期 60 天。"
+          }
+        }
+      }
+    },
+    "Ссылка для клиента — смотреть в браузере": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link for the client — view in a browser"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace para el cliente: verlo en el navegador"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户链接——在浏览器中查看"
+          }
+        }
+      }
+    },
+    "Прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walkthroughs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorridos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游"
+          }
+        }
+      }
+    },
+    "Оплачены один раз — гулять, снимать видео 4K и отправлять клиенту ссылкой можно бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid once — walk, make 4K videos and send the client a link for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagados una vez: recorrer, grabar vídeo 4K y enviar el enlace al cliente es gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只需付费一次——漫游、制作 4K 视频和发送客户链接均免费。"
+          }
+        }
+      }
+    },
+    "Название прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walkthrough name"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre del recorrido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游名称"
+          }
+        }
+      }
+    },
+    "Удалить прогулку? Гулять по ней снова можно будет только после новой оплаты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the walkthrough? Walking it again will require paying again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar el recorrido? Para volver a recorrerlo habrá que pagar de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要删除此漫游吗？再次漫游需要重新付费。"
+          }
+        }
+      }
+    },
+    "Ссылки работают через сервер приложения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links work through the app server."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los enlaces funcionan a través del servidor de la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接通过应用服务器生成。"
+          }
+        }
+      }
+    },
+    "Гулять бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk for free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrer gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费漫游"
+          }
+        }
+      }
+    },
+    "кадров: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "frames: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fotogramas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面：%lld"
+          }
+        }
+      }
+    },
+    "Оплата один раз: прогулка сохранится — гулять по ней, снимать видео 4K и отправлять клиенту ссылкой бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay once: the walkthrough is saved — walking it, making 4K videos and sending the client a link are free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pago único: el recorrido se guarda; recorrerlo, grabar vídeo 4K y enviar el enlace al cliente es gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次付费：漫游会被保存——漫游、制作 4K 视频和发送客户链接均免费。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -16,13 +16,13 @@ struct AIEngineSettingsView: View {
                     Image(systemName: store.usesClaude ? "sparkles" : "server.rack").font(.title2).foregroundStyle(Theme.orange).frame(width: 36)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Сейчас отвечает").font(.caption).foregroundStyle(Theme.muted)
-                        Text(store.aiEngineTitle).font(.headline)
+                        Text(store.aiEngineTitle.tr).font(.headline)
                     }
                 }
                 .padding(.vertical, 4)
             }
             Section {
-                Picker("Движок", selection: $store.aiPreference) { ForEach(AIPreference.allCases) { Text($0.title).tag($0) } }
+                Picker("Движок", selection: $store.aiPreference) { ForEach(AIPreference.allCases) { Text($0.title.tr).tag($0) } }
                 Picker("Модель Claude", selection: $store.claudeModel) { ForEach(ClaudeModel.allCases) { Text($0.title).tag($0) } }
                     .disabled(store.aiPreference == .server)
             } header: { Text("ИИ‑движок") } footer: {

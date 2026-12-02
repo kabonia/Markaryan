@@ -100,7 +100,7 @@ struct HouseScanView: View {
             Spacer()
             if phase == .scanning { TorchButton() }
             if phase == .intro {
-                Button { showIntro = true } label: { Image(systemName: "questionmark").padding(12).background(.ultraThinMaterial, in: Circle()) }
+                Button { showIntro = true } label: { Image(systemName: "questionmark").padding(12).background(.ultraThinMaterial, in: Circle()).tapArea(2) }
                     .accessibilityLabel("Как пользоваться")
             }
             Button {
@@ -159,7 +159,7 @@ struct HouseScanView: View {
                     InfoNote(text: "На этом устройстве нет AR‑камеры. 3D‑обмер работает на iPhone XS и новее.")
                 }
                 if !pending.isEmpty { pendingList }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 HouseScansInline()
             }
             .padding(24)
@@ -364,7 +364,7 @@ struct HouseScanView: View {
                 if HouseScanRecorder.hasLiDAR {
                     Button("Без размера") { controlText = ""; Task { await sendScan() } }.font(.subheadline).frame(maxWidth: .infinity)
                 }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
             }
             .padding(20).background(Theme.background, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(12)
         }

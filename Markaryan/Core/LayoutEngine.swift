@@ -602,7 +602,7 @@ private struct Arranger {
 
     private func distance(_ a: PlanRect, _ b: PlanRect) -> Double {
         if a.overlaps(b) { return 0 }
-        return min(a.corners.map { b.distance(to: $0) }.min()!, b.corners.map { a.distance(to: $0) }.min()!)
+        return min(a.corners.map { b.distance(to: $0) }.min() ?? 0, b.corners.map { a.distance(to: $0) }.min() ?? 0)
     }
 
     private func metres(_ value: Double) -> String { String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",") }

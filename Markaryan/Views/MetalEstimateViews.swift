@@ -104,7 +104,7 @@ struct MetalEstimateParamsView: View {
                     Stepper("Непредвиденные: \(Int(p.contingency)) %", value: $p.contingency, in: 0...20)
                 }
 
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
                 if busy {
                     HStack(spacing: 10) { ProgressView(); Text("Считаем металл и цены…").font(.subheadline).foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity).padding(16)
                 } else {

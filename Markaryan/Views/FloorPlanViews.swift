@@ -60,7 +60,7 @@ struct FloorPlanCanvas: View {
                     let path = rotatedRect(center: p(object.center), width: CGFloat(object.width) * scale, depth: CGFloat(object.depth) * scale, radians: object.rotation)
                     context.fill(path, with: .color(ink.opacity(0.12)))
                     context.stroke(path, with: .color(ink.opacity(0.45)), lineWidth: 0.8)
-                    if !compact { context.draw(Text(object.name).font(.system(size: 7.5)).foregroundColor(ink.opacity(0.7)), at: p(object.center)) }
+                    if !compact { context.draw(Text(object.name.tr).font(.system(size: 7.5)).foregroundColor(ink.opacity(0.7)), at: p(object.center)) }
                 }
             }
             // AI furniture
@@ -72,7 +72,7 @@ struct FloorPlanCanvas: View {
                     context.stroke(path, with: .color(ink.opacity(0.55)), lineWidth: 0.8)
                     if item.model == "stairs" { context.stroke(stairs(item, pt: pt, scale: scale), with: .color(ink.opacity(0.7)), lineWidth: 0.7) }
                     if !compact && min(item.width, item.depth) * Double(scale) > 18 {
-                        context.draw(Text(item.name).font(.system(size: 7.5, weight: .semibold)).foregroundColor(ink), at: pt(item.x, item.y))
+                        context.draw(Text(item.name.tr).font(.system(size: 7.5, weight: .semibold)).foregroundColor(ink), at: pt(item.x, item.y))
                     }
                 }
             }
@@ -315,7 +315,7 @@ struct PlanMaterialsView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: item.kind.icon).foregroundStyle(Theme.orange).frame(width: 26)
-                            Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                            Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
                         }

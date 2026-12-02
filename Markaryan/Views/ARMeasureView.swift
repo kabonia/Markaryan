@@ -380,10 +380,10 @@ struct ARMeasureView: View {
                 Image(systemName: "plus").font(.system(size: 30, weight: .light)).foregroundStyle(model.ready ? Theme.orange : .white).shadow(radius: 3).accessibilityHidden(true)
             }
             VStack(spacing: 12) {
-                HStack(spacing: 10) { Text("AR-СТУДИЯ").font(.headline).tracking(2); Spacer(); if model.supported && model.permission { TorchButton() }; Button { dismiss() } label: { Image(systemName: "xmark").padding(12).background(.ultraThinMaterial, in: Circle()) }.accessibilityLabel("Закрыть AR") }.padding(.horizontal, 20)
+                HStack(spacing: 10) { Text("AR-СТУДИЯ").font(.headline).tracking(2); Spacer(); if model.supported && model.permission { TorchButton() }; Button { dismiss() } label: { Image(systemName: "xmark").padding(12).background(.ultraThinMaterial, in: Circle()).tapArea(2) }.accessibilityLabel("Закрыть AR") }.padding(.horizontal, 20)
                 if model.permission && model.supported {
-                    Picker("Режим AR", selection: $model.mode) { ForEach(ARMode.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).padding(.horizontal, 20).onChange(of: model.mode) { _, _ in model.reset() }
-                    Text(model.status).font(.footnote).multilineTextAlignment(.center).padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal, 20)
+                    Picker("Режим AR", selection: $model.mode) { ForEach(ARMode.allCases) { Text($0.rawValue.tr).tag($0) } }.pickerStyle(.segmented).padding(.horizontal, 20).onChange(of: model.mode) { _, _ in model.reset() }
+                    Text(model.status.tr).font(.footnote).multilineTextAlignment(.center).padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal, 20)
                     Spacer()
                     controls
                 } else {
@@ -403,7 +403,7 @@ struct ARMeasureView: View {
             .onAppear { model.checkExistingAccess() }
             .helperScreen("AR‑замер").featureIntro(.ar)
             .confirmationDialog("Использовать площадь в расчёте", isPresented: $showTransfer, titleVisibility: .visible) {
-                ForEach([CalculationKind.tiles, .screed, .paint, .plaster, .drywall, .insulation]) { kind in Button(kind.title) { transfer(kind, key: "area", value: model.area) } }
+                ForEach([CalculationKind.tiles, .screed, .paint, .plaster, .drywall, .insulation]) { kind in Button(kind.title.tr) { transfer(kind, key: "area", value: model.area) } }
             }
             .confirmationDialog("Использовать длину в расчёте", isPresented: $showLengthTransfer, titleVisibility: .visible) {
                 Button("Плита — длина") { transfer(.slab, key: "length", value: model.distance) }
@@ -418,7 +418,7 @@ struct ARMeasureView: View {
         VStack(spacing: 14) {
             if model.mode == .preview {
                 Picker("Элемент", selection: $model.previewKind) {
-                    ForEach(ARPreviewKind.allCases) { kind in Label(kind.rawValue, systemImage: kind.icon).tag(kind) }
+                    ForEach(ARPreviewKind.allCases) { kind in Label(kind.rawValue.tr, systemImage: kind.icon).tag(kind) }
                 }.pickerStyle(.menu).tint(Theme.orange).frame(maxWidth: .infinity, alignment: .leading)
                 Menu { ForEach(ARBlueprintPreset.allCases) { preset in Button(preset.title) { model.apply(preset) } } } label: { Label("Готовый макет", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading) }
                 HStack { dimension("Длина, м", $model.lengthText); dimension("Ширина, м", $model.widthText); dimension("Высота, м", $model.heightText) }

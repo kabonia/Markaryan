@@ -111,7 +111,7 @@ enum MaterialRecognizer {
         let (data, response) = try await URLSession.shared.data(for: request)
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw ClaudeError.api(json["error"] as? String ?? "Не удалось распознать фото.")
+            throw ClaudeError.from(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, fallback: "Не удалось распознать фото.")
         }
         let size = json["size"] as? [String: Any] ?? [:]
         let tile = json["tile"] as? [String: Any] ?? [:]
@@ -131,7 +131,7 @@ enum MaterialRecognizer {
         let (data, response) = try await URLSession.shared.data(for: request)
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw ClaudeError.api(json["error"] as? String ?? "Не удалось распознать материал.")
+            throw ClaudeError.from(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, fallback: "Не удалось распознать материал.")
         }
         func choices(_ key: String) -> [MaterialChoice] {
             (json[key] as? [[String: Any]] ?? []).compactMap { o in
@@ -264,8 +264,8 @@ struct MaterialReferenceCard: View {
                         Text(failure).font(.caption).foregroundStyle(Theme.danger)
                         Button("Повторить", action: retry).font(.caption.weight(.semibold))
                     } else {
-                        Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                        Text(item.question).font(.caption).foregroundStyle(Theme.orange)
+                        Text(AppLanguage.isRussian || item.english.isEmpty ? item.title.tr : item.english).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(item.question.tr).font(.caption).foregroundStyle(Theme.orange)
                     }
                 }
                 Spacer(minLength: 4)
@@ -295,7 +295,7 @@ struct MaterialReferenceCard: View {
                 ForEach(list, id: \.self) { option in
                     let on = option == selected
                     Button { Haptics.tap(); pick(option) } label: {
-                        Text(option.ru).font(.caption.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 7)
+                        Text(AppLanguage.isRussian || option.en.isEmpty ? option.ru : option.en).font(.caption.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 7).tapArea(7, .vertical)
                             .background(on ? Theme.orange : Theme.panel, in: Capsule()).overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
                             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
                             .overlay(Capsule().strokeBorder(Theme.stroke))

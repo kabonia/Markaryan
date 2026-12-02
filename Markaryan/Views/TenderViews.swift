@@ -64,7 +64,7 @@ struct TendersListView: View {
                             Image(systemName: t.winner != nil ? "checkmark.seal.fill" : "person.3.sequence.fill").font(.title3)
                                 .foregroundStyle(t.winner != nil ? Theme.success : Theme.orange).frame(width: 34)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(t.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text(t.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                 Text(t.winner != nil ? "Подрядчик выбран: \(t.winnerBid?.name ?? "")" : "Предложений: \(t.bids.count)" + (t.bids.map(\.total).min().map { " · от \(CalculationEngine.money($0))" } ?? ""))
                                     .font(.caption).foregroundStyle(Theme.muted)
                             }
@@ -137,7 +137,7 @@ struct TenderDetailView: View {
     private func header(_ t: Tender) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("ТЕНДЕР ПО ТОЧНОЙ СМЕТЕ").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
-            Text(t.title).font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
+            Text(t.title.tr).font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
             Text("\(t.lines.count) строк · \(t.bids.count) предложений" + (t.marketTotal.map { " · рынок ≈ \(CalculationEngine.money($0))" } ?? ""))
                 .font(.footnote).foregroundStyle(.white.opacity(0.85))
             if t.winner == nil, let url = URL(string: t.url) {
@@ -167,7 +167,7 @@ struct TenderDetailView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(b.name).font(.headline)
+                    Text(b.name.tr).font(.headline)
                     if let c = b.company, !c.isEmpty { Text(c).font(.caption).foregroundStyle(Theme.muted) }
                 }
                 Spacer()
@@ -224,7 +224,7 @@ struct TenderDetailView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(t.lines, id: \.i) { line in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(line.name).font(.footnote.weight(.semibold))
+                    Text(line.name.tr).font(.footnote.weight(.semibold))
                     Text("\(HouseTakeoff.fmt(line.quantity, 1)) \(line.unit)" + (line.market.map { " · рынок \(CalculationEngine.money($0)) за ед." } ?? ""))
                         .font(.caption2).foregroundStyle(Theme.muted)
                     let median = t.medianPrice(line.i)
@@ -235,7 +235,7 @@ struct TenderDetailView: View {
                                 let p = b.prices.indices.contains(line.i) ? b.prices[line.i] : nil
                                 let color: Color = p == nil ? Theme.muted : p == low ? Theme.success : (median.map { p! > $0 * 1.25 } ?? false) ? Theme.danger : Theme.ink
                                 VStack(spacing: 2) {
-                                    Text(b.name).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                                    Text(b.name.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
                                     Text(p.map { CalculationEngine.money($0) } ?? "—").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(color)
                                 }
                                 .padding(.horizontal, 10).padding(.vertical, 6).background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))

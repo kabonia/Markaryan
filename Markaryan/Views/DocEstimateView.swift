@@ -42,7 +42,7 @@ struct DocEstimateHubView: View {
                             HStack(spacing: 12) {
                                 Image(systemName: "doc.richtext").foregroundStyle(Theme.orange).frame(width: 40, height: 40).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                                    Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                                     Text("\(item.city) · \(item.date.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(Theme.muted)
                                 }
                                 Spacer()
@@ -76,12 +76,12 @@ struct DocEstimateProgressCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(job.title).font(.headline).foregroundStyle(Theme.ink)
+                Text(job.title.tr).font(.headline).foregroundStyle(Theme.ink)
                 Spacer()
                 if job.error == nil { ProgressView() }
             }
             if let error = job.error {
-                Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
+                Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
                 Button("Убрать") { center.delete(job.id) }.font(.subheadline.weight(.semibold))
             } else {
                 let current = stages.firstIndex { $0.0 == job.stage } ?? -1
@@ -90,7 +90,7 @@ struct DocEstimateProgressCard: View {
                         HStack(spacing: 10) {
                             Image(systemName: index < current ? "checkmark.circle.fill" : index == current ? "circle.dotted" : "circle")
                                 .foregroundStyle(index <= current ? Theme.orange : Theme.muted.opacity(0.5))
-                            Text(index == current ? job.stageTitle : stage.1).font(.subheadline).foregroundStyle(index <= current ? Theme.ink : Theme.muted)
+                            Text(index == current ? DocEstimateCenter.stageText(job.stage, server: job.stageTitle) : stage.1.tr).font(.subheadline).foregroundStyle(index <= current ? Theme.ink : Theme.muted)
                             Spacer()
                             if index == current, job.progress > 0, job.progress < 1 { Text("\(Int(job.progress * 100))%").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted) }
                         }
@@ -147,14 +147,14 @@ struct DocEstimateNewView: View {
                         }
                         .frame(width: 44, height: 44).background(Theme.accentTint).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(doc.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                            Text(doc.summary).font(.caption).foregroundStyle(Theme.muted)
+                            Text(doc.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                            Text(doc.summary.tr).font(.caption).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 6)
                         Menu {
-                            Picker("Тип", selection: $doc.kind) { ForEach(DocKind.allCases) { Text($0.title).tag($0) } }
+                            Picker("Тип", selection: $doc.kind) { ForEach(DocKind.allCases) { Text($0.title.tr).tag($0) } }
                         } label: {
-                            Text(doc.kind.short).font(.caption.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 6)
+                            Text(doc.kind.short.tr).font(.caption.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical)
                                 .background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.orange)
                         }
                         Button { docs.removeAll { $0.id == doc.id } } label: { Image(systemName: "xmark.circle.fill").accessibilityLabel("Очистить").foregroundStyle(Theme.muted) }
@@ -193,7 +193,7 @@ struct DocEstimateNewView: View {
                 }
                 .font(.subheadline).padding(14).panelCard(16)
 
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
                 if busy {
                     HStack(spacing: 10) { ProgressView(); Text("Готовим и отправляем документы…").font(.subheadline).foregroundStyle(Theme.muted) }
                         .frame(maxWidth: .infinity).padding(16)
@@ -332,7 +332,7 @@ struct DocEstimateResultView: View {
             .readableWidth()
         }
         .background(Theme.background)
-        .navigationTitle(result.title).helperScreen("Смета по документам: \(result.title)", details: "Итого \(CalculationEngine.money(t.total)); разделы: " + result.sections.map { "\($0.title) \(CalculationEngine.money($0.total))" }.joined(separator: "; "))
+        .navigationTitle(result.title.tr).helperScreen("Смета по документам: \(result.title)", details: "Итого \(CalculationEngine.money(t.total)); разделы: " + result.sections.map { "\($0.title) \(CalculationEngine.money($0.total))" }.joined(separator: "; "))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(isPresented: $proposalOpen) { ProposalExportSheet(result: result) }
@@ -363,9 +363,9 @@ struct DocEstimateResultView: View {
     private func auditCard(_ audit: DocEstimateResult.Audit) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Проверка аудитором", systemImage: "checkmark.shield.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.orange)
-            if !audit.verdict.isEmpty { Text(audit.verdict).font(.subheadline).foregroundStyle(Theme.ink) }
+            if !audit.verdict.isEmpty { Text(audit.verdict.tr).font(.subheadline).foregroundStyle(Theme.ink) }
             ForEach(audit.issues, id: \.self) { issue in
-                Label(issue.text, systemImage: issue.severity == "critical" ? "exclamationmark.octagon.fill" : issue.severity == "warning" ? "exclamationmark.triangle.fill" : "info.circle")
+                Label(issue.text.tr, systemImage: issue.severity == "critical" ? "exclamationmark.octagon.fill" : issue.severity == "warning" ? "exclamationmark.triangle.fill" : "info.circle")
                     .font(.caption).foregroundStyle(issue.severity == "critical" ? Theme.danger : Theme.ink)
             }
             if audit.added > 0 { Text("Добавлено проверкой работ: \(audit.added) — отмечены в смете.").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted) }
@@ -381,7 +381,7 @@ struct DocEstimateResultView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Button { withAnimation(.snappy) { if expanded.contains(section.id) { expanded.remove(section.id) } else { expanded.insert(section.id) } } } label: {
                         HStack {
-                            Text(section.title).font(.headline).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                            Text(section.title.tr).font(.headline).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                             Spacer()
                             Text(CalculationEngine.money(section.total)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink)
                             Image(systemName: expanded.contains(section.id) ? "chevron.up" : "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
@@ -405,7 +405,7 @@ struct DocEstimateResultView: View {
             ForEach(result.materials + result.machines) { item in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .top) {
-                        Text(item.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(item.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Spacer(minLength: 8)
                         Text(CalculationEngine.money(item.quantity * (item.price?.typical ?? 0))).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink)
                     }
@@ -458,7 +458,7 @@ struct DocWorkRow: View {
                 HStack(alignment: .top, spacing: 8) {
                     Text(work.id).font(.caption2.weight(.bold)).foregroundStyle(Theme.orange).frame(width: 34, alignment: .leading)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(work.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                        Text(work.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                         Text("\(CalculationEngine.format(work.quantity)) \(work.unit) × \(work.price?.hasPrice == true ? CalculationEngine.money(work.price?.typical ?? 0) : "нет цены") работа")
                             .font(.caption).foregroundStyle(Theme.muted)
                         HStack(spacing: 6) {
@@ -474,8 +474,8 @@ struct DocWorkRow: View {
             }
             .buttonStyle(.plain)
             if open {
-                if let basis = work.basis, !basis.isEmpty { Label(basis, systemImage: "ruler").font(.caption).foregroundStyle(Theme.ink) }
-                if let note = work.price?.note, !note.isEmpty { Label(note, systemImage: "checkmark.shield").font(.caption).foregroundStyle(Theme.muted) }
+                if let basis = work.basis, !basis.isEmpty { Label(basis.tr, systemImage: "ruler").font(.caption).foregroundStyle(Theme.ink) }
+                if let note = work.price?.note, !note.isEmpty { Label(note.tr, systemImage: "checkmark.shield").font(.caption).foregroundStyle(Theme.muted) }
                 DocSourcesRow(price: work.price)
                 ForEach(work.materials + work.machines) { m in
                     HStack(alignment: .top) {

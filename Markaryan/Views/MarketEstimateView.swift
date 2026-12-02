@@ -105,7 +105,7 @@ struct MarketEstimateView: View {
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 50)
                 } else {
-                    if let error { Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
+                    if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
                     PrimaryButton(title: "Посчитать по рыночным ценам", icon: "magnifyingglass") { Task { await load() } }
                 }
             }
@@ -171,7 +171,7 @@ struct MarketEstimateRowCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
-                Text(row.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Text(row.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if row.hasPrice { Text(CalculationEngine.money(row.total)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink) }
             }
@@ -180,7 +180,7 @@ struct MarketEstimateRowCard: View {
                     .font(.caption).foregroundStyle(Theme.muted)
                 rangeBar
                 if let example = row.example, !example.isEmpty {
-                    Label(example, systemImage: "tag").font(.caption).foregroundStyle(Theme.ink).lineLimit(2)
+                    Label(example.tr, systemImage: "tag").font(.caption).foregroundStyle(Theme.ink).lineLimit(2)
                 }
                 PriceSourceLinks(sources: row.sources ?? [])
             } else {

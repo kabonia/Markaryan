@@ -74,13 +74,61 @@ enum AIPreference: String, CaseIterable, Identifiable {
 }
 
 enum ClaudeError: LocalizedError {
-    case noKey, badResponse, api(String), emptyAnswer
+    /// `credits` — не хватает кредитов: в сообщении об ошибке появляется кнопка «Пополнить».
+    case noKey, badResponse, api(String), emptyAnswer, credits(String)
     var errorDescription: String? {
         switch self {
-        case .noKey: return "ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist и пересоберите приложение."
-        case .badResponse: return "ИИ вернул неожиданный ответ. Попробуйте ещё раз."
-        case .api(let message): return message
-        case .emptyAnswer: return "ИИ не прислал ответ. Попробуйте переформулировать вопрос."
+        case .noKey: return "ИИ сейчас недоступен. Обновите приложение из App Store или попробуйте позже.".tr
+        case .badResponse: return "ИИ вернул неожиданный ответ. Попробуйте ещё раз.".tr
+        case .api(let message), .credits(let message): return message.tr
+        case .emptyAnswer: return "ИИ не прислал ответ. Попробуйте переформулировать вопрос.".tr
+        }
+    }
+
+    var needsTopUp: Bool { if case .credits = self { return true } else { return false } }
+
+    /// Ответ сервера с ошибкой → понятный текст (402 — «не хватает кредитов», с кнопкой «Пополнить»).
+    static func from(_ data: Data, status: Int, fallback: String? = nil) -> ClaudeError {
+        let text = AIErrorText.server(data, status: status, fallback: fallback)
+        return status == 402 ? .credits(text) : .api(text)
+    }
+}
+
+/// Текст ошибки для человека на языке приложения: что случилось и что делать (+ «Кредиты не списаны», если сервер
+/// вернул их целиком). Русский текст сервера, которого нет в каталоге, на других языках заменяется общим по коду ответа.
+enum AIErrorText {
+    static func server(_ data: Data, status: Int, fallback: String? = nil) -> String {
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return make(json?["error"] as? String ?? fallback, status: status, refunded: json?["refunded"] as? Bool == true)
+    }
+
+    static func make(_ message: String?, status: Int, refunded: Bool = false) -> String {
+        var text = localized(message, status: status)
+        let note = "Кредиты не списаны.".tr
+        if refunded, !text.contains(note), !text.lowercased().contains("не списан") { text += " " + note }
+        return text
+    }
+
+    static func localized(_ message: String?, status: Int) -> String {
+        if let message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let translated = message.tr
+            if AppLanguage.isRussian || translated != message || !message.unicodeScalars.contains(where: { (0x0400...0x04FF).contains($0.value) }) {
+                return translated
+            }
+        }
+        return generic(status)
+    }
+
+    static func generic(_ status: Int) -> String {
+        switch status {
+        case 0: return "Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.".tr
+        case 400, 422: return "Запрос не подошёл. Обновите приложение и попробуйте ещё раз.".tr
+        case 401, 403: return "Не удалось проверить подлинность приложения. Перезапустите его, а если не поможет — обновите из App Store.".tr
+        case 402: return "Не хватает кредитов. Пополните баланс в Профиле.".tr
+        case 404, 410: return "Не найдено: возможно, ссылка устарела.".tr
+        case 413: return "Файл слишком большой. Уменьшите его и попробуйте ещё раз.".tr
+        case 429: return "Слишком много запросов. Подождите минуту или продолжите завтра.".tr
+        default: return "ИИ временно недоступен. Попробуйте через несколько минут.".tr
         }
     }
 }

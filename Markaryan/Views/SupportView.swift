@@ -112,7 +112,7 @@ struct SupportComposeView: View {
                     HStack {
                         Image(uiImage: photo).resizable().scaledToFit().frame(height: 90).clipShape(RoundedRectangle(cornerRadius: 10))
                         Spacer()
-                        Button(role: .destructive) { self.photo = nil; pickerItem = nil } label: { Image(systemName: "trash") }
+                        Button(role: .destructive) { self.photo = nil; pickerItem = nil } label: { Image(systemName: "trash").tapArea(12) }
                             .accessibilityLabel("Убрать фото")
                     }
                 }

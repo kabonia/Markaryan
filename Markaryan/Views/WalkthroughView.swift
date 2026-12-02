@@ -26,6 +26,8 @@ extension WalkMap {
     private var lit: Int?
     private var baseIntensity: [ObjectIdentifier: CGFloat] = [:]
     private(set) var evening = false
+    /// Показан дизайн (true) или комната как сейчас (false).
+    private(set) var after = true
     let hasDesign: Bool
 
     init(map: WalkMap, bodies: [WallBody]?, scannedVariant: Bool = true) {
@@ -119,6 +121,7 @@ extension WalkMap {
 
     func setAfter(_ after: Bool) {
         guard hasDesign else { return }
+        self.after = after
         for (index, node) in design.enumerated() {
             node.isHidden = !after
             if scanned.indices.contains(index) { scanned[index].isHidden = after }
@@ -168,6 +171,11 @@ extension WalkMap {
         scene.rootNode.addChildNode(shooter)
         defer { shooter.removeFromParentNode() }
         place(pose, node: shooter)
+        // Прогулка по рендеру — всегда по дизайну, даже если сейчас включено «Сейчас» (иначе в кадры попадали
+        // предметы из скана — «шкафы»).
+        let wasAfter = after
+        if !wasAfter { setAfter(true) }
+        defer { if !wasAfter { setAfter(false) } }
         let previous = lit
         activate(room: room)
         let renderer = SCNRenderer(device: device, options: nil)
@@ -564,6 +572,7 @@ struct WalkthroughView: View {
     @State private var bigMap = false
     @State private var exporting: Double?
     @State private var video: SharedFile?
+    @State private var saved: SavedNotice?
     @State private var aiShot: UIImage?
     @State private var aiBusy = false
     @State private var note: String?
@@ -580,7 +589,7 @@ struct WalkthroughView: View {
     @State private var renderWalk: RenderWalkCover?
     /// Предложение создать прогулку по рендеру — при первом открытии, если кадров ещё нет.
     @State private var startCard = false
-    struct RenderWalkCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
+    struct RenderWalkCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame]; var justSaved = false }
     struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
     struct CineCover: Identifiable { let id = UUID(); let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
     /// Кино‑прогулку снимает сам iPhone (глубина кадров — нейросетью на iPhone).
@@ -627,7 +636,7 @@ struct WalkthroughView: View {
         .fullScreenCover(item: $photoTour) { cover in PhotoTourScreen(frames: cover.frames, map: model.map, title: title) }
         .fullScreenCover(item: $renderWalk) { cover in
             RenderWalkView(frames: cover.frames, map: model.map, title: title,
-                           onCine: { Task { await makeCine(frames: cover.frames) } }, onModel: {})
+                           onCine: { Task { await makeCine(frames: cover.frames) } }, onModel: {}, justSaved: cover.justSaved)
         }
         .fullScreenCover(item: $cineCover) { cover in
             CineWalkScreen(video: cover.video, track: cover.track, map: model.map, frames: cover.frames, title: title, key: PhotoTourStore.key(model.map))
@@ -651,10 +660,13 @@ struct WalkthroughView: View {
 
     private var photoTourQuestion: String {
         let count = PhotoTourStore.poses(model.map).count
+        // Уже нарисованные в прошлый раз кадры оплачены — платятся только недостающие.
+        let missing = max(0, count - PhotoTourStore.partialCount(PhotoTourStore.key(model.map), count: count))
+        let value = "\n" + "Оплата один раз: прогулка сохранится — гулять по ней, снимать видео 4K и отправлять клиенту ссылкой бесплатно.".tr
         guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
-            return String(format: "Прогулка по рендеру: %lld кадров".tr, count)
+            return String(format: "Прогулка по рендеру: %lld кадров".tr, count) + value
         }
-        return String(format: "Прогулка по рендеру: %lld кадров — %lld кредитов".tr, count, count * credits)
+        return String(format: "Прогулка по рендеру: %lld кадров — %lld кредитов".tr, missing, missing * credits) + value
     }
 
     /// Фотореалистичная прогулка: готовое видео — сразу смотреть; есть кадры — снять видео или смотреть фото‑тур; иначе — всё с нуля.
@@ -682,49 +694,79 @@ struct WalkthroughView: View {
     }
 
     /// Ракурсы комнат из 3D → ИИ‑фотореализм → фото‑тур (кадры сохраняются, повторный просмотр бесплатный).
+    /// Кадры рисуются по 4 одновременно (8 кадров ≈ 2–3 минуты, а не 8–10), каждый готовый сразу сохраняется:
+    /// сбой или закрытие — при повторе дорисовываются только недостающие, готовые второй раз не оплачиваются.
     private func makePhotoTour() async {
         guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice() else { return }
         model.stopTour()
+        let key = PhotoTourStore.key(model.map)
         let poses = PhotoTourStore.poses(model.map)
-        var frames: [PhotoTourFrame] = []
-        photoProgress = (0, poses.count)
+        guard !poses.isEmpty else { return }
+        var images = PhotoTourStore.partial(key, count: poses.count)
+        photoProgress = (images.count, poses.count)
         defer { photoProgress = nil }
-        // Dynamic Island: кадр за кадром, комната, «живая» рулетка (≈ 30 с на кадр).
-        let liveID = "walk-\(PhotoTourStore.key(model.map))"
+        // Dynamic Island: сколько кадров готово, комнаты — шаги, «живая» рулетка до расчётного окончания.
+        let liveID = "walk-\(key)"
         let roomName = { (room: Int) -> String in model.map.rooms.indices.contains(room) ? model.map.rooms[room].name : "" }
+        let missing = poses.indices.filter { images[$0] == nil }
+        let waves = Double((missing.count + 3) / 4)
         LiveProgress.shared.start(liveID, kind: "walk", title: "Прогулка по рендеру".tr, symbol: "sparkles",
-                                  stage: String(format: "Кадр %lld из %lld".tr, 1, poses.count) + " · " + roomName(poses.first?.room ?? 0),
-                                  steps: poses.map { roomName($0.room) }, expected: Double(poses.count) * 30)
-        for (index, item) in poses.enumerated() {
-            let base = stage.photoFrame(item.pose, room: item.room, device: device)
-            do {
-                let image = try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt).image
-                frames.append(PhotoTourFrame(image: image, pose: item.pose, room: item.room))
-            } catch {
-                note = error.localizedDescription
-                if frames.isEmpty { LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true); return }
-                break
+                                  stage: String(format: "Готово кадров: %lld из %lld".tr, images.count, poses.count),
+                                  steps: poses.map { roomName($0.room) }, expected: max(30, waves * 75))
+        // 3D‑кадры — на iPhone (быстро), фотореализм — на сервере, по 4 одновременно.
+        var pending = missing.map { (index: $0, base: stage.photoFrame(poses[$0].pose, room: poses[$0].room, device: device)) }[...]
+        let render: @MainActor (Int, UIImage) async -> (Int, UIImage?, String?) = { index, base in
+            do { return (index, try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt, library: .walks).image, nil) }
+            catch { return (index, nil, error.localizedDescription) }
+        }
+        var failure: String?
+        let started = Date()
+        await withTaskGroup(of: (Int, UIImage?, String?).self) { group in
+            for _ in 0..<4 {
+                guard let item = pending.popFirst() else { break }
+                group.addTask { await render(item.index, item.base) }
             }
-            photoProgress = (index + 1, poses.count)
-            if index + 1 < poses.count {
-                let next = poses[index + 1]
-                LiveProgress.shared.update(liveID, stage: String(format: "Кадр %lld из %lld".tr, index + 2, poses.count) + " · " + roomName(next.room),
-                                           progress: Double(index + 1) / Double(poses.count), step: index + 1, remaining: Double(poses.count - index - 1) * 30)
+            for await (index, image, error) in group {
+                if let image {
+                    images[index] = image
+                    PhotoTourStore.savePartial(image, index: index, key: key)
+                } else if failure == nil {
+                    failure = error
+                }
+                photoProgress = (images.count, poses.count)
+                let progress = Double(images.count) / Double(poses.count)
+                LiveProgress.shared.update(liveID, stage: String(format: "Готово кадров: %lld из %lld".tr, images.count, poses.count) + " · " + roomName(poses[index].room),
+                                           progress: progress, step: images.count, remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: waves * 75))
+                if let item = pending.popFirst() { group.addTask { await render(item.index, item.base) } }
             }
         }
-        guard !frames.isEmpty else { return }
-        LiveProgress.shared.finish(liveID, stage: "Прогулка готова — можно гулять".tr, action: "Гулять".tr)
-        if frames.count == poses.count { PhotoTourStore.save(frames, key: PhotoTourStore.key(model.map)); tourInfo = (true, poses.count) }
+        let frames = poses.indices.compactMap { index in images[index].map { PhotoTourFrame(image: $0, pose: poses[index].pose, room: poses[index].room) } }
+        guard !frames.isEmpty else {
+            note = failure
+            LiveProgress.shared.finish(liveID, stage: failure ?? "Не получилось нарисовать кадры.".tr, failed: true)
+            return
+        }
+        if frames.count == poses.count {
+            PhotoTourStore.save(frames, key: key, title: title, rooms: poses.map { roomName($0.room) })
+            PhotoTourStore.clearPartial(key)
+            tourInfo = (true, poses.count)
+            LiveProgress.shared.finish(liveID, stage: "Прогулка готова — можно гулять".tr, action: "Гулять".tr)
+            note = "Прогулка сохранена в этой квартире: «Прогулка по рендеру» откроет её снова бесплатно. Видео и кадры — в меню прогулки, сохраняются в «Фото».".tr
+        } else {
+            // Часть кадров не вышла — гуляем по готовым, недостающие дорисуются при повторе (готовые уже оплачены).
+            let text = String(format: "Готово %lld из %lld кадров. Нажмите «Прогулка по рендеру» ещё раз — дорисуем только недостающие.".tr, frames.count, poses.count)
+            note = text + (failure.map { " " + $0 } ?? "")
+            LiveProgress.shared.finish(liveID, stage: text, failed: true, action: "Открыть".tr)
+        }
         Haptics.success()
-        // Кадры готовы — сразу гуляем по рендеру (видео с движением камеры — в меню прогулки).
-        renderWalk = RenderWalkCover(frames: frames)
+        renderWalk = RenderWalkCover(frames: frames, justSaved: frames.count == poses.count)
     }
 
     private func photoTourOverlay(_ p: (done: Int, total: Int)) -> some View {
         VStack(spacing: 14) {
             ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
             Text(String(format: "Рисуем фото‑тур: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text("Каждый кадр — фотореалистичный рендер вашего дизайна. Около 20–40 секунд на кадр.").font(.footnote).foregroundStyle(.white.opacity(0.7))
+            Text("Рисуем по 4 кадра одновременно — обычно 2–3 минуты. Можно свернуть приложение: прогулка дорисуется, а в Dynamic Island видно, сколько осталось.").font(.footnote).foregroundStyle(.white.opacity(0.7))
                 .multilineTextAlignment(.center).padding(.horizontal, 30)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
@@ -762,6 +804,10 @@ struct WalkthroughView: View {
             }
             Spacer()
             if let note { Text(note.tr).font(.caption).foregroundStyle(.white).padding(10).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12)).padding(.bottom, 8) }
+            if let saved {
+                SavedNoticeBar(notice: saved, onShare: { video = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
+                    .padding(.bottom, 8)
+            }
             HStack(alignment: .bottom) {
                 WalkJoystick { model.stick = $0 }
                 Spacer()
@@ -936,8 +982,17 @@ struct WalkthroughView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — 4K.jpg")
         guard let data = image.jpegData(compressionQuality: 0.93), (try? data.write(to: url)) != nil else { note = "Не получилось сохранить фото."; return }
         Haptics.success()
-        video = SharedFile(url: url)
         store.track("walkthrough_photo4k")
+        // Фото — в «Мои файлы» и сразу в «Фото» (раньше — только окно «Поделиться» и временная папка).
+        MyFiles.add(image, to: .photos, title: title)
+        Task {
+            if await MediaSaver.save(images: [image]) {
+                withAnimation { saved = SavedNotice(text: "Фото 4K сохранено в «Фото» и в «Мои файлы».".tr, files: [url]) }
+            } else {
+                note = "Нет доступа к «Фото» — фото есть в «Профиль → Мои файлы», можно отправить оттуда.".tr
+                video = SharedFile(url: url)
+            }
+        }
     }
 
     private func export(vertical: Bool, uhd: Bool) async {
@@ -951,9 +1006,16 @@ struct WalkthroughView: View {
             let url = try await WalkthroughVideo.render(map: model.map, bodies: model.bodies, shots: model.shots, after: model.after, evening: model.evening,
                                                         vertical: vertical, uhd: uhd, title: title) { exporting = $0 }
             Haptics.success()
-            video = SharedFile(url: url)
             store.track("walkthrough_video")
             store.registerMeaningfulAction()
+            // Видео — в «Мои файлы» и сразу в «Фото»; отправить — кнопкой рядом с подтверждением.
+            MyFiles.add(file: url, to: .videos, title: title)
+            if await MediaSaver.save(videos: [url]) {
+                withAnimation { saved = SavedNotice(text: "Видео сохранено в «Фото» и в «Мои файлы».".tr, files: [url]) }
+            } else {
+                note = "Нет доступа к «Фото» — видео есть в «Профиль → Мои файлы», можно отправить оттуда.".tr
+                video = SharedFile(url: url)
+            }
         } catch {
             note = error.localizedDescription
         }

@@ -106,7 +106,7 @@ struct HouseNextSteps: View {
                 PrimaryButton(title: "Посчитать смету", icon: "rublesign.circle") { Task { await calculate() } }
                     .disabled(params.foundation == "piles" && params.heavyWalls)
             }
-            if let estimateError { Label(estimateError, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+            if let estimateError { Label(estimateError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
     }
@@ -242,7 +242,7 @@ struct HouseVisualCard: View {
                 PrimaryButton(title: picture == nil ? "Показать дом с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await draw() } }
                 PaidNote(kind: "imageEdit")
             }
-            if let pictureError { Label(pictureError, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+            if let pictureError { Label(pictureError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
     }

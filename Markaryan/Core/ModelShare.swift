@@ -16,8 +16,7 @@ enum ModelShare {
         let (data, response) = try await URLSession.shared.upload(for: request, fromFile: file)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
-            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw ClaudeError.api(message ?? String(format: "Сервер ответил с кодом %lld.".tr, status))
+            throw ClaudeError.from(data, status: status)
         }
         let answer = try JSONDecoder().decode(Answer.self, from: data)
         if let poster, let jpeg = scaled(poster).jpegData(compressionQuality: 0.85) {

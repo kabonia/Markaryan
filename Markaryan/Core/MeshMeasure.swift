@@ -8,7 +8,7 @@ enum MeshMeasure {
     static func groundLevel(_ v: [P3]) -> Double {
         guard !v.isEmpty else { return 0 }
         let xs = v.map(\.x), zs = v.map(\.z)
-        let x0 = xs.min()!, x1 = xs.max()!, z0 = zs.min()!, z1 = zs.max()!
+        let x0 = (xs.min() ?? 0), x1 = (xs.max() ?? 0), z0 = (zs.min() ?? 0), z1 = (zs.max() ?? 0)
         let margin = 0.15 * max(x1 - x0, z1 - z0)
         let border = v.filter { $0.x < x0 + margin || $0.x > x1 - margin || $0.z < z0 + margin || $0.z > z1 - margin }
         let pool = (border.count >= 20 ? border : v).map(\.y).sorted()

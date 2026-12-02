@@ -85,8 +85,8 @@ struct ObjectDashboard: View {
                 NavigationLink { ProjectBudgetTrackerView() } label: { Text("Статьи и траты").font(.caption.weight(.semibold)) }
             }
             HStack(spacing: 8) {
-                NavigationLink { ReceiptScanView() } label: { Label("Чек → в траты", systemImage: "receipt").font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).background(Theme.accentTint, in: Capsule()) }
-                NavigationLink { QuoteCheckView() } label: { Label("Проверить смету подрядчика", systemImage: "checkmark.shield").font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).background(Theme.accentTint, in: Capsule()) }
+                NavigationLink { ReceiptScanView() } label: { Label("Чек → в траты", systemImage: "receipt").font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical).background(Theme.accentTint, in: Capsule()) }
+                NavigationLink { QuoteCheckView() } label: { Label("Проверить смету подрядчика", systemImage: "checkmark.shield").font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical).background(Theme.accentTint, in: Capsule()) }
             }
             .foregroundStyle(Theme.orange)
             moneyRow("Мой бюджет", limit, color: Theme.ink, action: { limitText = limit > 0 ? CalculationEngine.format(limit) : ""; editingLimit = true },
@@ -215,7 +215,7 @@ struct ObjectDashboard: View {
                             .foregroundStyle(step.done ? Theme.success : Theme.orange).frame(width: 30)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(step.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(step.detail).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                            Text(step.detail.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
@@ -258,7 +258,7 @@ struct ObjectDashboard: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "circle").foregroundStyle(Theme.muted)
-                        Text(task.title).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(2)
+                        Text(task.title.tr).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(2)
                         Spacer()
                         if let due = task.dueDate {
                             Text(due.formatted(.dateTime.day().month(.abbreviated))).font(.caption.weight(.semibold))
@@ -404,7 +404,7 @@ struct VoiceCommandCard: View {
             if !voice.text.isEmpty { Text("«\(voice.text)»").font(.footnote).foregroundStyle(Theme.ink) }
             if let action {
                 HStack {
-                    Label(action.title, systemImage: "wand.and.stars").font(.footnote.weight(.semibold)).foregroundStyle(Theme.orange)
+                    Label(action.title.tr, systemImage: "wand.and.stars").font(.footnote.weight(.semibold)).foregroundStyle(Theme.orange)
                     Spacer()
                     Button("Выполнить") { action.apply(store: store); done = action.title; self.action = nil; typed = ""; voice.text = ""; Haptics.success() }
                         .font(.footnote.weight(.bold))
@@ -434,7 +434,7 @@ struct VoiceCommandCard: View {
         if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let (data, response) = try await URLSession.shared.data(for: r)
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ClaudeError.api(json["error"] as? String ?? "Сервер не ответил.") }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ClaudeError.from(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, fallback: "Сервер не ответил.") }
         return json
     }
 

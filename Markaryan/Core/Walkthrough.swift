@@ -142,7 +142,7 @@ struct WalkMap {
         var order: [(room: Int, door: PlanSegment?)] = [(start, entrance(of: start))]
         var visited: Set<Int> = [start]
         while visited.count < rooms.count {
-            let last = order.last!.room
+            guard let last = order.last?.room else { break }
             // Сначала соседи текущей комнаты, затем соседи любой пройденной, затем просто ближайшая.
             let fromLast = neighbours(of: last).filter { !visited.contains($0.room) }
             let fromAny = order.flatMap { step in neighbours(of: step.room).filter { !visited.contains($0.room) } }

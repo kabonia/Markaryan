@@ -100,7 +100,7 @@ struct ObjectPurchaseView: View {
                             .disabled(pricing)
                         PaidNote(kind: "priceEstimate25")
                     }
-                    if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                    if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 }
             }
             .padding(20)
@@ -122,7 +122,7 @@ struct ObjectPurchaseView: View {
             Text("ЦЕНЫ · \(estimate.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
             VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
             ForEach(estimate.items) { row in
-                HStack { Text(row.name).font(.footnote); Spacer(); Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit()) }
+                HStack { Text(row.name.tr).font(.footnote); Spacer(); Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit()) }
                 PriceSourceLinks(sources: row.sources ?? [], hasPrice: row.hasPrice)
             }
         }
@@ -179,7 +179,7 @@ struct EstimateToObjectButtons: View {
                 Button { toBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.pie") }.buttonStyle(PremiumPressStyle())
                 Button { toTasks() } label: { SecondaryActionLabel(title: "План работ", icon: "checklist") }.buttonStyle(PremiumPressStyle())
             }
-            if let done { Label(done, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
+            if let done { Label(done.tr, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
             else if !store.inObject { Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.").font(.caption2).foregroundStyle(Theme.muted) }
         }
     }

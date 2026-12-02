@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 
 // MARK: - Долгий процесс в Dynamic Island и на экране блокировки (Live Activity): смета по документам, прогулка
@@ -27,6 +28,8 @@ struct ProcessActivityAttributes: ActivityAttributes {
         var failed: Bool
         /// Подпись кнопки в конце: «Открыть смету», «Гулять», «Смотреть».
         var action: String
+        /// Подпись «×» для VoiceOver — переведённая приложением (у расширения своих строк нет).
+        var hide: String = "Скрыть"
     }
 
     /// Свой номер процесса (чтобы найти его и после перезапуска приложения).
@@ -247,6 +250,38 @@ struct ProcessDetails: View {
     }
 }
 
+/// «×» в Dynamic Island и на экране блокировки: карточка не нужна — убрать её. Сама работа продолжается,
+/// результат будет в приложении (кадры и видео — ещё и в «Мои файлы»).
+struct CloseProcessActivityIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Скрыть"
+    static let isDiscoverable = false
+    @Parameter(title: "Процесс") var id: String
+
+    init() {}
+    init(id: String) { self.id = id }
+
+    func perform() async throws -> some IntentResult {
+        for activity in Activity<ProcessActivityAttributes>.activities where activity.attributes.id == id {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+        return .result()
+    }
+}
+
+struct ProcessCloseButton: View {
+    let id: String
+    let label: String
+
+    var body: some View {
+        Button(intent: CloseProcessActivityIntent(id: id)) {
+            Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.8))
+                .frame(width: 26, height: 26).background(.white.opacity(0.14), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+    }
+}
+
 /// Тонкая чертёжная сетка — фон экрана блокировки.
 struct ProcessBlueprint: View {
     var body: some View {
@@ -274,6 +309,7 @@ struct ProcessLockScreenView: View {
                     Text(attributes.title).font(.system(.headline, design: .serif).weight(.bold)).foregroundStyle(.white).lineLimit(1)
                     Spacer(minLength: 6)
                     ProcessTimeLabel(state: state)
+                    ProcessCloseButton(id: attributes.id, label: state.hide)
                 }
                 ProcessDetails(attributes: attributes, state: state)
             }

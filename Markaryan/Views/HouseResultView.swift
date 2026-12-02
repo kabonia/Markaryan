@@ -41,7 +41,7 @@ struct HouseScansView: View {
                             Button(role: .destructive) { toDelete = scan } label: { Label("Удалить обмер", systemImage: "trash") }
                         }
                     }
-                    if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                    if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 }
                 .padding(20)
                 .readableWidth()
@@ -267,7 +267,7 @@ struct HouseResultView: View {
     private var roof: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("КРЫША").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-            Text(result.roofTitle).font(.system(.title3, design: .serif, weight: .bold))
+            Text(result.roofTitle.tr).font(.system(.title3, design: .serif, weight: .bold))
             Text("Входит в этот обмер: высота и уклон — по стенам и фото обхода, кровля и детали — по снимкам крыши.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             MeasureRow(title: "Высота конька", measure: result.roof?.ridgeHeight, unit: "м")
@@ -309,7 +309,7 @@ struct HouseResultView: View {
                 ForEach(list) { o in
                     HStack {
                         Circle().fill(o.source == "photo" ? Theme.gold : Theme.muted).frame(width: 8, height: 8)
-                        Text(o.title).font(.footnote)
+                        Text(o.title.tr).font(.footnote)
                         Spacer()
                         Text("\(Units.length(o.width ?? 0)) × \(Units.length(o.height ?? 0))")
                             .font(.footnote.weight(.semibold).monospacedDigit())

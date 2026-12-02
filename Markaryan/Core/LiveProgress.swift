@@ -20,7 +20,8 @@ final class LiveProgress {
         if activity(id) != nil { update(id, stage: stage, progress: 0, step: 0, remaining: expected); return }
         let now = Date()
         let state = ProcessActivityAttributes.ContentState(stage: stage, progress: 0, step: 0, steps: steps, startedAt: now,
-                                                          estimatedEnd: now.addingTimeInterval(expected), finished: false, failed: false, action: "Открыть".tr)
+                                                          estimatedEnd: now.addingTimeInterval(expected), finished: false, failed: false, action: "Открыть".tr,
+                                                          hide: "Скрыть".tr)
         _ = try? Activity.request(attributes: ProcessActivityAttributes(id: id, kind: kind, title: title, symbol: symbol),
                                   content: ActivityContent(state: state, staleDate: now.addingTimeInterval(max(expected * 3, 1800))))
     }

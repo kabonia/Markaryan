@@ -121,8 +121,8 @@ struct FindingRow: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon.0).foregroundStyle(icon.1)
             VStack(alignment: .leading, spacing: 3) {
-                Text(finding.title).font(.subheadline.weight(.semibold))
-                if !finding.detail.isEmpty { Text(finding.detail).font(.caption).foregroundStyle(Theme.muted) }
+                Text(finding.title.tr).font(.subheadline.weight(.semibold))
+                if !finding.detail.isEmpty { Text(finding.detail.tr).font(.caption).foregroundStyle(Theme.muted) }
                 if let norm = finding.norm { Text(norm).font(.caption2).foregroundStyle(Theme.gold) }
             }
         }

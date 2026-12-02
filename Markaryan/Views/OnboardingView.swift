@@ -160,7 +160,7 @@ struct OnboardingView: View {
         HStack(spacing: 14) {
             Button { back() } label: {
                 Image(systemName: "chevron.left").font(.headline).foregroundStyle(.white.opacity(0.85)).frame(width: 40, height: 40)
-                    .background(.white.opacity(0.08), in: Circle())
+                    .background(.white.opacity(0.08), in: Circle()).tapArea(2)
             }
             .accessibilityLabel("Назад")
             HStack(spacing: 6) {
@@ -317,7 +317,7 @@ struct OnboardingView: View {
                     HStack(spacing: 8) {
                         ForEach(g.presets, id: \.self) { preset in
                             Button { objectName = preset.tr; Haptics.tap() } label: {
-                                Text(preset.tr).font(.caption.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
+                                Text(preset.tr).font(.caption.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8).tapArea(6, .vertical)
                                     .foregroundStyle(objectName == preset.tr ? Theme.ink : .white)
                                     .background(objectName == preset.tr ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.08)), in: Capsule())
                             }

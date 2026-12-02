@@ -531,9 +531,16 @@ enum Room3DBuilder {
             }
         } else {
             // Предметы из скана — своими моделями (кровать — кроватью, диван — диваном), а не шкафами до потолка.
+            // LiDAR часто видит один предмет дважды и называет «шкафом» комод, коробку или батарею: дубли убираем,
+            // а «шкаф» без высоты из скана — 0,9 м, как комод, а не шкаф до потолка.
+            var shown: [PlanObject] = []
             for object in plan.objects {
+                let reach = max(0.25, min(object.width, object.depth) * 0.5)
+                if shown.contains(where: { $0.name == object.name && hypot($0.center.x - object.center.x, $0.center.y - object.center.y) < reach }) { continue }
+                shown.append(object)
                 let kind = FixtureModel.scanned(object.name)
-                let node = furniture(kind: kind, name: object.name, width: CGFloat(max(0.2, object.width)), depth: CGFloat(max(0.2, object.depth)), color: UIColor(white: 0.78, alpha: 1), accent: accent, ceiling: wallHeight, height: object.height.map { CGFloat($0) })
+                let height = object.height.map { CGFloat($0) } ?? (kind == "storage" ? 0.9 : nil)
+                let node = furniture(kind: kind, name: object.name, width: CGFloat(max(0.2, object.width)), depth: CGFloat(max(0.2, object.depth)), color: UIColor(white: 0.78, alpha: 1), accent: accent, ceiling: wallHeight, height: height)
                 node.position = SCNVector3(Float(object.center.x), 0.02, Float(object.center.y))
                 node.eulerAngles.y = -Float(object.rotation)
                 scene.rootNode.addChildNode(node)
@@ -841,7 +848,7 @@ struct Room3DView: View {
             if let scene { Room3DSceneView(scene: scene, controller: controller, mode: mode).ignoresSafeArea(edges: .bottom) }
             else { ProgressView().tint(Theme.orange).frame(maxWidth: .infinity, maxHeight: .infinity) }
             VStack(spacing: 10) {
-                Picker("Вид", selection: $mode) { ForEach(Room3DViewMode.allCases) { Text($0.title).tag($0) } }
+                Picker("Вид", selection: $mode) { ForEach(Room3DViewMode.allCases) { Text($0.title.tr).tag($0) } }
                     .pickerStyle(.segmented).frame(maxWidth: 260)
                     .padding(6).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
                 Spacer()

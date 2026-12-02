@@ -21,7 +21,7 @@ struct UserMaterialTile: View {
                 Image(systemName: "person.crop.square.fill").font(.system(size: 11)).foregroundStyle(.white)
                     .padding(3).background(Theme.orange, in: Circle()).offset(x: 4, y: -4)
             }
-            Text(material.name).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)
+            Text(material.name.tr).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.center).frame(width: size + 12)
         }
         .accessibilityLabel(material.name)
@@ -125,7 +125,7 @@ struct UserMaterialEditor: View {
                                 HStack(spacing: 8) {
                                     ForEach(presets, id: \.self) { preset in
                                         Button { width = UserMaterial.format(preset.w); height = UserMaterial.format(preset.h) } label: {
-                                            Text(preset.title.tr).font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 7)
+                                            Text(preset.title.tr).font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 7).tapArea(7, .vertical)
                                                 .background(Theme.panelRaised, in: Capsule())
                                         }
                                         .buttonStyle(.plain).foregroundStyle(Theme.ink)
@@ -204,7 +204,7 @@ struct UserMaterialsView: View {
                                 }
                                 .frame(height: 120).frame(maxWidth: .infinity)
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                Text(material.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                                Text(material.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                                 Text(material.sizeText + " · " + material.uses.map { $0.title.tr }.joined(separator: ", "))
                                     .font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
                                 if let price = material.pricePerM2 {

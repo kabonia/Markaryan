@@ -117,8 +117,7 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         do {
             let (data, response) = try await URLSession.shared.data(for: req)
             if (response as? HTTPURLResponse)?.statusCode == 200, let t = try? JSONDecoder().decode(SupportTicket.self, from: data) { error = nil; return t }
-            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            error = message ?? "Не получилось отправить. Попробуйте ещё раз.".tr
+            error = AIErrorText.server(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, fallback: "Не получилось отправить. Попробуйте ещё раз.")
         } catch {
             self.error = "Нет интернета — сообщение не отправлено.".tr
         }

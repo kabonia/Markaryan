@@ -208,7 +208,7 @@ struct RoomMaterialsView: View {
                             if let packs = line.packs, let pack = line.pack {
                                 Text("Купить: \(packs) × \(pack.tr)").font(.caption.weight(.semibold)).foregroundStyle(Theme.orange)
                             }
-                            Text(line.norm).font(.caption2).foregroundStyle(Theme.muted)
+                            Text(line.norm.tr).font(.caption2).foregroundStyle(Theme.muted)
                         }
                         if line.id != group.lines.last?.id { Divider() }
                     }
@@ -230,7 +230,7 @@ struct RoomMaterialsView: View {
                         .disabled(pricing)
                     PaidNote(kind: "priceEstimate25")
                 }
-                if let priceError { Label(priceError, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let priceError { Label(priceError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
             }
         }
     }
@@ -276,7 +276,7 @@ struct RoomMaterialsView: View {
             ForEach(estimate.items) { row in
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(row.name).font(.footnote)
+                        Text(row.name.tr).font(.footnote)
                         if let example = row.example { Text(example).font(.caption2).foregroundStyle(Theme.muted) }
                     }
                     Spacer()
@@ -347,7 +347,7 @@ struct RoomMaterialsView: View {
                     .disabled(!(store.photorealAvailable || store.usesAIServer))
                 PaidNote(kind: "imageEdit")
             }
-            if let renderError { Label(renderError, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+            if let renderError { Label(renderError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
     }

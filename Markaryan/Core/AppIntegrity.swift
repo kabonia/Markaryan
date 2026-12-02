@@ -25,6 +25,14 @@ enum AppIntegrity {
         return KeychainStore.read(sessionAccount)
     }
 
+    /// Сервер не принял сессию (401 с `attest`): забыть её срок и получить новую. true — новая есть, запрос можно повторить.
+    @MainActor static func renew() async -> Bool {
+        guard !refreshing else { return false }
+        UserDefaults.standard.removeObject(forKey: expiryKey)
+        await refreshIfNeeded()
+        return session != nil
+    }
+
     /// Получить или продлить сессию, если её нет или осталось меньше суток.
     @MainActor static func refreshIfNeeded() async {
         guard !refreshing, let base = AIServerConfig.baseURL, DCAppAttestService.shared.isSupported else { return }

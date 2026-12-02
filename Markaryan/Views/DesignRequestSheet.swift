@@ -36,7 +36,7 @@ struct DesignRequestSheet: View {
                     }
                     FlowChips(items: purposes, selection: $purpose)
                     if let chosen {
-                        Text(chosen.allowedShort).font(.caption).foregroundStyle(Theme.muted)
+                        Text(chosen.allowedShort.tr).font(.caption).foregroundStyle(Theme.muted)
                         if let suggested, suggested != chosen {
                             Label("По скану это \(suggested.russianName), а выбрано «\(purpose)». Проверьте назначение.", systemImage: "exclamationmark.triangle.fill")
                                 .font(.caption).foregroundStyle(Theme.danger)
@@ -87,13 +87,13 @@ struct DesignRequestSheet: View {
     private func selectedStyleCard(_ style: DesignStyle) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(style.title).font(.title3.bold())
+                Text(style.title.tr).font(.title3.bold())
                 Spacer()
                 HStack(spacing: 4) {
                     ForEach(style.palette, id: \.self) { hex in Circle().fill(Color(hex: hex) ?? .gray).frame(width: 16, height: 16) }
                 }
             }
-            Text(style.summary).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.85))
+            Text(style.summary.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.85))
             FlowLayout(spacing: 6) {
                 ForEach(style.materials, id: \.self) { material in
                     Text(material).font(.caption.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 6)
@@ -117,7 +117,7 @@ struct DesignRequestSheet: View {
                 .buttonStyle(PremiumPressStyle())
                 .disabled(loadingStyle != nil)
             }
-            if let previewError { Label(previewError, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
+            if let previewError { Label(previewError.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
         }
         .padding(16)
         .panelCard(20)
@@ -169,7 +169,7 @@ struct StyleCard: View {
                         .background(Theme.orange, in: Capsule()).foregroundStyle(Theme.onAccent).padding(6)
                 }
             }
-            Text(style.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(style.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             Text(style.tagline).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .padding(8)

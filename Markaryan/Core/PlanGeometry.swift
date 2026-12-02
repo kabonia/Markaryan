@@ -102,7 +102,7 @@ struct PlanRect: Hashable {
     func overlaps(_ other: PlanRect) -> Bool {
         for axis in [axisX, axisY, other.axisX, other.axisY] {
             let a = corners.map { $0.dot(axis) }, b = other.corners.map { $0.dot(axis) }
-            if a.max()! <= b.min()! + 1e-9 || b.max()! <= a.min()! + 1e-9 { return false }
+            if (a.max() ?? 0) <= (b.min() ?? 0) + 1e-9 || (b.max() ?? 0) <= (a.min() ?? 0) + 1e-9 { return false }
         }
         return true
     }
@@ -157,7 +157,7 @@ enum PlanMath {
                 let axis = PlanPoint(x: p.y - q.y, y: q.x - p.x)
                 guard axis.length > 1e-12 else { continue }
                 let pa = a.map { $0.dot(axis) }, pb = b.map { $0.dot(axis) }
-                if pa.max()! <= pb.min()! + 1e-9 || pb.max()! <= pa.min()! + 1e-9 { return false }
+                if (pa.max() ?? 0) <= (pb.min() ?? 0) + 1e-9 || (pb.max() ?? 0) <= (pa.min() ?? 0) + 1e-9 { return false }
             }
         }
         return true

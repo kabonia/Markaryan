@@ -163,7 +163,13 @@ struct DocAttachment: Identifiable {
     /// Excel workbook (.xlsx) as is: the server reads every sheet.
     var xlsx: Data? = nil
     var preview: UIImage? = nil
-    var summary: String { xlsx != nil ? "таблица Excel · \(ByteCountFormatter.string(fromByteCount: Int64(xlsx?.count ?? 0), countStyle: .file))" : pages.isEmpty ? "текст · \(text.count) зн." : "\(pages.count) \(pages.count == 1 ? "лист" : (2...4).contains(pages.count % 10) && !(12...14).contains(pages.count % 100) ? "листа" : "листов")" }
+    var summary: String {
+        if let xlsx { return "таблица Excel".tr + " · " + ByteCountFormatter.string(fromByteCount: Int64(xlsx.count), countStyle: .file) }
+        if pages.isEmpty { return String(format: "текст · %lld зн.".tr, text.count) }
+        guard AppLanguage.isRussian else { return String(format: "Листов: %lld".tr, pages.count) }
+        let n = pages.count % 100, last = pages.count % 10
+        return "\(pages.count) " + (last == 1 && n != 11 ? "лист" : (2...4).contains(last) && !(12...14).contains(n) ? "листа" : "листов")
+    }
 
     static let maxPages = 40
 
@@ -325,7 +331,7 @@ final class DocEstimateCenter: ObservableObject {
             Haptics.success()
             LiveProgress.shared.finish("smeta-\(status.id)", stage: "Смета готова".tr, action: "Открыть смету".tr)
         } else if status.status == "failed" {
-            running[index].error = status.error ?? "Не удалось посчитать смету."
+            running[index].error = AIErrorText.localized(status.error ?? "Не удалось посчитать смету. Попробуйте ещё раз.", status: 500)
             HelperCenter.shared.failed(DocEstimateError.server(running[index].error ?? ""), action: "Смета по документам")
             LiveProgress.shared.finish("smeta-\(status.id)", stage: running[index].error ?? "", failed: true)
         } else {
@@ -333,11 +339,25 @@ final class DocEstimateCenter: ObservableObject {
             running[index].stageTitle = status.stageTitle ?? running[index].stageTitle
             running[index].progress = status.progress ?? running[index].progress
             let job = running[index]
-            LiveProgress.shared.update("smeta-\(job.id)", stage: job.stageTitle, progress: job.progress, step: Self.liveStep(job.stage),
+            LiveProgress.shared.update("smeta-\(job.id)", stage: Self.stageText(job.stage, server: job.stageTitle), progress: job.progress, step: Self.liveStep(job.stage),
                                        remaining: LiveProgress.remaining(startedAt: job.startedAt, progress: job.progress, fallback: 480))
         }
         persist()
     }
+
+    /// Этап на языке приложения: по‑русски — подробная строка сервера («Рыночные цены в г. Сочи: …»),
+    /// на других языках — название этапа из каталога (сервер пишет по‑русски).
+    nonisolated static func stageText(_ stage: String, server title: String) -> String {
+        if AppLanguage.isRussian { return title }
+        return (stageTitles[stage] ?? title).tr
+    }
+
+    nonisolated static let stageTitles: [String: String] = [
+        "queued": "В очереди", "resume": "Продолжаем расчёт", "read": "Чтение документов двумя агентами",
+        "merge": "Сводная ведомость объёмов", "norms": "Нормы расхода и техника", "logistics": "Аренда техники и доставка",
+        "prices": "Рыночные цены", "audit": "Проверка аудитором", "additions": "Добавленные проверкой работы",
+        "verify": "Ценовой аудитор: каждая цена", "done": "Готово"
+    ]
 
     /// Шаги сметы в Dynamic Island.
     static var liveSteps: [String] { ["Чтение", "Объёмы", "Нормы", "Цены", "Проверка", "Аудит цен"].map(\.tr) }
@@ -371,8 +391,7 @@ final class DocEstimateCenter: ObservableObject {
     nonisolated private static func decode(_ data: Data, _ response: URLResponse) throws -> DocJobStatus {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(code) else {
-            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw DocEstimateError.server(message ?? "Сервер ответил с ошибкой \(code).")
+            throw DocEstimateError.server(AIErrorText.server(data, status: code))
         }
         return try JSONDecoder().decode(DocJobStatus.self, from: data)
     }

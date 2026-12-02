@@ -16,7 +16,8 @@ const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 test('наценка: функции от +150 %, смета от +100 %, пакеты дешевле кредитов и не ниже +95 % (сайт и App Store 15 %)', () => {
   // Средняя себестоимость, ₽: data/costs.log за 7 дней (кадр, разбор фото, цены рынка), остальное — ECONOMICS-2026-11.md.
   // 1 кредит ≈ 10 ₽ чистыми.
-  const cost = { chat: 6, vision: 9.58, json: 27, imageEdit: 7.4, image: 7.4, houseScan: 26 };
+  // Кадр — Nano Banana Pro 2K ≈ $0,14 = 12,7 ₽ (OpenRouter, 02.12); дизайн — с запасом на самую дорогую модель (27 ₽).
+  const cost = { chat: 6, vision: 9.58, json: 27, imageEdit: 12.7, image: 12.7, houseScan: 26 };
   for (const [kind, rub] of Object.entries(cost)) {
     const markup = (billing.PRICES[kind] * 10) / rub - 1;
     assert.ok(markup >= 1.5 && markup <= 2.4, `${kind}: ${Math.round(markup * 100)} %`);
@@ -34,10 +35,17 @@ test('наценка: функции от +150 %, смета от +100 %, пак
   const unit = { ...cost, smeta: 90, smetaPage: 40, material: 2.5, helper: 0.05, priceEstimateItem: 27 / 25 };
   const credits = { ...billing.PRICES, priceEstimateItem: billing.PRICES.priceEstimate25 / 25 };
   assert.ok(billing.PACKS.length <= 2, 'на продаже не больше двух пакетов');
+  // Пакет считается по средней себестоимости (дизайн по data/costs.log ≈ 11,9 ₽): не ниже +95 %; даже если весь пакет
+  // уйдёт на самую дорогую модель дизайна — не ниже +80 % (состав пакета закреплён описанием в App Store).
+  const average = { ...unit, json: 11.9 };
   for (const pack of billing.PACKS) {
-    const packCost = Object.entries(pack.grants).reduce((sum, [kind, n]) => sum + unit[kind] * n, 0);
-    const site = (pack.rub * 0.905) / packCost - 1, apple = (pack.usd * 82.13 * 0.85 * 0.94) / packCost - 1;
+    const margins = (costs) => {
+      const packCost = Object.entries(pack.grants).reduce((sum, [kind, n]) => sum + costs[kind] * n, 0);
+      return [(pack.rub * 0.905) / packCost - 1, (pack.usd * 82.13 * 0.85 * 0.94) / packCost - 1];
+    };
+    const [site, apple] = margins(average);
     for (const m of [site, apple]) assert.ok(m >= 0.95 && m <= 2.0, `${pack.id}: ${Math.round(site * 100)} % / ${Math.round(apple * 100)} %`);
+    for (const m of margins(unit)) assert.ok(m >= 0.8, `${pack.id} (дорогая модель): ${Math.round(m * 100)} %`);
     // Те же функции за кредиты (пакет 100 кредитов: 1 190 ₽ / $14,99) — дороже пакета.
     // Цены рынка за кредиты считаются листами по 25 строк.
     const asCredits = Object.entries(pack.grants).reduce((sum, [kind, n]) =>
@@ -219,7 +227,8 @@ test('пакеты функций: сначала пакет, потом кре�
 
 test('никогда в минус: любой товар даже при комиссии Apple 30 % приносит за кредит не меньше потолка вызова', () => {
   for (const p of billing.PRODUCTS.filter((x) => x.credits > 0 || x.grants)) {
-    const credits = p.grants ? Object.entries(p.grants).reduce((t, [kind, n]) => t + n * (kind === 'priceEstimateItem' ? billing.PRICES.priceEstimate25 / 25 : billing.PRICES[kind] || 0), 0)
+    // Единица пакета расходует не больше своего потолка (PACK_UNIT_CREDITS — кадры по цене 01.12).
+    const credits = p.grants ? Object.entries(p.grants).reduce((t, [kind, n]) => t + n * (kind === 'priceEstimateItem' ? billing.PRICES.priceEstimate25 / 25 : (billing.PACK_UNIT_CREDITS[kind] ?? billing.PRICES[kind]) || 0), 0)
       : p.monthly ? p.credits * 12 : p.credits;
     const apple = (p.usd * billing.RUB_PER_USD_INCOME * 0.7 * 0.94) / credits;
     const site = (p.rub * 0.965 * 0.94) / credits;
@@ -332,4 +341,29 @@ test('аккаунт, который потратил больше, чем пр�
   billing.revoke('as:r25', 'appstore'); // Apple вернул деньги
   billing.account(id).credits = 50; // даже с кредитами на балансе
   assert.throws(() => billing.charge(id, 'chat'), (e) => e.status === 402 && /приостановлены/.test(e.message));
+});
+
+test('кадр из пакета — потолок по цене пакета, за кредиты — по новой цене', () => {
+  const saved = process.env.BILLING_ENABLED;
+  process.env.BILLING_ENABLED = '1';
+  try {
+    billing.reset();
+    const id = ID(777);
+    billing.account(id, '7.7.7.7', { attested: true });
+    billing.grant(id, 'pack_renovation', 'yookassa', 'yk:pack-budget');
+    const acc = billing.account(id);
+    acc.credits = 0;
+    const fromPack = billing.chargeCall(id, 'imageEdit');
+    assert.equal(fromPack.pack, true);
+    assert.equal(fromPack.credits, 0);
+    // 2 × 6,5 ₽ / 90 ≈ $0,144 — кадр Nano Banana Pro ($0,14) помещается, а выше выручки пакета не уходит.
+    assert.ok(Math.abs(fromPack.budgetUsd - (2 * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST) < 1e-9);
+    acc.packs.imageEdit = 0;
+    acc.credits = 10;
+    const paid = billing.chargeCall(id, 'imageEdit');
+    assert.equal(paid.credits, billing.PRICES.imageEdit);
+    assert.ok(paid.budgetUsd >= (billing.PRICES.imageEdit * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST);
+  } finally {
+    if (saved === undefined) delete process.env.BILLING_ENABLED; else process.env.BILLING_ENABLED = saved;
+  }
 });

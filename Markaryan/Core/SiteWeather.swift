@@ -108,12 +108,12 @@ struct SiteWeatherCard: View {
                         Text("\(Int(today.maxTemp.rounded()))° / \(Int(today.minTemp.rounded()))°").font(.title2.bold()).monospacedDigit()
                         HStack(spacing: 6) {
                             Circle().fill(today.color).frame(width: 7, height: 7)
-                            Text(today.verdictTitle).font(.caption.weight(.semibold)).foregroundStyle(today.color)
+                            Text(today.verdictTitle.tr).font(.caption.weight(.semibold)).foregroundStyle(today.color)
                         }
                     }
                     Spacer(minLength: 0)
                 }
-                Text(today.advice).font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                Text(today.advice.tr).font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 0) {
                     ForEach(model.days.dropFirst()) { day in
                         VStack(spacing: 6) {

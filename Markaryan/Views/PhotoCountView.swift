@@ -230,7 +230,7 @@ struct PhotoCountView: View {
                 Toggle(isOn: $session.autoDetect.animation(.snappy)) { Label("ИИ сам определит, что на фото", systemImage: "sparkles") }
                     .tint(Theme.orange).padding(14).panelCard(14)
                 if !session.autoDetect {
-                    Picker("Материал", selection: $session.material) { ForEach(CountMaterial.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+                    Picker("Материал", selection: $session.material) { ForEach(CountMaterial.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.segmented)
                     if session.material == .other {
                         TextField("Что считать: гайки М12, кирпич, мешки цемента…", text: $session.customObject).padding(14).fieldSurface(14)
                     }
@@ -250,7 +250,7 @@ struct PhotoCountView: View {
                     parameters
                     summary
                 }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 InfoNote(text: "Счёт по фото — быстрая проверка поставки, а не замена приёмки. При плотной укладке ИИ может пропустить или задвоить предметы: проверьте метки и поправьте касанием.")
             }
             .padding(20)
@@ -313,9 +313,9 @@ struct PhotoCountView: View {
             HStack {
                 Text("Часть \((session.parts.firstIndex(where: { $0.id == part.id }) ?? 0) + 1) · \(part.points.count) шт.").font(.headline)
                 Spacer()
-                Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").padding(9).background(Theme.panelRaised, in: Circle()) }
+                Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").padding(9).background(Theme.panelRaised, in: Circle()).tapArea(5) }
                     .disabled(part.history.isEmpty).accessibilityLabel("Отменить правку")
-                Button { session.retry(part.id, store: store) } label: { Image(systemName: "arrow.clockwise").padding(9).background(Theme.panelRaised, in: Circle()) }
+                Button { session.retry(part.id, store: store) } label: { Image(systemName: "arrow.clockwise").padding(9).background(Theme.panelRaised, in: Circle()).tapArea(5) }
                     .disabled(part.status == .counting).accessibilityLabel("Посчитать заново")
                 Button(role: .destructive) { withAnimation(.snappy) { session.remove(part.id) } } label: { Image(systemName: "trash").padding(9).background(Theme.panelRaised, in: Circle()) }
                     .accessibilityLabel("Удалить часть")
@@ -329,11 +329,11 @@ struct PhotoCountView: View {
                     }
                 }
             switch part.status {
-            case .failed(let message): Label(message, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
+            case .failed(let message): Label(message.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
             case .done: Text("Касание пустого места — добавить метку, касание метки — убрать.").font(.caption).foregroundStyle(Theme.muted)
             case .counting: EmptyView()
             }
-            if !part.note.isEmpty { Label(part.note, systemImage: "sparkles").font(.caption).foregroundStyle(Theme.muted) }
+            if !part.note.isEmpty { Label(part.note.tr, systemImage: "sparkles").font(.caption).foregroundStyle(Theme.muted) }
         }
         .padding(14).panelCard(20)
     }

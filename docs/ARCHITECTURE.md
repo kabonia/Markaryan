@@ -65,3 +65,17 @@ iPhone ──HTTPS──▶ Caddy (TLS) ──▶ сервер СметаПро 
 - CI (GitHub Actions, macOS): `ios.yml` — тесты ядра и сервера, сборка симулятора и устройства;
   `ui-shots.yml` — скриншоты экранов (ru/en) в ветку `ui-shots`; `appstore-shots.yml`, `aso.yml` — App Store.
 - Метаданные App Store — `fastlane/metadata/` (ru, en‑US, es‑MX, es‑ES, zh‑Hans).
+
+## Ротация APP_TOKEN (раз в квартал и при передаче архива проекта)
+
+Токен приложения — только фильтр от случайных ботов (он есть в любой сборке). Настоящая защита — App Attest
+(`ATTEST_MODE=strict`) и кредиты. Ротация без простоя:
+
+1. Сервер: в `/etc/smetapro-ai.env` текущий токен переносится в `APP_TOKEN_PREVIOUS`, в `APP_TOKEN` — новый
+   (`python3 -c "import secrets; print(secrets.token_urlsafe(32))"`), `systemctl restart smetapro-ai`. Принимаются оба.
+2. GitHub: секрет `SMETAPRO_SERVER_PLIST` (или `AI_SERVER_PLIST`) — base64 нового `AIServer.plist` с новым токеном;
+   следующая сборка TestFlight идёт с ним. Локальный `Markaryan/AIServer.plist` (в git не попадает) — тоже новый.
+3. Когда новая версия вышла и разошлась (2–4 недели), `APP_TOKEN_PREVIOUS` удаляется → старые сборки и архивы
+   получают 401. Проверка: старый токен — 401, новый — 200 (`/v1/billing/me` с `X-App-Token`).
+
+02.12.2026: шаг 1 сделан (бэкап `/root/smetapro-backups/token-rotation-20261202-113549`), шаг 2 — за владельцем.

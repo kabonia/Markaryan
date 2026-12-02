@@ -80,8 +80,7 @@ struct TenderLineDraft {
         if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let (data, response) = try await URLSession.shared.data(for: r)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw TenderError.text(message ?? "Сервер не ответил.")
+            throw TenderError.text(AIErrorText.server(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, fallback: "Сервер не ответил."))
         }
         return data
     }

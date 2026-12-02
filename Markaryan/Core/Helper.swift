@@ -120,7 +120,7 @@ struct HelperMessage: Identifiable {
                 messages[index].text = try await engine.complete(system: systemPrompt, turns: turns, maxTokens: 900)
                 report(error, action: "Вопрос помощнику", autoFixed: true)
             } catch {
-                messages[index].text = apology(for: error, action: "ответить")
+                messages[index].text = apology(for: error, action: "Ответ помощника")
                 report(error, action: "Вопрос помощнику", autoFixed: false)
             }
         }
@@ -131,15 +131,18 @@ struct HelperMessage: Identifiable {
     /// Call from any `catch`: shows a short apology with what to do next and sends a report.
     nonisolated func failed(_ error: Error, action: String? = nil) {
         let description = error.localizedDescription
-        Task { @MainActor in self.handleFailure(description: description, action: action) }
+        // Ошибки сервера и ИИ уже говорят, что случилось и что делать; «не хватает кредитов» — с кнопкой «Пополнить».
+        let topUp = (error as? ClaudeError)?.needsTopUp ?? false
+        let explained = error is ClaudeError || error is DocEstimateError
+        Task { @MainActor in self.handleFailure(description: description, action: action, topUp: topUp, explained: explained) }
     }
 
-    private func handleFailure(description: String, action: String?) {
+    private func handleFailure(description: String, action: String?, topUp: Bool = false, explained: Bool = false) {
         if description.lowercased().contains("отмен") || description.lowercased().contains("cancel") { return }
-        let text = apology(description: description, action: action)
         // Кончились кредиты — в сообщении сразу кнопка «Пополнить», а не только текст «зайдите в Профиль…».
         let lower = description.lowercased()
-        needsTopUp = lower.contains("кредит") && (lower.contains("недостаточно") || lower.contains("пополните"))
+        needsTopUp = topUp || (lower.contains("кредит") && (lower.contains("недостаточно") || lower.contains("пополните")))
+        let text = apology(description: description, action: action, explained: explained || needsTopUp)
         notice = text
         messages.append(HelperMessage(role: .helper, text: text))
         send(description: description, action: action, autoFixed: false)
@@ -149,21 +152,27 @@ struct HelperMessage: Identifiable {
         send(description: error.localizedDescription, action: action, autoFixed: autoFixed)
     }
 
-    private func apology(for error: Error, action: String) -> String { apology(description: error.localizedDescription, action: action) }
+    private func apology(for error: Error, action: String) -> String {
+        apology(description: error.localizedDescription, action: action, explained: error is ClaudeError)
+    }
 
-    private func apology(description: String, action: String?) -> String {
+    /// Шаблон «что случилось → что сделать»; кнопку («Пополнить» или «Написать в поддержку») показывает плашка.
+    private func apology(description: String, action: String?, explained: Bool = false) -> String {
+        let what = action.map { String(format: "%@: не получилось.".tr, $0.tr) } ?? "Что‑то пошло не так.".tr
+        // Текст сервера или ИИ уже объясняет, что делать, — показываем его, а не общий совет.
+        if explained, !description.isEmpty { return what + " " + description }
         let lower = description.lowercased()
         let advice: String
         if lower.contains("интернет") || lower.contains("offline") || lower.contains("connection") || lower.contains("сеть") || lower.contains("timed out") || lower.contains("время ожидания") {
-            advice = "Похоже, пропал интернет. Проверьте связь и нажмите ещё раз — всё, что вы ввели, сохранилось."
+            advice = "Похоже, пропал интернет. Проверьте связь и нажмите ещё раз — всё, что вы ввели, сохранилось.".tr
         } else if lower.contains("лимит") || lower.contains("429") {
-            advice = "Сегодняшний лимит ИИ закончился. Калькуляторы и сметы работают как обычно, а ИИ снова будет доступен завтра."
+            advice = "Сегодняшний лимит ИИ закончился. Калькуляторы и сметы работают как обычно, а ИИ снова будет доступен завтра.".tr
         } else if lower.contains("камер") || lower.contains("доступ") || lower.contains("разреш") {
-            advice = "Нужно разрешение. Откройте Настройки → \(Brand.name) и включите доступ, затем вернитесь сюда."
+            advice = String(format: "Нужно разрешение. Откройте Настройки → %@ и включите доступ, затем вернитесь сюда.".tr, Brand.name)
         } else {
-            advice = "Попробуйте ещё раз через минуту. Если повторится — мы уже получили отчёт и исправим это."
+            advice = "Попробуйте ещё раз через минуту. Если повторится — мы уже получили отчёт и исправим это.".tr
         }
-        return "Извините, \(action.map { "не получилось \($0.lowercased())" } ?? "что‑то пошло не так"). \(advice)"
+        return what + " " + advice
     }
 
     private func send(description: String, action: String?, autoFixed: Bool) {
@@ -265,7 +274,7 @@ struct HelperNoticeBanner: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Button { helper.notice = nil } label: { Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).padding(4) }
+                Button { helper.notice = nil } label: { Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).padding(4).tapArea(13) }
                     .accessibilityLabel("Скрыть")
             }
             .padding(14)
@@ -370,7 +379,7 @@ struct HelperChatView: View {
                     Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10))
                     Text("Фото прикреплено").font(.footnote).foregroundStyle(Theme.muted)
                     Spacer()
-                    Button { self.image = nil; photo = nil } label: { Image(systemName: "xmark.circle.fill").accessibilityLabel("Очистить").foregroundStyle(Theme.muted) }
+                    Button { self.image = nil; photo = nil } label: { Image(systemName: "xmark.circle.fill").accessibilityLabel("Очистить").foregroundStyle(Theme.muted).tapArea(14) }
                 }
             }
             HStack(spacing: 10) {
@@ -422,10 +431,10 @@ struct HelperTourOverlay: View {
                                 .frame(width: 44, height: 44).background(Theme.orange, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(step + 1) из \(helper.tour.count)").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                                Text(item.title).font(.headline).foregroundStyle(Theme.ink)
+                                Text(item.title.tr).font(.headline).foregroundStyle(Theme.ink)
                             }
                         }
-                        Text(item.text).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(item.text.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                         HStack {
                             Button("Пропустить") { helper.endTour() }.foregroundStyle(Theme.muted)
                             Spacer()

@@ -177,15 +177,15 @@ struct ServerAIClient: AIEngine {
     }
 
     private static func failure(_ data: Data, status: Int) -> Error {
-        let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-        switch status {
-        case 429: return ClaudeError.api(message ?? "Дневной лимит ИИ исчерпан. Попробуйте завтра.")
-        case 503: return ClaudeError.api(message ?? "ИИ временно недоступен. Попробуйте позже.")
-        default: return ClaudeError.api(message ?? "Сервер ИИ ответил с кодом \(status).")
-        }
+        ClaudeError.from(data, status: status)
     }
 
-    private func post(_ path: String, _ body: [String: Any], timeout: TimeInterval = 200) async throws -> [String: Any] {
+    /// 401 с `attest: true` — сессия подлинности кончилась или сервер её не знает: продлить и повторить один раз.
+    private static func needsAttest(_ data: Data, status: Int) -> Bool {
+        status == 401 && ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["attest"] as? Bool == true
+    }
+
+    private func post(_ path: String, _ body: [String: Any], timeout: TimeInterval = 200, renewed: Bool = false) async throws -> [String: Any] {
         let data: Data
         let status: Int
         if let title = Self.backgroundTitle(path) {
@@ -195,6 +195,9 @@ struct ServerAIClient: AIEngine {
         } else {
             let (received, response) = try await Self.session.data(for: try request(path, body: body, timeout: timeout))
             data = received; status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        }
+        if !renewed, Self.needsAttest(data, status: status), await AppIntegrity.renew() {
+            return try await post(path, body, timeout: timeout, renewed: true)
         }
         guard (200...299).contains(status) else { throw Self.failure(data, status: status) }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ClaudeError.badResponse }
@@ -219,7 +222,7 @@ struct ServerAIClient: AIEngine {
                         let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
                         guard let event = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { continue }
                         if let delta = event["delta"] as? String { continuation.yield(delta) }
-                        if let error = event["error"] as? String { throw ClaudeError.api(error) }
+                        if let error = event["error"] as? String { throw ClaudeError.api(AIErrorText.make(error, status: 503, refunded: event["refunded"] as? Bool == true)) }
                         if event["done"] as? Bool == true { break }
                     }
                     continuation.finish()

@@ -90,8 +90,7 @@ enum HouseEstimateAPI {
         let (data, response) = try await URLSession.shared.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(code) else {
-            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw DocEstimateError.server(message ?? "Сервер ответил с ошибкой \(code).")
+            throw DocEstimateError.server(AIErrorText.server(data, status: code))
         }
         return try JSONDecoder().decode(DocEstimateResult.self, from: data)
     }
@@ -163,7 +162,7 @@ struct HouseEstimateParamsView: View {
                     Stepper("Непредвиденные: \(Int(p.contingency)) %", value: $p.contingency, in: 0...20)
                 }
 
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
                 if busy {
                     HStack(spacing: 10) { ProgressView(); Text("Считаем объёмы и цены…").font(.subheadline).foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity).padding(16)
                 } else {

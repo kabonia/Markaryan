@@ -452,7 +452,7 @@ struct PanoramaScreen: View {
             }
             VStack {
                 HStack {
-                    Text(item.title).font(.headline).foregroundStyle(.white).lineLimit(1)
+                    Text(item.title.tr).font(.headline).foregroundStyle(.white).lineLimit(1)
                         .padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.45), in: Capsule())
                     Spacer()
                     Button { dismiss() } label: {
@@ -518,7 +518,7 @@ struct PanoramaSection: View {
                                         else { Theme.panelRaised }
                                     }
                                     .frame(width: 200, height: 100).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    Text(item.title).font(.caption).foregroundStyle(Theme.ink).lineLimit(1).frame(width: 200, alignment: .leading)
+                                    Text(item.title.tr).font(.caption).foregroundStyle(Theme.ink).lineLimit(1).frame(width: 200, alignment: .leading)
                                 }
                             }
                             .buttonStyle(.plain)

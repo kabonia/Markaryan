@@ -316,9 +316,9 @@ struct MeshEditorView: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let failed {
-                Label(failed, systemImage: "exclamationmark.triangle").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                Label(failed.tr, systemImage: "exclamationmark.triangle").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
             } else if let notice = model.notice {
-                Label(notice, systemImage: "checkmark.circle").font(.caption.weight(.semibold)).foregroundStyle(Theme.goldLight)
+                Label(notice.tr, systemImage: "checkmark.circle").font(.caption.weight(.semibold)).foregroundStyle(Theme.goldLight)
             } else {
                 Text(tool.hint.tr).font(.caption).foregroundStyle(.white.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
             }

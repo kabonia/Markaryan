@@ -813,8 +813,7 @@ struct HouseScanUploader {
         let (data, response) = try await URLSession.shared.data(for: request("v1/ai/house/scans/\(id)", method: "DELETE"))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 || status == 404 else {
-            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw ClaudeError.api(message ?? "Не удалось удалить скан.")
+            throw ClaudeError.from(data, status: status, fallback: "Не удалось удалить скан.")
         }
         try? FileManager.default.removeItem(at: HouseScanStore.root.appendingPathComponent("models/\(id).obj"))
     }
@@ -849,8 +848,7 @@ struct HouseScanUploader {
         if let body { (data, response) = try await URLSession.shared.upload(for: request, from: body) } else { (data, response) = try await URLSession.shared.data(for: request) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
-            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw ClaudeError.api(message ?? "Сервер ответил с кодом \(status).")
+            throw ClaudeError.from(data, status: status)
         }
         return try JSONDecoder().decode(Remote.self, from: data)
     }

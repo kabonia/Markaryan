@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { config } from './config.js';
-import { ApiError, appLanguage, languageNote } from './util.js';
-import { consume as limitConsume, refund as limitRefund, remaining } from './limits.js';
+import { ApiError, appLanguage, languageNote, publicMessage, errorBody } from './util.js';
+import { consume as limitConsume, consumePaid as limitConsumePaid, refund as limitRefund, remaining } from './limits.js';
 import * as billing from './billing.js';
 import * as payments from './payments.js';
 import { payPage, donePage } from './paypage.js';
@@ -28,6 +28,7 @@ import * as media from './media.js';
 import * as attest from './attest.js';
 import * as pages from './pages.js';
 import * as modelShares from './model-shares.js';
+import * as walkShares from './walk-shares.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
@@ -43,6 +44,14 @@ function sameToken(given, expected) {
   const a = Buffer.from(String(given || ''));
   const b = Buffer.from(String(expected));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Токен приложения: текущий (APP_TOKEN) и, на время ротации, предыдущий (APP_TOKEN_PREVIOUS) — сборки со старым
+ * токеном работают, пока новая не разошлась. Ротация — docs/ARCHITECTURE.md.
+ */
+function validToken(given) {
+  return [config.appToken, process.env.APP_TOKEN_PREVIOUS || ''].filter(Boolean).some((token) => sameToken(given, token));
 }
 
 function send(res, status, body) {
@@ -116,11 +125,22 @@ const DESIGN_TOOLS = new Set(['design_proposal', 'floor_plan']);
 // Daily limits + credits (when billing is on): credits are taken before the AI runs; when it fails they come back
 // minus what the AI already spent. Returns billing.chargeCall: {credits, free, budgetUsd, extraCredits}.
 function consume(kind, installId, ip, units, billingKind, attested = false) {
-  limitConsume(kind, installId, ip);
-  try { return billing.chargeCall(installId, billingKind ?? kind, units, ip, { attested }); } catch (error) { limitRefund(kind, installId, ip); throw error; }
+  const bk = billingKind ?? kind;
+  const paid = billing.chargeCall(installId, bk, units, ip, { attested });
+  // Оплачено кредитами или пакетом — без дневных лимитов (сколько хочет, столько и делает; каждый вызов не дороже
+  // своей цены). Дневные лимиты — только на бесплатное: квота дня, бесплатные функции, оплата выключена.
+  const free = !(paid.credits > 0 || paid.pack);
+  try {
+    if (free) limitConsume(kind, installId, ip); else limitConsumePaid(installId);
+  } catch (error) {
+    billing.refund(installId, bk, paid.credits, { costUsd: 0 });
+    throw error;
+  }
+  return paid;
 }
 function refund(kind, installId, ip, amount, costUsd = 0, billingKind) {
-  limitRefund(kind, installId, ip);
+  // Дневной лимит считается только у бесплатных вызовов — и возвращается только им.
+  if (!(amount > 0)) limitRefund(kind, installId, ip);
   return billing.refund(installId, billingKind ?? kind, amount, { costUsd });
 }
 /**
@@ -138,8 +158,17 @@ async function paidCall({ kind, billingKind, installId, ip, units, attested }, f
     return result;
   } catch (error) {
     refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk);
+    markRefunded(error, paid);
     throw error;
   }
+}
+/** Человеку ушёл общий текст — подробность (провайдер, код) остаётся в журнале сервера. */
+function logHidden(error) {
+  if (error instanceof ApiError && publicMessage(error) !== error.message) console.warn('[error]', error.status, error.message);
+}
+/** ИИ ничего не успел потратить — кредиты (или единица пакета) вернулись целиком: человеку так и пишем. */
+function markRefunded(error, paid) {
+  if (error && typeof error === 'object' && !(error.costUsd > 0) && (paid?.credits > 0 || paid?.pack)) error.refunded = true;
 }
 /** Готовый файл; для видео — с поддержкой Range (плееры запрашивают по частям). */
 function sendFile(req, res, file) {
@@ -202,6 +231,18 @@ async function handle(req, res) {
     const page = modelShares.page(modelPath[1]);
     return page ? html(res, page) : send(res, 404, { error: 'Ссылка устарела или не найдена.' });
   }
+  // Прогулка по рендеру для клиента: плеер в браузере без приложения и его кадры.
+  const walkPath = /^\/w\/([A-Za-z0-9_-]{12})(?:\/(\d{1,2})\.jpg)?$/.exec(url.pathname);
+  if (req.method === 'GET' && walkPath) {
+    if (walkPath[2] !== undefined) {
+      const picture = walkShares.image(walkPath[1], walkPath[2]);
+      if (!picture) return send(res, 404, { error: 'Не найдено' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'public, max-age=86400' });
+      return res.end(picture);
+    }
+    const page = walkShares.page(walkPath[1]);
+    return page ? html(res, page) : send(res, 404, { error: 'Ссылка устарела или не найдена.' });
+  }
   // Сводка объекта для подрядчика: открывается в браузере без приложения.
   const sharePath = /^\/s\/([A-Za-z0-9_-]{12})(?:\/([0-3])\.jpg)?$/.exec(url.pathname);
   if (req.method === 'GET' && sharePath) {
@@ -251,7 +292,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/webhook') return send(res, 200, await payments.yookassaWebhook(await readBody(req, 256 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
   if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media')) return send(res, 404, { error: 'Не найдено' });
-  if (config.appToken && !sameToken(req.headers['x-app-token'], config.appToken)) return send(res, 401, { error: 'Нет доступа.' });
+  if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const ip = clientIP(req);
@@ -265,7 +306,7 @@ async function handle(req, res) {
   // ИИ и видеокарта — только подлинному приложению (в мягком режиме пока пропускаем всех и считаем).
   if (((url.pathname.startsWith('/v1/ai/') && url.pathname !== '/v1/ai/capabilities') || url.pathname.startsWith('/v1/media') || url.pathname.startsWith('/v1/photo3d'))
     && !attest.allow(installId, req.headers['x-app-session'])) {
-    return send(res, 401, { error: 'Обновите приложение: нужна проверка подлинности.', attest: true });
+    return send(res, 401, { error: 'Не удалось проверить подлинность приложения. Перезапустите его, а если не поможет — обновите из App Store.', attest: true });
   }
 
   // Balance, plan and purchases of this installation.
@@ -285,6 +326,7 @@ async function handle(req, res) {
   if (req.method === 'PUT' && url.pathname === '/v1/share/model') return send(res, 200, await modelShares.create(installId, req, url.searchParams.get('title')));
   const posterPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/poster$/.exec(url.pathname);
   if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024)));
+  if (req.method === 'POST' && url.pathname === '/v1/share/walk') return send(res, 200, walkShares.create(installId, await readBody(req, 24_000_000)));
   if (url.pathname.startsWith('/v1/share/')) return send(res, 404, { error: 'Не найдено' });
   // Совместный доступ к объекту по коду.
   if (req.method === 'POST' && url.pathname === '/v1/objects') return send(res, 200, objectSync.share(installId, await readBody(req, 6_000_000)));
@@ -309,7 +351,7 @@ async function handle(req, res) {
     const body = await readBody(req, 4096);
     if (!photo3d.readyToStart(installId, p3[1])) return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo));
     const paid = consume('photo3d', installId, ip, undefined, undefined, attested).credits;
-    try { return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo, { paid, ip })); } catch (error) { refund('photo3d', installId, ip, paid); throw error; }
+    try { return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo, { paid, ip })); } catch (error) { refund('photo3d', installId, ip, paid); markRefunded(error, { credits: paid }); throw error; }
   }
   if (p3 && req.method === 'GET' && !p3[3]) return send(res, 200, photo3d.status(installId, p3[1]));
   if (p3 && req.method === 'GET' && p3[3] === 'model') {
@@ -330,7 +372,7 @@ async function handle(req, res) {
     if (!media.readyToStart(installId, md[1])) return send(res, 200, media.start(installId, md[1]));
     const kind = media.kindOf(installId, md[1]);
     const paid = consume(kind, installId, ip, kind === 'walk' ? { frames: media.framesOf(installId, md[1]) } : undefined, undefined, attested).credits;
-    try { return send(res, 200, media.start(installId, md[1], { paid, ip })); } catch (error) { refund(kind, installId, ip, paid); throw error; }
+    try { return send(res, 200, media.start(installId, md[1], { paid, ip })); } catch (error) { refund(kind, installId, ip, paid); markRefunded(error, { credits: paid }); throw error; }
   }
   if (md && req.method === 'GET' && md[4]) return sendFile(req, res, media.file(installId, md[1], md[4]));
   if (md && req.method === 'GET' && md[2] === undefined && !md[3]) return send(res, 200, media.status(installId, md[1]));
@@ -361,7 +403,7 @@ async function handle(req, res) {
       const paid = consume('smeta', installId, ip, { pages, textChars }, undefined, attested);
       try {
         return send(res, 200, smeta.create(input, installId, { credits: paid.credits, budgetUsd: paid.budgetUsd, extraCredits: paid.extraCredits, units: { pages, textChars } }));
-      } catch (error) { refund('smeta', installId, ip, paid.credits); throw error; }
+      } catch (error) { refund('smeta', installId, ip, paid.credits); markRefunded(error, paid); throw error; }
     }
     if (req.method === 'GET' && smetaPath[1] && !smetaPath[2]) return send(res, 200, smeta.status(smetaPath[1], installId));
     if (smetaPath[1] && smetaPath[2]) return send(res, 200, await smeta.wait(smetaPath[1], installId));
@@ -374,8 +416,9 @@ async function handle(req, res) {
     if (req.method === 'POST' && !id) {
       // 3D‑обмер платный (когда оплата включена): кредиты списываются при создании, при неудачной обработке — возврат.
       const input = await readBody(req, 256 * 1024);
-      const credits = consume('json', installId, ip, undefined, 'houseScan', attested).credits;
-      try { return send(res, 200, houseScans.create(input, installId, { credits })); } catch (error) { refund('json', installId, ip, credits, 0, 'houseScan'); throw error; }
+      const charged = consume('json', installId, ip, undefined, 'houseScan', attested);
+      const credits = charged.credits;
+      try { return send(res, 200, houseScans.create(input, installId, { credits, paid: credits > 0 || Boolean(charged.pack) })); } catch (error) { refund('json', installId, ip, credits, 0, 'houseScan'); markRefunded(error, { credits }); throw error; }
     }
     if (req.method === 'PUT' && id && part !== undefined) return send(res, 200, await houseScans.putPart(req, id, Number(part), installId));
     if (req.method === 'POST' && id && action === 'complete') return send(res, 200, await houseScans.complete(id, installId));
@@ -422,8 +465,9 @@ async function handle(req, res) {
       billing.settle(installId, billingKind, undefined, track.usd, paid.extraCredits);
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     } catch (error) {
-      if (!started) refund(kind, installId, ip, paid.credits, error?.costUsd || 0, billingKind);
-      res.write(`data: ${JSON.stringify({ error: error instanceof ApiError ? error.message : 'Ошибка ИИ. Попробуйте ещё раз.' })}\n\n`);
+      if (!started) { refund(kind, installId, ip, paid.credits, error?.costUsd || 0, billingKind); markRefunded(error, paid); }
+      logHidden(error);
+      res.write(`data: ${JSON.stringify(errorBody(error))}\n\n`);
     } finally {
       clearInterval(heartbeat);
       res.end();
@@ -444,9 +488,12 @@ async function handle(req, res) {
     // `model` — the model the user picked on the «Дизайн» step; the answer says which model really answered.
     const meta = {};
     const model = typeof body.model === 'string' ? body.model.slice(0, 120) : undefined;
+    // Концепция дизайна и план по картинке — со «средним» размышлением: замер 02.12 на одном запросе — Sonnet 5.5 за 15 с
+    // вместо 29 с, Opus 5.5 за 34 с вместо 58 с, без ошибок расстановки и почти так же подробно (13–14 предметов против 15–16).
+    const effort = DESIGN_TOOLS.has(name) ? 'medium' : undefined;
     const result = await paidCall({ kind, installId, ip, attested }, () => ai.json({
       system: String(body.system || '').slice(0, 60_000), messages, schema: body.schema, name, description: String(body.description || '').slice(0, 2_000),
-      maxTokens: Math.min(16_000, Number(body.maxTokens) || 8000), model, meta,
+      maxTokens: Math.min(16_000, Number(body.maxTokens) || 8000), model, meta, ...(effort ? { effort } : {}),
     }));
     return send(res, 200, { json: result, model: meta.model || meta.provider || null });
   }
@@ -530,7 +577,7 @@ async function handleHH(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/v1/hh/status') return send(res, 200, await hh.status(url.searchParams.get('key')));
 
   // App requests
-  if (config.appToken && !sameToken(req.headers['x-app-token'], config.appToken)) return send(res, 401, { error: 'Нет доступа.' });
+  if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const orderToken = String(req.headers['x-hh-order-token'] || '');
@@ -558,7 +605,7 @@ async function handleHH(req, res, url) {
 const searchCache = new Map();
 /** Vacancies of other employers on hh.ru and Avito (construction, the chosen city) — one merged list for the app. */
 async function handleMarketSearch(req, res, url) {
-  if (config.appToken && !sameToken(req.headers['x-app-token'], config.appToken)) return send(res, 401, { error: 'Нет доступа.' });
+  if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const text = String(url.searchParams.get('text') || '').slice(0, 100);
@@ -626,7 +673,7 @@ async function handleMarket(req, res, url, provider, slug, title) {
   }
   if (req.method === 'GET' && url.pathname === `/v1/${slug}/status`) return send(res, 200, await provider.status(url.searchParams.get('key')));
 
-  if (config.appToken && !sameToken(req.headers['x-app-token'], config.appToken)) return send(res, 401, { error: 'Нет доступа.' });
+  if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const orderToken = String(req.headers['x-hh-order-token'] || req.headers['x-order-token'] || '');
@@ -668,7 +715,8 @@ const server = http.createServer((req, res) => {
   handle(req, res).catch((error) => {
     const status = error instanceof ApiError ? error.status : 500;
     if (!(error instanceof ApiError)) console.error(error);
-    if (!res.headersSent) send(res, status, { error: error instanceof ApiError ? error.message : 'Внутренняя ошибка сервера.' });
+    logHidden(error);
+    if (!res.headersSent) send(res, status, errorBody(error));
     else res.end();
   });
 });
@@ -688,3 +736,4 @@ media.resume();
 setInterval(() => media.sweep(), 3_600_000).unref();
 setInterval(() => houseScans.cleanup(), 6 * 3600_000).unref();
 setInterval(() => modelShares.enforceCap(), 6 * 3600_000).unref();
+setInterval(() => walkShares.enforceCap(), 6 * 3600_000).unref();

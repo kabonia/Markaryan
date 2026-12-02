@@ -292,14 +292,14 @@ struct PlanFromImageView: View {
                         }
                     }
                 }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if !plans.isEmpty {
                     StepCard(number: 3, title: "Проверьте комнаты") {
                         TextField("Название квартиры", text: $name)
                             .padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
                         ForEach(plans) { plan in
                             HStack {
-                                Text(plan.name).font(.subheadline.weight(.semibold))
+                                Text(plan.name.tr).font(.subheadline.weight(.semibold))
                                 Spacer()
                                 Text(Units.area(plan.area)).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
                             }

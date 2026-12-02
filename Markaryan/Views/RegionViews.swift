@@ -167,7 +167,7 @@ struct PartnerCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(partner.name).font(.headline)
+                    Text(partner.name.tr).font(.headline)
                     if let description = partner.description, !description.isEmpty {
                         Text(description).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }

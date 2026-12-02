@@ -266,13 +266,13 @@ private struct ProjectTaskRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text(task.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(task.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 Button {
                     withAnimation(.snappy) { task.status = task.status.next }
                     Haptics.tap()
                 } label: {
-                    Label(task.status.title, systemImage: task.status == .done ? "checkmark.circle.fill" : "circle")
+                    Label(task.status.title.tr, systemImage: task.status == .done ? "checkmark.circle.fill" : "circle")
                         .font(.caption.weight(.semibold)).foregroundStyle(statusColor)
                 }
                 .buttonStyle(.plain)
@@ -290,7 +290,7 @@ private struct ProjectTaskRow: View {
             .font(.caption).foregroundStyle(Theme.muted)
 
             if !task.notes.isEmpty {
-                Text(task.notes).font(.caption).foregroundStyle(Theme.muted)
+                Text(task.notes.tr).font(.caption).foregroundStyle(Theme.muted)
             }
         }
         .padding(.vertical, 5)
@@ -371,6 +371,10 @@ struct ProfileTabView: View {
 
                 NavigationLink { BillingView() } label: {
                     AppTabRow(icon: "creditcard.fill", title: "Тарифы и баланс", subtitle: "Кредиты, подписка и цены функций")
+                }
+                .buttonStyle(PremiumCardPressStyle())
+                NavigationLink { MyFilesView() } label: {
+                    AppTabRow(icon: "folder.fill", title: "Мои файлы", subtitle: "Прогулки по рендеру, кадры, видео и фото 4K — всё оплаченное сохраняется само")
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 NavigationLink { SupportView() } label: {

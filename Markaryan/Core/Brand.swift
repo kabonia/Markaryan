@@ -8,7 +8,7 @@ import CoreImage.CIFilterBuiltins
 enum Brand {
     /// Как на экране «Домой» (CFBundleDisplayName): «СметаПро» по‑русски, «Estimate 3D» на других языках.
     static var name: String { AppLanguage.isRussian ? "СметаПро" : "Estimate 3D" }
-    static let tagline = "Сметы, замеры и дизайн для стройки и ремонта"
+    static var tagline: String { "Сметы, замеры и дизайн для стройки и ремонта".tr }
     /// City used until the user picks one (prices and partners need some city).
     static let city = "Сочи"
 
@@ -95,6 +95,11 @@ extension View {
     /// Standard card surface: white, soft corners, hairline and a gentle shadow.
     func panelCard(_ radius: CGFloat = 20, fill: Color = Theme.panel) -> some View {
         modifier(PanelCardModifier(radius: radius, fill: fill))
+    }
+
+    /// Зона нажатия не меньше 44×44 pt (норма Apple), а вид и место в вёрстке — прежние: невидимая рамка `extra` вокруг.
+    func tapArea(_ extra: CGFloat, _ edges: Edge.Set = .all) -> some View {
+        padding(edges, extra).contentShape(Rectangle()).padding(edges, -extra)
     }
 }
 

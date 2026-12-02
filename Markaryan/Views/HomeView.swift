@@ -401,8 +401,8 @@ struct HomeCalculatorChip: View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: kind.icon).font(.body.weight(.semibold)).foregroundStyle(Theme.orange)
                 .frame(width: 36, height: 36).background(Theme.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            Text(kind.title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
-            Text(kind.summary).font(.caption2).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+            Text(kind.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
+            Text(kind.summary.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
         .padding(12)
@@ -556,7 +556,7 @@ struct ChecklistView: View {
         List {
             Section { VStack(alignment: .leading, spacing: 8) { Text("\(done) из \(allIDs.count) пунктов").font(.title3.bold()); ProgressView(value: Double(done), total: Double(max(1, allIDs.count))).tint(Theme.orange) }.padding(.vertical, 4) }
             ForEach(groups, id: \.title) { group in
-                Section(group.title) {
+                Section(group.title.tr) {
                     ForEach(group.items, id: \.0) { item in
                         let checked = store.checklistDone.contains(item.0)
                         Button { Haptics.tap(); store.toggleChecklist(item.0) } label: {
@@ -679,7 +679,7 @@ struct ProjectPlanView: View {
         List {
             Section { Text("Отмечайте закрытые этапы. Карточка «Мой проект» покажет общий прогресс и поможет не потерять следующий шаг.").font(.footnote).foregroundStyle(Theme.muted) }
             Section("Дорожная карта") { ForEach($store.milestones) { $milestone in
-                Button { Haptics.tap(); withAnimation(.snappy) { milestone.completed.toggle() } } label: { HStack(spacing: 14) { Image(systemName: milestone.completed ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(milestone.completed ? Theme.orange : Theme.muted); VStack(alignment: .leading, spacing: 4) { Text(milestone.title).foregroundStyle(Theme.ink); Text(milestone.subtitle).font(.caption).foregroundStyle(Theme.muted) }; Spacer() } }.buttonStyle(.plain)
+                Button { Haptics.tap(); withAnimation(.snappy) { milestone.completed.toggle() } } label: { HStack(spacing: 14) { Image(systemName: milestone.completed ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(milestone.completed ? Theme.orange : Theme.muted); VStack(alignment: .leading, spacing: 4) { Text(milestone.title.tr).foregroundStyle(Theme.ink); Text(milestone.subtitle.tr).font(.caption).foregroundStyle(Theme.muted) }; Spacer() } }.buttonStyle(.plain)
             } }
         }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("План стройки").helperScreen("План стройки")
     }
@@ -718,7 +718,7 @@ struct ProjectBudgetTrackerView: View {
                 .onDelete { store.budgetItems.remove(atOffsets: $0) }
                 HStack {
                     TextField("Новая статья, например «Забор»", text: $newTitle)
-                    Button { addItem() } label: { Image(systemName: "plus.circle.fill").accessibilityLabel("Добавить").font(.title3) }.disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button { addItem() } label: { Image(systemName: "plus.circle.fill").accessibilityLabel("Добавить").font(.title3).tapArea(10) }.disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             Section { Text("Совет: в полной смете нажмите «В бюджет проекта» — плановые суммы заполнятся автоматически. Фактические суммы не передаются на сервер.").font(.footnote).foregroundStyle(Theme.muted) }
@@ -772,7 +772,7 @@ struct ProjectPhotoDiaryView: View {
                             .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                     }
                 }
-                if let error { Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Theme.danger) }
                 if store.projectPhotos.isEmpty { ContentUnavailableView("Пока нет фото", systemImage: "photo.on.rectangle", description: Text("Сохраните первый этап, чтобы вести историю объекта.")) }
                 else {
                     LazyVStack(spacing: 16) {
@@ -785,7 +785,7 @@ struct ProjectPhotoDiaryView: View {
                                     VStack(alignment: .leading, spacing: 4) { Text(photo.caption.isEmpty ? "Этап строительства" : photo.caption).font(.headline); Text(photo.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Theme.muted) }
                                     Spacer()
                                     if let url = store.projectPhotoURL(photo) { ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }.padding(.trailing, 6) }
-                                    Button(role: .destructive) { pendingDelete = photo } label: { Image(systemName: "trash") }.accessibilityLabel("Удалить фото")
+                                    Button(role: .destructive) { pendingDelete = photo } label: { Image(systemName: "trash").tapArea(12) }.accessibilityLabel("Удалить фото")
                                 }
                             }.padding(12).panelCard(20)
                         }
@@ -889,8 +889,8 @@ struct LiveExamplesCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
-                        Text(item.text).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(item.title.tr).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                        Text(item.text.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     .id(item).transition(.opacity)
                     Spacer(minLength: 8)

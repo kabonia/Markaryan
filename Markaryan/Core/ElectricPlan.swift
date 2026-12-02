@@ -299,7 +299,7 @@ enum ElectricPlanner {
             let rect = item.footprint
             guard let wall = walls.first(where: { $0.number == item.wall }) ?? nearestWall(to: rect.center - rect.axisY * (item.depth / 2)) else { return }
             let alongs = rect.corners.map { wall.project($0).along }
-            let low = max(0.1, alongs.min()!), high = min(wall.length - 0.1, alongs.max()!)
+            let low = max(0.1, (alongs.min() ?? 0)), high = min(wall.length - 0.1, (alongs.max() ?? 0))
             guard high - low > 0.3 else { return }
             let work = kitchenWork
             let count = max(2, min(4, Int((high - low) / 0.9)))

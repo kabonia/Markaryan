@@ -16,7 +16,7 @@ struct EngineComparisonView: View {
                 ForEach(comparison.results) { result in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(result.title).font(.headline)
+                            Text(result.title.tr).font(.headline)
                             Spacer()
                             Text(String(format: "%.0f с", result.seconds)).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
                         }
@@ -29,7 +29,7 @@ struct EngineComparisonView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(score >= GeometryCheck.threshold ? Theme.success : Theme.danger)
                         }
-                        if let error = result.error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                        if let error = result.error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                     }
                     .padding(14)
                     .panelCard(16)
