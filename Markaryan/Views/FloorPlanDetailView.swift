@@ -260,7 +260,7 @@ struct FloorPlanDetailView: View {
             // Руками: мебель и отделка; словами: правки ИИ и стиль.
             HStack(spacing: 10) {
                 if !proposal.furniture.isEmpty {
-                    Button { furnitureTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Мебель", icon: "hand.draw") }
+                    Button { furnitureTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Студия: мебель, отделка, рендер", icon: "hand.draw") }
                         .buttonStyle(PremiumPressStyle())
                 }
                 Button { finishTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Отделка", icon: "paintbrush") }

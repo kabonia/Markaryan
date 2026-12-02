@@ -91,6 +91,12 @@ enum ScreenshotRoute {
             NavigationStack { IdeasGalleryView() }
         } else if route == "furniture" {
             NavigationStack { FurnitureDemoRoute() }
+        } else if route == "studio-plan" {
+            NavigationStack { FurnitureDemoRoute(studioMode: .plan) }
+        } else if route == "studio-render" {
+            NavigationStack { FurnitureDemoRoute(studioMode: .render) }
+        } else if route == "studio-full" {
+            NavigationStack { FurnitureDemoRoute(studioExpanded: true) }
         } else if route == "usermaterials" {
             NavigationStack { UserMaterialsView().onAppear { UserMaterialDemo.seed() } }
         } else if route == "usermaterial-add" {
@@ -141,13 +147,16 @@ struct FurnitureDemoRoute: View {
     @EnvironmentObject private var store: AppStore
     /// true — экран «Отделка» (стены, пол, потолок) той же комнаты.
     var finishes = false
+    /// Студия: с какого вида открыть (3D, план, рендер) и во весь экран ли.
+    var studioMode: FurnitureEditorView.StudioMode = .model
+    var studioExpanded = false
     @State private var target: Target?
 
     var body: some View {
         Group {
             if let target {
                 if finishes { DesignFinishPicker(planID: target.plan, proposalID: target.proposal) }
-                else { FurnitureEditorView(planID: target.plan, proposalID: target.proposal) }
+                else { FurnitureEditorView(planID: target.plan, proposalID: target.proposal, initialMode: studioMode, initialExpanded: studioExpanded) }
             } else { ProgressView() }
         }
         .onAppear {

@@ -1,14 +1,25 @@
 import SwiftUI
+import PhotosUI
 
 // MARK: - Furniture by hand
 
-/// Moving the furniture of a concept with a finger: drag, turn, remove, add. Items stand flush to the walls they come
-/// close to; the layout check marks what is wrong. Nothing is saved until «Сохранить».
+/// Студия комнаты: большой 3D, план или рендер (во весь экран — кнопкой), предметы двигаются пальцем, два пальца —
+/// поворот; добавить из каталога или по фото (ИИ поймёт, что это, размер и цвет), отделка стен и пола, на рендере —
+/// заменить предмет или материал в отмеченном месте. Мебель сохраняется кнопкой «Сохранить», отделка — сразу.
 struct FurnitureEditorView: View {
+    enum StudioMode: String, CaseIterable, Identifiable {
+        case model, plan, render
+        var id: String { rawValue }
+        var title: String { switch self { case .model: return "3D"; case .plan: return "План"; case .render: return "Рендер" } }
+        var icon: String { switch self { case .model: return "cube"; case .plan: return "square.grid.3x3"; case .render: return "sparkles" } }
+    }
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let planID: FloorPlan.ID
     let proposalID: UUID
+    /// С какого вида открыть (3D, план, рендер) и сразу ли во весь экран.
+    var initialMode: StudioMode = .model
+    var initialExpanded = false
 
     @State private var furniture: [DesignFurniture] = []
     @State private var history: [[DesignFurniture]] = []
@@ -27,6 +38,30 @@ struct FurnitureEditorView: View {
     @State private var duoMoving = false
     @ObservedObject private var materials = UserMaterialStore.shared
     @State private var addingMaterial = false
+    @State private var mode: StudioMode = .model
+    @State private var expanded = false
+    @State private var rotationBase: Double?
+    @State private var notice: String?
+    @State private var showFinishes = false
+    // По фото
+    @State private var choosingPhoto = false
+    @State private var showLibrary = false
+    @State private var libraryItem: PhotosPickerItem?
+    @State private var showCamera = false
+    @State private var cameraImage: UIImage?
+    @State private var recognizing = false
+    @State private var found: PhotoItem?
+    /// Фото для правки рендера (а не для комнаты).
+    @State private var photoForRender = false
+    // Рендер
+    @State private var renders: [UIImage] = []
+    @State private var renderIndex = 0
+    @State private var renderBusy = false
+    @State private var renderMark: CGPoint?
+    @State private var renderEdit = false
+    @State private var renderUndo: [UIImage] = []
+    @State private var editText = ""
+    @State private var editReference: PhotoItem?
 
     /// Цвета мебели на выбор (вручную, поверх палитры концепции).
     static let colors: [(String, String)] = [
@@ -45,8 +80,10 @@ struct FurnitureEditorView: View {
             else { ContentUnavailableView("Концепция удалена", systemImage: "trash") }
         }
         .background(Theme.background)
-        .navigationTitle("Мебель").helperScreen("Мебель")
+        .navigationTitle("Студия комнаты").helperScreen("Мебель")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(expanded ? .hidden : .visible, for: .navigationBar)
+        .statusBarHidden(expanded)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Отмена") { if changed { confirmDiscard = true } else { dismiss() } }
@@ -82,6 +119,28 @@ struct FurnitureEditorView: View {
             .presentationDetents([.medium, .large])
         }
         .onAppear(perform: load)
+        .confirmationDialog("Добавить по фото", isPresented: $choosingPhoto, titleVisibility: .visible) {
+            Button("Снять фото") { showCamera = true }.disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+            Button("Выбрать из галереи") { showLibrary = true }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Стул, раковина, светильник, обои, плитка — ИИ поймёт, что это, размер и цвет, и даст поставить или применить прямо здесь.")
+        }
+        .photosPicker(isPresented: $showLibrary, selection: $libraryItem, matching: .images)
+        .onChange(of: libraryItem) { _, item in
+            guard let item else { return }
+            libraryItem = nil
+            Task { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { recognize(image) } }
+        }
+        .sheet(isPresented: $showCamera) { CameraCaptureView(image: $cameraImage).ignoresSafeArea() }
+        .onChange(of: cameraImage) { _, image in
+            guard let image else { return }
+            cameraImage = nil
+            recognize(image)
+        }
+        .sheet(item: $found) { item in NavigationStack { foundSheet(item) }.presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $showFinishes) { NavigationStack { DesignFinishPicker(planID: planID, proposalID: proposalID) } }
+        .sheet(isPresented: $renderEdit) { NavigationStack { renderEditSheet }.presentationDetents([.medium, .large]) }
     }
 
     private var catalog: [FurnitureCatalog.Entry] {
@@ -93,10 +152,51 @@ struct FurnitureEditorView: View {
         let walls = PlanWalls.numbered(plan)
         var shown = proposal
         shown.furniture = furniture
-        // Широкий экран (iPad, разложенный iPhone Duo): план и 3D рядом; телефон — друг под другом.
-        let layout = sizeClass == .regular && duo ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
-        return VStack(spacing: 12) {
-          layout {
+        return VStack(spacing: 10) {
+            if !expanded {
+                Picker("Вид", selection: $mode) {
+                    ForEach(StudioMode.allCases) { Label($0.title.tr, systemImage: $0.icon).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+            }
+            canvas(plan, shown, walls: walls)
+                .clipShape(RoundedRectangle(cornerRadius: expanded ? 0 : 20, style: .continuous))
+                .padding(.horizontal, expanded ? 0 : 16)
+                .overlay(alignment: .topTrailing) { expandButton }
+                .overlay(alignment: .top) { if expanded { modeChips } }
+                .overlay(alignment: .bottom) {
+                    VStack(spacing: 8) {
+                        if let notice { noticeView(notice) }
+                        if expanded { floatingBar(plan, walls: walls) }
+                    }
+                }
+                .overlay { if recognizing { busy("ИИ смотрит на фото…") } }
+                .frame(maxHeight: .infinity)
+            if !expanded {
+                ScrollView { controls(plan, walls: walls).padding(.vertical, 4) }
+                    .frame(maxHeight: 280)
+                    .readableWidth(720)
+            }
+        }
+        .padding(.vertical, expanded ? 0 : 10)
+        .ignoresSafeArea(edges: expanded ? .all : [])
+    }
+
+    @ViewBuilder private func canvas(_ plan: FloorPlan, _ shown: DesignProposal, walls: [WallSide]) -> some View {
+        switch mode {
+        case .model:
+            // Касание выбирает предмет, палец на выбранном двигает его по полу, два пальца — поворот; иначе — камера.
+            DuoSceneView(plan: plan, proposal: shown, selected: selected,
+                         onPick: { index in selected = index },
+                         onMove: { index, point, ended in
+                             guard furniture.indices.contains(index) else { return }
+                             if !duoMoving { history.append(furniture); duoMoving = true }
+                             furniture[index] = FurnitureEditor.move(furniture[index], to: point, walls: walls, snap: snap)
+                             if ended { duoMoving = false; recheck(plan) }
+                         },
+                         onRotate: { index, degrees, ended in rotate(index, by: degrees, ended: ended, plan: plan) })
+        case .plan:
             GeometryReader { geo in
                 let viewport = PlanViewport(plan: plan, width: Double(geo.size.width), height: Double(geo.size.height), margin: FloorPlanCanvas.margin(compact: false))
                 ZStack {
@@ -105,32 +205,409 @@ struct FurnitureEditorView: View {
                     Color.clear
                         .contentShape(Rectangle())
                         .gesture(drag(viewport, walls: walls, plan: plan))
+                        .simultaneousGesture(RotationGesture()
+                            .onChanged { angle in if let selected { rotate(selected, by: angle.degrees, ended: false, plan: plan) } }
+                            .onEnded { angle in if let selected { rotate(selected, by: angle.degrees, ended: true, plan: plan) } })
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .padding(.horizontal, 16)
-            if duo {
-                // 3D той же комнаты: касание выбирает предмет, палец на выбранном — двигает его по полу.
-                DuoSceneView(plan: plan, proposal: shown, selected: selected,
-                             onPick: { index in selected = index },
-                             onMove: { index, point, ended in
-                                 guard furniture.indices.contains(index) else { return }
-                                 if !duoMoving { history.append(furniture); duoMoving = true }
-                                 furniture[index] = FurnitureEditor.move(furniture[index], to: point, walls: walls, snap: snap)
-                                 if ended { duoMoving = false; recheck(plan) }
-                             })
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .padding(.horizontal, 16)
-                    .overlay(alignment: .topLeading) {
-                        Text("3D").font(.caption2.weight(.heavy)).foregroundStyle(.white)
-                            .padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.45), in: Capsule()).padding(24)
-                    }
-            }
-          }
-            controls(plan, walls: walls)
-                .readableWidth(720)
+        case .render:
+            renderCanvas(plan, shown)
         }
-        .padding(.vertical, 12)
+    }
+
+    /// Поворот двумя пальцами: шаг 5°, у 0°/90°/180°/270° — прилипает.
+    private func rotate(_ index: Int, by degrees: Double, ended: Bool, plan: FloorPlan) {
+        guard furniture.indices.contains(index) else { return }
+        if rotationBase == nil { rotationBase = furniture[index].rotation; history.append(furniture) }
+        var angle = (rotationBase ?? 0) + degrees
+        let square = (angle / 90).rounded() * 90
+        angle = abs(angle - square) < 6 ? square : (angle / 5).rounded() * 5
+        angle = angle.truncatingRemainder(dividingBy: 360)
+        if angle > 180 { angle -= 360 } else if angle <= -180 { angle += 360 }
+        furniture[index].rotation = angle
+        if ended {
+            rotationBase = nil
+            if let last = history.last, last == furniture { history.removeLast() }
+            recheck(plan)
+        }
+    }
+
+    private var expandButton: some View {
+        Button { Haptics.tap(); withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { expanded.toggle() } } label: {
+            Image(systemName: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                .font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.5), in: Circle())
+        }
+        .padding(.trailing, expanded ? 16 : 26)
+        .padding(.top, expanded ? 54 : 10)
+        .accessibilityLabel(expanded ? "Свернуть" : "На весь экран")
+    }
+
+    private var modeChips: some View {
+        HStack(spacing: 4) {
+            ForEach(StudioMode.allCases) { item in
+                Button { Haptics.tap(); mode = item } label: {
+                    Label(item.title.tr, systemImage: item.icon).font(.caption.weight(.bold))
+                        .foregroundStyle(mode == item ? Theme.onAccent : .white)
+                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .background(mode == item ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3).background(.black.opacity(0.5), in: Capsule())
+        .padding(.top, 58)
+    }
+
+    /// Панель поверх большого экрана: действия с выбранным предметом и «добавить».
+    private func floatingBar(_ plan: FloorPlan, walls: [WallSide]) -> some View {
+        VStack(spacing: 8) {
+            if mode != .render, let selected, furniture.indices.contains(selected) {
+                HStack(spacing: 8) {
+                    Text(furniture[selected].name).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                    Spacer(minLength: 4)
+                    barButton("rotate.right", "Повернуть на 90°") { change { furniture[selected] = FurnitureEditor.rotated(furniture[selected], by: 90, walls: walls, snap: snap) } }
+                    barButton("arrow.up.left.and.arrow.down.right", "Размер") { sizing = selected }
+                    barButton("plus.square.on.square", "Копия") { duplicate(selected) }
+                    barButton("trash", "Удалить") { change { furniture.remove(at: selected); self.selected = nil } }
+                }
+                .padding(10).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            HStack(spacing: 8) {
+                barPill("Предмет", icon: "plus") { showCatalog = true }
+                barPill("По фото", icon: "camera.viewfinder") { photoForRender = false; choosingPhoto = true }
+                barPill("Стены и пол", icon: "paintbrush") { showFinishes = true }
+                barButton("arrow.uturn.backward", "Отменить") { undo() }
+                    .disabled(history.isEmpty).opacity(history.isEmpty ? 0.5 : 1)
+            }
+        }
+        .padding(.horizontal, 12).padding(.bottom, 30)
+    }
+
+    private func barButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(.white).frame(width: 40, height: 40)
+                .background(.white.opacity(0.14), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label.tr)
+    }
+
+    private func barPill(_ title: String, icon: String, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Label(title.tr, systemImage: icon).font(.caption.weight(.bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 12).padding(.vertical, 11).frame(maxWidth: .infinity)
+                .background(.black.opacity(0.55), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func noticeView(_ text: String) -> some View {
+        Button { notice = nil } label: {
+            Text(text.tr).font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 24)
+    }
+
+    private func busy(_ text: String) -> some View {
+        VStack(spacing: 12) {
+            ProgressView().tint(Theme.goldLight).controlSize(.large)
+            Text(text.tr).font(.headline).foregroundStyle(.white)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.6))
+    }
+
+    // MARK: По фото: ИИ понимает, что это, — поставить в комнату, на стены или пол, на предмет или на рендер
+
+    private func recognize(_ image: UIImage) {
+        guard let plan else { return }
+        recognizing = true
+        notice = nil
+        Task {
+            defer { recognizing = false }
+            do {
+                let item = try await MaterialRecognizer.identifyItem(image, room: plan.name)
+                if photoForRender { editReference = item; renderEdit = true } else { found = item }
+            } catch {
+                notice = error.localizedDescription
+            }
+        }
+    }
+
+    private func foundSheet(_ item: PhotoItem) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 14) {
+                    Image(uiImage: item.image).resizable().scaledToFill().frame(width: 96, height: 96)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title).font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        if item.isFinish {
+                            Text(String(format: "Отделка · рисунок %@ × %@ см".tr, UserMaterial.format(item.tileWidthCM), UserMaterial.format(item.tileHeightCM)))
+                                .font(.caption).foregroundStyle(Theme.muted)
+                        } else {
+                            Text(String(format: "%.2f × %.2f × %.2f м", item.width, item.depth, item.height).replacingOccurrences(of: ".", with: ","))
+                                .font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+                            Text("Размер можно поправить после — кнопкой «Размер».").font(.caption2).foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+                if item.isFinish {
+                    if item.use != "floor" { PrimaryButton(title: "На стены", icon: "square.split.2x1") { applyFinish(item, wall: true) } }
+                    if item.use != "wall" { PrimaryButton(title: "На пол", icon: "square.grid.3x3.fill") { applyFinish(item, wall: false) } }
+                    if let selected, furniture.indices.contains(selected) {
+                        Button { applyToItem(item, index: selected) } label: {
+                            SecondaryActionLabel(title: String(format: "На выбранный предмет: %@".tr, furniture[selected].name), icon: "sofa")
+                        }
+                        .buttonStyle(PremiumPressStyle())
+                    }
+                } else {
+                    PrimaryButton(title: "Поставить в комнату", icon: "plus.circle") { place(item) }
+                }
+                Button { found = nil; editReference = item; mode = .render; notice = "Коснитесь места на рендере, куда поставить или где заменить." } label: {
+                    SecondaryActionLabel(title: "Вставить на рендер", icon: "sparkles")
+                }
+                .buttonStyle(PremiumPressStyle())
+            }
+            .padding(20)
+        }
+        .navigationTitle("По фото").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { found = nil } } }
+    }
+
+    /// Предмет с фото — в комнату: вид 3D‑модели, реальный размер, цвет и материал; дальше двигать пальцем.
+    private func place(_ item: PhotoItem) {
+        guard let plan else { return }
+        var piece = DesignFurniture(name: item.title, kind: item.kind, x: 0, y: 0, width: item.width, depth: item.depth, rotation: 0, height: item.height)
+        piece.color = item.color
+        piece.material = item.furnitureMaterial
+        change {
+            furniture.append(FurnitureEditor.placeNew(piece, plan: plan, furniture: furniture))
+            selected = furniture.count - 1
+        }
+        found = nil
+        if mode == .render { mode = .model }
+        notice = "Поставлено. Перетащите пальцем, два пальца — повернуть."
+        store.track("furniture_from_photo")
+    }
+
+    /// Отделка с фото — на стены или пол (своим материалом с размером рисунка); 3D, рендер и смета берут её.
+    private func applyFinish(_ item: PhotoItem, wall: Bool) {
+        guard var plan = self.plan, let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) else { return }
+        let uses: [UserMaterial.Use] = item.use == "both" ? [.wall, .floor] : [wall ? .wall : .floor]
+        guard let material = materials.add(image: item.image, name: item.title, uses: uses, width: item.tileWidthCM, height: item.tileHeightCM, price: nil) else {
+            notice = "Не удалось сохранить материал."
+            return
+        }
+        let hex = UserMaterialFiles.averageHex(material.key)
+        let english = item.english.isEmpty ? "custom finish from a product photo (\(material.sizeText))" : item.english
+        if wall {
+            plan.proposals[index].walls.pattern = material.key
+            plan.proposals[index].walls.material = item.title
+            plan.proposals[index].walls.color = hex
+            plan.proposals[index].walls.english = english
+        } else {
+            plan.proposals[index].floor.pattern = material.key
+            plan.proposals[index].floor.material = item.title
+            plan.proposals[index].floor.color = hex
+            plan.proposals[index].floor.english = english
+        }
+        plan.proposals[index].editedAt = Date()
+        store.savePlan(plan)
+        found = nil
+        notice = wall ? "Готово: стены — «\(item.title)»." : "Готово: пол — «\(item.title)»."
+        store.track("finish_from_photo")
+    }
+
+    /// Ткань, кожа, шпон с фото — на выбранный предмет.
+    private func applyToItem(_ item: PhotoItem, index: Int) {
+        guard furniture.indices.contains(index),
+              let material = materials.add(image: item.image, name: item.title, uses: [.furniture], width: item.tileWidthCM, height: item.tileHeightCM, price: nil) else { return }
+        change { furniture[index].material = material.key }
+        found = nil
+        notice = "Материал применён к «\(furniture[index].name)»."
+    }
+
+    // MARK: Рендер: фото как в жизни; касание — заменить предмет или материал в этом месте
+
+    @ViewBuilder private func renderCanvas(_ plan: FloorPlan, _ shown: DesignProposal) -> some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black
+                if renders.indices.contains(renderIndex) {
+                    let image = renders[renderIndex]
+                    let rect = Self.fitted(image.size, in: geo.size)
+                    Image(uiImage: image).resizable().scaledToFit().frame(width: geo.size.width, height: geo.size.height)
+                    if let mark = renderMark {
+                        Circle().strokeBorder(Theme.goldLight, lineWidth: 3).frame(width: rect.width * 0.18, height: rect.width * 0.18)
+                            .position(x: rect.minX + mark.x * rect.width, y: rect.minY + mark.y * rect.height)
+                    }
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture { location in
+                            guard rect.contains(location) else { return }
+                            renderMark = CGPoint(x: (location.x - rect.minX) / rect.width, y: (location.y - rect.minY) / rect.height)
+                            renderEdit = true
+                        }
+                    VStack {
+                        Spacer()
+                        HStack(spacing: 8) {
+                            if !renderUndo.isEmpty {
+                                barPill("Отменить правку", icon: "arrow.uturn.backward") { if let last = renderUndo.popLast() { renders[renderIndex] = last } }
+                            }
+                            barPill("Новый рендер", icon: "arrow.clockwise") { makeRender(plan, shown) }
+                        }
+                        .padding(.horizontal, 16).padding(.bottom, expanded ? 120 : 14)
+                    }
+                } else {
+                    VStack(spacing: 14) {
+                        Image(systemName: "sparkles").font(.system(size: 40)).foregroundStyle(Theme.goldLight)
+                        Text("Рендер комнаты — как фото. Потом коснитесь любого места на нём, чтобы заменить предмет или материал, в том числе по вашему фото.")
+                            .font(.subheadline).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 24)
+                        PrimaryButton(title: "Сделать рендер", icon: "sparkles") { makeRender(plan, shown) }
+                            .padding(.horizontal, 24)
+                    }
+                }
+                if renderBusy { busy("Рисуем рендер…") }
+            }
+        }
+        .onAppear { loadRenders() }
+    }
+
+    static func fitted(_ size: CGSize, in box: CGSize) -> CGRect {
+        guard size.width > 0, size.height > 0 else { return CGRect(origin: .zero, size: box) }
+        let scale = min(box.width / size.width, box.height / size.height)
+        let w = size.width * scale, h = size.height * scale
+        return CGRect(x: (box.width - w) / 2, y: (box.height - h) / 2, width: w, height: h)
+    }
+
+    private func loadRenders() {
+        guard renders.isEmpty else { return }
+        var list = StudioRenders.list(proposalID)
+        if let record = proposal?.presentation {
+            list += record.pictures.compactMap { picture in store.presentationFile(record, picture.file).flatMap { UIImage(contentsOfFile: $0.path) } }
+        }
+        renders = list
+        renderIndex = 0
+    }
+
+    private func makeRender(_ plan: FloorPlan, _ shown: DesignProposal) {
+        guard !renderBusy else { return }
+        renderBusy = true
+        Task {
+            defer { renderBusy = false }
+            guard let base = Room3DBuilder.snapshot(plan: plan, proposal: shown, mode: .interior, viewpoint: 0) else {
+                notice = "Не удалось снять 3D для рендера."
+                return
+            }
+            do {
+                let result = try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt)
+                renders.insert(result.image, at: 0)
+                renderIndex = 0
+                renderUndo.removeAll()
+                StudioRenders.save(result.image, proposal: proposalID)
+            } catch {
+                notice = error.localizedDescription
+            }
+        }
+    }
+
+    private var renderEditSheet: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Что сделать в отмеченном месте?").font(.headline).foregroundStyle(Theme.ink)
+                TextField("Например: зелёный бархатный диван, светильник из латуни, обои в полоску, убрать предмет", text: $editText, axis: .vertical)
+                    .lineLimit(2...4).padding(12).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(["Убрать предмет", "Другой диван", "Кресло", "Растение", "Торшер", "Ковёр", "Картина", "Шкаф"], id: \.self) { option in
+                            Button { editText = option.tr } label: {
+                                Text(option.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                                    .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.panelRaised, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                if let reference = editReference {
+                    HStack(spacing: 12) {
+                        Image(uiImage: reference.image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Поставить именно это:").font(.caption).foregroundStyle(Theme.muted)
+                            Text(reference.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        }
+                        Spacer()
+                        Button { editReference = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted) }
+                            .accessibilityLabel("Убрать фото")
+                    }
+                } else {
+                    Button { renderEdit = false; photoForRender = true; choosingPhoto = true } label: {
+                        SecondaryActionLabel(title: "По вашему фото: стул, раковина, обои…", icon: "camera.viewfinder")
+                    }
+                    .buttonStyle(PremiumPressStyle())
+                }
+                PrimaryButton(title: renderEditTitle, icon: "wand.and.stars") { applyRenderEdit() }
+                    .disabled(editText.trimmingCharacters(in: .whitespaces).isEmpty && editReference == nil)
+                    .opacity(editText.trimmingCharacters(in: .whitespaces).isEmpty && editReference == nil ? 0.5 : 1)
+            }
+            .padding(20)
+        }
+        .navigationTitle("Изменить на рендере").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { renderEdit = false } } }
+    }
+
+    private var renderEditTitle: String {
+        guard let credits = BillingCenter.shared.credits(for: "imageEdit") else { return "Изменить рендер".tr }
+        return String(format: "Изменить рендер · %lld кр.".tr, credits)
+    }
+
+    /// Правка рендера: отмеченное место обведено, ИИ меняет только его (по тексту и/или по фото образца).
+    private func applyRenderEdit() {
+        guard renders.indices.contains(renderIndex), let mark = renderMark else { return }
+        let current = renders[renderIndex]
+        let marked = Self.marked(current, at: mark)
+        let text = editText
+        let reference = editReference
+        renderEdit = false
+        renderBusy = true
+        Task {
+            defer { renderBusy = false }
+            var instruction = await store.englishPrompt(text)
+            var references: [MaterialReference] = []
+            if let reference {
+                references = [reference.reference(placement: MaterialChoice(ru: "в отмеченное место", en: "inside the red circle"))]
+                if instruction.isEmpty { instruction = "put the product from reference image 2 here" }
+            }
+            let prompt = "Edit this photorealistic interior photo. Only inside the red circle: \(instruction). Remove the red circle completely. "
+                + "Keep everything else exactly the same: camera, room geometry, walls, windows, lighting, colours and all other furniture." + MaterialReference.prompt(references)
+            do {
+                let result = try await store.photorealRender(marked, prompt: prompt, references: references)
+                renderUndo.append(current)
+                renders[renderIndex] = result.image
+                StudioRenders.save(result.image, proposal: proposalID)
+                editText = ""
+                editReference = nil
+                renderMark = nil
+            } catch {
+                notice = error.localizedDescription
+            }
+        }
+    }
+
+    /// Красный круг в отмеченном месте (для ИИ: «менять здесь»).
+    static func marked(_ image: UIImage, at point: CGPoint) -> UIImage {
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let size = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            image.draw(in: CGRect(origin: .zero, size: size))
+            let radius = size.width * 0.09
+            let center = CGPoint(x: point.x * size.width, y: point.y * size.height)
+            context.cgContext.setStrokeColor(UIColor.red.cgColor)
+            context.cgContext.setLineWidth(max(4, size.width * 0.006))
+            context.cgContext.strokeEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        }
     }
 
     /// Свой материал (фото образца) для предмета.
@@ -294,10 +771,16 @@ struct FurnitureEditorView: View {
                     .padding(.vertical, 2).padding(.horizontal, 3)
                 }
             } else {
-                Text("Нажмите на предмет и перетащите его. У стены он встанет вплотную и ровно.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Нажмите на предмет и перетащите его, два пальца — повернуть. У стены он встанет вплотную и ровно. Кнопка ⤢ — на весь экран.").font(.caption).foregroundStyle(Theme.muted)
             }
-            HStack(spacing: 10) {
-                Button { showCatalog = true } label: { SecondaryActionLabel(title: "Добавить", icon: "plus") }
+            HStack(spacing: 8) {
+                Button { showCatalog = true } label: { SecondaryActionLabel(title: "Предмет", icon: "plus") }
+                    .buttonStyle(PremiumPressStyle())
+                Button { photoForRender = false; choosingPhoto = true } label: { SecondaryActionLabel(title: "По фото", icon: "camera.viewfinder") }
+                    .buttonStyle(PremiumPressStyle())
+            }
+            HStack(spacing: 8) {
+                Button { showFinishes = true } label: { SecondaryActionLabel(title: "Стены и пол", icon: "paintbrush") }
                     .buttonStyle(PremiumPressStyle())
                 Button { undo() } label: { SecondaryActionLabel(title: "Отменить", icon: "arrow.uturn.backward") }
                     .buttonStyle(PremiumPressStyle())
@@ -305,7 +788,6 @@ struct FurnitureEditorView: View {
                     .opacity(history.isEmpty ? 0.5 : 1)
             }
             Toggle("Прилипать к стенам", isOn: $snap).font(.subheadline).tint(Theme.orange)
-            Toggle("Дуо: план и 3D вместе", isOn: $duo).font(.subheadline).tint(Theme.orange)
             if issues.isEmpty {
                 Label("Проходы, двери и окна свободны", systemImage: "checkmark.seal.fill").font(.footnote).foregroundStyle(Theme.success)
             } else {
@@ -337,6 +819,8 @@ struct FurnitureEditorView: View {
     private func load() {
         guard !loaded, let plan, let proposal else { return }
         furniture = proposal.furniture
+        mode = initialMode
+        expanded = initialExpanded
         loaded = true
         recheck(plan)
     }
@@ -817,5 +1301,27 @@ struct OpeningFormView: View {
         } catch {
             self.error = error.localizedDescription; HelperCenter.shared.failed(error)
         }
+    }
+}
+
+// MARK: - Рендеры студии комнаты: Application Support/StudioRenders/<концепция>/render-<время>.jpg (новые — первыми)
+
+enum StudioRenders {
+    static func folder(_ id: UUID) -> URL {
+        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("StudioRenders", isDirectory: true).appendingPathComponent(id.uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func list(_ id: UUID) -> [UIImage] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "jpg" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+            .prefix(12).compactMap { UIImage(contentsOfFile: $0.path) }
+    }
+
+    static func save(_ image: UIImage, proposal id: UUID) {
+        let name = String(format: "render-%013lld.jpg", Int64(Date().timeIntervalSince1970 * 1000))
+        try? image.jpegData(compressionQuality: 0.9)?.write(to: folder(id).appendingPathComponent(name), options: .atomic)
     }
 }

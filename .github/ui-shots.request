@@ -1,4 +1,5 @@
-# Проверка 02.12 (3): прогулка по готовому рендеру, LiDAR, прогулка
-renderwalk
-lidar-scan
-walk@14
+# Проверка 02.12 (4): студия комнаты — 3D, план, рендер, во весь экран
+furniture@8
+studio-plan@6
+studio-render@6
+studio-full@8

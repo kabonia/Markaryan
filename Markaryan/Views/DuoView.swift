@@ -11,11 +11,15 @@ struct DuoSceneView: UIViewRepresentable {
     var onPick: (Int?) -> Void
     /// Предмет перетащили по полу: номер, точка на плане, палец отпущен.
     var onMove: (Int, PlanPoint, Bool) -> Void
+    /// Выбранный предмет повернули двумя пальцами: номер, угол от начала жеста (градусы, по часовой), жест закончен.
+    var onRotate: ((Int, Double, Bool) -> Void)? = nil
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: DuoSceneView
         weak var view: SCNView?
         var shown: [DesignFurniture] = []
+        /// Отделка, с которой собрана сцена: поменяли стены или пол — пересобрать.
+        var shownFinish: [DesignFinish] = []
         var rebuild: DispatchWorkItem?
         var marker = SCNNode()
         init(_ parent: DuoSceneView) { self.parent = parent }
@@ -36,6 +40,7 @@ struct DuoSceneView: UIViewRepresentable {
             view.scene = scene
             view.pointOfView = camera
             shown = parent.proposal.furniture
+            shownFinish = [parent.proposal.walls, parent.proposal.floor, parent.proposal.ceiling]
             marker = SCNNode()
             scene.rootNode.addChildNode(marker)
             highlight()
@@ -92,8 +97,15 @@ struct DuoSceneView: UIViewRepresentable {
             parent.onMove(index, p, ended)
         }
 
-        /// Палец на выбранном предмете — двигаем его; иначе — крутим камеру.
+        @objc func rotate(_ g: UIRotationGestureRecognizer) {
+            guard let index = parent.selected else { return }
+            let ended = g.state == .ended || g.state == .cancelled
+            parent.onRotate?(index, Double(g.rotation) * 180 / .pi, ended)
+        }
+
+        /// Палец на выбранном предмете — двигаем его; иначе — крутим камеру. Два пальца поворачивают выбранный предмет.
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            if g is UIRotationGestureRecognizer { return parent.selected != nil && parent.onRotate != nil }
             guard g is UIPanGestureRecognizer, let selected = parent.selected else { return true }
             return furnitureIndex(at: g.location(in: g.view)) == selected
         }
@@ -114,6 +126,9 @@ struct DuoSceneView: UIViewRepresentable {
         pan.maximumNumberOfTouches = 1
         pan.delegate = context.coordinator
         view.addGestureRecognizer(pan)
+        let rotation = UIRotationGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.rotate(_:)))
+        rotation.delegate = context.coordinator
+        view.addGestureRecognizer(rotation)
         // Камера ждёт: сначала проверяем, не тащат ли выбранный предмет.
         for recognizer in view.gestureRecognizers ?? [] where recognizer !== pan && recognizer is UIPanGestureRecognizer {
             recognizer.require(toFail: pan)
@@ -124,6 +139,10 @@ struct DuoSceneView: UIViewRepresentable {
     func updateUIView(_ view: SCNView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        if coordinator.shown != proposal.furniture { coordinator.scheduleRebuild() } else { coordinator.highlight() }
+        if coordinator.shown != proposal.furniture || coordinator.shownFinish != [proposal.walls, proposal.floor, proposal.ceiling] {
+            coordinator.scheduleRebuild()
+        } else {
+            coordinator.highlight()
+        }
     }
 }

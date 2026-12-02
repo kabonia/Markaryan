@@ -51,8 +51,78 @@ struct MaterialReference: Identifiable {
     }
 }
 
+/// Что на фото для студии комнаты: предмет (вид 3D‑модели, реальный размер, цвет, материал) или отделка (стены/пол, размер рисунка).
+struct PhotoItem: Identifiable {
+    let id = UUID()
+    var image: UIImage
+    var title: String
+    var english: String
+    var category: String
+    /// Вид 3D‑модели (`FixtureModel`); "none" — это отделка, а не предмет.
+    var kind: String
+    var width: Double
+    var depth: Double
+    var height: Double
+    var color: String?
+    var finish: String
+    /// Отделка: wall, floor, both; предмет — none.
+    var use: String
+    var tileWidthCM: Double
+    var tileHeightCM: Double
+
+    var isFinish: Bool { kind == "none" }
+    /// Материал мебели из каталога приложения по основному материалу с фото.
+    var furnitureMaterial: String? {
+        switch finish {
+        case "wood-light": return "oak"
+        case "wood-dark": return "walnut"
+        case "white-gloss": return "white-gloss"
+        case "fabric": return "fabric"
+        case "velvet": return "velvet"
+        case "leather": return "leather"
+        case "metal": return "metal-black"
+        case "brass": return "brass"
+        case "marble": return "marble"
+        case "glass": return "glass"
+        default: return nil
+        }
+    }
+    /// Как ссылка для фотореализма: «поставить именно это сюда».
+    func reference(placement: MaterialChoice) -> MaterialReference {
+        var reference = MaterialReference(image: image)
+        reference.recognizing = false
+        reference.title = title
+        reference.english = english
+        reference.placement = placement
+        return reference
+    }
+}
+
 @MainActor
 enum MaterialRecognizer {
+    /// Фото предмета или отделки → что это, какого размера и цвета (для студии комнаты). 1 кредит, как «Свой материал».
+    static func identifyItem(_ image: UIImage, room: String) async throws -> PhotoItem {
+        var source = MaterialReference(image: image)
+        source.recognizing = true
+        guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Распознавание по фото работает через сервер приложения.") }
+        guard let jpeg = source.jpeg else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        var request = AIServerConfig.request(base, "v1/ai/material-identify", method: "POST", timeout: 120)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": "Студия комнаты: поставить предмет или отделку", "room": room])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw ClaudeError.api(json["error"] as? String ?? "Не удалось распознать фото.")
+        }
+        let size = json["size"] as? [String: Any] ?? [:]
+        let tile = json["tile"] as? [String: Any] ?? [:]
+        func number(_ dict: [String: Any], _ key: String, _ fallback: Double) -> Double { (dict[key] as? NSNumber)?.doubleValue ?? fallback }
+        return PhotoItem(image: image, title: json["title"] as? String ?? "Предмет", english: json["english"] as? String ?? "",
+                         category: json["category"] as? String ?? "other", kind: json["kind"] as? String ?? "none",
+                         width: number(size, "width", 0.6), depth: number(size, "depth", 0.6), height: number(size, "height", 0.8),
+                         color: json["color"] as? String, finish: json["finish"] as? String ?? "other", use: json["use"] as? String ?? "none",
+                         tileWidthCM: number(tile, "width", 30), tileHeightCM: number(tile, "height", 30))
+    }
+
     static func identify(_ item: MaterialReference, screen: String, room: String) async throws -> MaterialReference {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Распознавание материалов работает через сервер приложения.") }
         guard let jpeg = item.jpeg else { throw ClaudeError.api("Не удалось подготовить изображение.") }
