@@ -551,11 +551,22 @@ def replace_build(app):
     def state():
         a = api("GET", f"v1/appStoreVersions/{vid}")["data"]["attributes"]
         return a.get("appVersionState") or a.get("appStoreState")
-    builds = get_all(f"v1/builds?filter[app]={app}&filter[preReleaseVersion.version]={VERSION}&filter[processingState]=VALID&sort=-uploadedDate&limit=5")
-    if not builds:
-        note("Замена сборки", "нет готовой сборки", "error"); return
-    newest = builds[0]
     current = ((api("GET", f"v1/appStoreVersions/{vid}/build", ok_missing=True) or {}).get("data") or {}).get("attributes", {}).get("version")
+    # Ждём свежую сборку (новее той, что в версии): появилась и Apple её обработал (VALID) — до 45 минут.
+    def latest():
+        data = api("GET", f"v1/builds?filter[app]={app}&filter[preReleaseVersion.version]={VERSION}&sort=-uploadedDate&limit=1").get("data") or []
+        return data[0] if data else None
+    deadline = time.time() + 45 * 60
+    while True:
+        newest = latest()
+        fresh = newest is not None and str(newest["attributes"]["version"]) != str(current)
+        processing = newest and newest["attributes"].get("processingState")
+        if fresh and processing == "VALID": break
+        if fresh and processing in ("FAILED", "INVALID"):
+            note("Замена сборки", f"сборка {newest['attributes']['version']}: {processing}", "error"); return
+        if time.time() > deadline:
+            note("Замена сборки", f"за 45 минут новая сборка не готова (последняя: {newest and newest['attributes']['version']} {processing})", "warning"); return
+        time.sleep(60)
     s = state()
     note("Замена сборки", f"версия {VERSION}: {s}, в ней сборка {current}, новая {newest['attributes']['version']}")
     if str(newest["attributes"]["version"]) == str(current) and s not in EDITABLE:
