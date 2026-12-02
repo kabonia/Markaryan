@@ -63,7 +63,17 @@ struct FloorPlanDetailView: View {
     @State private var movingToObject = false
 
     /// The concept whose furniture is being moved by hand.
-    struct FurnitureTarget: Identifiable { let id: UUID }
+    struct FurnitureTarget: Identifiable {
+        let id: UUID
+        /// Студия: с какого вида открыть.
+        var mode: FurnitureEditorView.StudioMode = .model
+    }
+
+    /// Открыть студию после того, как закроется текущий полноэкранный вид (два подряд SwiftUI не показывает).
+    private func openStudio(_ mode: FurnitureEditorView.StudioMode) {
+        guard let proposal else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { furnitureTarget = FurnitureTarget(id: proposal.id, mode: mode) }
+    }
 
     private var plan: FloorPlan? { store.floorPlans.first { $0.id == planID } }
     private var proposal: DesignProposal? {
@@ -110,7 +120,18 @@ struct FloorPlanDetailView: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .sheet(item: $openedPhoto) { item in NavigationStack { RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Интерьер") } }
+        .sheet(item: $openedPhoto) { item in
+            NavigationStack {
+                RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Интерьер")
+                    .toolbar {
+                        if proposal != nil {
+                            ToolbarItem(placement: .primaryAction) {
+                                Button { openedPhoto = nil; openStudio(.render) } label: { Label("Править", systemImage: "hand.draw") }
+                            }
+                        }
+                    }
+            }
+        }
         .sheet(item: $comparison) { item in NavigationStack { EngineComparisonView(comparison: item) } }
         .navigationDestination(isPresented: $showAssistant) {
             if let plan, let proposal { AIAssistantView(context: assistantContext(proposal, plan: plan)) }
@@ -120,13 +141,20 @@ struct FloorPlanDetailView: View {
             if let plan {
                 NavigationStack {
                     Room3DView(plan: plan, proposal: step == .measure ? nil : proposal)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Готово") { show3D = false } } }
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Готово") { show3D = false } }
+                            if step != .measure, proposal != nil {
+                                ToolbarItem(placement: .primaryAction) {
+                                    Button { show3D = false; openStudio(.model) } label: { Label("Править", systemImage: "hand.draw") }
+                                }
+                            }
+                        }
                 }
             }
         }
         .fullScreenCover(isPresented: $showWalk) { if let plan { WalkthroughView(plan: plan) } }
         .fullScreenCover(isPresented: $editPlan) { NavigationStack { PlanEditorView(planID: planID) } }
-        .fullScreenCover(item: $furnitureTarget) { target in NavigationStack { FurnitureEditorView(planID: planID, proposalID: target.id) } }
+        .fullScreenCover(item: $furnitureTarget) { target in NavigationStack { FurnitureEditorView(planID: planID, proposalID: target.id, initialMode: target.mode) } }
         .sheet(item: $finishTarget) { target in NavigationStack { DesignFinishPicker(planID: planID, proposalID: target.id) } }
         .quickLookPreview($modelURL)
         .alert("Название плана", isPresented: $showRename) {
@@ -259,10 +287,8 @@ struct FloorPlanDetailView: View {
         if let proposal, !isGenerating {
             // Руками: мебель и отделка; словами: правки ИИ и стиль.
             HStack(spacing: 10) {
-                if !proposal.furniture.isEmpty {
-                    Button { furnitureTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Студия: мебель, отделка, рендер", icon: "hand.draw") }
-                        .buttonStyle(PremiumPressStyle())
-                }
+                Button { furnitureTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Студия: мебель, отделка, рендер", icon: "hand.draw") }
+                    .buttonStyle(PremiumPressStyle())
                 Button { finishTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Отделка", icon: "paintbrush") }
                     .buttonStyle(PremiumPressStyle())
             }

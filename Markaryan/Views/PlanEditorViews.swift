@@ -275,7 +275,7 @@ struct FurnitureEditorView: View {
             HStack(spacing: 8) {
                 barPill("Предмет", icon: "plus") { showCatalog = true }
                 barPill("По фото", icon: "camera.viewfinder") { photoForRender = false; choosingPhoto = true }
-                barPill("Стены и пол", icon: "paintbrush") { showFinishes = true }
+                barPill("Отделка", icon: "paintbrush") { showFinishes = true }
                 barButton("arrow.uturn.backward", "Отменить") { undo() }
                     .disabled(history.isEmpty).opacity(history.isEmpty ? 0.5 : 1)
             }
