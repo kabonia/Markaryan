@@ -55,20 +55,6 @@ struct HomeView: View {
                     .buttonStyle(PremiumPressStyle())
                 }
 
-                VStack(alignment: .leading, spacing: 14) {
-                    HomeSectionHeader(eyebrow: "Смотрите вживую", title: "Что можно сделать")
-                    LiveExamplesCard(paused: !visible) { example in
-                        switch example {
-                        case .design: store.tab = 2
-                        case .ar: store.showAR = true
-                        case .calculator: store.tab = 1
-                        case .house: store.showHouseScan = true
-                        default: liveOpen = example
-                        }
-                    }
-                }
-                .reveal(appeared, delay: 0.08)
-
                 if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
 
                 VStack(alignment: .leading, spacing: 14) {
