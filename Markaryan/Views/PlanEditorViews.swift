@@ -1029,11 +1029,10 @@ struct PlanEditorView: View {
                 if rows.isEmpty {
                     Text("На плане нет дверей и окон. Добавьте их, чтобы мебель не закрывала проходы и окна.").font(.caption).foregroundStyle(Theme.muted)
                 }
-                ForEach(rows) { item in
-                    row(title: item.title, value: item.detail, icon: item.icon) {
-                        opening = OpeningDraft(segmentID: item.id, spec: item.spec)
-                    }
+                if !rows.isEmpty {
+                    Text("Нажмите на дверь или окно — поменяете тип и размеры. Скан мог принять окно за проём.").font(.caption).foregroundStyle(Theme.muted)
                 }
+                ForEach(rows) { item in openingRow(item) }
                 HStack(spacing: 10) {
                     Button { newOpening(.door, walls: walls) } label: { SecondaryActionLabel(title: "Дверь", icon: "plus") }
                     Button { newOpening(.window, walls: walls) } label: { SecondaryActionLabel(title: "Окно", icon: "plus") }
@@ -1100,10 +1099,60 @@ struct PlanEditorView: View {
         plan.segments.filter { $0.kind != .wall }.compactMap { segment in
             guard let spec = PlanEditor.spec(of: segment.id, in: plan) else { return nil }
             let title = segment.kind == .window ? "Окно" : (segment.kind == .door ? "Дверь" : "Проём")
-            var detail = "стена \(spec.wall) · \(PlanEditor.meters(spec.width)) × \(PlanEditor.meters(spec.height)) м"
-            if segment.kind == .window { detail += " · от пола \(PlanEditor.meters(spec.sill))" }
-            return OpeningRow(id: segment.id, title: title, detail: detail, icon: segment.kind == .window ? "window.vertical.closed" : "door.left.hand.open", spec: spec)
+            // Всё, что нужно знать: где (стена, от угла) и какой (ширина, высота, от пола).
+            var detail = String(format: "Стена %lld · от угла %@ м".tr, spec.wall, PlanEditor.meters(spec.from))
+            detail += "\n" + String(format: "Ширина %@ · высота %@ м".tr, PlanEditor.meters(spec.width), PlanEditor.meters(spec.height))
+            if segment.kind == .window { detail += String(format: " · от пола %@ м".tr, PlanEditor.meters(spec.sill)) }
+            return OpeningRow(id: segment.id, title: title, detail: detail, icon: segment.kind == .window ? "window.vertical.closed" : (segment.kind == .door ? "door.left.hand.open" : "rectangle.portrait.dashed"), spec: spec)
         }
+    }
+
+    /// Дверь, окно или проём: все размеры двумя строками; у проёма — «Это окно» / «Это дверь» одним нажатием.
+    private func openingRow(_ item: OpeningRow) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { Haptics.tap(); opening = OpeningDraft(segmentID: item.id, spec: item.spec) } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: item.icon).foregroundStyle(Theme.orange).frame(width: 24).padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(item.detail).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "pencil").font(.caption).foregroundStyle(Theme.muted).padding(.top, 4)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .panelCard(14)
+            }
+            .buttonStyle(PremiumCardPressStyle())
+            if item.spec.kind == .opening {
+                HStack(spacing: 8) {
+                    Button { convert(item, to: .window) } label: { SecondaryActionLabel(title: "Это окно", icon: "window.vertical.closed") }
+                        .buttonStyle(PremiumPressStyle())
+                    Button { convert(item, to: .door) } label: { SecondaryActionLabel(title: "Это дверь", icon: "door.left.hand.open") }
+                        .buttonStyle(PremiumPressStyle())
+                }
+            }
+            if item.spec.kind == .door, item.spec.width > 1.3 {
+                Label("Дверь шире 1,3 м — возможно, это проём или окно до пола. Нажмите на строку, чтобы поправить.", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(Theme.orange)
+            }
+        }
+    }
+
+    /// Проём → окно или дверь с обычными размерами; дальше — точно в форме.
+    private func convert(_ item: OpeningRow, to kind: PlanSegment.Kind) {
+        var spec = item.spec
+        spec.kind = kind
+        if kind == .window {
+            if spec.sill < 0.3 { spec.sill = 0.85 }
+            spec.height = min(spec.height, max(0.5, (draft?.ceilingHeight ?? 2.7) - spec.sill - 0.2))
+        } else if kind == .door {
+            spec.sill = 0
+            spec.height = max(spec.height, 2.0)
+        }
+        Haptics.tap()
+        do { try saveOpening(item.id, spec) } catch { self.error = error.localizedDescription }
     }
 
     /// Applies one edit to the draft; a refused edit leaves the draft as it was and says why.

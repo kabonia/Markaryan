@@ -83,16 +83,26 @@ struct LayoutSpace {
             let swing = plan.doorSwing(door)
             let normal = (swing.leaf - swing.hinge) * (1 / max(1e-9, swing.leaf.distance(to: swing.hinge)))
             let middle = (door.start + door.end) * 0.5
-            if door.kind == .door {
-                // The leaf sweeps a quarter circle from the closed position to the open one.
-                let start = atan2(door.end.y - swing.hinge.y, door.end.x - swing.hinge.x)
-                var sweep = atan2(swing.leaf.y - swing.hinge.y, swing.leaf.x - swing.hinge.x) - start
+            /// Створка: четверть круга от петли — из закрытого положения (вдоль стены) в открытое (в комнату).
+            func leaf(_ hinge: PlanPoint, toward closed: PlanPoint, radius: Double) -> [PlanPoint] {
+                let start = atan2(closed.y - hinge.y, closed.x - hinge.x)
+                var sweep = atan2(normal.y, normal.x) - start
                 if sweep > .pi { sweep -= 2 * .pi } else if sweep < -.pi { sweep += 2 * .pi }
-                zones.append([swing.hinge] + (0...8).map { step in
+                return [hinge] + (0...8).map { step in
                     let angle = start + sweep * Double(step) / 8
-                    return swing.hinge + PlanPoint(x: cos(angle), y: sin(angle)) * width
-                })
+                    return hinge + PlanPoint(x: cos(angle), y: sin(angle)) * radius
+                }
+            }
+            if door.kind == .door && door.length <= 1.3 {
+                // Обычная дверь: створка не шире 1 м (скан мог захватить и наличник).
+                let latch = swing.hinge.distance(to: door.start) < 1e-6 ? door.end : door.start
+                zones.append(leaf(swing.hinge, toward: latch, radius: min(1.0, width)))
+            } else if door.kind == .door && door.length <= 1.9 {
+                // Двустворчатая: две створки по половине ширины.
+                zones.append(leaf(door.start, toward: middle, radius: width / 2))
+                zones.append(leaf(door.end, toward: middle, radius: width / 2))
             } else {
+                // Проём или раздвижная дверь (шире 1,9 м): створок нет — свободна только полоса прохода перед ней.
                 zones.append(PlanRect(center: middle + normal * 0.3, width: width, depth: 0.6, rotation: atan2(along.y, along.x)).corners)
             }
             inside.append(middle + normal * 0.45)
@@ -273,13 +283,14 @@ enum LayoutCheck {
         for i in floor where !space.isInside(furniture[i].footprint) {
             issues.append(LayoutIssue(kind: .outside, message: "«\(furniture[i].name)» выходит за стену", items: [i]))
         }
+        // Вплотную (до 3 см) — не ошибка: предметы у стены и рядом друг с другом встают впритык.
         for (n, i) in floor.enumerated() {
-            for j in floor[(n + 1)...] where furniture[i].footprint.grown(by: -0.01).overlaps(furniture[j].footprint.grown(by: -0.01)) {
-                issues.append(LayoutIssue(kind: .overlap, message: "«\(furniture[i].name)» и «\(furniture[j].name)» стоят друг на друге", items: [i, j]))
+            for j in floor[(n + 1)...] where furniture[i].footprint.grown(by: -0.03).overlaps(furniture[j].footprint.grown(by: -0.03)) {
+                issues.append(LayoutIssue(kind: .overlap, message: "«\(furniture[i].name)» заходит на «\(furniture[j].name)» — раздвиньте их", items: [i, j]))
             }
         }
         for i in furniture.indices where space.blocksDoor(furniture[i]) {
-            issues.append(LayoutIssue(kind: .door, message: "«\(furniture[i].name)» мешает открыть дверь", items: [i]))
+            issues.append(LayoutIssue(kind: .door, message: "«\(furniture[i].name)» стоит там, где открывается дверь или проходят люди, — сдвиньте его", items: [i]))
         }
         for i in floor {
             let item = furniture[i]

@@ -114312,6 +114312,167 @@
           }
         }
       }
+    },
+    "Нажмите на дверь или окно — поменяете тип и размеры. Скан мог принять окно за проём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a door or window to change its type and size. The scan may have mistaken a window for an opening."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca una puerta o ventana para cambiar su tipo y medidas. El escaneo pudo confundir una ventana con un hueco."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击门或窗即可修改类型和尺寸。扫描可能把窗户识别成了门洞。"
+          }
+        }
+      }
+    },
+    "Стена %lld · от угла %@ м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall %lld · %@ m from the corner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pared %lld · a %@ m de la esquina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 面墙 · 距墙角 %@ 米"
+          }
+        }
+      }
+    },
+    "Ширина %@ · высота %@ м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Width %@ · height %@ m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancho %@ · alto %@ m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宽 %@ · 高 %@ 米"
+          }
+        }
+      }
+    },
+    " · от пола %@ м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · %@ m above the floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · a %@ m del suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · 离地 %@ 米"
+          }
+        }
+      }
+    },
+    "Это окно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's a window"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es una ventana"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是窗户"
+          }
+        }
+      }
+    },
+    "Это дверь": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's a door"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es una puerta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是门"
+          }
+        }
+      }
+    },
+    "Дверь шире 1,3 м — возможно, это проём или окно до пола. Нажмите на строку, чтобы поправить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The door is wider than 1.3 m — it may be an opening or a floor-length window. Tap the row to fix it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La puerta mide más de 1,3 m: puede ser un hueco o una ventana hasta el suelo. Toca la fila para corregirlo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门宽超过 1.3 米——可能是门洞或落地窗。点击该行即可修改。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -95,12 +95,25 @@ struct FloorPlanCanvas: View {
                     glass.move(to: p(gap.innerStart + gap.outward * (gap.thickness / 2)))
                     glass.addLine(to: p(gap.innerEnd + gap.outward * (gap.thickness / 2)))
                     context.stroke(glass, with: .color(Color(red: 0.25, green: 0.55, blue: 0.85)), lineWidth: 2)
+                } else if gap.opening.kind == .opening || (gap.opening.kind == .door && gap.innerStart.distance(to: gap.innerEnd) > 1.9) {
+                    // Проём (и «дверь» шире 1,9 м — портал или раздвижная): пунктир по линии стены — комната видна целиком.
+                    var dash = Path()
+                    for k in [0.0, 1.0] {
+                        dash.move(to: p(gap.innerStart + gap.outward * (gap.thickness * k)))
+                        dash.addLine(to: p(gap.innerEnd + gap.outward * (gap.thickness * k)))
+                    }
+                    context.stroke(dash, with: .color(ink.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 } else if gap.opening.kind == .door && !compact {
                     // Leaf opens into the room from the hinge at the start of the door — the same as on the drawings and in 3D.
                     let hinge = gap.innerStart.distance(to: gap.opening.start) <= gap.innerEnd.distance(to: gap.opening.start) ? gap.innerStart : gap.innerEnd
                     let latch = hinge == gap.innerStart ? gap.innerEnd : gap.innerStart
-                    let a = p(hinge), c = p(latch)
-                    let leafEnd = p(hinge + gap.outward * -hinge.distance(to: latch))
+                    // Створка не шире 1 м (скан мог захватить наличник); 1,3–1,9 м — две створки.
+                    let span = hinge.distance(to: latch)
+                    let double = span > 1.3
+                    let leafLength = double ? span / 2 : min(1.0, span)
+                    let latchPoint = double || span <= 1.0 ? (double ? hinge + (latch - hinge) * 0.5 : latch) : hinge + (latch - hinge) * (leafLength / span)
+                    let a = p(hinge), c = p(latchPoint)
+                    let leafEnd = p(hinge + gap.outward * -leafLength)
                     let radius = hypot(c.x - a.x, c.y - a.y)
                     let start = atan2(c.y - a.y, c.x - a.x), finish = atan2(leafEnd.y - a.y, leafEnd.x - a.x)
                     var sweep = finish - start
@@ -113,6 +126,21 @@ struct FloorPlanCanvas: View {
                     })
                     context.stroke(leaf, with: .color(Theme.orange), lineWidth: 1.2)
                     context.stroke(arc, with: .color(Theme.orange.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
+                    if double {
+                        // Вторая створка — зеркально от другого края.
+                        let a2 = p(latch), leafEnd2 = p(latch + gap.outward * -leafLength)
+                        let start2 = atan2(c.y - a2.y, c.x - a2.x), finish2 = atan2(leafEnd2.y - a2.y, leafEnd2.x - a2.x)
+                        var sweep2 = finish2 - start2
+                        if sweep2 > .pi { sweep2 -= 2 * .pi } else if sweep2 < -.pi { sweep2 += 2 * .pi }
+                        var leaf2 = Path(); leaf2.move(to: a2); leaf2.addLine(to: leafEnd2)
+                        var arc2 = Path()
+                        arc2.addLines((0...16).map { step in
+                            let angle = start2 + sweep2 * CGFloat(step) / 16
+                            return CGPoint(x: a2.x + cos(angle) * radius, y: a2.y + sin(angle) * radius)
+                        })
+                        context.stroke(leaf2, with: .color(Theme.orange), lineWidth: 1.2)
+                        context.stroke(arc2, with: .color(Theme.orange.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
+                    }
                 }
             }
             // Wall lengths
@@ -125,8 +153,18 @@ struct FloorPlanCanvas: View {
                     let len = max(0.001, hypot(normal.x, normal.y)); normal = CGPoint(x: normal.x / len, y: normal.y / len)
                     // Put the label outside the room.
                     if (mid.x + normal.x - center.x) * normal.x + (mid.y + normal.y - center.y) * normal.y < 0 { normal = CGPoint(x: -normal.x, y: -normal.y) }
-                    let label = CGPoint(x: mid.x + normal.x * (wallPoints + 10), y: mid.y + normal.y * (wallPoints + 10))
-                    context.draw(Text(String(format: "%.2f м", wall.length).replacingOccurrences(of: ".", with: ",")).font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundColor(ink.opacity(0.8)), at: label)
+                    var label = CGPoint(x: mid.x + normal.x * (wallPoints + 9), y: mid.y + normal.y * (wallPoints + 9))
+                    // Подпись вдоль стены (как на чертежах): у вертикальной стены — повёрнута и не уходит за край.
+                    var angle = atan2(c.y - a.y, c.x - a.x)
+                    if angle > .pi / 2 { angle -= .pi } else if angle < -.pi / 2 { angle += .pi }
+                    label.x = min(max(label.x, 7), size.width - 7)
+                    label.y = min(max(label.y, 7), size.height - 7)
+                    let text = Text(String(format: "%.2f м", wall.length).replacingOccurrences(of: ".", with: ",")).font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundColor(ink.opacity(0.8))
+                    context.drawLayer { layer in
+                        layer.translateBy(x: label.x, y: label.y)
+                        layer.rotate(by: .radians(angle))
+                        layer.draw(text, at: .zero)
+                    }
                 }
             }
             if wallNumbers && !compact {
