@@ -295,11 +295,12 @@ struct RenderWalkView: View {
             HStack(spacing: 10) {
                 step("Назад", icon: "chevron.left") { go((shown - 1 + frames.count) % max(1, frames.count)) }
                 Button { Haptics.tap(); hint = false; autoplay.toggle() } label: {
-                    Label(autoplay ? "Пауза" : "Авто‑прогулка", systemImage: autoplay ? "pause.fill" : "play.fill")
-                        .font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+                    Label(autoplay ? "Пауза" : "Авто", systemImage: autoplay ? "pause.fill" : "play.fill")
+                        .font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(1).fixedSize()
                         .padding(.horizontal, 14).padding(.vertical, 13).background(.black.opacity(0.5), in: Capsule())
                 }
                 .buttonStyle(PremiumPressStyle())
+                .accessibilityLabel(autoplay ? "Пауза" : "Авто‑прогулка")
                 step("Вперёд", icon: "chevron.right", primary: true) { go((shown + 1) % max(1, frames.count)) }
             }
             .padding(.horizontal, 16)
