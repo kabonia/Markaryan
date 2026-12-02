@@ -18,6 +18,15 @@ import StoreKit
             LaunchGateView().environmentObject(store).tint(Theme.orange).foregroundStyle(Theme.ink).preferredColorScheme(.light).environment(\.colorScheme, .light)
                 // Крупный шрифт из настроек iPhone — да; самые огромные размеры ломают карточки — до xxxLarge.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                // Касание карточки процесса в Dynamic Island / на экране блокировки: smetapro://process/<вид>.
+                .onOpenURL { url in
+                    guard url.scheme == "smetapro", url.host == "process" else { return }
+                    switch url.lastPathComponent {
+                    case "smeta": store.tab = 1
+                    case "walk", "render": store.tab = 2
+                    default: break
+                    }
+                }
                 .alert("Сохранение", isPresented: Binding(get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } })) {
                     Button("Понятно") { store.storageError = nil }
                 } message: { Text(store.storageError ?? "") }

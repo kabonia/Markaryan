@@ -269,6 +269,9 @@ final class DocEstimateCenter: ObservableObject {
         let status = try Self.decode(data, response)
         running.insert(Running(id: status.id, title: title.isEmpty ? "Смета" : title, startedAt: Date()), at: 0)
         persist()
+        // Dynamic Island и экран блокировки: шаги сметы, «живая» рулетка до расчётного окончания.
+        LiveProgress.shared.start("smeta-\(status.id)", kind: "smeta", title: title.isEmpty ? "Смета".tr : title, symbol: "doc.text.magnifyingglass",
+                                  stage: "В очереди".tr, steps: Self.liveSteps, expected: 600)
         BackgroundAI.askForNotificationsOnce()
         follow(status.id)
         return status.id
@@ -320,18 +323,37 @@ final class DocEstimateCenter: ObservableObject {
             saved.removeAll { $0.id == status.id }
             saved.insert(Saved(id: status.id, title: job.title, city: result.city, total: result.totals.typical.total, date: Date()), at: 0)
             Haptics.success()
+            LiveProgress.shared.finish("smeta-\(status.id)", stage: "Смета готова".tr, action: "Открыть смету".tr)
         } else if status.status == "failed" {
             running[index].error = status.error ?? "Не удалось посчитать смету."
             HelperCenter.shared.failed(DocEstimateError.server(running[index].error ?? ""), action: "Смета по документам")
+            LiveProgress.shared.finish("smeta-\(status.id)", stage: running[index].error ?? "", failed: true)
         } else {
             running[index].stage = status.stage ?? running[index].stage
             running[index].stageTitle = status.stageTitle ?? running[index].stageTitle
             running[index].progress = status.progress ?? running[index].progress
+            let job = running[index]
+            LiveProgress.shared.update("smeta-\(job.id)", stage: job.stageTitle, progress: job.progress, step: Self.liveStep(job.stage),
+                                       remaining: LiveProgress.remaining(startedAt: job.startedAt, progress: job.progress, fallback: 480))
         }
         persist()
     }
 
+    /// Шаги сметы в Dynamic Island.
+    static var liveSteps: [String] { ["Чтение", "Объёмы", "Нормы", "Цены", "Проверка", "Аудит цен"].map(\.tr) }
+    static func liveStep(_ stage: String) -> Int {
+        switch stage {
+        case "merge": return 1
+        case "norms": return 2
+        case "prices": return 3
+        case "audit", "additions": return 4
+        case "verify": return 5
+        default: return 0
+        }
+    }
+
     private func fail(_ id: String, _ message: String) {
+        LiveProgress.shared.finish("smeta-\(id)", stage: message, failed: true)
         guard let index = running.firstIndex(where: { $0.id == id }) else { return }
         running[index].error = message
         persist()

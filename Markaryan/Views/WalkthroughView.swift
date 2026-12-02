@@ -689,6 +689,12 @@ struct WalkthroughView: View {
         var frames: [PhotoTourFrame] = []
         photoProgress = (0, poses.count)
         defer { photoProgress = nil }
+        // Dynamic Island: кадр за кадром, комната, «живая» рулетка (≈ 30 с на кадр).
+        let liveID = "walk-\(PhotoTourStore.key(model.map))"
+        let roomName = { (room: Int) -> String in model.map.rooms.indices.contains(room) ? model.map.rooms[room].name : "" }
+        LiveProgress.shared.start(liveID, kind: "walk", title: "Прогулка по рендеру".tr, symbol: "sparkles",
+                                  stage: String(format: "Кадр %lld из %lld".tr, 1, poses.count) + " · " + roomName(poses.first?.room ?? 0),
+                                  steps: poses.map { roomName($0.room) }, expected: Double(poses.count) * 30)
         for (index, item) in poses.enumerated() {
             let base = stage.photoFrame(item.pose, room: item.room, device: device)
             do {
@@ -696,12 +702,18 @@ struct WalkthroughView: View {
                 frames.append(PhotoTourFrame(image: image, pose: item.pose, room: item.room))
             } catch {
                 note = error.localizedDescription
-                if frames.isEmpty { return }
+                if frames.isEmpty { LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true); return }
                 break
             }
             photoProgress = (index + 1, poses.count)
+            if index + 1 < poses.count {
+                let next = poses[index + 1]
+                LiveProgress.shared.update(liveID, stage: String(format: "Кадр %lld из %lld".tr, index + 2, poses.count) + " · " + roomName(next.room),
+                                           progress: Double(index + 1) / Double(poses.count), step: index + 1, remaining: Double(poses.count - index - 1) * 30)
+            }
         }
         guard !frames.isEmpty else { return }
+        LiveProgress.shared.finish(liveID, stage: "Прогулка готова — можно гулять".tr, action: "Гулять".tr)
         if frames.count == poses.count { PhotoTourStore.save(frames, key: PhotoTourStore.key(model.map)); tourInfo = (true, poses.count) }
         Haptics.success()
         // Кадры готовы — сразу гуляем по рендеру (видео с движением камеры — в меню прогулки).

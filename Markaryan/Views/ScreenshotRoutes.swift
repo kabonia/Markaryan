@@ -77,6 +77,8 @@ enum ScreenshotRoute {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
         } else if route == "renderwalk", let demo = DemoRenders.apartment {
             RenderWalkView(frames: demo.frames, map: demo.map, title: "Демо")
+        } else if route == "liveactivity" {
+            LiveActivityPreviewRoute()
         } else if route == "pano-intro" {
             PanoramaCaptureView(demo: false) { _ in }
         } else if route == "pano-shoot" {
@@ -248,3 +250,51 @@ struct FloorsDemoRoute: View {
     }
 }
 #endif
+
+
+/// Снимок видов Live Activity (Dynamic Island и экран блокировки) в приложении: в симуляторе сам остров не снять.
+struct LiveActivityPreviewRoute: View {
+    private let now = Date()
+
+    var body: some View {
+        let smeta = ProcessActivityAttributes(id: "demo-smeta", kind: "smeta", title: "Смета: Цокольный этаж", symbol: "doc.text.magnifyingglass")
+        let running = ProcessActivityAttributes.ContentState(stage: "Рыночные цены по 5 сайтам", progress: 0.56, step: 3, steps: DocEstimateCenter.liveSteps,
+                                                            startedAt: now.addingTimeInterval(-240), estimatedEnd: now.addingTimeInterval(190), finished: false, failed: false, action: "Открыть смету".tr)
+        let walk = ProcessActivityAttributes(id: "demo-walk", kind: "walk", title: "Прогулка по рендеру".tr, symbol: "sparkles")
+        let walking = ProcessActivityAttributes.ContentState(stage: String(format: "Кадр %lld из %lld".tr, 4, 6) + " · Спальня", progress: 0.5, step: 3,
+                                                            steps: ["Гостиная", "Гостиная", "Кухня", "Спальня", "Спальня", "Ванная"],
+                                                            startedAt: now.addingTimeInterval(-90), estimatedEnd: now.addingTimeInterval(90), finished: false, failed: false, action: "Гулять".tr)
+        var done = running
+        done.finished = true
+        done.stage = "Смета готова".tr
+        return ScrollView {
+            VStack(spacing: 18) {
+                Text("DYNAMIC ISLAND").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(.white.opacity(0.6))
+                HStack {
+                    ProcessGlyph(symbol: smeta.symbol, state: running)
+                    Spacer()
+                    ProcessCompactValue(state: running)
+                }
+                .padding(.horizontal, 16).frame(width: 250, height: 37).background(.black, in: Capsule())
+                VStack(spacing: 10) {
+                    HStack(alignment: .center) {
+                        ProcessBadge(symbol: smeta.symbol, state: running, size: 42)
+                        Spacer()
+                        Text(smeta.title).font(.system(.headline, design: .serif).weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                        Spacer()
+                        ProcessTimeLabel(state: running)
+                    }
+                    ProcessDetails(attributes: smeta, state: running)
+                }
+                .padding(18).frame(width: 370).background(.black, in: RoundedRectangle(cornerRadius: 46, style: .continuous))
+                Text("ЭКРАН БЛОКИРОВКИ").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(.white.opacity(0.6)).padding(.top, 8)
+                ProcessLockScreenView(attributes: walk, state: walking)
+                    .background(ProcessPalette.emerald, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                ProcessLockScreenView(attributes: smeta, state: done)
+                    .background(ProcessPalette.emerald, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            }
+            .padding(16)
+        }
+        .background(Color(white: 0.1).ignoresSafeArea())
+    }
+}
