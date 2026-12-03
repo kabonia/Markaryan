@@ -18,62 +18,52 @@ struct CalculatorsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                SectionTitle(eyebrow: "Расчёты и сметы", title: "Сначала цифры.\nПотом стройка.")
-                Text("Полная смета объекта или \(CalculationKind.allCases.count) калькуляторов материалов — результат в PDF и с рыночными ценами вашего города.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.muted)
-
-                NavigationLink { DocEstimateHubView() } label: {
-                    HStack(spacing: 15) {
-                        Image(systemName: "doc.text.magnifyingglass").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Смета по документам").font(.headline).foregroundStyle(.white)
-                            Text("Чертежи проекта, ТЗ, готовая смета или список работ — точный расчёт ИИ‑сметчиками").font(.caption).foregroundStyle(.white.opacity(0.8))
+                // Пока ищут — только результаты поиска, без крупных карточек.
+                if search.isEmpty {
+                    NavigationLink { DocEstimateHubView() } label: {
+                        HStack(spacing: 15) {
+                            Image(systemName: "doc.text.magnifyingglass").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Смета по документам").font(.headline).foregroundStyle(.white)
+                                Text("Чертежи проекта, ТЗ, готовая смета или список работ — точный расчёт ИИ‑сметчиками").font(.caption).foregroundStyle(.white.opacity(0.8))
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.8))
                         }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.8))
+                        .padding(18)
+                        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
                     }
-                    .padding(18)
-                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
-                }
-                .buttonStyle(PremiumCardPressStyle())
+                    .buttonStyle(PremiumCardPressStyle())
 
-                NavigationLink { FullEstimateHubView() } label: {
-                    HStack(spacing: 15) {
-                        Image(systemName: "house.and.flag.fill").font(.title3).foregroundStyle(Theme.onAccent).frame(width: 50, height: 50).background(Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Полная смета объекта").font(.headline).foregroundStyle(.white)
-                            Text("Дом, навес, ангар, забор — по размерам, с работами, техникой и доставкой").font(.caption).foregroundStyle(.white.opacity(0.78))
+                    NavigationLink { FullEstimateHubView() } label: {
+                        HStack(spacing: 15) {
+                            Image(systemName: "house.and.flag.fill").font(.title3).foregroundStyle(Theme.onAccent).frame(width: 50, height: 50).background(Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Полная смета объекта").font(.headline).foregroundStyle(.white)
+                                Text("Дом, навес, ангар, забор — по размерам, с работами, техникой и доставкой").font(.caption).foregroundStyle(.white.opacity(0.78))
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.orange)
                         }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.orange)
+                        .padding(18)
+                        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.orange.opacity(0.22), lineWidth: 1))
                     }
-                    .padding(18)
-                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.orange.opacity(0.22), lineWidth: 1))
-                }
-                .buttonStyle(PremiumCardPressStyle())
+                    .buttonStyle(PremiumCardPressStyle())
 
-                HStack(spacing: 12) {
-                    NavigationLink { CalculationHistoryView() } label: {
-                        CompactEstimateCard(icon: "clock.arrow.circlepath", title: "Мои расчёты", caption: store.calculations.isEmpty ? "Пока пусто" : "Сохранено: \(store.calculations.count)")
+                    HStack(spacing: 12) {
+                        NavigationLink { CalculationHistoryView() } label: {
+                            CompactEstimateCard(icon: "clock.arrow.circlepath", title: "Мои расчёты", caption: store.calculations.isEmpty ? "Пока пусто" : "Сохранено: \(store.calculations.count)")
+                        }
+                        NavigationLink { PhotoCountView() } label: {
+                            CompactEstimateCard(icon: "camera.viewfinder", title: "Счёт по фото", caption: "Арматура, трубы, доски")
+                        }
                     }
-                    NavigationLink { PhotoCountView() } label: {
-                        CompactEstimateCard(icon: "camera.viewfinder", title: "Счёт по фото", caption: "Арматура, трубы, доски")
-                    }
-                }
-                .buttonStyle(PremiumCardPressStyle())
+                    .buttonStyle(PremiumCardPressStyle())
 
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
-                    TextField("Найти: бетон, плитка, забор…", text: $search).submitLabel(.search)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted).tapArea(14) }.accessibilityLabel("Очистить поиск") }
                 }
-                .padding(14)
-                .panelCard(15)
+
 
                 ForEach(CalculationCategory.allCases) { category in
                     let kinds = filtered.filter { $0.category == category }
@@ -93,8 +83,9 @@ struct CalculatorsView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .background(Theme.background)
+        .searchable(text: $search, prompt: Text("Бетон, плитка, забор…"))
         .navigationTitle("Смета").helperScreen("Смета").featureIntro(.calculators)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
     }
 }
 

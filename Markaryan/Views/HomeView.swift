@@ -19,8 +19,6 @@ struct HomeView: View {
         }
     }
 
-    private let quickCalculators: [CalculationKind] = [.concreteMix, .tiles, .paint, .screed, .masonry, .rebar, .plaster, .drywall, .roof, .fence]
-
     var body: some View {
         content
             .task {
@@ -58,9 +56,7 @@ struct HomeView: View {
                 if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
 
                 VStack(alignment: .leading, spacing: 14) {
-                    HomeSectionHeader(eyebrow: "Популярное", title: "Инструменты")
-                    Button { store.showHouseScan = true } label: { HouseScanHomeCard(paused: !visible) }
-                        .buttonStyle(PremiumCardPressStyle())
+                    HomeSectionHeader(eyebrow: "Ещё", title: "Инструменты")
                     LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         NavigationLink { PhotoScanHubView() } label: {
                             HomeToolCard(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ")
@@ -88,32 +84,6 @@ struct HomeView: View {
                 }
                 .reveal(appeared, delay: 0.1)
 
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .lastTextBaseline) {
-                        HomeSectionHeader(eyebrow: "За 10 секунд", title: "Калькуляторы")
-                        Spacer()
-                        Button("Все") { store.tab = 1 }.font(.subheadline.weight(.semibold))
-                    }
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(quickCalculators, id: \.self) { kind in
-                                NavigationLink { CalculatorView(kind: kind) } label: { HomeCalculatorChip(kind: kind) }
-                                    .buttonStyle(PremiumCardPressStyle())
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                    }
-                    .padding(.horizontal, -20)
-                }
-                .reveal(appeared, delay: 0.15)
-
-                NavigationLink { ProjectHubView() } label: {
-                    HomeProjectCard(name: store.projectDisplayName, stage: store.passport.stage, progress: store.projectProgress, next: store.nextMilestone?.title, planned: store.budgetPlanned, actual: store.budgetActual)
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                .reveal(appeared, delay: 0.2)
-
-                SiteWeatherCard()
 
                 if !store.calculations.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {

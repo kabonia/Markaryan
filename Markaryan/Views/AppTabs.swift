@@ -74,6 +74,7 @@ struct ProjectsTabView: View {
                 }
 
                 if store.inObject {
+                    SiteWeatherCard()
                     ObjectDashboard()
                 } else {
                     // Без объекта: всё равно можно вести бюджет и задачи, а голосом — сразу.
@@ -87,7 +88,7 @@ struct ProjectsTabView: View {
         }
         .background(Theme.background)
         .navigationTitle("Проект").helperScreen("Проект").featureIntro(.project)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showNewProject) {
             NewProjectSheet { name, address in
                 store.createProject(name: name, address: address)
@@ -441,7 +442,7 @@ struct ProfileTabView: View {
         }
         .background(Theme.background)
         .navigationTitle("Профиль").helperScreen("Профиль")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
     }
 }
 

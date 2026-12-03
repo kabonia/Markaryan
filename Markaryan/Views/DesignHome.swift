@@ -29,7 +29,7 @@ struct FloorPlansView: View {
             Button("Отмена", role: .cancel) { planToDelete = nil }
         }
         .navigationTitle("Дизайн").helperScreen("Дизайн").featureIntro(.design)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $store.planToOpen) { id in FloorPlanDetailView(planID: id) }
         .navigationDestination(item: $store.apartmentToOpen) { id in ApartmentView(apartmentID: id) }
     }
