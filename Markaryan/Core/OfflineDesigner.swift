@@ -208,10 +208,16 @@ enum OfflineDesigner {
             ["name": s.ceiling.0, "where": "Потолок", "amount": "\(CalculationEngine.format(r(area))) м²"]
         ]
         if room == .bathroom {
-            materials.append(["name": "Обмазочная гидроизоляция + лента", "where": "Пол и мокрая зона", "amount": "\(CalculationEngine.format(r(area + plan.perimeter * 0.2 + 2.5))) м²"])
-            materials.append(["name": "Плиточный клей С2", "where": "Пол и стены", "amount": "≈ \(Int((area + wallArea * 0.6) * 5 / 25 + 1)) меш. по 25 кг"])
+            // Отдельными шагами: длинные выражения компилятор проверяет слишком долго.
+            let membrane: Double = area + plan.perimeter * 0.2 + 2.5
+            let tiledArea: Double = area + wallArea * 0.6
+            let glueBags: Int = Int(tiledArea * 5 / 25 + 1)
+            materials.append(["name": "Обмазочная гидроизоляция + лента", "where": "Пол и мокрая зона", "amount": "\(CalculationEngine.format(r(membrane))) м²"])
+            materials.append(["name": "Плиточный клей С2", "where": "Пол и стены", "amount": "≈ \(glueBags) меш. по 25 кг"])
         }
-        materials.append(["name": "Грунтовка глубокого проникновения", "where": "Все поверхности", "amount": "\(Int(((area * 2 + wallArea) * 0.15 / 10).rounded(.up))) канистр по 10 л"])
+        let primedArea: Double = area * 2 + wallArea
+        let primerCans: Int = Int((primedArea * 0.15 / 10).rounded(.up))
+        materials.append(["name": "Грунтовка глубокого проникновения", "where": "Все поверхности", "amount": "\(primerCans) канистр по 10 л"])
 
         let lighting: String = room == .bathroom
             ? "Встроенные споты IP44 по сетке, подсветка зеркала, выключатель снаружи у двери."
