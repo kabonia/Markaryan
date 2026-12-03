@@ -65,23 +65,11 @@ struct HomeView: View {
                         NavigationLink { PhotoScanHubView() } label: {
                             HomeToolCard(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ")
                         }
-                        NavigationLink { DocEstimateHubView() } label: {
-                            HomeToolCard(icon: "doc.text.magnifyingglass", title: "Смета по документам", text: "Чертежи проекта, ТЗ или список работ — ИИ посчитает точную смету с ценами рынка.", accent: Theme.orange, badge: "НОВОЕ")
-                        }
-                        Button { store.tab = 2 } label: {
-                            HomeToolCard(icon: "cube.transparent", title: "Дизайн комнаты", text: "Скан комнаты, обмеры, стиль и фотореалистичная картинка точно по вашей планировке.", accent: Theme.orange, badge: "ХИТ")
-                        }
                         Button { store.showAR = true } label: {
                             HomeToolCard(icon: "viewfinder", title: "AR‑рулетка", text: "Длины, площадь и периметр камерой телефона — без рулетки.", accent: Theme.success)
                         }
                         NavigationLink { PhotoCountView() } label: {
                             HomeToolCard(icon: "camera.viewfinder", title: "Сколько в пачке", text: "ИИ считает торцы арматуры, труб, досок и бруса на фото.", accent: Theme.gold)
-                        }
-                        Button { HelperCenter.shared.isOpen = true } label: {
-                            HomeToolCard(icon: "sparkles", title: "ИИ‑помощник", text: "Подскажет нормы и расход, разберёт смету или фото, покажет, что где.", accent: Theme.gold)
-                        }
-                        NavigationLink { FullEstimateHubView() } label: {
-                            HomeToolCard(icon: "house.fill", title: "Смета дома", text: "Работы и материалы по рыночным ценам вашего города с вилкой цен.", accent: Theme.orange)
                         }
                         NavigationLink { AcceptanceView() } label: {
                             HomeToolCard(icon: "checkmark.seal.fill", title: "Приёмка ремонта", text: "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.", accent: Theme.success, badge: "НОВОЕ")
