@@ -14,7 +14,11 @@ VERSION = os.environ.get("ASC_VERSION", "1.3")
 BUILD = os.environ.get("ASC_BUILD", "121")
 SHOT = os.path.join(os.path.dirname(__file__), "..", ".github", "asc", "review.png")
 NOTE = ("Login is not required. Purchases: Profile → Plans and balance (Профиль → Тарифы и баланс). "
-        "Pro subscriptions have a 7-day free trial with 20 trial credits; the full monthly credits arrive with the first payment.")
+        "Pro subscriptions have a 7-day free trial with 20 trial credits; the full monthly credits arrive with the first payment. "
+        "Price confirmation (requested by App Review): all prices are correct and intended, including Business — monthly "
+        "($44.99 USD per month, 360 AI credits every month for construction companies and contractors) and 1500 credits "
+        "($189.99 USD, a bulk pack for companies with high usage). Smaller options: Pro monthly $12.99, Pro yearly $119.99, "
+        "100 credits $14.99, 500 credits $69.99.")
 
 IAPS = [  # productId, имя (внутреннее), цена USD, RU (название, описание), EN
     ("smetapro.v2.credits.100", "100 credits", "14.99", ("100 кредитов", "Кредиты на функции ИИ"), ("100 credits", "Credits for AI features")),
