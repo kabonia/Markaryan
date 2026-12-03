@@ -52,7 +52,6 @@ struct FloorPlansView: View {
                         }
                 }
             }
-            Text("Долгое нажатие на комнату — удалить.").font(.caption2).foregroundStyle(Theme.muted)
         }
     }
 

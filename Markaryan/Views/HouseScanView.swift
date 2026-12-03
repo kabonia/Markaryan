@@ -227,7 +227,6 @@ struct HouseScanView: View {
                     } label: { Label("Удалить скан с iPhone", systemImage: "trash") }
                 }
             }
-            if !pending.isEmpty { Text("Долгое нажатие на скан — удалить.").font(.caption2).foregroundStyle(Theme.muted) }
         }
     }
 

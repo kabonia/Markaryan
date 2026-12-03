@@ -9,6 +9,8 @@ struct HomeView: View {
     @State private var todayOpen: TodayStrip.Action?
     @State private var unsentScans = 0
     @State private var demoTour = false
+    @State private var savedWalks: [PhotoTourStore.SavedWalk] = []
+    @ObservedObject private var smeta = DocEstimateCenter.shared
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: .now) {
@@ -38,6 +40,7 @@ struct HomeView: View {
                 TodayStrip { todayOpen = $0 }
                 quickActions
                     .reveal(appeared, delay: 0.04)
+                continueSection
                 showcase
                     .reveal(appeared, delay: 0.07)
 
@@ -64,9 +67,6 @@ struct HomeView: View {
                         Button { store.showAR = true } label: {
                             HomeToolCard(icon: "viewfinder", title: "AR‑рулетка", text: "Длины, площадь и периметр камерой телефона — без рулетки.", accent: Theme.success)
                         }
-                        NavigationLink { PhotoCountView() } label: {
-                            HomeToolCard(icon: "camera.viewfinder", title: "Сколько в пачке", text: "ИИ считает торцы арматуры, труб, досок и бруса на фото.", accent: Theme.gold)
-                        }
                         NavigationLink { AcceptanceView() } label: {
                             HomeToolCard(icon: "checkmark.seal.fill", title: "Приёмка ремонта", text: "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.", accent: Theme.success, badge: "НОВОЕ")
                         }
@@ -75,9 +75,6 @@ struct HomeView: View {
                         }
                         NavigationLink { ReceiptScanView() } label: {
                             HomeToolCard(icon: "receipt.fill", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Theme.gold, badge: "НОВОЕ")
-                        }
-                        NavigationLink { AIVisionStudioView(initialStyle: .object) } label: {
-                            HomeToolCard(icon: "building.2.fill", title: "Фасад и участок", text: "Визуализация дома снаружи: фасад, крыша, забор, ландшафт.", accent: Theme.sage)
                         }
                     }
                     .buttonStyle(PremiumCardPressStyle())
@@ -124,7 +121,11 @@ struct HomeView: View {
             default: PhotoDesignView()
             }
         }
-        .onAppear { visible = true; if !appeared { withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) { appeared = true } } }
+        .onAppear {
+            visible = true
+            savedWalks = PhotoTourStore.saved()
+            if !appeared { withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) { appeared = true } }
+        }
         .onDisappear { visible = false }
     }
 
@@ -160,6 +161,34 @@ struct HomeView: View {
                 .accessibilityLabel("Город для цен: \(store.projectCity)")
                 ObjectContextChip()
             }
+        }
+    }
+
+    // MARK: Продолжить — то, что человек начал: возврат одним нажатием
+
+    @ViewBuilder private var continueSection: some View {
+        let plan = store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
+        let running = smeta.running.first
+        if plan != nil || running != nil || !savedWalks.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                HomeSectionHeader(eyebrow: "Продолжить", title: "Вы начали")
+                if let running {
+                    NavigationLink { DocEstimateHubView() } label: {
+                        AppTabRow(icon: "doc.text.magnifyingglass", title: running.title, subtitle: "Смета считается — посмотреть ход")
+                    }
+                }
+                if let plan {
+                    NavigationLink { FloorPlanDetailView(planID: plan.id) } label: {
+                        AppTabRow(icon: "cube.transparent", title: plan.name, subtitle: plan.proposals.isEmpty ? "Комната без дизайна — создать дизайн" : "Дизайн, 3D и прогулка")
+                    }
+                }
+                if let walk = savedWalks.first {
+                    NavigationLink { MyFilesView() } label: {
+                        AppTabRow(icon: "figure.walk", title: walk.title, subtitle: "Прогулка сохранена — гулять бесплатно")
+                    }
+                }
+            }
+            .buttonStyle(PremiumCardPressStyle())
         }
     }
 

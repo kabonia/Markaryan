@@ -61,7 +61,6 @@ struct ProjectsTabView: View {
                         .contextMenu {
                             if let active = store.activeWorkspace { Button(role: .destructive) { objectToDelete = active } label: { Label("Удалить объект", systemImage: "trash") } }
                         }
-                        if store.objects.count > 0 { Text("Долгое нажатие на объект — удалить.").font(.caption2).foregroundStyle(Theme.muted) }
                     }
                 }
                 .confirmationDialog("Удалить объект «\(objectToDelete?.passport.name ?? "")»? Удалятся его планы комнат, бюджет, фото и задачи. Обмеры дома, сметы и расчёты останутся — без объекта.",
@@ -389,15 +388,14 @@ struct ProfileTabView: View {
                         }
                 }
                 .buttonStyle(PremiumCardPressStyle())
-                Button { showOnboarding = true } label: {
-                    AppTabRow(icon: "sparkles", title: "Знакомство с приложением", subtitle: "Что умеет СметаПро — с фотореалистичным туром")
+                // Одна строка вместо двух похожих: экскурсия по разделам и знакомство с возможностями — в меню.
+                Menu {
+                    Button { HelperCenter.shared.startTour() } label: { Label("Экскурсия: что где находится — за минуту", systemImage: "map") }
+                    Button { showOnboarding = true } label: { Label("Знакомство: что умеет приложение", systemImage: "sparkles") }
+                } label: {
+                    AppTabRow(icon: "questionmark.circle.fill", title: "Как пользоваться", subtitle: "Экскурсия по разделам и знакомство с возможностями")
                 }
-                .buttonStyle(PremiumCardPressStyle())
                 .fullScreenCover(isPresented: $showOnboarding) { OnboardingView { showOnboarding = false }.environmentObject(store) }
-                Button { HelperCenter.shared.startTour() } label: {
-                    AppTabRow(icon: "map.fill", title: "Экскурсия по приложению", subtitle: "Что где находится и для чего — за минуту")
-                }
-                .buttonStyle(PremiumCardPressStyle())
                 NavigationLink { ProposalProfileView() } label: {
                     AppTabRow(icon: "building.2.fill", title: "Реквизиты для КП", subtitle: "Ваша компания и логотип в коммерческих предложениях")
                 }
