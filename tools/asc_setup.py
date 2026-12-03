@@ -544,6 +544,27 @@ def submit_versions(app):
     note("Отправка", f"версия {VERSION} отправлена: {a.get('appVersionState') or a.get('appStoreState')}; покупки {iaps}; подписки {subs}")
 
 
+def resubmit_unresolved(app):
+    """Отправка с вопросами проверки (UNRESOLVED_ISSUES) держит версию — новый черновик её не примет (409). Как кнопка
+    «Resubmit to App Review»: отправить её снова (ответ на вопрос — в заметках к версии, сборка уже заменена).
+    Не вышло — снять её и отправить версию с покупками и подписками новым черновиком."""
+    pending = [r for r in get_all(f"v1/reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=20")
+               if r["attributes"].get("state") == "UNRESOLVED_ISSUES"]
+    if not pending:
+        note("Повторная отправка", "нет отправок с вопросами проверки — обычная отправка")
+        submit_versions(app)
+        return
+    for r in pending:
+        try:
+            api("PATCH", f"v1/reviewSubmissions/{r['id']}", {"data": {"type": "reviewSubmissions", "id": r["id"], "attributes": {"submitted": True}}})
+            note("Повторная отправка", f"отправка {r['id'][:8]} снова на проверке")
+        except Exception as e:
+            note("Повторная отправка", f"{r['id'][:8]}: {str(e)[:300]} — снимаем и отправляем новым черновиком", "warning")
+            api("PATCH", f"v1/reviewSubmissions/{r['id']}", {"data": {"type": "reviewSubmissions", "id": r["id"], "attributes": {"canceled": True}}})
+            time.sleep(30)
+            submit_versions(app)
+
+
 def replace_build(app):
     """Заменить сборку в проверке на самую свежую: снять с проверки, новая сборка, тексты, версия + покупки +
     подписки (по их версиям) снова на проверку. Если новая сборка ещё обрабатывается — ничего не трогает."""
@@ -600,7 +621,7 @@ def replace_build(app):
                                                               "relationships": {"appStoreVersion": rel("appStoreVersions", vid)}}})
     attempt("Сведения для проверки", review_details)
     eula(vid)
-    submit_versions(app)
+    resubmit_unresolved(app)
 
 
 # ---------- приложение ----------
@@ -754,6 +775,8 @@ def main():
         submit_versions(app)
     if "replace" in mode:
         replace_build(app)
+    if "unresolved" in mode:
+        resubmit_unresolved(app)
     if "setup" in mode:
         terr = territories()
         setup_app_price(app)
