@@ -427,7 +427,10 @@ final class ProStudioController: NSObject, ObservableObject {
     private func editSelected(_ body: (inout DesignFurniture, StudioRoom) -> Void) {
         guard let s = selection, let index = rooms[s.room].proposalIndex, rooms[s.room].furniture.indices.contains(s.item) else { return }
         pushHistory()
-        body(&rooms[s.room].plan.proposals[index].furniture[s.item], rooms[s.room])
+        let room = rooms[s.room]
+        var item = room.furniture[s.item]
+        body(&item, room)
+        rooms[s.room].plan.proposals[index].furniture[s.item] = item
         commit(s.room)
     }
 
@@ -469,11 +472,11 @@ final class ProStudioController: NSObject, ObservableObject {
         let index = ensureProposal(focus)
         let placed = FurnitureEditor.placeNew(item, plan: rooms[focus].plan, furniture: rooms[focus].furniture)
         rooms[focus].plan.proposals[index].furniture.append(placed)
-        let item = rooms[focus].furniture.count - 1
+        let added = rooms[focus].furniture.count - 1
         commit(focus)
         tool = .select
-        selection = Selection(room: focus, item: item)
-        if let node = roomsNode.childNode(withName: "room-\(focus)", recursively: false)?.childNode(withName: "furniture-\(item)", recursively: false) {
+        selection = Selection(room: focus, item: added)
+        if let node = roomsNode.childNode(withName: "room-\(focus)", recursively: false)?.childNode(withName: "furniture-\(added)", recursively: false) {
             let y = node.position.y
             node.position.y = y + 1.6
             let fall = SCNAction.moveBy(x: 0, y: -1.6, z: 0, duration: 0.45)
