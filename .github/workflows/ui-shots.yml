@@ -90,7 +90,17 @@ jobs:
             sleep "$SEC"
             kill -INT $REC || true
             wait $REC || true
-            ls -la "shots/video-$VNAME.mp4" || true
+            # Сырой ролик симулятора — сотни МБ (лимит GitHub — 100 МБ): сжимаем до 720p H.264.
+            if [ -f "shots/video-$VNAME.mp4" ]; then
+              command -v ffmpeg >/dev/null || brew install ffmpeg >/dev/null 2>&1 || true
+              if command -v ffmpeg >/dev/null; then
+                ffmpeg -hide_banner -loglevel error -y -i "shots/video-$VNAME.mp4" -vf "scale=720:-2,format=yuv420p" -c:v libx264 -preset veryfast -crf 26 -movflags +faststart -an "shots/video-$VNAME-720.mp4" \
+                  && rm "shots/video-$VNAME.mp4"
+              fi
+              # Без ffmpeg большой файл не выгрузится — убираем, чтобы не сломать остальные снимки.
+              for v in shots/video-*.mp4; do [ -f "$v" ] && [ $(stat -f%z "$v") -gt 95000000 ] && rm "$v"; done
+              ls -la shots/video-* || true
+            fi
           done
           for f in shots/*.png; do sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; done
           # Кадры‑основы фото‑демо (маршрут demoframes): ждём, пока приложение их дорендерит, и забираем PNG целиком.
