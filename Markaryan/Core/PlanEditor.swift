@@ -1,8 +1,9 @@
 import Foundation
 
-/// Corrections of a plan after the scan: wall lengths, the ceiling, doors and windows, square corners.
-/// Every edit carries along what stands on the plan — doors, windows, scanned objects, the furniture and zones of
-/// every concept — and is refused when the outline would cross itself.
+/// Corrections of a plan after the scan: wall lengths, the ceiling, doors and windows, square corners, columns and
+/// the check against a tape measure. Every edit carries along what stands on the plan — doors, windows, scanned
+/// objects, columns and pilasters, the furniture and zones of every concept — and is refused when the outline would
+/// cross itself.
 enum PlanEditor {
     enum EditError: LocalizedError, Equatable {
         case noWall
@@ -41,7 +42,7 @@ enum PlanEditor {
 
     /// Gives wall `number` a new length. The part of the room beyond the end of the wall moves along it, so the walls
     /// parallel to it grow or shrink with it and right angles stay right. Doors and windows keep their distance to the
-    /// nearer corner of their wall; furniture and scanned objects beyond the middle of the wall move with the far part.
+    /// nearer corner of their wall; furniture, scanned objects and columns beyond the middle of the wall move with the far part.
     static func setWallLength(_ plan: FloorPlan, wall number: Int, to length: Double) throws -> FloorPlan {
         guard let side = PlanWalls.numbered(plan).first(where: { $0.number == number }) else { throw EditError.noWall }
         guard length.isFinite, length >= 0.3, length <= 50 else { throw EditError.value("Длина стены — от 0,3 до 50 м.") }
@@ -73,6 +74,7 @@ enum PlanEditor {
             return try carried(segment, from: plan, to: walls, otherwise: item)
         }
         edited.objects = plan.objects.map { object in var o = object; o.center = item(object.center); return o }
+        edited.columns = plan.columns.map { column in var c = column; c.center = item(column.center); return c }
         edited.proposals = plan.proposals.map { proposal in
             var p = proposal
             p.furniture = proposal.furniture.map { furniture in
@@ -208,8 +210,8 @@ enum PlanEditor {
     // MARK: Square corners
 
     /// Squares corners that are a few degrees off: every outline edge within `tolerance` degrees of the plan axes is
-    /// turned onto the axis, the corners are recomputed, and walls, doors, windows, objects and furniture follow
-    /// their nearest edge. Returns the plan and how many corners moved (0 — the corners were already square).
+    /// turned onto the axis, the corners are recomputed, and walls, doors, windows, objects, columns and furniture
+    /// follow their nearest edge. Returns the plan and how many corners moved (0 — the corners were already square).
     static func straightened(_ plan: FloorPlan, tolerance: Double = 12) throws -> (plan: FloorPlan, corners: Int) {
         guard plan.floorPolygon.count >= 3 else { throw EditError.value("В этом плане нет контура пола — выпрямлять нечего.") }
         // Edges whose ends are nearly in line are one edge.
@@ -281,6 +283,11 @@ enum PlanEditor {
             var o = object
             o.rotation += turn(object.center); o.center = map(object.center)
             return o
+        }
+        edited.columns = plan.columns.map { column in
+            var c = column
+            c.rotation += turn(column.center); c.center = map(column.center)
+            return c
         }
         edited.proposals = plan.proposals.map { proposal in
             var p = proposal
@@ -370,6 +377,141 @@ enum PlanEditor {
 
     static func meters(_ value: Double) -> String {
         String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")
+    }
+}
+
+// MARK: - Колонны, пилоны и сверка с рулеткой
+
+extension PlanEditor {
+    /// Самая тонкая и самая толстая колонна, которую можно поставить на план, м (в каждую сторону).
+    static let columnSizes: ClosedRange<Double> = 0.05...2
+
+    /// Новая колонна. Проверяет: центр внутри контура комнаты, размеры 0,05…2 м, не пересекает другую колонну.
+    /// attached == true — прижимает к ближайшей стене (snapToWall). Возвращает план с `editedAt = Date()`.
+    static func addColumn(_ plan: FloorPlan, _ column: PlanColumn) throws -> FloorPlan {
+        var fresh = column
+        if plan.columns.contains(where: { $0.id == fresh.id }) { fresh.id = UUID() }
+        let placed = try checkedColumn(fresh, in: plan)
+        var edited = plan
+        edited.columns.append(placed)
+        edited.editedAt = Date()
+        return edited
+    }
+
+    /// Та же проверка; колонну ищет по id (нет — EditError.value(...)).
+    static func updateColumn(_ plan: FloorPlan, _ column: PlanColumn) throws -> FloorPlan {
+        guard let index = plan.columns.firstIndex(where: { $0.id == column.id }) else {
+            throw EditError.value("Этой колонны уже нет на плане.")
+        }
+        let placed = try checkedColumn(column, in: plan)
+        var edited = plan
+        edited.columns[index] = placed
+        edited.editedAt = Date()
+        return edited
+    }
+
+    static func removeColumn(_ plan: FloorPlan, id: UUID) -> FloorPlan {
+        var edited = plan
+        edited.columns.removeAll { $0.id == id }
+        edited.editedAt = Date()
+        return edited
+    }
+
+    /// Пилон к стене: поворот по ближайшей стене, задняя сторона (−y колонны) — на внутренней линии стены, ось +y — в комнату.
+    /// Вдоль стены колонна остаётся, где была, но не выходит за её концы.
+    static func snapToWall(_ column: PlanColumn, in plan: FloorPlan) -> PlanColumn {
+        let walls = PlanWalls.numbered(plan)
+        func gap(_ wall: WallSide) -> Double { PlanMath.distance(column.center, toSegment: wall.start, wall.end) }
+        guard let wall = walls.min(by: { gap($0) < gap($1) }) else { return column }
+        var snapped = column
+        if snapped.shape == .round { snapped.depth = snapped.width }
+        let half = snapped.width / 2
+        let along = wall.project(column.center).along
+        let position = wall.length >= snapped.width ? min(max(along, half), wall.length - half) : wall.length / 2
+        // Ось +y колонны (PlanRect.axisY = (−sin r, cos r)) смотрит в комнату, ось x — вдоль стены.
+        snapped.rotation = atan2(-wall.normal.x, wall.normal.y)
+        snapped.center = wall.point(position, offset: snapped.depth / 2)
+        snapped.attached = true
+        return snapped
+    }
+
+    /// Сверка с рулеткой: стена номер `wall` (PlanWalls.numbered) на самом деле `measured` м. Если разница не больше 5 % —
+    /// весь план масштабируется вокруг центра своих границ (стены, проёмы — длины тоже, контур пола, предметы, колонны,
+    /// мебель и зоны всех концепций; высоты не меняются; placement не трогать). Больше 5 % — EditError.value с советом
+    /// «Похоже, скан ошибся именно на этой стене — поправьте её длину» (для этого есть setWallLength).
+    static func calibrated(_ plan: FloorPlan, wall number: Int, measured: Double) throws -> (plan: FloorPlan, factor: Double) {
+        guard let side = PlanWalls.numbered(plan).first(where: { $0.number == number }) else { throw EditError.noWall }
+        guard measured.isFinite, measured >= 0.3, measured <= 50 else { throw EditError.value("Длина стены — от 0,3 до 50 м.") }
+        let factor = measured / max(1e-9, side.length)
+        guard abs(factor - 1) <= 0.05 + 1e-9 else {
+            throw EditError.value("Рулетка и скан расходятся больше чем на 5 %. Похоже, скан ошибся именно на этой стене — поправьте её длину.")
+        }
+        // Совпало до долей миллиметра — план и так точный.
+        guard abs(factor - 1) >= 1e-6 else { return (plan, 1) }
+
+        let b = plan.bounds
+        let middle = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
+        func scaled(_ point: PlanPoint) -> PlanPoint { middle + (point - middle) * factor }
+
+        var edited = plan
+        edited.segments = plan.segments.map { segment in
+            var s = segment
+            s.start = scaled(segment.start); s.end = scaled(segment.end)
+            return s
+        }
+        edited.floorPolygon = plan.floorPolygon.map(scaled)
+        edited.objects = plan.objects.map { object in
+            var o = object
+            o.center = scaled(object.center)
+            o.width = object.width * factor; o.depth = object.depth * factor
+            return o
+        }
+        edited.columns = plan.columns.map { column in
+            var c = column
+            c.center = scaled(column.center)
+            c.width = column.width * factor; c.depth = column.depth * factor
+            return c
+        }
+        edited.proposals = plan.proposals.map { proposal in
+            var p = proposal
+            // Мебель — только место: размеры у неё каталожные, рулетка их не меняет.
+            p.furniture = proposal.furniture.map { furniture in
+                var f = furniture
+                let moved = scaled(PlanPoint(x: f.x, y: f.y)); f.x = moved.x; f.y = moved.y
+                return f
+            }
+            p.zones = proposal.zones.map { zone in
+                var z = zone
+                let moved = scaled(PlanPoint(x: z.x, y: z.y)); z.x = moved.x; z.y = moved.y
+                z.width = zone.width * factor; z.depth = zone.depth * factor
+                return z
+            }
+            return p
+        }
+        edited.editedAt = Date()
+        return (edited, factor)
+    }
+
+    /// Колонна, готовая встать на план: круглая — с равными сторонами, пилон — у стены, внутри комнаты, не на соседке.
+    private static func checkedColumn(_ column: PlanColumn, in plan: FloorPlan) throws -> PlanColumn {
+        var checked = column
+        if checked.shape == .round { checked.depth = checked.width }
+        let numbers: [Double] = [checked.center.x, checked.center.y, checked.width, checked.depth, checked.rotation]
+        guard numbers.allSatisfy(\.isFinite) else { throw EditError.value("Введите размеры числами.") }
+        func fits(_ size: Double) -> Bool { size >= columnSizes.lowerBound - 1e-9 && size <= columnSizes.upperBound + 1e-9 }
+        guard fits(checked.width), fits(checked.depth) else {
+            throw EditError.value("Колонна — от 5 см до 2 м в каждую сторону.")
+        }
+        if checked.attached { checked = snapToWall(checked, in: plan) }
+        guard plan.contains(checked.center) else {
+            throw EditError.value("Колонна оказалась за стенами — поставьте её внутри комнаты.")
+        }
+        let footprint = checked.footprint
+        let id = checked.id
+        if plan.columns.contains(where: { $0.id != id && PlanMath.convexOverlap($0.footprint, footprint) }) {
+            throw EditError.value("Колонна заходит на соседнюю — сдвиньте её или сделайте поменьше.")
+        }
+        return checked
     }
 }
 
