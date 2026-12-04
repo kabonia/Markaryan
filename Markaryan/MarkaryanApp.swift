@@ -277,6 +277,8 @@ struct RootView: View {
         .fullScreenCover(isPresented: $store.showRoomScan) { RoomScanView() }
         .fullScreenCover(isPresented: $store.showHouseScan) { HouseScanView() }
         .onChange(of: store.planToOpen) { _, id in if id != nil { store.tab = 2 } }
+        // Помощник открывает функцию с главной (там общий пульт функций).
+        .onChange(of: helper.pendingFeature) { _, id in if id != nil { store.tab = 0 } }
         .onChange(of: store.apartmentToOpen) { _, id in if id != nil { store.tab = 2 } }
         .sheet(item: $store.arTransfer) { transfer in
             NavigationStack { CalculatorView(kind: transfer.kind, initialValues: [transfer.key: String(format: "%.2f", transfer.value)], measurementNote: "Размер передан из AR и является приблизительным. Перепроверьте его рулеткой перед закупкой.")
