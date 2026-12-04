@@ -236,7 +236,7 @@ struct FloorPlanDetailView: View {
                 Image(systemName: "shippingbox.fill").font(.title2).foregroundStyle(Theme.goldLight)
                     .frame(width: 50, height: 50).background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Материалы, цены и визуализация").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text("Материалы, цены и визуализация").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                     Text("Плитка по раскладке, клей, маяки, штукатурка, стяжка, краска — цены со ссылками и картинка комнаты с этой отделкой")
                         .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
@@ -332,7 +332,7 @@ struct FloorPlanDetailView: View {
     @ViewBuilder private func resultStep(_ plan: FloorPlan, flow: PlanFlow) -> some View {
         if let proposal {
             VStack(alignment: .leading, spacing: 4) {
-                Text("РЕЗУЛЬТАТ · \(proposal.style.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("РЕЗУЛЬТАТ · \(proposal.style.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 Text(proposal.title.tr).font(.title3.bold())
             }
             if flow.presentationOutdated {
@@ -371,7 +371,7 @@ struct FloorPlanDetailView: View {
             PartnerOfferSection(category: "finishing", summary: partnerSummary(plan, proposal: proposal))
         }
         VStack(alignment: .leading, spacing: 10) {
-            Text("РАБОЧИЕ ЧЕРТЕЖИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("РАБОЧИЕ ЧЕРТЕЖИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text("Обмерный план, расстановка, электрика, плитка и развёртки — листы А3 в масштабе.")
                 .font(.caption).foregroundStyle(Theme.muted)
             Button { openDrawings(plan) } label: { SecondaryActionLabel(title: "Открыть чертежи", icon: "doc.text.magnifyingglass") }.buttonStyle(PremiumPressStyle())
@@ -532,7 +532,7 @@ struct FloorPlanDetailView: View {
 
     private func proposalCard(_ proposal: DesignProposal, plan: FloorPlan) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(proposal.roomPurpose.uppercased() + (proposal.style.isEmpty ? "" : " · " + proposal.style.uppercased())).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text(proposal.roomPurpose.uppercased() + (proposal.style.isEmpty ? "" : " · " + proposal.style.uppercased())).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text(proposal.title.tr).font(.title3.bold())
             Text(proposal.summary.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.88))
             if let model = DesignModel.title(of: proposal.designModel) {
@@ -556,7 +556,7 @@ struct FloorPlanDetailView: View {
             }
             if !(proposal.floor.isEmpty && proposal.walls.isEmpty && proposal.ceiling.isEmpty) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("ОТДЕЛКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("ОТДЕЛКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     FinishRow(title: "Пол", icon: "square.grid.3x3.fill", finish: proposal.floor)
                     FinishRow(title: "Стены", icon: "rectangle.portrait.fill", finish: proposal.walls)
                     FinishRow(title: "Потолок", icon: "light.recessed", finish: proposal.ceiling)
@@ -962,7 +962,7 @@ struct MeasurementGroupCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title.tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text(title.tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             ForEach(rows) { row in
                 HStack(alignment: .firstTextBaseline) {
                     Text(row.title.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.9))

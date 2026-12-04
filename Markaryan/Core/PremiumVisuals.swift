@@ -11,9 +11,12 @@ enum Lux {
     static let emeraldDeep = Color(red: 0.027, green: 0.200, blue: 0.161)
     static let night = Color(red: 0.039, green: 0.090, blue: 0.075)        // almost black green
 
-    static let goldGradient = LinearGradient(colors: [goldBright, goldMid, goldDeep, goldMid, goldBright], startPoint: .topLeading, endPoint: .bottomTrailing)
-    /// Dark premium backdrop of the illustrations (same mood as the app icon).
-    static let backdrop = RadialGradient(colors: [Color(red: 0.106, green: 0.227, blue: 0.192), Color(red: 0.055, green: 0.129, blue: 0.110), night], center: UnitPoint(x: 0.4, y: 0.25), startRadius: 10, endRadius: 520)
+    /// Light pill for buttons and marks on dark media (historic name): white with dark text — no gold in the interface.
+    static let goldGradient = LinearGradient(colors: [.white, Color(red: 0.925, green: 0.925, blue: 0.945)], startPoint: .top, endPoint: .bottom)
+    /// Real gold — only for the credit coin and the drawn illustrations.
+    static let metalGradient = LinearGradient(colors: [goldBright, goldMid, goldDeep, goldMid, goldBright], startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// Dark stage of the illustrations and of the welcome: neutral graphite.
+    static let backdrop = RadialGradient(colors: [Color(red: 0.165, green: 0.170, blue: 0.185), Color(red: 0.075, green: 0.078, blue: 0.086), .black], center: UnitPoint(x: 0.4, y: 0.25), startRadius: 10, endRadius: 560)
 }
 
 /// Soft light spot drawn as a gradient — looks like a blur but costs nothing to animate.
@@ -318,7 +321,7 @@ private struct CalculatorScene: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("БЕТОН").font(.caption2.weight(.bold)).tracking(1.4).foregroundStyle(Theme.goldLight)
                     Spacer()
-                    Text(String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")).font(.system(size: 40, weight: .bold, design: .serif)).monospacedDigit().foregroundStyle(.white)
+                    Text(String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")).font(.system(size: 40, weight: .bold, design: .default)).monospacedDigit().foregroundStyle(.white)
                     Text("м³").font(.headline).foregroundStyle(.white.opacity(0.7))
                 }
                 HStack(spacing: 6) {
@@ -417,7 +420,7 @@ private struct ARScene: View {
                     .position(x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 - 16)
                     .opacity(ease(draw * 4 - 1))
                 VStack(spacing: 0) {
-                    Text("18,6").font(.system(size: 34, weight: .bold, design: .serif)).foregroundStyle(.white)
+                    Text("18,6").font(.system(size: 34, weight: .bold, design: .default)).foregroundStyle(.white)
                     Text("м² · площадь").font(.caption.weight(.semibold)).foregroundStyle(Theme.goldLight)
                 }
                 .position(x: size.width * 0.5, y: size.height * 0.54)
@@ -491,7 +494,7 @@ private struct ProjectScene: View {
                 Circle().stroke(.white.opacity(0.12), lineWidth: 12)
                 Circle().trim(from: 0, to: progress).stroke(Lux.goldGradient, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
-                    Text("\(Int(progress * 100))%").font(.system(size: 30, weight: .bold, design: .serif)).monospacedDigit().foregroundStyle(.white)
+                    Text("\(Int(progress * 100))%").font(.system(size: 30, weight: .bold, design: .default)).monospacedDigit().foregroundStyle(.white)
                     Text("готово").font(.caption2.weight(.semibold)).foregroundStyle(Theme.goldLight)
                 }
             }

@@ -850,7 +850,7 @@ struct WalkthroughView: View {
             }
             .padding(.horizontal, 16).padding(.top, 8)
             if let caption = model.caption {
-                Text(caption).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                Text(caption).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
                     .padding(.horizontal, 16).padding(.vertical, 9).background(.black.opacity(0.45), in: Capsule())
                     .padding(.top, 12)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -942,7 +942,7 @@ struct WalkthroughView: View {
         ZStack(alignment: .bottom) {
             Color.black.opacity(0.4).ignoresSafeArea().onTapGesture { startCard = false }
             VStack(alignment: .leading, spacing: 12) {
-                Label("Прогулка по готовому рендеру", systemImage: "sparkles").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                Label("Прогулка по готовому рендеру", systemImage: "sparkles").font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                 Text(String(format: "ИИ отрисует %lld кадров вашего дизайна в фотокачестве, и вы пройдёте по ним, как по готовому интерьеру: пальцем — осмотреться, «Вперёд» — шаг в следующую точку. Около 20–40 секунд на кадр.".tr, photoTourCount))
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 Text(photoTourPrice).font(.footnote.weight(.semibold)).foregroundStyle(Theme.orange)
@@ -1397,7 +1397,7 @@ struct WalkthroughHeroCard: View {
                 Image(systemName: "figure.walk").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text("Прогулка по дизайну").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
+                Text("Прогулка по дизайну").font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
                 Text(subtitle.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) { chip("Кино 4K"); chip("Мини‑карта"); chip("3D") }
             }

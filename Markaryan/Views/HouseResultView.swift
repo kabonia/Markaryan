@@ -232,7 +232,7 @@ struct HouseResultView: View {
 
     private var dimensions: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("РАЗМЕРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("РАЗМЕРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             if let shape = result.shapeTitle, let sides = result.footprint?.polygon?.sides {
                 Text("\(shape.tr) дом: стороны \(sides.map { Units.length($0) }.joined(separator: " · "))")
                     .font(.footnote).foregroundStyle(Theme.muted)
@@ -270,8 +270,8 @@ struct HouseResultView: View {
 
     private var roof: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("КРЫША").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-            Text(result.roofTitle.tr).font(.system(.title3, design: .serif, weight: .bold))
+            Text("КРЫША").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(result.roofTitle.tr).font(.system(.title3, design: .default, weight: .bold))
             Text("Входит в этот обмер: высота и уклон — по стенам и фото обхода, кровля и детали — по снимкам крыши.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             MeasureRow(title: "Высота конька", measure: result.roof?.ridgeHeight, unit: "м")
@@ -305,7 +305,7 @@ struct HouseResultView: View {
         let list = result.openings ?? []
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("ОКНА И ДВЕРИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("ОКНА И ДВЕРИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 if let s = result.openingsSummary {
                     Text("Окон: \(s.windows ?? 0) · дверей: \(s.doors ?? 0) · площадь проёмов \(Units.area(s.area ?? 0))")
                         .font(.subheadline.weight(.semibold))
@@ -333,7 +333,7 @@ struct HouseResultView: View {
 
     private var areas: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ПЛОЩАДИ ДЛЯ СМЕТЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ПЛОЩАДИ ДЛЯ СМЕТЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             if let a = result.footprintArea { infoLine("Пятно застройки", Units.area(a)) }
             if let p = result.perimeter { infoLine("Периметр (отмостка, цоколь)", Units.run(p)) }
             if let a = result.roofArea { infoLine(result.hasOverhangs ? "Кровля (со свесами)" : "Кровля (без свесов)", Units.area(a)) }
@@ -350,7 +350,7 @@ struct HouseResultView: View {
     @ViewBuilder private var parcel: some View {
         if let stored = ParcelStore.load(), let building = result.siteBuilding(parcel: stored) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("УЧАСТОК \(stored.cadNumber)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("УЧАСТОК \(stored.cadNumber)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ForEach(ParcelRules.check(parcel: stored, buildings: [building])) { FindingRow(finding: $0) }
                 Text("Предварительно: дом поставлен на карту по GPS и компасу (±5–15 м). Точная привязка — по двум углам участка, на этапе «Участок».")
                     .font(.caption).foregroundStyle(Theme.muted)

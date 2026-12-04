@@ -472,7 +472,7 @@ struct DesignFinishPicker: View {
             ].compactMap { $0 }
             if !lines.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("СВОИ МАТЕРИАЛЫ НА КОМНАТУ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("СВОИ МАТЕРИАЛЫ НА КОМНАТУ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                         let amount = String(format: "%@: %@ — %@ м² с запасом 10 %%".tr, line.0, line.2.name, CalculationEngine.format((line.1 * 10).rounded() / 10))
                         Text(line.2.pricePerM2.map { amount + " × " + CalculationEngine.money($0) + " = " + CalculationEngine.money(line.1 * $0) } ?? amount)

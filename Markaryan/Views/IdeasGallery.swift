@@ -24,7 +24,7 @@ struct IdeasGalleryView: View {
                 Text("Готовые фотореалистичные кадры, сделанные в СметаПро, и стили для вашей комнаты. Понравилось — нажмите «Сделать так у себя».")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if !pictures.isEmpty {
-                    Text("СДЕЛАНО В СМЕТАПРО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("СДЕЛАНО В СМЕТАПРО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
                             ForEach(pictures) { picture in
@@ -40,12 +40,12 @@ struct IdeasGalleryView: View {
                         }
                     }
                 }
-                Text("СТИЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("СТИЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ForEach(DesignStyle.all) { style in
                     VStack(alignment: .leading, spacing: 10) {
                         StyleRoomIllustration(palette: style.palette).frame(height: 150)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        Text(style.title.tr).font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                        Text(style.title.tr).font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                         Text(style.tagline.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
                         Text(style.summary.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {

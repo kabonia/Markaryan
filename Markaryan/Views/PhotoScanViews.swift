@@ -103,7 +103,7 @@ struct PhotoScanHubView: View {
                 PanoramaSection()
                 uses
                 if !items.isEmpty {
-                    Text("МОИ 3D‑МОДЕЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("МОИ 3D‑МОДЕЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         ForEach(items) { item in
                             Button { opened = item } label: { PhotoScanTile(item: item) }
@@ -145,7 +145,7 @@ struct PhotoScanHubView: View {
             FeatureScene(kind: .capture, fps: 24).frame(height: 210)
             VStack(alignment: .leading, spacing: 6) {
                 Text("ФОТО‑3D СКАН").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
-                Text("Живая 3D‑копия чего угодно").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(.white)
+                Text("Живая 3D‑копия чего угодно").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(.white)
                 Text("Собирается на iPhone за минуты и бесплатно — с фотографической текстурой и размерами в метрах.")
                     .font(.footnote).foregroundStyle(.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
             }
@@ -159,7 +159,7 @@ struct PhotoScanHubView: View {
 
     private var uses: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ЧТО МОЖНО С МОДЕЛЬЮ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ЧТО МОЖНО С МОДЕЛЬЮ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             useRow("cube.transparent", "Объём кучи или ямы одним касанием", "Песок, щебень, грунт, мусор, котлован: кубометры, тонны, сколько КамАЗов и цена вывоза.")
             useRow("ruler", "Замеры пальцем по модели", "Длина, перепад высот, площадь стены или ската по точкам — когда рулеткой не достать.")
             useRow("arkit", "AR и выгрузка", "Поставить модель в комнату, отправить USDZ / OBJ в Unreal Engine, Blender, SketchUp.")
@@ -183,7 +183,7 @@ struct PhotoScanHubView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: icon).font(.title2.weight(.semibold)).foregroundStyle(Theme.orange)
                     .frame(width: 46, height: 46).background(Theme.orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                Text(title.tr).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                 Text(text.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
                 Text("Снять в 3D").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.accentGradient, in: Capsule())
@@ -1010,7 +1010,7 @@ struct PhotoModelView: View {
                 .font(.caption2).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
             if let photos {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("МАКСИМАЛЬНОЕ КАЧЕСТВО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("МАКСИМАЛЬНОЕ КАЧЕСТВО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     Text("На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.")
                         .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {

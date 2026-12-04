@@ -306,7 +306,7 @@ struct ProcessLockScreenView: View {
             ProcessBadge(symbol: attributes.symbol, state: state, size: 52)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(attributes.title).font(.system(.headline, design: .serif).weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                    Text(attributes.title).font(.system(.headline, design: .default).weight(.bold)).foregroundStyle(.white).lineLimit(1)
                     Spacer(minLength: 6)
                     ProcessTimeLabel(state: state)
                     ProcessCloseButton(id: attributes.id, label: state.hide)

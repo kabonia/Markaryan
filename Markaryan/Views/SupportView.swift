@@ -13,7 +13,7 @@ struct SupportView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("ПОДДЕРЖКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.goldLight)
-                    Text("Напишите менеджеру").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(.white)
+                    Text("Напишите менеджеру").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(.white)
                     Text("Что‑то не работает, оплатили функцию и не получили результат или не разобрались — опишите, что случилось. Менеджер видит ваш аккаунт и списания, ответ придёт сюда. Если функция сломалась по нашей вине — вернём кредиты.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                 }
@@ -29,7 +29,7 @@ struct SupportView: View {
                             .font(.footnote).foregroundStyle(Theme.muted).padding(.top, 4)
                     }
                 } else {
-                    Text("МОИ ОБРАЩЕНИЯ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold).padding(.top, 4)
+                    Text("МОИ ОБРАЩЕНИЯ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted).padding(.top, 4)
                     ForEach(support.tickets) { ticket in
                         NavigationLink { SupportTicketView(ticketID: ticket.id) } label: { SupportTicketRow(ticket: ticket, unread: support.isUnread(ticket)) }
                             .buttonStyle(PremiumCardPressStyle())

@@ -32,23 +32,21 @@ struct CalculatorsView: View {
                         }
                         .padding(18)
                         .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
                     }
                     .buttonStyle(PremiumCardPressStyle())
 
                     NavigationLink { FullEstimateHubView() } label: {
                         HStack(spacing: 15) {
-                            Image(systemName: "house.and.flag.fill").font(.title3).foregroundStyle(Theme.onAccent).frame(width: 50, height: 50).background(Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            Image(systemName: "house.and.flag.fill").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("Полная смета объекта").font(.headline).foregroundStyle(.white)
                                 Text("Дом, навес, ангар, забор — по размерам, с работами, техникой и доставкой").font(.caption).foregroundStyle(.white.opacity(0.78))
                             }
                             Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.orange)
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.8))
                         }
                         .padding(18)
                         .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.orange.opacity(0.22), lineWidth: 1))
                     }
                     .buttonStyle(PremiumCardPressStyle())
 
@@ -68,7 +66,7 @@ struct CalculatorsView: View {
                 ForEach(CalculationCategory.allCases) { category in
                     let kinds = filtered.filter { $0.category == category }
                     if !kinds.isEmpty {
-                        Text(category.title.uppercased()).font(.caption.weight(.bold)).tracking(1.25).foregroundStyle(Theme.gold).padding(.top, 4)
+                        Text(category.title).font(.title3.bold()).foregroundStyle(Theme.ink).padding(.top, 10)
                         ForEach(kinds) { kind in
                             NavigationLink { CalculatorView(kind: kind) } label: { CalculatorRow(kind: kind, used: store.lastInputs[kind.rawValue] != nil) }
                                 .buttonStyle(PremiumCardPressStyle())
@@ -98,7 +96,7 @@ struct CalculatorRow: View {
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.orange.opacity(0.12), lineWidth: 0.6))
             VStack(alignment: .leading, spacing: 4) {
-                Text(kind.title.tr).font(.system(.subheadline, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(kind.title.tr).font(.system(.subheadline, design: .default, weight: .semibold)).foregroundStyle(Theme.ink)
                 Text(kind.summary.tr).font(.caption).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
@@ -120,7 +118,7 @@ struct CompactEstimateCard: View {
             Image(systemName: icon).font(.title3).foregroundStyle(Theme.gold)
                 .frame(width: 40, height: 40).background(Theme.goldTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Spacer(minLength: 2)
-            Text(title.tr).font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
             Text(caption.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
         }
         .frame(maxWidth: .infinity, minHeight: 111, alignment: .topLeading)
@@ -293,7 +291,7 @@ struct HouseEstimateView: View {
     private var totalCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(isMarketPriced ? "РЫНОЧНАЯ ЦЕНА · \(priceCity.uppercased())" : "ОРИЕНТИР · ПРЕДВАРИТЕЛЬНО").font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(.white.opacity(0.8))
-            Text(CalculationEngine.money(total)).font(.system(size: 38, weight: .bold, design: .serif)).foregroundStyle(.white).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText()).animation(.snappy, value: total)
+            Text(CalculationEngine.money(total)).font(.system(size: 38, weight: .bold, design: .default)).foregroundStyle(.white).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText()).animation(.snappy, value: total)
             if perSquareMeter > 0 { Text("≈ \(CalculationEngine.money(perSquareMeter)) за м²").font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85)) }
             if isMarketPriced, totalHigh > totalLow { Text("Рынок: \(CalculationEngine.money(totalLow)) – \(CalculationEngine.money(totalHigh))").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.white) }
             HStack { Text("Материалы: \(CalculationEngine.money(materialTotal))"); Spacer(); Text("Работа: \(CalculationEngine.money(laborTotal))") }.font(.caption).foregroundStyle(.white.opacity(0.8))
@@ -505,8 +503,8 @@ struct CalculatorView: View {
         if let cityPrices {
             let total = cityPrices.items.reduce(0) { $0 + $1.total }
             VStack(alignment: .leading, spacing: 10) {
-                Text("ЦЕНЫ · \(cityPrices.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-                Text(CalculationEngine.money(total)).font(.system(.title2, design: .serif, weight: .bold)).monospacedDigit()
+                Text("ЦЕНЫ · \(cityPrices.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text(CalculationEngine.money(total)).font(.system(.title2, design: .default, weight: .bold)).monospacedDigit()
                 ForEach(cityPrices.items) { row in
                     HStack(alignment: .firstTextBaseline) {
                         Text(row.name.tr).font(.footnote)
@@ -1047,7 +1045,7 @@ struct AIVisionStudioView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("ВАШ КОНЦЕПТ").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(Theme.gold)
+                    Text("ВАШ КОНЦЕПТ").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(Theme.muted)
                     Text(style.title.tr).font(.headline).foregroundStyle(Theme.ink)
                 }
                 Spacer()

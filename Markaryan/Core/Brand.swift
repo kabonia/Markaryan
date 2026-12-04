@@ -29,39 +29,37 @@ enum Brand {
 // MARK: - Theme
 
 enum Theme {
-    // «Премиум‑изумруд»: warm ivory page, milky cards, deep emerald‑graphite text, emerald accent, gold details.
-    static let background = Color(red: 0.953, green: 0.941, blue: 0.910)     // #F3F0E8 warm ivory
-    static let panel = Color(red: 0.992, green: 0.988, blue: 0.973)          // #FDFCF8 milky card
-    static let panelRaised = Color(red: 0.918, green: 0.898, blue: 0.851)    // #EAE5D9 sand
-    static let stroke = Color(red: 0.24, green: 0.20, blue: 0.12).opacity(0.10)
-    static let ink = Color(red: 0.086, green: 0.141, blue: 0.122)            // #16241F — main text
+    // Чистый стиль в духе Apple: светло‑серая страница, белые карточки, графитовый текст, один акцент — изумруд бренда.
+    static let background = Color(red: 0.949, green: 0.949, blue: 0.969)     // #F2F2F7 grouped background
+    static let panel = Color.white                                            // card
+    static let panelRaised = Color(red: 0.914, green: 0.914, blue: 0.933)    // #E9E9EE quiet fill
+    static let stroke = Color.black.opacity(0.06)
+    static let ink = Color(red: 0.110, green: 0.110, blue: 0.118)            // #1C1C1E — main text
     static let onAccent = Color.white                                         // text on accent fills
     /// Main accent (historic name kept so every screen picks it up).
-    static let orange = Color(red: 0.059, green: 0.420, blue: 0.333)         // #0F6B55 deep emerald
+    static let orange = Color(red: 0.047, green: 0.447, blue: 0.345)         // #0C7258 emerald
     static let orangeSoft = Color(red: 0.180, green: 0.612, blue: 0.486)     // #2E9C7C
-    static let accentTint = Color(red: 0.867, green: 0.929, blue: 0.898)     // #DDEDE5
-    static let muted = Color(red: 0.400, green: 0.392, blue: 0.361)          // #66645C warm grey
-    /// Gold details: eyebrows, badges, hairlines on hero cards.
-    static let gold = Color(red: 0.580, green: 0.435, blue: 0.157)           // #946F28 (readable on ivory)
-    static let goldLight = Color(red: 0.902, green: 0.784, blue: 0.533)      // #E6C888 (on emerald)
-    static let goldTint = Color(red: 0.965, green: 0.925, blue: 0.835)       // #F6ECD5
+    static let accentTint = Color(red: 0.898, green: 0.949, blue: 0.929)     // #E5F2ED
+    static let muted = Color(red: 0.388, green: 0.388, blue: 0.420)          // #63636B secondary text
+    /// Secondary accent of labels and links (historic name): the same emerald, no gold in the interface.
+    static let gold = orange
+    /// Quiet light text on dark media and hero cards (historic name).
+    static let goldLight = Color(red: 0.922, green: 0.922, blue: 0.961)      // #EBEBF5
+    static let goldTint = Color(red: 0.914, green: 0.914, blue: 0.933)       // #E9E9EE neutral chip
     static let success = Color(red: 0.118, green: 0.560, blue: 0.330)
     static let danger = Color(red: 0.780, green: 0.239, blue: 0.220)
-    static let sky = Color(red: 0.204, green: 0.420, blue: 0.788)
+    static let sky = Color(red: 0.000, green: 0.439, blue: 0.851)
     static let sage = Color(red: 0.494, green: 0.639, blue: 0.353)
 
-    /// Hero cards: deep emerald gradient with white text.
+    /// Hero cards: calm emerald with white text.
     static let heroGradient = LinearGradient(
-        colors: [Color(red: 0.067, green: 0.400, blue: 0.318), Color(red: 0.039, green: 0.259, blue: 0.212), Color(red: 0.027, green: 0.192, blue: 0.161)],
+        colors: [Color(red: 0.059, green: 0.478, blue: 0.373), Color(red: 0.035, green: 0.345, blue: 0.271)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
-    /// Primary buttons: a lighter emerald on top.
-    static let accentGradient = LinearGradient(
-        colors: [Color(red: 0.094, green: 0.486, blue: 0.388), Color(red: 0.051, green: 0.369, blue: 0.294)],
-        startPoint: .top, endPoint: .bottom
-    )
-    /// Hairline of gold on hero cards.
-    static let goldHairline = LinearGradient(colors: [goldLight.opacity(0.75), goldLight.opacity(0.10), goldLight.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// Primary buttons: a flat accent fill.
+    static let accentGradient = LinearGradient(colors: [orange, orange], startPoint: .top, endPoint: .bottom)
+    /// Barely visible hairline that separates a surface from what is behind it (works on light and on dark).
+    static let goldHairline = LinearGradient(colors: [Color.gray.opacity(0.22), Color.gray.opacity(0.12)], startPoint: .top, endPoint: .bottom)
 }
 
 struct PanelCardModifier: ViewModifier {
@@ -69,12 +67,11 @@ struct PanelCardModifier: ViewModifier {
     var fill: Color = Theme.panel
     func body(content: Content) -> some View {
         content
-            // The shadow belongs to the card shape only (not to every glyph inside): much cheaper while scrolling.
+            // Flat white card on the grey page: no border, only a whisper of shadow under the shape itself.
             .background {
                 RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill)
-                    .shadow(color: Color(red: 0.25, green: 0.20, blue: 0.10).opacity(fill == Theme.panel ? 0.08 : 0), radius: 14, y: 6)
+                    .shadow(color: Color.black.opacity(fill == Theme.panel ? 0.04 : 0), radius: 8, y: 2)
             }
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 0.6))
             // Плавность: у краёв экрана карточка чуть прозрачнее и меньше, в центре — во всю силу (только в прокрутке).
             .scrollTransition(.interactive) { card, phase in
                 card.opacity(phase.isIdentity ? 1 : 0.88).scaleEffect(phase.isIdentity ? 1 : 0.97)
@@ -110,7 +107,7 @@ struct AppMark: View {
         Image("BrandMark").resizable().scaledToFill()
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Theme.goldLight.opacity(0.35), lineWidth: 0.6))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5))
             .accessibilityHidden(true)
     }
 }

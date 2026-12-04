@@ -197,7 +197,7 @@ struct FeatureIntroSheet: View {
             video
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(intro.title.tr).font(.system(size: 26, weight: .bold, design: .serif)).foregroundStyle(Theme.ink)
+                    Text(intro.title.tr).font(.system(size: 26, weight: .bold, design: .default)).foregroundStyle(Theme.ink)
                     Text(intro.summary.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     DisclosureGroup(isExpanded: $showText) {
                         VStack(alignment: .leading, spacing: 8) {

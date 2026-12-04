@@ -256,7 +256,7 @@ struct HouseTwinView: View {
                     Image(systemName: "sparkles").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
                         .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Фотореалистичный дом").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                        Text("Фотореалистичный дом").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
                         Text("Ваш дом с этой отделкой — как рендер архитектора, на закате. Кадры и видео 4K.").font(.caption).foregroundStyle(.white.opacity(0.8))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -273,7 +273,7 @@ struct HouseTwinView: View {
                     Image(systemName: "cube.transparent").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
                         .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Живой рендер 360° дома").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                        Text("Живой рендер 360° дома").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
                         Text((scene.live360Ready ? "Готово — дом наверху как на рендере, крутите со всех сторон. «3D / Рендер 360°» — на модели." : "Дом со всех сторон и сверху — фотореализм прямо на 3D‑модели. Крутите и приближайте: ничего не гнётся.").tr)
                             .font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                         if !scene.live360Ready { Text(live360Price).font(.caption2.weight(.semibold)).foregroundStyle(Theme.goldLight) }
@@ -385,7 +385,7 @@ struct HouseTwinView: View {
             }
             // Участок своими руками: деревья, дорожки, бассейн, беседка — двигаются пальцем по земле.
             if !scene.userObjects.isEmpty {
-                Text("НА УЧАСТКЕ — ВЫ ДОБАВИЛИ").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(Theme.gold).padding(.top, 4)
+                Text("НА УЧАСТКЕ — ВЫ ДОБАВИЛИ").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(Theme.muted).padding(.top, 4)
                 ForEach(scene.userObjects) { o in userObjectRow(o) }
             }
             Menu {
@@ -783,7 +783,7 @@ struct HouseTwinView: View {
     private func priceCard(_ estimate: MarketEstimate) -> some View {
         let total = estimate.items.reduce(0) { $0 + $1.total }
         return card("ЦЕНЫ · \(estimate.city.uppercased())") {
-            Text(CalculationEngine.money(total)).font(.system(.title2, design: .serif, weight: .bold)).monospacedDigit()
+            Text(CalculationEngine.money(total)).font(.system(.title2, design: .default, weight: .bold)).monospacedDigit()
             VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
             ForEach(estimate.items) { row in
                 HStack { Text(row.name.tr).font(.footnote); Spacer(); Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit()) }
@@ -822,7 +822,7 @@ struct HouseTwinView: View {
             }
             .font(.subheadline)
             card("ОТОПЛЕНИЕ") {
-                Text(money(report.fuelCost) + " " + "в год".tr).font(.system(.title, design: .serif, weight: .bold)).monospacedDigit()
+                Text(money(report.fuelCost) + " " + "в год".tr).font(.system(.title, design: .default, weight: .bold)).monospacedDigit()
                 Text("≈ \(HouseTakeoff.fmt(report.heatKWh, 0)) кВт·ч тепла · \(HouseTakeoff.fmt(report.perSquareMeter, 0)) кВт·ч на м² · класс \(energyClass(report.perSquareMeter))")
                     .font(.caption).foregroundStyle(Theme.muted)
                 let total = max(1, report.heatKWh)
@@ -966,7 +966,7 @@ struct HouseTwinView: View {
 
     private func card<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title.tr).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text(title.tr).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             content()
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
@@ -1025,7 +1025,7 @@ struct HouseTwinCard: View {
                     .frame(width: 48, height: 48).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("ЦИФРОВОЙ ДВОЙНИК ДОМА").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
-                    Text("Всё о доме из одного обмера").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
+                    Text("Всё о доме из одного обмера").font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)

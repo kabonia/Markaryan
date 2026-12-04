@@ -162,7 +162,7 @@ struct DesignStudioHero: View {
                 .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
             Glow(color: Theme.orange.opacity(0.28), size: 280).offset(x: 170, y: -120)
             VStack(alignment: .leading, spacing: 8) {
-                Text("ПЛАНИРОВКА И ДИЗАЙН").font(.caption2.weight(.bold)).tracking(1.4).foregroundStyle(Theme.gold)
+                Text("ПЛАНИРОВКА И ДИЗАЙН").font(.caption2.weight(.bold)).tracking(1.4).foregroundStyle(Theme.muted)
                 Text("Любое помещение —\nв новом стиле").font(.title2.bold()).foregroundStyle(.white)
                 Text("Скан → обмеры → стиль → фотореалистичный рендер по точной геометрии и PDF.")
                     .font(.caption).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
@@ -279,7 +279,7 @@ struct DesignTile: View {
                         .padding(.horizontal, 7).padding(.vertical, 3).background(accent.opacity(0.12), in: Capsule())
                 }
             }
-            Text(title.tr).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                 .lineLimit(2).minimumScaleFactor(0.85)
             Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)

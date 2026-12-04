@@ -89,7 +89,7 @@ struct RoomMaterialsView: View {
 
     private var roomPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ТИП ПОМЕЩЕНИЯ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ТИП ПОМЕЩЕНИЯ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach([RoomKind.bathroom, .kitchen, .living, .bedroom, .hall, .garage], id: \.self) { kind in
@@ -113,7 +113,7 @@ struct RoomMaterialsView: View {
 
     private var worksSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("РАБОТЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("РАБОТЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             card {
                 Toggle("Плитка на пол", isOn: $works.floorTiles)
                 if works.floorTiles { formatPicker("Формат", formats: Self.floorFormats, width: $works.floorTileWidthMM, length: $works.floorTileLengthMM) }
@@ -196,7 +196,7 @@ struct RoomMaterialsView: View {
         } else {
             ForEach(groups) { group in
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(group.title.tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text(group.title.tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     ForEach(group.lines) { line in
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(alignment: .firstTextBaseline) {
@@ -270,8 +270,8 @@ struct RoomMaterialsView: View {
     private func priceSection(_ estimate: MarketEstimate) -> some View {
         let total = estimate.items.reduce(0) { $0 + $1.total }
         return VStack(alignment: .leading, spacing: 10) {
-            Text("ЦЕНЫ · \(estimate.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-            Text(CalculationEngine.money(total)).font(.system(.title, design: .serif, weight: .bold)).monospacedDigit()
+            Text("ЦЕНЫ · \(estimate.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(CalculationEngine.money(total)).font(.system(.title, design: .default, weight: .bold)).monospacedDigit()
             VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
             ForEach(estimate.items) { row in
                 HStack(alignment: .firstTextBaseline) {
@@ -316,7 +316,7 @@ struct RoomMaterialsView: View {
 
     private var visualSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ВИЗУАЛИЗАЦИЯ С ЭТИМИ МАТЕРИАЛАМИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ВИЗУАЛИЗАЦИЯ С ЭТИМИ МАТЕРИАЛАМИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text("Покажем вашу комнату — точные стены, окна и двери из скана — с отделкой из расчёта. Цвета можно поменять.")
                 .font(.caption).foregroundStyle(Theme.muted)
             OptionChips(RoomLook.floorTones, selection: $look.floorTone, title: works.floorTiles ? "Плитка на полу" : "Пол")

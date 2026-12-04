@@ -116,7 +116,7 @@ struct PhotoTourPlayer: View {
         if let r = frames[i].room, map.rooms.indices.contains(r) {
             let room = map.rooms[r]
             Text(room.name + " · " + Units.area(room.area))
-                .font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(.white)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(.black.opacity(0.4), in: Capsule())
                 .padding(12)
@@ -328,7 +328,7 @@ struct RenderWalkView: View {
             .padding(.horizontal, 16).padding(.top, 8)
             if frames.indices.contains(shown), !roomName(shown).isEmpty {
                 Text(roomName(shown) + " · " + String(format: "точка %lld из %lld".tr, shown + 1, frames.count))
-                    .font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                    .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.vertical, 7).background(.black.opacity(0.4), in: Capsule())
             }
             if hint {
@@ -912,7 +912,7 @@ struct MyFilesView: View {
                 Text("Всё оплаченное и снятое — кадры, рендеры, видео и фото 4K — сохраняется здесь само, даже если вы не нажали «Сохранить». Отсюда можно сохранить в «Фото», отправить или удалить.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 if !walks.isEmpty {
-                    Text(("Прогулки".tr).uppercased() + " · \(walks.count)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text(("Прогулки".tr).uppercased() + " · \(walks.count)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     Text("Оплачены один раз — гулять, снимать видео 4K и отправлять клиенту ссылкой можно бесплатно.")
                         .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -939,7 +939,7 @@ struct MyFilesView: View {
                 ForEach(MyFiles.Section.allCases) { section in
                     let list = items.filter { $0.section == section }
                     if !list.isEmpty {
-                        Text(section.title.uppercased() + " · \(list.count)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                        Text(section.title.uppercased() + " · \(list.count)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
                             ForEach(list) { item in
                                 Button { open = item } label: { MyFileThumb(item: item) }
@@ -1111,7 +1111,7 @@ struct SavedWalkCard: View {
                 }
                 .clipped()
             VStack(alignment: .leading, spacing: 3) {
-                Text(walk.title).font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(walk.title).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1)
                 Text(walk.date.formatted(date: .abbreviated, time: .omitted) + " · " + String(format: "кадров: %lld".tr, walk.frames))
                     .font(.caption).foregroundStyle(Theme.muted)
             }

@@ -430,7 +430,7 @@ struct LidarScanView: View {
             }
             Spacer()
             VStack(alignment: .leading, spacing: 14) {
-                Text("Как снять комнату").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                Text("Как снять комнату").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                 step(1, "lightbulb.fill", "Включите весь свет. Уберите из кадра людей и животных.")
                 step(2, "figure.walk", "Встаньте у стены и медленно идите по кругу вдоль стен на расстоянии 1–3 м.")
                 step(3, "arrow.up.and.down", "Ведите телефон от пола до потолка, как кисточкой. Цветная сетка — то, что уже снято.")

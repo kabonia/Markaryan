@@ -328,7 +328,7 @@ struct LiveActivityPreviewRoute: View {
                     HStack(alignment: .center) {
                         ProcessBadge(symbol: smeta.symbol, state: running, size: 42)
                         Spacer()
-                        Text(smeta.title.tr).font(.system(.headline, design: .serif).weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                        Text(smeta.title.tr).font(.system(.headline, design: .default).weight(.bold)).foregroundStyle(.white).lineLimit(1)
                         Spacer()
                         ProcessTimeLabel(state: running)
                     }

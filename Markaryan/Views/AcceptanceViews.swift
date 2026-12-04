@@ -446,7 +446,7 @@ struct AcceptanceView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("ПРИЁМКА БЕЗ ПРИЁМЩИКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.goldLight)
-            Text("Проверьте ремонт или новостройку сами").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(.white)
+            Text("Проверьте ремонт или новостройку сами").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(.white)
             Text("iPhone Pro меряет ровность стен и пола по нормам СП и рисует карту отклонений. ИИ находит дефекты на фото. В конце — акт осмотра с фото и нормами для застройщика или бригады.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
         }
@@ -476,7 +476,7 @@ struct AcceptanceView: View {
 
     private var howTo: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("КАК ПРОВЕРИТЬ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("КАК ПРОВЕРИТЬ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Label("Впишите комнату и измерьте каждую стену, пол и потолок — по одному замеру на участок 1–1,5 м", systemImage: "1.circle.fill")
             Label("Снимите вблизи всё подозрительное: швы плитки, углы, окна, двери, стыки — ИИ отметит дефекты на фото", systemImage: "2.circle.fill")
             Label("Нажмите «Акт осмотра» — PDF с фото, мм и пунктами норм. Замечания одной кнопкой станут задачами бригаде", systemImage: "3.circle.fill")

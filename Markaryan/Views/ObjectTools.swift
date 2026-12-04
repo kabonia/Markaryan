@@ -119,7 +119,7 @@ struct ObjectPurchaseView: View {
     private func priceCard(_ estimate: MarketEstimate) -> some View {
         let total = estimate.items.reduce(0) { $0 + $1.total }
         return VStack(alignment: .leading, spacing: 10) {
-            Text("ЦЕНЫ · \(estimate.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ЦЕНЫ · \(estimate.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
             ForEach(estimate.items) { row in
                 HStack { Text(row.name.tr).font(.footnote); Spacer(); Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit()) }
@@ -357,7 +357,7 @@ struct ObjectToolsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ВЕСЬ ОБЪЕКТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ВЕСЬ ОБЪЕКТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             NavigationLink { ObjectPurchaseView() } label: {
                 AppTabRow(icon: "cart.fill", title: "Закупка объекта", subtitle: "Материалы всех комнат и расчётов одним списком, с ценами и отметкой «куплено»")
             }

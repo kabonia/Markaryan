@@ -62,7 +62,7 @@ struct QuoteCheckView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("ПРОВЕРКА СМЕТЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.goldLight)
-                    Text("Не переплачивайте подрядчику").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(.white)
+                    Text("Не переплачивайте подрядчику").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(.white)
                     Text("Сфотографируйте смету или загрузите PDF. Сверим каждую строку с ценами вашего города — со ссылками на предложения — и покажем, где завышено и что забыли.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                 }
@@ -119,7 +119,7 @@ struct QuoteCheckView: View {
 
     @ViewBuilder private func resultView(_ reading: QuoteReading) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(reading.contractor.map { "СМЕТА · \($0.uppercased())" } ?? "СМЕТА ПОДРЯДЧИКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text(reading.contractor.map { "СМЕТА · \($0.uppercased())" } ?? "СМЕТА ПОДРЯДЧИКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             HStack {
                 PlanStat(value: CalculationEngine.money(quoteTotal), title: "У подрядчика")
                 PlanStat(value: CalculationEngine.money(marketTotal), title: "По рынку \(city)")
@@ -152,7 +152,7 @@ struct QuoteCheckView: View {
 
         if let missing = reading.possiblyMissing, !missing.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("ВОЗМОЖНО, ЗАБЫЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("ВОЗМОЖНО, ЗАБЫЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ForEach(missing, id: \.self) { Label($0, systemImage: "plus.circle").font(.footnote) }
                 Text("Спросите подрядчика: входит ли это в цену или будет доплатой потом.").font(.caption).foregroundStyle(Theme.muted)
             }
@@ -310,8 +310,8 @@ struct ReceiptScanView: View {
 
     private func resultCard(_ r: ReceiptReading) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text((r.store ?? "ЧЕК").uppercased() + (r.date.map { " · \($0)" } ?? "")).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-            Text(CalculationEngine.money(r.total)).font(.system(.title, design: .serif, weight: .bold)).monospacedDigit()
+            Text((r.store ?? "ЧЕК").uppercased() + (r.date.map { " · \($0)" } ?? "")).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(CalculationEngine.money(r.total)).font(.system(.title, design: .default, weight: .bold)).monospacedDigit()
             ForEach((r.items ?? []).prefix(8), id: \.self) { item in
                 HStack { Text(item.name.tr).font(.caption).lineLimit(1); Spacer(); Text(CalculationEngine.money(item.sum)).font(.caption.monospacedDigit()) }
             }
@@ -426,7 +426,7 @@ struct PhotoRoomView: View {
 
     private func sizesCard(_ r: PhotoRoomReading) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("РАЗМЕРЫ ПО ФОТО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("РАЗМЕРЫ ПО ФОТО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             TextField("Название", text: $name).padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
             HStack(spacing: 10) {
                 field("Длина, м", $length); field("Ширина, м", $width); field("Высота, м", $height)

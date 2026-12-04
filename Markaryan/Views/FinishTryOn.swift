@@ -363,7 +363,7 @@ struct FinishTryOnPromo: View {
             if compact {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Примерка отделки").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                        Text("Примерка отделки").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                         Text("Краска, пол и потолок — на фото вашей комнаты, со светом и тенями как в жизни").font(.caption).foregroundStyle(Theme.muted)
                             .multilineTextAlignment(.leading)
                     }

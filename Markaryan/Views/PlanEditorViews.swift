@@ -1188,7 +1188,7 @@ struct PlanEditorView: View {
                     Label(notice.tr, systemImage: "checkmark.circle").font(.footnote).foregroundStyle(Theme.success)
                 }
 
-                Text("СТЕНЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("СТЕНЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ForEach(walls, id: \.number) { wall in
                     row(title: "Стена \(wall.number)", value: "\(PlanEditor.meters(wall.length)) м", icon: "ruler", onDelete: { wallToRemove = wall.number }) {
                         wallNumber = wall.number
@@ -1203,7 +1203,7 @@ struct PlanEditorView: View {
                 Button { straighten() } label: { SecondaryActionLabel(title: "Выпрямить углы", icon: "square.dashed") }
                     .buttonStyle(PremiumPressStyle())
 
-                Text("ДВЕРИ И ОКНА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold).padding(.top, 6)
+                Text("ДВЕРИ И ОКНА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted).padding(.top, 6)
                 let rows = openingRows(plan)
                 if rows.isEmpty {
                     Text("На плане нет дверей и окон. Добавьте их, чтобы мебель не закрывала проходы и окна.").font(.caption).foregroundStyle(Theme.muted)
@@ -1219,7 +1219,7 @@ struct PlanEditorView: View {
                 .buttonStyle(PremiumPressStyle())
 
                 if !plan.objects.isEmpty {
-                    Text("ПРЕДМЕТЫ СО СКАНА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold).padding(.top, 6)
+                    Text("ПРЕДМЕТЫ СО СКАНА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted).padding(.top, 6)
                     ForEach(plan.objects) { object in
                         HStack(spacing: 12) {
                             Image(systemName: "shippingbox").foregroundStyle(Theme.orange).frame(width: 24)

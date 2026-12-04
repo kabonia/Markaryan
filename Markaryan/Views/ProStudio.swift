@@ -451,7 +451,7 @@ extension ProStudioView {
 
     private func header(_ title: String, _ detail: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(title).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1)
             Spacer(minLength: 6)
             if let detail { Text(detail).font(.caption).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1) }
         }
@@ -1046,7 +1046,7 @@ struct ProStudioCard: View {
             Image(systemName: "cube.transparent").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
                 .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
             VStack(alignment: .leading, spacing: 3) {
-                Text("3D‑студия на весь экран").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                Text("3D‑студия на весь экран").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
                 Text(subtitle.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)

@@ -122,7 +122,7 @@ struct CineWalkPlayer: View {
         if let map, rooms.indices.contains(state.shot), let r = rooms[state.shot], map.rooms.indices.contains(r) {
             let room = map.rooms[r]
             Text(room.name + " · " + Units.area(room.area))
-                .font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(.white)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(.black.opacity(0.4), in: Capsule())
                 .padding(12)

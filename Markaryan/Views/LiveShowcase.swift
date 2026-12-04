@@ -550,7 +550,7 @@ struct ShowcasePage: View {
                             .fixedSize()
                     }
                 }
-                Text(item.title.tr).font(.system(size: 31, weight: .bold, design: .serif)).foregroundStyle(.white)
+                Text(item.title.tr).font(.system(size: 31, weight: .bold, design: .default)).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("Зачем:").font(.subheadline.weight(.bold)).foregroundStyle(Theme.goldLight)
@@ -1160,7 +1160,7 @@ struct ShowcaseHowto: View {
                 .padding(.top, 8)
                 Spacer()
                 Text(String(format: "ШАГ %lld ИЗ %lld".tr, step + 1, item.steps.count)).font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
-                Text(item.steps[step].tr).font(.system(size: 30, weight: .bold, design: .serif)).foregroundStyle(.white)
+                Text(item.steps[step].tr).font(.system(size: 30, weight: .bold, design: .default)).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                     .id(step).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 Button { onTry() } label: {

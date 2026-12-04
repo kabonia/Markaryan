@@ -154,10 +154,10 @@ struct HomeProjectPath: View {
                         Text("Все функции")
                         Image(systemName: "chevron.right").font(.caption.weight(.bold))
                     }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.gold)
+                    .font(.body).foregroundStyle(Theme.orange)
                 }
             }
-            .padding(.top, 6)
+            .padding(.top, 18)
             ForEach(ShowcaseStep.allCases) { step in
                 Button { Haptics.tap(); onStep(step) } label: {
                     HomeStepCard(step: step, status: done.contains(step) ? .done : step == now ? .now : .next, live: step == now && !paused)
@@ -182,13 +182,13 @@ struct HomeWelcomeCard: View {
                            startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 10) {
                 Text(String(format: "ДОБРО ПОЖАЛОВАТЬ В %@".tr, Brand.name.uppercased()))
-                    .font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
+                    .font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.85))
                 Spacer(minLength: 0)
                 Text("Ремонт и стройка — увидеть, посчитать, проконтролировать")
-                    .font(.system(size: 27, weight: .bold, design: .serif)).foregroundStyle(.white)
+                    .font(.system(size: 28, weight: .bold)).tracking(-0.5).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("Как:").font(.subheadline.weight(.bold)).foregroundStyle(Theme.goldLight)
+                    Text("Как:").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                     Text("4 шага — от замера камерой до приёмки работ. Каждый можно посмотреть вживую.")
                         .font(.subheadline).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
                 }
@@ -202,9 +202,8 @@ struct HomeWelcomeCard: View {
                 }
                 Button(action: onStart) {
                     Text("Начать свой проект").font(.headline).foregroundStyle(Theme.ink)
-                        .frame(maxWidth: .infinity).frame(height: 52)
-                        .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .shadow(color: Lux.goldMid.opacity(0.4), radius: 12, y: 5)
+                        .frame(maxWidth: .infinity).frame(height: 54)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(PremiumPressStyle())
                 .padding(.top, 4)
@@ -214,18 +213,17 @@ struct HomeWelcomeCard: View {
                             .frame(width: 24, height: 24).background(.white, in: Circle())
                         Text("Сначала посмотреть, что умеет").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                     }
-                    .frame(maxWidth: .infinity).frame(height: 48)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.3), lineWidth: 1))
+                    .frame(maxWidth: .infinity).frame(height: 50)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .environment(\.colorScheme, .dark)
                 }
                 .buttonStyle(PremiumPressStyle())
             }
             .padding(18)
         }
-        .frame(height: 540)
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
+        .frame(height: 500)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 16, y: 8)
     }
 }
 
@@ -248,14 +246,14 @@ struct HomePathProgress: View {
             ZStack {
                 Circle().stroke(Theme.ink.opacity(0.08), lineWidth: 7)
                 Circle().trim(from: 0, to: shown ? fraction : 0)
-                    .stroke(LinearGradient(colors: [Theme.success, Lux.goldMid], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    .stroke(Theme.orange,
                             style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Text("\(done.count)/\(ShowcaseStep.allCases.count)").font(.system(size: 17, weight: .bold, design: .serif)).foregroundStyle(Theme.ink)
+                Text("\(done.count)/\(ShowcaseStep.allCases.count)").font(.system(size: 17, weight: .bold, design: .default)).foregroundStyle(Theme.ink)
             }
             .frame(width: 58, height: 58)
             VStack(alignment: .leading, spacing: 3) {
-                Text("МОЙ ПРОЕКТ").font(.caption2.weight(.heavy)).tracking(1.3).foregroundStyle(Theme.gold)
+                Text("МОЙ ПРОЕКТ").font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(Theme.muted)
                 Text(name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
                 Text(status).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
             }
@@ -263,8 +261,7 @@ struct HomePathProgress: View {
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
         }
         .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+        .panelCard(22)
         .onAppear { withAnimation(.easeOut(duration: 1.1).delay(0.2)) { shown = true } }
     }
 }
@@ -288,9 +285,9 @@ struct HomeStepCard: View {
                 HStack(spacing: 8) {
                     Text("\(step.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
                         .frame(width: 24, height: 24).background(Lux.goldGradient, in: Circle())
-                    Text(String(format: "ШАГ %lld".tr, step.number)).font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
+                    Text(String(format: "ШАГ %lld".tr, step.number)).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.85))
                 }
-                Text(step.title.tr).font(.system(size: 25, weight: .bold, design: .serif)).foregroundStyle(.white).padding(.top, 3)
+                Text(step.title.tr).font(.system(size: 25, weight: .bold, design: .default)).foregroundStyle(.white).padding(.top, 3)
                 Text(step.lead.tr).font(.footnote).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
                 Spacer(minLength: 6)
                 HStack(spacing: 7) {
@@ -308,9 +305,9 @@ struct HomeStepCard: View {
         .frame(height: 158)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay {
-            if status == .now { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 2) }
+            if status == .now { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.orange, lineWidth: 3) }
         }
-        .shadow(color: status == .now ? Lux.goldMid.opacity(0.35) : .black.opacity(0.14), radius: status == .now ? 16 : 12, y: 8)
+        .shadow(color: .black.opacity(status == .now ? 0.16 : 0.08), radius: 12, y: 6)
         .accessibilityElement(children: .combine)
     }
 
@@ -320,8 +317,8 @@ struct HomeStepCard: View {
             Label("Готово", systemImage: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(.white)
                 .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.success.opacity(0.92), in: Capsule())
         case .now:
-            Text("Сейчас").font(.caption2.weight(.heavy)).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 9).padding(.vertical, 5).background(Lux.goldGradient, in: Capsule())
+            Text("Сейчас").font(.caption2.weight(.heavy)).foregroundStyle(.white)
+                .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.orange, in: Capsule())
         case .next:
             Text("Дальше").font(.caption2.weight(.heavy)).foregroundStyle(.white)
                 .padding(.horizontal, 9).padding(.vertical, 5).background(.white.opacity(0.2), in: Capsule())
@@ -352,8 +349,8 @@ struct AllFeaturesView: View {
                 ForEach(steps) { step in
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 10) {
-                            Text("\(step.number)").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
-                                .frame(width: 32, height: 32).background(Lux.goldGradient, in: Circle())
+                            Text("\(step.number)").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                                .frame(width: 32, height: 32).background(Theme.orange, in: Circle())
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(String(format: "Шаг %lld · %@".tr, step.number, step.title.tr)).font(.headline).foregroundStyle(Theme.ink)
                                 Text(step.lead.tr).font(.caption).foregroundStyle(Theme.muted)
@@ -392,8 +389,8 @@ struct AllFeaturesView: View {
                         HStack(spacing: 6) {
                             Text(item.name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                             if let tag = item.tag {
-                                Text(tag.tr.uppercased()).font(.system(size: 9, weight: .heavy)).tracking(0.6).foregroundStyle(Theme.ink)
-                                    .padding(.horizontal, 6).padding(.vertical, 2).background(Lux.goldGradient, in: Capsule())
+                                Text(tag.tr.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.5).foregroundStyle(Theme.orange)
+                                    .padding(.horizontal, 6).padding(.vertical, 3).background(Theme.accentTint, in: Capsule())
                                     .fixedSize()
                             }
                         }
@@ -409,8 +406,8 @@ struct AllFeaturesView: View {
                 Haptics.tap()
                 if let onWatch { onWatch(item) } else { watch = ShowcaseStart(item: item.id, step: item.step) }
             } label: {
-                Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
-                    .frame(width: 36, height: 36).background(Lux.goldGradient, in: Circle())
+                Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.orange)
+                    .frame(width: 36, height: 36).background(Theme.accentTint, in: Circle())
             }
             .buttonStyle(PremiumPressStyle())
             .accessibilityLabel(String(format: "Посмотреть вживую: %@".tr, item.name.tr))
@@ -422,7 +419,7 @@ struct AllFeaturesView: View {
     private var tariffs: some View {
         NavigationLink { BillingView() } label: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("ТАРИФЫ И КРЕДИТЫ").font(.caption.weight(.heavy)).tracking(1.3).foregroundStyle(Theme.gold)
+                Text("ТАРИФЫ И КРЕДИТЫ").font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(Theme.muted)
                 Text("Что бесплатно, что за кредиты, подписка и пакеты — на одном экране").font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 5) {

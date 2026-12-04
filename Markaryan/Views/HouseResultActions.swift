@@ -111,7 +111,7 @@ struct HouseNextSteps: View {
 
     private var estimateCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("СМЕТА ПО ЭТИМ РАЗМЕРАМ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("СМЕТА ПО ЭТИМ РАЗМЕРАМ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text("Дом \(CalculationEngine.format(params.length)) × \(CalculationEngine.format(params.width)) м, \(params.floors) эт., кровля \(Int(params.pitch))° — из обмера. Выберите материалы:")
                 .font(.caption).foregroundStyle(Theme.muted)
             OptionChips(HouseOptions.walls, selection: Binding(get: { params.walls }, set: { params.walls = $0; params.wallThick = 0 }), title: "Стены")
@@ -145,7 +145,7 @@ struct HouseNextSteps: View {
 
     private func estimateSummary(_ r: DocEstimateResult) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(CalculationEngine.money(r.totals.typical.total)).font(.system(.title, design: .serif, weight: .bold)).monospacedDigit()
+            Text(CalculationEngine.money(r.totals.typical.total)).font(.system(.title, design: .default, weight: .bold)).monospacedDigit()
             Text("Диапазон рынка: \(CalculationEngine.money(r.totals.low.total)) – \(CalculationEngine.money(r.totals.high.total))")
                 .font(.caption).foregroundStyle(Theme.muted)
             HStack {
@@ -245,7 +245,7 @@ struct HouseVisualCard: View {
 
     private var visualCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ДОМ С ЭТОЙ ОТДЕЛКОЙ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ДОМ С ЭТОЙ ОТДЕЛКОЙ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text(hasModel ? "Нарисуем ваш дом по 3D‑модели — с фасадом и кровлей из сметы. Поверните модель выше, чтобы выбрать ракурс."
                           : "Нарисуем дом по размерам обмера — с фасадом и кровлей из сметы.")
                 .font(.caption).foregroundStyle(Theme.muted)
@@ -311,7 +311,7 @@ struct HouseScansInline: View {
         VStack(alignment: .leading, spacing: 10) {
             if !scans.isEmpty {
                 HStack {
-                    Text("МОИ ОБМЕРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("МОИ ОБМЕРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     Spacer()
                     if scans.count > 3 { Button("Все") { showAll = true }.font(.caption.weight(.semibold)) }
                 }

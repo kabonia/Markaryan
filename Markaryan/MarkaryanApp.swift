@@ -54,13 +54,13 @@ struct SplashView: View {
         ZStack {
             Color("LaunchBackground").ignoresSafeArea()
             Lux.backdrop.ignoresSafeArea().opacity(revealed ? 1 : 0)
-            RadialGradient(colors: [Lux.goldMid.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 260)
+            RadialGradient(colors: [Color.white.opacity(0.10), .clear], center: .center, startRadius: 0, endRadius: 260)
                 .ignoresSafeArea().opacity(revealed ? 1 : 0)
             Image("LaunchLogo").resizable().frame(width: 240, height: 240)
                 .scaleEffect(revealed ? 1.04 : 1)
             VStack(spacing: 10) {
-                Text(Brand.name).font(.system(size: 34, weight: .bold, design: .serif)).foregroundStyle(Lux.goldGradient)
-                Text("Сметы · замеры · дизайн").font(.footnote.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.goldLight.opacity(0.8))
+                Text(Brand.name).font(.system(size: 34, weight: .bold)).tracking(-0.6).foregroundStyle(.white)
+                Text("Сметы · замеры · дизайн").font(.subheadline).foregroundStyle(.white.opacity(0.6))
                 SplashRuler(progress: measured ? 1 : 0).frame(width: 200, height: 18).padding(.top, 14)
             }
             .offset(y: 190)
@@ -79,11 +79,10 @@ struct SplashRuler: View, Animatable {
             let w = geo.size.width
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.10)).frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
-                Capsule().fill(Lux.goldGradient).frame(width: w * progress, height: 3).frame(maxHeight: .infinity, alignment: .bottom)
-                    .shadow(color: Lux.goldBright.opacity(0.7), radius: 4)
+                Capsule().fill(.white).frame(width: w * progress, height: 3).frame(maxHeight: .infinity, alignment: .bottom)
                 ForEach(0...20, id: \.self) { i in
                     let x = w * Double(i) / 20
-                    Rectangle().fill(Double(i) / 20 <= progress ? Lux.goldBright : .white.opacity(0.25))
+                    Rectangle().fill(Double(i) / 20 <= progress ? Color.white : Color.white.opacity(0.25))
                         .frame(width: 1, height: i % 5 == 0 ? 12 : 6)
                         .position(x: x, y: geo.size.height - 3 - (i % 5 == 0 ? 6 : 3))
                 }
@@ -155,12 +154,11 @@ struct PrimaryButton: View {
     var icon = "plus"
     let action: () -> Void
     var body: some View {
+        // Главное действие экрана: одна заметная кнопка во всю ширину, подпись по центру.
         Button { Haptics.tap(); action() } label: {
-            HStack { Text(title.tr).fontWeight(.semibold); Spacer(); Image(systemName: icon) }
-                .padding(18).foregroundStyle(Theme.onAccent)
-                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
-                .shadow(color: Theme.orange.opacity(0.28), radius: 14, y: 6)
+            HStack(spacing: 8) { Text(title.tr).font(.headline); Image(systemName: icon).font(.subheadline.weight(.semibold)) }
+                .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16).foregroundStyle(Theme.onAccent)
+                .background(Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -170,9 +168,9 @@ struct SecondaryActionLabel: View {
     let title: String
     let icon: String
     var body: some View {
-        Label(title.tr, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
-            .frame(maxWidth: .infinity).padding(15).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.orange.opacity(0.14), lineWidth: 0.6))
+        Label(title.tr, systemImage: icon).font(.headline).foregroundStyle(Theme.orange)
+            .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 struct PremiumPressStyle: ButtonStyle {
@@ -189,11 +187,11 @@ struct PremiumCardPressStyle: ButtonStyle {
 struct SectionTitle: View {
     let eyebrow: String
     let title: String
-    var body: some View { VStack(alignment: .leading, spacing: 10) { Text(eyebrow.tr.uppercased()).font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.gold); Text(title.tr).font(.system(.title2, design: .serif, weight: .bold)).tracking(-0.3).foregroundStyle(Theme.ink) }.accessibilityElement(children: .combine) }
+    var body: some View { VStack(alignment: .leading, spacing: 4) { Text(eyebrow.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted); Text(title.tr).font(.title.bold()).tracking(-0.4).foregroundStyle(Theme.ink) }.accessibilityElement(children: .combine) }
 }
 struct InfoNote: View {
     let text: String
-    var body: some View { Label { Text(text.tr).font(.footnote).foregroundStyle(Theme.muted) } icon: { Image(systemName: "info.circle").foregroundStyle(Theme.orange) }.padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16) }
+    var body: some View { Label { Text(text.tr).font(.footnote).foregroundStyle(Theme.muted) } icon: { Image(systemName: "info.circle.fill").foregroundStyle(Theme.muted.opacity(0.7)) }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Theme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous)) }
 }
 struct RootView: View {
     @EnvironmentObject private var store: AppStore
@@ -206,9 +204,9 @@ struct RootView: View {
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: $store.tab) {
-                Tab("Главная", systemImage: "square.grid.2x2.fill", value: 0) { NavigationStack { HomeView() } }
+                Tab("Главная", systemImage: "house.fill", value: 0) { NavigationStack { HomeView() } }
                 Tab("Смета", systemImage: "doc.text.fill", value: 1) { NavigationStack { CalculatorsView() } }
-                Tab("Дизайн", systemImage: "cube.transparent.fill", value: 2) { NavigationStack { FloorPlansView() } }
+                Tab("Дизайн", systemImage: "paintbrush.pointed.fill", value: 2) { NavigationStack { FloorPlansView() } }
                 Tab("Проект", systemImage: "folder.fill", value: 3) { NavigationStack { ProjectsTabView() } }
                 Tab("Профиль", systemImage: "person.crop.circle", value: 4) { NavigationStack { ProfileTabView() } }
                     .badge(support.unread)
@@ -217,13 +215,13 @@ struct RootView: View {
         } else {
             TabView(selection: $store.tab) {
                 NavigationStack { HomeView() }
-                    .tabItem { Label("Главная", systemImage: "square.grid.2x2.fill") }
+                    .tabItem { Label("Главная", systemImage: "house.fill") }
                     .tag(0)
                 NavigationStack { CalculatorsView() }
                     .tabItem { Label("Смета", systemImage: "doc.text.fill") }
                     .tag(1)
                 NavigationStack { FloorPlansView() }
-                    .tabItem { Label("Дизайн", systemImage: "cube.transparent.fill") }
+                    .tabItem { Label("Дизайн", systemImage: "paintbrush.pointed.fill") }
                     .tag(2)
                 NavigationStack { ProjectsTabView() }
                     .tabItem { Label("Проект", systemImage: "folder.fill") }
@@ -239,7 +237,7 @@ struct RootView: View {
     var body: some View {
         tabs
         .tint(Theme.orange)
-        .toolbarBackground(Theme.background, for: .tabBar)
+        .toolbarBackground(.regularMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .toolbarColorScheme(.light, for: .tabBar)
         .onChange(of: store.tab) { _, _ in Haptics.tap() }

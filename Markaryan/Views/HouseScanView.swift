@@ -129,7 +129,7 @@ struct HouseScanView: View {
                 Image(systemName: "house.lodge").font(.system(size: 50, weight: .semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 96, height: 96).background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Theme.goldLight.opacity(0.5), lineWidth: 1))
-                Text("3D‑обмер дома").font(.system(.largeTitle, design: .serif, weight: .bold)).tracking(-0.5)
+                Text("3D‑обмер дома").font(.system(.largeTitle, design: .default, weight: .bold)).tracking(-0.5)
                 StepsBar(steps: ["Участок", "Обход дома", "Макет"], current: 0, hint: "по желанию впишите участок — затем «Начать обход»")
                 Text("Обойдите дом с iPhone — получите точный 3D‑макет дома с размерами стен, окон и крыши. Потом в нём можно менять крышу, фасад и окна и сразу видеть смету.")
                     .foregroundStyle(Theme.muted)
@@ -206,7 +206,7 @@ struct HouseScanView: View {
 
     private var pendingList: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("НЕОТПРАВЛЕННЫЕ И В ОБРАБОТКЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("НЕОТПРАВЛЕННЫЕ И В ОБРАБОТКЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             ForEach(pending) { item in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -432,7 +432,7 @@ struct HouseScanView: View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer()
             Image(systemName: "checkmark.seal.fill").font(.system(size: 54)).foregroundStyle(Theme.success)
-            Text("Скан на обработке").font(.system(.title, design: .serif, weight: .bold))
+            Text("Скан на обработке").font(.system(.title, design: .default, weight: .bold))
             Text(resultText ?? "Макет будет готов через несколько минут.").foregroundStyle(Theme.muted)
             Text("Можно не уходить: как только макет будет готов, он откроется здесь — с размерами, сметой и визуализацией.")
                 .font(.footnote).foregroundStyle(Theme.muted)

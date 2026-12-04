@@ -102,8 +102,8 @@ struct ObjectContextChip: View {
             }
             .foregroundStyle(store.inObject ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(store.inObject ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panel), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+            .padding(.vertical, 2)
+            .background(store.inObject ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Theme.panel), in: Capsule())
         }
         .accessibilityLabel(store.inObject ? "Объект: \(store.projectDisplayName)" : "Работа без объекта")
         .alert("Новый объект", isPresented: $newObject) {
@@ -124,7 +124,7 @@ struct ObjectLinkedItems: View {
     var body: some View {
         if let object = store.activeProjectID, store.inObject, links.count(in: object) > 0 {
             VStack(alignment: .leading, spacing: 10) {
-                Text("ДОБАВЛЕНО В ОБЪЕКТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("ДОБАВЛЕНО В ОБЪЕКТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ForEach(ObjectLinks.Kind.allCases, id: \.self) { kind in
                     let items = links.items(in: object, kind: kind)
                     if !items.isEmpty {

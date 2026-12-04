@@ -231,11 +231,10 @@ struct HelperButton: View {
         Button { Haptics.tap(); helper.isOpen = true } label: {
             Image(systemName: "sparkles")
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(Theme.goldLight)
+                .foregroundStyle(.white)
                 .frame(width: 54, height: 54)
-                .background(Theme.heroGradient, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.goldHairline, lineWidth: 1))
-                .shadow(color: Theme.orange.opacity(0.35), radius: 14, y: 6)
+                .background(Theme.orange, in: Circle())
+                .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
         }
         .accessibilityLabel("ИИ‑помощник")
     }

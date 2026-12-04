@@ -156,7 +156,7 @@ private struct ProjectWorkspaceSelectionCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(isActive ? Theme.orange.opacity(0.7) : Color.white.opacity(0.08), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(isActive ? Theme.orange : Color.clear, lineWidth: 2))
     }
 }
 
@@ -405,7 +405,7 @@ struct ProfileTabView: View {
                 }
                 .buttonStyle(PremiumCardPressStyle())
 
-                Text("ПРИЛОЖЕНИЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold).padding(.top, 6)
+                Text("Приложение").font(.title3.bold()).foregroundStyle(Theme.ink).padding(.top, 10)
                 ShareLink(item: Brand.inviteText) {
                     AppTabRow(icon: "gift.fill", title: "Поделиться приложением", subtitle: "Отправьте калькуляторы и смету тем, кто строится")
                 }
@@ -554,14 +554,14 @@ struct AppTabRow: View {
             Image(systemName: icon)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.orange)
-                .frame(width: 42, height: 42)
-                .background(Theme.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                .frame(width: 40, height: 40)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted.opacity(0.55))
         }
         .padding(14)
         .panelCard(18)

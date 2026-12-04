@@ -80,7 +80,7 @@ struct ObjectDashboard: View {
     private var moneyCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("ДЕНЬГИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("ДЕНЬГИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 Spacer()
                 NavigationLink { ProjectBudgetTrackerView() } label: { Text("Статьи и траты").font(.caption.weight(.semibold)) }
             }
@@ -203,7 +203,7 @@ struct ObjectDashboard: View {
         let done = list.filter(\.done).count
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("ЭТАПЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("ЭТАПЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 Spacer()
                 Text("\(done) из \(list.count)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.orange)
             }
@@ -245,7 +245,7 @@ struct ObjectDashboard: View {
         let open = store.projectTasks.filter { $0.status != .done }.sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("БЛИЖАЙШИЕ ЗАДАЧИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("БЛИЖАЙШИЕ ЗАДАЧИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 Spacer()
                 NavigationLink { ProjectTasksView() } label: { Text(open.isEmpty ? "Добавить" : "Все \(store.projectTasks.count)").font(.caption.weight(.semibold)) }
             }
@@ -524,7 +524,7 @@ struct ObjectShareCard: View {
         let id = store.activeProjectID ?? AppStore.looseWorkID
         let code = ObjectSync.code(id)
         VStack(alignment: .leading, spacing: 10) {
-            Text("СОВМЕСТНЫЙ ДОСТУП").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("СОВМЕСТНЫЙ ДОСТУП").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             if let code {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

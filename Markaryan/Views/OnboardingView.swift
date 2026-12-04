@@ -170,6 +170,8 @@ struct OnboardingView: View {
                 }
             }
             .animation(.spring(response: 0.5, dampingFraction: 0.8), value: step)
+            .accessibilityElement()
+            .accessibilityLabel(Text(String(format: "%lld из %lld".tr, step, steps - 1)))
             Button("Пропустить") { finish(start: false) }
                 .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
         }
@@ -195,8 +197,7 @@ struct OnboardingView: View {
                 ZStack {
                     DemoApartmentVisual(showMap: true, restart: liveShown)
                         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 1.2))
-                        .shadow(color: Lux.goldMid.opacity(0.3), radius: 24, y: 10)
+                        .shadow(color: .black.opacity(0.5), radius: 24, y: 10)
                         .padding(.horizontal, 18).padding(.vertical, 8)
                         .opacity(liveShown ? 1 : 0)
                         .scaleEffect(liveShown ? 1 : 0.94)
@@ -213,15 +214,12 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
                         AppMark(size: 30)
-                        Text(Brand.name).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.goldLight)
+                        Text(Brand.name).font(.headline).foregroundStyle(.white.opacity(0.85))
                     }
                     Text("Ремонт и стройка,\nкоторые видно заранее")
-                        .font(.system(size: 36, weight: .bold, design: .serif)).tracking(-0.8)
-                        .foregroundStyle(LinearGradient(colors: [.white, Lux.goldBright], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .font(.system(size: 36, weight: .bold)).tracking(-0.9)
+                        .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
-                        .overlay(OnboardingShine(reduceMotion: reduceMotion).mask {
-                            Text("Ремонт и стройка,\nкоторые видно заранее").font(.system(size: 36, weight: .bold, design: .serif)).tracking(-0.8)
-                        })
                     Text("Сканируйте, проектируйте, считайте и гуляйте по будущему ремонту — прямо на iPhone.")
                         .font(.body).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
                 }
@@ -264,7 +262,6 @@ struct OnboardingView: View {
                 powersVisual(g)
                     .frame(height: 230).frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
                     .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
                     .padding(.top, 6)
                 header(g.title.tr.uppercased(), "Вот что вы получите", nil)
@@ -343,7 +340,7 @@ struct OnboardingView: View {
         return ScrollView {
             VStack(spacing: 16) {
                 OnboardingSuccessBurst(reduceMotion: reduceMotion).frame(width: 190, height: 190).padding(.top, 14)
-                Text("Всё готово!").font(.system(size: 34, weight: .bold, design: .serif)).foregroundStyle(.white)
+                Text("Всё готово!").font(.system(size: 34, weight: .bold)).tracking(-0.8).foregroundStyle(.white)
                 Text("Первый результат — уже через минуту.").font(.body).foregroundStyle(.white.opacity(0.7))
                 VStack(alignment: .leading, spacing: 12) {
                     trust("gift.fill", "Калькуляторы, сканы, AR‑рулетка и 3D‑прогулка — бесплатно")
@@ -398,8 +395,8 @@ struct OnboardingView: View {
 
     private func header(_ eyebrow: String, _ title: String, _ text: String?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(eyebrow.tr).font(.caption.weight(.heavy)).tracking(1.6).foregroundStyle(Theme.goldLight)
-            Text(title.tr).font(.system(size: 32, weight: .bold, design: .serif)).tracking(-0.6).foregroundStyle(.white)
+            Text(eyebrow.tr).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.6))
+            Text(title.tr).font(.system(size: 34, weight: .bold)).tracking(-0.8).foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
             if let text { Text(text.tr).font(.subheadline).foregroundStyle(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true) }
         }
@@ -439,14 +436,12 @@ struct OnboardingView: View {
 
 private extension View {
     func onboardingGlass() -> some View {
-        background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(LinearGradient(colors: [Theme.goldLight.opacity(0.4), .white.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+        background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
     func onboardingChip() -> some View {
         font(.subheadline.weight(.semibold)).foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(.white.opacity(0.1), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.15), lineWidth: 1))
+            .background(.white.opacity(0.14), in: Capsule())
     }
 }
 
@@ -462,10 +457,8 @@ struct OnboardingGoldButton: View {
                 Image(systemName: icon).font(.headline)
             }
             .foregroundStyle(Theme.ink)
-            .frame(maxWidth: .infinity).padding(.vertical, 18)
-            .background(Lux.goldGradient, in: Capsule())
-            .overlay(OnboardingShine(reduceMotion: reduceMotion).clipShape(Capsule()).allowsHitTesting(false))
-            .shadow(color: Lux.goldMid.opacity(0.45), radius: 18, y: 8)
+            .frame(maxWidth: .infinity).frame(minHeight: 56)
+            .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -525,7 +518,7 @@ struct OnboardingGoalCard: View {
                     .frame(width: 56, height: 56)
                     .background(selected ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.08)), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(goal.title.tr).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                    Text(goal.title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
                     Text(goal.subtitle.tr).font(.caption).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -534,8 +527,7 @@ struct OnboardingGoalCard: View {
             }
             .padding(16)
             .background(.white.opacity(selected ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(selected ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.1)), lineWidth: selected ? 1.6 : 1))
-            .shadow(color: selected ? Lux.goldMid.opacity(0.35) : .clear, radius: 16, y: 6)
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(selected ? 0.9 : 0), lineWidth: 2))
             .scaleEffect(selected ? 1.02 : 1)
         }
         .buttonStyle(PremiumCardPressStyle())
@@ -554,9 +546,8 @@ struct OnboardingFeatureRow: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                 .frame(width: 48, height: 48).background(Lux.goldGradient, in: Circle())
-                .shadow(color: Lux.goldMid.opacity(0.4), radius: 10, y: 4)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title.tr).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
                 Text(text.tr).font(.subheadline).foregroundStyle(.white.opacity(0.72)).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)

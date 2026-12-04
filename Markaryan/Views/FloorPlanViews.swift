@@ -260,7 +260,7 @@ struct PlanMeasurementsView: View {
                 }
                 if !walls.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("ПО СТЕНАМ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                        Text("ПО СТЕНАМ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                         FloorPlanCanvas(plan: plan, wallNumbers: true)
                             .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
