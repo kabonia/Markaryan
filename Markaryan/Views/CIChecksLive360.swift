@@ -415,9 +415,7 @@ struct ProStudioDemoRoute: View {
             case "yard": studio.outTool = .yard
             case "sun":
                 studio.outTool = .sun
-                var c = Calendar(identifier: .gregorian)
-                c.timeZone = TimeZone(identifier: "Europe/Moscow") ?? .current
-                if let date = c.date(from: DateComponents(year: 2026, month: 6, day: 21, hour: 19, minute: 30)) { studio.twin?.setSun(date) }
+                studio.sunHour = 19.5
             default: break
             }
         }

@@ -558,7 +558,7 @@ struct TwinObjectState: Codable, Equatable {
 
     /// Ракурс архитектурного фотографа: дом точно по центру кадра 4 : 3, горизонт ровный, дом занимает `fill`
     /// ширины или высоты кадра. `angle` — с какой стороны (радианы вокруг дома), `elevation` — насколько сверху.
-    func frameHouse(_ node: SCNNode, angle: Double, elevation: Double = 0.3, fill: Double = 0.62) {
+    func frameHouse(_ node: SCNNode, angle: Double, elevation: Double = 0.3, fill: Double = 0.62, aspect: Double = 4.0 / 3.0) {
         let points = housePoints
         guard let first = points.first else { return }
         let lo: SIMD3<Double> = points.reduce(first) { simd_min($0, $1) }
@@ -566,7 +566,7 @@ struct TwinObjectState: Codable, Equatable {
         let center: SIMD3<Double> = (lo + hi) / 2
         let vfov: Double = Double(node.camera?.fieldOfView ?? 48) * .pi / 180
         let tanV: Double = tan(vfov / 2)
-        let tanH: Double = tanV * 4 / 3
+        let tanH: Double = tanV * aspect
         let flat: Double = cos(elevation)
         let back = SIMD3<Double>(flat * cos(angle), sin(elevation), flat * sin(angle))
         var distance: Double = max(6, simd_length(hi - lo)) * 1.6

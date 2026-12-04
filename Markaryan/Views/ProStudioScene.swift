@@ -147,6 +147,13 @@ final class ProStudioController: NSObject, ObservableObject {
     let labels = StudioLabels()
     private var dragText: String?
     @Published var evening = false { didSet { applyLight() } }
+    /// Солнце снаружи: час дня 21 июня (6–21).
+    @Published var sunHour = 13.0 { didSet { applySun() } }
+    /// Размер холста — кадр под вертикальный экран телефона (или iPad).
+    var canvasSize: CGSize = .zero { didSet { if canvasSize != oldValue { frameIfNeeded() } } }
+    private var needsFraming = true
+    /// Точка, вокруг которой крутится камера (середина кадра).
+    private var pivot = SCNVector3(0, 0, 0)
     @Published private(set) var canUndo = false
 
     let title: String
@@ -176,6 +183,7 @@ final class ProStudioController: NSObject, ObservableObject {
         setupScene()
         buildRooms()
         frameCamera(top: false)
+        applySun()
         if startOutside || rooms.isEmpty { mode = .outside }
     }
 
@@ -248,19 +256,51 @@ final class ProStudioController: NSObject, ObservableObject {
         return (points.map(\.x).min()!, points.map(\.y).min()!, points.map(\.x).max()!, points.map(\.y).max()!)
     }
 
-    /// Камера: изометрия на всю квартиру или сверху (план).
-    func frameCamera(top: Bool) {
+    /// Камера: изометрия на всю квартиру или сверху (план) — вся квартира в кадре по узкой стороне экрана и чуть выше
+    /// середины (внизу — панель инструментов).
+    func frameCamera(top: Bool, aspect: CGFloat = 0.5) {
         let b = bounds
         let center = SIMD3<Float>(Float(b.minX + b.maxX) / 2, 0, Float(b.minY + b.maxY) / 2)
-        let size = Float(max(b.maxX - b.minX, b.maxY - b.minY, 3))
-        let (azimuth, elevation): (Float, Float) = top ? (0, 1.52) : (0.42, 0.98)
-        let distance = size * (top ? 1.75 : 1.65) + 2
-        camera.simdPosition = center + SIMD3<Float>(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation)) * distance
-        camera.simdOrientation = simd_quatf(simd_float3x3(columns: lookBasis(from: camera.simdPosition, to: center)))
+        let w = Float(b.maxX - b.minX), d = Float(b.maxY - b.minY)
+        let radius = max(1.5, (w * w + d * d).squareRoot() / 2)
+        let vfov = Float(camera.camera?.fieldOfView ?? 38) * .pi / 180
+        let half = min(vfov / 2, atan(tan(vfov / 2) * Float(aspect)))
+        let distance = radius / sin(half) * (top ? 0.92 : 1.0)
+        let (azimuth, elevation): (Float, Float) = top ? (0, 1.5) : (0.42, 0.95)
+        let direction = SIMD3<Float>(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation))
+        let up = lookBasis(from: center + direction * distance, to: center).1
+        var ground = SIMD3<Float>(up.x, 0, up.z)
+        if simd_length(ground) > 1e-4 { ground = simd_normalize(ground) }
+        let aim = center - ground * (radius * 0.28)
+        let eye = aim + direction * distance
+        camera.simdPosition = eye
+        camera.simdOrientation = simd_quatf(simd_float3x3(columns: lookBasis(from: eye, to: aim)))
+        pivot = SCNVector3(aim.x, aim.y, aim.z)
         if let view {
-            view.defaultCameraController.target = SCNVector3(center.x, center.y, center.z)
+            view.defaultCameraController.target = pivot
             view.pointOfView = camera
         }
+    }
+
+    /// Кадр по размеру экрана — один раз при открытии и при смене «Внутри / Снаружи / План».
+    func frameIfNeeded() {
+        guard needsFraming, canvasSize.width > 10, canvasSize.height > 10 else { return }
+        needsFraming = false
+        let aspect = canvasSize.width / canvasSize.height
+        switch mode {
+        case .inside: frameCamera(top: false, aspect: aspect)
+        case .plan: frameCamera(top: true, aspect: aspect)
+        case .outside: if let twin { twin.frameHouse(twin.cameraNode, angle: 0.75, elevation: 0.34, fill: 0.62, aspect: Double(aspect)) }
+        }
+    }
+
+    private func applySun() {
+        guard let twin else { return }
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/Moscow") ?? .current
+        let minutes = Int(((sunHour - sunHour.rounded(.down)) * 60).rounded())
+        let date = c.date(from: DateComponents(year: 2026, month: 6, day: 21, hour: Int(sunHour), minute: minutes)) ?? Date()
+        twin.setSun(date)
     }
 
     /// Оси камеры «смотреть на точку, верх — вертикаль» (без вырождения look(at:)).
@@ -277,8 +317,8 @@ final class ProStudioController: NSObject, ObservableObject {
         self.view = view
         view.scene = scene
         view.pointOfView = camera
-        let b = bounds
-        view.defaultCameraController.target = SCNVector3(Float(b.minX + b.maxX) / 2, 0, Float(b.minY + b.maxY) / 2)
+        view.defaultCameraController.target = pivot
+        frameIfNeeded()
     }
 
     // MARK: Режимы и инструменты
@@ -286,11 +326,9 @@ final class ProStudioController: NSObject, ObservableObject {
     private func modeChanged() {
         selection = nil
         clearMeasure()
-        switch mode {
-        case .inside: buildRooms(); frameCamera(top: false)
-        case .plan: buildRooms(); frameCamera(top: true)
-        case .outside: break
-        }
+        if mode != .outside { buildRooms() }
+        needsFraming = true
+        frameIfNeeded()
     }
 
     private func toolChanged() {

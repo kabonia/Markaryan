@@ -64,7 +64,6 @@ struct ProStudioView: View {
     @State private var render: UIImage?
     @State private var renderBusy = false
     @State private var note: String?
-    @State private var hour = 13.0
     @State private var library: [ImportedModels.Meta] = []
     // Мебель по фото и из файла
     @State private var photoMenu = false
@@ -106,13 +105,13 @@ struct ProStudioView: View {
             VStack(spacing: 10) {
                 topBar
                 modeSwitch
+                if studio.mode == .outside, studio.twinIsSample { sampleBanner }
                 HStack(alignment: .top) {
                     if studio.mode != .plan { rail }
                     Spacer()
                     if studio.mode != .outside, studio.rooms.count > 0 { miniPlan }
                 }
                 .padding(.horizontal, 12)
-                if studio.mode == .outside, studio.twinIsSample { sampleBanner }
                 Spacer()
                 if let note { noteView(note) }
                 dock
@@ -122,6 +121,11 @@ struct ProStudioView: View {
             if renderBusy || recognizing { busy(recognizing ? "ИИ смотрит на фото…" : "Рисуем фотореалистичный рендер этого вида…") }
         }
         .background(Color(white: 0.9))
+        .background(GeometryReader { geo in
+            Color.clear
+                .onAppear { studio.canvasSize = geo.size }
+                .onChange(of: geo.size) { _, size in studio.canvasSize = size }
+        }.ignoresSafeArea())
         .statusBarHidden(false)
         .onAppear {
             if persist { studio.onSave = { plan in store.savePlan(plan) } }
@@ -252,10 +256,11 @@ extension ProStudioView {
         HStack(spacing: 8) {
             glassCircle("xmark", "Закрыть") { dismiss() }
             VStack(alignment: .leading, spacing: 1) {
-                Text(headerTitle.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(headerSubtitle).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(headerTitle.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.75)
+                Text(headerSubtitle).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, 14).padding(.vertical, 7)
+            .layoutPriority(1)
+            .padding(.horizontal, 12).padding(.vertical, 7)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.6), lineWidth: 0.8))
             glassCircle("arrow.uturn.backward", "Отменить") { studio.undo() }
@@ -266,7 +271,7 @@ extension ProStudioView {
             Spacer(minLength: 4)
             Button { makeRender() } label: {
                 Text("Рендер").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Lux.goldGradient, in: Capsule())
                     .shadow(color: Lux.goldMid.opacity(0.35), radius: 8, y: 3)
             }
@@ -290,7 +295,14 @@ extension ProStudioView {
             return String(format: "%lld эт. · кровля %@ м²".tr, floors, ProStudioController.metres(twin.twin.roofArea, digits: 0))
         }
         let area = studio.rooms.reduce(0) { $0 + $1.plan.area }
-        return String(format: "%lld комн. · %@ м²".tr, studio.rooms.count, ProStudioController.metres(area, digits: 0))
+        return Self.rooms(studio.rooms.count) + " · " + String(format: "%@ м²", ProStudioController.metres(area, digits: 0))
+    }
+
+    /// «1 комната», «3 комнаты», «5 комнат».
+    static func rooms(_ n: Int) -> String {
+        let a = n % 10, b = n % 100
+        let key = a == 1 && b != 11 ? "%lld комната" : ((2...4).contains(a) && !(12...14).contains(b) ? "%lld комнаты" : "%lld комнат")
+        return String(format: key.tr, n)
     }
 
     private func houseSize(_ twin: TwinSceneController) -> (Double, Double) {
@@ -447,12 +459,12 @@ extension ProStudioView {
         Text(text.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func chip(_ title: String, on: Bool = false, danger: Bool = false, _ action: @escaping () -> Void) -> some View {
+    private func chip(_ title: String, on: Bool = false, danger: Bool = false, fill: Bool = true, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Text(title.tr).font(.caption.weight(.semibold)).lineLimit(1)
+            Text(title.tr).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(on ? .white : (danger ? Theme.danger : Theme.ink))
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
+                .padding(.horizontal, fill ? 8 : 12).padding(.vertical, 8)
+                .frame(maxWidth: fill ? .infinity : nil)
                 .background(on ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Color.white.opacity(0.7)), in: Capsule())
         }
         .buttonStyle(.plain)
@@ -756,9 +768,11 @@ extension ProStudioView {
                         }
                     }
                 }
-                HStack(spacing: 6) {
-                    ForEach(TwinFacade.allCases) { facade in
-                        chip(Self.short(facade), on: twin.look.facade == facade) { twin.look.facade = facade }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(TwinFacade.allCases) { facade in
+                            chip(Self.short(facade), on: twin.look.facade == facade, fill: false) { twin.look.facade = facade }
+                        }
                     }
                 }
                 Text("Кровля".tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
@@ -767,9 +781,11 @@ extension ProStudioView {
                 header("Кровля".tr, String(format: "%@ м²", ProStudioController.metres(twin.twin.roofArea, digits: 0)))
                 sub("Покрытие и цвет — сразу на доме и в ведомости материалов")
                 roofColors(twin)
-                HStack(spacing: 6) {
-                    ForEach(TwinCovering.allCases) { covering in
-                        chip(Self.short(covering), on: twin.look.covering == covering) { twin.look.covering = covering }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(TwinCovering.allCases) { covering in
+                            chip(Self.short(covering), on: twin.look.covering == covering, fill: false) { twin.look.covering = covering }
+                        }
                     }
                 }
             case .windows:
@@ -808,11 +824,10 @@ extension ProStudioView {
                 sub("Как падает свет на участок утром, днём и вечером")
                 HStack(spacing: 8) {
                     Text("06:00").font(.caption2).foregroundStyle(Theme.muted)
-                    Slider(value: $hour, in: 6...21, step: 0.25).tint(Lux.goldMid)
-                        .onChange(of: hour) { _, value in setSun(value) }
+                    Slider(value: $studio.sunHour, in: 6...21, step: 0.25).tint(Lux.goldMid)
                     Text("21:00").font(.caption2).foregroundStyle(Theme.muted)
                 }
-                Text(String(format: "%02lld:%02lld", Int(hour), Int((hour - floor(hour)) * 60))).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(String(format: "%02lld:%02lld", Int(studio.sunHour), Int(((studio.sunHour - studio.sunHour.rounded(.down)) * 60).rounded()))).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
         } else {
             header("Снаружи".tr)
@@ -848,13 +863,6 @@ extension ProStudioView {
         switch covering { case .metaltile: return "Металлочерепица"; case .profroof: return "Профнастил"; case .seam: return "Фальц"; case .softroof: return "Гибкая" }
     }
 
-    private func setSun(_ value: Double) {
-        guard let twin = studio.twin else { return }
-        var c = Calendar(identifier: .gregorian)
-        c.timeZone = TimeZone(identifier: "Europe/Moscow") ?? .current
-        let date = c.date(from: DateComponents(year: 2026, month: 6, day: 21, hour: Int(value), minute: Int((value - floor(value)) * 60))) ?? Date()
-        twin.setSun(date)
-    }
 
     // MARK: Размер выбранного
 
