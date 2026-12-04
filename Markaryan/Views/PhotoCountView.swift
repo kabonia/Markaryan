@@ -167,6 +167,7 @@ struct PhotoCountView: View {
     @State private var price = ""
     @State private var shareBundle: ShareBundle?
     @State private var error: String?
+    @ObservedObject private var billing = BillingCenter.shared
 
     private var material: CountMaterial { session.material }
     private var count: Int { session.total }
@@ -227,6 +228,12 @@ struct PhotoCountView: View {
                     SecondaryActionLabel(title: "Загрузить фото (можно несколько частей)", icon: "photo.on.rectangle.angled")
                 }
                 .buttonStyle(PremiumPressStyle())
+                if billing.me?.enabled == true {
+                    HStack(spacing: 6) {
+                        Text("Каждый снимок:").font(.caption).foregroundStyle(Theme.muted)
+                        PaidNote(kind: "vision")
+                    }
+                }
 
                 Toggle(isOn: $session.autoDetect.animation(.snappy)) { Label("ИИ сам определит, что на фото", systemImage: "sparkles") }
                     .tint(Theme.orange).padding(14).panelCard(14)

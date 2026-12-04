@@ -85,7 +85,7 @@ enum ShowcaseMedia {
     }
 }
 
-/// Шаги проекта — основа интерфейса: Обмер → Дизайн → Смета → Объект.
+/// Шаги проекта — основа интерфейса: Обмер → Дизайн → Смета → Проект.
 enum ShowcaseStep: String, CaseIterable, Identifiable, Hashable {
     case measure, design, smeta, object
     var id: String { rawValue }
@@ -95,7 +95,7 @@ enum ShowcaseStep: String, CaseIterable, Identifiable, Hashable {
         case .measure: return "Обмер"
         case .design: return "Дизайн"
         case .smeta: return "Смета"
-        case .object: return "Объект"
+        case .object: return "Проект"
         }
     }
     var lead: String {
@@ -270,7 +270,7 @@ struct ShowcaseItem: Identifiable, Hashable {
         ShowcaseItem(id: "purchase", step: .smeta, name: "Закупка", title: "Все материалы — одним списком",
                      why: "Одинаковое сложено, цены со ссылками, отметки «куплено»", visual: .photo("texture-oak"), filter: .smeta,
                      tryTitle: "Открыть закупку", howto: "v-blueprints",
-                     steps: ["Материалы всех смет объекта", "Цены со ссылками на магазины", "Отмечайте «куплено»"]),
+                     steps: ["Материалы комнат и калькуляторов", "Цены со ссылками на магазины", "Отмечайте «куплено»"]),
         // 4. Объект
         ShowcaseItem(id: "project", step: .object, name: "Мой объект", title: "Ремонт под контролем — в одном месте",
                      why: "Этапы, бюджет план/факт, задачи и журнал — вместе с семьёй или прорабом", visual: .photo("couple"), filter: .check,
@@ -302,6 +302,8 @@ struct LiveShowcaseView: View {
     var step: ShowcaseStep? = nil
     /// Запись для показа: лента листается сама и один раз открывает «Как это работает».
     var autoplay = false
+    /// Функции, которые сейчас откроют пример, а не своё (нет своих комнат с дизайном): на странице — метка «Пример».
+    var demoItems: Set<String> = []
     var onTry: (ShowcaseItem) -> Void = { _ in }
     @State private var filter: ShowcaseItem.Filter = .all
     @State private var shownStep: ShowcaseStep?
@@ -322,7 +324,7 @@ struct LiveShowcaseView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         ShowcasePage(item: item, active: current == item.id && howto == nil && !showList, number: index + 1, count: items.count,
-                                     bottomInset: shownStep == nil ? 44 : 128,
+                                     bottomInset: shownStep == nil ? 44 : 128, isDemo: demoItems.contains(item.id),
                                      onTry: { tryItem(item) }, onHow: { howto = item })
                             .containerRelativeFrame([.horizontal, .vertical])
                             .id(item.id)
@@ -529,6 +531,8 @@ struct ShowcasePage: View {
     let number: Int
     let count: Int
     var bottomInset: CGFloat = 44
+    /// Кнопка откроет пример, а не своё: метка «Пример» и строка, что рендер будет по своей комнате.
+    var isDemo = false
     var onTry: () -> Void
     var onHow: () -> Void
 
@@ -548,12 +552,20 @@ struct ShowcasePage: View {
                             .padding(.horizontal, 7).padding(.vertical, 3).background(Lux.goldGradient, in: Capsule())
                             .fixedSize()
                     }
+                    if isDemo { DemoBadge() }
                 }
                 Text(item.title.tr).font(.system(size: 31, weight: .bold, design: .default)).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("Зачем:").font(.subheadline.weight(.bold)).foregroundStyle(Theme.goldLight)
                     Text(item.why.tr).font(.subheadline).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
+                }
+                if isDemo {
+                    Label("Это пример: отсканируйте свою комнату — рендер будет по ней", systemImage: "info.circle.fill")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .background(Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 HStack(spacing: 10) {
                     Button(action: onTry) {

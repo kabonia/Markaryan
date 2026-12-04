@@ -858,11 +858,25 @@ struct AIVisionStudioView: View {
         _style = State(initialValue: initialStyle)
     }
 
+    private var stepIndex: Int {
+        if result != nil { return 2 }
+        let described = !brief.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return (source != nil || described) ? 1 : 0
+    }
+    private var stepHint: String {
+        switch stepIndex {
+        case 0: return "добавьте фото дома или участка — или сразу опишите идею словами"
+        case 1: return "напишите, что изменить, и нажмите «Создать»"
+        default: return "сохраните вариант в проект или опишите по‑другому и создайте ещё"
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                SectionTitle(eyebrow: "Визуализатор объекта", title: "Опишите идею —\nувидьте результат")
-                Text("Один запрос, как в чате: выберите сценарий, добавьте фото или снимите объект камерой и опишите пожелания.")
+                SectionTitle(eyebrow: "Фасад и участок", title: "Опишите идею —\nувидьте результат")
+                StepsBar(steps: ["Фото или описание", "Что изменить", "Результат"], current: stepIndex, hint: stepHint)
+                Text("Добавьте фото дома или участка — или обойдитесь без фото — и опишите словами, что хотите увидеть.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
 
@@ -893,7 +907,7 @@ struct AIVisionStudioView: View {
                 }
 
                 if savedToPhotos {
-                    Label("Концепт сохранён в Фото", systemImage: "checkmark.circle.fill")
+                    Label("Вариант сохранён в Фото", systemImage: "checkmark.circle.fill")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.green)
                 }
@@ -902,13 +916,13 @@ struct AIVisionStudioView: View {
                     generatedConcept(result)
                 }
 
-                InfoNote(text: "Концепт помогает обсудить образ объекта. Реальные материалы, размеры, стоимость и рабочие решения уточняются по проекту и смете.")
+                InfoNote(text: "Вариант помогает обсудить образ объекта. Реальные материалы, размеры, стоимость и рабочие решения уточняются по проекту и смете.")
             }
             .padding(20)
             .readableWidth()
         }
         .background(Theme.background)
-        .navigationTitle("Визуализация ИИ").helperScreen("Визуализация ИИ").featureIntro(.facade)
+        .navigationTitle("Фасад и участок").helperScreen("Фасад и участок").featureIntro(.facade)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: item) { _, item in Task { await loadPhoto(item) } }
         .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.image]) { importImage($0) }
@@ -998,9 +1012,13 @@ struct AIVisionStudioView: View {
 
             HStack(spacing: 8) {
                 Button { showCamera = true } label: {
-                    Image(systemName: "camera.fill")
-                        .frame(width: 38, height: 38)
-                        .background(Theme.background, in: Circle()).tapArea(3)
+                    VStack(spacing: 3) {
+                        Image(systemName: "camera.fill")
+                            .frame(width: 38, height: 38)
+                            .background(Theme.background, in: Circle())
+                        Text("Камера").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    .tapArea(3)
                 }
                 .accessibilityLabel("Снять фото")
                 .foregroundStyle(Theme.ink)
@@ -1008,17 +1026,25 @@ struct AIVisionStudioView: View {
                 .accessibilityLabel("Снять камерой")
 
                 PhotosPicker(selection: $item, matching: .images) {
-                    Image(systemName: "photo.on.rectangle")
-                        .frame(width: 38, height: 38)
-                        .background(Theme.background, in: Circle()).tapArea(3)
+                    VStack(spacing: 3) {
+                        Image(systemName: "photo.on.rectangle")
+                            .frame(width: 38, height: 38)
+                            .background(Theme.background, in: Circle())
+                        Text("Галерея").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    .tapArea(3)
                 }
                 .foregroundStyle(Theme.ink)
                 .accessibilityLabel("Выбрать фото из галереи")
 
                 Button { showFilePicker = true } label: {
-                    Image(systemName: "folder")
-                        .frame(width: 38, height: 38)
-                        .background(Theme.background, in: Circle()).tapArea(3)
+                    VStack(spacing: 3) {
+                        Image(systemName: "folder")
+                            .frame(width: 38, height: 38)
+                            .background(Theme.background, in: Circle())
+                        Text("Файл").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    .tapArea(3)
                 }
                 .foregroundStyle(Theme.ink)
                 .accessibilityLabel("Выбрать изображение из файлов")
@@ -1039,6 +1065,7 @@ struct AIVisionStudioView: View {
                 .disabled(isLoading)
                 .accessibilityLabel("Создать визуализацию")
             }
+            PaidNote(kind: "imageEdit")
         }
         .padding(16)
         .panelCard(22)
@@ -1048,7 +1075,7 @@ struct AIVisionStudioView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("ВАШ КОНЦЕПТ").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(Theme.muted)
+                    Text("ВАШ ВАРИАНТ").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(Theme.muted)
                     Text(style.title.tr).font(.headline).foregroundStyle(Theme.ink)
                 }
                 Spacer()
@@ -1148,7 +1175,7 @@ struct AIVisionStudioView: View {
 
     private func addToDiary(_ image: UIImage) {
         do {
-            try store.addProjectPhoto(image, caption: "ИИ‑концепт: \(style.title.lowercased())")
+            try store.addProjectPhoto(image, caption: "\("Фасад и участок".tr): \(style.title.tr.lowercased())")
             error = nil
             addedToProject = true
             Haptics.success()

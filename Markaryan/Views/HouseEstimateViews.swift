@@ -299,6 +299,7 @@ struct HouseEstimateParamsView: View {
                     if p.basement {
                         HeightRow(title: "Цоколь".tr, value: $p.basementHeight)
                         OptionChips([("monolith", "Монолит"), ("fbs", "Блоки ФБС")], selection: $p.basementWalls, title: "Стены цоколя")
+                        Text("ФБС — готовые бетонные блоки с завода: быстрее монолита, но нужен кран.").font(.caption).foregroundStyle(Theme.muted)
                         Toggle("Гидроизоляция, утепление и дренаж", isOn: $p.basementInsulate)
                     }
                     Text("Высота этажа — от пола до пола следующего, до 8 м: второй свет, гараж, мастерская.")
@@ -309,6 +310,8 @@ struct HouseEstimateParamsView: View {
                     MultiOptionChips(HouseOptions.foundation, selected: p.foundations) { p.toggleFoundation($0) }
                     Text("Можно сочетать: «сваи + плита», «сваи + лента», «лента + плита», «УШП на сваях».").font(.caption).foregroundStyle(Theme.muted)
                     Label(p.foundationHint.tr, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.ink)
+                    Text("УШП — утеплённая плита с тёплым полом внутри. Буронабивные сваи — бетон, залитый в пробуренные скважины. Ростверк — балка, которая связывает сваи поверху.")
+                        .font(.caption).foregroundStyle(Theme.muted)
                     if p.needsRigidBase {
                         Label("Винтовые сваи и столбы не держат тяжёлые стены — добавьте плиту или ленту, выберите буронабивные сваи или лёгкие стены.", systemImage: "exclamationmark.triangle")
                             .font(.caption).foregroundStyle(Theme.danger)
@@ -357,7 +360,7 @@ struct HouseEstimateParamsView: View {
                     Toggle("Скважина на воду", isOn: $p.well)
                     Stepper(p.bathrooms == 0 ? "Санузлов: по площади" : "Санузлов: \(p.bathrooms)", value: $p.bathrooms, in: 0...6)
                 }
-                ParamCard("Начисления") {
+                ParamCard("Налоги и резерв") {
                     Toggle("НДС 22 %", isOn: $p.vat)
                     Stepper("Непредвиденные: \(Int(p.contingency)) %", value: $p.contingency, in: 0...20)
                 }
@@ -372,8 +375,7 @@ struct HouseEstimateParamsView: View {
                         SecondaryActionLabel(title: aiSent ? "Отправлено ИИ‑сметчику" : "Точный расчёт ИИ‑сметчиком", icon: "doc.text.magnifyingglass")
                     }
                     .buttonStyle(PremiumPressStyle()).disabled(!canCalculate || aiSent || sendingAI)
-                    Text("ИИ‑сметчик пересчитает дом по описанию с поиском цен под ваш объект — за кредиты, 10–30 минут. Результат появится в «Смета по документам».")
-                        .font(.caption).foregroundStyle(Theme.muted)
+                    aiNote
                 }
                 // Как будет выглядеть дом с выбранными фасадом и кровлей — здесь же.
                 HouseVisualCard(params: p)
@@ -394,8 +396,22 @@ struct HouseEstimateParamsView: View {
         .task { await store.ensureRegion() }
     }
 
+    /// До отправки — что это и сколько стоит; после — где появится результат и ссылка туда.
+    @ViewBuilder private var aiNote: some View {
+        if aiSent {
+            Label("Готово через 10–30 минут — пришлём уведомление. Смета появится в «Смета по документам».", systemImage: "checkmark.circle.fill")
+                .font(.caption).foregroundStyle(Theme.success)
+            NavigationLink { DocEstimateHubView() } label: { SecondaryActionLabel(title: "Открыть «Смета по документам»", icon: "doc.text") }
+                .buttonStyle(PremiumPressStyle())
+        } else {
+            Text("ИИ‑сметчик пересчитает дом по описанию с поиском цен под ваш объект. Готово через 10–30 минут — результат появится в «Смета по документам».")
+                .font(.caption).foregroundStyle(Theme.muted)
+            PaidNote(kind: "smeta")
+        }
+    }
+
     private var areaLine: String {
-        var line = String(format: "Площадь дома %@ м² · пятно застройки %@ м²".tr, CalculationEngine.format(p.area), CalculationEngine.format(p.length * p.width))
+        var line = String(format: "Площадь дома %@ м² · на участке займёт %@ м²".tr, CalculationEngine.format(p.area), CalculationEngine.format(p.length * p.width))
         if p.basement { line += " · " + String(format: "цоколь %@ м²".tr, CalculationEngine.format(p.basementArea)) }
         return line
     }

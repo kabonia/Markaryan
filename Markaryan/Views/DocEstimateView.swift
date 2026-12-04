@@ -12,7 +12,7 @@ struct DocEstimateHubView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 SectionTitle(eyebrow: "Сметный отдел ИИ", title: "Смета по документам")
-                Text("Чертежи проекта (АР, КР), ТЗ, готовая смета в Excel или просто список работ — объёмы снимут два независимых ИИ‑агента, нормы расхода посчитает нормировщик, цены — по рынку вашего города, а аудитор проверит пропуски и ошибки.")
+                Text("Загрузите чертежи, задание или готовую смету — ИИ снимет объёмы, посчитает материалы и цены вашего города и проверит себя на пропуски.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 NavigationLink { DocEstimateNewView() } label: {
                     HStack(spacing: 14) {
@@ -126,6 +126,7 @@ struct DocEstimateNewView: View {
     @State private var photos: [PhotosPickerItem] = []
     @State private var busy = false
     @State private var error: String?
+    @ObservedObject private var billing = BillingCenter.shared
 
     private var pages: Int { docs.reduce(0) { $0 + $1.pages.count } }
     private var canStart: Bool { !busy && (!docs.isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).count > 10) }
@@ -175,7 +176,7 @@ struct DocEstimateNewView: View {
                 .buttonStyle(PremiumPressStyle())
                 if pages > 0 { Text("Листов: \(pages) из \(DocAttachment.maxPages). Укажите тип каждого документа — АР, КР, ТЗ или смета: агенты читают их по‑разному.").font(.caption).foregroundStyle(Theme.muted) }
 
-                Text("ПЕРЕЧЕНЬ РАБОТ ИЛИ ТЗ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("СПИСОК РАБОТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 TextEditor(text: $text)
                     .frame(minHeight: 140).scrollContentBackground(.hidden).foregroundStyle(Theme.ink)
                     .padding(10).panelCard(16)
@@ -186,10 +187,10 @@ struct DocEstimateNewView: View {
                         }
                     }
 
-                Text("НАЧИСЛЕНИЯ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("НАЛОГИ И НАКЛАДНЫЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 VStack(spacing: 12) {
                     Toggle("НДС 22 %", isOn: $vat).foregroundStyle(Theme.ink)
-                    Toggle("Доставка процентом вместо рейсов", isOn: $deliveryPercent.animation()).foregroundStyle(Theme.ink)
+                    Toggle("Доставка — % от материалов", isOn: $deliveryPercent.animation()).foregroundStyle(Theme.ink)
                     if deliveryPercent {
                         Stepper("Доставка материалов: \(Int(delivery)) %", value: $delivery, in: 0...15).foregroundStyle(Theme.ink)
                     } else {
@@ -207,6 +208,7 @@ struct DocEstimateNewView: View {
                 } else {
                     PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await start() } }
                         .disabled(!canStart).opacity(canStart ? 1 : 0.5)
+                    priceNote
                 }
             }
             .padding(20)
@@ -219,6 +221,21 @@ struct DocEstimateNewView: View {
             if case .success(let urls) = result { Task { await add(urls) } }
         }
         .onChange(of: photos) { _, items in Task { await addPhotos(items) } }
+    }
+
+    /// Цена до нажатия: сама смета, доплата за листы сверх двух и сколько ждать.
+    private var priceNote: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PaidNote(kind: "smeta")
+            if billing.credits(for: "smetaPage") != nil {
+                HStack(spacing: 6) {
+                    Text("+ за каждый лист сверх двух:").font(.caption).foregroundStyle(Theme.muted)
+                    PaidNote(kind: "smetaPage")
+                }
+            }
+            Text("Обычно 5–15 минут. Можно свернуть приложение — пришлём уведомление.").font(.caption).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
@@ -291,11 +308,7 @@ struct DocEstimateResultLoader: View {
     let id: String
     var body: some View {
         if let result = DocEstimateCenter.shared.result(id) {
-            DocEstimateResultView(result: result)
-                .safeAreaInset(edge: .bottom) {
-                    SaveToObjectButton(kind: .docEstimate, id: id, title: result.title, subtitle: CalculationEngine.money(result.totals.typical.total))
-                        .padding(.horizontal, 20).padding(.vertical, 8).background(.ultraThinMaterial)
-                }
+            DocEstimateResultView(result: result, saveID: id)
         }
         else { ContentUnavailableView("Смета не найдена", systemImage: "doc.questionmark") }
     }
@@ -303,10 +316,13 @@ struct DocEstimateResultLoader: View {
 
 struct DocEstimateResultView: View {
     let result: DocEstimateResult
+    /// Номер сохранённой сметы — тогда сверху есть «Сохранить в объект». У расчёта по параметрам (дом, металл) его нет.
+    var saveID: String? = nil
     @State private var tab = 0
     @State private var shareFile: SharedFile?
     @State private var proposalOpen = false
     @State private var expanded: Set<String> = []
+    @State private var moreOpen = false
 
     private var t: DocTotals { result.totals.typical }
 
@@ -314,31 +330,20 @@ struct DocEstimateResultView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 hero
-                if let audit = result.audit, !audit.verdict.isEmpty || !audit.issues.isEmpty { auditCard(audit) }
-                Picker("", selection: $tab) {
-                    Text("Смета").tag(0); Text("Закупка").tag(1); Text("Основания").tag(2)
+                if let saveID {
+                    SaveToObjectButton(kind: .docEstimate, id: saveID, title: result.title, subtitle: CalculationEngine.money(t.total))
                 }
-                .pickerStyle(.segmented)
+                exportRow
+                if let audit = result.audit, !audit.verdict.isEmpty || !audit.issues.isEmpty { auditCard(audit) }
+                StudioTabs([StudioTab(0, "Смета", "list.bullet.rectangle"), StudioTab(1, "Закупка", "cart"), StudioTab(2, "Откуда цифры", "ruler")], selection: $tab)
                 switch tab {
                 case 0: sectionsList
                 case 1: purchaseList
                 default: basisList
                 }
-                HStack(spacing: 10) {
-                    Button { proposalOpen = true } label: { SecondaryActionLabel(title: "КП в PDF", icon: "doc.richtext") }
-                    Button { if let url = DocEstimateExport.csv(result) { shareFile = SharedFile(url: url) } } label: { SecondaryActionLabel(title: "Excel", icon: "tablecells") }
-                }
-                .buttonStyle(PremiumPressStyle())
-                VariantsRow(low: result.totals.low.total, typical: t.total, high: result.totals.high.total)
+                Text("ЧТО ДАЛЬШЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 EstimateToObjectButtons(result: result)
-                TenderStartButton(title: result.title, about: result.object?.summary ?? "") {
-                    result.sections.flatMap(\.items).map { TenderLineDraft(name: $0.name, unit: $0.unit, quantity: $0.quantity, market: $0.price?.typical) }
-                }
-                ContractorLinkButton(title: result.title, text: {
-                    (["СМЕТА · \(result.city.uppercased())", "\(result.title)", "Итого: \(CalculationEngine.money(t.total))", ""]
-                     + result.sections.map { "\($0.title): \(CalculationEngine.money($0.total))" }).joined(separator: "\n")
-                })
-                PartnerOfferSection(category: "house", summary: "Здравствуйте! Смета «\(result.title)» по рыночным ценам: \(CalculationEngine.money(t.total)). Подскажите вашу цену?")
+                moreActions
             }
             .padding(20)
             .readableWidth()
@@ -348,6 +353,44 @@ struct DocEstimateResultView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(isPresented: $proposalOpen) { ProposalExportSheet(result: result) }
+    }
+
+    /// Две выгрузки в ряд и честная подпись, что это за файлы.
+    private var exportRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Button { proposalOpen = true } label: { SecondaryActionLabel(title: "КП в PDF", icon: "doc.richtext") }
+                Button { if let url = DocEstimateExport.csv(result) { shareFile = SharedFile(url: url) } } label: { SecondaryActionLabel(title: "Таблица CSV", icon: "tablecells") }
+            }
+            .buttonStyle(PremiumPressStyle())
+            Text("КП — коммерческое предложение для заказчика. Таблица CSV открывается в Excel, Numbers и Google Таблицах.")
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Редкие действия: три варианта цены, тендер, ссылка подрядчику и партнёры — под «Ещё».
+    private var moreActions: some View {
+        DisclosureGroup(isExpanded: $moreOpen) {
+            VStack(alignment: .leading, spacing: 12) {
+                VariantsRow(low: result.totals.low.total, typical: t.total, high: result.totals.high.total)
+                TenderStartButton(title: result.title, about: result.object?.summary ?? "") {
+                    result.sections.flatMap(\.items).map { TenderLineDraft(name: $0.name, unit: $0.unit, quantity: $0.quantity, market: $0.price?.typical) }
+                }
+                ContractorLinkButton(title: result.title, text: {
+                    (["СМЕТА · \(result.city.uppercased())", "\(result.title)", "Итого: \(CalculationEngine.money(t.total))", ""]
+                     + result.sections.map { "\($0.title): \(CalculationEngine.money($0.total))" }).joined(separator: "\n")
+                })
+                PartnerOfferSection(category: "house", summary: "Здравствуйте! Смета «\(result.title)» по рыночным ценам: \(CalculationEngine.money(t.total)). Подскажите вашу цену?")
+            }
+            .padding(.top, 12)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Ещё").font(.headline).foregroundStyle(Theme.ink)
+                Text("Варианты цены, тендер, ссылка подрядчику").font(.caption).foregroundStyle(Theme.muted)
+            }
+        }
+        .tint(Theme.orange)
+        .padding(16).panelCard(20)
     }
 
     private var hero: some View {

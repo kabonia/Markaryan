@@ -23,7 +23,7 @@ struct ProjectsTabView: View {
                         .buttonStyle(PremiumPressStyle())
                     }
                     if !store.inObject {
-                        InfoNote(text: "Сейчас вы работаете без объекта: сканы, расчёты и картинки сохраняются в «Без объекта». Выберите объект ниже или создайте новый — и всё дальше будет в нём. Сделанное раньше можно перенести кнопкой «Сохранить в объект».")
+                        InfoNote(text: "Объект не выбран — всё сохраняется в «Без объекта». Выберите объект ниже или создайте новый.")
                     }
                     if !store.objects.isEmpty || !store.inObject {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -222,9 +222,11 @@ struct ProjectTasksView: View {
                 } description: {
                     Text("Добавьте работу, укажите ответственного и срок.")
                 } actions: {
-                    Button("Добавить задачу") { showNewTask = true }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.orange)
+                    Button { showNewTask = true } label: {
+                        Text("Добавить задачу").fontWeight(.semibold).foregroundStyle(Theme.onAccent)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.orange)
                 }
             } else {
                 Section("План · \(openCount) открыто · \(doneCount) готово") {
@@ -374,7 +376,7 @@ struct ProfileTabView: View {
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 NavigationLink { MyFilesView() } label: {
-                    AppTabRow(icon: "folder.fill", title: "Мои файлы", subtitle: "Прогулки по рендеру, кадры, видео и фото 4K — всё оплаченное сохраняется само")
+                    AppTabRow(icon: "folder.fill", title: "Мои файлы", subtitle: "Кино‑прогулки, рендеры, видео и фото 4K — всё оплаченное сохраняется само")
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 NavigationLink { SupportView() } label: {

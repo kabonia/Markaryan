@@ -130109,6 +130109,5296 @@
           }
         }
       }
+    },
+    "%lld кр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld cr."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld cr."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 积分"
+          }
+        }
+      }
+    },
+    "Стоит %lld кр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Costs %lld cr."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuesta %lld cr."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需 %lld 积分。"
+          }
+        }
+      }
+    },
+    "Рендер спишется из пакета.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The render will be taken from your pack."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El render se descontará de tu paquete."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次渲染将从套餐中扣除。"
+          }
+        }
+      }
+    },
+    "ИИ нарисует этот вид как фотографию — около минуты. 3D останется как есть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will draw this view as a photo — about a minute. The 3D stays as it is."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibujará esta vista como una fotografía: cerca de un minuto. El 3D queda tal cual."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会把当前视图绘制成照片效果，约需一分钟。3D 模型保持不变。"
+          }
+        }
+      }
+    },
+    "Дом снаружи. Комнаты и квартира — на вкладке «Дизайн»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House exterior. Rooms and the apartment are on the Design tab"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casa por fuera. Las habitaciones y el piso están en la pestaña «Diseño»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里是房屋外观。房间和公寓在“设计”标签页"
+          }
+        }
+      }
+    },
+    "Вид сверху: мебель двигается пальцем": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top view: drag furniture with a finger"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista superior: mueve los muebles con el dedo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "俯视图：用手指拖动家具"
+          }
+        }
+      }
+    },
+    "Коснитесь предмета или пола комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap an item or a room's floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca un objeto o el suelo de una habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按物品或房间地面"
+          }
+        }
+      }
+    },
+    "Ведите предмет пальцем, двумя — поворот": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag the item with one finger, rotate with two"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastra el objeto con un dedo; con dos, gíralo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单指拖动物品，双指旋转"
+          }
+        }
+      }
+    },
+    "Выберите предмет внизу — он встанет в комнату": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick an item below — it will be placed in the room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un objeto abajo: se colocará en la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方选择物品，它会放进房间"
+          }
+        }
+      }
+    },
+    "Выберите краску или отделку стен внизу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a wall paint or finish below"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige abajo la pintura o el acabado de las paredes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方选择墙面涂料或饰面"
+          }
+        }
+      }
+    },
+    "Окна и двери меняются на плане — кнопка внизу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows and doors are edited on the plan — button below"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las ventanas y puertas se cambian en el plano: botón abajo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门窗在平面图上修改，按钮在下方"
+          }
+        }
+      }
+    },
+    "Внизу: поверхность, затем материал": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Below: pick a surface, then a material"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo: primero la superficie, luego el material"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方先选表面，再选材料"
+          }
+        }
+      }
+    },
+    "Переключите день и вечер внизу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch between day and evening below"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia entre día y tarde abajo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方切换白天和夜晚"
+          }
+        }
+      }
+    },
+    "Выберите замер внизу и коснитесь комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a measurement below and tap the room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige la medición abajo y toca la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方选择测量方式，然后点按房间"
+          }
+        }
+      }
+    },
+    "Выберите цвет и отделку фасада внизу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the facade colour and finish below"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige abajo el color y el acabado de la fachada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方选择外墙颜色和饰面"
+          }
+        }
+      }
+    },
+    "Выберите цвет и покрытие кровли внизу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the roof colour and covering below"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige abajo el color y la cubierta del tejado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方选择屋顶颜色和材料"
+          }
+        }
+      }
+    },
+    "Выберите цвет рам внизу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the frame colour below"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige abajo el color de los marcos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方选择窗框颜色"
+          }
+        }
+      }
+    },
+    "Добавьте секцию и ведите её пальцем на место": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a section and drag it into place"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade un tramo y arrástralo a su sitio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加一段围栏，用手指拖到位"
+          }
+        }
+      }
+    },
+    "Выберите предмет внизу — он встанет на участок": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick an item below — it will be placed on the plot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un objeto abajo: se colocará en la parcela"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方选择物品，它会放到地块上"
+          }
+        }
+      }
+    },
+    "Двигайте ползунок — тени пойдут по участку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the slider — shadows will travel across the plot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mueve el control: las sombras recorrerán la parcela"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动滑块，阴影会在地块上移动"
+          }
+        }
+      }
+    },
+    "Один палец крутит дом, два пальца — приближают и двигают.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One finger rotates the house; two fingers zoom and move."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un dedo gira la casa; dos dedos acercan y desplazan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单指旋转房屋，双指缩放和平移。"
+          }
+        }
+      }
+    },
+    "Слева — что меняем: фасад, кровля, окна, забор, участок, солнце. Внизу — варианты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the left — what to change: facade, roof, windows, fence, plot, sun. Options are at the bottom."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A la izquierda, qué cambiar: fachada, tejado, ventanas, valla, parcela y sol. Abajo, las opciones."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左侧选择要修改的部分：外墙、屋顶、窗户、围栏、地块、日照。下方是可选项。"
+          }
+        }
+      }
+    },
+    "Коснитесь предмета — он выделится. Палец на нём двигает, два пальца — поворот.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap an item to select it. Drag it with one finger; rotate with two."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca un objeto para seleccionarlo. Un dedo sobre él lo mueve; dos dedos lo giran."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按物品即可选中。单指拖动，双指旋转。"
+          }
+        }
+      }
+    },
+    "Палец по пустому месту крутит вид, два пальца — приближают.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag on empty space to rotate the view; use two fingers to zoom."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un dedo en un espacio vacío gira la vista; dos dedos acercan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在空白处单指拖动可旋转视图，双指缩放。"
+          }
+        }
+      }
+    },
+    "Слева — инструменты, внизу — настройки выбранного. Сверху — вид: внутри, снаружи, план.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tools are on the left, settings for the selected one at the bottom. The view switch is at the top: inside, outside, plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A la izquierda, las herramientas; abajo, los ajustes de la elegida. Arriba, la vista: interior, exterior, plano."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左侧是工具，下方是所选工具的设置。顶部切换视图：室内、室外、平面图。"
+          }
+        }
+      }
+    },
+    "Всё сохраняется само — кнопки «Сохранить» нет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything saves automatically — there is no Save button."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo se guarda solo: no hay botón «Guardar»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有修改都会自动保存，没有“保存”按钮。"
+          }
+        }
+      }
+    },
+    "«Рендер» — фотореалистичная картинка этого вида. Цена — на кнопке.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Render” makes a photorealistic picture of this view. The price is on the button."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Render» crea una imagen fotorrealista de esta vista. El precio está en el botón."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“渲染”会生成当前视图的照片级图片。价格显示在按钮上。"
+          }
+        }
+      }
+    },
+    "«Рендер» — фотореалистичная картинка этого вида.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Render” makes a photorealistic picture of this view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Render» crea una imagen fotorrealista de esta vista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“渲染”会生成当前视图的照片级图片。"
+          }
+        }
+      }
+    },
+    "Как работать в студии": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to work in the studio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo trabajar en el estudio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何使用工作室"
+          }
+        }
+      }
+    },
+    "Повернуть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Girar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旋转"
+          }
+        }
+      }
+    },
+    "Как управлять 3D": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to control the 3D view"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo manejar la vista 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何操作 3D 视图"
+          }
+        }
+      }
+    },
+    "Один палец по комнате — повернуть вид.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One finger across the room rotates the view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un dedo sobre la habitación gira la vista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单指在房间上滑动可旋转视角。"
+          }
+        }
+      }
+    },
+    "Коснитесь предмета — внизу появятся его инструменты: поворот, размер, цвет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap an item and its tools appear below: rotate, size, colour."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca un objeto y abajo aparecerán sus herramientas: giro, tamaño, color."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点物品，下方会出现它的工具：旋转、尺寸、颜色。"
+          }
+        }
+      }
+    },
+    "Тяните выбранный предмет — он поедет по полу, у стены встанет ровно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag the selected item and it slides across the floor and lines up against the wall."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastra el objeto seleccionado: se desliza por el suelo y se alinea junto a la pared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动选中的物品，它会沿地面移动，靠墙时自动对齐。"
+          }
+        }
+      }
+    },
+    "Сведите или разведите два пальца — отдалить или приблизить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinch with two fingers to zoom out or in."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pellizca con dos dedos para alejar o acercar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双指捏合或张开可缩小或放大。"
+          }
+        }
+      }
+    },
+    "Обычно 30–60 секунд": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usually 30–60 seconds"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normalmente 30–60 segundos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常需要 30–60 秒"
+          }
+        }
+      }
+    },
+    "Новый рендер · %lld кр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New render · %lld cr."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo render · %lld cr."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新渲染 · %lld 积分"
+          }
+        }
+      }
+    },
+    "Сделайте рендер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea el render"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成渲染图"
+          }
+        }
+      }
+    },
+    "Коснитесь места на фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a spot on the photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca un punto de la foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点照片上的位置"
+          }
+        }
+      }
+    },
+    "Опишите замену": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Describe the replacement"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Describe el cambio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "描述要替换的内容"
+          }
+        }
+      }
+    },
+    "ИИ нарисует комнату как фото — по вашей расстановке и отделке.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will draw the room like a photo, following your layout and finishes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibujará la habitación como una foto, según tu distribución y acabados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会按您的布置和装修把房间画成照片效果。"
+          }
+        }
+      }
+    },
+    "Коснитесь дивана, стены или пола на фото — заменим только это место.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the sofa, a wall or the floor in the photo and only that spot will be replaced."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca el sofá, una pared o el suelo en la foto: cambiaremos solo ese punto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点照片中的沙发、墙面或地板，只替换这一处。"
+          }
+        }
+      }
+    },
+    "Место отмечено кольцом. Коснитесь его ещё раз и опишите, что поставить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The spot is marked with a ring. Tap it again and describe what to put there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El punto está marcado con un anillo. Tócalo otra vez y describe qué colocar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该位置已用圆环标出。再次轻点并描述要放置的内容。"
+          }
+        }
+      }
+    },
+    "Рендер %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染图 %lld"
+          }
+        }
+      }
+    },
+    "Отделка сохраняется сразу, расстановка мебели — кнопкой «Сохранить» вверху.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finishes are saved right away; the furniture layout is saved with the “Save” button at the top."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los acabados se guardan al instante; la distribución de los muebles, con el botón «Guardar» de arriba."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修会立即保存；家具布置需点顶部的“保存”按钮。"
+          }
+        }
+      }
+    },
+    "Готово: стены — «%@».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done: walls — “%@”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: paredes — «%@»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成：墙面 —“%@”。"
+          }
+        }
+      }
+    },
+    "Готово: пол — «%@».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done: floor — “%@”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: suelo — «%@»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成：地板 —“%@”。"
+          }
+        }
+      }
+    },
+    "Материал применён к «%@».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Material applied to “%@”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Material aplicado a «%@»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材质已应用到“%@”。"
+          }
+        }
+      }
+    },
+    "Стена %lld: %@ м.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall %lld: %@ m."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pared %lld: %@ m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙 %lld：%@ 米。"
+          }
+        }
+      }
+    },
+    "Потолок: %@ м.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling: %@ m."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Techo: %@ m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天花板：%@ 米。"
+          }
+        }
+      }
+    },
+    "Выпрямлено углов: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corners straightened: %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquinas enderezadas: %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已校正的墙角：%lld 个。"
+          }
+        }
+      }
+    },
+    "%@ — на стене %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ added to wall %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ añadido en la pared %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@已添加到墙 %lld。"
+          }
+        }
+      }
+    },
+    "%@: изменения внесены.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: changes applied."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: cambios aplicados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：已应用更改。"
+          }
+        }
+      }
+    },
+    "90°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90°"
+          }
+        }
+      }
+    },
+    "15°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15°"
+          }
+        }
+      }
+    },
+    "Отделка дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House finishes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acabados de la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋外饰"
+          }
+        }
+      }
+    },
+    "Фасад, кровля и рамы — дом наверху меняется сразу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Facade, roof and frames — the house above updates instantly."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fachada, cubierta y marcos: la casa de arriba cambia al instante."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外墙、屋面和窗框——上方的房屋即时更新。"
+          }
+        }
+      }
+    },
+    "Солнце и участок": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sun and plot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sol y parcela"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日照与地块"
+          }
+        }
+      }
+    },
+    "Тени по часам, рельеф, предметы вокруг дома и панели на крыше.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shadows by the hour, terrain, objects around the house and panels on the roof."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sombras por horas, relieve, objetos alrededor de la casa y paneles en el tejado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐小时阴影、地形、房屋周围的物体和屋顶面板。"
+          }
+        }
+      }
+    },
+    "Фотореализм от ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI photorealism"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotorrealismo con IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 照片级效果"
+          }
+        }
+      }
+    },
+    "Отделка выбрана — получите дом как на снимке архитектора.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finishes chosen — get your house looking like an architect's photo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acabados elegidos: obtenga su casa como en la foto de un arquitecto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外饰已选好——获得如建筑师照片般的房屋效果。"
+          }
+        }
+      }
+    },
+    "Дальше: ведомость материалов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next: bill of materials"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente: lista de materiales"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步：材料清单"
+          }
+        }
+      }
+    },
+    "Дальше: теплопотери и солнце": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next: heat loss and solar"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente: pérdidas de calor y sol"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步：热损失与太阳能"
+          }
+        }
+      }
+    },
+    "Дальше: чертежи в PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next: drawings in PDF"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente: planos en PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步：PDF 图纸"
+          }
+        }
+      }
+    },
+    "ИИ · %lld кадра · оплата один раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld frames · one-time payment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %lld imágenes · pago único"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 张画面 · 一次性付费"
+          }
+        }
+      }
+    },
+    "ИИ · %lld кадра · %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld frames · %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %lld imágenes · %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 张画面 · %lld 积分"
+          }
+        }
+      }
+    },
+    "ИИ рисует три ракурса дома на закате — обычно 1–2 минуты. Можно свернуть: кадры сохранятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI is drawing three sunset views of the house — usually 1–2 minutes. You can minimize: the frames will be saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibuja tres vistas de la casa al atardecer: normalmente 1–2 minutos. Puede minimizar: las imágenes se guardarán."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 正在绘制三个日落时分的房屋视角——通常需要 1–2 分钟。可以最小化：画面会保存。"
+          }
+        }
+      }
+    },
+    "Расчёт ориентировочный — по наружным размерам из обмера.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The calculation is approximate — based on the outer dimensions from the survey."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cálculo es orientativo: según las dimensiones exteriores de la medición."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算为估算值——基于测量得到的外部尺寸。"
+          }
+        }
+      }
+    },
+    "Подробнее о расчёте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More about the calculation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más sobre el cálculo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算详情"
+          }
+        }
+      }
+    },
+    "3D и рендер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D and render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D y render"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 与渲染"
+          }
+        }
+      }
+    },
+    "Проверьте размеры, затем откройте двойник дома или посчитайте смету.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the dimensions, then open the house twin or calculate the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revise las medidas y luego abra el gemelo de la casa o calcule el presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对尺寸，然后打开房屋孪生或计算预算。"
+          }
+        }
+      }
+    },
+    "Что дальше": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's next"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué sigue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接下来"
+          }
+        }
+      }
+    },
+    "Двойник, студия и смета": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twin, studio and estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemelo, estudio y presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "孪生、工作室和预算"
+          }
+        }
+      }
+    },
+    "Из обмера": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the survey"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De la medición"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自测量"
+          }
+        }
+      }
+    },
+    "Размеры дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medidas de la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋尺寸"
+          }
+        }
+      }
+    },
+    "Площади": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Areas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Superficies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面积"
+          }
+        }
+      }
+    },
+    "Метры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meters"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metros"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "米"
+          }
+        }
+      }
+    },
+    "Футы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英尺"
+          }
+        }
+      }
+    },
+    "Переключить метры и футы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch between meters and feet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar entre metros y pies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换米和英尺"
+          }
+        }
+      }
+    },
+    "Сброс": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置"
+          }
+        }
+      }
+    },
+    "Отправить этот вид картинкой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share this view as a picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar esta vista como imagen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将此视图作为图片发送"
+          }
+        }
+      }
+    },
+    "Как смотреть 3D": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to view in 3D"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo ver en 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何查看 3D"
+          }
+        }
+      }
+    },
+    "«Интерьер» — вы внутри комнаты: смотрите по сторонам одним пальцем, шагайте двумя.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Interior” — you are inside the room: look around with one finger, walk with two."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Interior»: está dentro de la habitación; mire alrededor con un dedo y camine con dos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“室内”——您身处房间内：单指环顾四周，双指行走。"
+          }
+        }
+      }
+    },
+    "«Изометрия» и «План 3D» — вид снаружи: вращайте одним пальцем, двигайте двумя, приближайте щипком.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Isometric” and “3D plan” — the view from outside: rotate with one finger, move with two, pinch to zoom."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Isometría» y «Plano 3D»: vista desde fuera; gire con un dedo, mueva con dos y pellizque para acercar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“等轴测”和“3D 平面”——外部视角：单指旋转，双指移动，捏合缩放。"
+          }
+        }
+      }
+    },
+    "«Кадр» — отправить этот вид картинкой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Frame” — share this view as a picture."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Imagen»: enviar esta vista como imagen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“画面”——将此视图作为图片发送。"
+          }
+        }
+      }
+    },
+    "«3D‑модель» — файл для Blender и SketchUp или ссылка для AR.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“3D model” — a file for Blender and SketchUp, or a link for AR."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Modelo 3D»: un archivo para Blender y SketchUp o un enlace para AR."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“3D 模型”——用于 Blender 和 SketchUp 的文件，或 AR 链接。"
+          }
+        }
+      }
+    },
+    "Нарисуем дом по вашим размерам — с фасадом и кровлей из сметы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We'll draw the house from your dimensions — with the facade and roofing from the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujaremos la casa según sus medidas, con la fachada y la cubierta del presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我们将按您的尺寸绘制房屋——采用预算中的外墙和屋面。"
+          }
+        }
+      }
+    },
+    "«Мебель в 3D» и «Отделка» — правьте сами, «Правки словами» — попросите ИИ. Дальше — рендер и PDF.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Furniture in 3D” and “Finishes” — edit by hand, “Edits in words” — ask the AI. Next — render and PDF."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Muebles en 3D» y «Acabados»: edita a mano; «Cambios con palabras»: pídeselo a la IA. Después, render y PDF."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“3D 家具”和“装修”可自己动手调整，“文字修改”交给 AI。下一步：效果图和 PDF。"
+          }
+        }
+      }
+    },
+    "рендеры, прогулка и смета — всё для заказчика.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "renders, walkthrough and estimate — everything for the client."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "renders, recorrido y presupuesto: todo para el cliente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "效果图、漫游和造价估算——给客户的一切。"
+          }
+        }
+      }
+    },
+    "3D‑вид": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D view"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 视图"
+          }
+        }
+      }
+    },
+    "Мебель в 3D": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Furniture in 3D"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muebles en 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 家具"
+          }
+        }
+      }
+    },
+    "Правки словами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edits in words"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambios con palabras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字修改"
+          }
+        }
+      }
+    },
+    "Другой стиль": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another style"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otro estilo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "换个风格"
+          }
+        }
+      }
+    },
+    "ПРАВИТЬ САМОМУ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EDIT YOURSELF"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EDITAR A MANO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己动手"
+          }
+        }
+      }
+    },
+    "ПОПРОСИТЬ ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASK THE AI"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PEDIR A LA IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交给 AI"
+          }
+        }
+      }
+    },
+    "ПОСМОТРЕТЬ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VIEW"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VER"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看"
+          }
+        }
+      }
+    },
+    "Смета этого дизайна": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate for this design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto de este diseño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此设计的造价估算"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная прогулка днём и вечером.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic walkthrough: a photorealistic 4K video of the room with this design — like gimbal footage. Plus a free walkthrough by day and evening."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido cinematográfico: vídeo fotorrealista 4K de la habitación con este diseño, como grabado con estabilizador. Y un recorrido libre de día y de noche."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级漫游：带此设计的房间 4K 写实视频，如同稳定器拍摄。另有白天和夜晚的自由漫游。"
+          }
+        }
+      }
+    },
+    "Не закрывайте экран — готовые кадры появятся здесь по одному.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep this screen open — finished frames will appear here one by one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No cierres esta pantalla: los fotogramas listos aparecerán aquí uno a uno."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请勿关闭此页面——完成的画面会逐张显示在这里。"
+          }
+        }
+      }
+    },
+    "4 кадра — около": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4 frames — about"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4 fotogramas: aprox."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4 张画面，约"
+          }
+        }
+      }
+    },
+    "Создать 4 рендера и PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create 4 renders and PDF"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear 4 renders y PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成 4 张效果图和 PDF"
+          }
+        }
+      }
+    },
+    "Сгенерировать дизайн «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generate “%@” design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generar diseño «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成“%@”设计"
+          }
+        }
+      }
+    },
+    "Дизайн — расстановка мебели, отделка и материалы. Рендеры — следующим шагом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The design is the furniture layout, finishes and materials. Renders come in the next step."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El diseño incluye la distribución de muebles, los acabados y los materiales. Los renders, en el siguiente paso."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设计包含家具布置、装修和材料。效果图在下一步生成。"
+          }
+        }
+      }
+    },
+    "Превью — одна картинка, чтобы примерить стиль. Мебель и материалы — в дизайне ниже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A preview is one picture to try the style on. Furniture and materials come with the design below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vista previa es una sola imagen para probar el estilo. Los muebles y materiales van en el diseño de abajo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览只是一张用来试风格的图片。家具和材料在下方的设计中生成。"
+          }
+        }
+      }
+    },
+    "пройдитесь по квартире. Смета — в каждой комнате, на шаге «Результат».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "walk through the apartment. The estimate is in each room, on the “Result” step."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "recorre el apartamento. El presupuesto está en cada habitación, en el paso «Resultado»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在公寓里走一走。造价估算在每个房间的“结果”步骤中。"
+          }
+        }
+      }
+    },
+    "откройте комнату без дизайна и выберите стиль — ИИ расставит мебель и подберёт отделку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "open a room without a design and pick a style — the AI will arrange furniture and choose finishes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abre una habitación sin diseño y elige un estilo: la IA colocará los muebles y elegirá los acabados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开尚无设计的房间并选择风格——AI 会布置家具并搭配装修。"
+          }
+        }
+      }
+    },
+    "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео прогулки — для Reels, Stories и объявления.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the whole apartment with the new design — through the doors, with a mini-map. The walkthrough video is for Reels, Stories and your listing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorre todo el apartamento con el nuevo diseño, a través de las puertas y con minimapa. El vídeo del recorrido, para Reels, Stories y el anuncio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带着新设计漫游整套公寓——穿门而过，配小地图。漫游视频可用于 Reels、Stories 和房源。"
+          }
+        }
+      }
+    },
+    "КОМНАТЫ И ПЛОЩАДИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ROOMS AND AREAS"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HABITACIONES Y SUPERFICIES"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间与面积"
+          }
+        }
+      }
+    },
+    "Общий план с перегородками, номерами и площадями комнат — лист А3 для печати. Листы каждой комнаты — в её разделе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The overall plan with partitions, room numbers and areas — an A3 sheet ready to print. Each room’s sheets are in that room’s section."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano general con tabiques, números y superficies de las habitaciones: hoja A3 lista para imprimir. Las hojas de cada habitación están en su sección."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带隔墙、房间编号和面积的整体平面图——可直接打印的 A3 图纸。各房间的图纸在对应房间中查看。"
+          }
+        }
+      }
+    },
+    "Коснитесь комнаты — откроется её план и дизайн": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a room to open its plan and design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca una habitación para abrir su plano y su diseño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击房间可打开其平面图和设计"
+          }
+        }
+      }
+    },
+    "Дальше: дизайн для «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next: design for “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente: diseño para «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步：为“%@”做设计"
+          }
+        }
+      }
+    },
+    "ИИ расставит мебель и подберёт отделку — около минуты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI will arrange furniture and choose finishes — about a minute"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA colocará los muebles y elegirá los acabados: cerca de un minuto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 将布置家具并搭配装修——约一分钟"
+          }
+        }
+      }
+    },
+    "Откуда взять комнату": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to add a room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo añadir la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择创建方式"
+          }
+        }
+      }
+    },
+    "3D, прогулка и смета": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D, walkthrough and estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D, recorrido y presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D、漫游和造价估算"
+          }
+        }
+      }
+    },
+    "выберите, откуда взять комнату: скан, камера, размеры, картинка плана или готовая.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "choose how to add a room: scan, camera, dimensions, a plan image or a ready-made one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "elige cómo añadir la habitación: escaneo, cámara, medidas, imagen del plano o una ya hecha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择房间来源：扫描、相机、尺寸、平面图图片或现成房间。"
+          }
+        }
+      }
+    },
+    "ИИ сохранит стены, окна и ракурс, а отделку, мебель и свет сделает в выбранном стиле. Все результаты сохраняются на iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI keeps the walls, windows and camera angle, and redoes finishes, furniture and lighting in the chosen style. All results are saved on your iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA conserva las paredes, las ventanas y el ángulo, y rehace acabados, muebles y luz en el estilo elegido. Todos los resultados se guardan en el iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会保留墙体、窗户和拍摄角度，并按所选风格重做饰面、家具和灯光。所有结果都会保存在 iPhone 上。"
+          }
+        }
+      }
+    },
+    "Обычно 20–60 секунд. Не закрывайте экран — результат сохранится на iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usually 20–60 seconds. Keep this screen open — the result will be saved on your iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normalmente 20–60 segundos. No cierres la pantalla: el resultado se guardará en el iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常需要 20–60 秒。请不要关闭此页面，结果会保存在 iPhone 上。"
+          }
+        }
+      }
+    },
+    "ЧТО ДАЛЬШЕ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WHAT'S NEXT"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QUÉ SIGUE"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步"
+          }
+        }
+      }
+    },
+    "ИИ оценит размеры комнаты по фото и посчитает материалы и смету.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will estimate the room size from the photo and calculate materials and a cost estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA estimará las medidas de la habitación por la foto y calculará materiales y presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会根据照片估算房间尺寸，并计算材料和预算。"
+          }
+        }
+      }
+    },
+    "Посчитать краску для стен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculate wall paint"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcular pintura para paredes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算墙面涂料"
+          }
+        }
+      }
+    },
+    "Посчитать плитку для пола": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculate floor tiles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcular baldosas para el suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算地砖"
+          }
+        }
+      }
+    },
+    "Смета подрядчика": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contractor's quote"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto del contratista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包商报价"
+          }
+        }
+      }
+    },
+    "Проверка цен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price check"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisión de precios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对价格"
+          }
+        }
+      }
+    },
+    "сфотографируйте смету подрядчика или загрузите PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "take a photo of the contractor's quote or upload a PDF"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fotografía el presupuesto del contratista o sube un PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍下承包商的报价单或上传 PDF"
+          }
+        }
+      }
+    },
+    "нажмите «Проверить смету» — сверим цены с рынком вашего города": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tap “Check quote” — we'll compare prices with your city's market"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "toca «Revisar presupuesto»: compararemos los precios con el mercado de tu ciudad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按“检查报价”，我们会与您所在城市的市场价对比"
+          }
+        }
+      }
+    },
+    "красным отмечены завышенные строки — обсудите их с подрядчиком": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "overpriced lines are marked in red — discuss them with the contractor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "las líneas infladas están en rojo: coméntalas con el contratista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏高的条目以红色标出，请与承包商商议"
+          }
+        }
+      }
+    },
+    "Фото чека": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto del recibo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小票照片"
+          }
+        }
+      }
+    },
+    "Чтение чека": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the receipt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lectura del recibo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别小票"
+          }
+        }
+      }
+    },
+    "снимите чек целиком, чтобы была видна итоговая сумма": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "capture the whole receipt so the total is visible"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fotografía el recibo completo para que se vea el total"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍下完整小票，确保能看到合计金额"
+          }
+        }
+      }
+    },
+    "нажмите «Прочитать чек» — ИИ найдёт магазин и сумму": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tap “Read receipt” — AI will find the store and the total"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "toca «Leer recibo»: la IA encontrará la tienda y el importe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按“识别小票”，AI 会找出商店和金额"
+          }
+        }
+      }
+    },
+    "проверьте сумму, выберите статью и добавьте в «Потрачено»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "check the total, pick a budget item and add it to “Spent”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "revisa el importe, elige la partida y añádelo a «Gastado»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对金额，选择预算项目并添加到“已花费”"
+          }
+        }
+      }
+    },
+    "Комната и смета": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room and estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitación y presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间与预算"
+          }
+        }
+      }
+    },
+    "выберите 1–3 фото комнаты из угла: пол, потолок и дверь в кадре": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "choose 1–3 photos of the room taken from a corner: floor, ceiling and door in frame"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "elige 1–3 fotos de la habitación desde una esquina: suelo, techo y puerta en el encuadre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 1–3 张从房间角落拍摄的照片：地面、天花板和门都要入镜"
+          }
+        }
+      }
+    },
+    "нажмите «Оценить размеры» — ИИ прикинет длину, ширину и высоту": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tap “Estimate size” — AI will estimate length, width and height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "toca «Estimar medidas»: la IA calculará largo, ancho y alto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按“估算尺寸”，AI 会估算长、宽、高"
+          }
+        }
+      }
+    },
+    "поправьте цифры и нажмите «Создать комнату и посчитать»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "correct the numbers and tap “Create room and calculate”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "corrige las cifras y toca «Crear habitación y calcular»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修正数字，然后点按“创建房间并计算”"
+          }
+        }
+      }
+    },
+    "Фото или описание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo or description"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto o descripción"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片或描述"
+          }
+        }
+      }
+    },
+    "Что изменить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to change"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué cambiar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要改什么"
+          }
+        }
+      }
+    },
+    "Добавьте фото дома или участка — или обойдитесь без фото — и опишите словами, что хотите увидеть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a photo of the house or plot — or skip the photo — and describe in words what you want to see."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade una foto de la casa o del terreno —o hazlo sin foto— y describe con palabras lo que quieres ver."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加房屋或地块的照片（也可以不加），然后用文字描述您想看到的效果。"
+          }
+        }
+      }
+    },
+    "добавьте фото дома или участка — или сразу опишите идею словами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "add a photo of the house or plot — or just describe your idea in words"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "añade una foto de la casa o del terreno, o describe la idea directamente con palabras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加房屋或地块的照片，或直接用文字描述想法"
+          }
+        }
+      }
+    },
+    "напишите, что изменить, и нажмите «Создать»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "write what to change and tap “Create”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "escribe qué cambiar y toca «Crear»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写下要修改的内容，然后点按“创建”"
+          }
+        }
+      }
+    },
+    "сохраните вариант в проект или опишите по‑другому и создайте ещё": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "save the version to your project, or describe it differently and create another"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guarda la variante en el proyecto o descríbela de otra forma y crea otra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将方案保存到项目，或换一种描述再生成一个"
+          }
+        }
+      }
+    },
+    "Вариант сохранён в Фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version saved to Photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variante guardada en Fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案已保存到“照片”"
+          }
+        }
+      }
+    },
+    "Вариант помогает обсудить образ объекта. Реальные материалы, размеры, стоимость и рабочие решения уточняются по проекту и смете.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The version helps discuss the look of the property. Actual materials, dimensions, cost and working solutions are specified in the project and the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La variante ayuda a comentar la imagen del inmueble. Los materiales, medidas, costes y soluciones reales se concretan en el proyecto y el presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案用于讨论建筑的整体效果。实际材料、尺寸、造价和施工做法以项目和预算为准。"
+          }
+        }
+      }
+    },
+    "ВАШ ВАРИАНТ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "YOUR VERSION"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TU VARIANTE"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的方案"
+          }
+        }
+      }
+    },
+    "Галерея": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gallery"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Galería"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相册"
+          }
+        }
+      }
+    },
+    "Каждый снимок:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each shot:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada foto:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每张照片："
+          }
+        }
+      }
+    },
+    "Загрузите чертежи, задание или готовую смету — ИИ снимет объёмы, посчитает материалы и цены вашего города и проверит себя на пропуски.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload drawings, a brief or a ready estimate — AI will take off quantities, calculate materials and your city's prices, and check itself for omissions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sube planos, el encargo o un presupuesto ya hecho: la IA medirá los volúmenes, calculará los materiales y los precios de tu ciudad y revisará que no falte nada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传图纸、任务书或现成的预算——AI 会提取工程量，计算材料和您所在城市的价格，并自查有无遗漏。"
+          }
+        }
+      }
+    },
+    "СПИСОК РАБОТ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LIST OF WORKS"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LISTA DE TRABAJOS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作清单"
+          }
+        }
+      }
+    },
+    "НАЛОГИ И НАКЛАДНЫЕ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TAXES AND OVERHEADS"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMPUESTOS Y GASTOS GENERALES"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税费与附加费用"
+          }
+        }
+      }
+    },
+    "Доставка — % от материалов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivery — % of materials"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrega: % de los materiales"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运费——按材料费的百分比"
+          }
+        }
+      }
+    },
+    "+ за каждый лист сверх двух:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ for each sheet beyond two:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ por cada hoja a partir de la tercera:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ 超过两张后每张图纸："
+          }
+        }
+      }
+    },
+    "Откуда цифры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where the numbers come from"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De dónde salen las cifras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据来源"
+          }
+        }
+      }
+    },
+    "Таблица CSV": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSV table"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabla CSV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSV 表格"
+          }
+        }
+      }
+    },
+    "КП — коммерческое предложение для заказчика. Таблица CSV открывается в Excel, Numbers и Google Таблицах.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "КП is a commercial proposal for the client. The CSV table opens in Excel, Numbers and Google Sheets."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "КП es la propuesta comercial para el cliente. La tabla CSV se abre en Excel, Numbers y Hojas de cálculo de Google."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "КП 是给客户的商务报价。CSV 表格可在 Excel、Numbers 和 Google 表格中打开。"
+          }
+        }
+      }
+    },
+    "Варианты цены, тендер, ссылка подрядчику": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price options, tender, contractor link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantes de precio, licitación, enlace para el contratista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格方案、招标、给承包商的链接"
+          }
+        }
+      }
+    },
+    "Цены города": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "City prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios de la ciudad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本市价格"
+          }
+        }
+      }
+    },
+    "смета готова — добавьте её в бюджет объекта или отправьте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the estimate is ready — add it to the object budget or send it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el presupuesto está listo: añádelo al presupuesto del objeto o envíalo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算已完成——将其加入项目预算或发送出去"
+          }
+        }
+      }
+    },
+    "ищем цены материалов и работ в вашем городе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "looking up prices for materials and works in your city"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "buscamos los precios de materiales y trabajos en tu ciudad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在查找您所在城市的材料和施工价格"
+          }
+        }
+      }
+    },
+    "нажмите «Посчитать по рыночным ценам»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tap “Calculate at market prices”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pulsa «Calcular a precios de mercado»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击“按市场价计算”"
+          }
+        }
+      }
+    },
+    "Смета добавлена в бюджет объекта — смотрите во вкладке «Проект».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The estimate has been added to the object budget — see the “Project” tab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto se añadió al presupuesto del objeto: míralo en la pestaña «Proyecto»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算已加入项目预算——请在“项目”标签页查看。"
+          }
+        }
+      }
+    },
+    "Отделка: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finishing: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acabados: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修：%@"
+          }
+        }
+      }
+    },
+    "Готово через 10–30 минут — пришлём уведомление. Смета появится в «Смета по документам».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready in 10–30 minutes — we'll send a notification. The estimate will appear in “Estimate from documents”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estará listo en 10–30 minutos: te enviaremos una notificación. El presupuesto aparecerá en «Presupuesto por documentos»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10–30 分钟后完成——我们会发送通知。预算将出现在“按文件编制预算”中。"
+          }
+        }
+      }
+    },
+    "Открыть «Смета по документам»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open “Estimate from documents”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir «Presupuesto por documentos»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开“按文件编制预算”"
+          }
+        }
+      }
+    },
+    "ИИ‑сметчик пересчитает дом по описанию с поиском цен под ваш объект. Готово через 10–30 минут — результат появится в «Смета по документам».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI estimator will recalculate the house from the description, searching prices for your project. Ready in 10–30 minutes — the result will appear in “Estimate from documents”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuestador de IA recalculará la casa según la descripción, buscando precios para tu obra. Estará listo en 10–30 minutos: el resultado aparecerá en «Presupuesto por documentos»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 预算员会根据描述重新计算房屋，并为您的项目查找价格。10–30 分钟后完成——结果将出现在“按文件编制预算”中。"
+          }
+        }
+      }
+    },
+    "Площадь дома %@ м² · на участке займёт %@ м²": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House area %@ m² · takes up %@ m² of the plot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Superficie de la casa %@ m² · ocupará %@ m² de la parcela"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋面积 %@ м² · 占地 %@ м²"
+          }
+        }
+      }
+    },
+    "ФБС — готовые бетонные блоки с завода: быстрее монолита, но нужен кран.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FBS are precast concrete blocks from a factory: faster than cast-in-place concrete, but a crane is needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FBS son bloques de hormigón prefabricados: más rápido que el hormigón in situ, pero hace falta una grúa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ФБС 是工厂预制的混凝土砌块：比现浇更快，但需要吊车。"
+          }
+        }
+      }
+    },
+    "УШП — утеплённая плита с тёплым полом внутри. Буронабивные сваи — бетон, залитый в пробуренные скважины. Ростверк — балка, которая связывает сваи поверху.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "УШП is an insulated slab with underfloor heating inside. Bored piles are concrete poured into drilled holes. A grillage is a beam that ties the piles together at the top."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "УШП es una losa aislada con suelo radiante en su interior. Los pilotes perforados son hormigón vertido en pozos perforados. El encepado es una viga que une los pilotes por arriba."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "УШП 是内置地暖的保温板式基础。钻孔灌注桩是把混凝土浇入钻好的孔中。承台梁是在顶部把桩连接起来的梁。"
+          }
+        }
+      }
+    },
+    "Налоги и резерв": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taxes and contingency"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impuestos y reserva"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税费与预备金"
+          }
+        }
+      }
+    },
+    "Список": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清单"
+          }
+        }
+      }
+    },
+    "Покупки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shopping"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "采购"
+          }
+        }
+      }
+    },
+    "посчитайте материалы в комнате или в калькуляторе — они соберутся здесь": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "calculate materials in a room or in a calculator — they will be collected here"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "calcula los materiales en una habitación o en una calculadora: se reunirán aquí"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在房间或计算器中计算材料——它们会汇总到这里"
+          }
+        }
+      }
+    },
+    "отмечайте купленное; внизу — цены в вашем городе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tick off what you've bought; prices in your city are below"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "marca lo comprado; abajo están los precios en tu ciudad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "勾选已购买的项目；下方是您所在城市的价格"
+          }
+        }
+      }
+    },
+    "цены найдены — нажмите на источник, чтобы проверить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "prices found — tap a source to check"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "precios encontrados: pulsa una fuente para comprobarlos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已找到价格——点击来源即可核对"
+          }
+        }
+      }
+    },
+    "Открыть комнату": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir una habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开房间"
+          }
+        }
+      }
+    },
+    "Это пример: отсканируйте свою комнату — рендер будет по ней": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a sample: scan your own room and the render will be based on it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto es un ejemplo: escanea tu habitación y el render se hará sobre ella"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是示例：扫描您自己的房间，渲染将以它为准"
+          }
+        }
+      }
+    },
+    "ПРИМЕР": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SAMPLE"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EJEMPLO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例"
+          }
+        }
+      }
+    },
+    "Пример": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejemplo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例"
+          }
+        }
+      }
+    },
+    "Это пример квартиры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a sample apartment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este es un piso de ejemplo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是示例公寓"
+          }
+        }
+      }
+    },
+    "Здесь нужна ваша комната": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This needs your room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí hace falta tu habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里需要您的房间"
+          }
+        }
+      }
+    },
+    "Сначала добавьте комнату — «Сканировать» или «Ввести размеры».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a room first — “Scan” or “Enter dimensions”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero añade una habitación: «Escanear» o «Introducir medidas»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先添加房间——“扫描”或“输入尺寸”。"
+          }
+        }
+      }
+    },
+    "Смотреть и ходить по примеру можно бесплатно. Платные рендеры здесь нарисуют чужую квартиру — кредиты лучше потратить на свою.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can view and walk through the sample for free. Paid renders here would draw someone else's apartment — better spend credits on your own."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes ver y recorrer el ejemplo gratis. Los renders de pago aquí dibujarían un piso ajeno: mejor gasta los créditos en el tuyo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例可以免费查看和漫游。在这里付费渲染画的是别人的公寓——积分最好花在自己的房间上。"
+          }
+        }
+      }
+    },
+    "Дизайн, материалы и цены считаются по размерам комнаты. Скан занимает около минуты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design, materials and prices are calculated from the room's dimensions. A scan takes about a minute."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El diseño, los materiales y los precios se calculan según las medidas de la habitación. El escaneo tarda cerca de un minuto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设计、材料和价格都按房间尺寸计算。扫描大约需要一分钟。"
+          }
+        }
+      }
+    },
+    "Пример: кадры прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample: walk stills"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejemplo: fotogramas del recorrido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例：漫游画面"
+          }
+        }
+      }
+    },
+    "С чего начнём?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where do we start?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Por dónde empezamos?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从哪里开始？"
+          }
+        }
+      }
+    },
+    "Выберите, что у вас. Дальше приложение поведёт по шагам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what you have. The app will then guide you step by step."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige qué tienes. Después la app te guiará paso a paso."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择您的情况，之后应用会一步步引导您。"
+          }
+        }
+      }
+    },
+    "Ремонт комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room renovation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reforma de una habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间装修"
+          }
+        }
+      }
+    },
+    "Обойдите комнату с iPhone — получите план, дизайн и смету.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk around the room with your iPhone — get a plan, a design and an estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorre la habitación con el iPhone y obtén el plano, el diseño y el presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拿着 iPhone 绕房间走一圈——即可得到平面图、设计和预算。"
+          }
+        }
+      }
+    },
+    "Скан → дизайн → смета": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan → design → estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo → diseño → presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描 → 设计 → 预算"
+          }
+        }
+      }
+    },
+    "Обойдите дом снаружи — 3D‑модель с размерами стен, крыши и фасадов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk around the house outside — a 3D model with wall, roof and facade dimensions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rodea la casa por fuera: modelo 3D con las medidas de muros, tejado y fachadas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绕房屋外部走一圈——得到带墙体、屋顶和立面尺寸的 3D 模型。"
+          }
+        }
+      }
+    },
+    "Обход → 3D‑модель → смета дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk-around → 3D model → house estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido → modelo 3D → presupuesto de la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绕行 → 3D 模型 → 房屋预算"
+          }
+        }
+      }
+    },
+    "Загрузите чертежи или задание — ИИ посчитает объёмы и цены вашего города.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload drawings or a brief — AI will calculate quantities and your city's prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sube los planos o el encargo: la IA calculará las cantidades y los precios de tu ciudad."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传图纸或任务书——AI 会计算工程量和您所在城市的价格。"
+          }
+        }
+      }
+    },
+    "Файлы → расчёт → предложение PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files → calculation → PDF proposal"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos → cálculo → propuesta en PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件 → 计算 → PDF 报价"
+          }
+        }
+      }
+    },
+    "Нет iPhone Pro с лидаром? Комнату можно ввести по размерам на вкладке «Дизайн».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No iPhone Pro with LiDAR? You can enter the room by its dimensions on the “Design” tab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿No tienes un iPhone Pro con LiDAR? Puedes introducir la habitación por sus medidas en la pestaña «Diseño»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有带激光雷达的 iPhone Pro？可以在“设计”标签页按尺寸输入房间。"
+          }
+        }
+      }
+    },
+    "Обмер дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House survey"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medición de la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋测量"
+          }
+        }
+      }
+    },
+    "3D‑модель и размеры готовы — открыть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D model and dimensions are ready — open"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo 3D y las medidas están listos: abrir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 模型和尺寸已就绪——打开"
+          }
+        }
+      }
+    },
+    "Материалы комнат и калькуляторов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials from rooms and calculators"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materiales de las habitaciones y las calculadoras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自房间和计算器的材料"
+          }
+        }
+      }
+    },
+    "Объект не выбран — всё сохраняется в «Без объекта». Выберите объект ниже или создайте новый.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No project selected — everything is saved to “No project”. Pick a project below or create a new one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay obra seleccionada: todo se guarda en «Sin obra». Elige una obra abajo o crea una nueva."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未选择项目——所有内容都保存到“无项目”。请在下方选择项目或新建一个。"
+          }
+        }
+      }
+    },
+    "Кино‑прогулки, рендеры, видео и фото 4K — всё оплаченное сохраняется само": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic walks, renders, 4K videos and photos — everything you paid for is saved automatically"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorridos de cine, renders, vídeos y fotos 4K: todo lo pagado se guarda solo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影漫游、渲染图、4K 视频和照片——所有已付费内容都会自动保存"
+          }
+        }
+      }
+    },
+    "Сканы, визуализации и прогулка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scans, visualizations and a walkthrough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneos, visualizaciones y recorrido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描、效果图和漫游"
+          }
+        }
+      }
+    },
+    "Прогулка для клиента": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walkthrough for the client"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido para el cliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给客户的漫游"
+          }
+        }
+      }
+    },
+    "Мини‑карта, «как сейчас / с дизайном» и видео прогулки в 4K.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mini-map, “as is / with design” and a 4K walkthrough video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimapa, «como está / con diseño» y vídeo del recorrido en 4K."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小地图、“现状 / 设计后”对比以及 4K 漫游视频。"
+          }
+        }
+      }
+    },
+    "Калькуляторы, сканы, AR‑рулетка и прогулка — бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculators, scans, AR tape measure and the walkthrough are free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculadoras, escaneos, cinta métrica AR y recorrido: gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算器、扫描、AR 卷尺和漫游——免费"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка: %lld кадров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cine walk: %lld frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo de cine: %lld fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影漫游：%lld 帧"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка: %lld кадров — %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cine walk: %lld frames — %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo de cine: %lld fotogramas — %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影漫游：%lld 帧 — %lld 积分"
+          }
+        }
+      }
+    },
+    "Оплата один раз: видео сохранится — смотреть, выгружать в 4K и отправлять клиенту бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You pay once: the video is saved — watching it, exporting in 4K and sending it to a client are free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se paga una sola vez: el vídeo se guarda; verlo, exportarlo en 4K y enviarlo al cliente es gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只需付费一次：视频会保存下来，之后观看、导出 4K 和发送给客户均免费。"
+          }
+        }
+      }
+    },
+    "ИИ нарисует ракурсы комнат в фотокачестве, а iPhone соберёт из них видео с движением камеры. 2–3 минуты, можно свернуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will draw photo-quality views of the rooms, and your iPhone will turn them into a video with camera movement. 2–3 minutes; you can minimize the app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibujará vistas de las habitaciones con calidad fotográfica y el iPhone montará con ellas un vídeo con movimiento de cámara. 2–3 minutos; puedes minimizar la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 将绘制照片级的房间视角，iPhone 再把它们合成为带镜头运动的视频。需 2–3 分钟，可以将应用切到后台。"
+          }
+        }
+      }
+    },
+    "Съёмка остановлена. Кадры сохранены — «Снять → Кино‑прогулка» снимет видео бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shooting stopped. The frames are saved — “Shoot → Cine walk” will make the video for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabación detenida. Los fotogramas están guardados: «Grabar → Paseo de cine» hará el vídeo gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄已停止。画面已保存——“拍摄 → 电影漫游”可免费生成视频。"
+          }
+        }
+      }
+    },
+    "Кадры готовы — снимаем видео": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames are ready — shooting the video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas listos: grabando el vídeo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面已就绪——正在拍摄视频"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка сохранена: «Снять → Кино‑прогулка» откроет её снова бесплатно. Видео 4K и кадры — там же.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cine walk saved: “Shoot → Cine walk” opens it again for free. 4K video and frames are there too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo de cine guardado: «Grabar → Paseo de cine» lo abre de nuevo gratis. El vídeo 4K y los fotogramas están ahí mismo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影漫游已保存：“拍摄 → 电影漫游”可再次免费打开。4K 视频和画面也在那里。"
+          }
+        }
+      }
+    },
+    "Готово %lld из %lld кадров. Нажмите «Снять → Кино‑прогулка» ещё раз — дорисуем только недостающие.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld frames are ready. Tap “Shoot → Cine walk” again — we will draw only the missing ones."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listos %lld de %lld fotogramas. Pulsa «Grabar → Paseo de cine» otra vez: dibujaremos solo los que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成 %lld / %lld 帧。再次点按“拍摄 → 电影漫游”——只补画缺少的画面。"
+          }
+        }
+      }
+    },
+    "Рисуем кадры кино‑прогулки: %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawing cine walk frames: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujando fotogramas del paseo de cine: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在绘制电影漫游画面：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Рисуем по 4 кадра одновременно — обычно 2–3 минуты. Можно свернуть приложение: кадры дорисуются, а в Dynamic Island видно, сколько осталось.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We draw 4 frames at a time — usually 2–3 minutes. You can minimize the app: the frames will be finished, and Dynamic Island shows how much is left."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujamos 4 fotogramas a la vez; suele tardar 2–3 minutos. Puedes minimizar la app: los fotogramas se terminarán y en Dynamic Island se ve cuánto falta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次同时绘制 4 帧，通常需要 2–3 分钟。可以将应用切到后台：画面会继续绘制，灵动岛会显示剩余进度。"
+          }
+        }
+      }
+    },
+    "Идёт авто‑прогулка. Коснитесь экрана или джойстика — и идите сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto walk is playing. Touch the screen or the joystick to walk yourself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo automático en marcha. Toca la pantalla o el joystick y camina tú mismo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在自动漫游。触碰屏幕或摇杆即可自己走。"
+          }
+        }
+      }
+    },
+    "%lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 积分"
+          }
+        }
+      }
+    },
+    "Видео прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo del paseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频"
+          }
+        }
+      }
+    },
+    "Кадры готовы — снять видео, ~1 мин, бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames ready — shoot the video, ~1 min, free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas listos: grabar el vídeo, ~1 min, gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面已就绪——拍摄视频，约 1 分钟，免费"
+          }
+        }
+      }
+    },
+    "Съёмка видео отменена.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video recording cancelled."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabación de vídeo cancelada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频拍摄已取消。"
+          }
+        }
+      }
+    },
+    "прогулка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "paseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游"
+          }
+        }
+      }
+    },
+    "Около минуты, бесплатно. Снимает сам iPhone — не закрывайте экран.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About a minute, free. Your iPhone shoots it itself — keep this screen open."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alrededor de un minuto, gratis. Lo graba el propio iPhone: no cierres la pantalla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大约一分钟，免费。由 iPhone 自行拍摄——请不要关闭此屏幕。"
+          }
+        }
+      }
+    },
+    "Дальше:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步："
+          }
+        }
+      }
+    },
+    "Кадры прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas del paseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游画面"
+          }
+        }
+      }
+    },
+    "Фото дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos de la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋照片"
+          }
+        }
+      }
+    },
+    "Видео из кадров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video from frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo con los fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用画面生成视频"
+          }
+        }
+      }
+    },
+    "Снимаем видео…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording the video…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabando el vídeo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在拍摄视频…"
+          }
+        }
+      }
+    },
+    "Снимает сам iPhone — бесплатно. Не закрывайте экран.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your iPhone shoots it itself — free. Keep this screen open."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo graba el propio iPhone, gratis. No cierres la pantalla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由 iPhone 自行拍摄——免费。请不要关闭此屏幕。"
+          }
+        }
+      }
+    },
+    "кадры 4K": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fotogramas 4K"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 画面"
+          }
+        }
+      }
+    },
+    "Оплачены один раз — смотреть, выгружать видео 4K и кадры можно бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid once — watching and exporting 4K video and frames are free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se pagan una sola vez: verlos y exportar el vídeo 4K y los fotogramas es gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只需付费一次——观看、导出 4K 视频和画面均免费。"
+          }
+        }
+      }
+    },
+    "Сделайте рендер, кино‑прогулку или видео — файлы появятся здесь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a render, a cine walk or a video — the files will appear here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haz un render, un paseo de cine o un vídeo: los archivos aparecerán aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作渲染图、电影漫游或视频——文件会显示在这里。"
+          }
+        }
+      }
+    },
+    "Открыть «Дизайн»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open “Design”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir «Diseño»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开“设计”"
+          }
+        }
+      }
+    },
+    "Удалить прогулку? Вернуть её можно будет только новой оплатой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this walk? You can only get it back by paying again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar el paseo? Solo podrás recuperarlo pagando de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除此漫游？只有重新付费才能恢复。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

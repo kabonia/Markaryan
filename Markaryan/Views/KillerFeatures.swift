@@ -57,6 +57,18 @@ struct QuoteCheckView: View {
     private var marketTotal: Double { verdicts.reduce(0) { $0 + (($1.marketUnit ?? $1.line.price) * $1.line.quantity) } }
     private var overpay: Double { verdicts.reduce(0) { $0 + $1.overpay } }
 
+    private var stepIndex: Int {
+        if reading != nil { return 2 }
+        return pages.isEmpty ? 0 : 1
+    }
+    private var stepHint: String {
+        switch stepIndex {
+        case 0: return "сфотографируйте смету подрядчика или загрузите PDF"
+        case 1: return "нажмите «Проверить смету» — сверим цены с рынком вашего города"
+        default: return "красным отмечены завышенные строки — обсудите их с подрядчиком"
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -69,6 +81,7 @@ struct QuoteCheckView: View {
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
 
+                StepsBar(steps: ["Смета подрядчика", "Проверка цен", "Результат"], current: stepIndex, hint: stepHint)
                 if reading == nil { inputCard }
                 if let stage {
                     HStack(spacing: 10) { ProgressView(); Text(stage).font(.subheadline).foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity).padding(14)
@@ -277,9 +290,22 @@ struct ReceiptScanView: View {
     @State private var error: String?
     @State private var added = false
 
+    private var stepIndex: Int {
+        if photo == nil { return 0 }
+        return reading == nil ? 1 : 2
+    }
+    private var stepHint: String {
+        switch stepIndex {
+        case 0: return "снимите чек целиком, чтобы была видна итоговая сумма"
+        case 1: return "нажмите «Прочитать чек» — ИИ найдёт магазин и сумму"
+        default: return "проверьте сумму, выберите статью и добавьте в «Потрачено»"
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                StepsBar(steps: ["Фото чека", "Чтение чека", "В бюджет"], current: stepIndex, hint: stepHint)
                 Text("Сфотографируйте чек из магазина — сумма сама попадёт в «Потрачено» нужной статьи бюджета объекта. Перерасход будет виден сразу.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if let photo {
@@ -390,9 +416,22 @@ struct PhotoRoomView: View {
 
     init(initialPhotos: [UIImage] = []) { _photos = State(initialValue: initialPhotos) }
 
+    private var stepIndex: Int {
+        if photos.isEmpty { return 0 }
+        return reading == nil ? 1 : 2
+    }
+    private var stepHint: String {
+        switch stepIndex {
+        case 0: return "выберите 1–3 фото комнаты из угла: пол, потолок и дверь в кадре"
+        case 1: return "нажмите «Оценить размеры» — ИИ прикинет длину, ширину и высоту"
+        default: return "поправьте цифры и нажмите «Создать комнату и посчитать»"
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                StepsBar(steps: ["Фото комнаты", "Размеры", "Комната и смета"], current: stepIndex, hint: stepHint)
                 Text("Нет iPhone Pro — не беда. Сфотографируйте комнату из угла (1–3 фото, чтобы были видны пол, потолок и дверь). ИИ оценит размеры по двери и потолку, вы поправите цифры — и получите материалы, цены и визуализацию.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if !photos.isEmpty {

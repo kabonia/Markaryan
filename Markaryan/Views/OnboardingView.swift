@@ -28,7 +28,7 @@ enum OnboardingGoal: String, CaseIterable, Identifiable {
         case .apartment: "Увидеть ремонт заранее и не переплатить"
         case .house: "Обмер дома, кровля, фасад, участок"
         case .contractor: "Сметы, КП, тендеры и приёмка"
-        case .designer: "Сканы, визуализации и 3D‑прогулка"
+        case .designer: "Сканы, визуализации и прогулка"
         }
     }
     var scene: FeatureSceneKind {
@@ -58,7 +58,7 @@ enum OnboardingGoal: String, CaseIterable, Identifiable {
         case .designer: [
             ("cube.transparent.fill", "Скан и план помещения", "Точные размеры с iPhone Pro, чертежи А3 и развёртки."),
             ("wand.and.stars", "Визуализации с ИИ", "Фотореалистичный рендер по точной геометрии, ваши материалы."),
-            ("video.fill", "3D‑прогулка для клиента", "Мини‑карта, «как сейчас / с дизайном» и видео тура в 4K."),
+            ("video.fill", "Прогулка для клиента", "Мини‑карта, «как сейчас / с дизайном» и видео прогулки в 4K."),
         ]
         }
     }
@@ -343,7 +343,7 @@ struct OnboardingView: View {
                 Text("Всё готово!").font(.system(size: 34, weight: .bold)).tracking(-0.8).foregroundStyle(.white)
                 Text("Первый результат — уже через минуту.").font(.body).foregroundStyle(.white.opacity(0.7))
                 VStack(alignment: .leading, spacing: 12) {
-                    trust("gift.fill", "Калькуляторы, сканы, AR‑рулетка и 3D‑прогулка — бесплатно")
+                    trust("gift.fill", "Калькуляторы, сканы, AR‑рулетка и прогулка — бесплатно")
                     trust("arrow.uturn.backward.circle.fill", "Если ИИ не справился — кредиты вернутся сами")
                     trust("lock.fill", "Ваши сметы, сканы и фото видны только вам")
                 }

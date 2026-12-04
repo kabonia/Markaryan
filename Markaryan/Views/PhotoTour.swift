@@ -428,7 +428,7 @@ struct RenderWalkView: View {
     }
 }
 
-// MARK: Полноэкранный фото‑тур: смотреть, выгрузить видео 4K и кадры
+// MARK: Полноэкранные кадры прогулки (или фото дома): смотреть, выгрузить видео 4K и кадры
 
 struct PhotoTourScreen: View {
     @Environment(\.dismiss) private var dismiss
@@ -436,6 +436,8 @@ struct PhotoTourScreen: View {
     let frames: [PhotoTourFrame]
     var map: WalkMap?
     let title: String
+    /// Подпись в шапке; nil — «Кадры прогулки» для комнат и «Фото дома» для кадров без точек на плане.
+    var heading: String?
     @State private var exporting: Double?
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
@@ -448,7 +450,7 @@ struct PhotoTourScreen: View {
             PhotoTourPlayer(frames: frames, map: map, paused: exporting != nil).ignoresSafeArea()
             VStack {
                 HStack {
-                    Label("Фото‑тур", systemImage: "sparkles").font(.headline).foregroundStyle(.white)
+                    Label(headingText, systemImage: "sparkles").font(.headline).foregroundStyle(.white)
                         .padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.4), in: Capsule())
                     Spacer()
                     Button { dismiss() } label: {
@@ -469,7 +471,7 @@ struct PhotoTourScreen: View {
                         Button { Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
                         Button { Task { await saveFrames() } } label: { Label("Сохранить кадры в «Фото»", systemImage: "square.and.arrow.down") }
                     } label: {
-                        Label("Видео тура", systemImage: "video.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        Label("Видео из кадров", systemImage: "video.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.accentGradient, in: Capsule())
                     }
                     Button { shareFrames() } label: {
@@ -482,7 +484,9 @@ struct PhotoTourScreen: View {
             if let exporting {
                 VStack(spacing: 14) {
                     ProgressView(value: exporting).tint(Theme.goldLight).frame(width: 220)
-                    Text("Снимаем видео тура…".tr + " \(Int(exporting * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
+                    Text("Снимаем видео…".tr + " \(Int(exporting * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
+                    Text("Снимает сам iPhone — бесплатно. Не закрывайте экран.").font(.footnote).foregroundStyle(.white.opacity(0.7))
+                        .multilineTextAlignment(.center).padding(.horizontal, 30)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
             }
@@ -492,6 +496,13 @@ struct PhotoTourScreen: View {
         .sheet(isPresented: Binding(get: { shareImages != nil }, set: { if !$0 { shareImages = nil } })) {
             ActivityShareSheet(items: shareImages ?? [])
         }
+    }
+
+    /// Шапка: что на экране — кадры прогулки по комнатам или фото дома.
+    private var headingText: String {
+        if let heading { return heading.tr }
+        let placed = map != nil || frames.contains { $0.pose != nil }
+        return placed ? "Кадры прогулки".tr : "Фото дома".tr
     }
 
     private func export(vertical: Bool) async {
@@ -535,7 +546,7 @@ struct PhotoTourScreen: View {
     }
 }
 
-// MARK: Видео фото‑тура (4K, наезд и перетекание, мини‑карта и подписи)
+// MARK: Видео из кадров (4K, наезд и перетекание, мини‑карта и подписи)
 
 enum PhotoTourVideo {
     @MainActor static func render(frames: [PhotoTourFrame], map: WalkMap?, vertical: Bool, title: String,
@@ -543,7 +554,7 @@ enum PhotoTourVideo {
         let size = vertical ? CGSize(width: 2160, height: 3840) : CGSize(width: 3840, height: 2160)
         let fps = 30, perFrame = 4.6, fade = 1.1
         let safe = title.replacingOccurrences(of: "/", with: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — фото‑тур 4K\(vertical ? " 9x16" : "").mp4")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — \("кадры 4K".tr)\(vertical ? " 9x16" : "").mp4")
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -892,6 +903,7 @@ enum MyFiles {
 
 struct MyFilesView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
     @State private var items: [MyFiles.Item] = []
     @State private var open: MyFiles.Item?
     @State private var walks: [PhotoTourStore.SavedWalk] = []
@@ -904,6 +916,9 @@ struct MyFilesView: View {
         let id = UUID()
         let walk: PhotoTourStore.SavedWalk
         let frames: [PhotoTourFrame]
+        /// Готовая кино‑прогулка этой прогулки (если её уже сняли) — открывается сразу.
+        var video: URL?
+        var track: CineTrack?
     }
 
     var body: some View {
@@ -913,7 +928,7 @@ struct MyFilesView: View {
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 if !walks.isEmpty {
                     Text(("Прогулки".tr).uppercased() + " · \(walks.count)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
-                    Text("Оплачены один раз — гулять, снимать видео 4K и отправлять клиенту ссылкой можно бесплатно.")
+                    Text("Оплачены один раз — смотреть, выгружать видео 4K и кадры можно бесплатно.")
                         .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
@@ -933,7 +948,16 @@ struct MyFilesView: View {
                     ContentUnavailableView {
                         Label("Пока пусто", systemImage: "folder")
                     } description: {
-                        Text("Сделайте визуализацию, прогулку по рендеру или видео — файлы появятся здесь.")
+                        Text("Сделайте рендер, кино‑прогулку или видео — файлы появятся здесь.")
+                    } actions: {
+                        Button("Открыть «Дизайн»") {
+                            Haptics.tap()
+                            store.tab = 2
+                            dismiss()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.orange)
+                        .foregroundStyle(Theme.onAccent)
                     }
                 }
                 ForEach(MyFiles.Section.allCases) { section in
@@ -957,14 +981,14 @@ struct MyFilesView: View {
         .onReceive(NotificationCenter.default.publisher(for: MyFiles.changed)) { _ in reload() }
         .fullScreenCover(item: $open) { item in MyFileViewer(item: item) }
         .fullScreenCover(item: $openWalk) { item in
-            RenderWalkView(frames: item.frames, map: nil, title: item.walk.title, roomNames: item.walk.rooms).environmentObject(store)
+            savedWalkScreen(item).environmentObject(store)
         }
         .alert("Название прогулки", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Название", text: $newTitle)
             Button("Сохранить") { if let walk = renaming { PhotoTourStore.rename(walk, to: newTitle) }; reload() }
             Button("Отмена", role: .cancel) {}
         }
-        .confirmationDialog("Удалить прогулку? Гулять по ней снова можно будет только после новой оплаты.",
+        .confirmationDialog("Удалить прогулку? Вернуть её можно будет только новой оплатой.",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { if let walk = deleting { PhotoTourStore.delete(walk) }; reload() }
         }
@@ -978,7 +1002,21 @@ struct MyFilesView: View {
     private func openSaved(_ walk: PhotoTourStore.SavedWalk) {
         guard let frames = PhotoTourStore.load(walk.key), !frames.isEmpty else { return }
         Haptics.tap()
-        openWalk = OpenWalk(walk: walk, frames: frames)
+        var item = OpenWalk(walk: walk, frames: frames)
+        if CineWalkStore.ready(walk.key), let video = CineWalkStore.video(walk.key) {
+            item.video = video
+            item.track = CineWalkStore.track(walk.key)
+        }
+        openWalk = item
+    }
+
+    /// Сохранённая прогулка: есть снятое видео — кино‑прогулка, иначе — её кадры.
+    @ViewBuilder private func savedWalkScreen(_ item: OpenWalk) -> some View {
+        if let video = item.video {
+            CineWalkScreen(video: video, track: item.track, map: nil, frames: item.frames, title: item.walk.title, key: item.walk.key, exterior: false)
+        } else {
+            PhotoTourScreen(frames: item.frames, map: nil, title: item.walk.title)
+        }
     }
 }
 
@@ -1096,7 +1134,7 @@ enum WalkShareLink {
     }
 }
 
-/// Карточка сохранённой прогулки в «Мои файлы»: обложка, название, дата, «гулять бесплатно».
+/// Карточка сохранённой прогулки в «Мои файлы»: обложка, название, дата, «Смотреть».
 struct SavedWalkCard: View {
     let walk: PhotoTourStore.SavedWalk
     @State private var cover: UIImage?
@@ -1106,7 +1144,7 @@ struct SavedWalkCard: View {
             Color.clear.frame(width: 230, height: 150)
                 .overlay { if let cover { Image(uiImage: cover).resizable().scaledToFill() } else { Theme.panelRaised } }
                 .overlay(alignment: .bottomLeading) {
-                    Label("Гулять бесплатно", systemImage: "figure.walk").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    Label("Смотреть", systemImage: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.accentGradient, in: Capsule()).padding(10)
                 }
                 .clipped()

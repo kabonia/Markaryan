@@ -35,9 +35,16 @@ struct FeatureLauncher: ViewModifier {
     @State private var live360: HomeLiveWalk?
     @State private var studio: HomeLiveWalk?
     @State private var demoTour = false
+    /// Пояснение перед действием: «это пример» или «сначала добавьте комнату» — вместо молчаливого перехода.
+    @State private var note: LauncherNote?
 
     func body(content: Content) -> some View {
         content
+            .sheet(item: $note) { kind in
+                LauncherNoteSheet(kind: kind, onScan: { scanFromNote() }, onContinue: { continueFromNote(kind) })
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
             .onChange(of: open) { _, item in
                 guard let item else { return }
                 open = nil
@@ -45,7 +52,7 @@ struct FeatureLauncher: ViewModifier {
             }
             .navigationDestination(item: $push) { id in FeatureScreen(id: id) }
             .fullScreenCover(item: $watch) { start in
-                LiveShowcaseView(start: start.item, step: start.step) { item in
+                LiveShowcaseView(start: start.item, step: start.step, demoItems: demoItems) { item in
                     watch = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { open = item }
                 }
@@ -67,7 +74,7 @@ struct FeatureLauncher: ViewModifier {
                     if let video = DemoCine.video("demo-walk") {
                         CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Пример кино‑прогулки".tr)
                     } else {
-                        PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Пример фото‑тура".tr)
+                        PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Пример: кадры прогулки".tr)
                     }
                 }
             }
@@ -79,18 +86,214 @@ struct FeatureLauncher: ViewModifier {
         case "scan": store.showRoomScan = true
         case "house": store.showHouseScan = true
         case "ar": store.showAR = true
-        case "live360": live360 = HomeLiveWalk.latest(store)
-        case "studio": studio = HomeLiveWalk.latest(store)
+        case "live360":
+            // Своих комнат с дизайном нет — сначала честно говорим, что откроется пример.
+            if HomeLiveWalk.usesDemo(store) { note = .demoWalk } else { live360 = HomeLiveWalk.latest(store) }
+        case "studio":
+            if HomeLiveWalk.usesDemo(store) { note = .demoStudio } else { studio = HomeLiveWalk.latest(store) }
         case "walk":
-            if DemoRenders.apartment != nil { demoTour = true } else { store.tab = 2 }
+            if DemoRenders.apartment != nil {
+                demoTour = true
+            } else if plan == nil {
+                note = .needRoom
+            } else {
+                store.tab = 2
+            }
         case "helper": HelperCenter.shared.isOpen = true
-        case "apartment": store.tab = 2
+        case "apartment":
+            if plan == nil { note = .needRoom } else { store.tab = 2 }
         case "roomDesign", "market", "roomMaterials":
-            // Дизайн, цены и материалы — внутри комнаты: открываем последнюю, нет комнат — вкладку «Дизайн».
-            if let plan { store.planToOpen = plan.id }
-            store.tab = 2
+            // Дизайн, цены и материалы — внутри комнаты: открываем последнюю; нет комнат — объясняем, что сначала нужна комната.
+            if let plan {
+                store.planToOpen = plan.id
+                store.tab = 2
+            } else {
+                note = .needRoom
+            }
         default: push = item.id
         }
+    }
+
+    /// Какие функции витрины сейчас откроют пример, а не своё.
+    @MainActor private var demoItems: Set<String> {
+        HomeLiveWalk.usesDemo(store) ? ["live360", "studio"] : []
+    }
+
+    /// «Сканировать» из пояснения: закрываем лист и открываем скан комнаты.
+    @MainActor private func scanFromNote() {
+        note = nil
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            store.showRoomScan = true
+        }
+    }
+
+    /// Второе действие пояснения: посмотреть пример или перейти на вкладку «Дизайн».
+    @MainActor private func continueFromNote(_ kind: LauncherNote) {
+        note = nil
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            switch kind {
+            case .demoWalk: live360 = HomeLiveWalk.latest(store)
+            case .demoStudio: studio = HomeLiveWalk.latest(store)
+            case .needRoom: store.tab = 2
+            }
+        }
+    }
+}
+
+/// Что объяснить перед тем, как открыть функцию.
+enum LauncherNote: String, Identifiable {
+    case demoWalk, demoStudio, needRoom
+    var id: String { rawValue }
+
+    var isDemo: Bool { self != .needRoom }
+    var icon: String {
+        switch self {
+        case .demoWalk: return "figure.walk"
+        case .demoStudio: return "cube.transparent"
+        case .needRoom: return "square.dashed"
+        }
+    }
+    var title: String {
+        switch self {
+        case .demoWalk, .demoStudio: return "Это пример квартиры"
+        case .needRoom: return "Здесь нужна ваша комната"
+        }
+    }
+    var text: String {
+        switch self {
+        case .demoWalk, .demoStudio: return "Это пример: отсканируйте свою комнату — рендер будет по ней"
+        case .needRoom: return "Сначала добавьте комнату — «Сканировать» или «Ввести размеры»."
+        }
+    }
+    var detail: String {
+        switch self {
+        case .demoWalk, .demoStudio: return "Смотреть и ходить по примеру можно бесплатно. Платные рендеры здесь нарисуют чужую квартиру — кредиты лучше потратить на свою."
+        case .needRoom: return "Дизайн, материалы и цены считаются по размерам комнаты. Скан занимает около минуты."
+        }
+    }
+    var continueTitle: String {
+        switch self {
+        case .demoWalk, .demoStudio: return "Смотреть пример"
+        case .needRoom: return "Ввести размеры"
+        }
+    }
+    var continueIcon: String {
+        switch self {
+        case .demoWalk, .demoStudio: return "play.fill"
+        case .needRoom: return "ruler"
+        }
+    }
+}
+
+/// Метка «Пример» на карточках и экранах, которые открывают образец, а не своё.
+struct DemoBadge: View {
+    var body: some View {
+        Text("ПРИМЕР").font(.system(size: 10, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Theme.accentGradient, in: Capsule())
+            .fixedSize()
+            .accessibilityLabel(Text("Пример"))
+    }
+}
+
+/// Лист‑пояснение перед функцией: что сейчас откроется и что лучше сделать сначала.
+struct LauncherNoteSheet: View {
+    let kind: LauncherNote
+    var onScan: () -> Void
+    var onContinue: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: kind.icon).font(.title2.weight(.semibold)).foregroundStyle(Theme.orange)
+                        .frame(width: 52, height: 52)
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    if kind.isDemo { DemoBadge() }
+                    Spacer(minLength: 0)
+                }
+                Text(kind.title.tr).font(.title2.bold()).tracking(-0.4).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(kind.text.tr).font(.body).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(kind.detail.tr).font(.footnote).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                PrimaryButton(title: "Сканировать", icon: "camera.metering.matrix", action: onScan)
+                    .padding(.top, 6)
+                Button { Haptics.tap(); onContinue() } label: {
+                    SecondaryActionLabel(title: kind.continueTitle, icon: kind.continueIcon)
+                }
+                .buttonStyle(PremiumPressStyle())
+            }
+            .padding(20)
+            .padding(.top, 10)
+        }
+        .background(Theme.background)
+    }
+}
+
+/// «С чего начнём?» — три понятных пути вместо витрины: комната, дом или смета по документам.
+struct ProjectStartSheet: View {
+    var onPick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Выберите, что у вас. Дальше приложение поведёт по шагам.")
+                        .font(.subheadline).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 4)
+                    path(id: "scan", icon: "camera.metering.matrix", title: "Ремонт комнаты",
+                         text: "Обойдите комнату с iPhone — получите план, дизайн и смету.",
+                         steps: "Скан → дизайн → смета")
+                    path(id: "house", icon: "house.lodge.fill", title: "Дом",
+                         text: "Обойдите дом снаружи — 3D‑модель с размерами стен, крыши и фасадов.",
+                         steps: "Обход → 3D‑модель → смета дома")
+                    path(id: "docs", icon: "doc.text.magnifyingglass", title: "Смета по документам",
+                         text: "Загрузите чертежи или задание — ИИ посчитает объёмы и цены вашего города.",
+                         steps: "Файлы → расчёт → предложение PDF")
+                    InfoNote(text: "Нет iPhone Pro с лидаром? Комнату можно ввести по размерам на вкладке «Дизайн».")
+                        .padding(.top, 4)
+                }
+                .padding(20)
+            }
+            .background(Theme.background)
+            .navigationTitle("С чего начнём?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func path(id: String, icon: String, title: String, text: String, steps: String) -> some View {
+        Button { Haptics.tap(); onPick(id) } label: {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 48, height: 48)
+                    .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
+                    Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(steps.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.orange)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted.opacity(0.55))
+                    .padding(.top, 4)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .panelCard(20)
+        }
+        .buttonStyle(PremiumCardPressStyle())
     }
 }
 

@@ -11,6 +11,10 @@ struct HomeView: View {
     @State private var launch: ShowcaseItem?
     @State private var watch: ShowcaseStart?
     @State private var savedWalks: [PhotoTourStore.SavedWalk] = []
+    /// «Начать свой проект»: лист с тремя понятными путями.
+    @State private var showStart = false
+    /// Последний готовый обмер дома — строка в «Продолжить».
+    @State private var lastHouse: HouseScanUploader.Remote?
     @ObservedObject private var smeta = DocEstimateCenter.shared
 
     private var greeting: String {
@@ -27,7 +31,28 @@ struct HomeView: View {
             .task {
                 unsentScans = HouseScanStore.pending().count
                 await Task.detached(priority: .background) { HouseScanStore.cleanupUploaded() }.value
+                await loadLastHouse()
             }
+            .sheet(isPresented: $showStart) {
+                ProjectStartSheet { id in startPath(id) }
+            }
+    }
+
+    /// Последний готовый обмер дома с сервера (новые сверху); нет связи — строки просто не будет.
+    private func loadLastHouse() async {
+        guard let uploader = HouseScanUploader() else { return }
+        guard let scans = try? await uploader.list() else { return }
+        lastHouse = scans.first { $0.status == "ready" && $0.result != nil }
+    }
+
+    /// Путь из листа «С чего начнём?»: закрываем лист и открываем функцию тем же пультом, что и витрина.
+    private func startPath(_ id: String) {
+        showStart = false
+        let item = ShowcaseItem.all.first { $0.id == id }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            launch = item
+        }
     }
 
     private var content: some View {
@@ -64,7 +89,7 @@ struct HomeView: View {
 
                 // Путь проекта: 4 живых шага, у каждого — живая витрина его функций. Новичку — знакомство.
                 HomeProjectPath(paused: !visible, onStep: { watch = ShowcaseStart(step: $0) },
-                                onStart: { watch = ShowcaseStart(step: .measure) }, onWatchAll: { watch = ShowcaseStart() })
+                                onStart: { Haptics.tap(); showStart = true }, onWatchAll: { watch = ShowcaseStart() })
                     .reveal(appeared, delay: 0.05)
 
                 VStack(alignment: .leading, spacing: 14) {
@@ -192,7 +217,7 @@ struct HomeView: View {
     @ViewBuilder private var continueSection: some View {
         let plan = store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
         let running = smeta.running.first
-        if plan != nil || running != nil || !savedWalks.isEmpty {
+        if plan != nil || running != nil || !savedWalks.isEmpty || lastHouse != nil {
             VStack(alignment: .leading, spacing: 12) {
                 HomeSectionHeader(eyebrow: "Продолжить", title: "Вы начали")
                 if let running {
@@ -208,6 +233,11 @@ struct HomeView: View {
                 if let walk = savedWalks.first {
                     NavigationLink { MyFilesView() } label: {
                         AppTabRow(icon: "figure.walk", title: walk.title, subtitle: "Прогулка сохранена — гулять бесплатно")
+                    }
+                }
+                if let house = lastHouse {
+                    NavigationLink { HouseResultView(scan: house) } label: {
+                        AppTabRow(icon: "house.lodge.fill", title: "Обмер дома", subtitle: "3D‑модель и размеры готовы — открыть")
                     }
                 }
             }
@@ -246,7 +276,8 @@ struct HomeView: View {
 
     /// Витрина: самые яркие функции листаются сами и пальцем; карточка открывает живую витрину с этой функции.
     private var showcase: some View {
-        HomeShowcaseCarousel(paused: !visible) { slide in
+        let demo: Set<HomeShowcaseCarousel.Slide> = HomeLiveWalk.usesDemo(store) ? [.live360, .studio] : []
+        return HomeShowcaseCarousel(paused: !visible, demo: demo) { slide in
             let id: String
             switch slide {
             case .cinema: id = "walk"
@@ -900,6 +931,15 @@ struct HomeLiveWalk: Identifiable {
     let id = UUID()
     var apartment: Apartment
     var plan: FloorPlan?
+    /// Открываем не своё, а образец: своих комнат с дизайном ещё нет.
+    var isDemo = false
+
+    /// Своих комнат с дизайном нет — «Живой рендер 360°» и «3D‑студия» покажут пример (без сборки самого примера).
+    @MainActor static func usesDemo(_ store: AppStore) -> Bool {
+        if store.apartments.contains(where: { $0.rooms.contains { !$0.proposals.isEmpty } }) { return false }
+        if store.floorPlans.contains(where: { $0.apartmentID == nil && !$0.proposals.isEmpty }) { return false }
+        return true
+    }
 
     @MainActor static func latest(_ store: AppStore) -> HomeLiveWalk {
         if let apartment = store.apartments.first(where: { $0.rooms.contains { !$0.proposals.isEmpty } }) {
@@ -908,7 +948,7 @@ struct HomeLiveWalk: Identifiable {
         if let plan = store.floorPlans.first(where: { $0.apartmentID == nil && !$0.proposals.isEmpty }) {
             return HomeLiveWalk(apartment: DemoContent.apartment(), plan: plan)
         }
-        return HomeLiveWalk(apartment: DemoContent.apartment(), plan: nil)
+        return HomeLiveWalk(apartment: DemoContent.apartment(), plan: nil, isDemo: true)
     }
 }
 
@@ -918,7 +958,7 @@ struct HomeShowcaseCarousel: View {
         var id: Int { rawValue }
         var kicker: String {
             switch self {
-            case .cinema: DemoCine.video("demo-walk") != nil ? "КИНО‑ПРОГУЛКА" : "ФОТО‑ТУР"
+            case .cinema: "КИНО‑ПРОГУЛКА"
             case .live360: "ЖИВОЙ РЕНДЕР 360°"
             case .studio: "3D‑СТУДИЯ НА ВЕСЬ ЭКРАН"
             case .house: "3D‑ОБМЕР ДОМА"
@@ -959,6 +999,8 @@ struct HomeShowcaseCarousel: View {
     }
 
     var paused = false
+    /// Слайды, которые сейчас откроют пример, а не своё: на карточке метка «Пример».
+    var demo: Set<Slide> = []
     let open: (Slide) -> Void
     @State private var index = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1025,7 +1067,9 @@ struct HomeShowcaseCarousel: View {
     }
 
     private func card(_ slide: Slide, active: Bool) -> some View {
-        ZStack(alignment: .bottomLeading) {
+        let isDemo = demo.contains(slide)
+        let caption: String = isDemo ? "Это пример: отсканируйте свою комнату — рендер будет по ней" : slide.text
+        return ZStack(alignment: .bottomLeading) {
             visual(slide, active: active).accessibilityHidden(true)
             LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 6) {
@@ -1033,7 +1077,7 @@ struct HomeShowcaseCarousel: View {
                 Text(slide.title.tr).font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
                     .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                 HStack(spacing: 6) {
-                    Text(slide.text.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(caption.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(2).multilineTextAlignment(.leading)
                     Spacer(minLength: 4)
                     Image(systemName: slide.icon).font(.title2).foregroundStyle(.white).accessibilityHidden(true)
                 }
@@ -1041,6 +1085,9 @@ struct HomeShowcaseCarousel: View {
             .padding(16)
         }
         .frame(height: 250)
+        .overlay(alignment: .topLeading) {
+            if isDemo { DemoBadge().padding(14) }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .shadow(color: .black.opacity(0.10), radius: 12, y: 6)

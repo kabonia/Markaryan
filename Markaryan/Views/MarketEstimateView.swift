@@ -79,6 +79,7 @@ struct MarketEstimateView: View {
     @State private var estimate: MarketEstimate?
     @State private var loading = false
     @State private var error: String?
+    @State private var budgetDone = false
 
     private var rows: [MarketEstimateRow] { estimate?.items ?? [] }
     private var total: Double { rows.reduce(0) { $0 + $1.total } }
@@ -89,13 +90,13 @@ struct MarketEstimateView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 SectionTitle(eyebrow: "Смета по рынку", title: proposal.title)
+                StepsBar(steps: ["Дизайн", "Цены города", "Смета"], current: estimate == nil ? 1 : 2, hint: stepHint)
                 if let estimate {
                     totalCard(estimate)
                     section("МАТЕРИАЛЫ", rows.filter { $0.kind == "material" })
                     section("РАБОТЫ", rows.filter { $0.kind == "work" })
                     InfoNote(text: "Цены найдены в магазинах, на маркетплейсах и в прайсах мастеров вашего города: «обычно» — типичная цена, вилка — от недорогих до дорогих предложений. Нажмите на источник, чтобы проверить цену. Количество материалов — с запасом 10%.")
-                    ShareLink(item: shareText(estimate)) { SecondaryActionLabel(title: "Отправить смету", icon: "square.and.arrow.up") }
-                        .buttonStyle(PremiumPressStyle())
+                    nextSteps(estimate)
                     PartnerOfferSection(category: "finishing", summary: "Здравствуйте! Смета ремонта «\(plan.name)» по рыночным ценам: около \(CalculationEngine.money(total)). Подскажите вашу цену?")
                 } else if loading {
                     VStack(spacing: 12) {
@@ -107,6 +108,7 @@ struct MarketEstimateView: View {
                 } else {
                     if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
                     PrimaryButton(title: "Посчитать по рыночным ценам", icon: "magnifyingglass") { Task { await load() } }
+                    PaidNote(kind: "priceEstimate25")
                 }
             }
             .padding(20)
@@ -116,6 +118,48 @@ struct MarketEstimateView: View {
         .navigationTitle("Смета по рынку").helperScreen("Смета дизайн‑проекта по рынку", details: estimate.map { shareText($0) } ?? "").featureIntro(.marketEstimate)
         .navigationBarTitleDisplayMode(.inline)
         .task { if estimate == nil && !loading { await load() } }
+    }
+
+    /// Что происходит сейчас — строкой под шагами.
+    private var stepHint: String {
+        if estimate != nil { return "смета готова — добавьте её в бюджет объекта или отправьте" }
+        if loading { return "ищем цены материалов и работ в вашем городе" }
+        return "нажмите «Посчитать по рыночным ценам»"
+    }
+
+    /// Куда идти со сметой дальше: бюджет объекта, закупка, отправить.
+    private func nextSteps(_ estimate: MarketEstimate) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("ЧТО ДАЛЬШЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            HStack(spacing: 10) {
+                Button { toBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.pie") }
+                NavigationLink { ObjectPurchaseView() } label: { SecondaryActionLabel(title: "Закупка объекта", icon: "cart") }
+            }
+            .buttonStyle(PremiumPressStyle())
+            if budgetDone {
+                Label("Смета добавлена в бюджет объекта — смотрите во вкладке «Проект».", systemImage: "checkmark.circle.fill")
+                    .font(.caption).foregroundStyle(Theme.success)
+            } else if !store.inObject {
+                Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.").font(.caption2).foregroundStyle(Theme.muted)
+            }
+            ShareLink(item: shareText(estimate)) { SecondaryActionLabel(title: "Отправить смету", icon: "square.and.arrow.up") }
+                .buttonStyle(PremiumPressStyle())
+        }
+    }
+
+    /// Одна строка бюджета на комнату; повторное нажатие обновляет сумму, а не дублирует.
+    private func toBudget() {
+        let id = "market-\(plan.id.uuidString)"
+        let planned = total.rounded()
+        if let index = store.budgetItems.firstIndex(where: { $0.id == id }) {
+            store.budgetItems[index].planned = planned
+        } else {
+            var item = ProjectBudgetItem(id: id, title: String(format: "Отделка: %@".tr, plan.name))
+            item.planned = planned
+            store.budgetItems.append(item)
+        }
+        budgetDone = true
+        Haptics.success()
     }
 
     private func load() async {

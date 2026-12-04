@@ -99,7 +99,7 @@ struct PhotoDesignView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("ФОТО → НОВЫЙ ДИЗАЙН").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Theme.orange)
             Text("Снимите помещение —\nувидьте его обновлённым").font(.title2.bold())
-            Text("1. Снимите или выберите фото. 2. Укажите, что на нём, и выберите стиль. 3. Нажмите «Сгенерировать». ИИ сохранит стены, окна и ракурс, а отделку, мебель и свет сделает в выбранном стиле. Все результаты сохраняются на iPhone.")
+            Text("ИИ сохранит стены, окна и ракурс, а отделку, мебель и свет сделает в выбранном стиле. Все результаты сохраняются на iPhone.")
                 .font(.subheadline).foregroundStyle(Theme.muted)
         }
     }
@@ -223,13 +223,25 @@ struct PhotoDesignView: View {
             if let missingChoice, !isLoading {
                 Label(missingChoice.tr, systemImage: "hand.point.up.left.fill").font(.caption).foregroundStyle(Theme.orange)
             }
-            // Ремонт по этому же фото: размеры комнаты → материалы, цены, смета (без лидара).
-            if let source {
-                NavigationLink { PhotoRoomView(initialPhotos: [source]) } label: {
-                    SecondaryActionLabel(title: "Размеры и материалы по этому фото", icon: "ruler")
+            if !isLoading { PaidNote(kind: "imageEdit") }
+        }
+    }
+
+    /// Следующий шаг после результата: ремонт по этому же фото — размеры комнаты → материалы, цены, смета (без лидара).
+    private func nextStep(source: UIImage) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("ЧТО ДАЛЬШЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.orange)
+            NavigationLink { PhotoRoomView(initialPhotos: [source]) } label: {
+                HStack(spacing: 8) {
+                    Text("Размеры и материалы по этому фото").font(.headline).multilineTextAlignment(.center)
+                    Image(systemName: "ruler").font(.subheadline.weight(.semibold))
                 }
-                .buttonStyle(PremiumPressStyle())
+                .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16).foregroundStyle(Theme.onAccent)
+                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
+            .buttonStyle(PremiumPressStyle())
+            Text("ИИ оценит размеры комнаты по фото и посчитает материалы и смету.").font(.caption).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -255,7 +267,7 @@ struct PhotoDesignView: View {
             ProgressView().tint(Theme.orange)
             VStack(alignment: .leading, spacing: 3) {
                 Text("ИИ создаёт дизайн").font(.subheadline.weight(.semibold))
-                Text("Обычно 20–60 секунд. Не сворачивайте приложение.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Обычно 20–60 секунд. Не закрывайте экран — результат сохранится на iPhone.").font(.caption).foregroundStyle(Theme.muted)
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
@@ -302,6 +314,7 @@ struct PhotoDesignView: View {
                 }
                 .buttonStyle(PremiumPressStyle())
                 .disabled(isLoading || correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                PaidNote(kind: "imageEdit")
             }
             HStack(spacing: 10) {
                 Button { saveToPhotos(after) } label: { SecondaryActionLabel(title: saved ? "В Фото ✓" : "В Фото", icon: "square.and.arrow.down") }
@@ -313,6 +326,7 @@ struct PhotoDesignView: View {
                     .frame(width: 64)
                     .accessibilityLabel("Поделиться")
             }
+            nextStep(source: before)
         }
         .padding(16)
         .panelCard(22)

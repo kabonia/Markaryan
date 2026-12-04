@@ -66,10 +66,16 @@ struct ObjectPurchaseView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                StepsBar(steps: ["Список", "Покупки", "Цены города"], current: purchaseStep, hint: purchaseHint)
                 Text("Материалы из всех комнат объекта (где открыт «Расчёт материалов») и из расчётов, добавленных в объект. Одинаковое сложено. Отмечайте купленное.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if lines.isEmpty {
                     InfoNote(text: "Пока пусто. Откройте «Материалы, цены и визуализация» в комнате или добавьте расчёт калькулятора в объект.")
+                    HStack(spacing: 10) {
+                        Button { store.tab = 2 } label: { SecondaryActionLabel(title: "Открыть комнату", icon: "square.split.bottomrightquarter") }
+                        Button { store.tab = 1 } label: { SecondaryActionLabel(title: "Калькуляторы", icon: "function") }
+                    }
+                    .buttonStyle(PremiumPressStyle())
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(lines) { line in
@@ -109,6 +115,18 @@ struct ObjectPurchaseView: View {
         .background(Theme.background)
         .navigationTitle("Закупка объекта").navigationBarTitleDisplayMode(.inline).featureIntro(.purchase)
         .onAppear { bought = Set(UserDefaults.standard.stringArray(forKey: key) ?? []) }
+    }
+
+    /// Шаг закупки: собрать список → отмечать купленное → узнать цены.
+    private var purchaseStep: Int {
+        if lines.isEmpty { return 0 }
+        return prices == nil ? 1 : 2
+    }
+
+    private var purchaseHint: String {
+        if lines.isEmpty { return "посчитайте материалы в комнате или в калькуляторе — они соберутся здесь" }
+        if prices == nil { return "отмечайте купленное; внизу — цены в вашем городе" }
+        return "цены найдены — нажмите на источник, чтобы проверить"
     }
 
     private func toggle(_ line: PurchaseLine) {
