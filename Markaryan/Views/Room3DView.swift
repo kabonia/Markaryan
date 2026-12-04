@@ -15,6 +15,9 @@ enum Room3DViewMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self { case .interior: return "Интерьер"; case .top: return "Изометрия"; case .overhead: return "План 3D" }
     }
+    var icon: String {
+        switch self { case .interior: return "figure.stand"; case .top: return "cube"; case .overhead: return "square.grid.3x3" }
+    }
 }
 
 /// A camera shot inside the room: where the eye stands and where it looks (plan coordinates).
@@ -844,35 +847,30 @@ struct Room3DView: View {
     @State private var mode: Room3DViewMode = .interior
     @State private var linkFile: LinkItem?
     struct LinkItem: Identifiable { let id = UUID(); let url: URL }
+    /// Подсказка о видах и жестах — один раз, при первом открытии 3D‑просмотра.
+    @AppStorage("coach.room3d") private var coachSeen = false
+    @State private var coachShown = false
+
+    private var modeTabs: [StudioTab<Room3DViewMode>] {
+        Room3DViewMode.allCases.map { StudioTab($0, $0.title, $0.icon) }
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
             if let scene { Room3DSceneView(scene: scene, controller: controller, mode: mode).ignoresSafeArea(edges: .bottom) }
             else { ProgressView().tint(Theme.orange).frame(maxWidth: .infinity, maxHeight: .infinity) }
             VStack(spacing: 10) {
-                Picker("Вид", selection: $mode) { ForEach(Room3DViewMode.allCases) { Text($0.title.tr).tag($0) } }
-                    .pickerStyle(.segmented).frame(maxWidth: 260)
-                    .padding(6).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                StudioTabs(modeTabs, selection: $mode, glass: true).frame(maxWidth: 420)
                 Spacer()
                 Text(mode == .interior ? "Смотрите по сторонам пальцем, шагайте двумя пальцами" : "Вращайте одним пальцем, двигайте двумя, приближайте щипком").font(.caption).foregroundStyle(Theme.ink.opacity(0.85))
                     .padding(.horizontal, 12).padding(.vertical, 7).background(.ultraThinMaterial, in: Capsule())
-                HStack(spacing: 10) {
-                    Button { scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: mode) } label: { SecondaryActionLabel(title: "Сбросить вид", icon: "arrow.counterclockwise") }
-                    // Модель комнаты для архитектора: USDZ (Blender, 3ds Max, AR), OBJ (SketchUp, ArchiCAD), STL.
-                    Menu {
-                        Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
-                        Button { exportModel("glb") } label: { Label("GLB — Blender, Unity, Sketchfab, сайты", systemImage: "cube") }
-                        Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
-                        Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
-                        Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
-                    } label: { SecondaryActionLabel(title: "3D‑модель", icon: "square.and.arrow.up") }
-                }
-                .buttonStyle(PremiumPressStyle())
+                bottomBar
             }
             .padding(16)
             .padding(.bottom, 70)
             .padding(.top, 8)
             .frame(maxHeight: .infinity)
+            coach
         }
         .background(Theme.background)
         .navigationTitle(proposal?.title ?? plan.name).helperScreen(proposal?.title ?? plan.name)
@@ -884,9 +882,61 @@ struct Room3DView: View {
                 if mode != initialMode { mode = initialMode }
                 scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: initialMode)
                 store.track("room_3d_open")
+                if !coachSeen { withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { coachShown = true } }
             }
         }
         .onChange(of: mode) { _, newMode in scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: newMode) }
+        .onChange(of: coachShown) { _, visible in if !visible { coachSeen = true } }
+    }
+
+    /// Низ экрана: два коротких действия с видом и главное — выгрузка модели.
+    private var bottomBar: some View {
+        HStack(spacing: 10) {
+            glassButton("arrow.counterclockwise", "Сброс", hint: "Сбросить вид") {
+                scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: mode)
+            }
+            glassButton("camera", "Кадр", hint: "Отправить этот вид картинкой") { share() }
+            // Модель комнаты для архитектора: USDZ (Blender, 3ds Max, AR), OBJ (SketchUp, ArchiCAD), STL.
+            Menu {
+                Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
+                Button { exportModel("glb") } label: { Label("GLB — Blender, Unity, Sketchfab, сайты", systemImage: "cube") }
+                Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
+                Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
+                Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
+            } label: { SecondaryActionLabel(title: "3D‑модель", icon: "square.and.arrow.up") }
+        }
+        .buttonStyle(PremiumPressStyle())
+    }
+
+    /// Стеклянная кнопка поверх 3D: значок и короткая подпись.
+    private func glassButton(_ icon: String, _ title: String, hint: String, action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return Button {
+            Haptics.tap()
+            action()
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.subheadline.weight(.semibold))
+                Text(title.tr).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(Theme.ink)
+            .frame(width: 64, height: 54)
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        }
+        .accessibilityLabel(Text(hint.tr))
+    }
+
+    /// Виды и жесты — один раз, пока человек не нажмёт «Понятно».
+    private var coach: some View {
+        StudioCoach(shown: $coachShown, title: "Как смотреть 3D", rows: [
+            StudioCoachRow("figure.stand", "«Интерьер» — вы внутри комнаты: смотрите по сторонам одним пальцем, шагайте двумя."),
+            StudioCoachRow("cube", "«Изометрия» и «План 3D» — вид снаружи: вращайте одним пальцем, двигайте двумя, приближайте щипком."),
+            StudioCoachRow("camera", "«Кадр» — отправить этот вид картинкой."),
+            StudioCoachRow("square.and.arrow.up", "«3D‑модель» — файл для Blender и SketchUp или ссылка для AR.")
+        ])
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Ссылка на модель комнаты: заказчик откроет её в AR на своём iPhone.

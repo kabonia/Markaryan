@@ -128545,6 +128545,1570 @@
           }
         }
       }
+    },
+    "Осмотритесь": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look around"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mire alrededor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "环顾四周"
+          }
+        }
+      }
+    },
+    "Подойдите к входной двери": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk to the front door"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaya a la puerta de entrada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "走到入户门"
+          }
+        }
+      }
+    },
+    "Выйдите на улицу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step outside"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salga al exterior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "走到室外"
+          }
+        }
+      }
+    },
+    "Терраса: оглянитесь на дом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terrace: look back at the house"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terraza: mire hacia la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "露台：回头看看房子"
+          }
+        }
+      }
+    },
+    "Посмотрите на фасад": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the facade"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vea la fachada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看看外立面"
+          }
+        }
+      }
+    },
+    "Обойдите двор": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk around the yard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra el patio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在院子里走一圈"
+          }
+        }
+      }
+    },
+    "Ведите пальцем по экрану — смотреть вокруг. Джойстик слева — идти.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag on the screen to look around. Use the joystick on the left to walk."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deslice el dedo por la pantalla para mirar alrededor. El joystick de la izquierda sirve para caminar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在屏幕上滑动可环顾四周，左侧摇杆用于行走。"
+          }
+        }
+      }
+    },
+    "Идите к золотой метке у выхода — или нажмите «Провести».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk to the gold marker by the exit — or tap “Take me there”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camine hasta la marca dorada junto a la salida, o toque «Llévame»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "走向出口处的金色标记，或点按“带我去”。"
+          }
+        }
+      }
+    },
+    "Дверь открыта: идите джойстиком прямо в проём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The door is open: walk straight through with the joystick."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La puerta está abierta: avance con el joystick por el hueco."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门已打开：用摇杆直接穿过门洞。"
+          }
+        }
+      }
+    },
+    "Пройдите к краю террасы и повернитесь лицом к дому.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk to the edge of the terrace and turn to face the house."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camine hasta el borde de la terraza y gírese hacia la casa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "走到露台边缘，转身面向房子。"
+          }
+        }
+      }
+    },
+    "Идите по дорожке к калитке и обернитесь — дом виден целиком.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow the path to the gate and turn around — you’ll see the whole house."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siga el sendero hasta la cancela y dese la vuelta: verá la casa entera."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿小路走到院门再回头，就能看到整栋房子。"
+          }
+        }
+      }
+    },
+    "Зайдите за угол дома: газон, деревья и забор можно обойти.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go around the corner of the house: you can walk the lawn, trees and fence."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doble la esquina de la casa: puede recorrer el césped, los árboles y la valla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绕到房子拐角处：草坪、树木和围栏都可以走一圈。"
+          }
+        }
+      }
+    },
+    "В дом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inside"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adentro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进屋"
+          }
+        }
+      }
+    },
+    "К двери": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To the door"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A la puerta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到门口"
+          }
+        }
+      }
+    },
+    "Крыльцо": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porche"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门廊"
+          }
+        }
+      }
+    },
+    "Двор": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Patio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "院子"
+          }
+        }
+      }
+    },
+    "%lld м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 米"
+          }
+        }
+      }
+    },
+    "До цели %lld м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld m to the target"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld m hasta el objetivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "距目标 %lld 米"
+          }
+        }
+      }
+    },
+    "Провести": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take me there"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llévame"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带我去"
+          }
+        }
+      }
+    },
+    "Маршрут пройден": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route complete"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruta completada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路线已走完"
+          }
+        }
+      }
+    },
+    "Вы посмотрели дом изнутри и снаружи. Гуляйте свободно: внизу — быстрые переходы, на плане — любая точка.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’ve seen the house inside and out. Walk freely: quick jumps are at the bottom, and you can tap any point on the plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya vio la casa por dentro y por fuera. Pasee libremente: abajo tiene accesos rápidos y en el plano puede tocar cualquier punto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您已看过房子的内外。现在可以自由走动：底部有快捷跳转，也可点按平面图上的任意位置。"
+          }
+        }
+      }
+    },
+    "Скрыть маршрут": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide route"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar ruta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏路线"
+          }
+        }
+      }
+    },
+    "Перейти:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir a:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往："
+          }
+        }
+      }
+    },
+    "Улица": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outside"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exterior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "室外"
+          }
+        }
+      }
+    },
+    "Улица: терраса, фасад и двор": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outside: terrace, facade and yard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exterior: terraza, fachada y patio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "室外：露台、外立面和院子"
+          }
+        }
+      }
+    },
+    "Отрендерить улицу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render the exterior"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renderizar el exterior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染室外"
+          }
+        }
+      }
+    },
+    "ИИ нарисует фасад, террасу и двор в фотокачестве строго по 3D‑модели — и вы будете ходить по ним джойстиком, как по комнатам. Оплата один раз: дальше открывается бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will render the facade, terrace and yard in photo quality, strictly following the 3D model — and you’ll walk around them with the joystick, just like the rooms. You pay once; after that it opens for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibujará la fachada, la terraza y el patio con calidad fotográfica, siguiendo fielmente el modelo 3D, y podrá recorrerlos con el joystick como las habitaciones. Se paga una vez; después se abre gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 将严格按照 3D 模型以照片级画质渲染外立面、露台和院子，您可以像在房间里一样用摇杆走动。只需付费一次，之后可免费打开。"
+          }
+        }
+      }
+    },
+    "Маршрут": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路线"
+          }
+        }
+      }
+    },
+    "Идёт авто‑тур. Коснитесь экрана или джойстика — и идите сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto walk is playing. Touch the screen or the joystick to walk yourself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo automático en curso. Toque la pantalla o el joystick para caminar usted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在自动漫游。触摸屏幕或摇杆即可自己走。"
+          }
+        }
+      }
+    },
+    "Тяните по экрану — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to look, use the joystick to walk. Double-tap the floor to go there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deslice para mirar y use el joystick para caminar. Toque dos veces el suelo para ir allí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滑动屏幕查看，摇杆行走。双击地面可走到那里。"
+          }
+        }
+      }
+    },
+    "Рендер улицы 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° exterior render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render 360° del exterior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "室外 360° 渲染"
+          }
+        }
+      }
+    },
+    "Кино из рендеров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Film from renders"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Película con renders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染影片"
+          }
+        }
+      }
+    },
+    "Улица в 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exterior in 360°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exterior en 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 室外"
+          }
+        }
+      }
+    },
+    "Улица в 360° готова — гуляйте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° exterior is ready — take a walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El exterior en 360° está listo: salga a pasear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 室外已就绪，去走走吧"
+          }
+        }
+      }
+    },
+    "Улица сохранена: в следующий раз она откроется сразу и бесплатно. «3D / Рендер 360°» — переключить вид.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The exterior is saved: next time it opens instantly and for free. Use “3D / 360° render” to switch the view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El exterior está guardado: la próxima vez se abrirá al instante y gratis. «3D / Render 360°» cambia la vista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "室外已保存：下次将立即免费打开。使用“3D / 360° 渲染”切换视图。"
+          }
+        }
+      }
+    },
+    "Рисуем улицу 360°: %lld из %lld ракурсов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rendering the 360° exterior: view %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renderizando el exterior 360°: vista %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在渲染 360° 室外：第 %lld 个视角，共 %lld 个"
+          }
+        }
+      }
+    },
+    "iPhone снимает дом с участком в 360° по 3D‑модели, ИИ рисует фасад, террасу и двор фотореалистично — около минуты. Можно свернуть приложение: прогресс — в Dynamic Island.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone captures the house and plot in 360° from the 3D model, and AI renders the facade, terrace and yard photorealistically — about a minute. You can leave the app: progress shows in the Dynamic Island."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone captura la casa y la parcela en 360° a partir del modelo 3D y la IA dibuja la fachada, la terraza y el patio con fotorrealismo: tarda cerca de un minuto. Puede salir de la app: el progreso se ve en la Dynamic Island."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 根据 3D 模型以 360° 拍摄房屋和地块，AI 以照片级真实感渲染外立面、露台和院子，约需一分钟。可以离开 App：进度会显示在灵动岛中。"
+          }
+        }
+      }
+    },
+    "Цифровой двойник дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digital twin of the house"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemelo digital de la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋数字孪生"
+          }
+        }
+      }
+    },
+    "Пройдитесь по своему дому или квартире с новым дизайном: по комнатам, через входную дверь — на террасу, к фасаду и во двор. Маршрут подскажет каждый шаг, а «Живой рендер 360°» оденет всё в фотокачество.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through your house or apartment with the new design: room by room, out the front door to the terrace, the facade and the yard. The route guides every step, and “Live 360° render” dresses it all in photo quality."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra su casa o piso con el nuevo diseño: por las habitaciones, por la puerta de entrada hasta la terraza, la fachada y el patio. La ruta le guía en cada paso y «Render vivo 360°» lo viste todo con calidad fotográfica."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带着新设计在您的房子或公寓里走一走：穿过各个房间，从入户门走到露台、外立面和院子。路线会提示每一步，“实时 360° 渲染”让一切呈现照片级画质。"
+          }
+        }
+      }
+    },
+    "Расставьте мебель, поменяйте отделку и получите фотореалистичный рендер комнаты — всё на одном экране.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrange furniture, change finishes and get a photorealistic render of the room — all on one screen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coloque los muebles, cambie los acabados y obtenga un render fotorrealista de la habitación, todo en una sola pantalla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "摆放家具、更换饰面并获得房间的照片级渲染，全部在一个屏幕上完成。"
+          }
+        }
+      }
+    },
+    "Комната, квартира или дом целиком в 3D: внутри, снаружи и на плане. Мебель, стены, окна, отделка, свет и замеры — как в профессиональной программе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A room, apartment or whole house in 3D: inside, outside and in plan. Furniture, walls, windows, finishes, lighting and measurements — like in professional software."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una habitación, un piso o la casa entera en 3D: por dentro, por fuera y en planta. Muebles, paredes, ventanas, acabados, luz y medidas, como en un programa profesional."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间、公寓或整栋房子的 3D：室内、室外和平面图。家具、墙体、窗户、饰面、灯光和测量，如同专业软件。"
+          }
+        }
+      }
+    },
+    "3D‑копия вашего дома: ведомость материалов, теплопотери, чертежи и живой рендер 360° — по одному обмеру.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A 3D copy of your house: bill of materials, heat loss, drawings and a live 360° render — from a single survey."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una copia 3D de su casa: listado de materiales, pérdidas de calor, planos y render vivo 360°, a partir de una sola medición."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您房子的 3D 副本：材料清单、热损失、图纸和实时 360° 渲染，只需一次测量。"
+          }
+        }
+      }
+    },
+    "Карусель сверху — живые примеры: нажмите, чтобы попробовать.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The carousel at the top shows live examples: tap to try."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El carrusel superior muestra ejemplos en vivo: toque para probar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顶部轮播是实时示例：点按即可试用。"
+          }
+        }
+      }
+    },
+    "«Начать свой проект» — три пути: комната, дом или смета по документам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Start your project” offers three paths: a room, a house, or an estimate from documents."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Empezar su proyecto» ofrece tres caminos: habitación, casa o presupuesto a partir de documentos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“开始您的项目”提供三条路径：房间、房屋或按文件估算。"
+          }
+        }
+      }
+    },
+    "«Продолжить» — ваши комнаты, дома и сметы: всё, что уже начато.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Continue” shows your rooms, houses and estimates — everything already started."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Continuar» muestra sus habitaciones, casas y presupuestos: todo lo que ya empezó."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“继续”显示您的房间、房屋和估算，即所有已开始的内容。"
+          }
+        }
+      }
+    },
+    "Есть документы (чертежи, задание, Excel) — «Смета по документам».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Have documents (drawings, a brief, Excel)? Use “Estimate from documents”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Tiene documentos (planos, encargo, Excel)? Use «Presupuesto por documentos»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有文件（图纸、任务书、Excel）？使用“按文件估算”。"
+          }
+        }
+      }
+    },
+    "Документов нет — «Полная смета объекта»: дом или металлоконструкции по параметрам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No documents? Use “Full project estimate”: a house or steel structures by parameters."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Sin documentos? Use «Presupuesto completo de la obra»: casa o estructuras metálicas por parámetros."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有文件？使用“完整项目估算”：按参数估算房屋或钢结构。"
+          }
+        }
+      }
+    },
+    "Добавьте комнату: «Сканировать», «Обвести камерой», «Ввести размеры», «По картинке плана» или «Готовая комната».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a room: “Scan”, “Trace with camera”, “Enter dimensions”, “From a plan image” or “Ready-made room”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añada una habitación: «Escanear», «Trazar con la cámara», «Introducir medidas», «Desde una imagen del plano» o «Habitación lista»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加房间：“扫描”、“用相机描边”、“输入尺寸”、“根据平面图图片”或“现成房间”。"
+          }
+        }
+      }
+    },
+    "Задачи, фото и журнал решений хранятся на этом iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks, photos and the decision log are stored on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las tareas, las fotos y el registro de decisiones se guardan en este iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务、照片和决策日志保存在此 iPhone 上。"
+          }
+        }
+      }
+    },
+    "Сначала идёт авто‑прогулка по комнатам — просто смотрите. Коснитесь экрана — и идите сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It starts with an auto walk through the rooms — just watch. Touch the screen to walk yourself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empieza con un paseo automático por las habitaciones: solo mire. Toque la pantalla para caminar usted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先是自动漫游各个房间，只需观看。触摸屏幕即可自己走。"
+          }
+        }
+      }
+    },
+    "Джойстик слева — идти, палец по экрану — смотреть, двойное касание пола — подойти.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joystick on the left to walk, drag on the screen to look, double-tap the floor to go there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joystick a la izquierda para caminar, deslice para mirar y toque dos veces el suelo para acercarse."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左侧摇杆行走，滑动屏幕查看，双击地面走过去。"
+          }
+        }
+      }
+    },
+    "Карточка «Шаг N из 6» ведёт по маршруту: осмотреться → к входной двери → на улицу → терраса → фасад → двор. Золотая метка показывает цель, «Провести» — дойдёт за вас.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The “Step N of 6” card guides you along the route: look around → front door → outside → terrace → facade → yard. The gold marker shows the target, and “Take me there” walks for you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La tarjeta «Paso N de 6» le guía por la ruta: mirar alrededor → puerta de entrada → exterior → terraza → fachada → patio. La marca dorada señala el objetivo y «Llévame» camina por usted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“第 N 步，共 6 步”卡片引导您走完路线：环顾四周 → 入户门 → 室外 → 露台 → 外立面 → 院子。金色标记指示目标，“带我去”会替您走过去。"
+          }
+        }
+      }
+    },
+    "Внизу — быстрые переходы: «В дом», «К двери», «Терраса», «Фасад», «Двор». Мини‑карта в углу: нажмите — и перейдите в любую точку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick jumps at the bottom: “Inside”, “To the door”, “Terrace”, “Facade”, “Yard”. Tap the mini-map in the corner to go to any point."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo hay accesos rápidos: «Adentro», «A la puerta», «Terraza», «Fachada», «Patio». Toque el minimapa de la esquina para ir a cualquier punto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底部是快捷跳转：“进屋”、“到门口”、“露台”、“外立面”、“院子”。点按角落的小地图可前往任意位置。"
+          }
+        }
+      }
+    },
+    "«Живой рендер 360°» — комнаты в фотокачестве; на улице та же кнопка рисует фасад, террасу и двор. «3D / Рендер 360°» — переключить вид.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Live 360° render” shows rooms in photo quality; outside, the same button renders the facade, terrace and yard. “3D / 360° render” switches the view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Render vivo 360°» muestra las habitaciones con calidad fotográfica; fuera, el mismo botón dibuja la fachada, la terraza y el patio. «3D / Render 360°» cambia la vista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“实时 360° 渲染”以照片级画质呈现房间；在室外，同一按钮会渲染外立面、露台和院子。“3D / 360° 渲染”用于切换视图。"
+          }
+        }
+      }
+    },
+    "«Снять» — кино‑прогулка, фото 4K этого вида и видео прогулки для соцсетей и объявления. Ходить по 3D — бесплатно; что рисует ИИ — цена видна до нажатия.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Capture” gives you a cinematic walk, a 4K photo of this view and a walk video for social media and listings. Walking in 3D is free; for anything AI renders, the price is shown before you tap."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Capturar» ofrece el paseo de cine, una foto 4K de esta vista y un vídeo del paseo para redes y anuncios. Caminar en 3D es gratis; lo que dibuja la IA muestra el precio antes de tocar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“拍摄”提供电影漫游、此视角的 4K 照片，以及用于社交媒体和房源的漫游视频。在 3D 中行走免费；由 AI 渲染的内容会在点按前显示价格。"
+          }
+        }
+      }
+    },
+    "«3D» — двигайте мебель пальцем: один палец — крутить вид, предмет — тянуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“3D”: move furniture with your finger — one finger rotates the view, drag an item to move it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«3D»: mueva los muebles con el dedo; un dedo gira la vista y arrastrar un objeto lo mueve."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“3D”：用手指移动家具，单指旋转视图，拖动物品即可移动。"
+          }
+        }
+      }
+    },
+    "«План» — точная расстановка сверху, с размерами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Plan”: precise top-down layout with dimensions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Plano»: distribución precisa desde arriba, con medidas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“平面图”：带尺寸的精确俯视布局。"
+          }
+        }
+      }
+    },
+    "«Рендер» — ИИ рисует комнату в фотокачестве по вашей расстановке; цена видна до нажатия.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Render”: AI renders the room in photo quality from your layout; the price is shown before you tap."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Render»: la IA dibuja la habitación con calidad fotográfica según su distribución; el precio se ve antes de tocar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“渲染”：AI 按您的布局以照片级画质渲染房间；点按前会显示价格。"
+          }
+        }
+      }
+    },
+    "Внизу — инструменты: добавить предмет, отделка стен и пола, прогулка по комнате.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tools at the bottom: add an item, wall and floor finishes, walk through the room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo están las herramientas: añadir un objeto, acabados de paredes y suelo, paseo por la habitación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底部是工具：添加物品、墙面和地面饰面、房间漫游。"
+          }
+        }
+      }
+    },
+    "Сверху — вид: «Внутри», «Снаружи» или «План».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the top, choose the view: “Inside”, “Outside” or “Plan”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arriba, elija la vista: «Interior», «Exterior» o «Plano»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在顶部选择视图：“室内”、“室外”或“平面图”。"
+          }
+        }
+      }
+    },
+    "Слева — инструменты: выбор, мебель, стены, окна, отделка, свет, замер.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tools on the left: select, furniture, walls, windows, finishes, light, measure."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A la izquierda, las herramientas: selección, muebles, paredes, ventanas, acabados, luz, medición."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左侧是工具：选择、家具、墙体、窗户、饰面、灯光、测量。"
+          }
+        }
+      }
+    },
+    "Коснитесь предмета — внизу появятся его размеры, цвет и материал.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap an item — its size, colour and material appear at the bottom."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque un objeto: abajo aparecerán su tamaño, color y material."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按物品，底部会显示其尺寸、颜色和材质。"
+          }
+        }
+      }
+    },
+    "«Рендер» — фотореалистичная картинка этого вида; «Прогулка» — пройтись с джойстиком.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Render” makes a photorealistic image of this view; “Walk” lets you walk with the joystick."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Render» crea una imagen fotorrealista de esta vista; «Paseo» permite caminar con el joystick."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“渲染”生成此视角的照片级图片；“漫游”可用摇杆行走。"
+          }
+        }
+      }
+    },
+    "«3D» — крутите дом, меняйте фасад, кровлю и окна, ставьте предметы на участок.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“3D”: rotate the house, change the facade, roof and windows, place objects on the plot."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«3D»: gire la casa, cambie la fachada, la cubierta y las ventanas, coloque objetos en la parcela."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“3D”：旋转房屋，更换外立面、屋顶和窗户，在地块上放置物品。"
+          }
+        }
+      }
+    },
+    "«Ведомость» — материалы и объёмы по вашему дому.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Bill of materials”: materials and quantities for your house."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Listado»: materiales y cantidades de su casa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“清单”：您房屋的材料和用量。"
+          }
+        }
+      }
+    },
+    "«Энергия» — теплопотери и что утеплить в первую очередь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Energy”: heat loss and what to insulate first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Energía»: pérdidas de calor y qué aislar primero."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“能耗”：热损失以及应优先保温的部位。"
+          }
+        }
+      }
+    },
+    "«Чертежи» — фасады и планы в PDF.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Drawings”: elevations and plans as PDF."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Planos»: alzados y plantas en PDF."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“图纸”：PDF 格式的立面图和平面图。"
+          }
+        }
+      }
+    },
+    "Снимите все комнаты одним сканом («Следующая комната») — тогда прогулка пройдёт через двери по всему дому, а входная дверь выведет на улицу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan all rooms in one go (“Next room”) — then the walk passes through the doors of the whole house, and the front door leads outside."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanee todas las habitaciones de una vez («Siguiente habitación»): así el paseo cruzará las puertas de toda la casa y la puerta de entrada llevará al exterior."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次扫描所有房间（“下一个房间”），这样漫游就能穿过全屋的门，入户门则通向室外。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

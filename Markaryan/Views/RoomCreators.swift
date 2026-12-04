@@ -63,6 +63,137 @@ struct ToolTileLabel: View {
     }
 }
 
+/// Вкладки студии: значок и подпись, золотая «таблетка» переезжает под выбранную.
+struct StudioTab<Value: Hashable>: Identifiable {
+    let value: Value
+    let title: String
+    let icon: String
+    var id: Value { value }
+
+    init(_ value: Value, _ title: String, _ icon: String) {
+        self.value = value
+        self.title = title
+        self.icon = icon
+    }
+}
+
+struct StudioTabs<Value: Hashable>: View {
+    private let tabs: [StudioTab<Value>]
+    @Binding private var selection: Value
+    /// Поверх 3D‑сцены — стекло; на странице — панель.
+    private let glass: Bool
+    /// По ширине содержимого, а не во всю ширину.
+    private let compact: Bool
+    /// Значок над подписью — когда вкладок четыре и больше.
+    private let vertical: Bool
+    @Namespace private var pill
+
+    init(_ tabs: [StudioTab<Value>], selection: Binding<Value>, glass: Bool = false, compact: Bool = false, vertical: Bool = false) {
+        self.tabs = tabs
+        self._selection = selection
+        self.glass = glass
+        self.compact = compact
+        self.vertical = vertical
+    }
+
+    private var radius: CGFloat { vertical ? 16 : 100 }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(tabs) { tab in
+                button(tab)
+            }
+        }
+        .padding(4)
+        .background(backdrop)
+        .overlay(RoundedRectangle(cornerRadius: radius + 4, style: .continuous)
+            .strokeBorder(glass ? Color.white.opacity(0.14) : Theme.stroke, lineWidth: 1))
+    }
+
+    @ViewBuilder private var backdrop: some View {
+        let shape = RoundedRectangle(cornerRadius: radius + 4, style: .continuous)
+        if glass { shape.fill(.ultraThinMaterial) } else { shape.fill(Theme.panel) }
+    }
+
+    private func button(_ tab: StudioTab<Value>) -> some View {
+        let on = tab.value == selection
+        return Button {
+            guard !on else { return }
+            Haptics.tap()
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) { selection = tab.value }
+        } label: {
+            label(tab, on: on)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title.tr)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func label(_ tab: StudioTab<Value>, on: Bool) -> some View {
+        let layout: AnyLayout = vertical ? AnyLayout(VStackLayout(spacing: 3)) : AnyLayout(HStackLayout(spacing: 6))
+        let font: Font = vertical ? .caption2.weight(.semibold) : .subheadline.weight(.semibold)
+        let ink: Color = on ? Theme.onAccent : (glass ? Color.white : Theme.ink).opacity(0.88)
+        return layout {
+            Image(systemName: tab.icon).font(.subheadline.weight(.semibold))
+            Text(tab.title.tr).font(font).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .foregroundStyle(ink)
+        .frame(maxWidth: compact ? nil : .infinity)
+        .padding(.horizontal, compact ? 14 : 6).padding(.vertical, vertical ? 8 : 9)
+        .background {
+            if on {
+                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.accentGradient)
+                    .matchedGeometryEffect(id: "pill", in: pill)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// Одноразовая подсказка поверх 3D: жесты, что где лежит и «Понятно».
+struct StudioCoachRow: Identifiable {
+    let icon: String
+    let text: String
+    var id: String { text }
+
+    init(_ icon: String, _ text: String) {
+        self.icon = icon
+        self.text = text
+    }
+}
+
+struct StudioCoach: View {
+    @Binding var shown: Bool
+    let title: String
+    let rows: [StudioCoachRow]
+
+    var body: some View {
+        if shown {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
+                ForEach(rows) { row in
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: row.icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange).frame(width: 24)
+                        Text(row.text.tr).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Button {
+                    Haptics.tap()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { shown = false }
+                } label: {
+                    Text("Понятно").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity).padding(.vertical, 11).background(Theme.accentGradient, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(16).frame(maxWidth: 330)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+            .transition(.scale(scale: 0.94).combined(with: .opacity))
+        }
+    }
+}
+
 /// Нумерованный блок шага на экране функции.
 struct StepCard<Content: View>: View {
     let number: Int

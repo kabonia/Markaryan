@@ -247,7 +247,7 @@ struct HouseVisualCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("ДОМ С ЭТОЙ ОТДЕЛКОЙ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text(hasModel ? "Нарисуем ваш дом по 3D‑модели — с фасадом и кровлей из сметы. Поверните модель выше, чтобы выбрать ракурс."
-                          : "Нарисуем дом по размерам обмера — с фасадом и кровлей из сметы.")
+                          : "Нарисуем дом по вашим размерам — с фасадом и кровлей из сметы.")
                 .font(.caption).foregroundStyle(Theme.muted)
             OptionChips(HouseLook.wallColors, selection: $look.wallColor, title: "Цвет стен")
             if params.roof != "flat" { OptionChips(HouseLook.roofColors, selection: $look.roofColor, title: "Цвет кровли") }

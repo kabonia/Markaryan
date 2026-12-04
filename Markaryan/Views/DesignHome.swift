@@ -9,17 +9,10 @@ struct FloorPlansView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if store.floorPlans.isEmpty { DesignStudioHero() } else { myRooms }
+                mine
                 FeatureGuideCard(.design)
                 newRoom
                 more
-                if store.floorPlans.isEmpty {
-                    DesignStepsStrip()
-                    Button { openExample() } label: {
-                        SecondaryActionLabel(title: "Открыть готовый пример: квартира с дизайном", icon: "sparkles.rectangle.stack")
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                }
             }
             .padding(20)
             .readableWidth()
@@ -33,6 +26,24 @@ struct FloorPlansView: View {
         .navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $store.planToOpen) { id in FloorPlanDetailView(planID: id) }
         .navigationDestination(item: $store.apartmentToOpen) { id in ApartmentView(apartmentID: id) }
+    }
+
+    /// Верх вкладки: свои комнаты и квартиры (или витрина с готовым примером — самый лёгкий старт),
+    /// под ними — обмеры домов: раньше их было видно только изнутри экрана сканирования дома.
+    private var mine: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if store.floorPlans.isEmpty {
+                DesignStudioHero()
+                Button { openExample() } label: {
+                    SecondaryActionLabel(title: "Открыть готовый пример: квартира с дизайном", icon: "sparkles.rectangle.stack")
+                }
+                .buttonStyle(PremiumPressStyle())
+            } else {
+                myRooms
+            }
+            // Сам рисует заголовок и строки; пока обмеров домов нет — ничего не показывает.
+            HouseScansInline()
+        }
     }
 
     /// Готовый проект для старта: квартира у моря с дизайном — копия, её можно менять как свою.
@@ -59,7 +70,9 @@ struct FloorPlansView: View {
     /// Шаг 1 — откуда взять комнату: пять способов, у каждого одна строка «что это».
     private var newRoom: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(eyebrow: "Новая комната", title: "Шаг 1. Откуда взять комнату")
+            SectionTitle(eyebrow: "Новая комната", title: "Откуда взять комнату")
+            StepsBar(steps: ["Комната", "Дизайн", "3D, прогулка и смета"], current: 0,
+                     hint: "выберите, откуда взять комнату: скан, камера, размеры, картинка плана или готовая.")
             VStack(spacing: 0) {
                 Button { store.showRoomScan = true } label: {
                     startRow(icon: "cube.transparent", title: "Сканировать", subtitle: "iPhone Pro с лидаром: стены, окна, двери и мебель за минуту")
@@ -83,8 +96,6 @@ struct FloorPlansView: View {
             }
             .buttonStyle(.plain)
             .panelCard(20)
-            Text("Дальше — шаг 2: дизайн (ИИ расставит мебель и подберёт отделку), шаг 3: 3D, прогулка и смета.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -240,6 +251,14 @@ struct DesignStepsStrip: View {
 
 struct FloorPlanRow: View {
     let plan: FloorPlan
+
+    /// Сколько из трёх шагов комнаты пройдено: обмер есть всегда, дальше — дизайн и рендер.
+    private var stepsDone: Int {
+        if plan.proposals.isEmpty { return 1 }
+        let rendered: Bool = plan.proposals.contains { $0.presentation != nil }
+        return rendered ? 3 : 2
+    }
+
     var body: some View {
         HStack(spacing: 14) {
             FloorPlanCanvas(plan: plan, proposal: plan.proposals.last, showDimensions: false, compact: true)
@@ -248,6 +267,13 @@ struct FloorPlanRow: View {
                 Text(plan.name.tr).font(.headline).foregroundStyle(Theme.ink)
                 Text("\(CalculationEngine.format((plan.area * 10).rounded() / 10)) м² · \(plan.source == .lidar ? "скан".tr : "по камере".tr)").font(.caption).foregroundStyle(Theme.muted)
                 Text(plan.proposals.isEmpty ? "Дизайн ещё не создан" : "Концепций: \(plan.proposals.count)").font(.caption.weight(.semibold)).foregroundStyle(plan.proposals.isEmpty ? Theme.muted : Theme.orange)
+                // Мини‑прогресс: обмер → дизайн → результат.
+                HStack(spacing: 4) {
+                    ForEach(0..<3, id: \.self) { index in
+                        Capsule().fill(index < stepsDone ? Theme.orange : Theme.panelRaised).frame(width: 18, height: 4)
+                    }
+                }
+                .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)

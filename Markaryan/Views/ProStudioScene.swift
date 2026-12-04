@@ -191,7 +191,7 @@ final class ProStudioController: NSObject, ObservableObject {
     // MARK: Сцена
 
     private func setupScene() {
-        scene.background.contents = UIColor(red: 0.90, green: 0.90, blue: 0.89, alpha: 1)
+        scene.background.contents = UIColor(red: 0.115, green: 0.12, blue: 0.135, alpha: 1)
         scene.lightingEnvironment.contents = UIColor(white: 0.6, alpha: 1)
         scene.lightingEnvironment.intensity = 0.8
         ambient.light = SCNLight()
@@ -351,7 +351,7 @@ final class ProStudioController: NSObject, ObservableObject {
         sun.light?.intensity = evening ? 0 : 650
         ambient.light?.intensity = evening ? 170 : 300
         ambient.light?.color = evening ? UIColor(red: 1, green: 0.86, blue: 0.7, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
-        scene.background.contents = evening ? UIColor(red: 0.16, green: 0.17, blue: 0.2, alpha: 1) : UIColor(red: 0.90, green: 0.90, blue: 0.89, alpha: 1)
+        scene.background.contents = evening ? UIColor(red: 0.16, green: 0.17, blue: 0.2, alpha: 1) : UIColor(red: 0.115, green: 0.12, blue: 0.135, alpha: 1)
         scene.lightingEnvironment.intensity = evening ? 0.3 : 0.8
         guard evening else { return }
         for room in rooms {

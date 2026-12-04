@@ -164,13 +164,19 @@ struct ApartmentView: View {
         let layout = multi ? ApartmentLayout(apartment, level: current) : apartment.layout
         // Этаж ниже — бледно под планом, чтобы ставить лестницу и стены над стенами.
         let below = multi ? levels.last { $0 < current }.map { ApartmentLayout(apartment, level: $0) } : nil
+        let floorTabs: [StudioTab<Int>] = levels.map { StudioTab($0, String(format: "Этаж %lld".tr, $0 + 1), "square.stack.3d.up") }
+        let floor = Binding<Int>(get: { current }, set: { level = $0 })
+        // Первая комната без дизайна — она и есть «что дальше».
+        let next: FloorPlan? = apartment.rooms.first { $0.proposals.isEmpty }
+        let stepIndex: Int = next == nil ? 2 : 1
+        let stepHint: String = next == nil
+            ? "пройдитесь по квартире. Смета — в каждой комнате, на шаге «Результат»."
+            : "откройте комнату без дизайна и выберите стиль — ИИ расставит мебель и подберёт отделку."
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                StepsBar(steps: ["Комнаты", "Дизайн", "Прогулка", "Смета"], current: stepIndex, hint: stepHint)
                 if multi {
-                    Picker("Этаж", selection: $level) {
-                        ForEach(levels, id: \.self) { Text(String(format: "Этаж %lld".tr, $0 + 1)).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    StudioTabs(floorTabs, selection: floor)
                 }
                 GeometryReader { geo in
                     ZStack {
@@ -188,20 +194,21 @@ struct ApartmentView: View {
                 }
                 .aspectRatio(max(0.7, min(1.8, layout.width / max(0.5, layout.depth))), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(alignment: .bottomLeading) { planHint }
+                if let next { nextRoomRow(next) }
                 Button { Haptics.tap(); walk = true } label: {
-                    WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео тура — для Reels, Stories и объявления.")
+                    WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео прогулки — для Reels, Stories и объявления.")
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 Button { Haptics.tap(); proStudio = true } label: { ProStudioCard(subtitle: "Вся квартира в 3D: мебель, стены, отделка, свет и замеры — правьте сразу во всех комнатах.") }
                     .buttonStyle(PremiumCardPressStyle())
-                Text("Нажмите на комнату, чтобы открыть её план, дизайн и чертежи.").font(.caption).foregroundStyle(Theme.muted)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     PlanStat(value: "\(CalculationEngine.format((layout.area * 10).rounded() / 10)) м²", title: "Площадь комнат")
                     PlanStat(value: "\(layout.rooms.count)", title: Self.roomsWord(layout.rooms.count).capitalized)
                 }
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
 
-                Text("ЭКСПЛИКАЦИЯ ПОМЕЩЕНИЙ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("КОМНАТЫ И ПЛОЩАДИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ForEach(layout.rooms) { room in
                     Button { Haptics.tap(); openRoom = room.id } label: {
                         HStack(spacing: 12) {
@@ -210,7 +217,8 @@ struct ApartmentView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(room.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                 let concepts = room.plan.proposals.count
-                                Text(concepts == 0 ? "Дизайн ещё не создан" : "Концепций: \(concepts)").font(.caption).foregroundStyle(Theme.muted)
+                                Text(concepts == 0 ? "Дизайн ещё не создан" : "Концепций: \(concepts)").font(.caption)
+                                    .foregroundStyle(concepts == 0 ? Theme.orange : Theme.muted)
                             }
                             Spacer(minLength: 8)
                             Text("\(CalculationEngine.format((room.area * 10).rounded() / 10)) м²").font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
@@ -237,7 +245,7 @@ struct ApartmentView: View {
                     .font(.caption).foregroundStyle(Theme.muted)
 
                 Text("ЧЕРТЕЖИ КВАРТИРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted).padding(.top, 6)
-                Text("Общий план с перегородками, номерами и площадями комнат и экспликацией — лист А3 со штампом. Листы каждой комнаты — в её разделе.")
+                Text("Общий план с перегородками, номерами и площадями комнат — лист А3 для печати. Листы каждой комнаты — в её разделе.")
                     .font(.caption).foregroundStyle(Theme.muted)
                 HStack(spacing: 10) {
                     Button { openDrawings(layout, name: multi ? String(format: "%@, этаж %lld".tr, apartment.name, current + 1) : apartment.name) } label: { SecondaryActionLabel(title: "План PDF", icon: "doc.text.magnifyingglass") }
@@ -248,6 +256,26 @@ struct ApartmentView: View {
             }
             .padding(20)
         }
+    }
+
+    /// Подсказка прямо на плане: комнаты открываются касанием.
+    private var planHint: some View {
+        Label("Коснитесь комнаты — откроется её план и дизайн", systemImage: "hand.tap")
+            .font(.caption2.weight(.semibold)).foregroundStyle(.white)
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Color.black.opacity(0.55), in: Capsule())
+            .padding(10)
+            .allowsHitTesting(false)
+    }
+
+    /// «Что дальше»: первая комната без дизайна — одним касанием к выбору стиля.
+    private func nextRoomRow(_ room: FloorPlan) -> some View {
+        let title: String = String(format: "Дальше: дизайн для «%@»".tr, room.name.tr)
+        return Button { Haptics.tap(); openRoom = room.id } label: {
+            AppTabRow(icon: "wand.and.stars", title: title, subtitle: "ИИ расставит мебель и подберёт отделку — около минуты")
+        }
+        .buttonStyle(PremiumCardPressStyle())
     }
 
     private func openDrawings(_ layout: ApartmentLayout, name: String) {

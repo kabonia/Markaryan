@@ -75,6 +75,13 @@ struct ProStudioView: View {
     @State private var importing: ModelImportDraft?
     @State private var recognizing = false
     @State private var showFileForYard = false
+    // Подсказка первого входа, вопрос перед платным рендером, отметка «Сохранено»
+    @ObservedObject private var billing = BillingCenter.shared
+    @AppStorage("coach.proStudio") private var coachSeen = false
+    @State private var coach = false
+    @State private var renderAsk = false
+    @State private var savedShown = false
+    @State private var savedTick = 0
     /// Начальное состояние (снимки экрана, демо): вызывается, когда сцена уже на экране.
     private let configure: ((ProStudioController) -> Void)?
 
@@ -106,10 +113,10 @@ struct ProStudioView: View {
                 topBar
                 modeSwitch
                 if studio.mode == .outside, studio.twinIsSample { sampleBanner }
-                HStack(alignment: .top) {
+                HStack(alignment: .top, spacing: 8) {
                     if studio.mode != .plan { rail }
-                    Spacer()
-                    if studio.mode != .outside, studio.rooms.count > 0 { miniPlan }
+                    hintRow
+                    sideColumn
                 }
                 .padding(.horizontal, 12)
                 Spacer()
@@ -117,6 +124,7 @@ struct ProStudioView: View {
                 dock
             }
             .padding(.bottom, 8)
+            if coach { coachLayer }
             if let render { renderView(render) }
             if renderBusy || recognizing { busy(recognizing ? "ИИ смотрит на фото…" : "Рисуем фотореалистичный рендер этого вида…") }
         }
@@ -128,9 +136,19 @@ struct ProStudioView: View {
                 .onChange(of: geo.size) { _, size in studio.canvasSize = size }
         }.ignoresSafeArea())
         .statusBarHidden(false)
+        .modifier(StudioIntroGate(active: configure == nil))
         .onAppear {
-            if persist { studio.onSave = { plan in store.savePlan(plan) } }
+            if persist {
+                studio.onSave = { plan in
+                    store.savePlan(plan)
+                    flashSaved()
+                }
+            }
             library = ImportedModels.all()
+            if firstVisit {
+                coachSeen = true
+                coach = true
+            }
             if let configure {
                 let controller = studio
                 Task { @MainActor in
@@ -221,6 +239,19 @@ struct ProStudioView: View {
     }
 }
 
+/// Первое знакомство со студией («что это и как устроено»). В демо и на снимках экрана не показывается.
+private struct StudioIntroGate: ViewModifier {
+    let active: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if active {
+            content.featureIntro(.proStudio)
+        } else {
+            content
+        }
+    }
+}
+
 /// Подписи в 3D: выбранный предмет («Диван · 2,20 × 0,95 м», при перетаскивании — до стены) и линейка.
 struct StudioLabelsOverlay: View {
     @ObservedObject var labels: StudioLabels
@@ -256,31 +287,100 @@ extension ProStudioView {
     private var topBar: some View {
         HStack(spacing: 8) {
             glassCircle("xmark", "Закрыть") { dismiss() }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(headerTitle.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.75)
-                Text(headerSubtitle).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .layoutPriority(1)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
+            titlePill
             glassCircle("arrow.uturn.backward", "Отменить") { studio.undo() }
                 .disabled(!studio.canUndo || studio.mode == .outside).opacity(studio.canUndo && studio.mode != .outside ? 1 : 0.45)
             if studio.mode != .outside, !studio.rooms.isEmpty {
                 glassCircle("figure.walk", "Прогулка и живой рендер 360°") { openWalk() }
             }
             Spacer(minLength: 4)
-            Button { makeRender() } label: {
-                Text("Рендер").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Lux.goldGradient, in: Capsule())
-                    .shadow(color: Lux.goldMid.opacity(0.35), radius: 8, y: 3)
-            }
-            .buttonStyle(.plain)
-            .disabled(renderBusy)
+            renderButton
         }
         .padding(.horizontal, 12)
         .padding(.top, 4)
+    }
+
+    /// Название и размер; после каждой правки на пару секунд — «Сохранено» (кнопки «Сохранить» в студии нет).
+    private var titlePill: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(headerTitle.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.75)
+            ZStack(alignment: .leading) {
+                Text(headerSubtitle).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                    .opacity(savedShown ? 0 : 1)
+                    .accessibilityHidden(savedShown)
+                Label("Сохранено", systemImage: "checkmark.circle.fill").font(.caption2.weight(.semibold)).foregroundStyle(Theme.success).lineLimit(1)
+                    .opacity(savedShown ? 1 : 0)
+                    .accessibilityHidden(!savedShown)
+            }
+        }
+        .layoutPriority(1)
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
+    }
+
+    private func flashSaved() {
+        let tick = savedTick + 1
+        savedTick = tick
+        withAnimation(.easeOut(duration: 0.2)) { savedShown = true }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if savedTick == tick { withAnimation(.easeIn(duration: 0.3)) { savedShown = false } }
+        }
+    }
+
+    // MARK: Рендер: цена на кнопке и вопрос до списания
+
+    /// Цена кадра в кредитах (nil — оплата выключена или рендер бесплатный).
+    private var renderCredits: Int? { billing.credits(for: "imageEdit") }
+
+    /// В купленном пакете есть рендеры — кредиты не тратятся.
+    private var renderFromPack: Bool {
+        guard let me = billing.me, me.enabled else { return false }
+        let left = me.packs?[BillingView.packKey("imageEdit")] ?? 0
+        return left > 0
+    }
+
+    private var renderCostLine: String? {
+        if renderFromPack { return "Из пакета".tr }
+        guard let credits = renderCredits else { return nil }
+        return String(format: "%lld кр.".tr, credits)
+    }
+
+    private var renderAskMessage: String {
+        let about = "ИИ нарисует этот вид как фотографию — около минуты. 3D останется как есть.".tr
+        if renderFromPack { return "Рендер спишется из пакета.".tr + " " + about }
+        guard let credits = renderCredits else { return about }
+        return String(format: "Стоит %lld кр.".tr, credits) + " " + about
+    }
+
+    private var renderButton: some View {
+        let cost = renderCostLine
+        let vertical: CGFloat = cost == nil ? 10 : 4
+        return Button {
+            Haptics.tap()
+            // Бесплатно — рисуем сразу; платно — сначала вопрос с ценой.
+            if cost == nil { makeRender() } else { renderAsk = true }
+        } label: {
+            VStack(spacing: 0) {
+                Text("Рендер").font(.subheadline.weight(.bold))
+                if let cost { Text(cost).font(.caption2.weight(.bold)).opacity(0.78) }
+            }
+            .foregroundStyle(Theme.onAccent)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 14).padding(.vertical, vertical)
+            .background(Lux.goldGradient, in: Capsule())
+            .shadow(color: Lux.goldMid.opacity(0.35), radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+        .disabled(renderBusy)
+        .confirmationDialog("Фотореалистичный рендер этого вида", isPresented: $renderAsk, titleVisibility: .visible) {
+            Button("Сделать рендер") { makeRender() }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text(renderAskMessage)
+        }
     }
 
     private var headerTitle: String {
@@ -323,27 +423,48 @@ extension ProStudioView {
         .accessibilityLabel(label.tr)
     }
 
-    private var modeSwitch: some View {
-        HStack(spacing: 2) {
-            ForEach(ProStudioController.Mode.allCases) { mode in
-                Button { Haptics.tap(); withAnimation(.snappy) { studio.mode = mode } } label: {
-                    Text(mode.title.tr).font(.footnote.weight(.semibold))
-                        .foregroundStyle(studio.mode == mode ? Theme.onAccent : Theme.ink)
-                        .padding(.horizontal, 16).padding(.vertical, 7)
-                        .background(studio.mode == mode ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Color.clear), in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
+    // MARK: Виды: «Внутри / Снаружи / План»
+
+    /// Вкладки видов. В студии дома комнат нет — вместо пустых «Внутри» и «План» одна строка, где их искать.
+    @ViewBuilder private var modeSwitch: some View {
+        if !studio.rooms.isEmpty {
+            StudioTabs(modeTabs, selection: $studio.mode, glass: true, compact: true)
+                .padding(.horizontal, 12)
+        } else if !studio.twinIsSample {
+            houseOnlyBanner
         }
-        .padding(3)
+    }
+
+    private var modeTabs: [StudioTab<ProStudioController.Mode>] {
+        ProStudioController.Mode.allCases.map { mode in
+            StudioTab<ProStudioController.Mode>(mode, mode.title, modeIcon(mode))
+        }
+    }
+
+    private func modeIcon(_ mode: ProStudioController.Mode) -> String {
+        switch mode {
+        case .inside: return "cube"
+        case .outside: return "house"
+        case .plan: return "square.grid.3x3"
+        }
+    }
+
+    private var houseOnlyBanner: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "house").font(.caption.weight(.bold)).foregroundStyle(Theme.orange)
+            Text("Дом снаружи. Комнаты и квартира — на вкладке «Дизайн»").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                .lineLimit(2).minimumScaleFactor(0.85)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
+        .padding(.horizontal, 12)
     }
 
     // MARK: Инструменты слева
 
     private var rail: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 3) {
             if studio.mode == .outside {
                 ForEach(ProStudioController.OutTool.allCases) { tool in
                     railButton(tool.title, tool.icon, on: studio.outTool == tool) { studio.outTool = tool; if tool != .yard { studio.twin?.movingObject = nil } }
@@ -354,38 +475,156 @@ extension ProStudioView {
                 }
             }
         }
-        .padding(5)
+        .padding(4)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
     }
 
+    /// Кнопка рейки: подпись читается, выбранный инструмент — золотая плитка.
     private func railButton(_ title: String, _ icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); withAnimation(.snappy) { action() } } label: {
+        let ink: Color = on ? Theme.onAccent : Theme.ink.opacity(0.92)
+        let fill: AnyShapeStyle = on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear)
+        let glow: Color = on ? Lux.goldMid.opacity(0.4) : Color.clear
+        return Button { Haptics.tap(); withAnimation(.snappy) { action() } } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-                Text(title.tr).font(.system(size: 9, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: icon).font(.system(size: 17, weight: .semibold))
+                Text(title.tr).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
-            .foregroundStyle(on ? Theme.onAccent : Theme.ink.opacity(0.8))
-            .frame(width: 50, height: 46)
-            .background(on ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .foregroundStyle(ink)
+            .frame(width: 58, height: 46)
+            .background(fill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .shadow(color: glow, radius: 6, y: 2)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title.tr)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    // MARK: Мини‑план квартиры (как синька)
+    // MARK: Что делает выбранный инструмент — одна строка рядом с рейкой
+
+    /// Строка подсказки занимает всё место между рейкой и мини‑планом; касания проходят сквозь неё в сцену.
+    private var hintRow: some View {
+        HStack(alignment: .top, spacing: 0) {
+            toolHint.layoutPriority(1)
+            Spacer(minLength: 0)
+        }
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var toolHint: some View {
+        let text = toolHintText
+        if !text.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "hand.tap.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.orange)
+                Text(text.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .lineLimit(4).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
+            .id(text)
+            .transition(.opacity)
+        }
+    }
+
+    /// Что нажать дальше: зависит от вида, инструмента и от того, выбран ли предмет.
+    private var toolHintText: String {
+        switch studio.mode {
+        case .plan: return "Вид сверху: мебель двигается пальцем"
+        case .outside: return studio.twin == nil ? "" : outsideHint(studio.outTool)
+        case .inside: return insideHint(studio.tool)
+        }
+    }
+
+    private func insideHint(_ tool: ProStudioController.Tool) -> String {
+        switch tool {
+        case .select: return studio.selectedItem == nil ? "Коснитесь предмета или пола комнаты" : "Ведите предмет пальцем, двумя — поворот"
+        case .library: return "Выберите предмет внизу — он встанет в комнату"
+        case .walls: return "Выберите краску или отделку стен внизу"
+        case .windows: return "Окна и двери меняются на плане — кнопка внизу"
+        case .finish: return "Внизу: поверхность, затем материал"
+        case .light: return "Переключите день и вечер внизу"
+        case .measure: return "Выберите замер внизу и коснитесь комнаты"
+        }
+    }
+
+    private func outsideHint(_ tool: ProStudioController.OutTool) -> String {
+        switch tool {
+        case .facade: return "Выберите цвет и отделку фасада внизу"
+        case .roof: return "Выберите цвет и покрытие кровли внизу"
+        case .windows: return "Выберите цвет рам внизу"
+        case .fence: return "Добавьте секцию и ведите её пальцем на место"
+        case .yard: return "Выберите предмет внизу — он встанет на участок"
+        case .sun: return "Двигайте ползунок — тени пойдут по участку"
+        }
+    }
+
+    // MARK: Справа: мини‑план и «Как пользоваться»
+
+    private var sideColumn: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            if studio.mode != .outside, studio.rooms.count > 0 { miniPlan }
+            glassCircle("questionmark", "Как пользоваться") {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { coach = true }
+            }
+        }
+    }
+
+    // MARK: Подсказка первого входа: жесты и где что лежит
+
+    /// Первый вход человека (не демо и не снимок экрана).
+    private var firstVisit: Bool {
+        #if DEBUG
+        if ScreenshotRoute.current != nil { return false }
+        #endif
+        return !coachSeen && configure == nil
+    }
+
+    private var coachRows: [StudioCoachRow] {
+        var rows: [StudioCoachRow] = []
+        if studio.mode == .outside {
+            rows.append(StudioCoachRow("hand.draw", "Один палец крутит дом, два пальца — приближают и двигают."))
+            rows.append(StudioCoachRow("sidebar.left", "Слева — что меняем: фасад, кровля, окна, забор, участок, солнце. Внизу — варианты."))
+        } else {
+            rows.append(StudioCoachRow("hand.tap", "Коснитесь предмета — он выделится. Палец на нём двигает, два пальца — поворот."))
+            rows.append(StudioCoachRow("hand.draw", "Палец по пустому месту крутит вид, два пальца — приближают."))
+            rows.append(StudioCoachRow("sidebar.left", "Слева — инструменты, внизу — настройки выбранного. Сверху — вид: внутри, снаружи, план."))
+        }
+        if persist {
+            rows.append(StudioCoachRow("checkmark.circle", "Всё сохраняется само — кнопки «Сохранить» нет."))
+        }
+        if renderCostLine == nil {
+            rows.append(StudioCoachRow("sparkles", "«Рендер» — фотореалистичная картинка этого вида."))
+        } else {
+            rows.append(StudioCoachRow("sparkles", "«Рендер» — фотореалистичная картинка этого вида. Цена — на кнопке."))
+        }
+        return rows
+    }
+
+    private var coachLayer: some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+                .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { coach = false } }
+            StudioCoach(shown: $coach, title: "Как работать в студии", rows: coachRows)
+                .padding(.horizontal, 24)
+        }
+        .transition(.opacity)
+    }
+
+    // MARK: Мини‑план квартиры
 
     private var miniPlan: some View {
         Button { Haptics.tap(); withAnimation(.snappy) { studio.mode = studio.mode == .plan ? .inside : .plan } } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text((studio.rooms.count > 1 ? "ПЛАН КВАРТИРЫ" : "ПЛАН КОМНАТЫ").tr).font(.system(size: 8, weight: .heavy)).tracking(0.8).foregroundStyle(.white.opacity(0.85))
+                Text((studio.rooms.count > 1 ? "ПЛАН КВАРТИРЫ" : "ПЛАН КОМНАТЫ").tr).font(.system(size: 9, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.goldLight)
                 Canvas { context, size in drawPlan(context, size: size) }
                     .frame(width: 96, height: 64)
             }
             .padding(8)
-            .background(LinearGradient(colors: [Color(red: 0.13, green: 0.25, blue: 0.48), Color(red: 0.09, green: 0.18, blue: 0.37)], startPoint: .top, endPoint: .bottom),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 0.8))
+            .background(Theme.background.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
             .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
@@ -460,13 +699,18 @@ extension ProStudioView {
         Text(text.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func chip(_ title: String, on: Bool = false, danger: Bool = false, fill: Bool = true, _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Text(title.tr).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(on ? Theme.onAccent : (danger ? Theme.danger : Theme.ink))
-                .padding(.horizontal, fill ? 8 : 12).padding(.vertical, 8)
-                .frame(maxWidth: fill ? .infinity : nil)
-                .background(on ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
+    private func chip(_ title: String, icon: String? = nil, on: Bool = false, danger: Bool = false, fill: Bool = true, _ action: @escaping () -> Void) -> some View {
+        let ink: Color = on ? Theme.onAccent : (danger ? Theme.danger : Theme.ink)
+        let back: AnyShapeStyle = on ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Theme.panelRaised)
+        return Button { Haptics.tap(); action() } label: {
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon).font(.caption2.weight(.bold)) }
+                Text(title.tr).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(ink)
+            .padding(.horizontal, fill ? 8 : 12).padding(.vertical, 8)
+            .frame(maxWidth: fill ? .infinity : nil)
+            .background(back, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -503,18 +747,19 @@ extension ProStudioView {
                 }
             }
             HStack(spacing: 6) {
-                chip("↻ Повернуть") { studio.rotateSelected() }
-                chip("Размер") { sizing = true }
-                chip("⧉ Копия") { studio.duplicateSelected() }
-                chip("Удалить", danger: true) { studio.deleteSelected() }
+                chip("Повернуть", icon: "rotate.right") { studio.rotateSelected() }
+                chip("Размер", icon: "arrow.up.left.and.arrow.down.right") { sizing = true }
+                chip("Копия", icon: "plus.square.on.square") { studio.duplicateSelected() }
+                chip("Удалить", icon: "trash", danger: true) { studio.deleteSelected() }
             }
         } else if let room = focusRoom {
             header(room.plan.name.tr, String(format: "%@ м²", ProStudioController.metres(room.plan.area, digits: 1)))
             sub("Коснитесь предмета — он выделится. Палец на предмете двигает его, два пальца — поворот. Комнату — касанием пола.")
             HStack(spacing: 6) {
-                chip("Мебель") { studio.tool = .library }
-                chip("Отделка") { studio.tool = .finish }
-                chip("Замер") { studio.tool = .measure }
+                // Пустая комната: следующий шаг — мебель, поэтому её кнопка золотая.
+                chip("Мебель", icon: "sofa", on: room.furniture.isEmpty) { studio.tool = .library }
+                chip("Отделка", icon: "paintbrush") { studio.tool = .finish }
+                chip("Замер", icon: "ruler") { studio.tool = .measure }
             }
         }
     }
@@ -690,8 +935,12 @@ extension ProStudioView {
                             swatch(Color(hex: FinishNames.floors[item.id]?.hex ?? "#999999") ?? .gray, image: Self.floorImage(item), on: room.proposal?.floor.pattern == item.id, square: true, label: item.name) { studio.setFloor(item) }
                         }
                     case .walls:
+                        // Те же краски и фактуры, что у инструмента «Стены»: выбранное отмечается одинаково.
                         ForEach(FinishCatalog.walls) { item in
-                            swatch(item.color, on: room.proposal?.walls.color == item.hex, label: item.name) { studio.setWallPaint(item) }
+                            swatch(item.color, on: room.proposal?.walls.color == item.hex && (room.proposal?.walls.pattern ?? "").isEmpty, label: item.name) { studio.setWallPaint(item) }
+                        }
+                        ForEach(WallFinishCatalog.all) { item in
+                            swatch(Color(hex: item.hex) ?? .gray, image: Self.wallTexture(item), on: room.proposal?.walls.pattern == item.id, square: true, label: item.name) { studio.setWallPattern(item) }
                         }
                     case .ceiling:
                         ForEach(FinishCatalog.ceilings) { item in

@@ -305,7 +305,8 @@ extension WalkMap {
                 }
             }
         }
-        func flat(_ color: UIColor) -> UIImage { UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { ctx in color.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 64)) } }
+        // Все шесть граней куба — одного размера, иначе небо не загрузится и останется чёрным.
+        func flat(_ color: UIColor) -> UIImage { UIGraphicsImageRenderer(size: size).image { ctx in color.setFill(); ctx.fill(CGRect(origin: .zero, size: size)) } }
         let images = [side(0.3), side(1.7), flat(top), flat(ground), side(2.9), side(4.1)]
         skies[evening] = images
         return images
@@ -520,9 +521,21 @@ extension WalkMap {
         let from = poseState.pose
         let target = site.pose(stop, map: map)
         let distance = from.point.distance(to: target.point)
+        skipGuide(to: stop)
         guard distance > 0.2 else { jump(to: stop); return }
         let walkable = distance < 16 && map.clearPath(from.point, target.point)
         glide = (from, target, 0, walkable ? max(1.0, distance / 1.7) : 0.9, !walkable)
+    }
+
+    /// Перешли кнопкой дальше по маршруту — подсказка не зовёт назад, а продолжает с этого места.
+    private func skipGuide(to stop: WalkStop) {
+        guard guideOn, let current = goal else { return }
+        guard let target = WalkGoal.allCases.first(where: { $0.stop == stop }) else { return }
+        guard target.rawValue > current.rawValue else { return }
+        goal = target
+        turned = 0
+        walked = 0
+        updateBeacon()
     }
 
     /// Сразу встать на остановку (без перехода).
