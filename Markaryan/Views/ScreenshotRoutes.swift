@@ -137,6 +137,14 @@ enum ScreenshotRoute {
             LiveShowcaseView()
         } else if route == "showcase-auto" {
             LiveShowcaseView(autoplay: true)
+        } else if route == "showcase-steps-auto" {
+            LiveShowcaseView(step: .measure, autoplay: true)
+        } else if route.hasPrefix("showcase-step-"), let step = ShowcaseStep(rawValue: String(route.dropFirst(14))) {
+            LiveShowcaseView(step: step)
+        } else if route == "features" {
+            AllFeaturesView()
+        } else if route == "home-progress" {
+            HomeProgressDemoRoute()
         } else if route.hasPrefix("showcase-") {
             LiveShowcaseView(start: String(route.dropFirst(9)))
         } else if route.hasPrefix("prostudio") {
@@ -241,6 +249,30 @@ struct FloorsDemoRoute: View {
             store.floorPlans.append(contentsOf: rooms)
             apartmentID = id
         }
+    }
+}
+/// Главная «с проектом»: обмер и дизайн готовы (пример квартиры), сейчас — смета.
+struct HomeProgressDemoRoute: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var ready = false
+
+    var body: some View {
+        Group { if ready { HomeView() } else { Color.clear } }
+            .onAppear {
+                guard !ready else { return }
+                if store.floorPlans.isEmpty {
+                    let id = UUID()
+                    store.floorPlans.append(contentsOf: DemoContent.apartment().rooms.map { plan -> FloorPlan in
+                        var copy = plan
+                        copy.id = UUID()
+                        copy.apartmentID = id
+                        copy.apartmentName = "Квартира у моря"
+                        return copy
+                    })
+                }
+                if store.passport.name.isEmpty { store.passport.name = "Квартира у моря" }
+                ready = true
+            }
     }
 }
 /// Образцы «своих материалов» для проверочных кадров: шахматная плитка 30 × 30 (пол) и полосатые обои 53 см (стены).

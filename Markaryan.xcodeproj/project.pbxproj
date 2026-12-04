@@ -69,6 +69,7 @@
 		AA10000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */; };
 		AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */; };
 		AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */; };
+		C1849299AA275458E420319F /* Markaryan/Views/ProjectPathViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2849299AA275458E420319F /* Markaryan/Views/ProjectPathViews.swift */; };
 		C163B1F2014024FE47BDDDC6 /* Markaryan/Views/LiveShowcase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C263B1F2014024FE47BDDDC6 /* Markaryan/Views/LiveShowcase.swift */; };
 		C13EB17F2DF4B0130189E572 /* Markaryan/Views/ProStudioScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23EB17F2DF4B0130189E572 /* Markaryan/Views/ProStudioScene.swift */; };
 		C15492037AD5354B861BFB5D /* Markaryan/Views/ProStudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25492037AD5354B861BFB5D /* Markaryan/Views/ProStudio.swift */; };
@@ -217,6 +218,7 @@
 		AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoCountView.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserRegion.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RegionViews.swift; sourceTree = "<group>"; };
+		C2849299AA275458E420319F /* Markaryan/Views/ProjectPathViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ProjectPathViews.swift; sourceTree = "<group>"; };
 		C263B1F2014024FE47BDDDC6 /* Markaryan/Views/LiveShowcase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LiveShowcase.swift; sourceTree = "<group>"; };
 		C23EB17F2DF4B0130189E572 /* Markaryan/Views/ProStudioScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ProStudioScene.swift; sourceTree = "<group>"; };
 		C25492037AD5354B861BFB5D /* Markaryan/Views/ProStudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ProStudio.swift; sourceTree = "<group>"; };
@@ -412,6 +414,7 @@
 				AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */,
 				AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */,
 				AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */,
+				C2849299AA275458E420319F /* Markaryan/Views/ProjectPathViews.swift */,
 				C263B1F2014024FE47BDDDC6 /* Markaryan/Views/LiveShowcase.swift */,
 				C23EB17F2DF4B0130189E572 /* Markaryan/Views/ProStudioScene.swift */,
 				C25492037AD5354B861BFB5D /* Markaryan/Views/ProStudio.swift */,
@@ -806,6 +809,7 @@
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,
 				AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */,
+				C1849299AA275458E420319F /* Markaryan/Views/ProjectPathViews.swift in Sources */,
 				C163B1F2014024FE47BDDDC6 /* Markaryan/Views/LiveShowcase.swift in Sources */,
 				C13EB17F2DF4B0130189E572 /* Markaryan/Views/ProStudioScene.swift in Sources */,
 				C15492037AD5354B861BFB5D /* Markaryan/Views/ProStudio.swift in Sources */,

@@ -1,6 +1,12 @@
-# Проверка 04.12 (9): живая витрина — кадры и видео экрана (сжатое до 720p)
-showcase@10
+# Проверка 04.12 (10): гибрид «шаги + живая витрина» — главная, витрины шагов, каталог, дом‑рендер под пальцем
+home@6
+features@6
+showcase-step-measure@8
+showcase-step-design@8
+showcase-step-smeta@8
+showcase-step-object@8
+showcase-house@12
+showcase-studio@12
 showcase-live360@10
-showcase-house@14
-showcase-studio@14
-video:showcase-auto@58
+home-progress@6
+video:showcase-steps-auto@64
