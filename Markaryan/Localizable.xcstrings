@@ -128039,6 +128039,28 @@
           }
         }
       }
+    },
+    "Не удалось открыть фото. Выберите другое.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the photo. Choose another one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo abrir la foto. Elige otra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开照片，请另选一张。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

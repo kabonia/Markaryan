@@ -729,7 +729,9 @@ struct ProjectBudgetTrackerView: View {
             Section("Этапы") {
                 ForEach(store.budgetItems.indices, id: \.self) { index in
                     VStack(alignment: .leading, spacing: 8) {
-                        Toggle(store.budgetItems[index].title, isOn: $store.budgetItems[index].included)
+                        Toggle(store.budgetItems[index].title, isOn: Binding(
+                            get: { store.budgetItems.indices.contains(index) && store.budgetItems[index].included },
+                            set: { if store.budgetItems.indices.contains(index) { store.budgetItems[index].included = $0 } }))
                         if store.budgetItems[index].included {
                             HStack { budgetField("План, ₽", index: index, keyPath: \.planned); budgetField("Факт, ₽", index: index, keyPath: \.actual) }
                             if store.budgetItems[index].actual > store.budgetItems[index].planned && store.budgetItems[index].planned > 0 {

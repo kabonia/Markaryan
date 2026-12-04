@@ -439,7 +439,14 @@ struct AcceptanceView: View {
             FlatnessScanView { check, image in acceptance.add(check, image: image) }
         }
         .fullScreenCover(isPresented: $showCamera) { CameraCaptureView(image: $photo).ignoresSafeArea() }
-        .onChange(of: pickerItem) { _, item in Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data) } } }
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { photo = image }
+                else { error = "Не удалось открыть фото. Выберите другое." }
+                pickerItem = nil
+            }
+        }
         .onChange(of: photo) { _, image in if let image { Task { await findDefects(image) } } }
         .sheet(item: $act) { file in ActivityShareSheet(items: [file.url]) }
     }
