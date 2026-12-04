@@ -90,6 +90,8 @@ struct HouseTwinView: View {
     @State private var houseProgress: (done: Int, total: Int)?
     @State private var confirmHousePhotos = false
     @State private var houseNote: String?
+    @State private var live360Progress: (done: Int, total: Int)?
+    @State private var confirmLive360 = false
     struct HousePhotoCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
 
     /// Окно или дверь убраны/возвращены — двойник пересобирается.
@@ -147,6 +149,21 @@ struct HouseTwinView: View {
             Button("Сделать фотореализм") { Task { await makeHousePhotos() } }
             Button("Отмена", role: .cancel) {}
         } message: { Text("ИИ превратит три ракурса вашего дома с выбранной отделкой в фотореалистичные кадры на закате.") }
+        .confirmationDialog(live360Question, isPresented: $confirmLive360, titleVisibility: .visible) {
+            Button("Сделать живой рендер 360°") { Task { await makeLive360() } }
+            Button("Отмена", role: .cancel) {}
+        } message: { Text("ИИ нарисует ваш дом с этой отделкой фотореалистично с пяти точек — со всех сторон и сверху — строго по 3D‑модели обмера. Крутите и приближайте дом: он как на рендере, ничего не гнётся. Оплата один раз.") }
+        .overlay {
+            if let p = live360Progress {
+                VStack(spacing: 14) {
+                    ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
+                    Text(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
+                    Text("iPhone снимает дом в 360° с пяти точек по 3D‑модели, ИИ рисует каждую фотореалистично — около минуты.")
+                        .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.8)).ignoresSafeArea()
+            }
+        }
         .overlay {
             if let p = houseProgress {
                 VStack(spacing: 14) {
@@ -157,6 +174,7 @@ struct HouseTwinView: View {
             }
         }
         .onAppear {
+            loadLive360()
             energy.city = store.projectCity
             energy.latitude = latitude
             systemPricePerKW = russia ? 75_000 : 2_800
@@ -189,6 +207,22 @@ struct HouseTwinView: View {
                     Button("Готово") { scene.movingObject = nil }.font(.caption.weight(.bold))
                 }
                 .foregroundStyle(.white).padding(10).background(Theme.orange.opacity(0.92), in: RoundedRectangle(cornerRadius: 14)).padding(8)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if scene.live360Ready {
+                HStack(spacing: 0) {
+                    ForEach([false, true], id: \.self) { on in
+                        Button { Haptics.tap(); withAnimation { scene.live360On = on } } label: {
+                            Text((on ? "Рендер 360°" : "3D").tr).font(.caption.weight(.bold))
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .foregroundStyle(scene.live360On == on ? Theme.ink : .white)
+                                .background(scene.live360On == on ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.clear), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(3).background(.black.opacity(0.45), in: Capsule()).padding(10)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -227,6 +261,25 @@ struct HouseTwinView: View {
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
             }
             .buttonStyle(PremiumCardPressStyle())
+            Button { Haptics.tap(); if scene.live360Ready { withAnimation { scene.live360On = true } } else { confirmLive360 = true } } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "cube.transparent").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+                        .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Живой рендер 360° дома").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                        Text((scene.live360Ready ? "Готово — дом наверху как на рендере, крутите со всех сторон. «3D / Рендер 360°» — на модели." : "Дом со всех сторон и сверху — фотореализм прямо на 3D‑модели. Крутите и приближайте: ничего не гнётся.").tr)
+                            .font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                        if !scene.live360Ready { Text(live360Price).font(.caption2.weight(.semibold)).foregroundStyle(Theme.goldLight) }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)
+                }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Lux.backdrop, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+            }
+            .buttonStyle(PremiumCardPressStyle())
+            .disabled(live360Progress != nil)
             if let houseNote { Text(houseNote.tr).font(.caption).foregroundStyle(Theme.danger) }
             card("ФАСАД") {
                 chips(TwinFacade.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.facade.rawValue) { scene.look.facade = TwinFacade(rawValue: $0) ?? .plaster }
@@ -480,6 +533,76 @@ struct HouseTwinView: View {
             return String(format: "Фотореализм: %lld кадра".tr, count)
         }
         return String(format: "Фотореализм: %lld кадра — %lld кредитов".tr, count, count * credits)
+    }
+
+    // MARK: Живой рендер 360° дома
+
+    private var live360Key: String { houseKey + "-360" }
+
+    private var live360Price: String {
+        let spots = 5
+        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+            return String(format: "ИИ · %lld ракурсов 360° · оплата один раз".tr, spots)
+        }
+        return String(format: "ИИ · %lld ракурсов 360° · %lld кредитов".tr, spots, spots * credits)
+    }
+
+    private var live360Question: String { "Живой рендер 360°".tr + " · " + live360Price }
+
+    /// Уже оплаченный рендер этого дома с этой отделкой — сразу на модели.
+    private func loadLive360() {
+        guard !scene.live360Ready, let device = MTLCreateSystemDefaultDevice() else { return }
+        let spots = scene.live360Spots()
+        guard Live360Store.exists(key: live360Key, spots: spots.count) else { return }
+        let shots = spots.compactMap { spot in Live360Store.load(key: live360Key, spot: spot.id).map { (result: $0, spot: spot) } }
+        guard shots.count == spots.count else { return }
+        scene.live360Materials = Live360Maker.applyMulti(shots, to: scene.live360Roots, device: device, mix: 1)
+        scene.live360Ready = true
+        scene.live360On = true
+    }
+
+    /// Пять точек: снимки 360° на iPhone (в золотой час, как кадры дома) → ИИ‑панорамы по 3 одновременно → на модель.
+    private func makeLive360() async {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        houseNote = nil
+        let key = live360Key, spots = scene.live360Spots()
+        live360Progress = (0, spots.count)
+        defer { live360Progress = nil; updateSun() }
+        scene.setSun(DemoContent.goldenHour)
+        scene.compass.isHidden = true
+        defer { scene.compass.isHidden = false }
+        let camera = scene.cameraNode.camera
+        var results: [Int: Live360Result] = [:]
+        var jobs: [(Live360Spot, Live360Maker.Capture)] = []
+        for spot in spots {
+            if let cached = Live360Store.load(key: key, spot: spot.id) { results[spot.id] = cached; continue }
+            if let capture = Live360Maker.capture(spot, scene: scene.scene, camera: camera, device: device) { jobs.append((spot, capture)) }
+        }
+        live360Progress = (results.count, spots.count)
+        let finish: @MainActor (Live360Spot, Live360Maker.Capture) async -> (Int, Live360Result?, String?) = { spot, capture in
+            do { return (spot.id, try await Live360Maker.finish(capture, spot: spot, store: store), nil) }
+            catch { return (spot.id, nil, error.localizedDescription) }
+        }
+        var failure: String?
+        var pending = jobs[...]
+        await withTaskGroup(of: (Int, Live360Result?, String?).self) { group in
+            for _ in 0..<3 { if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } } }
+            for await (id, result, error) in group {
+                if let result { results[id] = result; Live360Store.save(result, key: key, spot: id) } else if failure == nil { failure = error }
+                live360Progress = (results.count, spots.count)
+                if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } }
+            }
+        }
+        let shots = spots.compactMap { spot in results[spot.id].map { (result: $0, spot: spot) } }
+        guard shots.count == spots.count else {
+            houseNote = failure ?? String(format: "Готово %lld из %lld ракурсов — нажмите ещё раз, дорисуем недостающие.".tr, shots.count, spots.count)
+            return
+        }
+        scene.live360Materials = Live360Maker.applyMulti(shots, to: scene.live360Roots, device: device, mix: 1)
+        scene.live360Ready = true
+        scene.live360On = true
+        store.registerMeaningfulAction()
+        Haptics.success()
     }
 
     private func openHousePhotos() {

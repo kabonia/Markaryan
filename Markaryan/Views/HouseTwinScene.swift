@@ -197,9 +197,39 @@ struct TwinObjectState: Codable, Equatable {
     private let panelsNode = SCNNode()
     private let sunNode = SCNNode()
     private let ambient = SCNNode()
-    @Published var look: TwinLook { didSet { if look != oldValue { buildHouse() } } }
+    @Published var look: TwinLook { didSet { if look != oldValue { buildHouse(); resetLive360() } } }
     @Published var showPanels = false { didSet { panelsNode.isHidden = !showPanels } }
     @Published private(set) var sun: (azimuth: Double, elevation: Double) = (180, 45)
+
+    // MARK: Живой рендер 360°
+
+    /// Одетые рендером материалы дома, предметов, рельефа и земли; «Рендер» (true) или «3D» (false).
+    var live360Materials: [SCNMaterial] = []
+    @Published var live360Ready = false
+    @Published var live360On = false { didSet { Live360Maker.set(live360Materials, mix: live360On ? 1 : 0, evening: false) } }
+
+    /// Что одевает рендер — дом, предметы, рельеф и земля; оно же заслоняет вид из точек съёмки.
+    var live360Roots: [SCNNode] { [houseNode, objectsNode] + scene.rootNode.childNodes.filter { $0.name == "terrain" || $0.name == "floor" } }
+
+    /// Пять точек съёмки: четыре вокруг дома на высоте глаз (из каждой видно по два фасада) и одна сверху сбоку — кровля.
+    func live360Spots() -> [Live360Spot] {
+        let ground = Float(twin.terrainHeights.compactMap { $0 }.min() ?? 0)
+        let radius = Float(max(7, twin.size * 0.8 + 3))
+        let roots = live360Roots
+        var spots: [Live360Spot] = []
+        for (index, degrees) in [45.0, 135.0, 225.0, 315.0].enumerated() {
+            let a = degrees * .pi / 180
+            spots.append(Live360Spot(id: index, title: "", eye: SIMD3<Float>(Float(sin(a)) * radius, ground + 1.6, Float(-cos(a)) * radius),
+                                     nodes: roots, occluders: roots, exterior: true, floorRect: nil, inside: nil))
+        }
+        let top = 160.0 * .pi / 180
+        spots.append(Live360Spot(id: 4, title: "", eye: SIMD3<Float>(Float(sin(top)) * radius * 0.45, ground + Float(twin.eave) + max(7, Float(twin.size) * 0.7), Float(-cos(top)) * radius * 0.45),
+                                 nodes: roots, occluders: roots, exterior: true, floorRect: nil, inside: nil))
+        return spots
+    }
+
+    /// Отделку поменяли — прежний рендер уже не тот: снова 3D, рендер — заново.
+    func resetLive360() { live360On = false; live360Ready = false; live360Materials = [] }
 
     init(twin: HouseTwin, look: TwinLook, stateKey: String = "") {
         self.twin = twin

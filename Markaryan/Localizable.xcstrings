@@ -119993,6 +119993,213 @@
           }
         }
       }
+    },
+    "ИИ нарисует ваш дом с этой отделкой фотореалистично с пяти точек — со всех сторон и сверху — строго по 3D‑модели обмера. Крутите и приближайте дом: он как на рендере, ничего не гнётся. Оплата один раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI paints your house with this finish photorealistically from five points — from every side and from above — exactly over the 3D survey model. Rotate and zoom the house: it looks like the render and nothing bends. Pay once."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA pinta su casa con este acabado de forma fotorrealista desde cinco puntos —por todos los lados y desde arriba— exactamente sobre el modelo 3D de la medición. Gire y acerque la casa: se ve como el render y nada se deforma. Pago único."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会严格按照测量 3D 模型，从五个点位（四周及上方）以写实效果绘制采用此饰面的房屋。旋转和缩放房屋：与渲染一致，不会变形。只需付费一次。"
+          }
+        }
+      }
+    },
+    "Рисуем дом в 360°: %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Painting the house in 360°: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pintando la casa en 360°: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在绘制房屋 360°：%lld / %lld"
+          }
+        }
+      }
+    },
+    "iPhone снимает дом в 360° с пяти точек по 3D‑модели, ИИ рисует каждую фотореалистично — около минуты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone captures the house in 360° from five points of the 3D model and AI paints each one photorealistically — about a minute."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone captura la casa en 360° desde cinco puntos del modelo 3D y la IA pinta cada uno de forma fotorrealista: alrededor de un minuto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 依据 3D 模型从五个点位对房屋进行 360° 拍摄，AI 将每个点位绘制为写实效果——大约一分钟。"
+          }
+        }
+      }
+    },
+    "Живой рендер 360° дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live 360° render of the house"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render 360° en vivo de la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋实景 360° 渲染"
+          }
+        }
+      }
+    },
+    "Готово — дом наверху как на рендере, крутите со всех сторон. «3D / Рендер 360°» — на модели.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done — the house above looks like the render, rotate it from every side. “3D / 360° render” is on the model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: la casa de arriba se ve como el render, gírela por todos los lados. «3D / Render 360°» está en el modelo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成——上方的房屋与渲染一致，可从各个角度旋转查看。“3D / 360° 渲染”位于模型上。"
+          }
+        }
+      }
+    },
+    "Дом со всех сторон и сверху — фотореализм прямо на 3D‑модели. Крутите и приближайте: ничего не гнётся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The house from every side and from above — photorealism right on the 3D model. Rotate and zoom: nothing bends."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La casa por todos los lados y desde arriba: fotorrealismo directamente sobre el modelo 3D. Gire y acerque: nada se deforma."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋四周及俯视——写实效果直接呈现在 3D 模型上。旋转和缩放：不会变形。"
+          }
+        }
+      }
+    },
+    "ИИ · %lld ракурсов 360° · оплата один раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 360° views · pay once"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %lld vistas 360° · pago único"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 个 360° 视角 · 一次付费"
+          }
+        }
+      }
+    },
+    "ИИ · %lld ракурсов 360° · %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 360° views · %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %lld vistas 360° · %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 个 360° 视角 · %lld 积分"
+          }
+        }
+      }
+    },
+    "Готово %lld из %lld ракурсов — нажмите ещё раз, дорисуем недостающие.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld views ready — tap again and the missing ones will be painted."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listas %lld de %lld vistas: pulse otra vez y pintaremos las que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成 %lld / %lld 个视角——再次点按，补画缺少的视角。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

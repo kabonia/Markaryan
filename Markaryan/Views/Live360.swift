@@ -382,6 +382,44 @@ enum Live360 {
     _output.color.rgb = mix(base, color, panoMix);
     """
 
+    /// Дом снаружи: до пяти точек съёмки (четыре вокруг на высоте глаз и одна сверху — кровля). Каждый пиксель берёт панораму
+    /// той точки, откуда он виден прямее и ближе; не видно ни из одной — 3D‑материал.
+    static let projectShaderMulti: String = {
+        var args = "#pragma arguments\nfloat panoMix;\nfloat spotCount;\nfloat panoVF;\nfloat3 tint;\n"
+        var body = """
+        #pragma body
+        float3 wp = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz;
+        float3 nw = normalize((scn_frame.inverseViewTransform * float4(_surface.normal, 0.0)).xyz);
+        constexpr sampler linearWrap(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+        constexpr sampler nearestClamp(coord::normalized, filter::nearest, address::clamp_to_edge);
+        float best = 0.0;
+        float3 picked = _output.color.rgb;
+
+        """
+        for i in 0..<5 {
+            args += "texture2d<float> panoTex\(i);\ntexture2d<float> depthTex\(i);\nfloat3 capPos\(i);\nfloat useDepth\(i);\nfloat latTop\(i);\nfloat latBottom\(i);\n"
+            body += """
+            {
+                float3 dv = wp - capPos\(i);
+                float dist = max(length(dv), 0.0001);
+                float3 dn = dv / dist;
+                float lat = asin(clamp(dn.y, -1.0, 1.0));
+                float2 puv = float2(fract(atan2(dn.x, -dn.z) * 0.15915494), 0.5 - lat / panoVF);
+                float2 gx = dfdx(puv); float2 gy = dfdy(puv);
+                gx.x -= floor(gx.x + 0.5); gy.x -= floor(gy.x + 0.5);
+                float3 c = panoTex\(i).sample(linearWrap, puv, gradient2d(gx, gy)).rgb;
+                float D = depthTex\(i).sample(nearestClamp, puv).r;
+                bool seen = \(i).0 < spotCount && lat < latTop\(i) && lat > latBottom\(i) && (useDepth\(i) < 0.5 || dist <= D * 1.012 + 0.05);
+                float w = seen ? (0.05 + abs(dot(nw, -dn))) / (dist * dist) : 0.0;
+                if (w > best) { best = w; picked = c * tint; }
+            }
+
+            """
+        }
+        body += "_output.color.rgb = mix(_output.color.rgb, picked, panoMix);\n"
+        return args + body
+    }()
+
     // MARK: Промпты: эскиз 360° → фотореализм (сервер добавляет правила точности для 3D‑рендера)
 
     static let interiorPrompt = "The first image is an exact 360° equirectangular panorama (21:9, the full 360° horizontally) rendered from the 3D model of this room. Turn it into a photorealistic high-end interior architectural visualization panorama of the same room: real materials and textures in exactly the colours of the 3D render (floor, walls, ceiling, every piece of furniture), soft natural daylight from the windows, realistic lamps, soft shadows and global illumination, a pleasant natural view through the windows. Keep exactly the same equirectangular 360° projection, horizon and framing; every wall edge, corner, ceiling line, window, door, opening and every piece of furniture must stay at exactly the same pixel position with the same outline and size; do not add, remove, move, resize or reshape anything; no extra furniture, plants, lamps, pictures or decor; no people, no text, no watermark."
@@ -514,6 +552,50 @@ enum Live360Store {
                     m.setValue(NSNumber(value: spot.exterior ? Live360.latTopOutside : Live360.latTopInside), forKey: "latTop")
                     m.setValue(NSNumber(value: spot.exterior ? Live360.latBottomOutside : Live360.latBottomInside), forKey: "latBottom")
                     m.setValue(NSValue(scnVector3: SCNVector3(1, 1, 1)), forKey: "tint")
+                    materials.append(m)
+                    return m
+                }
+                node.geometry = geometry
+            }
+        }
+        return materials
+    }
+
+    /// Одеть узлы рендерами нескольких точек (дом снаружи): у каждого пикселя — панорама лучшей точки.
+    static func applyMulti(_ shots: [(result: Live360Result, spot: Live360Spot)], to roots: [SCNNode], device: MTLDevice, mix: Float) -> [SCNMaterial] {
+        let used = Array(shots.prefix(5))
+        let panos: [SCNMaterialProperty] = used.map { shot in
+            let p = SCNMaterialProperty(contents: shot.result.pano)
+            p.mipFilter = .linear; p.minificationFilter = .linear; p.magnificationFilter = .linear; p.wrapS = .repeat; p.maxAnisotropy = 8
+            return p
+        }
+        let depths: [(SCNMaterialProperty, Bool)] = used.map { shot in
+            let texture = shot.result.depth.flatMap { Live360.depthTexture($0, device: device) }
+            return (SCNMaterialProperty(contents: texture ?? UIColor.white), texture != nil)
+        }
+        var materials: [SCNMaterial] = []
+        for root in roots {
+            root.enumerateHierarchy { node, _ in
+                guard let geometry = node.geometry?.copy() as? SCNGeometry else { return }
+                geometry.materials = geometry.materials.map { original in
+                    let m = (original.copy() as? SCNMaterial) ?? original
+                    if m.transparency < 0.99 { m.setValue(NSNumber(value: Float(m.transparency)), forKey: "live360Glass"); m.transparency = 1 }
+                    m.shaderModifiers = [.fragment: Live360.projectShaderMulti]
+                    m.setValue(NSNumber(value: mix), forKey: "panoMix")
+                    m.setValue(NSNumber(value: Float(used.count)), forKey: "spotCount")
+                    m.setValue(NSNumber(value: Float(Live360.vf)), forKey: "panoVF")
+                    m.setValue(NSValue(scnVector3: SCNVector3(1, 1, 1)), forKey: "tint")
+                    for i in 0..<5 {
+                        let k = min(i, max(0, used.count - 1))
+                        guard !used.isEmpty else { break }
+                        let spot = used[k].spot
+                        m.setValue(panos[k], forKey: "panoTex\(i)")
+                        m.setValue(depths[k].0, forKey: "depthTex\(i)")
+                        m.setValue(NSValue(scnVector3: SCNVector3(spot.eye.x, spot.eye.y, spot.eye.z)), forKey: "capPos\(i)")
+                        m.setValue(NSNumber(value: depths[k].1 ? 1 : 0), forKey: "useDepth\(i)")
+                        m.setValue(NSNumber(value: spot.exterior ? Live360.latTopOutside : Live360.latTopInside), forKey: "latTop\(i)")
+                        m.setValue(NSNumber(value: spot.exterior ? Live360.latBottomOutside : Live360.latBottomInside), forKey: "latBottom\(i)")
+                    }
                     materials.append(m)
                     return m
                 }
