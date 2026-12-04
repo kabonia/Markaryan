@@ -1,3 +1,16 @@
-# Проверка 04.12 (11): дом‑рендер кадром целиком (16:9) по центру; шаг «Объект» с задержкой
-showcase-house@14
-showcase-step-object@14
+# Редизайн: основные экраны
+splash
+onboarding:0@9
+onboarding:1
+onboarding:2
+onboarding:3
+onboarding:4
+root@9
+calcs
+design
+projects
+profile
+docs
+photodesign
+calc:tiles
+estimate

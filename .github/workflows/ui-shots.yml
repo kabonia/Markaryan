@@ -9,6 +9,10 @@ on:
     branches: [audit-2026-11, ui-audit-2026-11]
     paths: ['.github/ui-shots.request']
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Ветка для снимков (по умолчанию ui-shots)"
+        default: "ui-shots"
 
 permissions:
   contents: write
@@ -159,12 +163,14 @@ jobs:
           for f in shots/*.png; do [ -f "$f" ] && { sips -s format jpeg -s formatOptions 55 -Z 1100 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; }; done
           ls shots | grep -E '^(ipad|duo)' || true
       - name: В ветку ui-shots
+        env:
+          TARGET: ${{ github.event.inputs.target || 'ui-shots' }}
         run: |
           cd shots
           git init -q
           git config user.name "ui-shots-bot"
           git config user.email "ui-shots-bot@users.noreply.github.com"
-          git checkout -q -b ui-shots
+          git checkout -q -b "$TARGET"
           git add .
           git commit -q -m "Скриншоты UI‑аудита: ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ui-shots
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$TARGET"
