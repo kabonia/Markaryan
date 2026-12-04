@@ -48,7 +48,7 @@ jobs:
             -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | tail -5
       - name: Скриншоты (RU и EN)
         run: |
-          ROUTES=$(cat .github/ui-shots.request | grep -v '^#' | grep -v '^frames:' | grep -v '^ipad' | grep -v '^duo:' | tr '\n' ' ')
+          ROUTES=$(cat .github/ui-shots.request | grep -v '^#' | grep -v '^frames:' | grep -v '^ipad' | grep -v '^duo:' | grep -v '^video:' | tr '\n' ' ')
           APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl install "$UDID" "$APP"
@@ -77,6 +77,20 @@ jobs:
             xcrun simctl io "$UDID" screenshot "shots/ru-check-$FNAME.png"
             mkdir -p shots/frames
             cp "$DATA/Documents/demo-frames/$FNAME-"* shots/frames/ 2>/dev/null || true
+          done
+          # Видео экрана (строки «video:маршрут@секунды»): запись симулятора в MP4 — показать движение, листание, видео.
+          for vr in $(grep '^video:' .github/ui-shots.request || true); do
+            R="${vr#video:}"; VNAME="${R%@*}"; SEC=30
+            case "$R" in *@*) SEC="${R##*@}";; esac
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES -screenshotRoute "$VNAME"
+            sleep 4
+            xcrun simctl io "$UDID" recordVideo --codec h264 --force "shots/video-$VNAME.mp4" &
+            REC=$!
+            sleep "$SEC"
+            kill -INT $REC || true
+            wait $REC || true
+            ls -la "shots/video-$VNAME.mp4" || true
           done
           for f in shots/*.png; do sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; done
           # Кадры‑основы фото‑демо (маршрут demoframes): ждём, пока приложение их дорендерит, и забираем PNG целиком.

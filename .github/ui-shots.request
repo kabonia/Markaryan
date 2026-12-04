@@ -1,3 +1,6 @@
-# Проверка 04.12 (7): 3D‑студия — вечерний свет без пересвета
-prostudio-light@12
-prostudio-select@12
+# Проверка 04.12 (8): живая витрина — нативная лента на весь экран (запись видео) и кадры
+showcase@10
+showcase-live360@10
+showcase-house@14
+showcase-studio@14
+video:showcase-auto@58

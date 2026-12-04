@@ -12,6 +12,9 @@ struct HomeView: View {
     /// «Живой рендер 360°» из витрины: прогулка по своей квартире или комнате с дизайном, нет своей — по примеру.
     @State private var live360Walk: HomeLiveWalk?
     @State private var studioOpen: HomeLiveWalk?
+    /// Живая витрина на весь экран — с выбранной функции.
+    @State private var liveShowcase: ShowcaseStart?
+    @State private var acceptanceOpen = false
     @State private var savedWalks: [PhotoTourStore.SavedWalk] = []
     @ObservedObject private var smeta = DocEstimateCenter.shared
 
@@ -230,17 +233,43 @@ struct HomeView: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
     }
 
+    /// «Попробовать» из живой витрины — сама функция.
+    private func openShowcaseItem(_ item: ShowcaseItem) {
+        switch item.id {
+        case "design": showcaseOpen = .design
+        case "live360": live360Walk = HomeLiveWalk.latest(store)
+        case "studio": studioOpen = HomeLiveWalk.latest(store)
+        case "walk": demoTour = DemoRenders.apartment != nil
+        case "house": store.showHouseScan = true
+        case "docs": showcaseOpen = .documents
+        case "count": showcaseOpen = .count
+        case "acceptance": acceptanceOpen = true
+        default: break
+        }
+    }
+
     /// Витрина: самые яркие функции листаются сами и пальцем — кино‑прогулка, 3D‑обмер дома, дизайн по фото…
     private var showcase: some View {
         HomeShowcaseCarousel(paused: !visible) { slide in
+            // Карточка витрины открывает живую ленту функций (с этой функции); «Попробовать» в ленте ведёт в саму функцию.
             switch slide {
-            case .cinema: demoTour = DemoRenders.apartment != nil
-            case .house: store.showHouseScan = true
-            case .live360: live360Walk = HomeLiveWalk.latest(store)
-            case .studio: studioOpen = HomeLiveWalk.latest(store)
-            default: showcaseOpen = slide
+            case .cinema: liveShowcase = ShowcaseStart(id: "walk")
+            case .live360: liveShowcase = ShowcaseStart(id: "live360")
+            case .studio: liveShowcase = ShowcaseStart(id: "studio")
+            case .house: liveShowcase = ShowcaseStart(id: "house")
+            case .design, .finish: liveShowcase = ShowcaseStart(id: "design")
+            case .documents: liveShowcase = ShowcaseStart(id: "docs")
+            case .count: liveShowcase = ShowcaseStart(id: "count")
+            case .capture: showcaseOpen = slide
             }
         }
+        .fullScreenCover(item: $liveShowcase) { start in
+            LiveShowcaseView(start: start.id) { item in
+                liveShowcase = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openShowcaseItem(item) }
+            }
+        }
+        .navigationDestination(isPresented: $acceptanceOpen) { AcceptanceView() }
         .fullScreenCover(item: $live360Walk) { walk in
             if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkthroughView(apartment: walk.apartment) }
         }
@@ -852,6 +881,9 @@ struct HouseScanHomeCard: View {
 
 // MARK: - Витрина‑карусель на главной: функции листаются сами (раз в 7 с; свайп перезапускает отсчёт) и пальцем.
 // Играет только видимый слайд — остальные стоят (батарея и плавность). С «Уменьшением движения» и VoiceOver сама не листает.
+
+/// С какой функции открыть живую витрину.
+struct ShowcaseStart: Identifiable { let id: String }
 
 /// Что открыть по «Живому рендеру 360°» с главной: последняя квартира с дизайном, иначе комната с дизайном, иначе пример.
 struct HomeLiveWalk: Identifiable {

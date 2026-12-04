@@ -133,6 +133,12 @@ enum ScreenshotRoute {
             CIModelImportCheck()
         } else if route == "modelimport" {
             NavigationStack { ModelImportDemoRoute() }
+        } else if route == "showcase" {
+            LiveShowcaseView()
+        } else if route == "showcase-auto" {
+            LiveShowcaseView(autoplay: true)
+        } else if route.hasPrefix("showcase-") {
+            LiveShowcaseView(start: String(route.dropFirst(9)))
         } else if route.hasPrefix("prostudio") {
             ProStudioDemoRoute(state: String(route.dropFirst(9).drop { $0 == "-" }))
         } else if route == "studiomodel" {
