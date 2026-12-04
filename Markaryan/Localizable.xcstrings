@@ -119556,6 +119556,443 @@
           }
         }
       }
+    },
+    "Живой рендер 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live 360° render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render 360° en vivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实景 360° 渲染"
+          }
+        }
+      }
+    },
+    "Рендер 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 渲染"
+          }
+        }
+      }
+    },
+    "3D": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D"
+          }
+        }
+      }
+    },
+    "Сделать живой рендер 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create live 360° render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear render 360° en vivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成实景 360° 渲染"
+          }
+        }
+      }
+    },
+    "В каждой комнате ИИ нарисует фотореалистичную панораму строго по вашей 3D‑модели, и вы будете ходить по ней джойстиком: стены, мебель и окна — как на рендере, ничего не гнётся. Оплата один раз: дальше открывается бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In every room AI paints a photorealistic panorama exactly over your 3D model, and you walk through it with the joystick: walls, furniture and windows look like the render and nothing bends. Pay once — after that it opens for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cada habitación la IA pinta un panorama fotorrealista exactamente sobre su modelo 3D y usted lo recorre con el joystick: paredes, muebles y ventanas como en el render, nada se deforma. Pago único: después se abre gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会严格按照您的 3D 模型为每个房间绘制写实全景，您可以用摇杆在其中行走：墙面、家具和窗户与渲染一致，不会变形。只需付费一次，之后免费打开。"
+          }
+        }
+      }
+    },
+    "ИИ · %lld комнат · оплата один раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld rooms · pay once"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %lld habitaciones · pago único"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 个房间 · 一次付费"
+          }
+        }
+      }
+    },
+    "ИИ · %lld комнат · до %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld rooms · up to %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %lld habitaciones · hasta %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 个房间 · 最多 %lld 积分"
+          }
+        }
+      }
+    },
+    "Готово комнат: %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rooms ready: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitaciones listas: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成房间：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Рендер 360° готов — гуляйте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° render is ready — go for a walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El render 360° está listo: a pasear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 渲染已完成——开始漫游"
+          }
+        }
+      }
+    },
+    "Живой рендер 360° сохранён: в следующий раз он откроется сразу и бесплатно. «3D / Рендер 360°» — переключить вид.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live 360° render saved: next time it opens instantly and for free. “3D / 360° render” switches the view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render 360° guardado: la próxima vez se abrirá al instante y gratis. «3D / Render 360°» cambia la vista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实景 360° 渲染已保存：下次将立即免费打开。“3D / 360° 渲染”可切换视图。"
+          }
+        }
+      }
+    },
+    "Готово %lld из %lld комнат. Нажмите «Живой рендер 360°» ещё раз — дорисуем только недостающие.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld rooms ready. Tap “Live 360° render” again — only the missing ones will be painted."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listas %lld de %lld habitaciones. Pulse «Render 360° en vivo» otra vez: solo se pintarán las que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成 %lld / %lld 个房间。再次点按“实景 360° 渲染”——只补画缺少的房间。"
+          }
+        }
+      }
+    },
+    "Рисуем рендер 360°: %lld из %lld комнат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Painting 360° render: %lld of %lld rooms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pintando render 360°: %lld de %lld habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在绘制 360° 渲染：%lld / %lld 个房间"
+          }
+        }
+      }
+    },
+    "iPhone снимает каждую комнату в 360° по 3D‑модели, ИИ рисует её фотореалистично — по 3 комнаты одновременно, около минуты. Можно свернуть приложение: прогресс — в Dynamic Island.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone captures every room in 360° from the 3D model and AI paints it photorealistically — 3 rooms at a time, about a minute. You can minimise the app: progress is in the Dynamic Island."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone captura cada habitación en 360° desde el modelo 3D y la IA la pinta de forma fotorrealista: 3 habitaciones a la vez, alrededor de un minuto. Puede minimizar la app: el progreso está en la Dynamic Island."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 依据 3D 模型对每个房间进行 360° 拍摄，AI 将其绘制为写实效果——每次 3 个房间，大约一分钟。您可以最小化应用：进度显示在灵动岛中。"
+          }
+        }
+      }
+    },
+    "Не получилось нарисовать рендер 360°.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not paint the 360° render."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo pintar el render 360°."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法绘制 360° 渲染。"
+          }
+        }
+      }
+    },
+    "Это живой рендер 360°: идите джойстиком, тяните по экрану — смотреть. Комнаты нарисованы ИИ строго по 3D‑модели.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the live 360° render: walk with the joystick, drag to look around. Rooms are painted by AI exactly over the 3D model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este es el render 360° en vivo: camine con el joystick, arrastre para mirar. Las habitaciones las pinta la IA exactamente sobre el modelo 3D."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是实景 360° 渲染：用摇杆行走，拖动屏幕环顾四周。房间由 AI 严格按照 3D 模型绘制。"
+          }
+        }
+      }
+    },
+    "Живой рендер 360° — ходить по рендеру": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live 360° render — walk through the render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render 360° en vivo: recorrer el render"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实景 360° 渲染——在渲染中漫游"
+          }
+        }
+      }
+    },
+    "Фото‑тур по кадрам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo tour by frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido fotográfico por fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐帧照片游览"
+          }
+        }
+      }
+    },
+    "Рендер 360° делает сервер приложения — проверьте интернет и попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° render is made by the app server — check your internet and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El render 360° lo hace el servidor de la app: compruebe la conexión e inténtelo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 渲染由应用服务器完成——请检查网络后重试。"
+          }
+        }
+      }
+    },
+    "Нужен сервер приложения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app server is required."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se necesita el servidor de la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要应用服务器。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

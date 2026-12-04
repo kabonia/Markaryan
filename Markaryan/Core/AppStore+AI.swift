@@ -131,6 +131,28 @@ extension AppStore {
         throw ClaudeError.api("Картинки ИИ не подключены: впишите OPENROUTER_API_KEY в AIServer.plist.")
     }
 
+    /// «Живой рендер 360°»: фотореалистичная панорама по точному эскизу 21:9 — только через сервер приложения.
+    /// Возвращается уменьшенной до 4096 px по ширине (чётко и без лишней памяти на iPhone).
+    func panoramaRender(_ guide: UIImage, prompt: String) async throws -> UIImage {
+        guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Рендер 360° делает сервер приложения — проверьте интернет и попробуйте ещё раз.") }
+        let result = try await ServerAIClient(base: base).editPanorama(guide, prompt: prompt)
+        track("live360_pano")
+        registerMeaningfulAction()
+        let picture = result.image, title = "Рендер 360°".tr
+        Task.detached(priority: .utility) { MyFiles.add(picture, to: .walks, title: title) }
+        let width = picture.size.width * picture.scale
+        guard width > 4096 else { return picture }
+        let size = CGSize(width: 4096, height: (picture.size.height * picture.scale * 4096 / width).rounded())
+        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in picture.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+
+    /// Дорисовка невидимого на текстуре (пол «сверху»): ИИ закрашивает только пурпурные места.
+    func textureFill(_ image: UIImage, prompt: String) async throws -> UIImage {
+        guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Нужен сервер приложения.") }
+        return try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: "auto").image
+    }
+
     /// Photoreal pictures by description: the server's picture engines, or a FLUX key in the owner's debug build.
     var picturesByDescriptionAvailable: Bool { !aiCapabilities.imageEngines.isEmpty || OpenRouterImageClient.isConfigured || FluxClient.isConfigured }
 

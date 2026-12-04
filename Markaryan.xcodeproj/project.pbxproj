@@ -69,6 +69,7 @@
 		AA10000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */; };
 		AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */; };
 		AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */; };
+		C192ED043C6E9454FC5E3B3A /* Markaryan/Views/Live360.swift in Sources */ = {isa = PBXBuildFile; fileRef = C292ED043C6E9454FC5E3B3A /* Markaryan/Views/Live360.swift */; };
 		C1179F9B1F3C5FE81D9FBFCC /* Markaryan/Views/UserMaterialsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2179F9B1F3C5FE81D9FBFCC /* Markaryan/Views/UserMaterialsView.swift */; };
 		C1078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift */; };
 		C13C8A184A6FFE1985A9DA50 /* Markaryan/Views/LidarScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23C8A184A6FFE1985A9DA50 /* Markaryan/Views/LidarScanView.swift */; };
@@ -209,6 +210,7 @@
 		AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoCountView.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserRegion.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RegionViews.swift; sourceTree = "<group>"; };
+		C292ED043C6E9454FC5E3B3A /* Markaryan/Views/Live360.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/Live360.swift; sourceTree = "<group>"; };
 		C2179F9B1F3C5FE81D9FBFCC /* Markaryan/Views/UserMaterialsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/UserMaterialsView.swift; sourceTree = "<group>"; };
 		C2078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserMaterials.swift; sourceTree = "<group>"; };
 		C23C8A184A6FFE1985A9DA50 /* Markaryan/Views/LidarScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LidarScanView.swift; sourceTree = "<group>"; };
@@ -396,6 +398,7 @@
 				AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */,
 				AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */,
 				AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */,
+				C292ED043C6E9454FC5E3B3A /* Markaryan/Views/Live360.swift */,
 				C2179F9B1F3C5FE81D9FBFCC /* Markaryan/Views/UserMaterialsView.swift */,
 				C2078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift */,
 				C23C8A184A6FFE1985A9DA50 /* Markaryan/Views/LidarScanView.swift */,
@@ -782,6 +785,7 @@
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,
 				AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */,
+				C192ED043C6E9454FC5E3B3A /* Markaryan/Views/Live360.swift in Sources */,
 				C1179F9B1F3C5FE81D9FBFCC /* Markaryan/Views/UserMaterialsView.swift in Sources */,
 				C1078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift in Sources */,
 				C13C8A184A6FFE1985A9DA50 /* Markaryan/Views/LidarScanView.swift in Sources */,

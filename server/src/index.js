@@ -516,7 +516,8 @@ async function handle(req, res) {
     if (engines.length === 0) throw new ApiError(400, 'Этот генератор не подключён на сервере.');
     if (typeof body.image !== 'string' || body.image.length < 1000) throw new ApiError(400, 'Нет изображения.');
     const references = (Array.isArray(body.references) ? body.references : []).filter((r) => typeof r === 'string' && r.length > 1000).slice(0, 4);
-    const params = { image: body.image, prompt: precisePrompt(String(body.prompt || '').slice(0, 30_000)), size: body.size, aspectRatio: aspectRatio(body.aspectRatio), references };
+    const params = { image: body.image, prompt: precisePrompt(String(body.prompt || '').slice(0, 30_000)), size: body.size, aspectRatio: aspectRatio(body.aspectRatio), references,
+      resolution: RESOLUTIONS.has(body.resolution) ? body.resolution : undefined };
     const { image, engine } = await paidCall({ kind: 'imageEdit', installId, ip, attested }, () => renderWithFallback(engines, params));
     return send(res, 200, { image, engine: engine.id, title: engine.title });
   }
@@ -542,7 +543,9 @@ async function handle(req, res) {
   return send(res, 404, { error: 'Не найдено' });
 }
 
-const RATIOS = new Set(['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '5:4', '4:5']);
+const RATIOS = new Set(['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '5:4', '4:5', '21:9']);
+// «Живой рендер 360°» просит панораму 21:9 в 4K; остальное — как задано на сервере.
+const RESOLUTIONS = new Set(['1K', '2K', '4K']);
 const aspectRatio = (value) => (RATIOS.has(value) ? value : '4:3');
 
 function page(res, status, title, text) {

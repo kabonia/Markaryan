@@ -291,6 +291,21 @@ struct ServerAIClient: AIEngine {
         return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
     }
 
+    /// 360°‑панорама по эскизу 21:9 («Живой рендер 360°»): эскиз уходит целиком (3072 px), ответ — 21:9 в 4K.
+    func editPanorama(_ image: UIImage, prompt: String) async throws -> RenderedImage {
+        let maxSide: CGFloat = 3072
+        let scale = min(1, maxSide / max(image.size.width * image.scale, image.size.height * image.scale))
+        let size = CGSize(width: max(1, (image.size.width * image.scale * scale).rounded()), height: max(1, (image.size.height * image.scale * scale).rounded()))
+        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let jpeg = resized.jpegData(compressionQuality: 0.9) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        let body: [String: Any] = ["image": jpeg.base64EncodedString(), "prompt": prompt, "engine": "auto", "size": "3072x1317", "aspectRatio": "21:9", "resolution": "4K"]
+        let json = try await post("v1/ai/image-edit", body, timeout: 300)
+        guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
+        let id = json["engine"] as? String ?? "auto"
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+    }
+
     /// Nearest standard aspect ratio of the picture and the matching output size (multiples of 16).
     static func shape(of image: UIImage) -> (ratio: String, size: String) {
         let ratio = Double(image.size.width / max(1, image.size.height))

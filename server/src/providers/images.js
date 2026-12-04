@@ -49,7 +49,7 @@ const PHOTO_RULES = ' PRECISION RULES (most important): keep the camera, lens, p
 /** Инструкция к правке картинки + правила точности по типу основы (3D‑рендер или фото); точечная правка «в кружке» — как есть. */
 export function precisePrompt(prompt) {
   let p = String(prompt || '');
-  if (!p || /red circle|PRECISION RULES/i.test(p)) return p;
+  if (!p || /red circle|magenta|PRECISION RULES/i.test(p)) return p;
   const exact = /3D (render|scan|model)|this exact house|right after renovation/i.test(p);
   if (exact) p = p.replace(/,?\s*tasteful decor \([^)]*\)/gi, '');
   return p + (exact ? EXACT_RULES : PHOTO_RULES);
@@ -125,11 +125,11 @@ export function engineCost(engine) {
   return IMAGE_PRICE_USD[`black-forest-labs/${engine.model}`] ?? 0.1;
 }
 
-async function openrouterImage(model, { image, prompt, aspectRatio, references = [] }) {
+async function openrouterImage(model, { image, prompt, aspectRatio, references = [], resolution }) {
   const vendor = model.split('/')[0];
   const body = { model, prompt: String(prompt).slice(0, 30_000), n: 1, aspect_ratio: aspectRatio };
   if (vendor === 'openai') body.quality = 'high';
-  else if (['google', 'black-forest-labs', 'bytedance-seed'].includes(vendor)) body.resolution = config.images.resolution;
+  else if (['google', 'black-forest-labs', 'bytedance-seed'].includes(vendor)) body.resolution = resolution || config.images.resolution;
   // The photo to edit first, then the client's own materials and products (tile, facade, toilet…) as extra references.
   const inputs = [image, ...references].filter(Boolean);
   if (inputs.length) body.input_references = inputs.map((b64) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64}` } }));
