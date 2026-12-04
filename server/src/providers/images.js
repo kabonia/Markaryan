@@ -4,6 +4,7 @@
 // Engine ids look like "openrouter:google/gemini-3-pro-image", "openai:gpt-image-2.6-sunburst", "bfl:flux-3-image".
 import { config } from '../config.js';
 import { ApiError, request, readJSON, sleep, addCost, budgetLeft } from '../util.js';
+import { frameUsd } from '../pricing.js';
 
 const TITLES = {
   'gemini-3-pro-image': 'Nano Banana Pro',
@@ -118,8 +119,9 @@ const IMAGE_PRICE_USD = {
   'openai/gpt-image-2.6-sunburst': 0.17, 'bytedance-seed/seedream-5-0-pro': 0.05, 'black-forest-labs/flux-3-image': 0.06,
 };
 
-/** Оценка цены одного кадра движка ($): по прайсу модели, с запасом для неизвестных. */
-export function engineCost(engine) {
+/** Оценка цены одного кадра движка ($) в этом разрешении (4K дороже): замеры pricing.FRAME_USD, иначе прайс 2K. */
+export function engineCost(engine, resolution) {
+  if (resolution) return frameUsd(engine.vendor === 'openai' ? `openai/${engine.model}` : engine.vendor === 'bfl' ? `black-forest-labs/${engine.model}` : engine.model, resolution);
   if (engine.vendor === 'openrouter') return IMAGE_PRICE_USD[engine.model] ?? 0.15;
   if (engine.vendor === 'openai') return IMAGE_PRICE_USD[`openai/${engine.model}`] ?? 0.2;
   return IMAGE_PRICE_USD[`black-forest-labs/${engine.model}`] ?? 0.1;
@@ -219,7 +221,7 @@ export async function renderWithFallback(engines, params) {
   let last;
   for (const engine of engines) {
     // Кадр этого движка не помещается в остаток бюджета вызова — пробуем следующий (обычно дешевле), но не тратим сверх.
-    if (engineCost(engine) > budgetLeft()) {
+    if (engineCost(engine, params.resolution || (engine.vendor === 'openai' ? undefined : config.images.resolution)) > budgetLeft()) {
       last = Object.assign(new ApiError(413, 'Этот кадр получился бы дороже своей цены — попробуйте ещё раз чуть позже.'), { budget: true });
       continue;
     }

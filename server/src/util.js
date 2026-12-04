@@ -122,6 +122,14 @@ export function checkBudget(nextUsd = 0) {
     throw error;
   }
 }
+/**
+ * Ответил провайдер, который не сообщает цену (Hermes, GigaChat, Yandex): счётчик неполный — по нему нельзя возвращать
+ * кредиты «по факту» (billing.settle тогда только дописывает, но не возвращает).
+ */
+export function markUnmetered() {
+  const meter = costScope.getStore();
+  if (meter) meter.unmetered = true;
+}
 export function addCost(usage, { estimated = false } = {}) {
   const meter = costScope.getStore();
   const cost = Number(usage?.cost);

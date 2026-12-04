@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, hasHermesJson } from './config.js';
 import * as hermes from './providers/hermes.js';
-import { ApiError, request, readJSON, parseLooseJSON, mapLimit, addCost, outOfFunds, isOutOfFunds } from './util.js';
+import { ApiError, request, readJSON, parseLooseJSON, mapLimit, addCost, outOfFunds, isOutOfFunds, checkBudget, markUnmetered } from './util.js';
+import { PRICE_SEARCH_USD } from './pricing.js';
 import { normalizePlace } from './market.js';
 
 const CACHE_DAYS = 7;
@@ -91,6 +92,7 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
   const system = useHermes ? knowledgeSystem : webSystem;
   // Hermes (профиль smeta-json): цены из знания рынка; при сбое — OpenRouter (веб, если живой).
   if (useHermes) {
+    markUnmetered();
     try {
       const result = await hermes.json({ system, messages: [{ role: 'user', text: list }], maxTokens: 8_000, timeoutMs: 420_000 });
       const items = Array.isArray(result) ? result : result?.items;
@@ -151,7 +153,12 @@ export async function priceEstimate(body, opts = {}) {
     // No money: the remaining batches are not even sent (each would fail the same way).
     const tryAsk = async (batch) => {
       if (errors.some(isOutOfFunds) && !useHermes) return [];
-      try { return await ask(city, batch, useHermes ? { ...opts, hermes: true } : opts); } catch (error) {
+      try {
+        // Потолок задачи: следующий поиск не помещается в бюджет (его принесли кредиты задачи) — дальше не ищем,
+        // в минус не идём; найденное остаётся, остальные строки — без цены.
+        if (!useHermes) checkBudget(PRICE_SEARCH_USD);
+        return await ask(city, batch, useHermes ? { ...opts, hermes: true } : opts);
+      } catch (error) {
         // Funds ran out mid-run: drop the «OpenRouter is alive» cache, the rest goes via Hermes.
         if (isOutOfFunds(error) && hasHermesJson() && !opts.webOnly) { orAliveReset(); useHermes = true; }
         errors.push(error);

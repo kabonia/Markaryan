@@ -31,7 +31,7 @@ export async function metered(kind, credits, fn, { budgetUsd = Infinity, install
     if (error && typeof error === 'object') error.costUsd = meter.total;
     throw error;
   } finally {
-    if (track) track.usd = meter.total;
+    if (track) { track.usd = meter.total; track.unmetered = Boolean(meter.unmetered); }
     if (installId) billing.spent(installId, meter.total, { free });
     // Для цены по размеру задачи — что это была за задача (модель, разрешение, оценка): по журналу уточняются оценки.
     const about = units?.v2 ? { est: units.estUsd, quote: units.credits, ...(units.model ? { model: units.model } : {}), ...(units.resolution ? { res: units.resolution } : {}),

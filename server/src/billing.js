@@ -319,7 +319,7 @@ function remember(acc, use) {
 export function settle(installId, kind, units, costUsd, extraCredits = 0, paid = null) {
   if (!enabled()) return 0;
   // Цена по размеру задачи: итог — по факту, с постоянной наценкой (вышло дешевле оценки — разница назад).
-  if (units?.v2 && paid && !paid.free && !paid.pack && paid.credits > 0) return trueUp(installId, kind, costUsd, paid.credits, extraCredits);
+  if (units?.v2 && paid && !paid.free && !paid.pack && paid.credits > 0) return trueUp(installId, kind, costUsd, paid.credits, extraCredits, { refund: !paid.unmetered });
   if (!(costUsd > 0) || !(extraCredits > 0)) return 0;
   const acc = load().accounts[installId];
   if (!acc) return 0;
@@ -336,11 +336,13 @@ export function settle(installId, kind, units, costUsd, extraCredits = 0, paid =
  * наценка одна и та же при любом размере задачи. Оценка оказалась выше — лишние кредиты возвращаются; ниже — недостающие
  * дописываются из запаса (не больше разрешённого до вызова и не больше баланса). Возвращает изменение: + дописано, − возвращено.
  */
-function trueUp(installId, kind, costUsd, charged, extraCredits) {
+function trueUp(installId, kind, costUsd, charged, extraCredits, { refund = true } = {}) {
   const acc = load().accounts[installId];
   if (!acc || !Number.isFinite(Number(costUsd))) return 0;
   const target = pricing.creditsForUsd(kind, costUsd);
   const costRub = Math.round((Number(costUsd) || 0) * RUB_PER_USD_COST * 100) / 100;
+  // Отвечал провайдер без цены в ответе (Hermes и др.) — счётчик неполный: не возвращаем, остаётся оценка.
+  if (target < charged && !refund) return 0;
   if (target < charged) {
     const back = charged - target;
     acc.credits += back;

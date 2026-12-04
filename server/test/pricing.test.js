@@ -157,3 +157,57 @@ test('сервер: новая сборка видит таблицу цен п�
   assert.equal(old.pricing, undefined);
   assert.equal(old.prices.imageEdit, billing.PRICES.imageEdit);
 });
+
+test('в минус не идём: провайдер без цены в ответе (Hermes) — кредиты по факту не возвращаются', () => {
+  const id = ID(4);
+  billing.account(id, '', { attested: true });
+  billing.compensate(id, 100, 'test-topup');
+  const units = { v2: true, credits: 7 };
+  const paid = billing.chargeCall(id, 'json', units);
+  const before = billing.account(id).credits;
+  // Счётчик видел только часть (или ничего): возврата нет, остаётся оценка.
+  assert.equal(billing.settle(id, 'json', units, 0, paid.extraCredits, { ...paid, unmetered: true }), 0);
+  assert.equal(billing.account(id).credits, before);
+  // Тот же вызов целиком через OpenRouter — по факту, лишнее назад.
+  const again = billing.chargeCall(id, 'json', units);
+  assert.ok(billing.settle(id, 'json', units, 0.05, again.extraCredits, again) < 0);
+});
+
+test('в минус не идём: проверка кадра по бюджету учитывает разрешение (4K у Nano Banana Pro ≈ $0,25, а не цена 2K)', async () => {
+  const { engineCost } = await import('../src/providers/images.js');
+  const pro = { vendor: 'openrouter', model: 'google/gemini-3-pro-image' };
+  assert.ok(engineCost(pro, '4K') >= 0.25);
+  assert.ok(engineCost(pro, '4K') > engineCost(pro, '2K'));
+  // Худший канал (App Store 30 %): кредиты кадра 4K покрывают его даже без запаса на балансе.
+  const credits = pricing.quote('imageEdit', { model: pro.model, resolution: '4K', promptChars: 3_000 });
+  assert.ok(credits * billing.CREDIT_FLOOR_RUB >= engineCost(pro, '4K') * billing.RUB_PER_USD_COST);
+});
+
+test('в минус не идём: цены рынка останавливают поиск, когда бюджет задачи исчерпан (найденное остаётся)', async () => {
+  const { priceEstimate, setAsk } = await import('../src/estimate.js');
+  const { newMeter, withCost, addCost } = await import('../src/util.js');
+  let calls = 0;
+  setAsk(async (city, batch) => {
+    calls += 1;
+    addCost({ cost: pricing.PRICE_SEARCH_USD });
+    return batch.map((it) => ({ name: it.name, unit: 'шт', typical: 100, low: 90, high: 120, sources: [{ title: 'магазин', url: 'https://example.com', price: 100 }] }));
+  });
+  try {
+    const stamp = Date.now();
+    const items = Array.from({ length: 40 }, (_, i) => ({ name: `Позиция для проверки бюджета ${i} ${stamp}`, unit: 'шт', quantity: 1 }));
+    const budget = 3 * pricing.PRICE_SEARCH_USD + 1e-9;
+    const meter = newMeter(budget);
+    const result = await withCost(meter, () => priceEstimate({ city: 'Сочи', items }));
+    // Пачки идут параллельно (до 6): сверх бюджета — не больше одной волны.
+    assert.ok(meter.total <= budget + 6 * pricing.PRICE_SEARCH_USD, 'потрачено ' + meter.total);
+    assert.ok(calls < 8, 'запросов ' + calls);
+    assert.ok(result.items.some((row) => !row.missing), 'найденное возвращается');
+  } finally { setAsk(null); }
+});
+
+test('фото‑3D: по числу фото у всех сборок (старая цена на 400 фото была в минус)', () => {
+  for (const images of [12, 400]) {
+    const credits = pricing.quote('photo3d', { images });
+    assert.ok(credits * billing.CREDIT_FLOOR_RUB >= pricing.photo3dRub(images), images + ' фото: худший канал покрывает');
+  }
+});

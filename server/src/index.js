@@ -141,8 +141,8 @@ export function pricingV2(req) {
   return appBuild(req) >= PRICING_V2_BUILD();
 }
 /** Оценка задачи → {v2, credits, estUsd, …}: billing.price берёт кредиты отсюда, settle сверяет по факту. */
-function sized(req, kind, task, base = {}) {
-  if (!pricingV2(req)) return Object.keys(base).length ? base : undefined;
+function sized(req, kind, task, base = {}, { always = false } = {}) {
+  if (!always && !pricingV2(req)) return Object.keys(base).length ? base : undefined;
   const usd = pricing.estimateUsd(kind, task);
   const { price, ...about } = task;
   return { ...base, ...about, v2: true, credits: pricing.creditsForUsd(kind, usd), estUsd: Number(usd.toFixed(5)) };
@@ -216,7 +216,7 @@ async function paidCall({ kind, billingKind, installId, ip, units, attested }, f
   const track = {};
   try {
     const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
-    billing.settle(installId, bk, units, track.usd, paid.extraCredits, paid);
+    billing.settle(installId, bk, units, track.usd, paid.extraCredits, { ...paid, unmetered: track.unmetered });
     return result;
   } catch (error) {
     refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk);
@@ -415,7 +415,8 @@ async function handle(req, res) {
   if (p3 && req.method === 'POST' && p3[3] === 'start') {
     const body = await readBody(req, 4096);
     if (!photo3d.readyToStart(installId, p3[1])) return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo));
-    const paid = consume('photo3d', installId, ip, sized(req, 'photo3d', { images: photo3d.imagesOf(installId, p3[1]) }), undefined, attested).credits;
+    // Фото‑3D — по числу фото у всех сборок: время видеокарты растёт с числом фото (старая цена на 400 фото была в минус).
+    const paid = consume('photo3d', installId, ip, sized(req, 'photo3d', { images: photo3d.imagesOf(installId, p3[1]) }, {}, { always: true }), undefined, attested).credits;
     try { return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo, { paid, ip })); } catch (error) { refund('photo3d', installId, ip, paid); markRefunded(error, { credits: paid }); throw error; }
   }
   if (p3 && req.method === 'GET' && !p3[3]) return send(res, 200, photo3d.status(installId, p3[1]));
@@ -532,7 +533,7 @@ async function handle(req, res) {
     try {
       await metered(billingKind, paid.credits, () => ai.chat({ ...params, onDelta: (delta) => { started = true; res.write(`data: ${JSON.stringify({ delta })}\n\n`); } }),
         { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
-      billing.settle(installId, billingKind, units, track.usd, paid.extraCredits, paid);
+      billing.settle(installId, billingKind, units, track.usd, paid.extraCredits, { ...paid, unmetered: track.unmetered });
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     } catch (error) {
       if (!started) { refund(kind, installId, ip, paid.credits, error?.costUsd || 0, billingKind); markRefunded(error, paid); }

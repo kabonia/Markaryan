@@ -1,6 +1,6 @@
 // Chooses the provider: the first in AI_PROVIDERS that is configured; on a temporary failure — the next one.
 import { config, hasGigaChat, hasHermes, hasHermesJson, hasOpenRouter, hasYandex } from './config.js';
-import { ApiError } from './util.js';
+import { ApiError, markUnmetered } from './util.js';
 import * as gigachat from './providers/gigachat.js';
 import * as hermes from './providers/hermes.js';
 import * as openrouter from './providers/openrouter.js';
@@ -27,6 +27,7 @@ async function withFallback(task, { needsVision = false, needsImages = false, fo
   let lastError;
   for (const name of names) {
     try {
+      if (name !== 'openrouter') markUnmetered();
       return await task(registry[name].api, name);
     } catch (error) {
       lastError = error;
@@ -42,6 +43,7 @@ export const chat = async (params) => {
   // Встроенный помощник (tier helper, текст) отвечает агент Hermes; при сбое — обычная цепочка.
   if (params.tier === 'helper' && hasHermes()) {
     try {
+      markUnmetered();
       return await hermes.chat(params);
     } catch (error) {
       if (error?.streamStarted) throw error; // стрим уже шёл — цепочку не переключаем

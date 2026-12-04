@@ -643,7 +643,7 @@ async function runJob(job, input, meter) {
     update(job, { status: 'done', stage: 'done', stageTitle: 'Готово', progress: 1, result, timings });
     // Смета вышла дороже цены (много листов, сложные чертежи) — доплата из запаса, о котором известно до запуска.
     // По размеру задачи (новые сборки) — итог по факту с наценкой +100 %: дешевле оценки — разница возвращается.
-    billing.settle(job.installId, 'smeta', job.units, meter.total, job.extraCredits || 0, { credits: job.credits || 0, pack: Boolean(job.pack) });
+    billing.settle(job.installId, 'smeta', job.units, meter.total, job.extraCredits || 0, { credits: job.credits || 0, pack: Boolean(job.pack), unmetered: Boolean(meter.unmetered) });
   } catch (error) {
     lap(); current = null;
     job.timings = timings;
