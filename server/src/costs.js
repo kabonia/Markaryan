@@ -20,7 +20,7 @@ export function record(entry) {
  * `budgetUsd` — потолок расхода этого вызова (дальше ИИ не вызывается), `installId` — чей расход (учёт по аккаунту),
  * `free` — бесплатный вызов. Потраченное ($) — в `track.usd` и, при ошибке, в `error.costUsd` (для честного возврата).
  */
-export async function metered(kind, credits, fn, { budgetUsd = Infinity, installId, free = false, track } = {}) {
+export async function metered(kind, credits, fn, { budgetUsd = Infinity, installId, free = false, track, units } = {}) {
   const meter = newMeter(budgetUsd);
   let ok = false;
   try {
@@ -33,6 +33,9 @@ export async function metered(kind, credits, fn, { budgetUsd = Infinity, install
   } finally {
     if (track) track.usd = meter.total;
     if (installId) billing.spent(installId, meter.total, { free });
-    record({ kind, usd: Number(meter.total.toFixed(5)), calls: meter.calls, credits: credits || 0, ok, estimated: Boolean(meter.estimated), ...(Number.isFinite(budgetUsd) ? { budget: Number(budgetUsd.toFixed(4)) } : {}) });
+    // Для цены по размеру задачи — что это была за задача (модель, разрешение, оценка): по журналу уточняются оценки.
+    const about = units?.v2 ? { est: units.estUsd, quote: units.credits, ...(units.model ? { model: units.model } : {}), ...(units.resolution ? { res: units.resolution } : {}),
+      ...(units.images ? { images: units.images } : {}), ...(units.chars ? { chars: units.chars } : {}), ...(units.missing !== undefined ? { missing: units.missing } : {}) } : {};
+    record({ kind, usd: Number(meter.total.toFixed(5)), calls: meter.calls, credits: credits || 0, ok, estimated: Boolean(meter.estimated), ...(Number.isFinite(budgetUsd) ? { budget: Number(budgetUsd.toFixed(4)) } : {}), ...about });
   }
 }

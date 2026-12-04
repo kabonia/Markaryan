@@ -11,7 +11,8 @@ import * as payments from './payments.js';
 import { payPage, donePage } from './paypage.js';
 import * as ai from './ai.js';
 import { imageEngines, legacyEditEngines, precisePrompt, preferredEngines, renderChoices, renderWithFallback, resolveEngines } from './providers/images.js';
-import { designChoices } from './providers/openrouter.js';
+import { designChoices, modelOrder, modelPrice } from './providers/openrouter.js';
+import * as pricing from './pricing.js';
 import * as hh from './hh.js';
 import * as avito from './avito.js';
 import * as market from './market.js';
@@ -122,6 +123,67 @@ function cleanMessages(list, { maxChars = 120_000, maxImages = 4 } = {}) {
 /** Дизайн‑концепция и план по картинке стоят как дизайн, даже с приложенной картинкой; остальное с фото — разбор фото. */
 const DESIGN_TOOLS = new Set(['design_proposal', 'floor_plan']);
 
+// ---------- цена по размеру задачи ----------
+/** Номер сборки приложения из User-Agent («Markaryan/133 CFNetwork/… Darwin/…»); 0 — неизвестно. */
+export function appBuild(req) {
+  const match = /^[^\s/]+\/(\d+)\s+CFNetwork\//.exec(String(req?.headers?.['user-agent'] || ''));
+  return match ? Number(match[1]) : 0;
+}
+/**
+ * Цена по размеру задачи — с этой сборки приложения: она показывает такую цену заранее. Старые сборки платят прежнюю
+ * (ту, что показывают), пока не обновятся. PRICING_V2=all — для всех, off — ни для кого.
+ */
+export const PRICING_V2_BUILD = () => Number(process.env.PRICING_V2_BUILD || 132);
+export function pricingV2(req) {
+  const mode = String(process.env.PRICING_V2 || '').toLowerCase();
+  if (mode === 'all') return true;
+  if (mode === 'off') return false;
+  return appBuild(req) >= PRICING_V2_BUILD();
+}
+/** Оценка задачи → {v2, credits, estUsd, …}: billing.price берёт кредиты отсюда, settle сверяет по факту. */
+function sized(req, kind, task, base = {}) {
+  if (!pricingV2(req)) return Object.keys(base).length ? base : undefined;
+  const usd = pricing.estimateUsd(kind, task);
+  const { price, ...about } = task;
+  return { ...base, ...about, v2: true, credits: pricing.creditsForUsd(kind, usd), estUsd: Number(usd.toFixed(5)) };
+}
+/**
+ * Что новая сборка показывает заранее (цена по размеру задачи): кредиты за кадр по движку и разрешению, дизайн‑концепция
+ * по модели, разбор фото, вопрос, цены рынка на 25 позиций без цены, видеокарта (фото‑3D, кино‑прогулка) по формуле.
+ * Итог всё равно сверяется по факту (billing.settle), поэтому это — честная оценка, а не обещание.
+ */
+export function pricingTable() {
+  const frames = {};
+  for (const id of new Set([...imageEngines().map((e) => e.id), ...renderChoices().map((c) => c.id)])) {
+    const model = id.includes(':') ? id.slice(id.indexOf(':') + 1) : id;
+    frames[id] = Object.fromEntries(pricing.RESOLUTIONS.map((r) => [r, pricing.creditsForUsd('imageEdit', pricing.frameUsd(model, r, { promptChars: 3_000 }))]));
+  }
+  const typical = (kind, model, size) => pricing.creditsForUsd(kind, pricing.textUsd(modelPrice(model), { ...size, out: pricing.EXPECTED_OUT[kind] }));
+  const primary = config.openrouter.models[0];
+  const design = {};
+  for (const model of new Set([...config.openrouter.models, ...config.openrouter.designChoices])) design[model] = typical('json', model, { chars: 15_000, images: 1 });
+  return {
+    version: 2, markup: pricing.MARKUP, netRubPerCredit: pricing.NET_RUB_PER_CREDIT, fromBuild: PRICING_V2_BUILD(),
+    defaultEngine: imageEngines()[0]?.id || null, frames,
+    defaultModel: primary, json: design,
+    vision: typical('vision', primary, { chars: 4_000, images: 1 }),
+    chat: typical('chat', primary, { chars: 6_000, images: 0 }),
+    priceEstimate25: pricing.creditsForUsd('priceEstimate', pricing.priceSearchUsd(25)),
+    gpu: { rubPerMin: pricing.GPU_RUB_PER_MIN, photo3dBaseMin: 3, photo3dMinPerImage: 0.17, walkRubPerFrame: 0.5, walkRubPerTask: 1.5 },
+  };
+}
+/** Знаков в переписке и фото — для оценки токенов запроса. */
+function textSize(system, messages, extraChars = 0) {
+  let chars = String(system || '').length + extraChars, images = 0;
+  for (const m of messages || []) { chars += String(m.text || '').length; if (m.image) images += 1; }
+  return { chars, images };
+}
+/** Какая модель ответит (выбранная в приложении, если её можно, иначе первая из настроенных) и её цена за токен. */
+function answering(model, { helper = false } = {}) {
+  const id = helper ? config.openrouter.helperModels[0] : modelOrder(model)[0];
+  return { model: id, price: modelPrice(id) };
+}
+
 // Daily limits + credits (when billing is on): credits are taken before the AI runs; when it fails they come back
 // minus what the AI already spent. Returns billing.chargeCall: {credits, free, budgetUsd, extraCredits}.
 function consume(kind, installId, ip, units, billingKind, attested = false) {
@@ -153,8 +215,8 @@ async function paidCall({ kind, billingKind, installId, ip, units, attested }, f
   const paid = consume(kind, installId, ip, units, bk, attested);
   const track = {};
   try {
-    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track });
-    billing.settle(installId, bk, units, track.usd, paid.extraCredits);
+    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
+    billing.settle(installId, bk, units, track.usd, paid.extraCredits, paid);
     return result;
   } catch (error) {
     refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk);
@@ -310,7 +372,10 @@ async function handle(req, res) {
   }
 
   // Balance, plan and purchases of this installation.
-  if (req.method === 'GET' && url.pathname === '/v1/billing/me') return send(res, 200, billing.me(installId, { ip, attested }));
+  if (req.method === 'GET' && url.pathname === '/v1/billing/me') {
+    const me = billing.me(installId, { ip, attested });
+    return send(res, 200, pricingV2(req) ? { ...me, pricing: pricingTable() } : me);
+  }
   if (req.method === 'POST' && url.pathname === '/v1/billing/apple') return send(res, 200, { ...payments.appleSync(installId, await readBody(req, 1024 * 1024)), me: billing.me(installId, { ip, attested }) });
   if (req.method === 'POST' && url.pathname === '/v1/billing/autopay') { billing.setAutopay(installId, (await readBody(req, 4096)).on); return send(res, 200, billing.me(installId)); }
   if (url.pathname.startsWith('/v1/billing/')) return send(res, 404, { error: 'Не найдено' });
@@ -350,7 +415,7 @@ async function handle(req, res) {
   if (p3 && req.method === 'POST' && p3[3] === 'start') {
     const body = await readBody(req, 4096);
     if (!photo3d.readyToStart(installId, p3[1])) return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo));
-    const paid = consume('photo3d', installId, ip, undefined, undefined, attested).credits;
+    const paid = consume('photo3d', installId, ip, sized(req, 'photo3d', { images: photo3d.imagesOf(installId, p3[1]) }), undefined, attested).credits;
     try { return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo, { paid, ip })); } catch (error) { refund('photo3d', installId, ip, paid); markRefunded(error, { credits: paid }); throw error; }
   }
   if (p3 && req.method === 'GET' && !p3[3]) return send(res, 200, photo3d.status(installId, p3[1]));
@@ -371,7 +436,8 @@ async function handle(req, res) {
   if (md && req.method === 'POST' && md[3] === 'start') {
     if (!media.readyToStart(installId, md[1])) return send(res, 200, media.start(installId, md[1]));
     const kind = media.kindOf(installId, md[1]);
-    const paid = consume(kind, installId, ip, kind === 'walk' ? { frames: media.framesOf(installId, md[1]) } : undefined, undefined, attested).credits;
+    const frames = kind === 'walk' ? media.framesOf(installId, md[1]) : 0;
+    const paid = consume(kind, installId, ip, kind === 'walk' ? sized(req, 'walk', { frames }, { frames }) : undefined, undefined, attested).credits;
     try { return send(res, 200, media.start(installId, md[1], { paid, ip })); } catch (error) { refund(kind, installId, ip, paid); markRefunded(error, { credits: paid }); throw error; }
   }
   if (md && req.method === 'GET' && md[4]) return sendFile(req, res, media.file(installId, md[1], md[4]));
@@ -400,9 +466,11 @@ async function handle(req, res) {
       if (pages > billing.SMETA_MAX_PAGES) throw new ApiError(400, `Не больше ${billing.SMETA_MAX_PAGES} листов в одной смете — разделите проект на части.`);
       // Text and Excel are paid by size too: every 6 000 characters count as a sheet.
       const textChars = String(input?.text || '').length + docs.reduce((t, d) => t + String(d?.text || '').length + (typeof d?.xlsx === 'string' ? (() => { try { return xlsxToText(d.xlsx).length; } catch { return 0; } })() : 0), 0);
-      const paid = consume('smeta', installId, ip, { pages, textChars }, undefined, attested);
+      // По размеру задачи: оценка — по листам (как раньше), итог — по факту с наценкой +100 % (billing.settle в smeta.js).
+      const units = pricingV2(req) ? { pages, textChars, v2: true, credits: billing.price('smeta', { pages, textChars }) } : { pages, textChars };
+      const paid = consume('smeta', installId, ip, units, undefined, attested);
       try {
-        return send(res, 200, smeta.create(input, installId, { credits: paid.credits, budgetUsd: paid.budgetUsd, extraCredits: paid.extraCredits, units: { pages, textChars } }));
+        return send(res, 200, smeta.create(input, installId, { credits: paid.credits, budgetUsd: paid.budgetUsd, extraCredits: paid.extraCredits, units, pack: paid.pack }));
       } catch (error) { refund('smeta', installId, ip, paid.credits); markRefunded(error, paid); throw error; }
     }
     if (req.method === 'GET' && smetaPath[1] && !smetaPath[2]) return send(res, 200, smeta.status(smetaPath[1], installId));
@@ -452,17 +520,19 @@ async function handle(req, res) {
       system: String(body.system || '').slice(0, helper ? 12_000 : 40_000), messages,
       maxTokens: Math.min(helper ? 1_500 : 4_000, Number(body.maxTokens) || 2000), tier: helper ? 'helper' : undefined,
     };
-    if (!body.stream) return send(res, 200, { text: await paidCall({ kind, billingKind, installId, ip, attested }, () => ai.chat(params)) });
+    // Цена по размеру: модель, длина переписки, фото, длина ответа.
+    const units = sized(req, billingKind, { ...answering(undefined, { helper }), ...textSize(params.system, messages), maxTokens: params.maxTokens });
+    if (!body.stream) return send(res, 200, { text: await paidCall({ kind, billingKind, installId, ip, units, attested }, () => ai.chat(params)) });
     // Server‑sent events: data: {"delta":"…"} … data: {"done":true}
-    const paid = consume(kind, installId, ip, undefined, billingKind, attested);
+    const paid = consume(kind, installId, ip, units, billingKind, attested);
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     const heartbeat = setInterval(() => res.write(': ping\n\n'), 15_000);
     let started = false;
     const track = {};
     try {
       await metered(billingKind, paid.credits, () => ai.chat({ ...params, onDelta: (delta) => { started = true; res.write(`data: ${JSON.stringify({ delta })}\n\n`); } }),
-        { budgetUsd: paid.budgetUsd, installId, free: paid.free, track });
-      billing.settle(installId, billingKind, undefined, track.usd, paid.extraCredits);
+        { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
+      billing.settle(installId, billingKind, units, track.usd, paid.extraCredits, paid);
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     } catch (error) {
       if (!started) { refund(kind, installId, ip, paid.credits, error?.costUsd || 0, billingKind); markRefunded(error, paid); }
@@ -477,7 +547,9 @@ async function handle(req, res) {
 
   if (url.pathname === '/v1/ai/price-estimate') {
     const items = Math.min(40, Array.isArray(body.items) ? body.items.length : 0);
-    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units: { items }, attested }, () => estimate.priceEstimate(body)));
+    // По размеру: ищутся только позиции без свежей цены в кэше; готовые — бесплатно.
+    const units = sized(req, 'priceEstimate', { missing: estimate.missingCount(body) }, { items });
+    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested }, () => estimate.priceEstimate(body)));
   }
 
   if (url.pathname === '/v1/ai/json') {
@@ -491,16 +563,19 @@ async function handle(req, res) {
     // Концепция дизайна и план по картинке — со «средним» размышлением: замер 02.12 на одном запросе — Sonnet 5.5 за 15 с
     // вместо 29 с, Opus 5.5 за 34 с вместо 58 с, без ошибок расстановки и почти так же подробно (13–14 предметов против 15–16).
     const effort = DESIGN_TOOLS.has(name) ? 'medium' : undefined;
-    const result = await paidCall({ kind, installId, ip, attested }, () => ai.json({
+    const maxTokens = Math.min(16_000, Number(body.maxTokens) || 8000);
+    const units = sized(req, kind, { ...answering(model), ...textSize(body.system, messages, JSON.stringify(body.schema).length), maxTokens });
+    const result = await paidCall({ kind, installId, ip, units, attested }, () => ai.json({
       system: String(body.system || '').slice(0, 60_000), messages, schema: body.schema, name, description: String(body.description || '').slice(0, 2_000),
-      maxTokens: Math.min(16_000, Number(body.maxTokens) || 8000), model, meta, ...(effort ? { effort } : {}),
+      maxTokens, model, meta, ...(effort ? { effort } : {}),
     }));
     return send(res, 200, { json: result, model: meta.model || meta.provider || null });
   }
 
   if (url.pathname === '/v1/ai/material-identify') {
     if (typeof body.image !== 'string' || body.image.length < 1000) throw new ApiError(400, 'Нет изображения.');
-    return send(res, 200, await paidCall({ kind: 'vision', billingKind: 'material', installId, ip, attested }, () => materials.identify(body)));
+    const units = sized(req, 'material', { model: 'anthropic/claude-sonnet-5.5', price: modelPrice('anthropic/claude-sonnet-5.5'), chars: 2_500 + String(body.text || '').slice(0, 4000).length, images: 1, maxTokens: 3_000 });
+    return send(res, 200, await paidCall({ kind: 'vision', billingKind: 'material', installId, ip, units, attested }, () => materials.identify(body)));
   }
 
   // «Дом снаружи», этап 0: крыша по 3–5 фото (тип, детали, уклон, конёк, метки достоверности).
@@ -518,13 +593,17 @@ async function handle(req, res) {
     const references = (Array.isArray(body.references) ? body.references : []).filter((r) => typeof r === 'string' && r.length > 1000).slice(0, 4);
     const params = { image: body.image, prompt: precisePrompt(String(body.prompt || '').slice(0, 30_000)), size: body.size, aspectRatio: aspectRatio(body.aspectRatio), references,
       resolution: RESOLUTIONS.has(body.resolution) ? body.resolution : undefined };
-    const { image, engine } = await paidCall({ kind: 'imageEdit', installId, ip, attested }, () => renderWithFallback(engines, params));
+    // По размеру: движок, который рисует первым, разрешение (4K — у панорамы 360°), длина инструкции и образцы.
+    const units = sized(req, 'imageEdit', { model: engines[0].model, resolution: params.resolution || config.images.resolution, promptChars: params.prompt.length, references: references.length });
+    const { image, engine } = await paidCall({ kind: 'imageEdit', installId, ip, units, attested }, () => renderWithFallback(engines, params));
     return send(res, 200, { image, engine: engine.id, title: engine.title });
   }
 
   if (url.pathname === '/v1/ai/image') {
     const prompt = String(body.prompt || '').slice(0, 3000);
-    const answer = await paidCall({ kind: 'image', installId, ip, attested }, async () => {
+    const first = preferredEngines(body.prefer)[0];
+    const units = sized(req, 'image', { model: first?.model || 'unknown', resolution: config.images.resolution, promptChars: prompt.length, references: -1 });
+    const answer = await paidCall({ kind: 'image', installId, ip, units, attested }, async () => {
       // The photoreal engines draw best (the one picked in the app first); Kandinsky or Alice AI ART when none is set up or all fail.
       const engines = preferredEngines(body.prefer);
       if (engines.length > 0) {

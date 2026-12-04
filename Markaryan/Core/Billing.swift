@@ -30,6 +30,23 @@ struct BillingMe: Decodable {
     /// Пробный период подписки: сколько кредитов на пробу (полный пакет — после первой оплаты).
     struct Trial: Decodable { var days: Int; var credits: Int }
     var trial: Trial?
+    /// Цена по размеру задачи (сервер с 04.12): кадр — по движку и разрешению (4K у панорамы 360° дороже), концепция — по
+    /// модели, цены рынка — по позициям без готовой цены, фото‑3D — по числу фото. Итог сервер сверяет по факту с одной и той же
+    /// наценкой: вышло дешевле оценки — разница возвращается сама.
+    struct Pricing: Decodable {
+        struct GPU: Decodable { var rubPerMin: Double; var photo3dBaseMin: Double; var photo3dMinPerImage: Double; var walkRubPerFrame: Double; var walkRubPerTask: Double }
+        var version: Int
+        var defaultEngine: String?
+        var frames: [String: [String: Int]]
+        var defaultModel: String?
+        var json: [String: Int]?
+        var vision: Int?
+        var chat: Int?
+        var priceEstimate25: Int?
+        var gpu: GPU?
+        var netRubPerCredit: Double?
+    }
+    var pricing: Pricing?
 }
 
 @MainActor
@@ -342,7 +359,7 @@ struct BillingView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("СКОЛЬКО СТОИТ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.gold)
             ForEach(BillingView.functions, id: \.title) { item in
-                if let credits = billing.me?.prices[item.key] {
+                if let credits = billing.credits(for: item.key) {
                     HStack(spacing: 12) {
                         Image(systemName: item.icon).font(.subheadline).foregroundStyle(Theme.orange)
                             .frame(width: 32, height: 32).background(Theme.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
@@ -355,6 +372,10 @@ struct BillingView: View {
                     }
                     if item.title != BillingView.functions.last?.title { Divider().padding(.leading, 44) }
                 }
+            }
+            if billing.sizeBased {
+                Label("Цена — по размеру задачи: модель, разрешение кадра (4K у панорамы 360° дороже), число фото и позиций. Итог считается по факту с одной и той же наценкой — вышло дешевле, разница вернётся сама.", systemImage: "scalemass.fill")
+                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Label("Бесплатно: калькуляторы, AR‑рулетка, скан комнаты, расчёт материалов, сметы по ценам города, проекты", systemImage: "gift.fill")
                 .font(.caption).foregroundStyle(Theme.success)
@@ -407,11 +428,36 @@ extension BillingCenter {
         }
         return (exact ? "" : "≈ ") + String(format: "$%.2f", Double(credits) * creditPrice.usd)
     }
-    /// Цена функции в кредитах (nil — бесплатно или оплата выключена).
+    /// Цена функции в кредитах (nil — бесплатно или оплата выключена). С ценой по размеру задачи — для обычной задачи:
+    /// кадр 2K движком сервера, концепция моделью сервера, разбор одного фото, 25 позиций без готовой цены.
     func credits(for kind: String) -> Int? {
-        guard let me, me.enabled, let price = me.prices[kind], price > 0 else { return nil }
+        guard let me, me.enabled else { return nil }
+        if let p = me.pricing {
+            switch kind {
+            case "imageEdit", "image": if let id = p.defaultEngine, let c = p.frames[id]?["2K"] { return c }
+            case "json": if let m = p.defaultModel, let c = p.json?[m] { return c }
+            case "vision": if let c = p.vision { return c }
+            case "chat": if let c = p.chat { return c }
+            case "priceEstimate25": if let c = p.priceEstimate25 { return c }
+            default: break
+            }
+        }
+        guard let price = me.prices[kind], price > 0 else { return nil }
         return price
     }
+
+    /// Цена считается по размеру задачи и сверяется по факту (сервер с 04.12).
+    var sizeBased: Bool { me?.pricing != nil }
+
+    /// Кадр в этом разрешении (4K — панорама 360°) движком, который рисует на сервере первым.
+    func frameCredits(resolution: String = "2K", engine: String? = nil) -> Int? {
+        guard let me, me.enabled else { return nil }
+        if let p = me.pricing, let id = engine ?? p.defaultEngine, let c = p.frames[id]?[resolution] { return c }
+        return credits(for: "imageEdit")
+    }
+
+    /// Оценка до запуска, итог — по факту (ИИ: модель думает столько, сколько нужно; цены рынка: готовые цены бесплатны).
+    func isEstimate(_ kind: String) -> Bool { sizeBased && ["json", "vision", "chat", "priceEstimate25", "smeta", "smetaPage"].contains(kind) }
 
     /// Сколько бесплатно в день (nil — квоты нет).
     func freePerDay(_ kind: String) -> Int? { me?.freePerDay?[kind] }
@@ -477,7 +523,10 @@ struct PaidNote: View {
         if let packs = billing.me?.packs?[kind], packs > 0, billing.me?.enabled == true {
             HStack(spacing: 6) { Text("Из пакета").font(.caption).foregroundStyle(Theme.muted); PackTag(count: packs) }
         } else if let credits = billing.credits(for: kind) {
-            HStack(spacing: 6) { Text("Стоит").font(.caption).foregroundStyle(Theme.muted); CreditTag(credits: credits) }
+            HStack(spacing: 6) {
+                Text(billing.isEstimate(kind) ? (kind == "priceEstimate25" ? "До" : "Около") : "Стоит").font(.caption).foregroundStyle(Theme.muted)
+                CreditTag(credits: credits)
+            }
         }
     }
 }

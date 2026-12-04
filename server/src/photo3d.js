@@ -78,6 +78,9 @@ export function addImage(installId, id, n, buffer) {
 }
 
 /** Можно ли запускать (кадров хватает, ещё не запущено) — проверка до списания кредитов. */
+/** Сколько фото в задании — от них зависит время видеокарты, а значит и цена. */
+export function imagesOf(installId, id) { return own(installId, id).images; }
+
 export function readyToStart(installId, id) {
   const job = own(installId, id);
   return job.status === 'uploading' && job.images >= MIN_IMAGES;

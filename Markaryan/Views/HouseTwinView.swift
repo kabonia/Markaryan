@@ -573,7 +573,8 @@ struct HouseTwinView: View {
 
     private var live360Price: String {
         let spots = 5
-        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+        // Каждый ракурс — панорама 4K: с ценой по размеру задачи она дороже обычного кадра.
+        guard let credits = BillingCenter.shared.frameCredits(resolution: "4K"), BillingCenter.shared.me?.enabled == true else {
             return String(format: "ИИ · %lld ракурсов 360° · оплата один раз".tr, spots)
         }
         return String(format: "ИИ · %lld ракурсов 360° · %lld кредитов".tr, spots, spots * credits)

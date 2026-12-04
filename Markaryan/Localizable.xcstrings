@@ -127652,6 +127652,75 @@
           }
         }
       }
+    },
+    "До": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多"
+          }
+        }
+      }
+    },
+    "Около": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprox."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约"
+          }
+        }
+      }
+    },
+    "Цена — по размеру задачи: модель, разрешение кадра (4K у панорамы 360° дороже), число фото и позиций. Итог считается по факту с одной и той же наценкой — вышло дешевле, разница вернётся сама.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price depends on the size of the task: the model, the frame resolution (a 4K 360° panorama costs more), the number of photos and items. The final amount is based on the actual cost with the same markup — if it comes out cheaper, the difference is returned automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio depende del tamaño de la tarea: el modelo, la resolución del fotograma (una panorámica 360° en 4K cuesta más), el número de fotos y de partidas. El importe final se calcula según el coste real con el mismo margen; si sale más barato, la diferencia se devuelve sola."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格取决于任务规模：模型、画面分辨率（4K 360° 全景更贵）、照片和条目数量。最终按实际成本以相同加价结算——如果更便宜，差额会自动退回。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

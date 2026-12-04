@@ -958,7 +958,8 @@ struct WalkthroughView: View {
     /// Цена: панорама и дорисовка пола на комнату (дорисовка — только если нужна).
     private var live360Price: String {
         let rooms = model.map.rooms.count
-        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+        // Панорама — кадр 4K: с ценой по размеру задачи он дороже обычного.
+        guard let credits = BillingCenter.shared.frameCredits(resolution: "4K"), BillingCenter.shared.me?.enabled == true else {
             return String(format: "ИИ · %lld комнат · оплата один раз".tr, rooms)
         }
         return String(format: "ИИ · %lld комнат · до %lld кредитов".tr, rooms, rooms * credits * 2)

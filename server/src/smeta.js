@@ -642,7 +642,8 @@ async function runJob(job, input, meter) {
     console.warn(`[smeta] ${job.id}: этапы, с ${JSON.stringify(timings)}`);
     update(job, { status: 'done', stage: 'done', stageTitle: 'Готово', progress: 1, result, timings });
     // Смета вышла дороже цены (много листов, сложные чертежи) — доплата из запаса, о котором известно до запуска.
-    billing.settle(job.installId, 'smeta', job.units, meter.total, job.extraCredits || 0);
+    // По размеру задачи (новые сборки) — итог по факту с наценкой +100 %: дешевле оценки — разница возвращается.
+    billing.settle(job.installId, 'smeta', job.units, meter.total, job.extraCredits || 0, { credits: job.credits || 0, pack: Boolean(job.pack) });
   } catch (error) {
     lap(); current = null;
     job.timings = timings;
@@ -659,10 +660,10 @@ async function runJob(job, input, meter) {
   }
 }
 
-export function create(body, installId, { credits = 0, budgetUsd = Infinity, extraCredits = 0, units } = {}) {
+export function create(body, installId, { credits = 0, budgetUsd = Infinity, extraCredits = 0, units, pack = false } = {}) {
   const input = cleanInput(body);
   const job = { id: crypto.randomUUID(), installId, status: 'running', stage: 'queued', stageTitle: 'В очереди', progress: 0, createdAt: new Date().toISOString(), credits, title: input.title, pages: input.docs.reduce((t, d) => t + d.pages.length, 0),
-    budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : undefined, extraCredits, units };
+    budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : undefined, extraCredits, units, pack };
   jobs.set(job.id, job);
   run(job, input);
   return view(job);

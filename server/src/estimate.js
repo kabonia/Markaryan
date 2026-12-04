@@ -115,6 +115,16 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
   return Array.isArray(parsed?.items) ? parsed.items : [];
 }
 
+/** Сколько позиций придётся искать (нет свежей цены в кэше или есть уточнение) — по ним считается цена задачи. */
+export function missingCount(body, opts = {}) {
+  const city = clean(body?.city, 60) || 'Москва';
+  const items = (Array.isArray(body?.items) ? body.items : []).slice(0, body?.maxItems || 40)
+    .map((it) => ({ name: clean(it?.name, 200), unit: clean(it?.unit, 20), hint: clean(it?.hint, 300) })).filter((it) => it.name);
+  const cache = readCache();
+  const fresh = (entry) => entry && Date.now() - entry.at < CACHE_DAYS * 86_400_000;
+  return items.filter((it) => it.hint || !fresh(cache[`${opts.cacheTag || ''}${key(city, it)}`])).length;
+}
+
 export async function priceEstimate(body, opts = {}) {
   const city = clean(body?.city, 60) || 'Москва';
   const items = (Array.isArray(body?.items) ? body.items : []).slice(0, body?.maxItems || 40).map((it) => ({

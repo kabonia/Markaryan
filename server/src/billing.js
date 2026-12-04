@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import * as pricing from './pricing.js';
 
 export const enabled = () => process.env.BILLING_ENABLED === '1';
 export const WELCOME_CREDITS = Number(process.env.BILLING_WELCOME || 10);
@@ -88,8 +89,12 @@ export const PACK_UNIT_CREDITS = { imageEdit: 2, image: 2 };
 export const SMETA_MAX_PAGES = 100;
 export const TEXT_PER_PAGE = 6000;
 
-/** Price of one call. units: {pages, textChars} for estimates from documents, {items} for market estimates. */
+/**
+ * Price of one call. units: {pages, textChars} for estimates from documents, {items} for market estimates.
+ * Цена по размеру задачи (units.v2, новые сборки): кредиты уже посчитаны по себестоимости этой задачи (pricing.quote).
+ */
 export function price(kind, units = {}) {
+  if (units?.v2 && Number.isFinite(units.credits)) return Math.max(1, Math.round(units.credits));
   if (kind === 'smeta') {
     const sheets = Math.min(units.pages || 0, SMETA_MAX_PAGES) + Math.ceil((units.textChars || 0) / TEXT_PER_PAGE);
     return PRICES.smeta + Math.max(0, sheets - 2) * PRICES.smetaPage;
@@ -290,7 +295,9 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
   }
   save();
   const extraCredits = Math.min(Math.max(0, acc.credits), Math.ceil(base * (EXTRA_SHARE[kind] ?? 1)));
-  const budgetBase = fromPack && PACK_UNIT_CREDITS[kind] ? PACK_UNIT_CREDITS[kind] : base;
+  const budgetBase = fromPack && units?.v2 && kind !== 'smeta' && kind !== 'priceEstimate'
+    ? (PACK_UNIT_CREDITS[kind] ?? PRICES[kind] ?? base) + amount
+    : (fromPack && PACK_UNIT_CREDITS[kind] ? PACK_UNIT_CREDITS[kind] : base);
   return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((budgetBase + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits };
 }
 
@@ -309,14 +316,42 @@ function remember(acc, use) {
  * После удачного вызова: ответ вышел дороже цены (большой документ, длинный ответ) — дописать кредиты из запаса,
  * не больше разрешённого до вызова и не больше баланса. Так выручка вызова всегда покрывает его расход.
  */
-export function settle(installId, kind, units, costUsd, extraCredits = 0) {
-  if (!enabled() || !(costUsd > 0) || !(extraCredits > 0)) return 0;
+export function settle(installId, kind, units, costUsd, extraCredits = 0, paid = null) {
+  if (!enabled()) return 0;
+  // Цена по размеру задачи: итог — по факту, с постоянной наценкой (вышло дешевле оценки — разница назад).
+  if (units?.v2 && paid && !paid.free && !paid.pack && paid.credits > 0) return trueUp(installId, kind, costUsd, paid.credits, extraCredits);
+  if (!(costUsd > 0) || !(extraCredits > 0)) return 0;
   const acc = load().accounts[installId];
   if (!acc) return 0;
   const extra = Math.min(Math.max(0, creditsFor(costUsd) - Math.max(1, price(kind, units))), extraCredits, Math.max(0, acc.credits));
   if (!extra) return 0;
   acc.credits -= extra;
   log({ installId, type: 'extra', kind, credits: -extra, costRub: Math.round(costUsd * RUB_PER_USD_COST), balance: acc.credits });
+  save();
+  return extra;
+}
+
+/**
+ * Сверка по факту для цены по размеру задачи: итог = себестоимость вызова (счёт OpenRouter) × (1 + наценка) / 10 ₽ —
+ * наценка одна и та же при любом размере задачи. Оценка оказалась выше — лишние кредиты возвращаются; ниже — недостающие
+ * дописываются из запаса (не больше разрешённого до вызова и не больше баланса). Возвращает изменение: + дописано, − возвращено.
+ */
+function trueUp(installId, kind, costUsd, charged, extraCredits) {
+  const acc = load().accounts[installId];
+  if (!acc || !Number.isFinite(Number(costUsd))) return 0;
+  const target = pricing.creditsForUsd(kind, costUsd);
+  const costRub = Math.round((Number(costUsd) || 0) * RUB_PER_USD_COST * 100) / 100;
+  if (target < charged) {
+    const back = charged - target;
+    acc.credits += back;
+    log({ installId, type: 'trueup', kind, credits: back, costRub, balance: acc.credits });
+    save();
+    return -back;
+  }
+  const extra = Math.min(target - charged, extraCredits, Math.max(0, acc.credits));
+  if (!(extra > 0)) return 0;
+  acc.credits -= extra;
+  log({ installId, type: 'extra', kind, credits: -extra, costRub, balance: acc.credits });
   save();
   return extra;
 }
@@ -345,9 +380,15 @@ function usePack(acc, kind, units = {}) {
     const items = units.items || 0;
     const covered = Math.min(items, packs.priceEstimateItem || 0);
     if (!covered) return null;
+    // По размеру задачи: непокрытая пакетом доля позиций — по цене этой задачи.
+    if (units.v2) return { used: { priceEstimateItem: covered }, credits: covered >= items ? 0 : Math.ceil((price(kind, units) * (items - covered)) / items) };
     return { used: { priceEstimateItem: covered }, credits: Math.ceil((items - covered) / 25) * PRICES.priceEstimate25 };
   }
-  return packs[kind] > 0 ? { used: { [kind]: 1 }, credits: 0 } : null;
+  if (!(packs[kind] > 0)) return null;
+  // Единица пакета — обычная задача (кадр 2K, концепция, разбор фото); задача крупнее (4K, дорогая модель, много фото) —
+  // разница кредитами по цене задачи.
+  const over = units?.v2 ? Math.max(0, price(kind, units) - (PRICES[kind] || 0)) : 0;
+  return { used: { [kind]: 1 }, credits: over };
 }
 
 /**
