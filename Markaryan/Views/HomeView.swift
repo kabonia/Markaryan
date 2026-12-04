@@ -9,6 +9,8 @@ struct HomeView: View {
     @State private var unsentScans = 0
     @State private var demoTour = false
     @State private var showcaseOpen: HomeShowcaseCarousel.Slide?
+    /// «Живой рендер 360°» из витрины: прогулка по своей квартире или комнате с дизайном, нет своей — по примеру.
+    @State private var live360Walk: HomeLiveWalk?
     @State private var savedWalks: [PhotoTourStore.SavedWalk] = []
     @ObservedObject private var smeta = DocEstimateCenter.shared
 
@@ -122,7 +124,7 @@ struct HomeView: View {
             case .finish: FinishTryOnView()
             case .capture: PhotoScanHubView()
             case .count: PhotoCountView()
-            case .cinema, .house: EmptyView()
+            case .cinema, .house, .live360: EmptyView()
             }
         }
         .onAppear {
@@ -233,8 +235,12 @@ struct HomeView: View {
             switch slide {
             case .cinema: demoTour = DemoRenders.apartment != nil
             case .house: store.showHouseScan = true
+            case .live360: live360Walk = HomeLiveWalk.latest(store)
             default: showcaseOpen = slide
             }
+        }
+        .fullScreenCover(item: $live360Walk) { walk in
+            if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkthroughView(apartment: walk.apartment) }
         }
         .fullScreenCover(isPresented: $demoTour) {
             if let demo = DemoRenders.apartment {
@@ -836,13 +842,31 @@ struct HouseScanHomeCard: View {
 // MARK: - Витрина‑карусель на главной: функции листаются сами (раз в 7 с; свайп перезапускает отсчёт) и пальцем.
 // Играет только видимый слайд — остальные стоят (батарея и плавность). С «Уменьшением движения» и VoiceOver сама не листает.
 
+/// Что открыть по «Живому рендеру 360°» с главной: последняя квартира с дизайном, иначе комната с дизайном, иначе пример.
+struct HomeLiveWalk: Identifiable {
+    let id = UUID()
+    var apartment: Apartment
+    var plan: FloorPlan?
+
+    @MainActor static func latest(_ store: AppStore) -> HomeLiveWalk {
+        if let apartment = store.apartments.first(where: { $0.rooms.contains { !$0.proposals.isEmpty } }) {
+            return HomeLiveWalk(apartment: apartment, plan: nil)
+        }
+        if let plan = store.floorPlans.first(where: { $0.apartmentID == nil && !$0.proposals.isEmpty }) {
+            return HomeLiveWalk(apartment: DemoContent.apartment(), plan: plan)
+        }
+        return HomeLiveWalk(apartment: DemoContent.apartment(), plan: nil)
+    }
+}
+
 struct HomeShowcaseCarousel: View {
     enum Slide: Int, CaseIterable, Identifiable, Hashable {
-        case cinema, house, design, finish, documents, capture, count
+        case cinema, live360, house, design, finish, documents, capture, count
         var id: Int { rawValue }
         var kicker: String {
             switch self {
             case .cinema: DemoCine.video("demo-walk") != nil ? "КИНО‑ПРОГУЛКА" : "ФОТО‑ТУР"
+            case .live360: "ЖИВОЙ РЕНДЕР 360°"
             case .house: "3D‑ОБМЕР ДОМА"
             case .design: "ДИЗАЙН ПО ФОТО"
             case .finish: "ПРИМЕРКА ОТДЕЛКИ"
@@ -854,6 +878,7 @@ struct HomeShowcaseCarousel: View {
         var title: String {
             switch self {
             case .cinema: "Ваш будущий ремонт — как в кино"
+            case .live360: "Ходите по рендеру, как по своей квартире"
             case .house: "Дом снаружи — в 3D с размерами"
             case .design: "Сфотографируйте комнату — увидите её в новом стиле"
             case .finish: "Краска, пол и потолок — на фото вашей комнаты"
@@ -865,6 +890,7 @@ struct HomeShowcaseCarousel: View {
         var text: String {
             switch self {
             case .cinema: "Скан → дизайн → фотореалистичная прогулка и видео 4K"
+            case .live360: "Скан LiDAR → дизайн → ИИ рисует каждую комнату в 360° точно по 3D"
             case .house: "Обойдите дом с iPhone: стены, крыша, площади фасадов и кровли"
             case .design: "Новый стиль за минуту — стены и окна на своих местах"
             case .finish: "Было → стало, со светом и тенями как в жизни"
@@ -931,6 +957,7 @@ struct HomeShowcaseCarousel: View {
     @ViewBuilder private func visual(_ slide: Slide, active: Bool) -> some View {
         switch slide {
         case .cinema: DemoApartmentVisual(showMap: true, paused: !active)
+        case .live360: DemoApartmentVisual(showMap: false, paused: !active)
         case .house: DemoHouseVisual(paused: !active)
         case .design: FeatureScene(kind: .design, paused: !active, fps: 15)
         case .finish: BeforeAfterWipe(paused: !active)

@@ -121051,6 +121051,75 @@
           }
         }
       }
+    },
+    "ЖИВОЙ РЕНДЕР 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LIVE 360° RENDER"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RENDER 360° EN VIVO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实景 360° 渲染"
+          }
+        }
+      }
+    },
+    "Ходите по рендеру, как по своей квартире": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the render as if it were your flat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra el render como si fuera su piso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "像在自己家一样在渲染中漫游"
+          }
+        }
+      }
+    },
+    "Скан LiDAR → дизайн → ИИ рисует каждую комнату в 360° точно по 3D": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR scan → design → AI paints every room in 360° exactly over the 3D"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo LiDAR → diseño → la IA pinta cada habitación en 360° exactamente sobre el 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR 扫描 → 设计 → AI 严格按照 3D 绘制每个房间的 360° 效果"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
