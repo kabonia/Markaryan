@@ -11,8 +11,8 @@ enum Lux {
     static let emeraldDeep = Color(red: 0.027, green: 0.200, blue: 0.161)
     static let night = Color(red: 0.039, green: 0.090, blue: 0.075)        // almost black green
 
-    /// Light pill for buttons and marks on dark media (historic name): white with dark text — no gold in the interface.
-    static let goldGradient = LinearGradient(colors: [.white, Color(red: 0.925, green: 0.925, blue: 0.945)], startPoint: .top, endPoint: .bottom)
+    /// Gold pill for buttons and marks (text on it — Theme.onAccent).
+    static let goldGradient = LinearGradient(colors: [goldBright, goldMid], startPoint: .top, endPoint: .bottom)
     /// Real gold — only for the credit coin and the drawn illustrations.
     static let metalGradient = LinearGradient(colors: [goldBright, goldMid, goldDeep, goldMid, goldBright], startPoint: .topLeading, endPoint: .bottomTrailing)
     /// Dark stage of the illustrations and of the welcome: neutral graphite.
@@ -84,7 +84,7 @@ struct CreditCoin: View {
                 .padding(size * 0.10)
             Circle().strokeBorder(Lux.goldShadow.opacity(0.55), lineWidth: max(0.5, size * 0.025)).padding(size * 0.10)
             ZStack {
-                GemShape().fill(LinearGradient(colors: [Lux.emeraldBright, Theme.orange, Lux.emeraldDeep], startPoint: .topLeading, endPoint: .bottom))
+                GemShape().fill(LinearGradient(colors: [Lux.emeraldBright, Color(red: 0.047, green: 0.447, blue: 0.345), Lux.emeraldDeep], startPoint: .topLeading, endPoint: .bottom))
                 GemFacets().stroke(Color.white.opacity(0.45), lineWidth: max(0.4, size * 0.018))
                 GemShape().stroke(Lux.goldShadow.opacity(0.6), lineWidth: max(0.4, size * 0.02))
             }
@@ -189,7 +189,7 @@ private struct SceneBackdrop: View {
             .mask(RadialGradient(colors: [.white, .clear], center: .center, startRadius: 20, endRadius: 260))
             Glow(color: Lux.goldMid.opacity(0.30), size: 380)
                 .offset(x: -110 + 40 * sin(t * 0.35), y: -70 + 20 * cos(t * 0.3))
-            Glow(color: Lux.emeraldBright.opacity(0.32), size: 360)
+            Glow(color: Lux.goldDeep.opacity(0.32), size: 360)
                 .offset(x: 130 + 30 * cos(t * 0.3), y: 80 + 20 * sin(t * 0.4))
             // gold dust
             Canvas { ctx, size in
@@ -262,14 +262,14 @@ private struct DocumentsScene: View {
                     ForEach(0..<6, id: \.self) { i in
                         let p = ease(phase * 8 - Double(i) * 0.9)
                         HStack(spacing: 6) {
-                            Capsule().fill(Theme.ink.opacity(0.55)).frame(width: CGFloat(54 + (i * 17) % 36) * p, height: 5)
+                            Capsule().fill(Theme.paperInk.opacity(0.55)).frame(width: CGFloat(54 + (i * 17) % 36) * p, height: 5)
                             Spacer(minLength: 0)
                             Capsule().fill(Lux.goldMid).frame(width: 24 * p, height: 5)
                         }
                     }
                 }
                 .padding(.horizontal, 16).padding(.top, 34)
-                Capsule().fill(Theme.orange).frame(width: 70, height: 6).padding(.top, 16).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 16)
+                Capsule().fill(Theme.paperAccent).frame(width: 70, height: 6).padding(.top, 16).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 16)
                 // scan line
                 LinearGradient(colors: [Lux.goldBright.opacity(0), Lux.goldBright.opacity(0.9), Lux.goldBright.opacity(0)], startPoint: .leading, endPoint: .trailing)
                     .frame(height: 2).shadow(color: Lux.goldBright, radius: 6)
@@ -279,10 +279,10 @@ private struct DocumentsScene: View {
             .frame(width: 150, height: 196)
             .offset(y: -6 + 3 * sin(t))
             HStack(spacing: 6) {
-                Image(systemName: "checkmark.seal.fill").foregroundStyle(Lux.goldBright)
+                Image(systemName: "checkmark.seal.fill").foregroundStyle(Theme.onAccent)
                 Text("Итого 1 248 300 ₽").font(.system(.footnote, design: .rounded, weight: .bold)).monospacedDigit()
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(Theme.orange, in: Capsule())
             .overlay(Capsule().strokeBorder(Lux.goldGradient, lineWidth: 1))
@@ -298,7 +298,7 @@ private struct DocumentsScene: View {
             .fill(LinearGradient(colors: [Color.white, Color(red: 0.95, green: 0.94, blue: 0.91)], startPoint: .top, endPoint: .bottom))
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 9) {
-                    ForEach(0..<lines, id: \.self) { i in Capsule().fill(Theme.ink.opacity(0.18)).frame(width: CGFloat(60 + i * 12), height: 5) }
+                    ForEach(0..<lines, id: \.self) { i in Capsule().fill(Theme.paperInk.opacity(0.18)).frame(width: CGFloat(60 + i * 12), height: 5) }
                 }
                 .padding(16)
             }
@@ -360,8 +360,8 @@ private struct DesignScene: View {
             StyleRoomIllustration(palette: ["#EFE7DA", "#B8875A", "#1F3B3A", "#C8A15A"])
                 .mask(alignment: .leading) { Rectangle().frame(width: w * split) }
             Rectangle().fill(.white).frame(width: 2).shadow(color: .black.opacity(0.4), radius: 4).offset(x: w * split - 1)
-            Image(systemName: "arrow.left.and.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.orange)
-                .frame(width: 32, height: 32).background(.white, in: Circle()).shadow(color: .black.opacity(0.3), radius: 6)
+            Image(systemName: "arrow.left.and.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onAccent)
+                .frame(width: 32, height: 32).background(Theme.orange, in: Circle()).shadow(color: .black.opacity(0.3), radius: 6)
                 .offset(x: w * split - 16)
             VStack {
                 HStack {
@@ -387,7 +387,7 @@ private struct DesignScene: View {
         Text(text.tr.uppercased()).font(.system(size: 9, weight: .heavy)).tracking(1)
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(gold ? Theme.orange : Color.black.opacity(0.45), in: Capsule())
-            .foregroundStyle(.white)
+            .foregroundStyle(gold ? Theme.onAccent : Color.white)
     }
 }
 
@@ -415,7 +415,7 @@ private struct ARScene: View {
                         .scaleEffect(shown ? 1 : 0.2).opacity(shown ? 1 : 0)
                         .position(pts[i])
                 }
-                Text("4,20 м").font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(Theme.ink)
+                Text("4,20 м").font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 8).padding(.vertical, 4).background(Lux.goldBright, in: Capsule())
                     .position(x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 - 16)
                     .opacity(ease(draw * 4 - 1))
@@ -459,7 +459,7 @@ private struct CountScene: View {
                 Text("\(done)").font(.system(.title3, design: .rounded, weight: .bold)).monospacedDigit().contentTransition(.numericText())
                 Text("шт").font(.caption.weight(.semibold)).opacity(0.75)
             }
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 12).padding(.vertical, 6)
             .background(Lux.goldGradient, in: Capsule())
             .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
@@ -473,7 +473,7 @@ private struct CountScene: View {
             Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1).padding(6)
             if checked {
                 Circle().fill(Theme.orange.opacity(0.85)).padding(5)
-                Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(.white)
+                Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.onAccent)
             }
         }
         .frame(width: 40, height: 40)
@@ -564,7 +564,7 @@ struct HouseScanScene: View {
                 let a1 = a0 + 2 * .pi / 36 - 0.06
                 var arc = Path()
                 arc.addArc(center: c, radius: ring, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false)
-                ctx.stroke(arc, with: .color(i < lit ? Lux.emeraldBright : .white.opacity(0.12)), lineWidth: 7)
+                ctx.stroke(arc, with: .color(i < lit ? Theme.orange : .white.opacity(0.12)), lineWidth: 7)
                 var inner = Path()
                 inner.addArc(center: c, radius: ring - 10, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false)
                 ctx.stroke(inner, with: .color(i < lit - 4 ? Lux.goldBright : .white.opacity(0.08)), lineWidth: 4)
@@ -588,7 +588,7 @@ struct HouseScanScene: View {
                 beam.closeSubpath()
                 ctx.fill(beam, with: .color(Lux.goldBright.opacity(0.22)))
                 ctx.fill(Path(roundedRect: CGRect(x: p.x - 6, y: p.y - 10, width: 12, height: 20), cornerRadius: 3), with: .color(.white))
-                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 7, width: 4, height: 4)), with: .color(Theme.ink))
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 7, width: 4, height: 4)), with: .color(Theme.paperInk))
             }
         }
         .overlay {
@@ -603,14 +603,14 @@ struct HouseScanScene: View {
                         Image(systemName: "triangle").font(.caption2.weight(.bold))
                         Text("конёк 6,00 м · 36,9°").font(.system(.caption2, design: .rounded, weight: .bold))
                     }
-                    .foregroundStyle(Theme.ink).padding(.horizontal, 10).padding(.vertical, 5)
+                    .foregroundStyle(Theme.onAccent).padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Lux.goldGradient, in: Capsule())
                     .position(x: c.x, y: c.y + h / 2 + 18).opacity(ease((phase - 0.7) * 8))
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.seal.fill")
                         Text("Макет готов").font(.caption.weight(.bold))
                     }
-                    .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6)
+                    .foregroundStyle(Theme.onAccent).padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Theme.orange, in: Capsule())
                     .position(x: c.x, y: 22).opacity(ease((phase - 0.8) * 8))
                 }
@@ -620,7 +620,7 @@ struct HouseScanScene: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text.tr).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(Theme.ink)
+        Text(text.tr).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 8).padding(.vertical, 3).background(Lux.goldBright, in: Capsule())
     }
 }
@@ -660,7 +660,7 @@ struct PhotoCaptureScene: View {
                     let p = CGPoint(x: c.x + rx * cos(a), y: c.y + ry * sin(a))
                     if i == 0 { done.move(to: p) } else { done.addLine(to: p) }
                 }
-                ctx.stroke(done, with: .color(Lux.emeraldBright), lineWidth: 2.5)
+                ctx.stroke(done, with: .color(Theme.orange), lineWidth: 2.5)
             }
             let phone = CGPoint(x: c.x + rx * cos(angle), y: c.y + ry * sin(angle))
             let filming = phase < 0.58
@@ -713,7 +713,7 @@ struct PhotoCaptureScene: View {
                         Image(systemName: "cube.fill")
                         Text("USDZ · OBJ → Unreal, Blender").font(.caption2.weight(.bold))
                     }
-                    .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6)
+                    .foregroundStyle(Theme.onAccent).padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Theme.orange, in: Capsule())
                     .position(x: c.x, y: 22).opacity(ease((phase - 0.8) * 8))
                 }
@@ -731,11 +731,11 @@ struct PhotoCaptureScene: View {
         beam.closeSubpath()
         ctx.fill(beam, with: .color(Lux.goldBright.opacity(0.18)))
         ctx.fill(Path(roundedRect: CGRect(x: p.x - 6, y: p.y - 10, width: 12, height: 20), cornerRadius: 3), with: .color(.white))
-        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 7, width: 4, height: 4)), with: .color(Theme.ink))
+        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 7, width: 4, height: 4)), with: .color(Theme.paperInk))
     }
 
     private func pill(_ text: String, gold: Bool) -> some View {
-        Text(text.tr).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(gold ? Theme.ink : .white)
+        Text(text.tr).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(gold ? Theme.onAccent : .white)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(gold ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.black.opacity(0.45)), in: Capsule())
     }

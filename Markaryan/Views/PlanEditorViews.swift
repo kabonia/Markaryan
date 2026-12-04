@@ -804,7 +804,7 @@ struct FurnitureEditorView: View {
         let chosen = furniture.indices.contains(selected) && furniture[selected].material == material?.id
         return Button { change { if furniture.indices.contains(selected) { furniture[selected].material = material?.id } } } label: {
             HStack(spacing: 5) {
-                if let material { Circle().fill(Color(hex: material.hex) ?? .gray).frame(width: 12, height: 12).overlay(Circle().strokeBorder(.black.opacity(0.12), lineWidth: 1)) }
+                if let material { Circle().fill(Color(hex: material.hex) ?? .gray).frame(width: 12, height: 12).overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 1)) }
                 Text((material?.name ?? "Как в концепции").tr).font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink)
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
@@ -828,10 +828,10 @@ struct FurnitureEditorView: View {
                 return path
             }
             for index in flagged where furniture.indices.contains(index) {
-                context.stroke(outline(furniture[index]), with: .color(Theme.danger), style: StrokeStyle(lineWidth: 2.5, dash: [5, 3]))
+                context.stroke(outline(furniture[index]), with: .color(Color(red: 0.780, green: 0.239, blue: 0.220)), style: StrokeStyle(lineWidth: 2.5, dash: [5, 3]))
             }
             if let selected, furniture.indices.contains(selected) {
-                context.stroke(outline(furniture[selected]), with: .color(Theme.orange), lineWidth: 3)
+                context.stroke(outline(furniture[selected]), with: .color(Theme.paperAccent), lineWidth: 3)
             }
         }
         .allowsHitTesting(false)
@@ -919,7 +919,7 @@ struct FurnitureEditorView: View {
                         ForEach(Self.colors, id: \.0) { hex, name in
                             Button { change { furniture[selected].color = hex } } label: {
                                 Circle().fill(Color(hex: hex) ?? .gray).frame(width: 30, height: 30)
-                                    .overlay(Circle().strokeBorder(.black.opacity(0.1), lineWidth: 1))
+                                    .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 1))
                                     .overlay(Circle().strokeBorder(furniture[selected].color == hex ? Theme.gold : .clear, lineWidth: 2).padding(-3)).tapArea(7)
                             }
                             .buttonStyle(.plain).accessibilityLabel(name.tr)

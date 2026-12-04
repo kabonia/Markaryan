@@ -108,7 +108,7 @@ struct DesignRequestSheet: View {
             } else if plan != nil && store.photorealAvailable {
                 Button { Task { await makePreview(style) } } label: {
                     HStack(spacing: 8) {
-                        if loadingStyle == style.id { ProgressView().tint(.white) } else { Image(systemName: "eye.fill") }
+                        if loadingStyle == style.id { ProgressView().tint(Theme.onAccent) } else { Image(systemName: "eye.fill") }
                         Text(loadingStyle == style.id ? "ИИ рисует вашу комнату… ~30 с" : "Показать мою комнату в этом стиле").font(.subheadline.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity).padding(13).foregroundStyle(Theme.onAccent)

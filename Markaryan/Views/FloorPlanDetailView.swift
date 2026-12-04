@@ -453,7 +453,7 @@ struct FloorPlanDetailView: View {
         return VStack(spacing: 10) {
             Button { perform(button.action, plan: plan) } label: {
                 HStack(spacing: 10) {
-                    if busy { ProgressView().tint(.white) } else { Image(systemName: button.icon) }
+                    if busy { ProgressView().tint(Theme.onAccent) } else { Image(systemName: button.icon) }
                     Text(busy ? (progressText ?? "Готовим презентацию…").tr : button.title).font(.headline).lineLimit(2)
                 }
                 .frame(maxWidth: .infinity).padding(16).foregroundStyle(Theme.onAccent)

@@ -201,15 +201,15 @@ struct HomeWelcomeCard: View {
                     }
                 }
                 Button(action: onStart) {
-                    Text("Начать свой проект").font(.headline).foregroundStyle(Theme.ink)
+                    Text("Начать свой проект").font(.headline).foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity).frame(height: 54)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(PremiumPressStyle())
                 .padding(.top, 4)
                 Button(action: onWatch) {
                     HStack(spacing: 8) {
-                        Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+                        Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
                             .frame(width: 24, height: 24).background(.white, in: Circle())
                         Text("Сначала посмотреть, что умеет").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                     }
@@ -283,7 +283,7 @@ struct HomeStepCard: View {
                            startPoint: .leading, endPoint: .trailing)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text("\(step.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("\(step.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
                         .frame(width: 24, height: 24).background(Lux.goldGradient, in: Circle())
                     Text(String(format: "ШАГ %lld".tr, step.number)).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.85))
                 }
@@ -291,7 +291,7 @@ struct HomeStepCard: View {
                 Text(step.lead.tr).font(.footnote).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
                 Spacer(minLength: 6)
                 HStack(spacing: 7) {
-                    Image(systemName: "play.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.ink)
+                    Image(systemName: "play.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.paperInk)
                         .frame(width: 20, height: 20).background(.white, in: Circle())
                     Text(String(format: "%lld функций — смотреть вживую".tr, step.items.count)).font(.caption.weight(.heavy)).foregroundStyle(.white)
                 }
@@ -314,10 +314,10 @@ struct HomeStepCard: View {
     @ViewBuilder private var badge: some View {
         switch status {
         case .done:
-            Label("Готово", systemImage: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(.white)
+            Label("Готово", systemImage: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.success.opacity(0.92), in: Capsule())
         case .now:
-            Text("Сейчас").font(.caption2.weight(.heavy)).foregroundStyle(.white)
+            Text("Сейчас").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.orange, in: Capsule())
         case .next:
             Text("Дальше").font(.caption2.weight(.heavy)).foregroundStyle(.white)
@@ -349,7 +349,7 @@ struct AllFeaturesView: View {
                 ForEach(steps) { step in
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 10) {
-                            Text("\(step.number)").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                            Text("\(step.number)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                                 .frame(width: 32, height: 32).background(Theme.orange, in: Circle())
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(String(format: "Шаг %lld · %@".tr, step.number, step.title.tr)).font(.headline).foregroundStyle(Theme.ink)

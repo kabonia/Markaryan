@@ -22,7 +22,7 @@ struct CalculatorsView: View {
                 if search.isEmpty {
                     NavigationLink { DocEstimateHubView() } label: {
                         HStack(spacing: 15) {
-                            Image(systemName: "doc.text.magnifyingglass").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            Image(systemName: "doc.text.magnifyingglass").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("Смета по документам").font(.headline).foregroundStyle(.white)
                                 Text("Чертежи проекта, ТЗ, готовая смета или список работ — точный расчёт ИИ‑сметчиками").font(.caption).foregroundStyle(.white.opacity(0.8))
@@ -37,7 +37,7 @@ struct CalculatorsView: View {
 
                     NavigationLink { FullEstimateHubView() } label: {
                         HStack(spacing: 15) {
-                            Image(systemName: "house.and.flag.fill").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            Image(systemName: "house.and.flag.fill").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("Полная смета объекта").font(.headline).foregroundStyle(.white)
                                 Text("Дом, навес, ангар, забор — по размерам, с работами, техникой и доставкой").font(.caption).foregroundStyle(.white.opacity(0.78))
@@ -569,7 +569,7 @@ struct CalculationHistoryView: View {
                 } description: {
                     Text("Рассчитайте материалы и сохраните результат — он появится здесь.")
                 } actions: {
-                    Button("Выбрать калькулятор") { dismiss() }.buttonStyle(.borderedProminent).tint(Theme.orange)
+                    Button { dismiss() } label: { Text("Выбрать калькулятор").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent).tint(Theme.orange)
                 }
             }
             ForEach(store.calculations) { item in
@@ -1027,7 +1027,7 @@ struct AIVisionStudioView: View {
 
                 Button { generate() } label: {
                     HStack(spacing: 7) {
-                        if isLoading { ProgressView().tint(.black) }
+                        if isLoading { ProgressView().tint(Theme.onAccent) }
                         else { Image(systemName: "arrow.up").font(.headline.weight(.bold)) }
                         Text(isLoading ? "" : "Создать").font(.subheadline.weight(.bold))
                     }

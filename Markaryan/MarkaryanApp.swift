@@ -15,7 +15,7 @@ import StoreKit
     }
     var body: some Scene {
         WindowGroup {
-            LaunchGateView().environmentObject(store).tint(Theme.orange).foregroundStyle(Theme.ink).preferredColorScheme(.light).environment(\.colorScheme, .light)
+            LaunchGateView().environmentObject(store).tint(Theme.orange).foregroundStyle(Theme.ink).preferredColorScheme(.dark).environment(\.colorScheme, .dark)
                 // Крупный шрифт из настроек iPhone — да; самые огромные размеры ломают карточки — до xxxLarge.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 // Касание карточки процесса в Dynamic Island / на экране блокировки: smetapro://process/<вид>.
@@ -79,10 +79,10 @@ struct SplashRuler: View, Animatable {
             let w = geo.size.width
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.10)).frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
-                Capsule().fill(.white).frame(width: w * progress, height: 3).frame(maxHeight: .infinity, alignment: .bottom)
+                Capsule().fill(Theme.orange).frame(width: w * progress, height: 3).frame(maxHeight: .infinity, alignment: .bottom)
                 ForEach(0...20, id: \.self) { i in
                     let x = w * Double(i) / 20
-                    Rectangle().fill(Double(i) / 20 <= progress ? Color.white : Color.white.opacity(0.25))
+                    Rectangle().fill(Double(i) / 20 <= progress ? Theme.orange : Color.white.opacity(0.25))
                         .frame(width: 1, height: i % 5 == 0 ? 12 : 6)
                         .position(x: x, y: geo.size.height - 3 - (i % 5 == 0 ? 6 : 3))
                 }
@@ -158,7 +158,7 @@ struct PrimaryButton: View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 8) { Text(title.tr).font(.headline); Image(systemName: icon).font(.subheadline.weight(.semibold)) }
                 .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16).foregroundStyle(Theme.onAccent)
-                .background(Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -171,6 +171,7 @@ struct SecondaryActionLabel: View {
         Label(title.tr, systemImage: icon).font(.headline).foregroundStyle(Theme.orange)
             .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16)
             .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.orange.opacity(0.28), lineWidth: 1))
     }
 }
 struct PremiumPressStyle: ButtonStyle {

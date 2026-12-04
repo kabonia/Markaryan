@@ -231,7 +231,7 @@ struct HelperButton: View {
         Button { Haptics.tap(); helper.isOpen = true } label: {
             Image(systemName: "sparkles")
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onAccent)
                 .frame(width: 54, height: 54)
                 .background(Theme.orange, in: Circle())
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
@@ -421,7 +421,7 @@ struct HelperTourOverlay: View {
                             .font(.subheadline).foregroundStyle(Theme.muted)
                         HStack(spacing: 10) {
                             Button("Не сейчас") { helper.endTour() }.buttonStyle(.bordered)
-                            Button("Показать") { helper.startTour() }.buttonStyle(.borderedProminent)
+                            Button { helper.startTour() } label: { Text("Показать").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent)
                         }
                     } else {
                         let item = helper.tour[step]
@@ -437,7 +437,7 @@ struct HelperTourOverlay: View {
                         HStack {
                             Button("Пропустить") { helper.endTour() }.foregroundStyle(Theme.muted)
                             Spacer()
-                            Button(step + 1 < helper.tour.count ? "Далее" : "Понятно") { helper.nextTourStep() }.buttonStyle(.borderedProminent)
+                            Button { helper.nextTourStep() } label: { Text(step + 1 < helper.tour.count ? "Далее" : "Понятно").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent)
                         }
                     }
                 }

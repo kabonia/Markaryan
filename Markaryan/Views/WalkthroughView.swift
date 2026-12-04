@@ -573,7 +573,7 @@ struct WalkJoystick: View {
         ZStack {
             Circle().fill(.black.opacity(0.28)).overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
             Circle().fill(.white.opacity(0.9)).frame(width: 46, height: 46).shadow(color: .black.opacity(0.3), radius: 6)
-                .overlay(Image(systemName: "figure.walk").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.ink))
+                .overlay(Image(systemName: "figure.walk").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.paperInk))
                 .offset(knob)
         }
         .frame(width: radius * 2 + 20, height: radius * 2 + 20)
@@ -1401,7 +1401,7 @@ struct WalkthroughHeroCard: View {
         HStack(spacing: 14) {
             ZStack {
                 Circle().fill(Lux.goldGradient).frame(width: 54, height: 54)
-                Image(systemName: "figure.walk").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+                Image(systemName: "figure.walk").font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text("Прогулка по дизайну").font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)

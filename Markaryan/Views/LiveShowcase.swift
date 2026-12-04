@@ -366,7 +366,6 @@ struct LiveShowcaseView: View {
                     withAnimation(.snappy) { current = item.id }
                 })
             }
-            .preferredColorScheme(.light)
         }
         .task(id: autoplay) { await runDemo() }
     }
@@ -386,9 +385,9 @@ struct LiveShowcaseView: View {
                     ForEach(ShowcaseItem.Filter.allCases) { item in
                         Button { Haptics.tap(); filter = item } label: {
                             Text(item.title.tr).font(.footnote.weight(.bold))
-                                .foregroundStyle(filter == item ? Theme.ink : .white)
+                                .foregroundStyle(filter == item ? Theme.onAccent : .white)
                                 .padding(.horizontal, 13).padding(.vertical, 8)
-                                .background(filter == item ? AnyShapeStyle(Color.white) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+                                .background(filter == item ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -422,7 +421,7 @@ struct LiveShowcaseView: View {
                 closeButton
                 if let shownStep {
                     HStack(spacing: 8) {
-                        Text("\(shownStep.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Text("\(shownStep.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
                             .frame(width: 24, height: 24).background(Lux.goldGradient, in: Circle())
                         Text(String(format: "Шаг %lld · %@".tr, shownStep.number, shownStep.title.tr)).font(.footnote.weight(.bold)).foregroundStyle(.white)
                     }
@@ -450,7 +449,7 @@ struct LiveShowcaseView: View {
                     Button { Haptics.tap(); withAnimation(.snappy) { shownStep = item } } label: {
                         VStack(spacing: 4) {
                             Text("\(item.number)").font(.footnote.weight(.heavy))
-                                .foregroundStyle(item == selected ? Theme.ink : .white)
+                                .foregroundStyle(item == selected ? Theme.onAccent : .white)
                                 .frame(width: 30, height: 30)
                                 .background(item == selected ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.14)), in: Circle())
                             Text(item.title.tr).font(.caption2.weight(.bold)).foregroundStyle(item == selected ? .white : .white.opacity(0.6))
@@ -545,7 +544,7 @@ struct ShowcasePage: View {
                     Text(String(format: "%lld ИЗ %lld · %@".tr, number, count, item.kicker))
                         .font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight).lineLimit(1).minimumScaleFactor(0.75)
                     if let tag = item.tag {
-                        Text(tag.tr.uppercased()).font(.system(size: 10, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.ink)
+                        Text(tag.tr.uppercased()).font(.system(size: 10, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 7).padding(.vertical, 3).background(Lux.goldGradient, in: Capsule())
                             .fixedSize()
                     }
@@ -558,7 +557,7 @@ struct ShowcasePage: View {
                 }
                 HStack(spacing: 10) {
                     Button(action: onTry) {
-                        Text(item.tryTitle.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(item.tryTitle.tr).font(.headline).foregroundStyle(Theme.onAccent).lineLimit(1).minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity).frame(height: 52)
                             .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .shadow(color: Lux.goldMid.opacity(0.4), radius: 12, y: 5)
@@ -566,7 +565,7 @@ struct ShowcasePage: View {
                     .buttonStyle(PremiumPressStyle())
                     Button(action: onHow) {
                         HStack(spacing: 8) {
-                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
                                 .frame(width: 26, height: 26).background(.white, in: Circle())
                             Text("Как это").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                         }
@@ -1164,7 +1163,7 @@ struct ShowcaseHowto: View {
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                     .id(step).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 Button { onTry() } label: {
-                    Text("Попробовать сейчас").font(.headline).foregroundStyle(Theme.ink)
+                    Text("Попробовать сейчас").font(.headline).foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity).frame(height: 54)
                         .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }

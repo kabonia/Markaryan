@@ -101,7 +101,7 @@ struct TaskPill: View {
                 ZStack {
                     Circle().stroke(.white.opacity(0.18), lineWidth: 3)
                     Circle().trim(from: 0, to: item.finished ? 1 : max(0.04, item.progress))
-                        .stroke(item.failed ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Lux.goldGradient), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .stroke(item.failed ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Lux.goldGradient), style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.easeOut(duration: 0.4), value: item.progress)
                     Image(systemName: item.finished ? (item.failed ? "exclamationmark" : "checkmark") : item.symbol)
@@ -112,7 +112,7 @@ struct TaskPill: View {
                     HStack(spacing: 6) {
                         Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(1)
                         if center.items.count > 1 {
-                            Text("+\(center.items.count - 1)").font(.caption2.weight(.heavy)).foregroundStyle(Theme.ink)
+                            Text("+\(center.items.count - 1)").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
                                 .padding(.horizontal, 6).padding(.vertical, 1).background(Lux.goldGradient, in: Capsule())
                         }
                     }
@@ -121,7 +121,7 @@ struct TaskPill: View {
                 Spacer(minLength: 4)
                 if item.finished {
                     Button { Haptics.tap(); center.open(item.id) } label: {
-                        Text((item.action ?? "Открыть").tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
+                        Text((item.action ?? "Открыть").tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 12).padding(.vertical, 7).background(Lux.goldGradient, in: Capsule())
                     }
                     .buttonStyle(.plain)
@@ -135,7 +135,7 @@ struct TaskPill: View {
                 }
             }
             .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 8)
-            .background(Color(red: 0.05, green: 0.14, blue: 0.11).opacity(0.92), in: Capsule())
+            .background(Theme.panelRaised.opacity(0.92), in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.goldLight.opacity(0.35), lineWidth: 0.8))
             .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
             .contentShape(Capsule())
@@ -160,7 +160,7 @@ struct TaskListView: View {
             List(center.items.reversed()) { item in
                 HStack(spacing: 12) {
                     Image(systemName: item.finished ? (item.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill") : item.symbol)
-                        .foregroundStyle(item.failed ? Color.orange : Theme.gold).frame(width: 26)
+                        .foregroundStyle(item.failed ? Theme.danger : Theme.gold).frame(width: 26)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.title).font(.subheadline.weight(.semibold))
                         Text(item.stage).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
@@ -187,7 +187,7 @@ struct MinimizeTaskButton: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             Label("Свернуть — пользоваться приложением", systemImage: "chevron.down.circle.fill")
-                .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 16).padding(.vertical, 11)
                 .background(Lux.goldGradient, in: Capsule())
         }

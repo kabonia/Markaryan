@@ -527,7 +527,7 @@ struct DesignFinishPicker: View {
                 }
                 .frame(width: 54, height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(chosen ? Theme.gold : .black.opacity(0.08), lineWidth: chosen ? 3 : 1))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(chosen ? Theme.gold : Color.white.opacity(0.16), lineWidth: chosen ? 3 : 1))
                 Text((finish?.name ?? "Покраска").tr).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(2).multilineTextAlignment(.center).frame(width: 66)
             }
@@ -542,7 +542,7 @@ struct DesignFinishPicker: View {
                 ForEach(items) { item in
                     Button { Haptics.tap(); pick(item) } label: {
                         Circle().fill(item.color).frame(width: 46, height: 46)
-                            .overlay(Circle().strokeBorder(.black.opacity(0.08), lineWidth: 1))
+                            .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
                             .overlay(Circle().strokeBorder(selected == item ? Theme.gold : .clear, lineWidth: 3).padding(-4))
                     }
                     .buttonStyle(.plain).accessibilityLabel(item.name.tr)

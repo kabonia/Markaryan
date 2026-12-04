@@ -302,7 +302,7 @@ struct FlatnessScanView: View {
     private var controls: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("Поверхность", selection: $surface) { ForEach(SurfaceKind.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.menu)
-            TextField("Комната, например «Кухня»", text: $room).padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
+            TextField("Комната, например «Кухня»", text: $room).padding(10).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10))
             Text("Встаньте в 1–1,5 м, направьте телефон прямо на \(surface.isFloor ? "пол" : surface == .ceiling ? "потолок" : "стену"), держите неподвижно 1 секунду.")
                 .font(.caption).foregroundStyle(Theme.muted)
             if failed { Text("Не хватило точек глубины: подойдите ближе, включите свет, не двигайте телефон.").font(.caption).foregroundStyle(Theme.danger) }

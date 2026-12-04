@@ -143,7 +143,7 @@ struct TenderDetailView: View {
             if t.winner == nil, let url = URL(string: t.url) {
                 ShareLink(item: url, message: Text("Здравствуйте! Прошу посчитать работы по точной смете (объёмы по 3D‑обмеру): впишите цену за единицу по строкам — это 5 минут.")) {
                     Label("Отправить ссылку подрядчикам", systemImage: "paperplane.fill").font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity).padding(12).background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous)).foregroundStyle(Theme.orange)
+                        .frame(maxWidth: .infinity).padding(12).background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous)).foregroundStyle(Theme.onAccent)
                 }
             }
         }

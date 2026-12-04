@@ -16,7 +16,7 @@ struct DocEstimateHubView: View {
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 NavigationLink { DocEstimateNewView() } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: "doc.text.magnifyingglass").font(.title2).foregroundStyle(Theme.onAccent)
+                        Image(systemName: "doc.text.magnifyingglass").font(.title2).foregroundStyle(Theme.orange)
                             .frame(width: 52, height: 52).background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Новая смета").font(.headline).foregroundStyle(.white)

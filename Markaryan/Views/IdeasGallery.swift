@@ -50,7 +50,7 @@ struct IdeasGalleryView: View {
                         Text(style.summary.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
                             ForEach(style.palette, id: \.self) { hex in
-                                Circle().fill(Color(hex: hex) ?? .gray).frame(width: 22, height: 22).overlay(Circle().strokeBorder(.black.opacity(0.08)))
+                                Circle().fill(Color(hex: hex) ?? .gray).frame(width: 22, height: 22).overlay(Circle().strokeBorder(.white.opacity(0.16)))
                             }
                         }
                         NavigationLink { PhotoDesignView(initialStyle: style) } label: {

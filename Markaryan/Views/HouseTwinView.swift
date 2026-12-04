@@ -213,7 +213,7 @@ struct HouseTwinView: View {
                     Spacer()
                     Button("Готово") { scene.movingObject = nil }.font(.caption.weight(.bold))
                 }
-                .foregroundStyle(.white).padding(10).background(Theme.orange.opacity(0.92), in: RoundedRectangle(cornerRadius: 14)).padding(8)
+                .foregroundStyle(Theme.onAccent).padding(10).background(Theme.orange.opacity(0.92), in: RoundedRectangle(cornerRadius: 14)).padding(8)
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -223,8 +223,8 @@ struct HouseTwinView: View {
                         Button { Haptics.tap(); withAnimation { scene.live360On = on } } label: {
                             Text((on ? "Рендер 360°" : "3D").tr).font(.caption.weight(.bold))
                                 .padding(.horizontal, 12).padding(.vertical, 7)
-                                .foregroundStyle(scene.live360On == on ? Theme.ink : .white)
-                                .background(scene.live360On == on ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.clear), in: Capsule())
+                                .foregroundStyle(scene.live360On == on ? Theme.onAccent : .white)
+                                .background(scene.live360On == on ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Color.clear), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -240,7 +240,7 @@ struct HouseTwinView: View {
                 Button { if let url = scene.usdz(scale: 1) { shareFile = SharedFile(url: url) } } label: { Label("Выгрузить USDZ — Blender, AR", systemImage: "square.and.arrow.up") }
                 Button { if let url = scene.glb() { shareFile = SharedFile(url: url); store.track("twin_export_glb") } } label: { Label("Выгрузить GLB — Blender, Unity, Sketchfab", systemImage: "cube") }
             } label: {
-                Label("AR", systemImage: "arkit").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                Label("AR", systemImage: "arkit").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.accentGradient, in: Capsule())
             }
             .padding(10)
@@ -253,7 +253,7 @@ struct HouseTwinView: View {
         VStack(alignment: .leading, spacing: 14) {
             Button { openHousePhotos() } label: {
                 HStack(spacing: 14) {
-                    Image(systemName: "sparkles").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+                    Image(systemName: "sparkles").font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Фотореалистичный дом").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
@@ -270,7 +270,7 @@ struct HouseTwinView: View {
             .buttonStyle(PremiumCardPressStyle())
             Button { Haptics.tap(); if scene.live360Ready { withAnimation { scene.live360On = true } } else { confirmLive360 = true } } label: {
                 HStack(spacing: 14) {
-                    Image(systemName: "cube.transparent").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+                    Image(systemName: "cube.transparent").font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Живой рендер 360° дома").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)

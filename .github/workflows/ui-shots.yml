@@ -13,6 +13,9 @@ on:
       target:
         description: "Ветка для снимков (по умолчанию ui-shots)"
         default: "ui-shots"
+      full:
+        description: "true — после снимков ещё тесты и сборка для iPhone, как в ios.yml (перед выпуском)"
+        default: "false"
 
 permissions:
   contents: write
@@ -176,3 +179,16 @@ jobs:
           git add .
           git commit -q -m "Скриншоты UI‑аудита: ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$TARGET"
+      # Перед выпуском: то же, что проверяет ios.yml в main, — тесты расчётов и сборка для настоящего iPhone.
+      - name: Тесты калькуляторов и планировок
+        if: github.event.inputs.full == 'true'
+        run: |
+          sh Tests/run.sh > tests.log 2>&1 || { grep -E "error:|FAIL|Fatal error" tests.log | sort -u | head -20; tail -30 tests.log; exit 1; }
+          grep -E "PASS|passed" tests.log | tail -12
+      - name: Сборка для iPhone (без подписи)
+        if: github.event.inputs.full == 'true'
+        run: |
+          set -o pipefail
+          xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO build > device.log 2>&1 || { grep -E ": error:" device.log | sort -u | head -30; tail -20 device.log; exit 1; }
+          tail -3 device.log

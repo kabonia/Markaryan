@@ -116,6 +116,7 @@
 		C1154B1B1B2315051707610F /* Markaryan/Views/LiveDemos.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2154B1B1B2315051707610F /* Markaryan/Views/LiveDemos.swift */; };
 		C1ADE9F2ED78328B938CB5B8 /* Markaryan/Views/WalkthroughView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2ADE9F2ED78328B938CB5B8 /* Markaryan/Views/WalkthroughView.swift */; };
 		C1D40930EB6B4DD35D64025C /* Markaryan/Core/Walkthrough.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D40930EB6B4DD35D64025C /* Markaryan/Core/Walkthrough.swift */; };
+		C1A701370FC0841EA4A99E02 /* Markaryan/Core/WalkSite.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A701370FC0841EA4A99E02 /* Markaryan/Core/WalkSite.swift */; };
 		C13627876A94EF9F9E6835F5 /* Markaryan/Views/PhotoScanViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23627876A94EF9F9E6835F5 /* Markaryan/Views/PhotoScanViews.swift */; };
 		C12588260219622FDDCC61CB /* Markaryan/Core/MeshMeasure.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22588260219622FDDCC61CB /* Markaryan/Core/MeshMeasure.swift */; };
 		C158EF0A18776B0BA90D01D7 /* Markaryan/Views/TenderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C258EF0A18776B0BA90D01D7 /* Markaryan/Views/TenderViews.swift */; };
@@ -266,6 +267,7 @@
 		C2154B1B1B2315051707610F /* Markaryan/Views/LiveDemos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LiveDemos.swift; sourceTree = "<group>"; };
 		C2ADE9F2ED78328B938CB5B8 /* Markaryan/Views/WalkthroughView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WalkthroughView.swift; sourceTree = "<group>"; };
 		C2D40930EB6B4DD35D64025C /* Markaryan/Core/Walkthrough.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Walkthrough.swift; sourceTree = "<group>"; };
+		C2A701370FC0841EA4A99E02 /* Markaryan/Core/WalkSite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WalkSite.swift; sourceTree = "<group>"; };
 		C23627876A94EF9F9E6835F5 /* Markaryan/Views/PhotoScanViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoScanViews.swift; sourceTree = "<group>"; };
 		C22588260219622FDDCC61CB /* Markaryan/Core/MeshMeasure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MeshMeasure.swift; sourceTree = "<group>"; };
 		C258EF0A18776B0BA90D01D7 /* Markaryan/Views/TenderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/TenderViews.swift; sourceTree = "<group>"; };
@@ -463,6 +465,7 @@
 				C2154B1B1B2315051707610F /* Markaryan/Views/LiveDemos.swift */,
 				C2ADE9F2ED78328B938CB5B8 /* Markaryan/Views/WalkthroughView.swift */,
 				C2D40930EB6B4DD35D64025C /* Markaryan/Core/Walkthrough.swift */,
+				C2A701370FC0841EA4A99E02 /* Markaryan/Core/WalkSite.swift */,
 				C23627876A94EF9F9E6835F5 /* Markaryan/Views/PhotoScanViews.swift */,
 				C22588260219622FDDCC61CB /* Markaryan/Core/MeshMeasure.swift */,
 				C258EF0A18776B0BA90D01D7 /* Markaryan/Views/TenderViews.swift */,
@@ -859,6 +862,7 @@
 				C1154B1B1B2315051707610F /* Markaryan/Views/LiveDemos.swift in Sources */,
 				C1ADE9F2ED78328B938CB5B8 /* Markaryan/Views/WalkthroughView.swift in Sources */,
 				C1D40930EB6B4DD35D64025C /* Markaryan/Core/Walkthrough.swift in Sources */,
+				C1A701370FC0841EA4A99E02 /* Markaryan/Core/WalkSite.swift in Sources */,
 				C13627876A94EF9F9E6835F5 /* Markaryan/Views/PhotoScanViews.swift in Sources */,
 				C12588260219622FDDCC61CB /* Markaryan/Core/MeshMeasure.swift in Sources */,
 				C158EF0A18776B0BA90D01D7 /* Markaryan/Views/TenderViews.swift in Sources */,

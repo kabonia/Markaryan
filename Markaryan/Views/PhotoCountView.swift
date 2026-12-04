@@ -522,7 +522,6 @@ struct LiveCountCameraView: View {
             }
             .padding(.top, 8)
         }
-        .preferredColorScheme(.light)
         .onAppear {
             camera.onPhoto = { image in session.add(image, store: store) }
             camera.start()

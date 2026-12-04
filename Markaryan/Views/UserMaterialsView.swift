@@ -16,9 +16,9 @@ struct UserMaterialTile: View {
             }
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(selected ? Theme.gold : .black.opacity(0.08), lineWidth: selected ? 3 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(selected ? Theme.gold : Theme.stroke, lineWidth: selected ? 3 : 1))
             .overlay(alignment: .topTrailing) {
-                Image(systemName: "person.crop.square.fill").font(.system(size: 11)).foregroundStyle(.white)
+                Image(systemName: "person.crop.square.fill").font(.system(size: 11)).foregroundStyle(Theme.onAccent)
                     .padding(3).background(Theme.orange, in: Circle()).offset(x: 4, y: -4)
             }
             Text(material.name.tr).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)

@@ -119,9 +119,9 @@ struct HouseScanDistanceChip: View {
                 Image(systemName: "arrow.left.and.right").font(.caption2.weight(.bold))
                 Text(Units.length(Double(meters), digits: 1)).font(.caption.weight(.bold).monospacedDigit())
             }
-            .foregroundStyle(good ? Theme.ink : .white)
+            .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 9).padding(.vertical, 5)
-            .background(good ? Theme.orangeSoft : Theme.gold.opacity(0.85), in: Capsule())
+            .background(good ? Theme.success : Theme.gold.opacity(0.85), in: Capsule())
             .accessibilityLabel("До стены")
         }
     }

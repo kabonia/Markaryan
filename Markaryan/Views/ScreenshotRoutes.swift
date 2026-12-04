@@ -345,6 +345,6 @@ struct LiveActivityPreviewRoute: View {
             }
             .padding(16)
         }
-        .background(Color(white: 0.1).ignoresSafeArea())
+        .background(Theme.background.ignoresSafeArea())
     }
 }

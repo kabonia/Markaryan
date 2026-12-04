@@ -40,7 +40,7 @@ struct HouseScanView: View {
     }
 
     private var showsCamera: Bool { phase == .scanning || phase == .control }
-    private var colorScheme: ColorScheme { phase == .scanning ? .dark : .light }
+    private var colorScheme: ColorScheme { .dark }
 
     private var content: some View {
         ZStack {
@@ -126,7 +126,7 @@ struct HouseScanView: View {
     private var intro: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Image(systemName: "house.lodge").font(.system(size: 50, weight: .semibold)).foregroundStyle(Theme.onAccent)
+                Image(systemName: "house.lodge").font(.system(size: 50, weight: .semibold)).foregroundStyle(Theme.orange)
                     .frame(width: 96, height: 96).background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Theme.goldLight.opacity(0.5), lineWidth: 1))
                 Text("3D‑обмер дома").font(.system(.largeTitle, design: .default, weight: .bold)).tracking(-0.5)
@@ -465,7 +465,7 @@ struct CoverageRing: View {
                     context.stroke(path, with: .color(values[i] > 0 ? color : .white.opacity(0.18)), style: StrokeStyle(lineWidth: width, lineCap: .butt))
                 }
             }
-            ring(coverage.walls, outer: radius, width: radius * 0.22, color: Theme.orangeSoft)
+            ring(coverage.walls, outer: radius, width: radius * 0.22, color: Theme.orange)
             ring(coverage.roof, outer: radius * 0.74, width: radius * 0.16, color: Theme.goldLight)
             if let current = coverage.current {
                 let angle = (Double(current) + 0.5) * step

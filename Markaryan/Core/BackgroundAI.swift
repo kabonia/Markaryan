@@ -133,12 +133,12 @@ enum AppAppearance {
         let ink = UIColor(Theme.ink), page = UIColor(Theme.background), accent = UIColor(Theme.orange)
         func serif(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
             let base = UIFont.systemFont(ofSize: size, weight: weight)
-            return base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? base
+            return base
         }
         let bar = UINavigationBarAppearance()
         bar.configureWithDefaultBackground()
         bar.backgroundColor = page.withAlphaComponent(0.94)
-        bar.shadowColor = UIColor(red: 0.24, green: 0.20, blue: 0.12, alpha: 0.10)
+        bar.shadowColor = UIColor.white.withAlphaComponent(0.06)
         bar.titleTextAttributes = [.font: serif(17, .semibold), .foregroundColor: ink]
         bar.largeTitleTextAttributes = [.font: serif(32, .bold), .foregroundColor: ink]
         let edge = bar.copy()
@@ -156,7 +156,7 @@ enum AppAppearance {
         let segments = UISegmentedControl.appearance()
         segments.selectedSegmentTintColor = accent
         segments.backgroundColor = UIColor(Theme.panelRaised)
-        segments.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .selected)
+        segments.setTitleTextAttributes([.foregroundColor: UIColor(Theme.onAccent), .font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .selected)
         segments.setTitleTextAttributes([.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 13, weight: .medium)], for: .normal)
         UISwitch.appearance().onTintColor = accent
         UIPageControl.appearance().currentPageIndicatorTintColor = accent

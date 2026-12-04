@@ -95,7 +95,7 @@ struct QuoteCheckView: View {
                         ForEach(pages.indices, id: \.self) { i in
                             Image(uiImage: pages[i]).resizable().scaledToFill().frame(width: 80, height: 110).clipShape(RoundedRectangle(cornerRadius: 10))
                                 .overlay(alignment: .topTrailing) {
-                                    Button { pages.remove(at: i) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white, Theme.danger).tapArea(14) }.padding(3)
+                                    Button { pages.remove(at: i) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.onAccent, Theme.danger).tapArea(14) }.padding(3)
                                         .accessibilityLabel("Убрать страницу")
                                 }
                         }

@@ -470,7 +470,7 @@ struct PhotoCaptureView: View {
 private struct CaptureHint: ViewModifier {
     var warning = false
     func body(content: Content) -> some View {
-        content.font(.subheadline.weight(.semibold)).foregroundStyle(warning ? Theme.ink : .white).multilineTextAlignment(.center)
+        content.font(.subheadline.weight(.semibold)).foregroundStyle(warning ? Theme.onAccent : .white).multilineTextAlignment(.center)
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(warning ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.black.opacity(0.5)), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }

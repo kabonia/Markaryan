@@ -161,7 +161,7 @@ struct PhotoDesignView: View {
                         Button { Haptics.tap(); withAnimation(.snappy) { mode = item } } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.title.tr).font(.subheadline.weight(.semibold))
-                                Text(item.subtitle.tr).font(.caption2).foregroundStyle(mode == item ? .black.opacity(0.7) : Theme.muted).fixedSize(horizontal: false, vertical: true)
+                                Text(item.subtitle.tr).font(.caption2).foregroundStyle(mode == item ? Theme.onAccent.opacity(0.7) : Theme.muted).fixedSize(horizontal: false, vertical: true)
                             }
                             .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading).padding(12)
                             .foregroundStyle(mode == item ? Theme.onAccent : Theme.ink)
@@ -579,7 +579,7 @@ struct BeforeAfterSlider: View {
                 Image(uiImage: before).resizable().scaledToFill().frame(width: width, height: height).clipped()
                     .mask(alignment: .leading) { Rectangle().frame(width: max(0, width * split)) }
                 Rectangle().fill(.white).frame(width: 2, height: height).offset(x: width * split - 1)
-                Image(systemName: "arrow.left.and.right").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+                Image(systemName: "arrow.left.and.right").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
                     .frame(width: 34, height: 34).background(.white, in: Circle()).shadow(radius: 4)
                     .offset(x: width * split - 17)
                 Text("БЫЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 7).padding(.vertical, 4)

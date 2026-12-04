@@ -345,7 +345,7 @@ struct PanoramaCaptureView: View {
                 }
             }
             if let hint = model.hint {
-                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.danger.opacity(0.85), in: Capsule())
                     .padding(.horizontal, 16)
             }

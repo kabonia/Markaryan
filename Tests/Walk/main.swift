@@ -82,4 +82,34 @@ check(two.count == 2 && two[0].from.point.distance(to: two[1].from.point) > 1.5,
 let lRoom = WalkMap(rooms: [room("Г‑комната", [(0, 0), (6, 0), (6, 2), (2, 2), (2, 6), (0, 6)], extra: [segment(.door, 5, 0, 5.8, 0)])])
 for s in lRoom.tour() { check(lRoom.clearPath(s.from.point, s.to.point), "L-room shot path is clear") }
 
+// Улица: участок, терраса у входа, выход через входную дверь и маршрут «изнутри — наружу».
+guard let site = WalkSite(map: map) else { fatalError("FAIL: the house has a site") }
+check(site.room == 0 && site.door != nil, "exit is the living room entrance")
+near(site.out.x, 0, 1e-9, "exit looks down the plan (x)")
+near(site.out.y, 1, 1e-9, "exit looks down the plan (y)")
+check(site.terrace.count == 4 && site.terrace.allSatisfy { map.room(at: $0) == nil }, "terrace is outside the rooms")
+check(site.contains(site.pose(.facade, map: map).point) && site.contains(site.pose(.yard, map: map).point), "stops are on the plot")
+check(map.room(at: site.pose(.door, map: map).point) == 0, "door stop is inside the living room")
+// Через дверь — на террасу и дальше до забора.
+p = PlanPoint(x: 1.4, y: 2.2)
+for _ in 0..<400 { p = site.move(in: map, from: p, by: PlanPoint(x: 0, y: 0.05)) }
+check(map.room(at: p) == nil && p.y > 10, "walked out through the entrance to the fence: \(p)")
+check(p.y <= site.plot.maxY - WalkSite.fenceInset + 1e-6, "the fence stops the walk: \(p)")
+// Снаружи к стене дома — не ближе её толщины.
+p = PlanPoint(x: 3, y: 5)
+for _ in 0..<100 { p = site.move(in: map, from: p, by: PlanPoint(x: 0, y: -0.05)) }
+check(p.y >= 3 + WalkSite.standoff - 1e-6 && p.y < 3.7, "outside, the wall keeps its distance: \(p)")
+// И обратно в дом через дверь.
+p = PlanPoint(x: 1.4, y: 5)
+for _ in 0..<100 { p = site.move(in: map, from: p, by: PlanPoint(x: 0, y: -0.05)) }
+check(map.room(at: p) == 0, "walked back in through the entrance: \(p)")
+// Шаги маршрута.
+check(!WalkGoal.reached(.exit, pose: site.pose(.door, map: map), site: site, map: map, turned: 0, walked: 0), "at the door — not out yet")
+check(WalkGoal.reached(.exit, pose: site.pose(.terrace, map: map), site: site, map: map, turned: 0, walked: 0), "on the terrace — out")
+check(WalkGoal.reached(.facade, pose: site.pose(.facade, map: map), site: site, map: map, turned: 0, walked: 0), "facade stop faces the house")
+check(WalkGoal.reached(.yard, pose: site.pose(.yard, map: map), site: site, map: map, turned: 0, walked: 0), "yard stop is beside the house")
+check(site.renderSpots(map: map).count >= 2, "street render spots")
+// Дом без двери наружу: участок всё равно есть, выход — переходом.
+check(WalkSite(map: single)?.door == nil && WalkSite(map: single) != nil, "no entrance door — still a site")
+
 print("Walkthrough tests passed: \(passed)")
