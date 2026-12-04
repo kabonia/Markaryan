@@ -83,6 +83,12 @@ struct ProStudioView: View {
                     configure: ((ProStudioController) -> Void)? = nil) {
         self.persist = persist
         self.configure = configure
+        // Внутри автозамыкания: студия и сцена дома строятся один раз, а не при каждой перерисовке родителя.
+        _studio = StateObject(wrappedValue: Self.makeStudio(plans: plans, focus: focus, title: title, house: house, startOutside: startOutside))
+    }
+
+    @MainActor private static func makeStudio(plans: [FloorPlan], focus: (FloorPlan.ID, UUID?)?, title: String, house: HouseResult?,
+                                               startOutside: Bool) -> ProStudioController {
         let rooms = StudioRoom.rooms(plans, focus: focus.map { (room: $0.0, proposal: $0.1) })
         let result = house ?? DemoContent.house()
         let twin = HouseTwin.from(result).map(TwinEdits.applied).map { twin in
@@ -90,7 +96,7 @@ struct ProStudioView: View {
         }
         let controller = ProStudioController(rooms: rooms, title: title, twin: twin, twinIsSample: house == nil, startOutside: startOutside)
         if let focus, let index = rooms.firstIndex(where: { $0.id == focus.0 }) { controller.focus = index }
-        _studio = StateObject(wrappedValue: controller)
+        return controller
     }
 
     var body: some View {
