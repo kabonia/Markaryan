@@ -389,3 +389,79 @@ extension View {
     /// Shows the explanation of this function on entry until the person taps «Больше не показывать»; «?» opens it again.
     func featureIntro(_ intro: FeatureIntro) -> some View { modifier(FeatureIntroModifier(intro: intro)) }
 }
+
+/// Памятка «как пользоваться» прямо на экране функции: шаги по порядку, совет и ролик.
+/// Свёрнута в одну строку, когда человек её уже прочитал; раскрывается касанием.
+struct FeatureGuideCard: View {
+    let intro: FeatureIntro
+    @State private var expanded: Bool
+    @State private var showVideo = false
+
+    init(_ intro: FeatureIntro) {
+        self.intro = intro
+        _expanded = State(initialValue: !UserDefaults.standard.bool(forKey: "guide.collapsed.\(intro.rawValue)"))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { expanded.toggle() }
+                UserDefaults.standard.set(!expanded, forKey: "guide.collapsed.\(intro.rawValue)")
+                Haptics.tap()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "list.number").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
+                        .frame(width: 34, height: 34).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Как это работает").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("Шагов: \(intro.steps.count)").font(.caption).foregroundStyle(Theme.muted)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .padding(14).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(expanded ? "Свернуть" : "Развернуть")
+
+            if expanded {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(intro.steps.enumerated()), id: \.offset) { i, step in
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(spacing: 0) {
+                                Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                                    .frame(width: 24, height: 24).background(Theme.orange, in: Circle())
+                                if i < intro.steps.count - 1 {
+                                    Rectangle().fill(Theme.orange.opacity(0.22)).frame(width: 2).frame(maxHeight: .infinity)
+                                }
+                            }
+                            .frame(width: 34)
+                            Text(step.tr).font(.subheadline).foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.top, 2).padding(.bottom, i < intro.steps.count - 1 ? 14 : 0)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    if let tip = intro.tip {
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: "lightbulb.fill").font(.caption).foregroundStyle(Theme.muted).frame(width: 34)
+                            Text(tip.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.top, 14)
+                    }
+                    Button { showVideo = true } label: {
+                        Label("Показать на примере", systemImage: "play.circle.fill").font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.orange).padding(.leading, 46).padding(.top, 14)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14).padding(.bottom, 16)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .panelCard(20)
+        .sheet(isPresented: $showVideo) { FeatureIntroSheet(intro: intro) }
+    }
+}

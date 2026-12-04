@@ -49,7 +49,9 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug \
-            -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | tail -5
+            -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
+            || { grep -E "error:" build.log | sort -u | head -40; tail -5 build.log; exit 1; }
+          tail -3 build.log
       - name: Скриншоты (RU и EN)
         run: |
           ROUTES=$(cat .github/ui-shots.request | grep -v '^#' | grep -v '^frames:' | grep -v '^ipad' | grep -v '^duo:' | grep -v '^video:' | tr '\n' ' ')

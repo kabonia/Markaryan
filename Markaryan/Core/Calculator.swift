@@ -353,7 +353,7 @@ struct SavedCalculation: Codable, Identifiable {
 }
 
 
-extension CalculatorKind {
+extension CalculationKind {
     /// Строки результата, которые реально покупают. Промежуточные величины (объём по геометрии,
     /// масса до округления в мешки) в закупку и поиск цен не идут — иначе один материал считается дважды.
     var purchasableLabels: Set<String> {
@@ -374,7 +374,7 @@ extension CalculatorKind {
 }
 
 extension CalculationResult {
-    func purchasableLines(for kind: CalculatorKind) -> [ResultLine] {
+    func purchasableLines(for kind: CalculationKind) -> [ResultLine] {
         lines.filter { $0.value > 0 && kind.purchasableLabels.contains($0.label) }
     }
 }
