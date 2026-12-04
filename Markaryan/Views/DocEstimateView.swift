@@ -84,7 +84,9 @@ struct DocEstimateProgressCard: View {
                 Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
                 Button("Убрать") { center.delete(job.id) }.font(.subheadline.weight(.semibold))
             } else {
-                let current = stages.firstIndex { $0.0 == job.stage } ?? -1
+                // Сервер шлёт ещё «logistics» (техника и доставка — часть норм) и «resume» (продолжение чтения).
+                let stageKey = job.stage == "logistics" ? "norms" : job.stage == "resume" ? "read" : job.stage
+                let current = stages.firstIndex { $0.0 == stageKey } ?? -1
                 ForEach(Array(stages.enumerated()), id: \.offset) { index, stage in
                     if stage.0 != "additions" || job.stage == "additions" {
                         HStack(spacing: 10) {

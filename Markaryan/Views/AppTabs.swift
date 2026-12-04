@@ -284,7 +284,7 @@ private struct ProjectTaskRow: View {
                     .lineLimit(1)
                 if let dueDate = task.dueDate {
                     Label(dueDate.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
-                        .foregroundStyle(dueDate < .now && task.status != .done ? Theme.danger : Theme.muted)
+                        .foregroundStyle(dueDate < Calendar.current.startOfDay(for: .now) && task.status != .done ? Theme.danger : Theme.muted)
                 }
             }
             .font(.caption).foregroundStyle(Theme.muted)
@@ -558,7 +558,7 @@ struct AppTabRow: View {
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted.opacity(0.55))

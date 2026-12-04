@@ -96,7 +96,7 @@ struct PhotoDesignView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ФОТО → НОВЫЙ ДИЗАЙН").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Theme.sky)
+            Text("ФОТО → НОВЫЙ ДИЗАЙН").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Theme.orange)
             Text("Снимите помещение —\nувидьте его обновлённым").font(.title2.bold())
             Text("1. Снимите или выберите фото. 2. Укажите, что на нём, и выберите стиль. 3. Нажмите «Сгенерировать». ИИ сохранит стены, окна и ракурс, а отделку, мебель и свет сделает в выбранном стиле. Все результаты сохраняются на iPhone.")
                 .font(.subheadline).foregroundStyle(Theme.muted)
@@ -118,7 +118,7 @@ struct PhotoDesignView: View {
                 Button { showCamera = true } label: {
                     Label(source == nil ? "Снять сейчас" : "Новое фото", systemImage: "camera.fill").font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.onAccent)
-                        .background(Theme.sky, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        .background(Theme.orange, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 }
                 .buttonStyle(PremiumPressStyle())
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
@@ -138,14 +138,14 @@ struct PhotoDesignView: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Что на фото").font(.headline)
-                    .foregroundStyle(room == nil ? Theme.sky : Theme.ink)
+                    .foregroundStyle(room == nil ? Theme.orange : Theme.ink)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(PhotoDesignRoom.allCases) { item in
                             Button { Haptics.tap(); withAnimation(.snappy) { room = item } } label: {
                                 Label(item.title.tr, systemImage: item.icon).font(.subheadline.weight(.medium))
                                     .padding(.horizontal, 12).padding(.vertical, 9)
-                                    .background(room == item ? Theme.sky : Theme.panel, in: Capsule()).overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
+                                    .background(room == item ? Theme.orange : Theme.panel, in: Capsule()).overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
                                     .foregroundStyle(room == item ? Theme.onAccent : Theme.ink)
                             }
                             .buttonStyle(.plain)
@@ -164,7 +164,7 @@ struct PhotoDesignView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading).padding(12)
                             .foregroundStyle(mode == item ? Theme.onAccent : Theme.ink)
-                            .background(mode == item ? Theme.sky : Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(mode == item ? Theme.orange : Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -172,7 +172,7 @@ struct PhotoDesignView: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text(mode == .redesign ? "Стиль" : "Стиль (необязательно)").font(.headline)
-                    .foregroundStyle(mode == .redesign && style == nil ? Theme.sky : Theme.ink)
+                    .foregroundStyle(mode == .redesign && style == nil ? Theme.orange : Theme.ink)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         if mode == .refine {
@@ -184,7 +184,7 @@ struct PhotoDesignView: View {
                                 }
                                 .padding(8)
                                 .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(style == nil ? Theme.sky : .clear, lineWidth: 2))
+                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(style == nil ? Theme.orange : .clear, lineWidth: 2))
                             }
                             .buttonStyle(.plain)
                         }
@@ -220,7 +220,7 @@ struct PhotoDesignView: View {
                 .disabled(isLoading || missingChoice != nil)
                 .opacity(isLoading || missingChoice != nil ? 0.5 : 1)
             if let missingChoice, !isLoading {
-                Label(missingChoice.tr, systemImage: "hand.point.up.left.fill").font(.caption).foregroundStyle(Theme.sky)
+                Label(missingChoice.tr, systemImage: "hand.point.up.left.fill").font(.caption).foregroundStyle(Theme.orange)
             }
             // Ремонт по этому же фото: размеры комнаты → материалы, цены, смета (без лидара).
             if let source {
@@ -236,7 +236,7 @@ struct PhotoDesignView: View {
     @ViewBuilder private var savedDesigns: some View {
         if !library.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("МОИ ДИЗАЙНЫ ПО ФОТО").font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(Theme.sky)
+                Text("МОИ ДИЗАЙНЫ ПО ФОТО").font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(Theme.orange)
                 ForEach(library) { item in
                     Button { open(item) } label: { PhotoDesignRow(record: item) }
                         .buttonStyle(PremiumCardPressStyle())
@@ -251,7 +251,7 @@ struct PhotoDesignView: View {
 
     private var loadingCard: some View {
         HStack(spacing: 12) {
-            ProgressView().tint(Theme.sky)
+            ProgressView().tint(Theme.orange)
             VStack(alignment: .leading, spacing: 3) {
                 Text("ИИ создаёт дизайн").font(.subheadline.weight(.semibold))
                 Text("Обычно 20–60 секунд. Не сворачивайте приложение.").font(.caption).foregroundStyle(Theme.muted)
@@ -264,7 +264,7 @@ struct PhotoDesignView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("РЕЗУЛЬТАТ").font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(Theme.sky)
+                    Text("РЕЗУЛЬТАТ").font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(Theme.orange)
                     Text("\(room?.title ?? "Дизайн")\(style.map { " · \($0.title)" } ?? "")").font(.headline)
                 }
                 Spacer()
@@ -284,20 +284,20 @@ struct PhotoDesignView: View {
                         ForEach(Array(results.enumerated()), id: \.offset) { index, image in
                             Image(uiImage: image).resizable().scaledToFill().frame(width: 74, height: 56).clipped()
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(index == shown ? Theme.sky : .clear, lineWidth: 2))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(index == shown ? Theme.orange : .clear, lineWidth: 2))
                                 .onTapGesture { withAnimation(.snappy) { shown = index } }
                         }
                     }
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("ВНЕСТИ ПРАВКУ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.sky)
+                Text("ВНЕСТИ ПРАВКУ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.orange)
                 TextField("Например: сделай стены темнее, убери люстру, добавь растения", text: $correction, axis: .vertical)
                     .lineLimit(1...4).padding(12).background(Theme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 Button { correct(after) } label: {
                     Label("Применить к этому варианту", systemImage: "wand.and.rays").font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity).padding(13).foregroundStyle(Theme.onAccent)
-                        .background(Theme.sky, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(Theme.orange, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(PremiumPressStyle())
                 .disabled(isLoading || correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -585,7 +585,7 @@ struct BeforeAfterSlider: View {
                     .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white)
                     .frame(maxHeight: .infinity, alignment: .top).padding(10)
                 Text("СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 7).padding(.vertical, 4)
-                    .background(Theme.sky, in: Capsule()).foregroundStyle(Theme.onAccent)
+                    .background(Theme.orange, in: Capsule()).foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(10)
             }
             .contentShape(Rectangle())

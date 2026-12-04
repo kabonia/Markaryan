@@ -35,7 +35,7 @@ enum ObjectPurchase {
         if let object = store.activeProjectID {
             for link in ObjectLinks.shared.items(in: object, kind: .calculation) {
                 guard let calc = store.calculations.first(where: { $0.id.uuidString == link.itemID }) else { continue }
-                for l in calc.result.lines where !["м²", "м", "%", "мм", "°", ""].contains(l.unit) && l.value > 0 {
+                for l in calc.result.purchasableLines(for: calc.kind) {
                     add(PurchaseLine(name: "\(calc.kind.title): \(l.label)", quantity: l.value, unit: l.unit, from: [calc.kind.title]))
                 }
             }
@@ -188,7 +188,7 @@ struct EstimateToObjectButtons: View {
     private func toBudget() {
         for section in result.sections where section.total > 0 {
             let id = "estimate-\(section.title)"
-            if let index = store.budgetItems.firstIndex(where: { $0.id == id }) {
+            if let index = store.budgetItems.firstIndex(where: { $0.id == id || $0.title == section.title }) {
                 store.budgetItems[index].planned = section.total.rounded()
             } else {
                 var item = ProjectBudgetItem(id: id, title: section.title)
@@ -345,7 +345,9 @@ struct ContractorLinkButton: View {
                 y += rect.height + 3
             }
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Объект — \(store.projectDisplayName).pdf")
+        // «/» и «:» в названии объекта ломают путь файла — заменяем.
+        let safeName = store.projectDisplayName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Объект — \(safeName).pdf")
         do { try data.write(to: url); return url } catch { return nil }
     }
 }

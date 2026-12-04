@@ -351,3 +351,30 @@ struct SavedCalculation: Codable, Identifiable {
         return parts.joined(separator: "\n")
     }
 }
+
+
+extension CalculatorKind {
+    /// Строки результата, которые реально покупают. Промежуточные величины (объём по геометрии,
+    /// масса до округления в мешки) в закупку и поиск цен не идут — иначе один материал считается дважды.
+    var purchasableLabels: Set<String> {
+        switch self {
+        case .slab, .strip, .piles: return ["Бетон с запасом"]
+        case .masonry: return ["Блоки с запасом", "Мешки по 25 кг"]
+        case .screed, .plaster: return ["Мешки к покупке"]
+        case .paint: return ["Банки к покупке"]
+        case .tiles: return ["Упаковки к покупке", "Мешки клея"]
+        case .rebar: return ["Масса к покупке"]
+        case .roof: return ["Покрытие с запасом"]
+        case .concreteMix: return ["Мешки цемента", "Песок", "Щебень"]
+        case .drywall: return ["Листы с запасом", "Саморезы"]
+        case .insulation: return ["Упаковки к покупке"]
+        case .fence: return ["Листы профнастила", "Столбы", "Лаги (профтруба)", "Бетон для столбов"]
+        }
+    }
+}
+
+extension CalculationResult {
+    func purchasableLines(for kind: CalculatorKind) -> [ResultLine] {
+        lines.filter { $0.value > 0 && kind.purchasableLabels.contains($0.label) }
+    }
+}

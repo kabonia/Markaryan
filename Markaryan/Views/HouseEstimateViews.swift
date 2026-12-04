@@ -272,6 +272,7 @@ struct HouseEstimateParamsView: View {
     @State private var error: String?
     @State private var result: DocEstimateResult?
     @State private var aiSent = false
+    @State private var sendingAI = false
     @FocusState private var focused: String?
 
     var body: some View {
@@ -369,7 +370,7 @@ struct HouseEstimateParamsView: View {
                     Button { Task { await sendToAI() } } label: {
                         SecondaryActionLabel(title: aiSent ? "Отправлено ИИ‑сметчику" : "Точный расчёт ИИ‑сметчиком", icon: "doc.text.magnifyingglass")
                     }
-                    .buttonStyle(PremiumPressStyle()).disabled(!canCalculate || aiSent)
+                    .buttonStyle(PremiumPressStyle()).disabled(!canCalculate || aiSent || sendingAI)
                     Text("ИИ‑сметчик пересчитает дом по описанию с поиском цен под ваш объект — за кредиты, 10–30 минут. Результат появится в «Смета по документам».")
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
@@ -420,6 +421,10 @@ struct HouseEstimateParamsView: View {
     }
 
     private func sendToAI() async {
+        // Второе нажатие, пока запрос уходит, не должно создавать вторую платную задачу.
+        guard !sendingAI else { return }
+        sendingAI = true
+        defer { sendingAI = false }
         focused = nil; error = nil
         do {
             _ = try await DocEstimateCenter.shared.start(title: "Дом \(CalculationEngine.format(p.length))×\(CalculationEngine.format(p.width))", city: store.projectCity,

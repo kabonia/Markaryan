@@ -66,7 +66,7 @@ struct RoomMaterialsView: View {
         }
         .onChange(of: works) { _, value in
             if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: "roomWorks.\(plan.id.uuidString)") }
-            estimate = nil
+            estimate = nil; addedToBudget = false
         }
         .onAppear { if render == nil { render = RoomLookStore.load(plan.id); before = RoomLookStore.loadBase(plan.id) } }
         .sheet(isPresented: $openedRender) {

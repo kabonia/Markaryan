@@ -85,7 +85,8 @@ final class BillingCenter: ObservableObject {
         if let answer = try? await URLSession.shared.data(for: request(base, "v1/billing/me")), (answer.1 as? HTTPURLResponse)?.statusCode == 200 {
             me = try? JSONDecoder().decode(BillingMe.self, from: answer.0)
         }
-        if !russia, storeProducts.isEmpty, let ids = me?.products.compactMap(\.apple), !ids.isEmpty {
+        // Покупки — через App Store во всех странах, в том числе в России: экран предлагает только их.
+        if storeProducts.isEmpty, let ids = me?.products.compactMap(\.apple), !ids.isEmpty {
             storeProducts = ((try? await Product.products(for: ids)) ?? []).sorted { $0.price < $1.price }
         }
         if let subscription = storeProducts.first(where: { BillingView.hasFreeTrial($0) })?.subscription {
@@ -157,6 +158,8 @@ struct BillingView: View {
     @State private var copied = false
 
     /// Платные функции: ключ прайса, название, пояснение, значок.
+    /// Под каким ключом сервер хранит остаток пакета: цены материалов продаются позициями.
+    static func packKey(_ kind: String) -> String { kind == "priceEstimate25" ? "priceEstimateItem" : kind }
     static let functions: [(key: String, title: String, note: String, icon: String)] = [
         ("houseScan", "3D‑обмер дома", "стены, окна, двери и крыша по фото", "house.lodge.fill"),
         ("json", "Дизайн‑проект комнаты", "стиль, мебель, отделка по скану", "paintpalette.fill"),
@@ -341,7 +344,7 @@ struct BillingView: View {
         if let packs = billing.me?.packs, !packs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("ВАШИ ПАКЕТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
-                ForEach(BillingView.functions.filter { (packs[$0.key] ?? 0) > 0 && $0.title != "План квартиры по картинке" }, id: \.title) { item in
+                ForEach(BillingView.functions.filter { (packs[BillingView.packKey($0.key)] ?? 0) > 0 && $0.title != "План квартиры по картинке" }, id: \.title) { item in
                     HStack(spacing: 10) {
                         Image(systemName: item.icon).font(.subheadline).foregroundStyle(Theme.orange).frame(width: 26)
                         Text(item.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
@@ -518,7 +521,7 @@ struct PaidNote: View {
     @ObservedObject private var billing = BillingCenter.shared
     let kind: String
     var body: some View {
-        if let packs = billing.me?.packs?[kind], packs > 0, billing.me?.enabled == true {
+        if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
             HStack(spacing: 6) { Text("Из пакета").font(.caption).foregroundStyle(Theme.muted); PackTag(count: packs) }
         } else if let credits = billing.credits(for: kind) {
             HStack(spacing: 6) {

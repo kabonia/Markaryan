@@ -178,7 +178,7 @@ struct HomeWelcomeCard: View {
         ZStack(alignment: .topLeading) {
             ShowcaseVideo(name: "w1-living", active: !paused)
             LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.22),
-                                   .init(color: .clear, location: 0.34), .init(color: Color(red: 0.02, green: 0.06, blue: 0.05).opacity(0.93), location: 0.78)],
+                                   .init(color: .clear, location: 0.26), .init(color: Color.black.opacity(0.88), location: 0.62)],
                            startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 10) {
                 Text(String(format: "ДОБРО ПОЖАЛОВАТЬ В %@".tr, Brand.name.uppercased()))

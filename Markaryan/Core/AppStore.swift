@@ -368,8 +368,10 @@ import UIKit
         return name.isEmpty ? "Мой объект" : name
     }
     var projectCity: String {
-        let city = passport.address.trimmingCharacters(in: .whitespacesAndNewlines)
-        return city.isEmpty ? (userRegion?.city ?? Brand.city) : city
+        // Город для цен — выбранный регион; адрес объекта (улица, дом) городом не считается.
+        if let city = userRegion?.city.trimmingCharacters(in: .whitespacesAndNewlines), !city.isEmpty { return city }
+        let address = passport.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        return address.isEmpty ? Brand.city : address
     }
     var projectProgress: Double {
         milestones.isEmpty ? 0 : Double(milestones.filter(\.completed).count) / Double(milestones.count)

@@ -341,7 +341,7 @@ struct HelperChatView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } }
                 if !helper.messages.isEmpty {
-                    ToolbarItem(placement: .topBarLeading) { Button("Очистить") { helper.messages.removeAll() } }
+                    ToolbarItem(placement: .topBarLeading) { Button("Очистить") { helper.messages.removeAll() }.disabled(helper.isThinking) }
                 }
             }
             .onChange(of: photo) { _, item in

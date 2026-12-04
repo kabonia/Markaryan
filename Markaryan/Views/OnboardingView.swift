@@ -497,7 +497,7 @@ struct OnboardingDust: View {
                     let y = size.height - ((t * speed + Double(i) * 61).truncatingRemainder(dividingBy: size.height + 20))
                     let r = 0.7 + (sin(seed * 3.1) * 0.5 + 0.5) * 1.5
                     let alpha = 0.15 + 0.3 * (sin(t * 1.1 + seed) * 0.5 + 0.5)
-                    ctx.fill(Path(ellipseIn: CGRect(x: x + 6 * sin(t * 0.5 + seed), y: y, width: r * 2, height: r * 2)), with: .color(Lux.goldBright.opacity(alpha)))
+                    ctx.fill(Path(ellipseIn: CGRect(x: x + 6 * sin(t * 0.5 + seed), y: y, width: r * 2, height: r * 2)), with: .color(Color.white.opacity(alpha * 0.7)))
                 }
             }
         }
@@ -765,10 +765,10 @@ struct OnboardingSuccessBurst: View {
                 let r = min(size.width, size.height) * 0.3
                 let ring = min(1, max(0, t / 0.7))
                 ctx.fill(Path(ellipseIn: CGRect(x: c.x - r * 1.6, y: c.y - r * 1.6, width: r * 3.2, height: r * 3.2)), with: .radialGradient(
-                    Gradient(colors: [Lux.goldMid.opacity(0.35), .clear]), center: c, startRadius: 0, endRadius: r * 1.6))
+                    Gradient(colors: [Color.white.opacity(0.16), .clear]), center: c, startRadius: 0, endRadius: r * 1.6))
                 var arc = Path()
                 arc.addArc(center: c, radius: r, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * ring), clockwise: false)
-                ctx.stroke(arc, with: .linearGradient(Gradient(colors: [Lux.goldBright, Lux.goldMid, Lux.goldBright]), startPoint: CGPoint(x: c.x - r, y: c.y - r), endPoint: CGPoint(x: c.x + r, y: c.y + r)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                ctx.stroke(arc, with: .linearGradient(Gradient(colors: [Theme.orangeSoft, Color(red: 0.45, green: 0.85, blue: 0.70), Theme.orangeSoft]), startPoint: CGPoint(x: c.x - r, y: c.y - r), endPoint: CGPoint(x: c.x + r, y: c.y + r)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 let check = min(1, max(0, (t - 0.55) / 0.35))
                 if check > 0 {
                     let a = CGPoint(x: c.x - r * 0.42, y: c.y + r * 0.02), b = CGPoint(x: c.x - r * 0.1, y: c.y + r * 0.32), e = CGPoint(x: c.x + r * 0.45, y: c.y - r * 0.3)
@@ -787,7 +787,7 @@ struct OnboardingSuccessBurst: View {
                         let alpha = max(0, 1 - burst / 2.2)
                         let size = 2.5 + (sin(seed * 5.3) * 0.5 + 0.5) * 3
                         ctx.fill(Path(ellipseIn: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)),
-                                 with: .color((i % 3 == 0 ? Color.white : Lux.goldBright).opacity(alpha)))
+                                 with: .color((i % 3 == 0 ? Color.white : Color(red: 0.45, green: 0.85, blue: 0.70)).opacity(alpha)))
                     }
                 }
             }

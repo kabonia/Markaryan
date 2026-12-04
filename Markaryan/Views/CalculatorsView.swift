@@ -534,7 +534,7 @@ struct CalculatorView: View {
         guard let base = AIServerConfig.marketURL else { return }
         pricing = true; priceError = nil
         defer { pricing = false }
-        let items = result.lines.filter { !$0.unit.isEmpty && $0.value > 0 && !["%", "м²", "м", "мм", "°"].contains($0.unit) }
+        let items = result.purchasableLines(for: kind)
             .map { MarketEstimateRequestItem(name: "\(kind.title): \($0.label)", kind: "material", unit: $0.unit, quantity: ($0.value * 10).rounded() / 10) }
         guard !items.isEmpty else { priceError = "В этом расчёте нет материалов для поиска цен."; return }
         do {
@@ -771,7 +771,7 @@ struct AIAssistantView: View {
         let photo = attachedPhoto
         prompt = ""; error = nil; isLoading = true; inputFocused = false; attachedPhoto = nil
         messages.append(AssistantChatMessage(role: .client, text: question, image: photo))
-        let city = store.passport.address
+        let city = store.projectCity
         let fullContext = context.withCity(city)
         Task {
             if let stream = store.streamAssistant(question: question, context: fullContext, history: previous, image: photo) {

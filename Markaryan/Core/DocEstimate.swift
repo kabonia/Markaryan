@@ -364,7 +364,7 @@ final class DocEstimateCenter: ObservableObject {
     static func liveStep(_ stage: String) -> Int {
         switch stage {
         case "merge": return 1
-        case "norms": return 2
+        case "norms", "logistics": return 2
         case "prices": return 3
         case "audit", "additions": return 4
         case "verify": return 5

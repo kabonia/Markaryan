@@ -21,7 +21,7 @@ enum SpokenNumber {
         guard var value = Double(raw) else { return nil }
         let tail = lower[range.upperBound...].prefix(14)
         if tail.contains("млн") || tail.contains("миллион") || tail.contains("million") { value *= 1_000_000 }
-        else if tail.contains("тыс") || tail.hasPrefix("к") || tail.hasPrefix(" к") || tail.contains("thousand") || tail.hasPrefix("k") { value *= 1_000 }
+        else if tail.contains("тыс") || tail.contains("thousand") || tail.range(of: #"^\s*[кk](\s|\.|,|$)"#, options: .regularExpression) != nil { value *= 1_000 }
         return value
     }
 }
@@ -262,7 +262,7 @@ struct ObjectDashboard: View {
                         Spacer()
                         if let due = task.dueDate {
                             Text(due.formatted(.dateTime.day().month(.abbreviated))).font(.caption.weight(.semibold))
-                                .foregroundStyle(due < Date() ? Theme.danger : Theme.muted)
+                                .foregroundStyle(due < Calendar.current.startOfDay(for: Date()) ? Theme.danger : Theme.muted)
                         }
                     }
                 }
