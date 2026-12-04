@@ -281,6 +281,7 @@ struct HouseEstimateParamsView: View {
                 SectionTitle(eyebrow: "Смета дома", title: "Опишите дом — посчитаем всё")
                 StepsBar(steps: ["Опишите дом", "Смета"], current: busy || result != nil ? 1 : 0,
                          hint: busy ? "считаем смету…" : "впишите размеры и выберите фундамент, стены и крышу — внизу «Рассчитать смету»")
+                FeatureGuideCard(.houseEstimate)
                 RegionChip()
                 Text("Объёмы считаются по размерам дома: периметр, стены за вычетом окон, кровля по скатам, фундамент. Цены — реальные предложения вашего города, обновляются раз в неделю.")
                     .font(.subheadline).foregroundStyle(Theme.muted)

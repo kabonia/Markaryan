@@ -61,6 +61,7 @@ struct MetalEstimateParamsView: View {
                 SectionTitle(eyebrow: "Металлоконструкции", title: "Посчитаем по весу металла")
                 StepsBar(steps: ["Опишите конструкцию", "Смета"], current: busy || result != nil ? 1 : 0,
                          hint: busy ? "считаем смету…" : "впишите размеры и выберите профиль — внизу «Рассчитать смету»")
+                FeatureGuideCard(.metalEstimate)
                 RegionChip()
                 Text("Металл считается по длине каждого профиля и весу метра, работа — по тоннам, окраска — по площади поверхности. Цены — реальные предложения вашего города, раз в неделю.")
                     .font(.subheadline).foregroundStyle(Theme.muted)

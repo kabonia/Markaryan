@@ -204,6 +204,7 @@ struct PhotoCountView: View {
                 SectionTitle(eyebrow: "Счёт по камере", title: "Наведите камеру —\nИИ посчитает")
                 StepsBar(steps: ["Снимите", "Проверьте метки", "Итог"], current: session.parts.isEmpty ? 0 : 1,
                          hint: session.parts.isEmpty ? "наведите камеру на пачку с торца или выберите фото" : "поправьте метки касанием — итог и цена внизу")
+                FeatureGuideCard(.photoCount)
                 Text("Снимайте прямо с камеры или загружайте фото. Большую пачку снимайте по частям — итог сложится сам.").font(.subheadline).foregroundStyle(Theme.muted)
 
                 Button { showLiveCamera = true } label: {

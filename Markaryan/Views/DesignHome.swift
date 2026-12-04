@@ -10,6 +10,7 @@ struct FloorPlansView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if store.floorPlans.isEmpty { DesignStudioHero() } else { myRooms }
+                FeatureGuideCard(.design)
                 newRoom
                 more
                 if store.floorPlans.isEmpty {
@@ -63,19 +64,19 @@ struct FloorPlansView: View {
                 Button { store.showRoomScan = true } label: {
                     startRow(icon: "cube.transparent", title: "Сканировать", subtitle: "iPhone Pro с лидаром: стены, окна, двери и мебель за минуту")
                 }
-                Divider().padding(.leading, 62)
+                Divider().padding(.leading, 68)
                 Button { store.showAR = true } label: {
                     startRow(icon: "point.topleft.down.to.point.bottomright.curvepath", title: "Обвести камерой", subtitle: "Любой iPhone: отметьте углы пола")
                 }
-                Divider().padding(.leading, 62)
+                Divider().padding(.leading, 68)
                 NavigationLink { ManualRoomView() } label: {
                     startRow(icon: "square.dashed", title: "Ввести размеры", subtitle: "Ширина, длина и потолок — рулеткой или из плана")
                 }
-                Divider().padding(.leading, 62)
+                Divider().padding(.leading, 68)
                 NavigationLink { PlanFromImageView() } label: {
                     startRow(icon: "doc.viewfinder", title: "По картинке плана", subtitle: "Фото или скриншот плана квартиры — ИИ прочитает комнаты")
                 }
-                Divider().padding(.leading, 62)
+                Divider().padding(.leading, 68)
                 NavigationLink { RoomTemplatesView() } label: {
                     startRow(icon: "square.grid.2x2", title: "Готовая комната", subtitle: "16 планировок с мебелью и отделкой")
                 }
@@ -89,8 +90,8 @@ struct FloorPlansView: View {
 
     private func startRow(icon: String, title: String, subtitle: String) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.orange)
-                .frame(width: 34, height: 34)
+            Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Theme.orange)
+                .frame(width: 40, height: 40).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
                 Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
@@ -152,26 +153,26 @@ struct FloorPlansView: View {
 /// Top of the Design tab.
 struct DesignStudioHero: View {
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [Color(red: 0.20, green: 0.17, blue: 0.14), Color(red: 0.07, green: 0.12, blue: 0.11)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            StyleRoomIllustration(palette: ["#E9E4DC", "#B89C7D", "#3D3F42", "#C8A15A"])
-                .frame(width: 210, height: 150)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .rotationEffect(.degrees(-5))
-                .offset(x: 150, y: -70)
-                .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
-            Glow(color: Theme.orange.opacity(0.28), size: 280).offset(x: 170, y: -120)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("ПЛАНИРОВКА И ДИЗАЙН").font(.caption2.weight(.bold)).tracking(1.4).foregroundStyle(Theme.muted)
-                Text("Любое помещение —\nв новом стиле").font(.title2.bold()).foregroundStyle(.white)
-                Text("Скан → обмеры → стиль → фотореалистичный рендер по точной геометрии и PDF.")
-                    .font(.caption).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                LinearGradient(colors: [Theme.accentTint, Theme.panelRaised], startPoint: .topLeading, endPoint: .bottomTrailing)
+                StyleRoomIllustration(palette: ["#E9E4DC", "#B89C7D", "#3D3F42", "#C8A15A"])
+                    .frame(width: 230, height: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .shadow(color: .black.opacity(0.14), radius: 16, y: 8)
             }
-            .padding(20)
+            .frame(height: 190)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Любое помещение —\nв новом стиле").font(.title2.bold()).foregroundStyle(Theme.ink)
+                Text("Скан → обмеры → стиль → фотореалистичный рендер по точной геометрии и PDF.")
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(18)
         }
-        .frame(maxWidth: .infinity, minHeight: 240, alignment: .bottomLeading)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.06)))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.panel)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
     }
 }
 
@@ -269,14 +270,13 @@ struct DesignTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
-                Image(systemName: icon).font(.title2.weight(.semibold)).foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
-                    .background(LinearGradient(colors: [accent, accent.opacity(0.75)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.orange)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 Spacer()
                 if let badge {
-                    Text(badge.tr).font(.caption2.weight(.heavy)).tracking(0.8).foregroundStyle(accent)
-                        .padding(.horizontal, 7).padding(.vertical, 3).background(accent.opacity(0.12), in: Capsule())
+                    Text(badge.tr).font(.caption2.weight(.heavy)).tracking(0.8).foregroundStyle(Theme.orange)
+                        .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.accentTint, in: Capsule())
                 }
             }
             Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
@@ -286,9 +286,8 @@ struct DesignTile: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 156, alignment: .topLeading)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(accent.opacity(0.25), lineWidth: 1))
-        .shadow(color: Theme.ink.opacity(0.06), radius: 10, y: 4)
+        .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
     }
 }

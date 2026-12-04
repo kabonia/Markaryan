@@ -26,6 +26,7 @@ struct ParcelView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     StepsBar(steps: ["Данные", "Проверка"], current: parcel == nil ? 0 : 1,
                              hint: parcel == nil ? "введите площадь и вид использования из выписки ЕГРН" : "смотрите, можно ли строить дом")
+                    FeatureGuideCard(.parcel)
                     StepCard(number: 1, title: "Данные из выписки ЕГРН") {
                         Text("Возьмите выписку ЕГРН или договор: там площадь, категория земли и вид разрешённого использования.")
                             .font(.footnote).foregroundStyle(Theme.muted)

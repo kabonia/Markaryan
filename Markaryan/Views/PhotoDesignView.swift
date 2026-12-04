@@ -42,6 +42,7 @@ struct PhotoDesignView: View {
                 header
                 StepsBar(steps: ["Фото", "Стиль", "Результат"], current: source == nil ? 0 : (results.isEmpty ? 1 : 2),
                          hint: source == nil ? "сфотографируйте комнату или выберите фото" : (results.isEmpty ? "выберите стиль и нажмите «Сгенерировать»" : "листайте варианты, сохраните или отправьте"))
+                FeatureGuideCard(.photoDesign)
                 sourceCard
                 if source != nil {
                     settings

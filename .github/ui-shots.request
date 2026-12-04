@@ -1,26 +1,15 @@
-# Редизайн: экраны функций
+# Редизайн: экраны функций, второй проход
 design
-lidar-intro
-lidar-scan
-floors
 manualroom
-templates
 planimage
 finish
-finishpicker
-ideas
-furniture
 studio-plan
-studio-render
-studio-full
 photoscan
-pano-intro
-housescans
-housescan
 parcel
 photocount
 metal
-walk
-prostudio
 usermaterials
-features
+calc:tiles
+photodesign
+docsnew
+estimate

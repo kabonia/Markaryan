@@ -10,39 +10,56 @@ struct StepsBar: View {
     var hint: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-        HStack(spacing: 6) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, title in
-                HStack(spacing: 5) {
-                    ZStack {
-                        Circle().fill(index < current ? Theme.success : (index == current ? Theme.orange : Theme.panelRaised))
-                        if index < current {
-                            Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.white)
-                        } else {
-                            Text("\(index + 1)").font(.system(size: 11, weight: .heavy)).foregroundStyle(index == current ? Theme.onAccent : Theme.muted)
-                        }
-                    }
-                    .frame(width: 20, height: 20)
-                    Text(title.tr).font(.caption2.weight(index == current ? .bold : .medium))
-                        .foregroundStyle(index == current ? Theme.ink : Theme.muted).lineLimit(1).minimumScaleFactor(0.75)
-                }
-                if index < steps.count - 1 {
-                    Rectangle().fill(index < current ? Theme.success.opacity(0.6) : Theme.stroke).frame(height: 1.5).frame(maxWidth: 24)
+        let safe = min(max(current, 0), max(steps.count - 1, 0))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(String(format: "Шаг %lld из %lld".tr, safe + 1, steps.count))
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.orange)
+                Spacer(minLength: 8)
+                if safe < steps.count - 1 {
+                    Text(String(format: "Дальше: %@".tr, steps[safe + 1].tr))
+                        .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
-        }
-        .frame(maxWidth: .infinity)
-            if let hint, steps.indices.contains(current) {
-                Text(String(format: "Шаг %lld из %lld: %@".tr, current + 1, steps.count, hint.tr))
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+            if steps.indices.contains(safe) {
+                Text(steps[safe].tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 5) {
+                ForEach(steps.indices, id: \.self) { index in
+                    Capsule().fill(index < safe ? Theme.success : (index == safe ? Theme.orange : Theme.panelRaised))
+                        .frame(height: 5)
+                }
+            }
+            if let hint {
+                Text(hint.tr.prefix(1).uppercased() + hint.tr.dropFirst())
+                    .font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .frame(maxWidth: .infinity)
-        .panelCard(14)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panelCard(20)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: current)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(format: "Шаг %lld из %lld: %@".tr, current + 1, steps.count, steps.indices.contains(current) ? steps[current].tr : ""))
+    }
+}
+
+/// Кнопка инструмента: значок над подписью — для панелей студии и редакторов.
+struct ToolTileLabel: View {
+    let title: String
+    let icon: String
+    var body: some View {
+        VStack(spacing: 7) {
+            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.orange).frame(height: 26)
+            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 12).padding(.horizontal, 4)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
+        .contentShape(Rectangle())
     }
 }
 

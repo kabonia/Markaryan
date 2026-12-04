@@ -399,14 +399,14 @@ struct FeatureGuideCard: View {
 
     init(_ intro: FeatureIntro) {
         self.intro = intro
-        _expanded = State(initialValue: !UserDefaults.standard.bool(forKey: "guide.collapsed.\(intro.rawValue)"))
+        _expanded = State(initialValue: UserDefaults.standard.bool(forKey: "guide.expanded.\(intro.rawValue)"))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { expanded.toggle() }
-                UserDefaults.standard.set(!expanded, forKey: "guide.collapsed.\(intro.rawValue)")
+                UserDefaults.standard.set(expanded, forKey: "guide.expanded.\(intro.rawValue)")
                 Haptics.tap()
             } label: {
                 HStack(spacing: 12) {
@@ -414,7 +414,7 @@ struct FeatureGuideCard: View {
                         .frame(width: 34, height: 34).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Как это работает").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text("Шагов: \(intro.steps.count)").font(.caption).foregroundStyle(Theme.muted)
+                        Text(intro.summary.tr).font(.caption).lineLimit(expanded ? nil : 1).multilineTextAlignment(.leading).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)

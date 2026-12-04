@@ -83,6 +83,7 @@ struct PhotoScanHubView: View {
                 hero
                 StepsBar(steps: ["Снять", "iPhone соберёт", "Мерить и править"], current: items.isEmpty ? 0 : 2,
                          hint: items.isEmpty ? "выберите «Предмет» или «Территорию» и обойдите объект" : "откройте модель — меряйте, правьте, выгружайте")
+                FeatureGuideCard(.photoScan)
                 if PhotoScanStore.captureSupported {
                     HStack(spacing: 10) {
                         startTile(icon: "cube.fill", title: "Предмет", text: "Куча, мебель, деталь, техника", area: false)

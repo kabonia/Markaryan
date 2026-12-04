@@ -951,26 +951,17 @@ struct FurnitureEditorView: View {
             } else {
                 Text("Нажмите на предмет и перетащите его, два пальца — повернуть. У стены он встанет вплотную и ровно. Кнопка ⤢ — на весь экран.").font(.caption).foregroundStyle(Theme.muted)
             }
-            HStack(spacing: 8) {
-                Button { showCatalog = true } label: { SecondaryActionLabel(title: "Предмет", icon: "plus") }
-                    .buttonStyle(PremiumPressStyle())
-                Button { photoForRender = false; choosingPhoto = true } label: { SecondaryActionLabel(title: "По фото", icon: "camera.viewfinder") }
-                    .buttonStyle(PremiumPressStyle())
-            }
-            HStack(spacing: 8) {
-                Button { photoForRender = false; showFiles = true } label: { SecondaryActionLabel(title: "Из файла", icon: "doc.badge.plus") }
-                    .buttonStyle(PremiumPressStyle())
-                Button { openWalk() } label: { SecondaryActionLabel(title: "Прогулка 360°", icon: "figure.walk") }
-                    .buttonStyle(PremiumPressStyle())
-            }
-            HStack(spacing: 8) {
-                Button { showFinishes = true } label: { SecondaryActionLabel(title: "Стены и пол", icon: "paintbrush") }
-                    .buttonStyle(PremiumPressStyle())
-                Button { undo() } label: { SecondaryActionLabel(title: "Отменить", icon: "arrow.uturn.backward") }
-                    .buttonStyle(PremiumPressStyle())
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                Button { showCatalog = true } label: { ToolTileLabel(title: "Предмет", icon: "plus.circle.fill") }
+                Button { photoForRender = false; choosingPhoto = true } label: { ToolTileLabel(title: "По фото", icon: "camera.viewfinder") }
+                Button { photoForRender = false; showFiles = true } label: { ToolTileLabel(title: "Из файла", icon: "doc.badge.plus") }
+                Button { showFinishes = true } label: { ToolTileLabel(title: "Стены и пол", icon: "paintbrush.fill") }
+                Button { openWalk() } label: { ToolTileLabel(title: "Прогулка 360°", icon: "figure.walk") }
+                Button { undo() } label: { ToolTileLabel(title: "Отменить", icon: "arrow.uturn.backward") }
                     .disabled(history.isEmpty)
-                    .opacity(history.isEmpty ? 0.5 : 1)
+                    .opacity(history.isEmpty ? 0.45 : 1)
             }
+            .buttonStyle(PremiumPressStyle())
             Toggle("Прилипать к стенам", isOn: $snap).font(.subheadline).tint(Theme.orange)
             if issues.isEmpty {
                 Label("Проходы, двери и окна свободны", systemImage: "checkmark.seal.fill").font(.footnote).foregroundStyle(Theme.success)
