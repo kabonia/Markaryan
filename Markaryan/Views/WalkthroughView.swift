@@ -627,9 +627,19 @@ struct WalkthroughView: View {
     /// Кино‑прогулку снимает сам iPhone (глубина кадров — нейросетью на iPhone).
     private var cineAvailable: Bool { true }
 
+    /// Для «Открыть» с плашки задач: тот же экран прогулки (готовый тур и 360° подхватываются из сохранённого).
+    private let reopenBodies: [WallBody]?
+
     init(map: WalkMap, bodies: [WallBody]?, title: String) {
         _model = StateObject(wrappedValue: WalkthroughModel(map: map, bodies: bodies))
         self.title = title
+        reopenBodies = bodies
+    }
+
+    /// Вернуться к этой прогулке с плашки задач (экран свернули, задача дорисовалась).
+    private var reopen: @MainActor () -> Void {
+        let map = model.map, bodies = reopenBodies, title = title
+        return { TaskCenter.shared.presented = .walk(map: map, bodies: bodies, title: title) }
     }
 
     var body: some View {
@@ -752,7 +762,7 @@ struct WalkthroughView: View {
         let waves = Double((missing.count + 3) / 4)
         LiveProgress.shared.start(liveID, kind: "walk", title: "Прогулка по рендеру".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, images.count, poses.count),
-                                  steps: poses.map { roomName($0.room) }, expected: max(30, waves * 75))
+                                  steps: poses.map { roomName($0.room) }, expected: max(30, waves * 75), open: reopen)
         // 3D‑кадры — на iPhone (быстро), фотореализм — на сервере, по 4 одновременно.
         var pending = missing.map { (index: $0, base: stage.photoFrame(poses[$0].pose, room: poses[$0].room, device: device)) }[...]
         let render: @MainActor (Int, UIImage) async -> (Int, UIImage?, String?) = { index, base in
@@ -815,6 +825,7 @@ struct WalkthroughView: View {
             Text(String(format: "Рисуем фото‑тур: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
             Text("Рисуем по 4 кадра одновременно — обычно 2–3 минуты. Можно свернуть приложение: прогулка дорисуется, а в Dynamic Island видно, сколько осталось.").font(.footnote).foregroundStyle(.white.opacity(0.7))
                 .multilineTextAlignment(.center).padding(.horizontal, 30)
+            MinimizeTaskButton { dismiss() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
     }
@@ -999,7 +1010,7 @@ struct WalkthroughView: View {
         let name = { (room: Int) -> String in model.map.rooms.indices.contains(room) ? model.map.rooms[room].name : "" }
         LiveProgress.shared.start(liveID, kind: "walk", title: "Живой рендер 360°".tr, symbol: "sparkles",
                                   stage: String(format: "Готово комнат: %lld из %lld".tr, 0, rooms.count), steps: rooms.map(name),
-                                  expected: Double((rooms.count + 2) / 3) * 70)
+                                  expected: Double((rooms.count + 2) / 3) * 70, open: reopen)
         // Снимаем всегда дизайн и днём; вечер — потом тоном. После — всё как было.
         let wasAfter = model.after, wasEvening = model.evening, previous = model.room
         if !wasAfter { model.after = true }
@@ -1070,6 +1081,7 @@ struct WalkthroughView: View {
             Text(String(format: "Рисуем рендер 360°: %lld из %lld комнат".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
             Text("iPhone снимает каждую комнату в 360° по 3D‑модели, ИИ рисует её фотореалистично — по 3 комнаты одновременно, около минуты. Можно свернуть приложение: прогресс — в Dynamic Island.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
+            MinimizeTaskButton { dismiss() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.6).ignoresSafeArea())

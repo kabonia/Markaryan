@@ -15,7 +15,10 @@ final class LiveProgress {
     }
 
     /// Начать (или продолжить, если уже идёт): `expected` — сколько секунд займёт весь процесс, примерно.
-    func start(_ id: String, kind: String, title: String, symbol: String, stage: String, steps: [String] = [], expected: TimeInterval) {
+    /// `open` — как вернуться к результату с плашки задач внутри приложения (экран, откуда запустили).
+    func start(_ id: String, kind: String, title: String, symbol: String, stage: String, steps: [String] = [], expected: TimeInterval,
+               open: (@MainActor () -> Void)? = nil) {
+        TaskCenter.shared.start(id, kind: kind, title: title, symbol: symbol, stage: stage, open: open)
         guard enabled else { return }
         if activity(id) != nil { update(id, stage: stage, progress: 0, step: 0, remaining: expected); return }
         let now = Date()
@@ -29,6 +32,7 @@ final class LiveProgress {
     /// Новый этап: `remaining` — сколько ещё секунд примерно; рулетка подстраивается так, чтобы сейчас показывать
     /// `progress` и дойти до конца к расчётному времени.
     func update(_ id: String, stage: String, progress: Double, step: Int? = nil, remaining: TimeInterval?) {
+        TaskCenter.shared.update(id, stage: stage, progress: progress)
         guard let activity = activity(id) else { return }
         var state = activity.content.state
         let now = Date()
@@ -49,6 +53,7 @@ final class LiveProgress {
 
     /// Готово (или ошибка): золотая печать и кнопка `action`; карточка остаётся 15 минут.
     func finish(_ id: String, stage: String, failed: Bool = false, action: String? = nil) {
+        TaskCenter.shared.finish(id, stage: stage, failed: failed, action: action)
         guard let activity = activity(id) else { return }
         var state = activity.content.state
         state.stage = stage
@@ -62,6 +67,7 @@ final class LiveProgress {
 
     /// Убрать сразу (процесс отменили).
     func cancel(_ id: String) {
+        TaskCenter.shared.cancel(id)
         guard let activity = activity(id) else { return }
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
     }

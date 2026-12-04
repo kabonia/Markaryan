@@ -67,6 +67,7 @@ struct HouseTwinView: View {
     }
 
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
     let twin: HouseTwin
     @StateObject private var scene: TwinSceneController
     @State private var tab: Tab = .model
@@ -164,6 +165,7 @@ struct HouseTwinView: View {
                     Text(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
                     Text("iPhone снимает дом в 360° с пяти точек по 3D‑модели, ИИ рисует каждую фотореалистично — около минуты.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
+                    MinimizeTaskButton { dismiss() }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.8)).ignoresSafeArea()
             }
@@ -173,6 +175,7 @@ struct HouseTwinView: View {
                 VStack(spacing: 14) {
                     ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
                     Text(String(format: "Рисуем дом: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
+                    MinimizeTaskButton { dismiss() }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.8)).ignoresSafeArea()
             }
@@ -547,6 +550,12 @@ struct HouseTwinView: View {
 
     // MARK: Фотореализм дома
 
+    /// Вернуться к этому дому с плашки задач (экран свернули, рендер дорисовался): готовое подхватывается из сохранённого.
+    private var reopen: @MainActor () -> Void {
+        let twin = twin, look = scene.look
+        return { TaskCenter.shared.presented = .house(twin: twin, look: look) }
+    }
+
     private var houseKey: String {
         let l = scene.look
         return "house-\(Int(twin.size * 100))-\(Int(twin.eave * 100))-\(l.facade.rawValue)-\(l.wallColor)-\(l.covering.rawValue)-\(l.roofColor)-\(l.frameColor)"
@@ -612,6 +621,10 @@ struct HouseTwinView: View {
             if let capture = Live360Maker.capture(spot, scene: scene.scene, camera: camera, device: device) { jobs.append((spot, capture)) }
         }
         live360Progress = (results.count, spots.count)
+        // Ход — на плашке задач и в Dynamic Island: экран можно свернуть, «Открыть» вернёт к дому.
+        let liveID = "house360-\(key)"
+        LiveProgress.shared.start(liveID, kind: "walk", title: "Дом в 360°".tr, symbol: "house.fill",
+                                  stage: String(format: "Готово ракурсов: %lld из %lld".tr, results.count, spots.count), expected: 90, open: reopen)
         let finish: @MainActor (Live360Spot, Live360Maker.Capture) async -> (Int, Live360Result?, String?) = { spot, capture in
             do { return (spot.id, try await Live360Maker.finish(capture, spot: spot, store: store, key: live360Key), nil) }
             catch { return (spot.id, nil, error.localizedDescription) }
@@ -623,14 +636,18 @@ struct HouseTwinView: View {
             for await (id, result, error) in group {
                 if let result { results[id] = result; Live360Store.save(result, key: key, spot: id) } else if failure == nil { failure = error }
                 live360Progress = (results.count, spots.count)
+                LiveProgress.shared.update(liveID, stage: String(format: "Готово ракурсов: %lld из %lld".tr, results.count, spots.count),
+                                           progress: Double(results.count) / Double(max(1, spots.count)), remaining: nil)
                 if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } }
             }
         }
         let shots = spots.compactMap { spot in results[spot.id].map { (result: $0, spot: spot) } }
         guard shots.count == spots.count else {
             houseNote = failure ?? String(format: "Готово %lld из %lld ракурсов — нажмите ещё раз, дорисуем недостающие.".tr, shots.count, spots.count)
+            LiveProgress.shared.finish(liveID, stage: houseNote ?? "", failed: true, action: "Открыть".tr)
             return
         }
+        LiveProgress.shared.finish(liveID, stage: "Дом в 360° готов — крутите со всех сторон".tr, action: "Открыть".tr)
         scene.live360Materials = Live360Maker.applyMulti(shots, to: scene.live360Roots, device: device, mix: 1)
         scene.live360Ready = true
         scene.live360On = true
@@ -668,6 +685,9 @@ struct HouseTwinView: View {
         let key = houseKey
         var images = [UIImage?](repeating: nil, count: bases.count)
         var failure: String?
+        let liveID = "housephotos-\(key)"
+        LiveProgress.shared.start(liveID, kind: "walk", title: "Фотореализм дома".tr, symbol: "photo.fill",
+                                  stage: String(format: "Готово кадров: %lld из %lld".tr, 0, bases.count), expected: 60, open: reopen)
         await withTaskGroup(of: (Int, UIImage?, String?).self) { group in
             for (index, base) in bases.enumerated() {
                 group.addTask { @MainActor in
@@ -683,10 +703,15 @@ struct HouseTwinView: View {
                 images[index] = image
                 if image == nil, failure == nil { failure = error }
                 houseProgress = (images.compactMap { $0 }.count, angles.count)
+                let done = images.compactMap { $0 }.count
+                LiveProgress.shared.update(liveID, stage: String(format: "Готово кадров: %lld из %lld".tr, done, angles.count),
+                                           progress: Double(done) / Double(max(1, angles.count)), remaining: nil)
             }
         }
         let frames = images.compactMap { $0.map { PhotoTourFrame(image: $0) } }
         if let failure { houseNote = failure }
+        LiveProgress.shared.finish(liveID, stage: frames.isEmpty ? (failure ?? "Не получилось нарисовать кадры.".tr) : "Кадры дома готовы".tr,
+                                   failed: frames.count < angles.count, action: "Открыть".tr)
         if frames.isEmpty { return }
         if frames.count == angles.count { PhotoTourStore.save(frames, key: houseKey) }
         Haptics.success()

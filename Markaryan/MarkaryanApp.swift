@@ -199,6 +199,7 @@ struct RootView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var helper = HelperCenter.shared
     @ObservedObject private var support = SupportCenter.shared
+    @ObservedObject private var tasks = TaskCenter.shared
     @Environment(\.requestReview) private var requestReview
 
     /// Вкладки: на iPhone — внизу; на широком экране (iPad, разложенный iPhone Duo) — боковая панель.
@@ -250,6 +251,27 @@ struct RootView: View {
         .sheet(isPresented: $store.showRegionPicker) { RegionPickerView() }
         .sheet(isPresented: $helper.isOpen) { HelperChatView().presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
         .overlay(alignment: .bottomTrailing) { if helper.tourStep == nil { HelperButton().padding(.trailing, 18).padding(.bottom, 92) } }
+        // Свёрнутые задачи (прогулка, 360°, рендеры, смета): ход и «Открыть» — поверх приложения, над вкладками.
+        .overlay(alignment: .bottomLeading) { TaskPill().padding(.leading, 12).padding(.trailing, 84).padding(.bottom, 90) }
+        .fullScreenCover(item: $tasks.presented) { screen in
+            switch screen {
+            case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
+            case .house(let twin, let look):
+                NavigationStack {
+                    HouseTwinView(twin: twin, look: look, initialTab: .model) {}
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { tasks.presented = nil } } }
+                }
+            }
+        }
+        .onAppear {
+            tasks.openKind = { kind in
+                switch kind {
+                case "smeta": store.tab = 1
+                case "walk", "render": store.tab = 2
+                default: break
+                }
+            }
+        }
         .overlay(alignment: .top) { HelperNoticeBanner().padding(.top, 4).animation(.spring(response: 0.4), value: helper.notice) }
         .overlay { HelperTourOverlay().animation(.easeInOut(duration: 0.2), value: helper.tourStep) }
         .fullScreenCover(isPresented: $store.showAR) { ARMeasureView() }
