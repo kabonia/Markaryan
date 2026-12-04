@@ -307,6 +307,8 @@ private final class GLTFReader {
             break
         }
         m.isDoubleSided = def["doubleSided"] as? Bool ?? false
+        // Без света (фотоскан с запечённым светом): цвет как есть.
+        if (def["extensions"] as? [String: Any])?["KHR_materials_unlit"] != nil { m.lightingModel = .constant }
         materials[index] = m
         return m
     }

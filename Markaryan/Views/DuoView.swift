@@ -13,6 +13,10 @@ struct DuoSceneView: UIViewRepresentable {
     var onMove: (Int, PlanPoint, Bool) -> Void
     /// Выбранный предмет повернули двумя пальцами: номер, угол от начала жеста (градусы, по часовой), жест закончен.
     var onRotate: ((Int, Double, Bool) -> Void)? = nil
+    /// «Рулетка»: касание ставит точку на любой поверхности (стена, пол, мебель); две точки — отрезок.
+    var measuring = false
+    var measure: [SIMD3<Float>] = []
+    var onMeasure: ((SIMD3<Float>) -> Void)? = nil
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: DuoSceneView
@@ -49,6 +53,7 @@ struct DuoSceneView: UIViewRepresentable {
         /// Выбранный предмет — оранжевая рамка на полу.
         func highlight() {
             marker.childNodes.forEach { $0.removeFromParentNode() }
+            drawMeasure()
             guard let index = parent.selected, parent.proposal.furniture.indices.contains(index) else { return }
             let item = parent.proposal.furniture[index]
             let plane = SCNPlane(width: CGFloat(item.width + 0.12), height: CGFloat(item.depth + 0.12))
@@ -61,6 +66,34 @@ struct DuoSceneView: UIViewRepresentable {
             node.eulerAngles = SCNVector3(-Float.pi / 2, -Float(item.rotation * .pi / 180), 0)
             node.position = SCNVector3(Float(item.x), 0.03, Float(item.y))
             marker.addChildNode(node)
+        }
+
+        /// Точки рулетки и отрезок между ними — оранжевые, видны сквозь мебель.
+        private func drawMeasure() {
+            let points = parent.measure
+            guard !points.isEmpty else { return }
+            let paint = SCNMaterial()
+            paint.diffuse.contents = UIColor.systemOrange
+            paint.lightingModel = .constant
+            paint.readsFromDepthBuffer = false
+            for p in points {
+                let dot = SCNNode(geometry: SCNSphere(radius: 0.035))
+                dot.geometry?.materials = [paint]
+                dot.simdPosition = p
+                dot.renderingOrder = 10
+                dot.name = "measure"
+                marker.addChildNode(dot)
+            }
+            guard points.count == 2 else { return }
+            let a = points[0], b = points[1], length = simd_distance(a, b)
+            guard length > 0.001 else { return }
+            let line = SCNNode(geometry: SCNCylinder(radius: 0.008, height: CGFloat(length)))
+            line.geometry?.materials = [paint]
+            line.simdPosition = (a + b) / 2
+            line.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: simd_normalize(b - a))
+            line.renderingOrder = 10
+            line.name = "measure"
+            marker.addChildNode(line)
         }
 
         private func furnitureIndex(at point: CGPoint) -> Int? {
@@ -88,6 +121,11 @@ struct DuoSceneView: UIViewRepresentable {
         }
 
         @objc func tap(_ g: UITapGestureRecognizer) {
+            if parent.measuring, let view {
+                let hits = view.hitTest(g.location(in: view), options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
+                if let hit = hits.first(where: { $0.node.name != "measure" }) { parent.onMeasure?(SIMD3<Float>(hit.worldCoordinates)) }
+                return
+            }
             parent.onPick(furnitureIndex(at: g.location(in: g.view)))
         }
 
@@ -106,6 +144,8 @@ struct DuoSceneView: UIViewRepresentable {
         /// Палец на выбранном предмете — двигаем его; иначе — крутим камеру. Два пальца поворачивают выбранный предмет.
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             if g is UIRotationGestureRecognizer { return parent.selected != nil && parent.onRotate != nil }
+            // С рулеткой палец не тащит мебель — крутит камеру.
+            if parent.measuring && g is UIPanGestureRecognizer { return false }
             guard g is UIPanGestureRecognizer, let selected = parent.selected else { return true }
             return furnitureIndex(at: g.location(in: g.view)) == selected
         }

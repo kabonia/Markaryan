@@ -120959,6 +120959,98 @@
           }
         }
       }
+    },
+    "Своя модель из файла: цвета и материалы — как в файле. «Размер» растянет её под вашу мебель.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own model from a file: colours and materials are as in the file. “Size” stretches it to your furniture."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su propio modelo desde un archivo: los colores y materiales son los del archivo. «Tamaño» lo ajusta a sus muebles."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自文件的自定义模型：颜色和材质与文件一致。“尺寸”可将其拉伸到您的家具尺寸。"
+          }
+        }
+      }
+    },
+    "Рулетка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tape measure"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinta métrica"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卷尺"
+          }
+        }
+      }
+    },
+    "Рулетка: коснитесь первой точки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tape measure: tap the first point"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinta métrica: toque el primer punto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卷尺：点按第一个点"
+          }
+        }
+      }
+    },
+    "Коснитесь второй точки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the second point"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque el segundo punto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按第二个点"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

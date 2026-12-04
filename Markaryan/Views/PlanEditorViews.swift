@@ -60,6 +60,9 @@ struct FurnitureEditorView: View {
     @State private var library: [ImportedModels.Meta] = []
     /// Прогулка прямо из студии — по тому, что сейчас на экране (даже несохранённому).
     @State private var walkPlan: StudioWalk?
+    // Рулетка в 3D: две точки — расстояние
+    @State private var measuring = false
+    @State private var measurePoints: [SIMD3<Float>] = []
     struct StudioWalk: Identifiable { let id = UUID(); let plan: FloorPlan }
     // Рендер
     @State private var renders: [UIImage] = []
@@ -206,6 +209,8 @@ struct FurnitureEditorView: View {
                 .clipShape(RoundedRectangle(cornerRadius: expanded ? 0 : 20, style: .continuous))
                 .padding(.horizontal, expanded ? 0 : 16)
                 .overlay(alignment: .topTrailing) { expandButton }
+                .overlay(alignment: .topLeading) { if mode == .model { rulerButton } }
+                .overlay(alignment: .top) { if mode == .model && measuring { measureLabel.padding(.top, expanded ? 104 : 14) } }
                 .overlay(alignment: .top) { if expanded { modeChips } }
                 .overlay(alignment: .bottom) {
                     VStack(spacing: 8) {
@@ -237,7 +242,12 @@ struct FurnitureEditorView: View {
                              furniture[index] = FurnitureEditor.move(furniture[index], to: point, walls: walls, snap: snap)
                              if ended { duoMoving = false; recheck(plan) }
                          },
-                         onRotate: { index, degrees, ended in rotate(index, by: degrees, ended: ended, plan: plan) })
+                         onRotate: { index, degrees, ended in rotate(index, by: degrees, ended: ended, plan: plan) },
+                         measuring: measuring, measure: measurePoints,
+                         onMeasure: { point in
+                             Haptics.tap()
+                             if measurePoints.count >= 2 { measurePoints = [point] } else { measurePoints.append(point) }
+                         })
         case .plan:
             GeometryReader { geo in
                 let viewport = PlanViewport(plan: plan, width: Double(geo.size.width), height: Double(geo.size.height), margin: FloorPlanCanvas.margin(compact: false))
@@ -284,6 +294,35 @@ struct FurnitureEditorView: View {
         .accessibilityLabel(expanded ? "Свернуть" : "На весь экран")
     }
 
+    /// «Рулетка»: включить — касания ставят точки на стенах, полу и мебели; выключить — точки пропадут.
+    private var rulerButton: some View {
+        Button {
+            Haptics.tap()
+            measuring.toggle()
+            measurePoints = []
+            if measuring { selected = nil }
+        } label: {
+            Image(systemName: measuring ? "ruler.fill" : "ruler")
+                .font(.headline).foregroundStyle(measuring ? Theme.onAccent : .white).frame(width: 44, height: 44)
+                .background(measuring ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.black.opacity(0.5)), in: Circle())
+        }
+        .padding(.leading, expanded ? 16 : 26)
+        .padding(.top, expanded ? 54 : 10)
+        .accessibilityLabel("Рулетка")
+    }
+
+    private var measureLabel: some View {
+        let text: String
+        if measurePoints.count == 2 {
+            text = String(format: "%.2f м", simd_distance(measurePoints[0], measurePoints[1])).replacingOccurrences(of: ".", with: ",")
+        } else {
+            text = (measurePoints.isEmpty ? "Рулетка: коснитесь первой точки" : "Коснитесь второй точки").tr
+        }
+        return Text(text).font(measurePoints.count == 2 ? .title3.weight(.bold).monospacedDigit() : .footnote.weight(.semibold))
+            .foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.black.opacity(0.65), in: Capsule())
+    }
+
     private var modeChips: some View {
         HStack(spacing: 4) {
             ForEach(StudioMode.allCases) { item in
@@ -304,13 +343,34 @@ struct FurnitureEditorView: View {
     private func floatingBar(_ plan: FloorPlan, walls: [WallSide]) -> some View {
         VStack(spacing: 8) {
             if mode != .render, let selected, furniture.indices.contains(selected) {
-                HStack(spacing: 8) {
-                    Text(furniture[selected].name).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
-                    Spacer(minLength: 4)
-                    barButton("rotate.right", "Повернуть на 90°") { change { furniture[selected] = FurnitureEditor.rotated(furniture[selected], by: 90, walls: walls, snap: snap) } }
-                    barButton("arrow.up.left.and.arrow.down.right", "Размер") { sizing = selected }
-                    barButton("plus.square.on.square", "Копия") { duplicate(selected) }
-                    barButton("trash", "Удалить") { change { furniture.remove(at: selected); self.selected = nil } }
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text(furniture[selected].name).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                        Spacer(minLength: 4)
+                        barButton("rotate.right", "Повернуть на 90°") { change { furniture[selected] = FurnitureEditor.rotated(furniture[selected], by: 90, walls: walls, snap: snap) } }
+                        barButton("arrow.up.left.and.arrow.down.right", "Размер") { sizing = selected }
+                        barButton("plus.square.on.square", "Копия") { duplicate(selected) }
+                        barButton("trash", "Удалить") { change { furniture.remove(at: selected); self.selected = nil } }
+                    }
+                    // Цвет и материал — прямо на большом экране (у своей модели из файла — как в файле).
+                    if furniture[selected].asset == nil {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(Self.colors, id: \.0) { hex, name in
+                                    Button { change { if furniture.indices.contains(selected) { furniture[selected].color = hex } } } label: {
+                                        Circle().fill(Color(hex: hex) ?? .gray).frame(width: 26, height: 26)
+                                            .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                                            .overlay(Circle().strokeBorder(furniture[selected].color == hex ? Theme.gold : .clear, lineWidth: 2).padding(-3))
+                                    }
+                                    .buttonStyle(.plain).accessibilityLabel(name.tr)
+                                }
+                                materialChip(nil, selected: selected)
+                                ForEach(FurnitureMaterialCatalog.all) { materialChip($0, selected: selected) }
+                                ForEach(materials.items(for: .furniture)) { userMaterialChip($0, selected: selected) }
+                            }
+                            .padding(.vertical, 3).padding(.horizontal, 3)
+                        }
+                    }
                 }
                 .padding(10).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
@@ -843,6 +903,10 @@ struct FurnitureEditorView: View {
                         }
                     }
                 }
+                if furniture[selected].asset != nil {
+                    Text("Своя модель из файла: цвета и материалы — как в файле. «Размер» растянет её под вашу мебель.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                } else {
                 // Цвет предмета: в 3D и в рендерах — им.
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -881,6 +945,7 @@ struct FurnitureEditorView: View {
                         }
                     }
                     .padding(.vertical, 2).padding(.horizontal, 3)
+                }
                 }
             } else {
                 Text("Нажмите на предмет и перетащите его, два пальца — повернуть. У стены он встанет вплотную и ровно. Кнопка ⤢ — на весь экран.").font(.caption).foregroundStyle(Theme.muted)
