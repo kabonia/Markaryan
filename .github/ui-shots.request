@@ -1,10 +1,3 @@
-# Проверка 04.12 (6): 3D‑студия — кадр по точному размеру экрана, свет вечером и у торшера без пересвета
-prostudio@12
-prostudio-select@12
-prostudio-lib@12
-prostudio-finish@12
-prostudio-measure@12
-prostudio-plan@12
+# Проверка 04.12 (7): 3D‑студия — вечерний свет без пересвета
 prostudio-light@12
-prostudio-out@14
-prostudio-sun@14
+prostudio-select@12

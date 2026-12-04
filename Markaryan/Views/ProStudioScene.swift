@@ -239,7 +239,7 @@ final class ProStudioController: NSObject, ObservableObject {
             group.addChildNode(child)
         }
         // Светильники мебели (торшер, бра) рассчитаны на тёмную комнату: в обзоре днём — слабее, вечером — ярче.
-        let cap: CGFloat = evening ? 520 : 160
+        let cap: CGFloat = evening ? 260 : 160
         group.enumerateHierarchy { node, _ in
             if let light = node.light, light.type != .ambient { light.intensity = min(light.intensity, cap) }
         }
@@ -348,11 +348,11 @@ final class ProStudioController: NSObject, ObservableObject {
 
     private func applyLight() {
         eveningLights.childNodes.forEach { $0.removeFromParentNode() }
-        sun.light?.intensity = evening ? 40 : 650
-        ambient.light?.intensity = evening ? 150 : 300
+        sun.light?.intensity = evening ? 0 : 650
+        ambient.light?.intensity = evening ? 170 : 300
         ambient.light?.color = evening ? UIColor(red: 1, green: 0.86, blue: 0.7, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
         scene.background.contents = evening ? UIColor(red: 0.16, green: 0.17, blue: 0.2, alpha: 1) : UIColor(red: 0.90, green: 0.90, blue: 0.89, alpha: 1)
-        scene.lightingEnvironment.intensity = evening ? 0.25 : 0.8
+        scene.lightingEnvironment.intensity = evening ? 0.3 : 0.8
         guard evening else { return }
         for room in rooms {
             let b = room.plan.bounds
@@ -361,9 +361,11 @@ final class ProStudioController: NSObject, ObservableObject {
             lamp.light = SCNLight()
             lamp.light?.type = .omni
             lamp.light?.color = UIColor(red: 1, green: 0.82, blue: 0.6, alpha: 1)
-            lamp.light?.intensity = CGFloat(min(420, 150 + room.plan.area * 7))
-            lamp.light?.attenuationStartDistance = 0.8
-            lamp.light?.attenuationEndDistance = Double(max(3.5, sqrt(room.plan.area) * 1.5))
+            // Свет своей комнаты: гаснет к стенам и не складывается с лампами соседних.
+            lamp.light?.intensity = CGFloat(min(190, 70 + room.plan.area * 3.5))
+            lamp.light?.attenuationStartDistance = 0.3
+            lamp.light?.attenuationEndDistance = Double(max(2.6, sqrt(room.plan.area) * 0.95))
+            lamp.light?.attenuationFalloffExponent = 2
             lamp.position = SCNVector3(Float(middle.x), Float(min(2.4, room.plan.ceilingHeight * 0.85)), Float(middle.y))
             eveningLights.addChildNode(lamp)
         }
