@@ -10,10 +10,21 @@ export const RUB_PER_USD = Number(process.env.BILLING_RUB_PER_USD_COST || 90);
 /** Наценка: смета по документам +100 %, всё остальное +150 %. */
 export const MARKUP = { smeta: 1.0, default: 1.5 };
 export const markup = (kind) => MARKUP[kind] ?? MARKUP.default;
+/**
+ * Комиссия Apple: 30 % (15 % — в программе App Store Small Business: APPLE_SMALL_BUSINESS=1) и худшая цена кредита —
+ * сколько минимум приносит 1 кредит чистыми (после комиссий и налога) в самом невыгодном канале. billing.js берёт отсюда.
+ */
+export const APPLE_COMMISSION = Number(process.env.APPLE_COMMISSION || (process.env.APPLE_SMALL_BUSINESS === '1' ? 0.15 : 0.3));
+export const CREDIT_FLOOR_RUB = Number(process.env.BILLING_CREDIT_FLOOR_RUB || (APPLE_COMMISSION <= 0.15 ? 8 : 6.5));
+/**
+ * Чистыми за кредит, от которых считается наценка: функции — 10 ₽ (сайт); смета — худший канал (App Store), чтобы +100 %
+ * чистыми приходило всегда (правило владельца 04.12: «на смету сделай 100 % чистыми, чтобы приходило»).
+ */
+export const netPerCredit = (kind) => (kind === 'smeta' ? CREDIT_FLOOR_RUB : NET_RUB_PER_CREDIT);
 
 /** Кредиты за себестоимость в ₽ с постоянной наценкой; меньше 1 кредита не бывает. */
 export function creditsForRub(kind, rub) {
-  const exact = ((Number(rub) || 0) * (1 + markup(kind))) / NET_RUB_PER_CREDIT;
+  const exact = ((Number(rub) || 0) * (1 + markup(kind))) / netPerCredit(kind);
   return Math.max(1, Math.ceil(exact - 1e-6));
 }
 export const creditsForUsd = (kind, usd) => creditsForRub(kind, (Number(usd) || 0) * RUB_PER_USD);

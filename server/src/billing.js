@@ -34,8 +34,8 @@ const FREE_CALLS_PER_DAY = Number(process.env.BILLING_FREE_CALLS_PER_DAY || 3000
  * (100 кр. за $12,99) → 7 ₽; сайт — от 8,2 ₽. Бюджет вызова ИИ = кредиты вызова × CREDIT_FLOOR_RUB: дороже своей цены
  * не выходит ни один вызов, при любой модели и длине ответа.
  */
-export const APPLE_COMMISSION = Number(process.env.APPLE_COMMISSION || (process.env.APPLE_SMALL_BUSINESS === '1' ? 0.15 : 0.3));
-export const CREDIT_FLOOR_RUB = Number(process.env.BILLING_CREDIT_FLOOR_RUB || (APPLE_COMMISSION <= 0.15 ? 8 : 6.5));
+export const APPLE_COMMISSION = pricing.APPLE_COMMISSION;
+export const CREDIT_FLOOR_RUB = pricing.CREDIT_FLOOR_RUB;
 /** ₽ за $1 расходов на ИИ (курс + комиссия пополнения OpenRouter) и ₽ за $1 выручки App Store (курс ЦБ с запасом). */
 export const RUB_PER_USD_COST = Number(process.env.BILLING_RUB_PER_USD_COST || 90);
 export const RUB_PER_USD_INCOME = Number(process.env.BILLING_RUB_PER_USD_INCOME || 80);
@@ -298,6 +298,12 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
   const budgetBase = fromPack && units?.v2 && kind !== 'smeta' && kind !== 'priceEstimate'
     ? (PACK_UNIT_CREDITS[kind] ?? PRICES[kind] ?? base) + amount
     : (fromPack && PACK_UNIT_CREDITS[kind] ? PACK_UNIT_CREDITS[kind] : base);
+  if (kind === 'smeta') {
+    // Смета — +100 % чистыми в любом канале: ИИ тратит не больше половины того, что её кредиты принесут в худшем канале
+    // (запас на доплату — только у новых сборок, где итог сверяется по факту).
+    const credits = budgetBase + (units?.v2 ? extraCredits : 0);
+    return { credits: amount, pack: Boolean(fromPack), budgetUsd: (credits * CREDIT_FLOOR_RUB) / (1 + pricing.markup('smeta')) / RUB_PER_USD_COST, extraCredits };
+  }
   return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((budgetBase + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits };
 }
 

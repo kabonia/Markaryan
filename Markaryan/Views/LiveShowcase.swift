@@ -785,8 +785,9 @@ struct ShowcaseHouseSpin: View {
 
     var body: some View {
         GeometryReader { geo in
+            // Кадр облёта целиком (16:9): дом виден полностью при любом повороте; по центру свободного места над текстом.
             let width = geo.size.width
-            let height = min(width * 0.76, geo.size.height * 0.37)
+            let height = width * 9 / 16
             ZStack(alignment: .top) {
                 Color(red: 0.33, green: 0.45, blue: 0.3)
                 if let backdrop {
@@ -800,14 +801,14 @@ struct ShowcaseHouseSpin: View {
                 }
                 .frame(width: width, height: height)
                 .clipped()
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
-                                             .init(color: .black, location: 0.86), .init(color: .clear, location: 1)],
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08),
+                                             .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
                                      startPoint: .top, endPoint: .bottom))
                 .overlay(ShowcaseSpinControls(dial: spin.dial, hint: "Крутите дом пальцем"))
                 .overlay(HorizontalPan { state, dx, velocity in
                     spin.drag(state, dx: Double(dx / width), velocity: Double(velocity / width))
                 })
-                .padding(.top, geo.size.height * 0.13)
+                .padding(.top, max(geo.size.height * 0.12, geo.size.height * 0.35 - height / 2))
             }
         }
         .task {

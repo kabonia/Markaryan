@@ -115,7 +115,28 @@ test('сверка по факту: дешевле оценки — разниц
   const job = billing.chargeCall(id, 'smeta', smeta);
   const settled = billing.settle(id, 'smeta', smeta, 0.5, job.extraCredits, job);
   assert.equal(job.credits + settled, pricing.creditsForUsd('smeta', 0.5));
-  assert.ok(Math.abs(markupOf(job.credits + settled, 0.5) - 1.0) < 0.25);
+  // +100 % чистыми — в худшем канале (App Store 30 %, кредит 6,5 ₽), а не только на сайте.
+  const net = ((job.credits + settled) * billing.CREDIT_FLOOR_RUB) / (0.5 * pricing.RUB_PER_USD) - 1;
+  assert.ok(net >= 1.0 && net < 1.25, `смета чистыми в худшем канале: ${Math.round(net * 100)} %`);
+});
+
+test('смета: +100 % чистыми в любом канале — расход ИИ не больше половины того, что принесут её кредиты', () => {
+  const id = ID(5);
+  billing.account(id, '', { attested: true });
+  billing.compensate(id, 500, 'test-topup');
+  // Новая сборка: потолок — (кредиты + запас) × худшая цена кредита / 2.
+  const v2 = { pages: 5, v2: true, credits: billing.price('smeta', { pages: 5 }) };
+  const call = billing.chargeCall(id, 'smeta', v2);
+  const revenueWorst = (call.credits + call.extraCredits) * billing.CREDIT_FLOOR_RUB;
+  assert.ok(call.budgetUsd * pricing.RUB_PER_USD <= revenueWorst / 2 + 1e-6);
+  // Старая сборка (без сверки по факту): потолок — только от списанного, без запаса.
+  const legacy = billing.chargeCall(id, 'smeta', { pages: 5 });
+  assert.ok(legacy.budgetUsd * pricing.RUB_PER_USD <= (legacy.credits * billing.CREDIT_FLOOR_RUB) / 2 + 1e-6);
+  // Замер 24.11–02.12: 1 лист — 45 ₽, 5 листов — 104 ₽: итог по факту приносит не меньше +100 % чистыми в худшем канале.
+  for (const rub of [45, 104, 800]) {
+    const credits = pricing.creditsForRub('smeta', rub);
+    assert.ok((credits * billing.CREDIT_FLOOR_RUB) / rub - 1 >= 1.0, `${rub} ₽ → ${credits} кр.`);
+  }
 });
 
 test('старые сборки: прежняя цена и прежняя доплата (без сверки по факту)', () => {
