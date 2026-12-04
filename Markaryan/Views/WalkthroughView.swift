@@ -196,7 +196,7 @@ extension WalkMap {
         let renderer = SCNRenderer(device: device, options: nil)
         renderer.scene = scene
         renderer.pointOfView = shooter
-        let image = renderer.snapshot(atTime: 0, with: CGSize(width: 1536, height: 1152), antialiasingMode: .multisampling4X)
+        let image = renderer.snapshot(atTime: 0, with: CGSize(width: 2048, height: 1536), antialiasingMode: .multisampling4X)
         activate(room: previous)
         return image
     }
@@ -666,8 +666,7 @@ struct WalkthroughView: View {
             let key = PhotoTourStore.key(model.map)
             tourInfo = (PhotoTourStore.exists(key), PhotoTourStore.poses(model.map).count)
             // Гуляем по готовому рендеру: кадры есть — сразу они; нет — сначала предложение их сделать.
-            if tourInfo?.ready == true, let frames = PhotoTourStore.load(key) { renderWalk = RenderWalkCover(frames: frames) }
-            else { startCard = true }
+            // Прогулка открывается сразу с джойстиком: фото‑тур по точкам убран, кино снимается отдельно.
             await model.build()
             loadLive360()
         }
@@ -686,7 +685,7 @@ struct WalkthroughView: View {
             CineWalkScreen(video: cover.video, track: cover.track, map: model.map, frames: cover.frames, title: title, key: PhotoTourStore.key(model.map))
         }
         .confirmationDialog(photoTourQuestion, isPresented: $confirmPhotoTour, titleVisibility: .visible) {
-            Button("Создать прогулку по рендеру") { Task { await makePhotoTour() } }
+            Button("Снять кино‑прогулку") { Task { await makePhotoTour() } }
             Button("Отмена", role: .cancel) {}
         } message: {
             Text("ИИ отрисует ракурсы комнат в фотокачестве, и вы пройдёте по ним, как по готовому интерьеру. Кадры сохранятся на iPhone — повторно смотреть бесплатно.")
@@ -720,6 +719,12 @@ struct WalkthroughView: View {
     }
 
     /// Фотореалистичная прогулка: готовое видео — сразу смотреть; есть кадры — снять видео или смотреть фото‑тур; иначе — всё с нуля.
+    /// Кино‑прогулка: кадры уже есть — iPhone сразу снимает видео; нет — сначала рисуем кадры, затем видео.
+    private func openCine() {
+        if let cached = PhotoTourStore.load(PhotoTourStore.key(model.map)) { Task { await makeCine(frames: cached) } }
+        else { confirmPhotoTour = true }
+    }
+
     private func openPhotoTour() {
         let key = PhotoTourStore.key(model.map)
         if let cached = PhotoTourStore.load(key) {
@@ -816,7 +821,8 @@ struct WalkthroughView: View {
             LiveProgress.shared.finish(liveID, stage: text, failed: true, action: "Открыть".tr)
         }
         Haptics.success()
-        renderWalk = RenderWalkCover(frames: frames, justSaved: frames.count == poses.count)
+        // Кадры готовы — сразу кино; фото‑тур по точкам больше не показываем.
+        if frames.count == poses.count { await makeCine(frames: frames) }
     }
 
     private func photoTourOverlay(_ p: (done: Int, total: Int)) -> some View {
@@ -892,15 +898,16 @@ struct WalkthroughView: View {
                         .buttonStyle(PremiumPressStyle())
                         .disabled(live360Progress != nil)
                     }
-                    Button { Haptics.tap(); openPhotoTour() } label: {
+                    Button { Haptics.tap(); openCine() } label: {
                         VStack(alignment: .trailing, spacing: 2) {
-                            Label("Прогулка по рендеру", systemImage: "sparkles").font(.subheadline.weight(.bold))
+                            Label("Кино‑прогулка", systemImage: "film.stack").font(.subheadline.weight(.bold))
                             Text(photoTourPrice).font(.caption2.weight(.semibold)).opacity(0.85)
                         }
                         .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
                         .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
                     .buttonStyle(PremiumPressStyle())
+                    .disabled(photoProgress != nil || cine.progress != nil)
                     Menu {
                         Section("Фото этого вида") {
                             Button { photo4K(vertical: false) } label: { Label("Фото 4K — 3840 × 2160", systemImage: "photo") }

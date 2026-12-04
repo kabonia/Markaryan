@@ -198,6 +198,8 @@ enum CalculationEngine {
         for field in kind.fields {
             let raw = values[field.id] ?? ""
             if field.id == "price" && raw.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+            // Пустое необязательное поле — это ноль, а не ошибка.
+            if field.allowsZero && raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { numbers[field.id] = 0; continue }
             guard let value = parse(raw), value >= 0, (field.allowsZero || value > 0), value <= 1_000_000_000 else {
                 throw CalculationFailure(message: "Проверьте поле «\(field.title)»: введите \(field.allowsZero ? "неотрицательное" : "положительное") число.")
             }

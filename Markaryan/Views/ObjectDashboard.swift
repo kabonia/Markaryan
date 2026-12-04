@@ -68,8 +68,12 @@ struct ObjectDashboard: View {
         .alert("Мой бюджет на объект", isPresented: $editingLimit) {
             TextField("Например, 1 500 000", text: $limitText).keyboardType(.numberPad)
             Button("Сохранить") {
-                limit = SpokenNumber.parse(limitText) ?? 0
-                ObjectBudget.setLimit(limit, for: store.activeProjectID)
+                let typed = limitText.trimmingCharacters(in: .whitespaces)
+                // Нечитаемый ввод не обнуляет бюджет.
+                if typed.isEmpty || SpokenNumber.parse(typed) != nil {
+                    limit = SpokenNumber.parse(typed) ?? 0
+                    ObjectBudget.setLimit(limit, for: store.activeProjectID)
+                }
             }
             Button("Отмена", role: .cancel) {}
         } message: { Text("Сколько вы готовы потратить. Сравним со сметой и тратами.") }
@@ -89,7 +93,7 @@ struct ObjectDashboard: View {
                 NavigationLink { QuoteCheckView() } label: { Label("Проверить смету подрядчика", systemImage: "checkmark.shield").font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical).background(Theme.accentTint, in: Capsule()) }
             }
             .foregroundStyle(Theme.orange)
-            moneyRow("Мой бюджет", limit, color: Theme.ink, action: { limitText = limit > 0 ? CalculationEngine.format(limit) : ""; editingLimit = true },
+            moneyRow("Мой бюджет", limit, color: Theme.ink, action: { limitText = limit > 0 ? String(Int(limit.rounded())) : ""; editingLimit = true },
                      hint: limit > 0 ? nil : "указать")
             moneyRow("Смета (план)", planned, color: Theme.orange, hint: planned > 0 ? nil : "добавьте смету или материалы в бюджет")
             moneyRow("Потрачено (факт)", actual, color: actual > max(planned, limit) && max(planned, limit) > 0 ? Theme.danger : Theme.success, hint: actual > 0 ? nil : "вносите траты в «Статьи и траты» или голосом")

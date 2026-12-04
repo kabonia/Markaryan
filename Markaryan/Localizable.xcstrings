@@ -128501,6 +128501,50 @@
           }
         }
       }
+    },
+    "Подоконник опущен до %@ м, чтобы окно поместилось под потолок %@ м. Нажмите «Готово» ещё раз.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sill was lowered to %@ m so the window fits under the %@ m ceiling. Tap Done again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El alféizar se bajó a %@ m para que la ventana quepa bajo el techo de %@ m. Pulsa «Listo» otra vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗台已降至 %@ 米，以便窗户适配 %@ 米层高。请再次点按“完成”。"
+          }
+        }
+      }
+    },
+    "Вырез — от 0,3 м и минимум на 0,6 м меньше стороны комнаты.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cut-out must be at least 0.3 m and at least 0.6 m shorter than the room side."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El recorte debe medir al menos 0,3 m y ser 0,6 m menor que el lado de la habitación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺口至少 0.3 米，且比房间边长至少短 0.6 米。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

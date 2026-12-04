@@ -101,8 +101,14 @@ struct ManualRoomView: View {
 
     private func value(_ text: String) -> Double { CalculationEngine.parse(text) ?? 0 }
 
+    /// Вырез Г‑образной комнаты не помещается — говорим об этом, а не молча делаем прямоугольник.
+    private var cutInvalid: Bool {
+        lShape && !(value(cutWidth) >= 0.3 && value(cutDepth) >= 0.3 && value(cutWidth) <= value(width) - 0.6 && value(cutDepth) <= value(depth) - 0.6)
+    }
+
     private var plan: FloorPlan? {
-        FloorPlanBuilder.manual(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Комната".tr : name,
+        if cutInvalid { return nil }
+        return FloorPlanBuilder.manual(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Комната".tr : name,
                                 width: value(width), depth: value(depth),
                                 cutWidth: lShape ? value(cutWidth) : 0, cutDepth: lShape ? value(cutDepth) : 0,
                                 ceilingHeight: value(height), door: door, window: window)
@@ -150,7 +156,7 @@ struct ManualRoomView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     PrimaryButton(title: "Создать комнату", icon: "checkmark.circle") { create(plan) }
                 } else {
-                    Label("Размеры — от 0,8 до 50 м, потолок — от 1,8 до 8 м.", systemImage: "exclamationmark.triangle")
+                    Label((cutInvalid ? "Вырез — от 0,3 м и минимум на 0,6 м меньше стороны комнаты." : "Размеры — от 0,8 до 50 м, потолок — от 1,8 до 8 м.").tr, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Theme.danger)
                 }
             }

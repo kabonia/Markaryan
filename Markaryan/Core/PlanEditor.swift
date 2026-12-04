@@ -44,7 +44,7 @@ enum PlanEditor {
     /// nearer corner of their wall; furniture and scanned objects beyond the middle of the wall move with the far part.
     static func setWallLength(_ plan: FloorPlan, wall number: Int, to length: Double) throws -> FloorPlan {
         guard let side = PlanWalls.numbered(plan).first(where: { $0.number == number }) else { throw EditError.noWall }
-        guard length.isFinite, length >= 0.3, length <= 30 else { throw EditError.value("Длина стены — от 0,3 до 30 м.") }
+        guard length.isFinite, length >= 0.3, length <= 50 else { throw EditError.value("Длина стены — от 0,3 до 50 м.") }
         let delta = length - side.length
         guard abs(delta) >= 0.0005 else { return plan }
         let direction = side.direction, shift = direction * delta
@@ -361,8 +361,10 @@ enum PlanEditor {
         guard !digits.isEmpty, let value = Double(digits), value.isFinite else { return nil }
         if lower.contains("мм") || lower.contains("mm") { return value / 1000 }
         if lower.contains("см") || lower.contains("cm") { return value / 100 }
+        // Число с запятой — всегда метры: «40,00» из формы не должно стать 0,4 м.
+        if digits.contains(".") { return value }
         if value > 3000 { return value / 1000 }
-        if value > 30 { return value / 100 }
+        if value > 50 { return value / 100 }
         return value
     }
 

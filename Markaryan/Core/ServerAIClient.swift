@@ -294,12 +294,13 @@ struct ServerAIClient: AIEngine {
     /// `prefer`: with "auto", the engine the user picked goes first (an older server ignores it).
     func editImage(_ image: UIImage, prompt: String, engine: String = "auto", prefer: String? = nil, references: [MaterialReference] = [],
                    requestKey: String? = nil) async throws -> RenderedImage {
-        let maxSide: CGFloat = 1536
+        // 2048 px: ИИ видит мелкие детали эскиза (ручки, рамы, швы плитки) — рендер выходит чётче.
+        let maxSide: CGFloat = 2048
         let scale = min(1, maxSide / max(image.size.width, image.size.height))
         let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
         let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        guard let jpeg = resized.jpegData(compressionQuality: 0.88) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        guard let jpeg = resized.jpegData(compressionQuality: 0.92) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
         let shape = Self.shape(of: image)
         var body: [String: Any] = ["image": jpeg.base64EncodedString(), "prompt": prompt + MaterialReference.prompt(references), "engine": engine, "size": shape.size, "aspectRatio": shape.ratio]
         // The client's own materials and products go as extra reference pictures after the scene.

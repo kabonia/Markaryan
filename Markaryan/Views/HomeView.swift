@@ -780,7 +780,7 @@ struct ProjectBudgetTrackerView: View {
             },
             set: { text in
                 guard store.budgetItems.indices.contains(index) else { return }
-                store.budgetItems[index][keyPath: keyPath] = Double(text.filter(\.isNumber)) ?? 0
+                store.budgetItems[index][keyPath: keyPath] = Double((text.components(separatedBy: CharacterSet(charactersIn: ",.")).first ?? text).filter(\.isNumber)) ?? 0
             }))
             .keyboardType(.numberPad)
             .padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

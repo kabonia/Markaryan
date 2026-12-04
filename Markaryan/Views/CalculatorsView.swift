@@ -165,6 +165,8 @@ struct HouseEstimateView: View {
     @AppStorage("developerTools") private var developerTools = false
     let kind: FullEstimateKind
     @State private var area: String
+    /// Площадь из паспорта подставляется один раз — возврат на экран не стирает введённое.
+    @State private var areaLoaded = false
     @State private var floors = "1"
     @State private var reserve = "10"
     @State private var excluded: Set<String> = []
@@ -284,7 +286,7 @@ struct HouseEstimateView: View {
             .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
             .alert("Прайс", isPresented: Binding(get: { store.priceSyncMessage != nil && !showServerSettings }, set: { if !$0 { store.priceSyncMessage = nil } })) { Button("Понятно") { store.priceSyncMessage = nil } } message: { Text(store.priceSyncMessage ?? "") }
             .alert("Бюджет проекта", isPresented: Binding(get: { budgetMessage != nil }, set: { if !$0 { budgetMessage = nil } })) { Button("Понятно") { budgetMessage = nil } } message: { Text(budgetMessage ?? "") }
-            .onAppear { store.track("estimate_open_\(kind.rawValue)"); if kind == .house, let saved = CalculationEngine.parse(store.passport.area), saved > 0 { area = store.passport.area } }
+            .onAppear { store.track("estimate_open_\(kind.rawValue)"); if kind == .house, !areaLoaded, let saved = CalculationEngine.parse(store.passport.area), saved > 0 { area = store.passport.area }; areaLoaded = true }
             .task { await store.ensureRegion() }
     }
 

@@ -956,7 +956,7 @@ struct FurnitureEditorView: View {
                 Button { photoForRender = false; choosingPhoto = true } label: { ToolTileLabel(title: "По фото", icon: "camera.viewfinder") }
                 Button { photoForRender = false; showFiles = true } label: { ToolTileLabel(title: "Из файла", icon: "doc.badge.plus") }
                 Button { showFinishes = true } label: { ToolTileLabel(title: "Стены и пол", icon: "paintbrush.fill") }
-                Button { openWalk() } label: { ToolTileLabel(title: "Прогулка 360°", icon: "figure.walk") }
+                Button { openWalk() } label: { ToolTileLabel(title: "Прогулка", icon: "figure.walk") }
                 Button { undo() } label: { ToolTileLabel(title: "Отменить", icon: "arrow.uturn.backward") }
                     .disabled(history.isEmpty)
                     .opacity(history.isEmpty ? 0.45 : 1)
@@ -1325,7 +1325,6 @@ struct PlanEditorView: View {
             }
         } else if kind == .door {
             spec.sill = 0
-            spec.height = max(spec.height, 2.0)
         }
         Haptics.tap()
         do { try saveOpening(item.id, spec) } catch { self.error = error.localizedDescription }
@@ -1449,6 +1448,8 @@ struct OpeningFormView: View {
     var ceiling: Double = 2.7
 
     @State private var floorWindow = false
+    /// Форма заполнена из плана — только после этого смена типа меняет размеры.
+    @State private var ready = false
     @State private var kind: PlanSegment.Kind = .door
     @State private var wall = 1
     @State private var from = ""
@@ -1502,15 +1503,17 @@ struct OpeningFormView: View {
             ToolbarItem(placement: .confirmationAction) { Button("Готово") { save() } }
         }
         .onAppear(perform: load)
-        .onChange(of: kind) { _, newKind in
+        .onChange(of: kind) { oldKind, newKind in
+            guard ready else { return }
             // Typical sizes when a door becomes a window and back.
             let current = PlanEditor.parseMeters(height) ?? 0
             // Высокий проём, ставший окном, — это окно в пол: высоту не трогаем, подоконника нет.
             if newKind == .window && current > 1.9 { floorWindow = true; sill = PlanEditor.meters(0) }
             if newKind == .window && current <= 1.9 && (PlanEditor.parseMeters(sill) ?? 0) < 0.05 && !floorWindow { sill = PlanEditor.meters(0.85) }
-            if newKind != .window && current < 1.8 { height = PlanEditor.meters(min(2.1, ceiling - 0.05)) }
+            if oldKind == .window && newKind != .window && current < 1.8 { height = PlanEditor.meters(min(2.1, ceiling - 0.05)) }
         }
         .onChange(of: floorWindow) { _, on in
+            guard ready else { return }
             if on { sill = PlanEditor.meters(0) }
             else if (PlanEditor.parseMeters(sill) ?? 0) < 0.05 {
                 let tall = PlanEditor.parseMeters(height) ?? 1.5
@@ -1541,6 +1544,7 @@ struct OpeningFormView: View {
         sill = PlanEditor.meters(initial.sill)
         floorWindow = initial.kind == .window && initial.sill < 0.05
         hingeAtEnd = initial.hingeAtEnd
+        DispatchQueue.main.async { ready = true }
     }
 
     private func save() {
@@ -1553,6 +1557,9 @@ struct OpeningFormView: View {
         if kind == .window, tall <= ceiling + 0.001, bottom + tall > ceiling + 0.001 {
             bottom = max(0, ceiling - tall)
             sill = PlanEditor.meters(bottom)
+            if bottom < 0.05 { floorWindow = true }
+            error = String(format: "Подоконник опущен до %@ м, чтобы окно поместилось под потолок %@ м. Нажмите «Готово» ещё раз.".tr, sill, PlanEditor.meters(ceiling))
+            return
         }
         do {
             try onSave(PlanEditor.OpeningSpec(kind: kind, wall: wall, from: start, width: size, height: tall, sill: bottom, hingeAtEnd: kind == .door && hingeAtEnd))
