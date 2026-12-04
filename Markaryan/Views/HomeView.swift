@@ -11,6 +11,7 @@ struct HomeView: View {
     @State private var showcaseOpen: HomeShowcaseCarousel.Slide?
     /// «Живой рендер 360°» из витрины: прогулка по своей квартире или комнате с дизайном, нет своей — по примеру.
     @State private var live360Walk: HomeLiveWalk?
+    @State private var studioOpen: HomeLiveWalk?
     @State private var savedWalks: [PhotoTourStore.SavedWalk] = []
     @ObservedObject private var smeta = DocEstimateCenter.shared
 
@@ -124,7 +125,7 @@ struct HomeView: View {
             case .finish: FinishTryOnView()
             case .capture: PhotoScanHubView()
             case .count: PhotoCountView()
-            case .cinema, .house, .live360: EmptyView()
+            case .cinema, .house, .live360, .studio: EmptyView()
             }
         }
         .onAppear {
@@ -236,11 +237,21 @@ struct HomeView: View {
             case .cinema: demoTour = DemoRenders.apartment != nil
             case .house: store.showHouseScan = true
             case .live360: live360Walk = HomeLiveWalk.latest(store)
+            case .studio: studioOpen = HomeLiveWalk.latest(store)
             default: showcaseOpen = slide
             }
         }
         .fullScreenCover(item: $live360Walk) { walk in
             if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkthroughView(apartment: walk.apartment) }
+        }
+        .fullScreenCover(item: $studioOpen) { walk in
+            if let plan = walk.plan {
+                ProStudioScreen(planID: plan.id)
+            } else if store.floorPlans.contains(where: { $0.apartmentID == walk.apartment.id }) {
+                ProStudioScreen(apartmentID: walk.apartment.id)
+            } else {
+                ProStudioView(plans: walk.apartment.rooms, focus: nil, title: walk.apartment.name, house: nil, startOutside: false, persist: false)
+            }
         }
         .fullScreenCover(isPresented: $demoTour) {
             if let demo = DemoRenders.apartment {
@@ -861,12 +872,13 @@ struct HomeLiveWalk: Identifiable {
 
 struct HomeShowcaseCarousel: View {
     enum Slide: Int, CaseIterable, Identifiable, Hashable {
-        case cinema, live360, house, design, finish, documents, capture, count
+        case cinema, live360, studio, house, design, finish, documents, capture, count
         var id: Int { rawValue }
         var kicker: String {
             switch self {
             case .cinema: DemoCine.video("demo-walk") != nil ? "КИНО‑ПРОГУЛКА" : "ФОТО‑ТУР"
             case .live360: "ЖИВОЙ РЕНДЕР 360°"
+            case .studio: "3D‑СТУДИЯ НА ВЕСЬ ЭКРАН"
             case .house: "3D‑ОБМЕР ДОМА"
             case .design: "ДИЗАЙН ПО ФОТО"
             case .finish: "ПРИМЕРКА ОТДЕЛКИ"
@@ -879,6 +891,7 @@ struct HomeShowcaseCarousel: View {
             switch self {
             case .cinema: "Ваш будущий ремонт — как в кино"
             case .live360: "Ходите по рендеру, как по своей квартире"
+            case .studio: "Как отдельное профессиональное приложение"
             case .house: "Дом снаружи — в 3D с размерами"
             case .design: "Сфотографируйте комнату — увидите её в новом стиле"
             case .finish: "Краска, пол и потолок — на фото вашей комнаты"
@@ -891,6 +904,7 @@ struct HomeShowcaseCarousel: View {
             switch self {
             case .cinema: "Скан → дизайн → фотореалистичная прогулка и видео 4K"
             case .live360: "Скан LiDAR → дизайн → ИИ рисует каждую комнату в 360° точно по 3D"
+            case .studio: "Мебель, стены, отделка и замеры — внутри и снаружи"
             case .house: "Обойдите дом с iPhone: стены, крыша, площади фасадов и кровли"
             case .design: "Новый стиль за минуту — стены и окна на своих местах"
             case .finish: "Было → стало, со светом и тенями как в жизни"
@@ -958,6 +972,7 @@ struct HomeShowcaseCarousel: View {
         switch slide {
         case .cinema: DemoApartmentVisual(showMap: true, paused: !active)
         case .live360: DemoApartmentVisual(showMap: false, paused: !active)
+        case .studio: FeatureScene(kind: .design, paused: !active, fps: 15)
         case .house: DemoHouseVisual(paused: !active)
         case .design: FeatureScene(kind: .design, paused: !active, fps: 15)
         case .finish: BeforeAfterWipe(paused: !active)

@@ -133,6 +133,8 @@ enum ScreenshotRoute {
             CIModelImportCheck()
         } else if route == "modelimport" {
             NavigationStack { ModelImportDemoRoute() }
+        } else if route.hasPrefix("prostudio") {
+            ProStudioDemoRoute(state: String(route.dropFirst(9).drop { $0 == "-" }))
         } else if route == "studiomodel" {
             NavigationStack { ImportedModelStudioRoute() }
         } else if route == "meshedit" {

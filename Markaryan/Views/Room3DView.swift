@@ -435,7 +435,7 @@ enum Room3DBuilder {
             let tinted = wallFinish.kind == .wallpaper || wallFinish.id == "brick-white"
             WallFinishCatalog.apply(wallFinish, base: tinted ? UIColor(hexString: proposal?.walls.color ?? "") : nil, to: wallMaterial)
         }
-        let skirting = material(UIColor(white: 0.96, alpha: 1), roughness: 0.6)
+        let skirting = material(proposal?.skirting.flatMap { UIColor(hexString: $0) } ?? UIColor(white: 0.96, alpha: 1), roughness: 0.6)
         // The scanned line is the inner face of the wall: the wall goes outward with mitred corners (`WallBody`), the same
         // as on the drawings, so furniture stands against the wall and not inside it. Doors and windows are real
         // openings with reveals; the glass and the door leaf sit inside the wall.

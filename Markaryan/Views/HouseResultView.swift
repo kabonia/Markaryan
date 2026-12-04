@@ -157,6 +157,7 @@ struct HouseResultView: View {
     /// Единицы: м или футы (по стране iPhone, можно переключить).
     @State private var imperial = Units.imperial
     @State private var snapshotter = SceneSnapshotter()
+    @State private var proStudio = false
 
     private var result: HouseResult { scan.result ?? HouseResult() }
 
@@ -173,6 +174,9 @@ struct HouseResultView: View {
                 model
                 NavigationLink { HouseTwinEntry(result: result) } label: { HouseTwinCard() }
                     .buttonStyle(PremiumCardPressStyle())
+                Button { Haptics.tap(); proStudio = true } label: { ProStudioCard(subtitle: "Дом снаружи: фасад, кровля, окна, забор, участок и солнце по часам — и фотореализм этого вида.") }
+                    .buttonStyle(PremiumCardPressStyle())
+                    .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(house: result, startOutside: true) }
                 HouseNextSteps(result: result, snapshotter: snapshotter, hasModel: scan.hasModel)
                 SaveToObjectButton(kind: .houseScan, id: scan.id, title: "3D‑обмер дома",
                                    subtitle: result.footprintArea.map { "Пятно застройки \(Units.area($0))" })

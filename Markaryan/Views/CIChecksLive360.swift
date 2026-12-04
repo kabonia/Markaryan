@@ -396,4 +396,31 @@ struct ImportedModelStudioRoute: View {
         }
     }
 }
+/// Маршруты «prostudio-<состояние>»: 3D‑студия на демо‑квартире (и демо‑доме снаружи) — для снимков экрана.
+struct ProStudioDemoRoute: View {
+    let state: String
+    var body: some View {
+        let apartment = DemoContent.apartment()
+        ProStudioView(plans: apartment.rooms, focus: nil, title: apartment.name, house: nil,
+                      startOutside: ["out", "roof", "yard", "sun"].contains(state), persist: false) { studio in
+            switch state {
+            case "select": studio.selectLargest()
+            case "lib": studio.tool = .library
+            case "walls": studio.tool = .walls
+            case "finish": studio.tool = .finish
+            case "measure": studio.measureLongestWall()
+            case "plan": studio.mode = .plan
+            case "light": studio.tool = .light; studio.evening = true
+            case "roof": studio.outTool = .roof
+            case "yard": studio.outTool = .yard
+            case "sun":
+                studio.outTool = .sun
+                var c = Calendar(identifier: .gregorian)
+                c.timeZone = TimeZone(identifier: "Europe/Moscow") ?? .current
+                if let date = c.date(from: DateComponents(year: 2026, month: 6, day: 21, hour: 19, minute: 30)) { studio.twin?.setSun(date) }
+            default: break
+            }
+        }
+    }
+}
 #endif

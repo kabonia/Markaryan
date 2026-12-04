@@ -277,6 +277,8 @@ struct DesignProposal: Codable, Identifiable {
     var editedAt: Date? = nil
     /// The AI model that made the concept (OpenRouter id, or the provider); nil — the built-in designer or before 1.3.
     var designModel: String? = nil
+    /// Цвет плинтуса (#RRGGBB), выбранный в 3D‑студии; nil — белый.
+    var skirting: String? = nil
 
     /// One English sentence about all surfaces — added to every image prompt so they come out precise.
     var finishesEnglish: String {
@@ -294,7 +296,7 @@ struct DesignProposal: Codable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, createdAt, title, style, summary, roomPurpose, zones, furniture, palette, materials, lighting, tips, budgetMin, budgetMax, renderPrompt, renderPromptEnglish, floor, walls, ceiling, roomKind, layoutVersion, layoutNotes, presentation, editedAt, designModel
+        case id, createdAt, title, style, summary, roomPurpose, zones, furniture, palette, materials, lighting, tips, budgetMin, budgetMax, renderPrompt, renderPromptEnglish, floor, walls, ceiling, roomKind, layoutVersion, layoutNotes, presentation, editedAt, designModel, skirting
     }
 
     init(from decoder: Decoder) throws {
@@ -325,6 +327,7 @@ struct DesignProposal: Codable, Identifiable {
         presentation = try? c.decode(SavedPresentation.self, forKey: .presentation)
         editedAt = try? c.decode(Date.self, forKey: .editedAt)
         designModel = try? c.decode(String.self, forKey: .designModel)
+        skirting = (try? c.decode(String.self, forKey: .skirting)).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 

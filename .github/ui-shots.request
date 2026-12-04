@@ -1,5 +1,10 @@
-# Проверка 04.12 (2): живой рендер 360° после исправления грани +Z — комната и дом; модели из файлов; студия на весь экран
-frames:live360
-frames:modelimport
-studiomodel@12
-studio-full@10
+# Проверка 04.12 (3): 3D‑студия на весь экран — как на раскадровке (демо‑квартира и демо‑дом)
+prostudio@12
+prostudio-select@12
+prostudio-lib@12
+prostudio-finish@12
+prostudio-measure@12
+prostudio-plan@12
+prostudio-light@12
+prostudio-out@14
+prostudio-sun@14

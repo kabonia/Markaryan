@@ -59,6 +59,8 @@ struct FloorPlanDetailView: View {
     @State private var savedPictures = false
     @State private var editPlan = false
     @State private var furnitureTarget: FurnitureTarget?
+    /// 3D‑студия на весь экран: квартира целиком (или комната), мебель, отделка, замер.
+    @State private var proStudio = false
     @State private var finishTarget: FurnitureTarget?
     /// Расчёт материалов раскрыт прямо на странице комнаты.
     @AppStorage("roomMaterialsOpen") private var materialsOpen = true
@@ -157,6 +159,7 @@ struct FloorPlanDetailView: View {
         .fullScreenCover(isPresented: $showWalk) { if let plan { WalkthroughView(plan: plan) } }
         .fullScreenCover(isPresented: $editPlan) { NavigationStack { PlanEditorView(planID: planID) } }
         .fullScreenCover(item: $furnitureTarget) { target in NavigationStack { FurnitureEditorView(planID: planID, proposalID: target.id, initialMode: target.mode) } }
+        .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(planID: planID, proposalID: proposal?.id) }
         .sheet(item: $finishTarget) { target in NavigationStack { DesignFinishPicker(planID: planID, proposalID: target.id) } }
         .quickLookPreview($modelURL)
         .alert("Название плана", isPresented: $showRename) {
@@ -288,8 +291,10 @@ struct FloorPlanDetailView: View {
         }
         if let proposal, !isGenerating {
             // Руками: мебель и отделка; словами: правки ИИ и стиль.
+            Button { Haptics.tap(); proStudio = true } label: { ProStudioCard() }
+                .buttonStyle(PremiumCardPressStyle())
             HStack(spacing: 10) {
-                Button { furnitureTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Студия: мебель, отделка, рендер", icon: "hand.draw") }
+                Button { furnitureTarget = FurnitureTarget(id: proposal.id, mode: .render) } label: { SecondaryActionLabel(title: "Правка рендера", icon: "hand.draw") }
                     .buttonStyle(PremiumPressStyle())
                 Button { finishTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Отделка", icon: "paintbrush") }
                     .buttonStyle(PremiumPressStyle())
