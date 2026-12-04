@@ -299,7 +299,7 @@ struct HomeToolRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(.white)
+            Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Theme.onAccent)
                 .frame(width: 40, height: 40)
                 .background(accent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
@@ -363,8 +363,8 @@ struct HomeHeroCard: View {
                     Text("Попробовать дизайн по фото").font(.subheadline.weight(.semibold))
                     Image(systemName: "arrow.right").font(.caption.weight(.bold))
                 }
-                .foregroundStyle(Theme.orange).padding(.horizontal, 14).padding(.vertical, 11)
-                .background(.white, in: Capsule())
+                .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 11)
+                .background(Theme.orange, in: Capsule())
                 .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 .padding(.top, 4)
             }
@@ -699,7 +699,7 @@ struct ProjectMetric: View {
     let value: String
     let title: String
     var alert = false
-    var body: some View { VStack(alignment: .leading, spacing: 6) { Text(title.tr.uppercased()).font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(Theme.muted); Text(value).font(.headline.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(alert ? Theme.danger : .white) }.frame(maxWidth: .infinity, alignment: .leading).padding(16).panelCard(18) }
+    var body: some View { VStack(alignment: .leading, spacing: 6) { Text(title.tr.uppercased()).font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(Theme.muted); Text(value).font(.headline.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(alert ? Theme.danger : Theme.ink) }.frame(maxWidth: .infinity, alignment: .leading).padding(16).panelCard(18) }
 }
 struct ProjectHubRow: View {
     let icon: String
@@ -865,7 +865,7 @@ struct HouseScanHomeCard: View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
                 DemoHouseVisual(paused: paused).frame(height: 190)
-                Text("НОВОЕ").font(.caption2.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.ink)
+                Text("НОВОЕ").font(.caption2.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 9).padding(.vertical, 4).background(Lux.goldGradient, in: Capsule())
                     .padding(14)
             }

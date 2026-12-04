@@ -3,9 +3,9 @@ import Foundation
 // MARK: - Улица в 3D‑прогулке: участок вокруг дома, терраса у входа, точки осмотра, ходьба снаружи и маршрут «изнутри — наружу».
 // Только Foundation — проверяется тестами. Координаты — метры плана (x вправо, y вниз), как у WalkMap.
 
-/// Остановки маршрута и быстрые переходы: в дом, к входной двери, на террасу, к фасаду, во двор.
+/// Остановки маршрута и быстрые переходы: в дом, к входной двери, на крыльцо, на террасу, к фасаду, во двор.
 enum WalkStop: String, CaseIterable, Identifiable {
-    case inside, door, terrace, facade, yard
+    case inside, door, porch, terrace, facade, yard
     var id: String { rawValue }
 }
 
@@ -157,6 +157,18 @@ struct WalkSite {
 
     func onTerrace(_ p: PlanPoint) -> Bool { PlanMath.contains(terrace, p) }
 
+    /// Точно на улице: не в комнате и не в щели между комнатами (перегородка, дверной проём внутри дома).
+    func isStreet(_ p: PlanPoint, map: WalkMap) -> Bool {
+        guard map.room(at: p) == nil else { return false }
+        for room in map.rooms {
+            let outline = room.plan.outline
+            for index in outline.indices {
+                if PlanMath.distance(p, toSegment: outline[index], outline[(index + 1) % outline.count]) < 0.35 { return false }
+            }
+        }
+        return true
+    }
+
     /// В дверном проёме (в толщине стены и рядом): здесь к стене можно ближе — иначе не выйти.
     func inPassage(_ q: PlanPoint, map: WalkMap) -> Bool {
         for doors in map.doors {
@@ -233,6 +245,10 @@ struct WalkSite {
             if !map.rooms[room].plan.contains(p) || map.clearance(p) < WalkMap.radius { p = center - out * 0.55 }
             if !map.rooms[room].plan.contains(p) { p = map.rooms[room].label }
             return WalkPose(x: p.x, y: p.y, yaw: yaw(from: p, to: center, fallback: outYaw), pitch: -0.02)
+        case .porch:
+            // Сразу за дверью, лицом во двор.
+            let p = center + out * (WalkSite.wallThickness + 1.3)
+            return WalkPose(x: p.x, y: p.y, yaw: outYaw, pitch: -0.02)
         case .terrace:
             // У дальнего края террасы, вполоборота к дому: видно и мебель, и вход.
             let p = terrace[3] + (terrace[1] - terrace[3]) * 0.2
@@ -273,7 +289,8 @@ enum WalkGoal: Int, CaseIterable, Identifiable {
         switch self {
         case .look: return .inside
         case .door: return .door
-        case .exit, .terrace: return .terrace
+        case .exit: return .porch
+        case .terrace: return .terrace
         case .facade: return .facade
         case .yard: return .yard
         }
@@ -282,7 +299,7 @@ enum WalkGoal: Int, CaseIterable, Identifiable {
     /// Шаг пройден? `turned` — сколько всего повернули взгляд (рад), `walked` — сколько прошли (м) с начала шага.
     static func reached(_ goal: WalkGoal, pose: WalkPose, site: WalkSite, map: WalkMap, turned: Double, walked: Double) -> Bool {
         let p = pose.point
-        let outside = map.room(at: p) == nil
+        let outside = site.isStreet(p, map: map)
         let forward = (p - site.center).dot(site.out)
         let sideways = (p - site.center).dot(site.along)
         switch goal {
@@ -293,7 +310,8 @@ enum WalkGoal: Int, CaseIterable, Identifiable {
         case .exit:
             return outside && forward > WalkSite.wallThickness + 0.45
         case .terrace:
-            return outside && forward > 1.4 && (site.onTerrace(p) || forward > site.terraceDepth)
+            // Прошли по террасе и оглянулись на дом.
+            return outside && forward > min(1.8, site.terraceDepth * 0.6) && pose.direction.dot(site.out) < -0.3
         case .facade:
             guard outside, forward > min(5.5, site.facadeDistance * 0.7) else { return false }
             let toHouse = site.center - p

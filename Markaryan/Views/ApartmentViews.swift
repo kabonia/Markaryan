@@ -38,7 +38,7 @@ struct ApartmentCanvas: View {
                     let latch = hinge == gap.innerStart ? gap.innerEnd : gap.innerStart
                     var leaf = Path()
                     leaf.move(to: p(hinge)); leaf.addLine(to: p(hinge + gap.outward * -hinge.distance(to: latch)))
-                    context.stroke(leaf, with: .color(Theme.orange), lineWidth: 1.2)
+                    context.stroke(leaf, with: .color(Theme.paperAccent), lineWidth: 1.2)
                 }
             }
             guard !compact else { return }

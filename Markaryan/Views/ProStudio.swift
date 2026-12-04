@@ -120,9 +120,8 @@ struct ProStudioView: View {
             if let render { renderView(render) }
             if renderBusy || recognizing { busy(recognizing ? "ИИ смотрит на фото…" : "Рисуем фотореалистичный рендер этого вида…") }
         }
-        // Панели студии — всегда светлые (как на раскадровке), и на тёмной вечерней сцене текст читается.
-        .environment(\.colorScheme, .light)
-        .background(Color(white: 0.9))
+        // Панели студии — тёмное стекло в цветах приложения: светлый текст читается и на дневной, и на вечерней сцене.
+        .background(Theme.background)
         .background(GeometryReader { geo in
             Color.clear
                 .onAppear { studio.canvasSize = geo.size }
@@ -197,7 +196,7 @@ struct ProStudioView: View {
 
     @ViewBuilder private var canvas: some View {
         if studio.mode == .outside {
-            if let twin = studio.twin { TwinSceneView(controller: twin) } else { Color(white: 0.9) }
+            if let twin = studio.twin { TwinSceneView(controller: twin) } else { Theme.background }
         } else {
             ProStudioSceneView(studio: studio)
         }
@@ -230,7 +229,7 @@ struct StudioLabelsOverlay: View {
         GeometryReader { _ in
             ZStack(alignment: .topLeading) {
                 if let label = labels.selection {
-                    Text(label.text).font(.caption.weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                    Text(label.text).font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(Theme.orange, in: Capsule())
                         .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
@@ -240,7 +239,7 @@ struct StudioLabelsOverlay: View {
                 if let label = labels.measure {
                     Text(label.text).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.white)
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Theme.ink.opacity(0.88), in: Capsule())
+                        .background(Theme.panelRaised.opacity(0.88), in: Capsule())
                         .fixedSize()
                         .position(label.point)
                 }
@@ -264,7 +263,7 @@ extension ProStudioView {
             .layoutPriority(1)
             .padding(.horizontal, 12).padding(.vertical, 7)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.6), lineWidth: 0.8))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
             glassCircle("arrow.uturn.backward", "Отменить") { studio.undo() }
                 .disabled(!studio.canUndo || studio.mode == .outside).opacity(studio.canUndo && studio.mode != .outside ? 1 : 0.45)
             if studio.mode != .outside, !studio.rooms.isEmpty {
@@ -272,7 +271,7 @@ extension ProStudioView {
             }
             Spacer(minLength: 4)
             Button { makeRender() } label: {
-                Text("Рендер").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text("Рендер").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Lux.goldGradient, in: Capsule())
                     .shadow(color: Lux.goldMid.opacity(0.35), radius: 8, y: 3)
@@ -318,7 +317,7 @@ extension ProStudioView {
             Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .frame(width: 40, height: 40)
                 .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.6), lineWidth: 0.8))
+                .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label.tr)
@@ -329,16 +328,16 @@ extension ProStudioView {
             ForEach(ProStudioController.Mode.allCases) { mode in
                 Button { Haptics.tap(); withAnimation(.snappy) { studio.mode = mode } } label: {
                     Text(mode.title.tr).font(.footnote.weight(.semibold))
-                        .foregroundStyle(studio.mode == mode ? .white : Theme.ink)
+                        .foregroundStyle(studio.mode == mode ? Theme.onAccent : Theme.ink)
                         .padding(.horizontal, 16).padding(.vertical, 7)
-                        .background(studio.mode == mode ? AnyShapeStyle(Theme.ink) : AnyShapeStyle(Color.clear), in: Capsule())
+                        .background(studio.mode == mode ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Color.clear), in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(3)
         .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.6), lineWidth: 0.8))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
     }
 
     // MARK: Инструменты слева
@@ -357,7 +356,7 @@ extension ProStudioView {
         }
         .padding(5)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.6), lineWidth: 0.8))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
     }
 
     private func railButton(_ title: String, _ icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
@@ -366,7 +365,7 @@ extension ProStudioView {
                 Image(systemName: icon).font(.system(size: 16, weight: .semibold))
                 Text(title.tr).font(.system(size: 9, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundStyle(on ? .white : Theme.ink.opacity(0.8))
+            .foregroundStyle(on ? Theme.onAccent : Theme.ink.opacity(0.8))
             .frame(width: 50, height: 46)
             .background(on ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
@@ -444,7 +443,7 @@ extension ProStudioView {
         .padding(14)
         .frame(maxWidth: 560, alignment: .leading)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.6), lineWidth: 0.8))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
         .shadow(color: .black.opacity(0.12), radius: 14, y: 4)
         .padding(.horizontal, 12)
     }
@@ -464,10 +463,10 @@ extension ProStudioView {
     private func chip(_ title: String, on: Bool = false, danger: Bool = false, fill: Bool = true, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Text(title.tr).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(on ? .white : (danger ? Theme.danger : Theme.ink))
+                .foregroundStyle(on ? Theme.onAccent : (danger ? Theme.danger : Theme.ink))
                 .padding(.horizontal, fill ? 8 : 12).padding(.vertical, 8)
                 .frame(maxWidth: fill ? .infinity : nil)
-                .background(on ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Color.white.opacity(0.7)), in: Capsule())
+                .background(on ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -479,7 +478,7 @@ extension ProStudioView {
             }
             .frame(width: 34, height: 34)
             .clipShape(RoundedRectangle(cornerRadius: square ? 9 : 17, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: square ? 9 : 17, style: .continuous).strokeBorder(.black.opacity(0.1), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: square ? 9 : 17, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 1))
             .overlay(RoundedRectangle(cornerRadius: square ? 12 : 20, style: .continuous).strokeBorder(on ? Theme.orange : .clear, lineWidth: 2.5).padding(-4))
             .padding(4)
         }
@@ -536,9 +535,9 @@ extension ProStudioView {
                 ForEach(Category.allCases) { item in
                     Button { Haptics.tap(); category = item } label: {
                         Text(item.title.tr).font(.caption.weight(.bold))
-                            .foregroundStyle(category == item ? .white : Theme.ink)
+                            .foregroundStyle(category == item ? Theme.onAccent : Theme.ink)
                             .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(category == item ? AnyShapeStyle(Theme.ink) : AnyShapeStyle(Color.white.opacity(0.7)), in: Capsule())
+                            .background(category == item ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -559,7 +558,7 @@ extension ProStudioView {
                                 Text(meta.name).font(.system(size: 10, weight: .semibold)).lineLimit(1)
                             }
                             .foregroundStyle(Theme.ink).frame(width: 70, height: 66)
-                            .background(Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -583,7 +582,7 @@ extension ProStudioView {
             }
             .foregroundStyle(Theme.ink)
             .frame(width: 70, height: 66)
-            .background(Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -662,7 +661,7 @@ extension ProStudioView {
                         }
                         .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 10).padding(.vertical, 7)
-                        .background(Color.white.opacity(0.75), in: Capsule())
+                        .background(Theme.panelRaised, in: Capsule())
                     }
                 }
             }
@@ -1004,11 +1003,11 @@ extension ProStudioView {
                     .padding(.horizontal, 12).padding(.vertical, 7).background(.black.opacity(0.55), in: Capsule())
                 HStack(spacing: 10) {
                     ShareLink(item: Image(uiImage: image), preview: SharePreview("Рендер".tr, image: Image(uiImage: image))) {
-                        Label("Поделиться", systemImage: "square.and.arrow.up").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Label("Поделиться", systemImage: "square.and.arrow.up").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paperInk)
                             .padding(.horizontal, 16).padding(.vertical, 11).background(.white, in: Capsule())
                     }
                     Button { withAnimation { render = nil } } label: {
-                        Label("К 3D", systemImage: "cube").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Label("К 3D", systemImage: "cube").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 16).padding(.vertical, 11).background(Lux.goldGradient, in: Capsule())
                     }
                     .buttonStyle(.plain)
@@ -1043,7 +1042,7 @@ struct ProStudioCard: View {
     var subtitle = "Мебель, стены, отделка и замеры — внутри и снаружи. Как отдельное профессиональное приложение."
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "cube.transparent").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+            Image(systemName: "cube.transparent").font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
                 .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
             VStack(alignment: .leading, spacing: 3) {
                 Text("3D‑студия на весь экран").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)

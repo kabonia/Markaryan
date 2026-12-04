@@ -315,7 +315,7 @@ struct OnboardingView: View {
                         ForEach(g.presets, id: \.self) { preset in
                             Button { objectName = preset.tr; Haptics.tap() } label: {
                                 Text(preset.tr).font(.caption.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8).tapArea(6, .vertical)
-                                    .foregroundStyle(objectName == preset.tr ? Theme.ink : .white)
+                                    .foregroundStyle(objectName == preset.tr ? Theme.onAccent : .white)
                                     .background(objectName == preset.tr ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.08)), in: Capsule())
                             }
                         }
@@ -456,9 +456,9 @@ struct OnboardingGoldButton: View {
                 Text(title.tr).font(.headline)
                 Image(systemName: icon).font(.headline)
             }
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(Theme.onAccent)
             .frame(maxWidth: .infinity).frame(minHeight: 56)
-            .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -514,7 +514,7 @@ struct OnboardingGoalCard: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: goal.icon).font(.title2.weight(.semibold))
-                    .foregroundStyle(selected ? Theme.ink : Theme.goldLight)
+                    .foregroundStyle(selected ? Theme.onAccent : Theme.goldLight)
                     .frame(width: 56, height: 56)
                     .background(selected ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.08)), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
@@ -544,7 +544,7 @@ struct OnboardingFeatureRow: View {
     @State private var shown = false
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
                 .frame(width: 48, height: 48).background(Lux.goldGradient, in: Circle())
             VStack(alignment: .leading, spacing: 4) {
                 Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
@@ -720,7 +720,7 @@ struct OnboardingBlueprintHero: View {
             ctx.draw(Text(Units.length(g.width, digits: 1)).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(g.width / 2, -0.9, 0))
             ctx.draw(Text(Units.length(g.depth, digits: 1)).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(g.width + 0.9, g.depth / 2, 0))
             let chip = p(mx, my, 3.8)
-            let label = ctx.resolve(Text("3D · " + Units.area(g.area)).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundColor(Theme.ink))
+            let label = ctx.resolve(Text("3D · " + Units.area(g.area)).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundColor(Theme.onAccent))
             let box = label.measure(in: CGSize(width: 300, height: 40))
             ctx.fill(Path(roundedRect: CGRect(x: chip.x - box.width / 2 - 10, y: chip.y - box.height / 2 - 5, width: box.width + 20, height: box.height + 10), cornerRadius: (box.height + 10) / 2),
                      with: .linearGradient(Gradient(colors: [Lux.goldBright, Lux.goldMid]), startPoint: CGPoint(x: chip.x - box.width / 2, y: chip.y), endPoint: CGPoint(x: chip.x + box.width / 2, y: chip.y)))
@@ -768,7 +768,7 @@ struct OnboardingSuccessBurst: View {
                     Gradient(colors: [Color.white.opacity(0.16), .clear]), center: c, startRadius: 0, endRadius: r * 1.6))
                 var arc = Path()
                 arc.addArc(center: c, radius: r, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * ring), clockwise: false)
-                ctx.stroke(arc, with: .linearGradient(Gradient(colors: [Theme.orangeSoft, Color(red: 0.45, green: 0.85, blue: 0.70), Theme.orangeSoft]), startPoint: CGPoint(x: c.x - r, y: c.y - r), endPoint: CGPoint(x: c.x + r, y: c.y + r)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                ctx.stroke(arc, with: .linearGradient(Gradient(colors: [Theme.orangeSoft, Lux.goldBright, Theme.orangeSoft]), startPoint: CGPoint(x: c.x - r, y: c.y - r), endPoint: CGPoint(x: c.x + r, y: c.y + r)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 let check = min(1, max(0, (t - 0.55) / 0.35))
                 if check > 0 {
                     let a = CGPoint(x: c.x - r * 0.42, y: c.y + r * 0.02), b = CGPoint(x: c.x - r * 0.1, y: c.y + r * 0.32), e = CGPoint(x: c.x + r * 0.45, y: c.y - r * 0.3)
@@ -787,7 +787,7 @@ struct OnboardingSuccessBurst: View {
                         let alpha = max(0, 1 - burst / 2.2)
                         let size = 2.5 + (sin(seed * 5.3) * 0.5 + 0.5) * 3
                         ctx.fill(Path(ellipseIn: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)),
-                                 with: .color((i % 3 == 0 ? Color.white : Color(red: 0.45, green: 0.85, blue: 0.70)).opacity(alpha)))
+                                 with: .color((i % 3 == 0 ? Color.white : Lux.goldBright).opacity(alpha)))
                     }
                 }
             }

@@ -124,8 +124,8 @@ struct FloorPlanCanvas: View {
                         let angle = start + sweep * CGFloat(step) / 16
                         return CGPoint(x: a.x + cos(angle) * radius, y: a.y + sin(angle) * radius)
                     })
-                    context.stroke(leaf, with: .color(Theme.orange), lineWidth: 1.2)
-                    context.stroke(arc, with: .color(Theme.orange.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
+                    context.stroke(leaf, with: .color(Theme.paperAccent), lineWidth: 1.2)
+                    context.stroke(arc, with: .color(Theme.paperAccent.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
                     if double {
                         // Вторая створка — зеркально от другого края.
                         let a2 = p(latch), leafEnd2 = p(latch + gap.outward * -leafLength)
@@ -138,8 +138,8 @@ struct FloorPlanCanvas: View {
                             let angle = start2 + sweep2 * CGFloat(step) / 16
                             return CGPoint(x: a2.x + cos(angle) * radius, y: a2.y + sin(angle) * radius)
                         })
-                        context.stroke(leaf2, with: .color(Theme.orange), lineWidth: 1.2)
-                        context.stroke(arc2, with: .color(Theme.orange.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
+                        context.stroke(leaf2, with: .color(Theme.paperAccent), lineWidth: 1.2)
+                        context.stroke(arc2, with: .color(Theme.paperAccent.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
                     }
                 }
             }

@@ -48,7 +48,7 @@ struct RoomScanView: View {
 
     var body: some View {
         scanBody
-            .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .roomScan).preferredColorScheme(.light) }
+            .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .roomScan) }
             .task {
                 let intro = FeatureIntro.roomScan
                 guard !intro.hidden, !FeatureIntro.seenThisLaunch.contains(intro.rawValue) else { return }
@@ -138,7 +138,6 @@ struct RoomScanView: View {
                     }
                     .padding(.horizontal, 20).padding(.top, 12)
         }
-        .preferredColorScheme(.light)
     }
 
     private var intro: some View {

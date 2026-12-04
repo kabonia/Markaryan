@@ -382,7 +382,7 @@ struct ProfileTabView: View {
                               subtitle: support.unread > 0 ? "Менеджер ответил — откройте обращение" : "Не работает, не разобрались или оплатили и не получили — напишите менеджеру")
                         .overlay(alignment: .topTrailing) {
                             if support.unread > 0 {
-                                Text("\(support.unread)").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                Text("\(support.unread)").font(.caption2.weight(.bold)).foregroundStyle(Theme.onAccent)
                                     .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.danger, in: Capsule()).padding(8)
                             }
                         }
@@ -481,8 +481,8 @@ struct ObjectVisualizerHero: View {
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.75))
                 HStack(spacing: 7) {
-                    Text("Создать по фото или идее").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Создать по фото или идее").font(.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
@@ -590,7 +590,7 @@ struct ProjectFocusCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
-        .background(LinearGradient(colors: [Color(red: 0.16, green: 0.22, blue: 0.21), Color(red: 0.09, green: 0.12, blue: 0.11)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 24))
     }
 }
 

@@ -58,7 +58,7 @@ struct RoomTemplatesView: View {
             HStack(spacing: 4) {
                 ForEach(template.palette, id: \.self) { hex in
                     Circle().fill(Color(hex: hex) ?? .gray).frame(width: 12, height: 12)
-                        .overlay(Circle().strokeBorder(.black.opacity(0.1), lineWidth: 0.5))
+                        .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
                 }
             }
         }

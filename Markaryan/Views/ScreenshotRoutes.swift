@@ -74,6 +74,8 @@ enum ScreenshotRoute {
             }
         } else if route.hasPrefix("walk") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
+            // «walk-facade», «walk-terrace», «walk-yard», «walk-door», «walk-porch» — сразу на остановке маршрута.
+            let _ = (WalkthroughView.startStop = WalkStop(rawValue: String(route.dropFirst(5))))
             WalkthroughView(apartment: Self.sampleApartment())
         } else if route.hasPrefix("onboarding") {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}

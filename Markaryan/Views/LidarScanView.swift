@@ -401,7 +401,6 @@ struct LidarScanView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.75))
             }
         }
-        .preferredColorScheme(.light)
         .onAppear {
             model.onSaved = { item in
                 onSaved(item)
@@ -472,14 +471,14 @@ struct LidarScanView: View {
                 Text(String(format: "%lld:%02lld", model.seconds / 60, model.seconds % 60)).font(.headline.monospacedDigit()).foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.45), in: Capsule())
                 if model.phase == .paused {
-                    Text("ПАУЗА").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(.white)
+                    Text("ПАУЗА").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.orange, in: Capsule())
                 }
                 Spacer()
                 closeButton
             }
             if let hint = model.hint, model.phase == .scanning {
-                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14).padding(.vertical, 9).background(Theme.danger.opacity(0.85), in: Capsule())
                     .transition(.opacity)
             }
