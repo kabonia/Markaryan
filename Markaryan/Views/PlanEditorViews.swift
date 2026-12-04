@@ -547,6 +547,7 @@ struct FurnitureEditorView: View {
         var piece = DesignFurniture(name: item.title, kind: item.kind, x: 0, y: 0, width: item.width, depth: item.depth, rotation: 0, height: item.height)
         piece.color = item.color
         piece.material = item.furnitureMaterial
+        piece.photo = FurniturePhotos.save(item.image, title: item.title, english: item.english)
         change {
             furniture.append(FurnitureEditor.placeNew(piece, plan: plan, furniture: furniture))
             selected = furniture.count - 1
@@ -668,7 +669,7 @@ struct FurnitureEditorView: View {
             let liveID = "render-\(proposalID.uuidString)"
             LiveProgress.shared.start(liveID, kind: "render", title: "Рендер комнаты".tr, symbol: "wand.and.stars", stage: "Рисуем фото комнаты…".tr, expected: 45)
             do {
-                let result = try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt)
+                let result = try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt, references: FurniturePhotos.references(for: shown.furniture))
                 renders.insert(result.image, at: 0)
                 renderIndex = 0
                 renderUndo.removeAll()

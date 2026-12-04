@@ -167,7 +167,8 @@ extension WalkMap {
         return Live360Spot(id: room, title: r.name, eye: SIMD3<Float>(Float(r.label.x), 1.5, Float(r.label.y)),
                            nodes: [design[room]], occluders: design, exterior: false,
                            floorRect: SIMD4<Float>(Float(b.minX), Float(b.minY), Float(b.maxX), Float(b.maxY)),
-                           inside: { x, z in plan.contains(PlanPoint(x: x, y: z)) })
+                           inside: { x, z in plan.contains(PlanPoint(x: x, y: z)) },
+                           references: FurniturePhotos.references(for: plan.proposals.last?.furniture ?? []))
     }
 
     func place(_ pose: WalkPose, node: SCNNode) {
@@ -755,7 +756,9 @@ struct WalkthroughView: View {
         // 3D‑кадры — на iPhone (быстро), фотореализм — на сервере, по 4 одновременно.
         var pending = missing.map { (index: $0, base: stage.photoFrame(poses[$0].pose, room: poses[$0].room, device: device)) }[...]
         let render: @MainActor (Int, UIImage) async -> (Int, UIImage?, String?) = { index, base in
-            do { return (index, try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt, library: .walks).image, nil) }
+            let room = poses[index].room
+            let samples = model.map.rooms.indices.contains(room) ? FurniturePhotos.references(for: model.map.rooms[room].plan.proposals.last?.furniture ?? []) : []
+            do { return (index, try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt, references: samples, library: .walks).image, nil) }
             catch { return (index, nil, error.localizedDescription) }
         }
         var failure: String?

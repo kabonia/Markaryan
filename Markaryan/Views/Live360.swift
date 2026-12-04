@@ -442,6 +442,8 @@ struct Live360Spot {
     /// Пол комнаты сверху (minX, minZ, maxX, maxZ) и проверка «внутри» — для дорисовки невидимого пола; nil — не нужно.
     let floorRect: SIMD4<Float>?
     let inside: ((Double, Double) -> Bool)?
+    /// Фото товаров в этой комнате — образцы для ИИ (рисует именно их).
+    var references: [MaterialReference] = []
 }
 
 /// Готовый рендер точки: панорама, карта расстояний, дорисованный пол.
@@ -536,7 +538,8 @@ enum Live360Store {
         guard let rgba, let guideCG = Live360.image(rgba: rgba, width: Live360.width, height: Live360.height) else {
             throw ClaudeError.api("Не удалось снять 3D для рендера.".tr)
         }
-        let pano = try await store.panoramaRender(UIImage(cgImage: guideCG), prompt: spot.exterior ? Live360.exteriorPrompt : Live360.interiorPrompt)
+        let pano = try await store.panoramaRender(UIImage(cgImage: guideCG), prompt: spot.exterior ? Live360.exteriorPrompt : Live360.interiorPrompt,
+                                                  references: spot.references)
         var floor: UIImage?
         if let rect = spot.floorRect, let inside = spot.inside, let panoCG = pano.cgImage,
            let made = Live360.floorTexture(pano: panoCG, depth: capture.depth, eye: spot.eye, rect: rect, inside: inside,

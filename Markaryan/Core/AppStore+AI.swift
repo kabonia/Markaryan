@@ -133,9 +133,9 @@ extension AppStore {
 
     /// «Живой рендер 360°»: фотореалистичная панорама по точному эскизу 21:9 — только через сервер приложения.
     /// Возвращается уменьшенной до 4096 px по ширине (чётко и без лишней памяти на iPhone).
-    func panoramaRender(_ guide: UIImage, prompt: String) async throws -> UIImage {
+    func panoramaRender(_ guide: UIImage, prompt: String, references: [MaterialReference] = []) async throws -> UIImage {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Рендер 360° делает сервер приложения — проверьте интернет и попробуйте ещё раз.") }
-        let result = try await ServerAIClient(base: base).editPanorama(guide, prompt: prompt)
+        let result = try await ServerAIClient(base: base).editPanorama(guide, prompt: prompt, references: references)
         track("live360_pano")
         registerMeaningfulAction()
         let picture = result.image, title = "Рендер 360°".tr

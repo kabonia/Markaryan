@@ -68,6 +68,8 @@ struct DesignFurniture: Codable, Hashable {
     var asset: String? = nil
     /// Высота низа предмета над полом, метры (на стене, под потолком); nil — стоит на полу.
     var elevation: Double? = nil
+    /// Фото товара, с которого предмет добавлен (`FurniturePhotos`): рендеры рисуют именно этот товар.
+    var photo: String? = nil
 }
 
 extension DesignFurniture {
@@ -88,6 +90,7 @@ extension DesignFurniture {
         material = (try? c.decode(String.self, forKey: .material)).flatMap { $0.isEmpty ? nil : $0 }
         asset = (try? c.decode(String.self, forKey: .asset)).flatMap { $0.isEmpty ? nil : $0 }
         elevation = flexibleDouble(c, .elevation).flatMap { $0 > 0.001 ? $0 : nil }
+        photo = (try? c.decode(String.self, forKey: .photo)).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Exact model to draw (toilet, sink, shower…) — the AI often gives a generic kind.

@@ -98,6 +98,53 @@ struct PhotoItem: Identifiable {
     }
 }
 
+/// Фото товаров, с которых предметы добавлены в комнату («По фото»): Application Support/FurniturePhotos/<ключ>.jpg и .json.
+/// Рендер комнаты, кадры прогулки и «Живой рендер 360°» получают их образцами — ИИ рисует именно этот диван, а не похожий.
+enum FurniturePhotos {
+    private struct Info: Codable { var title: String; var english: String }
+
+    static var folder: URL {
+        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("FurniturePhotos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// Сохранить фото (длинная сторона до 1024 px) — ключ для `DesignFurniture.photo`.
+    static func save(_ image: UIImage, title: String, english: String) -> String? {
+        let key = UUID().uuidString
+        let scale = min(1, 1024 / max(image.size.width, image.size.height, 1))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
+        let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let jpeg = small.jpegData(compressionQuality: 0.85) else { return nil }
+        do {
+            try jpeg.write(to: folder.appendingPathComponent(key + ".jpg"))
+            try JSONEncoder().encode(Info(title: title, english: english)).write(to: folder.appendingPathComponent(key + ".json"))
+        } catch { return nil }
+        return key
+    }
+
+    /// Образцы для ИИ: товары с фото среди предметов (не больше `limit` — столько принимает сервер).
+    static func references(for furniture: [DesignFurniture], limit: Int = 4) -> [MaterialReference] {
+        var seen = Set<String>()
+        var out: [MaterialReference] = []
+        for item in furniture {
+            guard out.count < limit, let key = item.photo, !seen.contains(key),
+                  let image = UIImage(contentsOfFile: folder.appendingPathComponent(key + ".jpg").path) else { continue }
+            seen.insert(key)
+            let info = (try? Data(contentsOf: folder.appendingPathComponent(key + ".json"))).flatMap { try? JSONDecoder().decode(Info.self, from: $0) }
+            let english = info?.english.isEmpty == false ? info!.english : item.name
+            var reference = MaterialReference(image: image)
+            reference.recognizing = false
+            reference.title = info?.title ?? item.name
+            reference.english = english
+            reference.placement = MaterialChoice(ru: item.name, en: "the \(english) that stands in the 3D sketch — exactly its place, size and outline")
+            out.append(reference)
+        }
+        return out
+    }
+}
+
 @MainActor
 enum MaterialRecognizer {
     /// Фото предмета или отделки → что это, какого размера и цвета (для студии комнаты). 1 кредит, как «Свой материал».

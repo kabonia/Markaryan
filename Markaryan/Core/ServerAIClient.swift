@@ -292,14 +292,17 @@ struct ServerAIClient: AIEngine {
     }
 
     /// 360°‑панорама по эскизу 21:9 («Живой рендер 360°»): эскиз уходит целиком (3072 px), ответ — 21:9 в 4K.
-    func editPanorama(_ image: UIImage, prompt: String) async throws -> RenderedImage {
+    func editPanorama(_ image: UIImage, prompt: String, references: [MaterialReference] = []) async throws -> RenderedImage {
         let maxSide: CGFloat = 3072
         let scale = min(1, maxSide / max(image.size.width * image.scale, image.size.height * image.scale))
         let size = CGSize(width: max(1, (image.size.width * image.scale * scale).rounded()), height: max(1, (image.size.height * image.scale * scale).rounded()))
         let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         guard let jpeg = resized.jpegData(compressionQuality: 0.9) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
-        let body: [String: Any] = ["image": jpeg.base64EncodedString(), "prompt": prompt, "engine": "auto", "size": "3072x1317", "aspectRatio": "21:9", "resolution": "4K"]
+        var body: [String: Any] = ["image": jpeg.base64EncodedString(), "prompt": prompt + MaterialReference.prompt(references), "engine": "auto",
+                                   "size": "3072x1317", "aspectRatio": "21:9", "resolution": "4K"]
+        let samples = references.filter(\.ready).compactMap { $0.jpeg?.base64EncodedString() }
+        if !samples.isEmpty { body["references"] = samples }
         let json = try await post("v1/ai/image-edit", body, timeout: 300)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? "auto"
