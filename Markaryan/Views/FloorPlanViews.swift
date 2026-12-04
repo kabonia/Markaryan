@@ -406,14 +406,17 @@ extension FloorPlanCanvas {
 
     /// Маленький янтарный кружок «?» на правом верхнем углу колонны.
     private func drawCheckBadge(_ context: GraphicsContext, column: PlanColumn, viewport: PlanViewport) {
-        let points = column.footprint.map { viewport.screen($0) }
-        let right = points.map(\.x).max() ?? 0
-        let top = points.map(\.y).min() ?? 0
-        let size = 11.0
+        let points: [CGPoint] = column.footprint.map { point -> CGPoint in
+            let s = viewport.screen(point)
+            return CGPoint(x: s.x, y: s.y)
+        }
+        let right: CGFloat = points.map { $0.x }.max() ?? 0
+        let top: CGFloat = points.map { $0.y }.min() ?? 0
+        let size: CGFloat = 11
         let circle = CGRect(x: right - size / 2, y: top - size / 2, width: size, height: size)
         context.fill(Path(ellipseIn: circle), with: .color(Self.checkAmber))
         context.stroke(Path(ellipseIn: circle), with: .color(paper), lineWidth: 1.2)
-        let mark = Text("?").font(.system(size: 8, weight: .heavy)).foregroundColor(ink)
+        let mark = Text(verbatim: "?").font(.system(size: 8, weight: .heavy)).foregroundColor(ink)
         context.draw(mark, at: CGPoint(x: circle.midX, y: circle.midY))
     }
 
