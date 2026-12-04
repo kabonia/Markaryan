@@ -41,6 +41,13 @@ struct PlanPlacement: Codable, Hashable {
         return PlanPoint(x: point.x * c - point.y * s + x, y: point.x * s + point.y * c + y)
     }
 
+    /// Обратно: точка в координатах скана → в координатах комнаты.
+    func unapply(_ point: PlanPoint) -> PlanPoint {
+        let c = cos(rotation), s = sin(rotation)
+        let dx = point.x - x, dy = point.y - y
+        return PlanPoint(x: dx * c + dy * s, y: -dx * s + dy * c)
+    }
+
     /// Placement after the room's coordinates were turned by `angle` and then moved by `shift`.
     func undoing(rotation angle: Double, thenShift shift: PlanPoint) -> PlanPlacement {
         // new = R(angle)·old + shift  →  old = R(−angle)·(new − shift)  →  scan = R(rotation − angle)·(new − shift) + (x, y)
@@ -60,6 +67,101 @@ struct PlanObject: Codable, Identifiable {
     var rotation: Double
     /// Высота по скану, м (нет — у старых сканов и предметов, добавленных руками).
     var height: Double? = nil
+}
+
+/// Колонна или пилон: часть здания от пола до потолка. Её не двигает дизайн и не убирает «С дизайном»:
+/// мебель обходит её, отделка считает её стороны, прогулка в неё не проходит.
+/// Прямоугольная (`box`) — как предмет: `width` вдоль своей оси x, `depth` — вдоль y, `rotation` — радианы, как у `PlanObject`.
+/// Круглая (`round`) — `width` = `depth` = диаметр. Пилон у стены (`attached`) стоит одной стороной (−y) вплотную к стене.
+struct PlanColumn: Codable, Identifiable, Hashable {
+    enum Shape: String, Codable { case box, round }
+    /// Откуда взялась: нашёл скан или поставил человек.
+    enum Source: String, Codable { case scan, manual }
+
+    var id = UUID()
+    var shape: Shape = .box
+    var center: PlanPoint
+    var width: Double
+    var depth: Double
+    var rotation: Double = 0
+    var attached = false
+    var source: Source = .manual
+    /// Скан видел не все стороны — размер стоит сверить рулеткой (на плане — «?»).
+    var needsCheck = false
+
+    init(id: UUID = UUID(), shape: Shape = .box, center: PlanPoint, width: Double, depth: Double, rotation: Double = 0,
+         attached: Bool = false, source: Source = .manual, needsCheck: Bool = false) {
+        self.id = id
+        self.shape = shape
+        self.center = center
+        self.width = width
+        self.depth = shape == .round ? width : depth
+        self.rotation = rotation
+        self.attached = attached
+        self.source = source
+        self.needsCheck = needsCheck
+    }
+
+    /// Мягкое чтение: поля, которых нет в старых сохранениях, получают значения по умолчанию.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        shape = try c.decodeIfPresent(Shape.self, forKey: .shape) ?? .box
+        center = try c.decode(PlanPoint.self, forKey: .center)
+        width = try c.decode(Double.self, forKey: .width)
+        depth = try c.decodeIfPresent(Double.self, forKey: .depth) ?? width
+        rotation = try c.decodeIfPresent(Double.self, forKey: .rotation) ?? 0
+        attached = try c.decodeIfPresent(Bool.self, forKey: .attached) ?? false
+        source = try c.decodeIfPresent(Source.self, forKey: .source) ?? .manual
+        needsCheck = try c.decodeIfPresent(Bool.self, forKey: .needsCheck) ?? false
+    }
+
+    /// Прямоугольник колонны (у круглой — описанный квадрат).
+    var rect: PlanRect { PlanRect(center: center, width: width, depth: depth, rotation: rotation) }
+
+    /// Контур на плане: четыре угла или 24 точки окружности.
+    var footprint: [PlanPoint] {
+        guard shape == .round else { return rect.corners }
+        let radius = width / 2
+        return (0..<24).map { index in
+            let angle = Double(index) / 24 * 2 * .pi + rotation
+            return center + PlanPoint(x: cos(angle), y: sin(angle)) * radius
+        }
+    }
+
+    /// Площадь, которую колонна занимает на полу, м².
+    var area: Double { shape == .round ? .pi * width * width / 4 : width * depth }
+
+    /// Длина сторон, которые видно из комнаты (у пилона сторона у стены не считается) — для покраски и плинтуса, м.
+    var exposedPerimeter: Double {
+        if shape == .round { return .pi * width }
+        return attached ? width + depth * 2 : (width + depth) * 2
+    }
+
+    /// Точка внутри колонны (или ближе `margin` к ней).
+    func contains(_ point: PlanPoint, margin: Double = 0) -> Bool {
+        shape == .round ? point.distance(to: center) <= width / 2 + margin : rect.contains(point, margin: margin)
+    }
+
+    /// 0 внутри, иначе кратчайшее расстояние до колонны.
+    func distance(to point: PlanPoint) -> Double {
+        shape == .round ? max(0, point.distance(to: center) - width / 2) : rect.distance(to: point)
+    }
+
+    /// Стороны контура — отрезками (для прогулки, проверок расстановки, чертежей).
+    var edges: [(PlanPoint, PlanPoint)] {
+        let points = footprint
+        return points.indices.map { (points[$0], points[($0 + 1) % points.count]) }
+    }
+
+    /// Та же колонна, повёрнутая на `turn` радиан вокруг начала координат и сдвинутая на `shift`.
+    func moved(turn: Double, shift: PlanPoint) -> PlanColumn {
+        let c = cos(turn), s = sin(turn)
+        var column = self
+        column.center = PlanPoint(x: center.x * c - center.y * s + shift.x, y: center.x * s + center.y * c + shift.y)
+        column.rotation = rotation + turn
+        return column
+    }
 }
 
 // MARK: - Turned rectangles (furniture footprints, door swings, clearances)
