@@ -138,6 +138,9 @@ export function pricingV2(req) {
   const mode = String(process.env.PRICING_V2 || '').toLowerCase();
   if (mode === 'all') return true;
   if (mode === 'off') return false;
+  // Приложение само говорит, что показывает цену по размеру задачи (любая сборка из Xcode или TestFlight);
+  // без заголовка — по номеру сборки (TestFlight 132 вышел до заголовка).
+  if (String(req?.headers?.['x-app-pricing'] || '') === '2') return true;
   return appBuild(req) >= PRICING_V2_BUILD();
 }
 /** Оценка задачи → {v2, credits, estUsd, …}: billing.price берёт кредиты отсюда, settle сверяет по факту. */

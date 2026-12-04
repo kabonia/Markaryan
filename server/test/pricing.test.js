@@ -177,6 +177,9 @@ test('сервер: новая сборка видит таблицу цен п�
   const old = await (await fetch(`http://127.0.0.1:${port}/v1/billing/me`, { headers: headers('Markaryan/129 CFNetwork/3860.700.2 Darwin/25.6.0') })).json();
   assert.equal(old.pricing, undefined);
   assert.equal(old.prices.imageEdit, billing.PRICES.imageEdit);
+  // Сборка из Xcode (номер 1), но с новым кодом: приложение само сообщает, что показывает цену по размеру задачи.
+  const xcode = await (await fetch(`http://127.0.0.1:${port}/v1/billing/me`, { headers: { ...headers('Markaryan/1 CFNetwork/3860.700.2 Darwin/25.6.0'), 'X-App-Pricing': '2' } })).json();
+  assert.equal(xcode.pricing?.version, 2);
 });
 
 test('в минус не идём: провайдер без цены в ответе (Hermes) — кредиты по факту не возвращаются', () => {

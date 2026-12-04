@@ -70,6 +70,9 @@ enum AIServerConfig {
         request.timeoutInterval = timeout
         request.setValue(installID, forHTTPHeaderField: "X-Install-ID")
         request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
+        // Это приложение показывает цену по размеру задачи заранее — сервер считает по ней при любом номере сборки
+        // (старые сборки без заголовка платят прежнюю цену, которую и показывают).
+        request.setValue("2", forHTTPHeaderField: "X-App-Pricing")
         if !appToken.isEmpty { request.setValue(appToken, forHTTPHeaderField: "X-App-Token") }
         // Подлинность приложения (App Attest): сессия от сервера после подтверждения Apple.
         if let session = AppIntegrity.session { request.setValue(session, forHTTPHeaderField: "X-App-Session") }
