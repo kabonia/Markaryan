@@ -1,6 +1,7 @@
 import SwiftUI
 import QuickLook
 import SceneKit
+import UniformTypeIdentifiers
 
 // MARK: - «Цифровой двойник дома»: 3D‑конструктор, солнце и тени, панели, энергоаудит, ведомость, чертежи
 
@@ -91,6 +92,9 @@ struct HouseTwinView: View {
     @State private var confirmHousePhotos = false
     @State private var houseNote: String?
     @State private var live360Progress: (done: Int, total: Int)?
+    // Своя 3D‑модель на участок (беседка, бассейн, машина…) из файла
+    @State private var showModelFiles = false
+    @State private var importingModel: ModelImportDraft?
     @State private var confirmLive360 = false
     struct HousePhotoCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
 
@@ -385,19 +389,40 @@ struct HouseTwinView: View {
                 ForEach(TwinSceneController.plotKinds, id: \.kind) { item in
                     Button { scene.addUserObject(item.kind); Haptics.tap() } label: { Label(item.title.tr, systemImage: item.icon) }
                 }
+                Section("Мои 3D‑модели") {
+                    Button { showModelFiles = true } label: { Label("Своя 3D‑модель из файла", systemImage: "cube.transparent") }
+                    ForEach(ImportedModels.all().prefix(8)) { meta in
+                        Button { scene.addUserModel(meta); Haptics.tap() } label: { Label(meta.name, systemImage: "cube") }
+                    }
+                }
             } label: {
                 SecondaryActionLabel(title: "Добавить на участок", icon: "plus")
             }
             .buttonStyle(PremiumPressStyle())
+            .fileImporter(isPresented: $showModelFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result else { return }
+                do {
+                    switch try ImportedModels.read(urls) {
+                    case .model(let url): importingModel = ModelImportDraft(url: url)
+                    case .image: houseNote = "Для участка нужна 3D‑модель: USDZ, GLB, glTF, OBJ, STL или PLY."
+                    }
+                } catch {
+                    houseNote = error.localizedDescription
+                }
+            }
+            .sheet(item: $importingModel) { draft in
+                NavigationStack { ModelImportSheet(url: draft.url) { meta in importingModel = nil; scene.addUserModel(meta) } }
+            }
         }
     }
 
     private func userObjectRow(_ o: TwinObject) -> some View {
         let info = TwinSceneController.plotKinds.first { $0.kind == o.kind }
+        let modelName = o.asset.flatMap { ImportedModels.meta($0)?.name }
         return HStack(spacing: 10) {
-            Image(systemName: info?.icon ?? "shippingbox.fill").font(.body).foregroundStyle(Theme.orange).frame(width: 30)
+            Image(systemName: modelName != nil ? "cube" : info?.icon ?? "shippingbox.fill").font(.body).foregroundStyle(Theme.orange).frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text((info?.title ?? "Предмет").tr).font(.subheadline.weight(.semibold))
+                Text(modelName ?? (info?.title ?? "Предмет").tr).font(.subheadline.weight(.semibold))
                 Text("\(HouseTakeoff.fmt(o.length, 1)) × \(HouseTakeoff.fmt(o.width, 1)) м").font(.caption2).foregroundStyle(Theme.muted)
             }
             Spacer()
@@ -537,7 +562,14 @@ struct HouseTwinView: View {
 
     // MARK: Живой рендер 360° дома
 
-    private var live360Key: String { houseKey + "-360" }
+    /// Отделка дома и где стоят предметы участка: передвинули дерево — рендер рисуется заново.
+    private var live360Key: String {
+        let objects = scene.objectStates.sorted { $0.key < $1.key }
+            .map { "\($0.key):\($0.value.hidden):\(Int($0.value.dx * 100)):\(Int($0.value.dz * 100)):\($0.value.kind ?? "")" }.joined(separator: ";")
+        let added = scene.userObjects.map { "\($0.id):\($0.kind):\($0.asset ?? ""):\(Int($0.center.x * 100)):\(Int($0.center.z * 100)):\(Int($0.length * 100)):\(Int($0.width * 100)):\(Int($0.height * 100))" }
+            .joined(separator: ";")
+        return houseKey + "-360-" + Live360Store.digest(Data((objects + "|" + added).utf8))
+    }
 
     private var live360Price: String {
         let spots = 5

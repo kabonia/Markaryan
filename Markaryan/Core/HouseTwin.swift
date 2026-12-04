@@ -440,6 +440,8 @@ struct TwinObject: Identifiable, Equatable {
     var yawDeg: Double
     var crown: Double?
     var hiddenByDefault: Bool
+    /// Своя 3D‑модель из файла (`ImportedModels`): беседка, бассейн, машина — она сама в реальном размере.
+    var asset: String? = nil
 
     static let kinds: [(String, String, String)] = [
         ("car", "Машина", "car.fill"), ("person", "Человек", "figure.stand"), ("tree", "Дерево", "tree.fill"), ("bush", "Куст", "leaf.fill"),

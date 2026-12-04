@@ -484,6 +484,34 @@ enum Live360Store {
         return Live360Result(pano: pano, depth: depth, floor: floor, floorRect: rect)
     }
 
+    /// Ключ рендера комнат — по тому, что нарисовано: стены и проёмы, пол, высота, предметы скана, мебель и отделка
+    /// последней концепции. Поменяли хоть что‑то — рисуем заново: старый рендер лёг бы мимо новой модели.
+    static func key(rooms: [FloorPlan]) -> String {
+        struct Shape: Encodable {
+            let segments: [PlanSegment]
+            let polygon: [PlanPoint]
+            let ceiling: Double
+            let objects: [PlanObject]
+            let furniture: [DesignFurniture]
+            let finishes: [DesignFinish]
+        }
+        let shapes = rooms.map { plan in
+            Shape(segments: plan.segments, polygon: plan.floorPolygon, ceiling: plan.ceilingHeight, objects: plan.objects,
+                  furniture: plan.proposals.last?.furniture ?? [],
+                  finishes: plan.proposals.last.map { [$0.floor, $0.walls, $0.ceiling] } ?? [])
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return "rooms-" + digest((try? encoder.encode(shapes)) ?? Data())
+    }
+
+    /// Короткий отпечаток данных (FNV‑1a, 64 бита).
+    static func digest(_ data: Data) -> String {
+        var hash: UInt64 = 1469598103934665603
+        for byte in data { hash = (hash ^ UInt64(byte)) &* 1099511628211 }
+        return String(hash, radix: 36)
+    }
+
     static func exists(key: String, spots: Int) -> Bool { spots > 0 && (0..<spots).allSatisfy { FileManager.default.fileExists(atPath: folder(key).appendingPathComponent("\($0)-pano.jpg").path) } }
 }
 

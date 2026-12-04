@@ -58,6 +58,9 @@ struct FurnitureEditorView: View {
     @State private var showFiles = false
     @State private var importing: ModelImportDraft?
     @State private var library: [ImportedModels.Meta] = []
+    /// Прогулка прямо из студии — по тому, что сейчас на экране (даже несохранённому).
+    @State private var walkPlan: StudioWalk?
+    struct StudioWalk: Identifiable { let id = UUID(); let plan: FloorPlan }
     // Рендер
     @State private var renders: [UIImage] = []
     @State private var renderIndex = 0
@@ -164,6 +167,7 @@ struct FurnitureEditorView: View {
         .sheet(item: $importing) { draft in
             NavigationStack { ModelImportSheet(url: draft.url) { meta in placeModel(meta) } }
         }
+        .fullScreenCover(item: $walkPlan) { walk in WalkthroughView(plan: walk.plan) }
         .photosPicker(isPresented: $showLibrary, selection: $libraryItem, matching: .images)
         .onChange(of: libraryItem) { _, item in
             guard let item else { return }
@@ -314,6 +318,7 @@ struct FurnitureEditorView: View {
                 barPill("Предмет", icon: "plus") { showCatalog = true }
                 barPill("По фото", icon: "camera.viewfinder") { photoForRender = false; choosingPhoto = true }
                 barPill("Отделка", icon: "paintbrush") { showFinishes = true }
+                barButton("figure.walk", "Прогулка и живой рендер 360°") { openWalk() }
                 barButton("arrow.uturn.backward", "Отменить") { undo() }
                     .disabled(history.isEmpty).opacity(history.isEmpty ? 0.5 : 1)
             }
@@ -426,6 +431,16 @@ struct FurnitureEditorView: View {
         } catch {
             notice = error.localizedDescription
         }
+    }
+
+    /// Прогулка по комнате как она сейчас в студии: эта концепция с этой мебелью — джойстиком, с «Живым рендером 360°».
+    private func openWalk() {
+        guard var plan, let proposal else { return }
+        var shown = proposal
+        shown.furniture = furniture
+        plan.proposals = [shown]
+        walkPlan = StudioWalk(plan: plan)
+        store.track("studio_walk")
     }
 
     /// Своя модель — в комнату в реальном размере: на полу — в свободное место, на стене — серединой на 1,5 м,
@@ -876,8 +891,12 @@ struct FurnitureEditorView: View {
                 Button { photoForRender = false; choosingPhoto = true } label: { SecondaryActionLabel(title: "По фото", icon: "camera.viewfinder") }
                     .buttonStyle(PremiumPressStyle())
             }
-            Button { photoForRender = false; showFiles = true } label: { SecondaryActionLabel(title: "Из файла: 3D‑модель, фото, PDF", icon: "doc.badge.plus") }
-                .buttonStyle(PremiumPressStyle())
+            HStack(spacing: 8) {
+                Button { photoForRender = false; showFiles = true } label: { SecondaryActionLabel(title: "Из файла", icon: "doc.badge.plus") }
+                    .buttonStyle(PremiumPressStyle())
+                Button { openWalk() } label: { SecondaryActionLabel(title: "Прогулка 360°", icon: "figure.walk") }
+                    .buttonStyle(PremiumPressStyle())
+            }
             HStack(spacing: 8) {
                 Button { showFinishes = true } label: { SecondaryActionLabel(title: "Стены и пол", icon: "paintbrush") }
                     .buttonStyle(PremiumPressStyle())

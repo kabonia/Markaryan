@@ -120867,6 +120867,98 @@
           }
         }
       }
+    },
+    "Из файла": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From a file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde un archivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自文件"
+          }
+        }
+      }
+    },
+    "Прогулка 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 漫游"
+          }
+        }
+      }
+    },
+    "Прогулка и живой рендер 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk and live 360° render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo y render 360° en vivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游和实景 360° 渲染"
+          }
+        }
+      }
+    },
+    "Для участка нужна 3D‑модель: USDZ, GLB, glTF, OBJ, STL или PLY.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plot needs a 3D model: USDZ, GLB, glTF, OBJ, STL or PLY."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para la parcela se necesita un modelo 3D: USDZ, GLB, glTF, OBJ, STL o PLY."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地块需要 3D 模型：USDZ、GLB、glTF、OBJ、STL 或 PLY。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

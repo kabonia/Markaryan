@@ -172,13 +172,13 @@ struct TwinObjectState: Codable, Equatable {
     private let stateKey: String
     private let objectsNode = SCNNode()
     /// Предметы у дома: оставить, убрать, передвинуть (сохраняется в телефоне для этого обмера).
-    @Published private(set) var objectStates: [Int: TwinObjectState] = [:]
+    @Published private(set) var objectStates: [Int: TwinObjectState] = [:] { didSet { if objectStates != oldValue { resetLive360() } } }
     /// Какой предмет сейчас двигаем пальцем (nil — камера крутится как обычно).
     @Published var movingObject: Int?
     /// Что человек сам поставил на участок (деревья, дорожки, бассейн…) — хранится на iPhone для этого обмера.
-    @Published private(set) var userObjects: [TwinObject] = []
+    @Published private(set) var userObjects: [TwinObject] = [] { didSet { if userObjects != oldValue { resetLive360() } } }
     private var userKey: String { stateKey + ".added" }
-    private struct SavedObject: Codable { var id: Int; var kind: String; var x: Double; var z: Double; var length: Double; var width: Double; var height: Double; var yaw: Double }
+    private struct SavedObject: Codable { var id: Int; var kind: String; var x: Double; var z: Double; var length: Double; var width: Double; var height: Double; var yaw: Double; var asset: String? }
 
     /// Что можно поставить на участок: вид, название, значок, размер (длина, ширина, высота, м).
     static let plotKinds: [(kind: String, title: String, icon: String, size: (Double, Double, Double))] = [
@@ -257,7 +257,7 @@ struct TwinObjectState: Codable, Equatable {
         }
         if let data = UserDefaults.standard.data(forKey: self.stateKey + ".added"), let saved = try? JSONDecoder().decode([SavedObject].self, from: data) {
             userObjects = saved.map { TwinObject(id: $0.id, kind: $0.kind, center: P2(x: $0.x, z: $0.z), base: 0, length: $0.length, width: $0.width,
-                                                 height: $0.height, yawDeg: $0.yaw, crown: nil, hiddenByDefault: false) }
+                                                 height: $0.height, yawDeg: $0.yaw, crown: nil, hiddenByDefault: false, asset: $0.asset) }
         }
         scene.rootNode.addChildNode(objectsNode)
         scene.rootNode.addChildNode(houseNode)
@@ -375,6 +375,20 @@ struct TwinObjectState: Codable, Equatable {
         movingObject = id
     }
 
+    /// Своя модель из файла — на участок в реальном размере (длина — по x, ширина — по z), дальше двигается пальцем.
+    func addUserModel(_ meta: ImportedModels.Meta) {
+        let middle = TwinMath.centroid(twin.polygon)
+        let n = Double(userObjects.count)
+        let reach = max(4, twin.size * 0.75) + meta.width / 2
+        let angle = 0.6 + n * 0.9
+        let center = P2(x: middle.x + cos(angle) * reach, z: middle.z + sin(angle) * reach)
+        let id = 100_000 + (userObjects.map(\.id).max().map { $0 - 100_000 + 1 } ?? 0)
+        userObjects.append(TwinObject(id: id, kind: "model", center: center, base: 0, length: meta.width, width: meta.depth,
+                                      height: meta.height, yawDeg: 0, crown: nil, hiddenByDefault: false, asset: meta.key))
+        saveUserObjects()
+        movingObject = id
+    }
+
     func removeUserObject(_ id: Int) {
         userObjects.removeAll { $0.id == id }
         objectStates[id] = nil
@@ -383,7 +397,7 @@ struct TwinObjectState: Codable, Equatable {
     }
 
     private func saveUserObjects() {
-        let saved = userObjects.map { SavedObject(id: $0.id, kind: $0.kind, x: $0.center.x, z: $0.center.z, length: $0.length, width: $0.width, height: $0.height, yaw: $0.yawDeg) }
+        let saved = userObjects.map { SavedObject(id: $0.id, kind: $0.kind, x: $0.center.x, z: $0.center.z, length: $0.length, width: $0.width, height: $0.height, yaw: $0.yawDeg, asset: $0.asset) }
         if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: userKey) }
         buildObjects()
     }
@@ -410,6 +424,10 @@ struct TwinObjectState: Codable, Equatable {
 
     /// Простая аккуратная модель предмета по его размерам (длина — по x, ширина — по z, высота — вверх).
     private func objectNode(_ o: TwinObject, kind: String) -> SCNNode {
+        if let asset = o.asset, let model = ImportedModels.node(asset, width: max(0.05, o.length), depth: max(0.05, o.width), height: max(0.05, o.height)) {
+            model.enumerateHierarchy { node, _ in node.castsShadow = true }
+            return model
+        }
         let root = SCNNode()
         let l = max(0.3, o.length), w = max(0.3, o.width), h = max(0.3, o.height)
         func box(_ bx: Double, _ by: Double, _ bz: Double, _ y: Double, _ m: SCNMaterial, chamfer: Double = 0.05) -> SCNNode {

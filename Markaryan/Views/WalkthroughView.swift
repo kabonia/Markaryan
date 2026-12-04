@@ -950,7 +950,7 @@ struct WalkthroughView: View {
 
     // MARK: Живой рендер 360°
 
-    private var live360Key: String { PhotoTourStore.key(model.map) + "-360" }
+    private var live360Key: String { Live360Store.key(rooms: model.map.rooms.map(\.plan)) }
 
     /// Цена: панорама и дорисовка пола на комнату (дорисовка — только если нужна).
     private var live360Price: String {
