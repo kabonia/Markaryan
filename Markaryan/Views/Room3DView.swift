@@ -516,11 +516,13 @@ enum Room3DBuilder {
             // Холодильник и кухня — только на кухне или в кухне‑гостиной (старые концепции могли поставить их в гостиную).
             let kitchenHere = RoomKind.kitchenAllowed(RoomKind.detect(plan: plan, proposal: proposal), text: [proposal.roomPurpose, proposal.title, plan.name].joined(separator: " "))
             for (index, item) in proposal.furniture.enumerated() {
-                if !kitchenHere, RoomKind.isKitchenItem(model: item.model, name: item.name) { continue }
+                if item.asset == nil, !kitchenHere, RoomKind.isKitchenItem(model: item.model, name: item.name) { continue }
                 let paletteColor = palette.count > 2 ? palette[2 + index % max(1, palette.count - 2)] : UIColor(FurnitureStyle.color(item.model))
                 let baseColor = item.color.flatMap { UIColor(hexString: $0) } ?? paletteColor
-                let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror, height: item.height.map { CGFloat($0) })
-                node.position = SCNVector3(Float(item.x), 0.02, Float(item.y))
+                // Своя модель из файла — она сама, растянутая под размер предмета; файла нет — модель по виду.
+                let imported = item.asset.flatMap { ImportedModels.node($0, width: max(0.03, item.width), depth: max(0.03, item.depth), height: item.height) }
+                let node = imported ?? furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror, height: item.height.map { CGFloat($0) })
+                node.position = SCNVector3(Float(item.x), imported != nil ? Float(item.elevation ?? 0) + 0.005 : 0.02, Float(item.y))
                 node.eulerAngles.y = -Float(item.rotation * .pi / 180)
                 if let id = item.material {
                     FurnitureMaterialCatalog.apply(id, to: node, baseColor: baseColor, tint: item.color.flatMap { UIColor(hexString: $0) })

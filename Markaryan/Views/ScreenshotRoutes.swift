@@ -127,6 +127,14 @@ enum ScreenshotRoute {
             CIPanoramaCheck()
         } else if route == "frames:glb" {
             CIGLBCheck()
+        } else if route == "frames:live360" {
+            CILive360Check()
+        } else if route == "frames:modelimport" {
+            CIModelImportCheck()
+        } else if route == "modelimport" {
+            NavigationStack { ModelImportDemoRoute() }
+        } else if route == "studiomodel" {
+            NavigationStack { ImportedModelStudioRoute() }
         } else if route == "meshedit" {
             let item = PhotoScanStore.sample()
             MeshEditorView(url: PhotoScanStore.model(item.id), original: FileManager.default.temporaryDirectory.appendingPathComponent("original.usdz"), title: item.title)

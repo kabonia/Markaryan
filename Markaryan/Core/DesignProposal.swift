@@ -64,6 +64,10 @@ struct DesignFurniture: Codable, Hashable {
     var color: String? = nil
     /// Материал из `FurnitureMaterialCatalog` (дуб, ткань, кожа, металл…); nil — как в концепции.
     var material: String? = nil
+    /// Своя 3D‑модель из файла (`ImportedModels`): рисуется она, растянутая под размер предмета; nil — модель по виду.
+    var asset: String? = nil
+    /// Высота низа предмета над полом, метры (на стене, под потолком); nil — стоит на полу.
+    var elevation: Double? = nil
 }
 
 extension DesignFurniture {
@@ -82,6 +86,8 @@ extension DesignFurniture {
         zone = (try? c.decode(String.self, forKey: .zone)).flatMap { $0.isEmpty ? nil : $0 }
         color = (try? c.decode(String.self, forKey: .color)).flatMap { $0.isEmpty ? nil : $0 }
         material = (try? c.decode(String.self, forKey: .material)).flatMap { $0.isEmpty ? nil : $0 }
+        asset = (try? c.decode(String.self, forKey: .asset)).flatMap { $0.isEmpty ? nil : $0 }
+        elevation = flexibleDouble(c, .elevation).flatMap { $0 > 0.001 ? $0 : nil }
     }
 
     /// Exact model to draw (toilet, sink, shower…) — the AI often gives a generic kind.

@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 // MARK: - Furniture by hand
 
@@ -53,6 +54,10 @@ struct FurnitureEditorView: View {
     @State private var found: PhotoItem?
     /// Фото для правки рендера (а не для комнаты).
     @State private var photoForRender = false
+    // Из файла: своя 3D‑модель (USDZ, GLB, OBJ, STL, PLY…), картинка или PDF
+    @State private var showFiles = false
+    @State private var importing: ModelImportDraft?
+    @State private var library: [ImportedModels.Meta] = []
     // Рендер
     @State private var renders: [UIImage] = []
     @State private var renderIndex = 0
@@ -102,15 +107,38 @@ struct FurnitureEditorView: View {
         }
         .sheet(isPresented: $showCatalog) {
             NavigationStack {
-                List(catalog.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.name.tr.localizedCaseInsensitiveContains(query) }) { entry in
-                    Button { add(entry) } label: {
-                        HStack {
-                            Text(entry.name.tr)
-                            Spacer()
-                            Text(size(entry.width, entry.depth)).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+                List {
+                    Section {
+                        Button {
+                            showCatalog = false
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showFiles = true }
+                        } label: { Label("Своя 3D‑модель из файла", systemImage: "cube.transparent") }
+                        ForEach(library.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { meta in
+                            Button { showCatalog = false; placeModel(meta) } label: { libraryRow(meta) }
+                        }
+                        .onDelete { offsets in
+                            let shown = library.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+                            for index in offsets where shown.indices.contains(index) { ImportedModels.remove(shown[index].key) }
+                            library = ImportedModels.all()
+                        }
+                    } header: {
+                        Text("Мои 3D‑модели")
+                    } footer: {
+                        Text("USDZ, GLB, glTF, OBJ (выберите вместе с MTL и текстурами), STL, PLY — с сайта производителя мебели или техники, из SketchUp, Blender, 3ds Max через «Экспорт».")
+                    }
+                    Section("Каталог") {
+                        ForEach(catalog.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.name.tr.localizedCaseInsensitiveContains(query) }) { entry in
+                            Button { add(entry) } label: {
+                                HStack {
+                                    Text(entry.name.tr)
+                                    Spacer()
+                                    Text(size(entry.width, entry.depth)).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+                                }
+                            }
                         }
                     }
                 }
+                .onAppear { library = ImportedModels.all() }
                 .searchable(text: $query, prompt: "Найти: диван, кровать, душ…")
                 .navigationTitle("Добавить предмет").helperScreen("Добавить предмет")
                 .navigationBarTitleDisplayMode(.inline)
@@ -122,9 +150,19 @@ struct FurnitureEditorView: View {
         .confirmationDialog("Добавить по фото", isPresented: $choosingPhoto, titleVisibility: .visible) {
             Button("Снять фото") { showCamera = true }.disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
             Button("Выбрать из галереи") { showLibrary = true }
+            Button("Из файла: 3D‑модель, фото, PDF") { showFiles = true }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Стул, раковина, светильник, обои, плитка — ИИ поймёт, что это, размер и цвет, и даст поставить или применить прямо здесь.")
+            Text("Стул, раковина, светильник, обои, плитка — ИИ поймёт, что это, размер и цвет, и даст поставить или применить прямо здесь. 3D‑модель из файла (USDZ, GLB, OBJ, STL, PLY) встанет как есть, в реальном размере.")
+        }
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls): openFiles(urls)
+            case .failure(let error): notice = error.localizedDescription
+            }
+        }
+        .sheet(item: $importing) { draft in
+            NavigationStack { ModelImportSheet(url: draft.url) { meta in placeModel(meta) } }
         }
         .photosPicker(isPresented: $showLibrary, selection: $libraryItem, matching: .images)
         .onChange(of: libraryItem) { _, item in
@@ -375,6 +413,57 @@ struct FurnitureEditorView: View {
         }
         .navigationTitle("По фото").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { found = nil } } }
+    }
+
+    /// Файлы из «Файлов»: 3D‑модель — окно «Модель из файла»; картинка или PDF — как фото: ИИ поймёт, предмет это или отделка.
+    private func openFiles(_ urls: [URL]) {
+        notice = nil
+        do {
+            switch try ImportedModels.read(urls) {
+            case .model(let url): importing = ModelImportDraft(url: url)
+            case .image(let image): recognize(image)
+            }
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    /// Своя модель — в комнату в реальном размере: на полу — в свободное место, на стене — серединой на 1,5 м,
+    /// под потолком — вплотную к нему. Дальше — как любой предмет: двигать, поворачивать, «Размер».
+    private func placeModel(_ meta: ImportedModels.Meta) {
+        guard let plan else { return }
+        var piece = DesignFurniture(name: meta.name, kind: meta.mount.kind, x: 0, y: 0, width: meta.width, depth: meta.depth, rotation: 0, height: meta.height)
+        piece.asset = meta.key
+        let ceiling = plan.ceilingHeight > 1.5 ? plan.ceilingHeight : 2.7
+        switch meta.mount {
+        case .wall: piece.elevation = max(0.05, min(ceiling - meta.height - 0.05, 1.5 - meta.height / 2))
+        case .ceiling: piece.elevation = max(0.05, ceiling - meta.height - 0.01)
+        case .floor, .flat: break
+        }
+        change {
+            furniture.append(FurnitureEditor.placeNew(piece, plan: plan, furniture: furniture))
+            selected = furniture.count - 1
+        }
+        importing = nil
+        library = ImportedModels.all()
+        if mode == .render { mode = .model }
+        notice = "Модель в комнате — в реальном размере. Перетащите пальцем, два пальца — повернуть; «Размер» — поправить."
+        store.track("furniture_from_file")
+    }
+
+    private func libraryRow(_ meta: ImportedModels.Meta) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if let thumb = ImportedModels.thumbnail(meta.key) { Image(uiImage: thumb).resizable().scaledToFill() }
+                else { Image(systemName: "cube").foregroundStyle(Theme.muted) }
+            }
+            .frame(width: 44, height: 44)
+            .background(Theme.panel)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Text(meta.name).foregroundStyle(Theme.ink).lineLimit(2)
+            Spacer()
+            Text(size(meta.width, meta.depth)).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+        }
     }
 
     /// Предмет с фото — в комнату: вид 3D‑модели, реальный размер, цвет и материал; дальше двигать пальцем.
@@ -787,6 +876,8 @@ struct FurnitureEditorView: View {
                 Button { photoForRender = false; choosingPhoto = true } label: { SecondaryActionLabel(title: "По фото", icon: "camera.viewfinder") }
                     .buttonStyle(PremiumPressStyle())
             }
+            Button { photoForRender = false; showFiles = true } label: { SecondaryActionLabel(title: "Из файла: 3D‑модель, фото, PDF", icon: "doc.badge.plus") }
+                .buttonStyle(PremiumPressStyle())
             HStack(spacing: 8) {
                 Button { showFinishes = true } label: { SecondaryActionLabel(title: "Стены и пол", icon: "paintbrush") }
                     .buttonStyle(PremiumPressStyle())
@@ -862,6 +953,9 @@ struct FurnitureEditorView: View {
                 stepper("Ширина", value: furniture[index].width) { value in change { furniture[index].width = value } }
                 stepper("Глубина", value: furniture[index].depth) { value in change { furniture[index].depth = value } }
                 stepper("Высота", value: furniture[index].estimatedHeight) { value in change { furniture[index].height = value } }
+                if let elevation = furniture[index].elevation {
+                    stepper("Над полом", value: elevation) { value in change { furniture[index].elevation = value } }
+                }
             } footer: {
                 Text("Размеры как у вашей мебели — проходы и окна проверятся сами.")
             }

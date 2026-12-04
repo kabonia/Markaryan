@@ -120200,6 +120200,673 @@
           }
         }
       }
+    },
+    "Это не модель glTF/GLB.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a glTF/GLB model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No es un modelo glTF/GLB."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是 glTF/GLB 模型。"
+          }
+        }
+      }
+    },
+    "Модель сжата (%@) — так её не открыть. Выгрузите GLB без сжатия, USDZ или OBJ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model is compressed (%@) and cannot be opened this way. Export an uncompressed GLB, USDZ or OBJ."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo está comprimido (%@) y no se puede abrir así. Exporte un GLB sin compresión, USDZ u OBJ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型已压缩（%@），无法这样打开。请导出未压缩的 GLB、USDZ 或 OBJ。"
+          }
+        }
+      }
+    },
+    "Модель ссылается на файл «%@», которого нет рядом. Выгрузите её одним файлом — GLB или USDZ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model refers to the file “%@”, which is not next to it. Export it as a single file — GLB or USDZ."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo hace referencia al archivo «%@», que no está a su lado. Expórtelo como un solo archivo: GLB o USDZ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型引用了旁边不存在的文件“%@”。请将其导出为单个文件——GLB 或 USDZ。"
+          }
+        }
+      }
+    },
+    "Файл модели повреждён (%@).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model file is damaged (%@)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo del modelo está dañado (%@)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型文件已损坏（%@）。"
+          }
+        }
+      }
+    },
+    "В файле нет ни одной сетки — только пустая сцена.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has no meshes — only an empty scene."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo no tiene mallas, solo una escena vacía."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中没有任何网格——只有空场景。"
+          }
+        }
+      }
+    },
+    "На полу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "落地"
+          }
+        }
+      }
+    },
+    "На стене": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En la pared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壁挂"
+          }
+        }
+      }
+    },
+    "Под потолком": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Under the ceiling"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bajo el techo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "吊顶"
+          }
+        }
+      }
+    },
+    "Формат %@ iPhone не открывает. Подойдут USDZ, GLB, glTF, OBJ, STL, PLY — в любой программе есть «Экспорт» в один из них.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone cannot open the %@ format. USDZ, GLB, glTF, OBJ, STL and PLY work — every 3D app can “Export” to one of them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone no abre el formato %@. Sirven USDZ, GLB, glTF, OBJ, STL y PLY: cualquier programa 3D puede «Exportar» a uno de ellos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 无法打开 %@ 格式。支持 USDZ、GLB、glTF、OBJ、STL、PLY——任何 3D 软件都能“导出”为其中一种。"
+          }
+        }
+      }
+    },
+    "Файл больше 300 МБ — для комнаты это слишком тяжёлая модель. Выгрузите упрощённую.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is larger than 300 MB — too heavy for a room. Export a simplified model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo supera los 300 MB: es demasiado pesado para una habitación. Exporte un modelo simplificado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件超过 300 MB——对房间来说太大。请导出简化模型。"
+          }
+        }
+      }
+    },
+    "Не получилось прочитать файл.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the file."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer el archivo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取文件。"
+          }
+        }
+      }
+    },
+    "Рядом — человек 1,75 м. Модель крошечная или огромная — поменяйте единицы файла; лежит на боку — «Поставить ровно».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next to it is a 1.75 m person. If the model is tiny or huge, change the file units; if it lies on its side, tap “Stand upright”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al lado hay una persona de 1,75 m. Si el modelo es diminuto o enorme, cambie las unidades del archivo; si está de lado, pulse «Poner derecho»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旁边是一个 1.75 米高的人。模型太小或太大时，请更改文件单位；模型侧躺时，点按“摆正”。"
+          }
+        }
+      }
+    },
+    "Единицы файла": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File units"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unidades del archivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件单位"
+          }
+        }
+      }
+    },
+    "дюймы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "inches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pulgadas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英寸"
+          }
+        }
+      }
+    },
+    "Поставить ровно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stand upright"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poner derecho"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "摆正"
+          }
+        }
+      }
+    },
+    "Передом ко мне": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Front to me"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De frente a mí"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正面朝我"
+          }
+        }
+      }
+    },
+    "Где стоит": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Placement"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ubicación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放置位置"
+          }
+        }
+      }
+    },
+    "Модель сохранится в «Моих 3D‑моделях» — её можно ставить в любую комнату. В 3D, на плане, в рендере и на прогулке — она сама, в реальном размере.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model is saved to “My 3D models” — you can place it in any room. In 3D, on the plan, in renders and on walks it is the model itself, at real size."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo se guarda en «Mis modelos 3D»: puede colocarlo en cualquier habitación. En 3D, en el plano, en el render y en el paseo es el propio modelo, a tamaño real."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型会保存到“我的 3D 模型”——可放入任何房间。在 3D、平面图、渲染和漫游中都是模型本身，按真实尺寸显示。"
+          }
+        }
+      }
+    },
+    "Модель из файла": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model from file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelo desde archivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自文件的模型"
+          }
+        }
+      }
+    },
+    "Ш × Г × В: %@ × %@ × %@ м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W × D × H: %@ × %@ × %@ m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An × Pr × Al: %@ × %@ × %@ m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宽 × 深 × 高：%@ × %@ × %@ 米"
+          }
+        }
+      }
+    },
+    "Модель": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型"
+          }
+        }
+      }
+    },
+    "Своя 3D‑модель из файла": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own 3D model from a file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su propio modelo 3D desde un archivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自文件的自定义 3D 模型"
+          }
+        }
+      }
+    },
+    "Мои 3D‑модели": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My 3D models"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mis modelos 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的 3D 模型"
+          }
+        }
+      }
+    },
+    "USDZ, GLB, glTF, OBJ (выберите вместе с MTL и текстурами), STL, PLY — с сайта производителя мебели или техники, из SketchUp, Blender, 3ds Max через «Экспорт».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USDZ, GLB, glTF, OBJ (select it together with the MTL and textures), STL, PLY — from a furniture or appliance maker’s website, or from SketchUp, Blender, 3ds Max via “Export”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USDZ, GLB, glTF, OBJ (selecciónelo junto con el MTL y las texturas), STL, PLY: de la web del fabricante de muebles o electrodomésticos, o de SketchUp, Blender, 3ds Max mediante «Exportar»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USDZ、GLB、glTF、OBJ（请与 MTL 和贴图一起选择）、STL、PLY——来自家具或家电厂商网站，或通过 SketchUp、Blender、3ds Max 的“导出”获得。"
+          }
+        }
+      }
+    },
+    "Каталог": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catalogue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catálogo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目录"
+          }
+        }
+      }
+    },
+    "Из файла: 3D‑модель, фото, PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From a file: 3D model, photo, PDF"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde un archivo: modelo 3D, foto, PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自文件：3D 模型、照片、PDF"
+          }
+        }
+      }
+    },
+    "Стул, раковина, светильник, обои, плитка — ИИ поймёт, что это, размер и цвет, и даст поставить или применить прямо здесь. 3D‑модель из файла (USDZ, GLB, OBJ, STL, PLY) встанет как есть, в реальном размере.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chair, sink, lamp, wallpaper or tile — AI understands what it is, its size and colour, and lets you place or apply it right here. A 3D model from a file (USDZ, GLB, OBJ, STL, PLY) is placed as is, at real size."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una silla, un lavabo, una lámpara, papel pintado o azulejo: la IA entiende qué es, su tamaño y color, y le permite colocarlo o aplicarlo aquí mismo. Un modelo 3D desde un archivo (USDZ, GLB, OBJ, STL, PLY) se coloca tal cual, a tamaño real."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "椅子、洗手盆、灯具、墙纸、瓷砖——AI 会识别物品、尺寸和颜色，让您直接在这里放置或应用。来自文件的 3D 模型（USDZ、GLB、OBJ、STL、PLY）将按原样以真实尺寸放置。"
+          }
+        }
+      }
+    },
+    "Модель в комнате — в реальном размере. Перетащите пальцем, два пальца — повернуть; «Размер» — поправить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model is in the room at real size. Drag it with a finger, rotate with two fingers; “Size” to adjust."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo está en la habitación a tamaño real. Arrástrelo con un dedo, gírelo con dos; «Tamaño» para ajustar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型已按真实尺寸放入房间。单指拖动，双指旋转；“尺寸”可调整。"
+          }
+        }
+      }
+    },
+    "Над полом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Above the floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobre el suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离地高度"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

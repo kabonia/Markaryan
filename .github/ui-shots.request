@@ -1,2 +1,5 @@
-# Проверка 02.12 (5): Live Activity — Dynamic Island и экран блокировки
-liveactivity@3
+# Проверка 04.12: «Живой рендер 360°» — точность без ИИ (комната и дом с пяти точек); модели из файлов (GLB, OBJ, STL)
+frames:live360
+frames:modelimport
+modelimport@10
+studiomodel@12

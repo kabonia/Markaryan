@@ -69,6 +69,10 @@
 		AA10000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */; };
 		AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */; };
 		AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */; };
+		C1B2410BD3392C69E2A4450C /* Markaryan/Views/CIChecksLive360.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B2410BD3392C69E2A4450C /* Markaryan/Views/CIChecksLive360.swift */; };
+		C148B16F8E826ABF44694A0A /* Markaryan/Views/ModelImportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C248B16F8E826ABF44694A0A /* Markaryan/Views/ModelImportViews.swift */; };
+		C1168A1878F3A6618BB0F29D /* Markaryan/Core/ImportedModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2168A1878F3A6618BB0F29D /* Markaryan/Core/ImportedModels.swift */; };
+		C1CD60D763C98509EF1E5530 /* Markaryan/Core/GLBImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CD60D763C98509EF1E5530 /* Markaryan/Core/GLBImport.swift */; };
 		C192ED043C6E9454FC5E3B3A /* Markaryan/Views/Live360.swift in Sources */ = {isa = PBXBuildFile; fileRef = C292ED043C6E9454FC5E3B3A /* Markaryan/Views/Live360.swift */; };
 		C1179F9B1F3C5FE81D9FBFCC /* Markaryan/Views/UserMaterialsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2179F9B1F3C5FE81D9FBFCC /* Markaryan/Views/UserMaterialsView.swift */; };
 		C1078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift */; };
@@ -210,6 +214,10 @@
 		AA20000000000000000000B9 /* Markaryan/Views/PhotoCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoCountView.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserRegion.swift; sourceTree = "<group>"; };
 		AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RegionViews.swift; sourceTree = "<group>"; };
+		C2B2410BD3392C69E2A4450C /* Markaryan/Views/CIChecksLive360.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CIChecksLive360.swift; sourceTree = "<group>"; };
+		C248B16F8E826ABF44694A0A /* Markaryan/Views/ModelImportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ModelImportViews.swift; sourceTree = "<group>"; };
+		C2168A1878F3A6618BB0F29D /* Markaryan/Core/ImportedModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ImportedModels.swift; sourceTree = "<group>"; };
+		C2CD60D763C98509EF1E5530 /* Markaryan/Core/GLBImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/GLBImport.swift; sourceTree = "<group>"; };
 		C292ED043C6E9454FC5E3B3A /* Markaryan/Views/Live360.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/Live360.swift; sourceTree = "<group>"; };
 		C2179F9B1F3C5FE81D9FBFCC /* Markaryan/Views/UserMaterialsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/UserMaterialsView.swift; sourceTree = "<group>"; };
 		C2078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserMaterials.swift; sourceTree = "<group>"; };
@@ -398,6 +406,10 @@
 				AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */,
 				AA20000000000000000000F1 /* Markaryan/Core/UserRegion.swift */,
 				AA20000000000000000000F2 /* Markaryan/Views/RegionViews.swift */,
+				C2B2410BD3392C69E2A4450C /* Markaryan/Views/CIChecksLive360.swift */,
+				C248B16F8E826ABF44694A0A /* Markaryan/Views/ModelImportViews.swift */,
+				C2168A1878F3A6618BB0F29D /* Markaryan/Core/ImportedModels.swift */,
+				C2CD60D763C98509EF1E5530 /* Markaryan/Core/GLBImport.swift */,
 				C292ED043C6E9454FC5E3B3A /* Markaryan/Views/Live360.swift */,
 				C2179F9B1F3C5FE81D9FBFCC /* Markaryan/Views/UserMaterialsView.swift */,
 				C2078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift */,
@@ -785,6 +797,10 @@
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,
 				AA10000000000000000000F2 /* Markaryan/Views/RegionViews.swift in Sources */,
+				C1B2410BD3392C69E2A4450C /* Markaryan/Views/CIChecksLive360.swift in Sources */,
+				C148B16F8E826ABF44694A0A /* Markaryan/Views/ModelImportViews.swift in Sources */,
+				C1168A1878F3A6618BB0F29D /* Markaryan/Core/ImportedModels.swift in Sources */,
+				C1CD60D763C98509EF1E5530 /* Markaryan/Core/GLBImport.swift in Sources */,
 				C192ED043C6E9454FC5E3B3A /* Markaryan/Views/Live360.swift in Sources */,
 				C1179F9B1F3C5FE81D9FBFCC /* Markaryan/Views/UserMaterialsView.swift in Sources */,
 				C1078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift in Sources */,

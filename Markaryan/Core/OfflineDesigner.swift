@@ -260,6 +260,8 @@ enum OfflineDesigner {
             "sofa": "sofa", "bed": "bed", "table": "table", "desk": "desk", "chair": "chair", "storage": "cabinet",
             "kitchen": "kitchen units with sink and cooktop", "appliance": "fridge", "tv": "TV unit", "plant": "plant in a pot"
         ]
-        return Array(Set(items.compactMap { map[$0.model] })).sorted().joined(separator: ", ")
+        // Свои модели из файла — по названию: форма — ровно как на 3D‑эскизе.
+        let custom = items.filter { $0.asset != nil }.map { "\($0.name) (exactly the shape shown in the 3D sketch)" }
+        return (Array(Set(items.filter { $0.asset == nil }.compactMap { map[$0.model] })).sorted() + Array(Set(custom)).sorted()).joined(separator: ", ")
     }
 }
