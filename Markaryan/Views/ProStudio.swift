@@ -120,6 +120,8 @@ struct ProStudioView: View {
             if let render { renderView(render) }
             if renderBusy || recognizing { busy(recognizing ? "ИИ смотрит на фото…" : "Рисуем фотореалистичный рендер этого вида…") }
         }
+        // Панели студии — всегда светлые (как на раскадровке), и на тёмной вечерней сцене текст читается.
+        .environment(\.colorScheme, .light)
         .background(Color(white: 0.9))
         .background(GeometryReader { geo in
             Color.clear
