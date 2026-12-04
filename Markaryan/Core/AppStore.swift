@@ -15,7 +15,7 @@ import UIKit
     @Published var milestones: [ProjectMilestone] = ProjectMilestone.defaults { didSet { scheduleSave(milestones, key: "milestones"); persistActiveWorkspace() } }
     @Published var budgetItems: [ProjectBudgetItem] = ProjectBudgetItem.defaults { didSet { scheduleSave(budgetItems, key: "budgetItems"); persistActiveWorkspace() } }
     @Published var projectPhotos: [ProjectPhoto] = [] { didSet { scheduleSave(projectPhotos, key: "projectPhotos"); persistActiveWorkspace() } }
-    @Published var projectTasks: [ProjectTask] = [] { didSet { scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace() } }
+    @Published var projectTasks: [ProjectTask] = [] { didSet { scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace(); TaskReminders.sync(projectTasks) } }
     @Published var lastInputs: [String: [String: String]] = [:] { didSet { scheduleSave(lastInputs, key: "lastInputs") } }
     @Published var floorPlans: [FloorPlan] = [] { didSet { scheduleSave(floorPlans, key: "floorPlans"); persistActiveWorkspace() } }
     /// Plan to open right after a scan or AR contour is saved.

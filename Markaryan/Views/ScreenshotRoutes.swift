@@ -42,6 +42,8 @@ enum ScreenshotRoute {
             PhotoCountView()
         } else if route == "photodesign" {
             PhotoDesignView()
+        } else if route == "search" {
+            NavigationStack { AppSearchView() }
         } else if route == "docs" {
             DocEstimateHubView()
         } else if route == "docsnew" {

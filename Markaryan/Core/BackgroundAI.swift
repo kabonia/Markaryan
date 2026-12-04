@@ -163,3 +163,46 @@ enum AppAppearance {
         UIPageControl.appearance().pageIndicatorTintColor = UIColor(Theme.panelRaised)
     }
 }
+
+
+/// Напоминания о задачах объекта: накануне срока в 9:00 (или в день срока, если накануне уже прошло).
+enum TaskReminders {
+    private static var pending: DispatchWorkItem?
+
+    /// Пересобирает напоминания по открытым задачам со сроком; частые правки склеиваются в один проход.
+    static func sync(_ tasks: [ProjectTask]) {
+        pending?.cancel()
+        let work = DispatchWorkItem { schedule(tasks) }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    private static func schedule(_ tasks: [ProjectTask]) {
+        let center = UNUserNotificationCenter.current()
+        let open = tasks.filter { $0.status != .done && $0.dueDate != nil }
+        center.getPendingNotificationRequests { requests in
+            center.removePendingNotificationRequests(withIdentifiers: requests.map(\.identifier).filter { $0.hasPrefix("task-") })
+            guard !open.isEmpty else { return }
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                guard granted else { return }
+                let calendar = Calendar.current
+                let now = Date()
+                for task in open.prefix(40) {
+                    guard let due = task.dueDate else { continue }
+                    let day = calendar.startOfDay(for: due)
+                    let before = calendar.date(byAdding: .hour, value: -15, to: day) ?? day      // накануне, 9:00
+                    let morning = calendar.date(byAdding: .hour, value: 9, to: day) ?? day       // в день срока, 9:00
+                    let fire = before > now ? before : morning
+                    guard fire > now else { continue }
+                    let content = UNMutableNotificationContent()
+                    content.title = (fire == before ? "Завтра срок задачи" : "Сегодня срок задачи").tr
+                    content.body = task.title
+                    content.sound = .default
+                    let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+                    center.add(UNNotificationRequest(identifier: "task-\(task.id.uuidString)", content: content,
+                                                     trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+                }
+            }
+        }
+    }
+}

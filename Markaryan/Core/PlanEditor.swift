@@ -188,6 +188,9 @@ enum PlanEditor {
         }
         let top = spec.kind == .window ? spec.sill + spec.height : spec.height
         guard spec.height >= 0.3, top <= plan.ceilingHeight + 0.001, spec.sill >= 0 else {
+            if spec.kind == .window, spec.sill > 0.001 {
+                throw EditError.opening("Окно не помещается: подоконник \(meters(spec.sill)) + высота \(meters(spec.height)) = \(meters(top)) м, а потолок \(meters(plan.ceilingHeight)) м. Уменьшите подоконник или включите «Окно в пол».")
+            }
             throw EditError.opening("\(name) не помещается по высоте: потолок \(meters(plan.ceilingHeight)) м.")
         }
         let from = max(0, spec.from), to = min(wall.length, spec.from + spec.width)

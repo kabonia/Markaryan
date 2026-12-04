@@ -54,6 +54,10 @@ struct DocEstimateHubView: View {
                         .contextMenu { Button(role: .destructive) { center.delete(item.id) } label: { Label("Удалить", systemImage: "trash") } }
                     }
                 }
+                if center.saved.count >= 2 {
+                    NavigationLink { DocEstimateCompareView() } label: { SecondaryActionLabel(title: "Сравнить две сметы", icon: "arrow.left.arrow.right") }
+                        .buttonStyle(PremiumPressStyle())
+                }
                 InfoNote(text: "Точность зависит от документов: чем полнее АР и КР (планы с размерами, разрезы, спецификации, ведомости отделки и проёмов), тем точнее объёмы. Каждая цифра в смете — с формулой или ссылкой на лист.")
             }
             .padding(20)
@@ -521,5 +525,141 @@ struct DocSourcesRow: View {
                 }
             }
         }
+    }
+}
+
+
+// MARK: - Сравнение двух смет: итог и разделы — что подорожало, что добавилось, что исчезло.
+
+struct DocEstimateCompareView: View {
+    @ObservedObject private var center = DocEstimateCenter.shared
+    @State private var firstID = ""
+    @State private var secondID = ""
+
+    private struct Row: Identifiable {
+        let id: String
+        let old: Double?
+        let new: Double?
+        var delta: Double { (new ?? 0) - (old ?? 0) }
+    }
+
+    private var first: DocEstimateResult? { center.result(firstID) }
+    private var second: DocEstimateResult? { center.result(secondID) }
+
+    private func rows(_ a: DocEstimateResult, _ b: DocEstimateResult) -> [Row] {
+        var order: [String] = []
+        for title in a.sections.map(\.title) + b.sections.map(\.title) where !order.contains(title) { order.append(title) }
+        return order.map { title in
+            Row(id: title, old: a.sections.first { $0.title == title }?.total, new: b.sections.first { $0.title == title }?.total)
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                StepsBar(steps: ["Выберите сметы", "Разница"], current: first != nil && second != nil && firstID != secondID ? 1 : 0,
+                         hint: "выберите две сметы — покажем разницу по итогу и по каждому разделу")
+                VStack(spacing: 0) {
+                    picker("Было", selection: $firstID)
+                    Divider().padding(.leading, 16)
+                    picker("Стало", selection: $secondID)
+                }
+                .panelCard(20)
+                if firstID == secondID {
+                    InfoNote(text: "Выберите две разные сметы.")
+                } else if let a = first, let b = second {
+                    summary(a, b)
+                    sections(a, b)
+                    ShareLink(item: report(a, b)) { SecondaryActionLabel(title: "Отправить сравнение", icon: "square.and.arrow.up") }
+                        .buttonStyle(PremiumPressStyle())
+                }
+            }
+            .padding(20)
+            .readableWidth()
+        }
+        .background(Theme.background)
+        .navigationTitle("Сравнение смет").navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            guard firstID.isEmpty, center.saved.count >= 2 else { return }
+            // По умолчанию: предыдущая → последняя.
+            firstID = center.saved[1].id
+            secondID = center.saved[0].id
+        }
+    }
+
+    private func picker(_ title: String, selection: Binding<String>) -> some View {
+        HStack {
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Spacer(minLength: 12)
+            Picker(title.tr, selection: selection) {
+                ForEach(center.saved) { item in
+                    Text("\(item.title) · \(item.date.formatted(date: .abbreviated, time: .omitted))").tag(item.id)
+                }
+            }
+            .labelsHidden().tint(Theme.orange)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    private func summary(_ a: DocEstimateResult, _ b: DocEstimateResult) -> some View {
+        let old = a.totals.typical.total, new = b.totals.typical.total
+        let delta = new - old
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Итог").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+            HStack(alignment: .firstTextBaseline) {
+                Text(CalculationEngine.money(new)).font(.title.bold()).monospacedDigit().foregroundStyle(Theme.ink)
+                Spacer()
+                deltaLabel(delta, base: old).font(.headline)
+            }
+            Text(String(format: "Было %@".tr, CalculationEngine.money(old))).font(.subheadline).foregroundStyle(Theme.muted)
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).panelCard(20)
+    }
+
+    private func sections(_ a: DocEstimateResult, _ b: DocEstimateResult) -> some View {
+        let list = rows(a, b)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(list.enumerated()), id: \.element.id) { index, row in
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(row.id.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(note(row)).font(.caption).foregroundStyle(Theme.muted)
+                    }
+                    Spacer(minLength: 8)
+                    deltaLabel(row.delta, base: row.old ?? 0).font(.subheadline.weight(.semibold))
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                if index < list.count - 1 { Divider().padding(.leading, 16) }
+            }
+        }
+        .panelCard(20)
+    }
+
+    private func note(_ row: Row) -> String {
+        switch (row.old, row.new) {
+        case let (old?, new?): return "\(CalculationEngine.money(old)) → \(CalculationEngine.money(new))"
+        case let (nil, new?): return String(format: "Новый раздел: %@".tr, CalculationEngine.money(new))
+        case let (old?, nil): return String(format: "Раздела больше нет: было %@".tr, CalculationEngine.money(old))
+        default: return ""
+        }
+    }
+
+    private func deltaLabel(_ delta: Double, base: Double) -> some View {
+        let percent = base > 0 ? " (\(delta > 0 ? "+" : "")\(Int((delta / base * 100).rounded())) %)" : ""
+        let text = abs(delta) < 1 ? "без изменений".tr : "\(delta > 0 ? "+" : "−")\(CalculationEngine.money(abs(delta)))\(percent)"
+        return Text(text).monospacedDigit()
+            .foregroundStyle(abs(delta) < 1 ? Theme.muted : (delta > 0 ? Theme.danger : Theme.success))
+            .multilineTextAlignment(.trailing)
+    }
+
+    private func report(_ a: DocEstimateResult, _ b: DocEstimateResult) -> String {
+        var out = ["\("Сравнение смет".tr): «\(a.title)» → «\(b.title)»"]
+        let old = a.totals.typical.total, new = b.totals.typical.total
+        out.append("\("Итог".tr): \(CalculationEngine.money(old)) → \(CalculationEngine.money(new)) (\(new >= old ? "+" : "−")\(CalculationEngine.money(abs(new - old))))")
+        for row in rows(a, b) where abs(row.delta) >= 1 {
+            out.append("• \(row.id): \(row.delta > 0 ? "+" : "−")\(CalculationEngine.money(abs(row.delta)))")
+        }
+        return out.joined(separator: "\n")
     }
 }

@@ -1159,7 +1159,8 @@ struct PlanEditorView: View {
             NavigationStack {
                 OpeningFormView(walls: draft.map { PlanWalls.numbered($0) } ?? [], initial: item.spec, isNew: item.segmentID == nil,
                                 onSave: { spec in try saveOpening(item.segmentID, spec) },
-                                onDelete: { if let id = item.segmentID { removeOpening(id) } })
+                                onDelete: { if let id = item.segmentID { removeOpening(id) } },
+                                ceiling: draft?.ceilingHeight ?? 2.7)
             }
         }
         .onAppear { if draft == nil { draft = store.floorPlans.first { $0.id == planID } } }
@@ -1315,8 +1316,13 @@ struct PlanEditorView: View {
         var spec = item.spec
         spec.kind = kind
         if kind == .window {
-            if spec.sill < 0.3 { spec.sill = 0.85 }
-            spec.height = min(spec.height, max(0.5, (draft?.ceilingHeight ?? 2.7) - spec.sill - 0.2))
+            // Высокий проём от пола — окно в пол: размеры остаются как есть. Низкий — обычное окно с подоконником.
+            let ceiling = draft?.ceilingHeight ?? 2.7
+            if spec.height >= 1.9 { spec.sill = 0; spec.height = min(spec.height, ceiling) }
+            else {
+                if spec.sill < 0.3 { spec.sill = 0.85 }
+                spec.height = min(spec.height, max(0.5, ceiling - spec.sill - 0.05))
+            }
         } else if kind == .door {
             spec.sill = 0
             spec.height = max(spec.height, 2.0)
@@ -1374,6 +1380,11 @@ struct PlanEditorView: View {
         let free = walls.filter { $0.doors.isEmpty && $0.windows.isEmpty }
         guard let wall = (free.isEmpty ? walls : free).max(by: { $0.length < $1.length }) else { return }
         var spec: PlanEditor.OpeningSpec = kind == .window ? .window(wall: wall.number, from: 0) : .door(wall: wall.number, from: 0)
+        // Низкий потолок или короткая стена: типовые размеры ужимаются, чтобы форма сразу сохранялась.
+        let ceiling = draft?.ceilingHeight ?? 2.7
+        spec.width = min(spec.width, max(0.3, wall.length - 0.1))
+        if kind == .window { spec.height = max(0.3, min(spec.height, ceiling - 0.05 - spec.sill)) }
+        else { spec.height = min(spec.height, ceiling - 0.05) }
         spec.from = max(0, (wall.length - spec.width) / 2)
         opening = OpeningDraft(segmentID: nil, spec: spec)
     }
@@ -1434,7 +1445,10 @@ struct OpeningFormView: View {
     let isNew: Bool
     let onSave: (PlanEditor.OpeningSpec) throws -> Void
     let onDelete: () -> Void
+    /// Высота потолка комнаты — чтобы окно в пол и высокие проёмы вставали без подбора цифр.
+    var ceiling: Double = 2.7
 
+    @State private var floorWindow = false
     @State private var kind: PlanSegment.Kind = .door
     @State private var wall = 1
     @State private var from = ""
@@ -1464,12 +1478,15 @@ struct OpeningFormView: View {
                 field("От начала стены", text: $from)
                 field("Ширина", text: $width)
                 field("Высота", text: $height)
-                if kind == .window { field("Подоконник от пола", text: $sill) }
+                if kind == .window {
+                    Toggle("Окно в пол", isOn: $floorWindow)
+                    if !floorWindow { field("Подоконник от пола", text: $sill) }
+                }
                 if kind == .door { Toggle("Петли с другой стороны", isOn: $hingeAtEnd) }
             } header: {
                 Text("Размеры, м")
             } footer: {
-                Text("«От начала» — по ходу нумерации стен, как на плане. Можно вводить в сантиметрах: 80 — это 0,8 м.")
+                Text(String(format: "«От начала» — по ходу нумерации стен, как на плане. Можно вводить в сантиметрах: 80 — это 0,8 м. Потолок здесь — %@ м.".tr, PlanEditor.meters(ceiling)))
             }
             if let error {
                 Section { Label(error.tr, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.danger) }
@@ -1488,8 +1505,17 @@ struct OpeningFormView: View {
         .onChange(of: kind) { _, newKind in
             // Typical sizes when a door becomes a window and back.
             let current = PlanEditor.parseMeters(height) ?? 0
-            if newKind == .window && current > 1.9 { height = PlanEditor.meters(1.5); sill = PlanEditor.meters(0.85) }
-            if newKind != .window && current < 1.8 { height = PlanEditor.meters(2.1) }
+            // Высокий проём, ставший окном, — это окно в пол: высоту не трогаем, подоконника нет.
+            if newKind == .window && current > 1.9 { floorWindow = true; sill = PlanEditor.meters(0) }
+            if newKind == .window && current <= 1.9 && (PlanEditor.parseMeters(sill) ?? 0) < 0.05 && !floorWindow { sill = PlanEditor.meters(0.85) }
+            if newKind != .window && current < 1.8 { height = PlanEditor.meters(min(2.1, ceiling - 0.05)) }
+        }
+        .onChange(of: floorWindow) { _, on in
+            if on { sill = PlanEditor.meters(0) }
+            else if (PlanEditor.parseMeters(sill) ?? 0) < 0.05 {
+                let tall = PlanEditor.parseMeters(height) ?? 1.5
+                sill = PlanEditor.meters(max(0, min(0.85, ceiling - tall)))
+            }
         }
     }
 
@@ -1513,6 +1539,7 @@ struct OpeningFormView: View {
         width = PlanEditor.meters(initial.width)
         height = PlanEditor.meters(initial.height)
         sill = PlanEditor.meters(initial.sill)
+        floorWindow = initial.kind == .window && initial.sill < 0.05
         hingeAtEnd = initial.hingeAtEnd
     }
 
@@ -1521,7 +1548,12 @@ struct OpeningFormView: View {
             error = "Заполните размеры числами."
             return
         }
-        let bottom = kind == .window ? (PlanEditor.parseMeters(sill) ?? 0.85) : 0
+        var bottom = kind == .window ? (floorWindow ? 0 : (PlanEditor.parseMeters(sill) ?? 0.85)) : 0
+        // Окно помещается по высоте, но мешает подоконник — опускаем подоконник, а не отказываем.
+        if kind == .window, tall <= ceiling + 0.001, bottom + tall > ceiling + 0.001 {
+            bottom = max(0, ceiling - tall)
+            sill = PlanEditor.meters(bottom)
+        }
         do {
             try onSave(PlanEditor.OpeningSpec(kind: kind, wall: wall, from: start, width: size, height: tall, sill: bottom, hingeAtEnd: kind == .door && hingeAtEnd))
             dismiss()

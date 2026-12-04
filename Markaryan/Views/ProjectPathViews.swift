@@ -453,3 +453,105 @@ struct ShowcaseThumb: View {
         }
     }
 }
+
+
+// MARK: - Поиск по приложению: функции, комнаты, расчёты, сметы и задачи — одной строкой.
+
+struct AppSearchView: View {
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var docs = DocEstimateCenter.shared
+    @State private var query = ""
+    @State private var open: ShowcaseItem?
+    @State private var watch: ShowcaseStart?
+
+    private var needle: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
+    private func hit(_ texts: String...) -> Bool {
+        needle.isEmpty || texts.contains { $0.lowercased().contains(needle) || $0.tr.lowercased().contains(needle) }
+    }
+
+    private var features: [ShowcaseItem] { ShowcaseItem.all.filter { hit($0.name, $0.why) } }
+    private var calculators: [CalculationKind] { CalculationKind.allCases.filter { hit($0.title, $0.summary) } }
+    private var rooms: [FloorPlan] { needle.isEmpty ? [] : store.floorPlans.filter { hit($0.name) } }
+    private var calculations: [SavedCalculation] { needle.isEmpty ? [] : store.calculations.filter { hit($0.kind.title, $0.object) } }
+    private var estimates: [DocEstimateCenter.Saved] { needle.isEmpty ? [] : docs.saved.filter { hit($0.title, $0.city) } }
+    private var tasks: [ProjectTask] { needle.isEmpty ? [] : store.projectTasks.filter { hit($0.title, $0.notes) } }
+    private var empty: Bool { features.isEmpty && calculators.isEmpty && rooms.isEmpty && calculations.isEmpty && estimates.isEmpty && tasks.isEmpty }
+
+    var body: some View {
+        List {
+            if empty {
+                ContentUnavailableView.search(text: query)
+            }
+            if !rooms.isEmpty {
+                Section("Комнаты") {
+                    ForEach(rooms) { plan in
+                        Button { store.tab = 2; store.planToOpen = plan.id } label: {
+                            row("square.split.bottomrightquarter", plan.name.tr, "\(CalculationEngine.format((plan.area * 10).rounded() / 10)) м²")
+                        }
+                    }
+                }
+            }
+            if !estimates.isEmpty {
+                Section("Сметы") {
+                    ForEach(estimates) { item in
+                        NavigationLink { DocEstimateResultLoader(id: item.id) } label: {
+                            row("doc.richtext", item.title, "\(item.city) · \(CalculationEngine.money(item.total))")
+                        }
+                    }
+                }
+            }
+            if !calculations.isEmpty {
+                Section("Мои расчёты") {
+                    ForEach(calculations) { item in
+                        NavigationLink { SavedCalculationView(item: item) } label: {
+                            row(item.kind.icon, item.kind.title.tr, "\(item.object) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
+                        }
+                    }
+                }
+            }
+            if !tasks.isEmpty {
+                Section("Задачи") {
+                    ForEach(tasks) { task in
+                        NavigationLink { ProjectTasksView() } label: {
+                            row(task.status == .done ? "checkmark.circle.fill" : "circle", task.title,
+                                task.dueDate.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
+                        }
+                    }
+                }
+            }
+            if !features.isEmpty {
+                Section("Функции") {
+                    ForEach(features) { item in
+                        Button { Haptics.tap(); open = item } label: { row("sparkles", item.name.tr, item.why.tr) }
+                    }
+                }
+            }
+            if !calculators.isEmpty {
+                Section("Калькуляторы") {
+                    ForEach(calculators) { kind in
+                        NavigationLink { CalculatorView(kind: kind) } label: { row(kind.icon, kind.title.tr, kind.summary.tr) }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Функция, комната, смета, задача"))
+        .navigationTitle("Поиск").navigationBarTitleDisplayMode(.inline)
+        .modifier(FeatureLauncher(open: $open, watch: $watch))
+    }
+
+    private func row(_ icon: String, _ title: String, _ subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
+                .frame(width: 34, height: 34).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(2) }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+    }
+}

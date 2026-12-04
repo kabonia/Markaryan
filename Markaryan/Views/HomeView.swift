@@ -157,6 +157,18 @@ struct HomeView: View {
                 .font(.system(size: 34, weight: .bold)).tracking(-0.8).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
+            NavigationLink { AppSearchView() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").font(.subheadline.weight(.semibold))
+                    Text("Поиск: функция, комната, смета").font(.subheadline)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 12).frame(height: 40)
+                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(PremiumPressStyle())
+            .accessibilityLabel("Поиск по приложению")
             HStack(spacing: 8) {
                 Button { store.showRegionPicker = true } label: {
                     HStack(spacing: 6) {
