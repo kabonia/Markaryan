@@ -172,11 +172,27 @@ struct ServerAIClient: AIEngine {
     /// Name of a long job for the «готово» notification; nil — a quick request that does not need the background session.
     private static func backgroundTitle(_ path: String) -> String? {
         switch path {
-        case "v1/ai/image-edit", "v1/ai/image": return "Визуализация"
+        // Кадры рендера — обычной сессией: фоновая сессия iOS отправляет их по одному (4 кадра ≈ 4 минуты вместо одной).
+        // Свернули приложение — кадр в пути iOS даёт доделать; готовый кадр сервер помнит по ключу задачи (повтор бесплатно).
         case "v1/ai/json": return "Дизайн‑проект"
         case "v1/ai/price-estimate": return "Смета по рынку"
         default: return nil
         }
+    }
+
+    /// Запрос в пути, а приложение свернули: iOS даёт ещё немного времени дослать его и получить ответ.
+    @MainActor private static func beginBackground() -> UIBackgroundTaskIdentifier {
+        var id = UIBackgroundTaskIdentifier.invalid
+        id = UIApplication.shared.beginBackgroundTask(withName: "smetapro-ai") {
+            UIApplication.shared.endBackgroundTask(id)
+            id = .invalid
+        }
+        return id
+    }
+
+    private static func endBackground(_ id: UIBackgroundTaskIdentifier) {
+        guard id != .invalid else { return }
+        Task { @MainActor in UIApplication.shared.endBackgroundTask(id) }
     }
 
     private static func failure(_ data: Data, status: Int) -> Error {
@@ -196,6 +212,8 @@ struct ServerAIClient: AIEngine {
             let (received, response) = try await BackgroundAI.shared.send(try request(path, body: body, timeout: timeout), title: title)
             data = received; status = response.statusCode
         } else {
+            let background = await Self.beginBackground()
+            defer { Self.endBackground(background) }
             let (received, response) = try await Self.session.data(for: try request(path, body: body, timeout: timeout))
             data = received; status = (response as? HTTPURLResponse)?.statusCode ?? 0
         }
@@ -274,7 +292,8 @@ struct ServerAIClient: AIEngine {
     /// Photoreal edit of an image (the exact 3D render or a photo) on the server.
     /// `engine`: "auto" — the server's engines in order, the next one when one fails; an engine id — only that engine.
     /// `prefer`: with "auto", the engine the user picked goes first (an older server ignores it).
-    func editImage(_ image: UIImage, prompt: String, engine: String = "auto", prefer: String? = nil, references: [MaterialReference] = []) async throws -> RenderedImage {
+    func editImage(_ image: UIImage, prompt: String, engine: String = "auto", prefer: String? = nil, references: [MaterialReference] = [],
+                   requestKey: String? = nil) async throws -> RenderedImage {
         let maxSide: CGFloat = 1536
         let scale = min(1, maxSide / max(image.size.width, image.size.height))
         let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
@@ -287,6 +306,8 @@ struct ServerAIClient: AIEngine {
         let samples = references.filter(\.ready).compactMap { $0.jpeg?.base64EncodedString() }
         if !samples.isEmpty { body["references"] = samples }
         if let prefer { body["prefer"] = prefer }
+        // Ключ задачи (кадр прогулки, ракурс дома): ответ потерялся — повтор сервер отдаёт готовым и бесплатно.
+        if let requestKey { body["requestKey"] = requestKey }
         // Seedream takes about two minutes for a frame, a fallback after it a bit more.
         let json = try await post("v1/ai/image-edit", body, timeout: 300)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
@@ -295,7 +316,7 @@ struct ServerAIClient: AIEngine {
     }
 
     /// 360°‑панорама по эскизу 21:9 («Живой рендер 360°»): эскиз уходит целиком (3072 px), ответ — 21:9 в 4K.
-    func editPanorama(_ image: UIImage, prompt: String, references: [MaterialReference] = []) async throws -> RenderedImage {
+    func editPanorama(_ image: UIImage, prompt: String, references: [MaterialReference] = [], requestKey: String? = nil) async throws -> RenderedImage {
         let maxSide: CGFloat = 3072
         let scale = min(1, maxSide / max(image.size.width * image.scale, image.size.height * image.scale))
         let size = CGSize(width: max(1, (image.size.width * image.scale * scale).rounded()), height: max(1, (image.size.height * image.scale * scale).rounded()))
@@ -306,6 +327,7 @@ struct ServerAIClient: AIEngine {
                                    "size": "3072x1317", "aspectRatio": "21:9", "resolution": "4K"]
         let samples = references.filter(\.ready).compactMap { $0.jpeg?.base64EncodedString() }
         if !samples.isEmpty { body["references"] = samples }
+        if let requestKey { body["requestKey"] = requestKey }
         let json = try await post("v1/ai/image-edit", body, timeout: 300)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? "auto"
@@ -329,5 +351,24 @@ struct ServerAIClient: AIEngine {
         let json = try await post("v1/ai/image", body, timeout: 300)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         return result
+    }
+}
+
+/// Кадр с повтором: связь оборвалась (приложение свернули, пропала сеть) — дождаться возврата в приложение и повторить
+/// с тем же ключом задачи: готовый кадр сервер отдаёт из кэша сразу и бесплатно.
+enum RenderRetry {
+    @MainActor static func run<T>(attempts: Int = 3, _ make: () async throws -> T) async throws -> T {
+        var last: Error?
+        for attempt in 0..<attempts {
+            do { return try await make() } catch {
+                last = error
+                guard error is URLError, attempt < attempts - 1, !Task.isCancelled else { break }
+                while UIApplication.shared.applicationState != .active, !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+        }
+        throw last ?? CancellationError()
     }
 }

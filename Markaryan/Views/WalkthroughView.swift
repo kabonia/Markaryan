@@ -758,8 +758,13 @@ struct WalkthroughView: View {
         let render: @MainActor (Int, UIImage) async -> (Int, UIImage?, String?) = { index, base in
             let room = poses[index].room
             let samples = model.map.rooms.indices.contains(room) ? FurniturePhotos.references(for: model.map.rooms[room].plan.proposals.last?.furniture ?? []) : []
-            do { return (index, try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt, references: samples, library: .walks).image, nil) }
-            catch { return (index, nil, error.localizedDescription) }
+            // Ключ задачи — кадр этой прогулки: оборвалась связь (свернули приложение) — повтор после возврата, готовый кадр бесплатно.
+            do {
+                let image = try await RenderRetry.run {
+                    try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt, references: samples, library: .walks, requestKey: "walk:\(key):\(index)").image
+                }
+                return (index, image, nil)
+            } catch { return (index, nil, error.localizedDescription) }
         }
         var failure: String?
         let started = Date()
@@ -1001,7 +1006,7 @@ struct WalkthroughView: View {
         if wasEvening { model.evening = false }
         let camera = stage.camera.camera
         let finish: @MainActor (Int, Live360Maker.Capture, Live360Spot) async -> (Int, Live360Result?, String?) = { room, capture, spot in
-            do { return (room, try await Live360Maker.finish(capture, spot: spot, store: store), nil) }
+            do { return (room, try await Live360Maker.finish(capture, spot: spot, store: store, key: live360Key), nil) }
             catch { return (room, nil, error.localizedDescription) }
         }
         var results: [Int: Live360Result] = [:]

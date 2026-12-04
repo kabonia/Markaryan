@@ -95,11 +95,11 @@ extension AppStore {
     /// an engine id — only that engine (owner comparison).
     /// `library` — раздел «Мои файлы», куда кадр ляжет сам (оплаченное не теряется, даже если его не сохранили).
     func photorealRender(_ image: UIImage, prompt: String, engine: String? = nil, references: [MaterialReference] = [],
-                         library: MyFiles.Section = .renders) async throws -> RenderedImage {
+                         library: MyFiles.Section = .renders, requestKey: String? = nil) async throws -> RenderedImage {
         if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
             // A server before 1.3 knows only "flux" and "gpt".
             let chosen = engine ?? (aiCapabilities.imageEngines.isEmpty && aiCapabilities.renderModels.isEmpty ? aiCapabilities.imageEdit.first ?? "auto" : "auto")
-            let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: nil, references: references)
+            let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: nil, references: references, requestKey: requestKey)
             track("photoreal_server")
             registerMeaningfulAction()
             let picture = result.image, title = library == .walks ? "Прогулка".tr : "Визуализация".tr
@@ -133,9 +133,9 @@ extension AppStore {
 
     /// «Живой рендер 360°»: фотореалистичная панорама по точному эскизу 21:9 — только через сервер приложения.
     /// Возвращается уменьшенной до 4096 px по ширине (чётко и без лишней памяти на iPhone).
-    func panoramaRender(_ guide: UIImage, prompt: String, references: [MaterialReference] = []) async throws -> UIImage {
+    func panoramaRender(_ guide: UIImage, prompt: String, references: [MaterialReference] = [], requestKey: String? = nil) async throws -> UIImage {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Рендер 360° делает сервер приложения — проверьте интернет и попробуйте ещё раз.") }
-        let result = try await ServerAIClient(base: base).editPanorama(guide, prompt: prompt, references: references)
+        let result = try await ServerAIClient(base: base).editPanorama(guide, prompt: prompt, references: references, requestKey: requestKey)
         track("live360_pano")
         registerMeaningfulAction()
         let picture = result.image, title = "Рендер 360°".tr
@@ -148,9 +148,9 @@ extension AppStore {
     }
 
     /// Дорисовка невидимого на текстуре (пол «сверху»): ИИ закрашивает только пурпурные места.
-    func textureFill(_ image: UIImage, prompt: String) async throws -> UIImage {
+    func textureFill(_ image: UIImage, prompt: String, requestKey: String? = nil) async throws -> UIImage {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Нужен сервер приложения.") }
-        return try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: "auto").image
+        return try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: "auto", requestKey: requestKey).image
     }
 
     /// Photoreal pictures by description: the server's picture engines, or a FLUX key in the owner's debug build.

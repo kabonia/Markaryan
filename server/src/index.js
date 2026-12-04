@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 // АртСтрой AI server: the app talks only to this server; all AI keys stay here.
 import fs from 'node:fs';
+import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { config } from './config.js';
@@ -175,6 +176,54 @@ export function pricingTable() {
     gpu: { rubPerMin: pricing.GPU_RUB_PER_MIN, photo3dBaseMin: 3, photo3dMinPerImage: 0.17, walkRubPerFrame: 0.5, walkRubPerTask: 1.5 },
   };
 }
+// ---------- готовый кадр по ключу задачи ----------
+/**
+ * Кадр прогулки, ракурс 360°, кадр дома: приложение шлёт ключ задачи (requestKey). Готовый кадр хранится 3 часа —
+ * если ответ потерялся (приложение свернули, оборвалась связь), повтор отдаётся сразу и бесплатно; повтор, пока
+ * кадр ещё рисуется, ждёт тот же рендер (второй раз не рисуем и не списываем).
+ */
+const RENDER_CACHE_MS = 3 * 3_600_000;
+const RENDER_CACHE_MAX_BYTES = 1.5 * 1024 ** 3;
+const renderInflight = new Map();
+const renderCacheDir = () => path.join(config.dataDir, 'render-cache');
+function renderCacheFile(installId, key) {
+  return path.join(renderCacheDir(), `${crypto.createHash('sha256').update(`${installId}\n${key}`).digest('hex')}.json`);
+}
+function cachedRender(installId, key) {
+  try {
+    const file = renderCacheFile(installId, key);
+    if (Date.now() - fs.statSync(file).mtimeMs > RENDER_CACHE_MS) return null;
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch { return null; }
+}
+function rememberRender(installId, key, answer) {
+  try {
+    fs.mkdirSync(renderCacheDir(), { recursive: true });
+    fs.writeFileSync(renderCacheFile(installId, key), JSON.stringify(answer));
+    // Старше 3 часов — удалить; всё вместе больше 1,5 ГБ — сначала самые старые.
+    const files = fs.readdirSync(renderCacheDir()).map((name) => {
+      const file = path.join(renderCacheDir(), name);
+      try { const st = fs.statSync(file); return { file, at: st.mtimeMs, size: st.size }; } catch { return null; }
+    }).filter(Boolean).sort((a, b) => a.at - b.at);
+    let total = files.reduce((t, f) => t + f.size, 0);
+    for (const f of files) {
+      if (Date.now() - f.at <= RENDER_CACHE_MS && total <= RENDER_CACHE_MAX_BYTES) break;
+      try { fs.rmSync(f.file); total -= f.size; } catch { /* уже нет */ }
+    }
+  } catch { /* кэш не должен ломать ответ */ }
+}
+/** Рендер с ключом задачи: готовый — из кэша, рисуется — ждём его, иначе рисуем и запоминаем. */
+async function keyedRender(installId, key, draw) {
+  if (typeof key !== 'string' || !key || key.length > 300) return draw();
+  const hit = cachedRender(installId, key);
+  if (hit) return { ...hit, cached: true };
+  const id = `${installId}\n${key}`;
+  if (renderInflight.has(id)) return { ...(await renderInflight.get(id)), cached: true };
+  const job = (async () => { const answer = await draw(); rememberRender(installId, key, answer); return answer; })();
+  renderInflight.set(id, job);
+  try { return await job; } finally { renderInflight.delete(id); }
+}
+
 /** Знаков в переписке и фото — для оценки токенов запроса. */
 function textSize(system, messages, extraChars = 0) {
   let chars = String(system || '').length + extraChars, images = 0;
@@ -599,8 +648,11 @@ async function handle(req, res) {
       resolution: RESOLUTIONS.has(body.resolution) ? body.resolution : undefined };
     // По размеру: движок, который рисует первым, разрешение (4K — у панорамы 360°), длина инструкции и образцы.
     const units = sized(req, 'imageEdit', { model: engines[0].model, resolution: params.resolution || config.images.resolution, promptChars: params.prompt.length, references: references.length });
-    const { image, engine } = await paidCall({ kind: 'imageEdit', installId, ip, units, attested }, () => renderWithFallback(engines, params));
-    return send(res, 200, { image, engine: engine.id, title: engine.title });
+    const answer = await keyedRender(installId, body.requestKey, async () => {
+      const { image, engine } = await paidCall({ kind: 'imageEdit', installId, ip, units, attested }, () => renderWithFallback(engines, params));
+      return { image, engine: engine.id, title: engine.title };
+    });
+    return send(res, 200, answer);
   }
 
   if (url.pathname === '/v1/ai/image') {

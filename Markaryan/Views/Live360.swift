@@ -534,20 +534,25 @@ enum Live360Store {
     }
 
     /// Эскиз → ИИ‑панорама → пол сверху с дорисовкой невидимого.
-    static func finish(_ capture: Capture, spot: Live360Spot, store: AppStore) async throws -> Live360Result {
+    /// `key` — ключ рендера (Live360Store.key): по нему сервер помнит готовую панораму, повтор после обрыва — бесплатно.
+    static func finish(_ capture: Capture, spot: Live360Spot, store: AppStore, key: String? = nil) async throws -> Live360Result {
         let faces = capture.faces, size = Live360.faceSize
         let rgba: [UInt8]? = await Task.detached(priority: .userInitiated) { Live360.equirectPixels(faces, size: size) }.value
         guard let rgba, let guideCG = Live360.image(rgba: rgba, width: Live360.width, height: Live360.height) else {
             throw ClaudeError.api("Не удалось снять 3D для рендера.".tr)
         }
-        let pano = try await store.panoramaRender(UIImage(cgImage: guideCG), prompt: spot.exterior ? Live360.exteriorPrompt : Live360.interiorPrompt,
-                                                  references: spot.references)
+        let guide = UIImage(cgImage: guideCG)
+        let pano = try await RenderRetry.run {
+            try await store.panoramaRender(guide, prompt: spot.exterior ? Live360.exteriorPrompt : Live360.interiorPrompt,
+                                           references: spot.references, requestKey: key.map { "live360:\($0):\(spot.id):pano" })
+        }
         var floor: UIImage?
         if let rect = spot.floorRect, let inside = spot.inside, let panoCG = pano.cgImage,
            let made = Live360.floorTexture(pano: panoCG, depth: capture.depth, eye: spot.eye, rect: rect, inside: inside,
                                            latBottom: spot.exterior ? Live360.latBottomOutside : Live360.latBottomInside) {
             if made.holes < 0.002 { floor = UIImage(cgImage: made.0) }
-            else if let filled = try? await store.textureFill(UIImage(cgImage: made.0), prompt: Live360.floorPrompt), let fcg = filled.cgImage,
+            else if let filled = try? await RenderRetry.run({ try await store.textureFill(UIImage(cgImage: made.0), prompt: Live360.floorPrompt, requestKey: key.map { "live360:\($0):\(spot.id):floor" }) }),
+                    let fcg = filled.cgImage,
                     let merged = Live360.composite(holes: made.0, filled: fcg) {
                 floor = UIImage(cgImage: merged)
             }

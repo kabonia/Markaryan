@@ -613,7 +613,7 @@ struct HouseTwinView: View {
         }
         live360Progress = (results.count, spots.count)
         let finish: @MainActor (Live360Spot, Live360Maker.Capture) async -> (Int, Live360Result?, String?) = { spot, capture in
-            do { return (spot.id, try await Live360Maker.finish(capture, spot: spot, store: store), nil) }
+            do { return (spot.id, try await Live360Maker.finish(capture, spot: spot, store: store, key: live360Key), nil) }
             catch { return (spot.id, nil, error.localizedDescription) }
         }
         var failure: String?
@@ -656,22 +656,38 @@ struct HouseTwinView: View {
         let renderer = SCNRenderer(device: device, options: nil)
         renderer.scene = scene.scene
         renderer.pointOfView = shooter
-        var frames: [PhotoTourFrame] = []
         scene.compass.isHidden = true
         defer { scene.compass.isHidden = false }
-        for (index, angle) in angles.enumerated() {
+        // Ракурсы снимаются по очереди (одна сцена), рисуются — все сразу: по одному было втрое дольше.
+        var bases: [UIImage] = []
+        for angle in angles {
             scene.setSun(DemoContent.goldenHour)
             scene.frameHouse(shooter, angle: angle)
-            let base = renderer.snapshot(atTime: 0, with: CGSize(width: 1536, height: 1152), antialiasingMode: .multisampling4X)
-            do {
-                frames.append(PhotoTourFrame(image: try await store.photorealRender(base, prompt: PhotoTourStore.exteriorPrompt, library: .walks).image))
-            } catch {
-                houseNote = error.localizedDescription
-                if frames.isEmpty { return }
-                break
-            }
-            houseProgress = (index + 1, angles.count)
+            bases.append(renderer.snapshot(atTime: 0, with: CGSize(width: 1536, height: 1152), antialiasingMode: .multisampling4X))
         }
+        let key = houseKey
+        var images = [UIImage?](repeating: nil, count: bases.count)
+        var failure: String?
+        await withTaskGroup(of: (Int, UIImage?, String?).self) { group in
+            for (index, base) in bases.enumerated() {
+                group.addTask { @MainActor in
+                    do {
+                        let image = try await RenderRetry.run {
+                            try await store.photorealRender(base, prompt: PhotoTourStore.exteriorPrompt, library: .walks, requestKey: "house:\(key):\(index)").image
+                        }
+                        return (index, image, nil)
+                    } catch { return (index, nil, error.localizedDescription) }
+                }
+            }
+            for await (index, image, error) in group {
+                images[index] = image
+                if image == nil, failure == nil { failure = error }
+                houseProgress = (images.compactMap { $0 }.count, angles.count)
+            }
+        }
+        let frames = images.compactMap { $0.map { PhotoTourFrame(image: $0) } }
+        if let failure { houseNote = failure }
+        if frames.isEmpty { return }
         if frames.count == angles.count { PhotoTourStore.save(frames, key: houseKey) }
         Haptics.success()
         housePhotos = HousePhotoCover(frames: frames)
