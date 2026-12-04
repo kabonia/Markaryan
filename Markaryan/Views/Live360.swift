@@ -88,7 +88,9 @@ enum Live360 {
         defer { if background != nil { scene.background.contents = previousBackground } }
         return faces.compactMap { face in
             node.simdPosition = eye
-            node.simdLook(at: eye + face.forward, up: face.up, localFront: SIMD3<Float>(0, 0, -1))
+            // Ориентация — прямо из осей грани (камера смотрит вдоль −Z): look(at:) вырождается, когда смотреть надо ровно
+            // назад (+Z), и оставлял камеру смотреть вперёд — грань +Z снималась как −Z (проверка frames:live360).
+            node.simdOrientation = simd_quatf(simd_float3x3(columns: (face.right, face.upOrtho, -face.forward)))
             return renderer.snapshot(atTime: 0, with: CGSize(width: size, height: size), antialiasingMode: antialias ? .multisampling4X : .none).cgImage
         }
     }

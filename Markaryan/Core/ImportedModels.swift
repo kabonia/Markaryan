@@ -36,7 +36,7 @@ enum ImportedModels {
             switch self {
             case .floor: return "На полу"
             case .wall: return "На стене"
-            case .ceiling: return "Под потолком"
+            case .ceiling: return "Потолок"
             case .flat: return "Ковёр"
             }
         }
