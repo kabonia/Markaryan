@@ -146,11 +146,12 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published private(set) var areaRoom: Int?
     let labels = StudioLabels()
     private var dragText: String?
-    @Published var evening = false { didSet { applyLight() } }
+    @Published var evening = false { didSet { if evening != oldValue { buildRooms() } } }
     /// Солнце снаружи: час дня 21 июня (6–21).
     @Published var sunHour = 13.0 { didSet { applySun() } }
     /// Размер холста — кадр под вертикальный экран телефона (или iPad).
-    var canvasSize: CGSize = .zero { didSet { if canvasSize != oldValue { frameIfNeeded() } } }
+    /// Первый размер от SwiftUI бывает промежуточным — кадр пересчитывается при каждом новом размере экрана.
+    var canvasSize: CGSize = .zero { didSet { if canvasSize != oldValue { needsFraming = true; frameIfNeeded() } } }
     private var needsFraming = true
     /// Точка, вокруг которой крутится камера (середина кадра).
     private var pivot = SCNVector3(0, 0, 0)
@@ -237,6 +238,11 @@ final class ProStudioController: NSObject, ObservableObject {
             child.removeFromParentNode()
             group.addChildNode(child)
         }
+        // Светильники мебели (торшер, бра) рассчитаны на тёмную комнату: в обзоре днём — слабее, вечером — ярче.
+        let cap: CGFloat = evening ? 520 : 160
+        group.enumerateHierarchy { node, _ in
+            if let light = node.light, light.type != .ambient { light.intensity = min(light.intensity, cap) }
+        }
         group.eulerAngles.y = -Float(room.turn)
         group.position = SCNVector3(Float(room.shift.x), 0, Float(room.shift.y))
         return group
@@ -284,9 +290,11 @@ final class ProStudioController: NSObject, ObservableObject {
 
     /// Кадр по размеру экрана — один раз при открытии и при смене «Внутри / Снаружи / План».
     func frameIfNeeded() {
-        guard needsFraming, canvasSize.width > 10, canvasSize.height > 10 else { return }
+        // Размер холста: у самой 3D‑сцены (он точный), иначе — то, что сообщил SwiftUI.
+        let size = view.map(\.bounds.size).flatMap { $0.width > 10 && $0.height > 10 ? $0 : nil } ?? canvasSize
+        guard needsFraming, size.width > 10, size.height > 10 else { return }
         needsFraming = false
-        let aspect = canvasSize.width / canvasSize.height
+        let aspect = size.width / size.height
         switch mode {
         case .inside: frameCamera(top: false, aspect: aspect)
         case .plan: frameCamera(top: true, aspect: aspect)
@@ -340,8 +348,8 @@ final class ProStudioController: NSObject, ObservableObject {
 
     private func applyLight() {
         eveningLights.childNodes.forEach { $0.removeFromParentNode() }
-        sun.light?.intensity = evening ? 90 : 650
-        ambient.light?.intensity = evening ? 110 : 300
+        sun.light?.intensity = evening ? 40 : 650
+        ambient.light?.intensity = evening ? 150 : 300
         ambient.light?.color = evening ? UIColor(red: 1, green: 0.86, blue: 0.7, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
         scene.background.contents = evening ? UIColor(red: 0.16, green: 0.17, blue: 0.2, alpha: 1) : UIColor(red: 0.90, green: 0.90, blue: 0.89, alpha: 1)
         scene.lightingEnvironment.intensity = evening ? 0.25 : 0.8
@@ -353,9 +361,9 @@ final class ProStudioController: NSObject, ObservableObject {
             lamp.light = SCNLight()
             lamp.light?.type = .omni
             lamp.light?.color = UIColor(red: 1, green: 0.82, blue: 0.6, alpha: 1)
-            lamp.light?.intensity = CGFloat(min(900, 260 + room.plan.area * 28))
-            lamp.light?.attenuationStartDistance = 0.5
-            lamp.light?.attenuationEndDistance = Double(max(4, sqrt(room.plan.area) * 1.6))
+            lamp.light?.intensity = CGFloat(min(420, 150 + room.plan.area * 7))
+            lamp.light?.attenuationStartDistance = 0.8
+            lamp.light?.attenuationEndDistance = Double(max(3.5, sqrt(room.plan.area) * 1.5))
             lamp.position = SCNVector3(Float(middle.x), Float(min(2.4, room.plan.ceilingHeight * 0.85)), Float(middle.y))
             eveningLights.addChildNode(lamp)
         }
