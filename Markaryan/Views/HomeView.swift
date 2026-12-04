@@ -5,10 +5,10 @@ struct HomeView: View {
     @EnvironmentObject private var store: AppStore
     @State private var appeared = false
     @State private var visible = true
-    @State private var liveOpen: LiveExample?
     @State private var todayOpen: TodayStrip.Action?
     @State private var unsentScans = 0
     @State private var demoTour = false
+    @State private var showcaseOpen: HomeShowcaseCarousel.Slide?
     @State private var savedWalks: [PhotoTourStore.SavedWalk] = []
     @ObservedObject private var smeta = DocEstimateCenter.shared
 
@@ -60,6 +60,8 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     HomeSectionHeader(eyebrow: "Ещё", title: "Инструменты")
+                    Button { store.showHouseScan = true } label: { HouseScanHomeCard(paused: !visible) }
+                        .buttonStyle(PremiumCardPressStyle())
                     LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         NavigationLink { PhotoScanHubView() } label: {
                             HomeToolCard(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ")
@@ -113,12 +115,14 @@ struct HomeView: View {
             case .tasks: ProjectTasksView()
             }
         }
-        .navigationDestination(item: $liveOpen) { example in
-            switch example {
+        .navigationDestination(item: $showcaseOpen) { slide in
+            switch slide {
+            case .design: PhotoDesignView()
             case .documents: DocEstimateHubView()
-            case .count: PhotoCountView()
+            case .finish: FinishTryOnView()
             case .capture: PhotoScanHubView()
-            default: PhotoDesignView()
+            case .count: PhotoCountView()
+            case .cinema, .house: EmptyView()
             }
         }
         .onAppear {
@@ -223,29 +227,15 @@ struct HomeView: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
     }
 
-    /// Витрина: фотореалистичный фото‑тур — каким будет ремонт.
+    /// Витрина: самые яркие функции листаются сами и пальцем — кино‑прогулка, 3D‑обмер дома, дизайн по фото…
     private var showcase: some View {
-        Button { Haptics.tap(); demoTour = DemoRenders.apartment != nil } label: {
-            ZStack(alignment: .bottomLeading) {
-                DemoApartmentVisual(showMap: true, paused: !visible)
-                LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(DemoCine.video("demo-walk") != nil ? "КИНО‑ПРОГУЛКА" : "ФОТО‑ТУР").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
-                    Text("Ваш будущий ремонт — как в кино").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
-                    HStack(spacing: 6) {
-                        Text("Скан → дизайн → фотореалистичная прогулка и видео 4K").font(.caption).foregroundStyle(.white.opacity(0.85))
-                        Spacer(minLength: 4)
-                        Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(Theme.goldLight)
-                    }
-                }
-                .padding(16)
+        HomeShowcaseCarousel(paused: !visible) { slide in
+            switch slide {
+            case .cinema: demoTour = DemoRenders.apartment != nil
+            case .house: store.showHouseScan = true
+            default: showcaseOpen = slide
             }
-            .frame(height: 250)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 1))
-            .shadow(color: Theme.ink.opacity(0.18), radius: 16, y: 8)
         }
-        .buttonStyle(PremiumCardPressStyle())
         .fullScreenCover(isPresented: $demoTour) {
             if let demo = DemoRenders.apartment {
                 if let video = DemoCine.video("demo-walk") {
@@ -807,128 +797,6 @@ struct ProjectPhotoDiaryView: View {
     }
 }
 
-// MARK: - Live examples: animated scenes that play by themselves, like a short video of every function
-
-enum LiveExample: String, CaseIterable, Identifiable, Hashable {
-    case house, capture, documents, design, ar, count, calculator
-    var id: String { rawValue }
-    var scene: FeatureSceneKind {
-        switch self {
-        case .capture: .capture
-        case .documents: .documents
-        case .design: .design
-        case .ar: .ar
-        case .count: .count
-        case .calculator: .calculator
-        case .house: .house
-        }
-    }
-    var title: String {
-        switch self {
-        case .documents: "Смета по документам"
-        case .design: "Дизайн комнаты"
-        case .ar: "AR‑рулетка"
-        case .count: "Сколько в пачке"
-        case .calculator: "Калькуляторы"
-        case .house: "3D‑обмер дома"
-        case .capture: "Фото‑3D скан"
-        }
-    }
-    var text: String {
-        switch self {
-        case .capture: "Обойдите кучу, двор или предмет — живая 3D‑копия, объём, тонны и машины вывоза."
-        case .documents: "Загрузите чертежи проекта или таблицу Excel — ИИ прочитает листы и посчитает смету с ценами."
-        case .design: "Было и стало: та же комната в новом стиле, с вашими материалами."
-        case .ar: "Обведите комнату камерой — получите длины и площадь."
-        case .count: "Сфотографируйте торцы — ИИ посчитает арматуру и трубы."
-        case .calculator: "Бетон, плитка, кладка — объём и стоимость за секунды."
-        case .house: "Обойдите дом с iPhone — размеры стен и крыши за пару минут."
-        }
-    }
-}
-
-struct LiveExamplesCard: View {
-    var paused = false
-    let open: (LiveExample) -> Void
-    @State private var index = 0
-    @State private var userTouched = Date.distantPast
-    private let items = LiveExample.allCases
-
-    var body: some View {
-        let item = items[index]
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                FeatureScene(kind: item.scene, paused: paused, fps: 20)
-                    .id(item)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.03)), removal: .opacity))
-                HStack(spacing: 6) {
-                    Circle().fill(Color.red).frame(width: 6, height: 6)
-                    Text("LIVE").font(.system(size: 10, weight: .heavy)).tracking(1.2)
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(.black.opacity(0.35), in: Capsule())
-                .padding(14)
-            }
-            .frame(height: 236)
-            .clipped()
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title.tr).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
-                        Text(item.text.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .id(item).transition(.opacity)
-                    Spacer(minLength: 8)
-                    Button { Haptics.tap(); open(item) } label: {
-                        HStack(spacing: 5) { Text("Попробовать"); Image(systemName: "arrow.right") }
-                            .font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 12).padding(.vertical, 9)
-                            .background(Theme.accentGradient, in: Capsule())
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                }
-                HStack(spacing: 6) {
-                    ForEach(items.indices, id: \.self) { i in
-                        Capsule().fill(i == index ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Theme.muted.opacity(0.25)))
-                            .frame(width: i == index ? 22 : 6, height: 6)
-                            .onTapGesture { select(i) }
-                    }
-                }
-            }
-            .padding(16)
-        }
-        .background(Theme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
-        .background {
-            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.panel)
-                .shadow(color: Theme.ink.opacity(0.12), radius: 16, y: 8)
-        }
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 20).onEnded { value in
-            if value.translation.width < -40 { select((index + 1) % items.count) }
-            if value.translation.width > 40 { select((index - 1 + items.count) % items.count) }
-        })
-        .task(id: paused) {
-            guard !paused else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(5.5))
-                if Task.isCancelled { return }
-                if Date().timeIntervalSince(userTouched) < 8 { continue }
-                withAnimation(.easeInOut(duration: 0.6)) { index = (index + 1) % items.count }
-            }
-        }
-    }
-
-    private func select(_ i: Int) {
-        userTouched = Date()
-        Haptics.tap()
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { index = i }
-    }
-}
-
 /// Главная: крупная карточка «3D‑обмер дома» с живой анимацией и описанием под ней.
 struct HouseScanHomeCard: View {
     var paused = false
@@ -962,5 +830,136 @@ struct HouseScanHomeCard: View {
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
         .shadow(color: Theme.ink.opacity(0.08), radius: 14, y: 6)
+    }
+}
+
+// MARK: - Витрина‑карусель на главной: функции листаются сами (раз в 7 с; свайп перезапускает отсчёт) и пальцем.
+// Играет только видимый слайд — остальные стоят (батарея и плавность). С «Уменьшением движения» и VoiceOver сама не листает.
+
+struct HomeShowcaseCarousel: View {
+    enum Slide: Int, CaseIterable, Identifiable, Hashable {
+        case cinema, house, design, finish, documents, capture, count
+        var id: Int { rawValue }
+        var kicker: String {
+            switch self {
+            case .cinema: DemoCine.video("demo-walk") != nil ? "КИНО‑ПРОГУЛКА" : "ФОТО‑ТУР"
+            case .house: "3D‑ОБМЕР ДОМА"
+            case .design: "ДИЗАЙН ПО ФОТО"
+            case .finish: "ПРИМЕРКА ОТДЕЛКИ"
+            case .documents: "СМЕТА ПО ДОКУМЕНТАМ"
+            case .capture: "ФОТО‑3D СКАН"
+            case .count: "ПОДСЧЁТ ПО ФОТО"
+            }
+        }
+        var title: String {
+            switch self {
+            case .cinema: "Ваш будущий ремонт — как в кино"
+            case .house: "Дом снаружи — в 3D с размерами"
+            case .design: "Сфотографируйте комнату — увидите её в новом стиле"
+            case .finish: "Краска, пол и потолок — на фото вашей комнаты"
+            case .documents: "Чертежи и ТЗ — точная смета с ценами"
+            case .capture: "Живая 3D‑копия чего угодно"
+            case .count: "Сколько в пачке — по одному фото"
+            }
+        }
+        var text: String {
+            switch self {
+            case .cinema: "Скан → дизайн → фотореалистичная прогулка и видео 4K"
+            case .house: "Обойдите дом с iPhone: стены, крыша, площади фасадов и кровли"
+            case .design: "Новый стиль за минуту — стены и окна на своих местах"
+            case .finish: "Было → стало, со светом и тенями как в жизни"
+            case .documents: "ИИ‑сметчики читают листы, считают объёмы и цены рынка"
+            case .capture: "Замеры пальцем, объём кучи и стоимость вывоза"
+            case .count: "Арматура, трубы, профиль — ИИ считает торцы за секунды"
+            }
+        }
+        var icon: String { self == .cinema ? "play.circle.fill" : "arrow.right.circle.fill" }
+    }
+
+    var paused = false
+    let open: (Slide) -> Void
+    @State private var index = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    /// Поля страницы = поля главной (20): карточка во всю ширину экрана при листании, и тени есть где лечь.
+    private let inset: CGFloat = 20
+    private var count: Int { Slide.allCases.count }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TabView(selection: $index) {
+                ForEach(Slide.allCases) { slide in
+                    Button { Haptics.tap(); open(slide) } label: { card(slide, active: slide.rawValue == index && !paused) }
+                        .buttonStyle(PremiumCardPressStyle())
+                        .padding(.horizontal, inset).padding(.top, 6).padding(.bottom, 20)
+                        .tag(slide.rawValue)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: 276)
+            .padding(.horizontal, -inset)
+            HStack(spacing: 6) {
+                ForEach(Slide.allCases) { slide in
+                    Capsule()
+                        .fill(slide.rawValue == index ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Theme.muted.opacity(0.3)))
+                        .frame(width: slide.rawValue == index ? 20 : 6, height: 6)
+                }
+            }
+            .animation(.snappy, value: index)
+            .accessibilityElement()
+            .accessibilityLabel(Text("Витрина функций"))
+            .accessibilityValue(Text(String(format: "%lld из %lld".tr, index + 1, count)))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: index = min(index + 1, count - 1)
+                case .decrement: index = max(index - 1, 0)
+                @unknown default: break
+                }
+            }
+        }
+        .padding(.top, -6)
+        // Сам листает раз в 7 секунд; свайп пользователя перезапускает отсчёт (task пересоздаётся при смене index).
+        // Без своего жеста поверх TabView — иначе ломается вертикальная прокрутка главной.
+        .task(id: paused || reduceMotion || voiceOver ? -1 : index) {
+            guard !paused, !reduceMotion, !voiceOver else { return }
+            try? await Task.sleep(nanoseconds: 7_000_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.6)) { index = (index + 1) % count }
+        }
+    }
+
+    @ViewBuilder private func visual(_ slide: Slide, active: Bool) -> some View {
+        switch slide {
+        case .cinema: DemoApartmentVisual(showMap: true, paused: !active)
+        case .house: DemoHouseVisual(paused: !active)
+        case .design: FeatureScene(kind: .design, paused: !active, fps: 15)
+        case .finish: BeforeAfterWipe(paused: !active)
+        case .documents: FeatureScene(kind: .documents, paused: !active, fps: 15)
+        case .capture: FeatureScene(kind: .capture, paused: !active, fps: 15)
+        case .count: FeatureScene(kind: .count, paused: !active, fps: 15)
+        }
+    }
+
+    private func card(_ slide: Slide, active: Bool) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            visual(slide, active: active).accessibilityHidden(true)
+            LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(slide.kicker.tr).font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
+                Text(slide.title.tr).font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
+                    .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                HStack(spacing: 6) {
+                    Text(slide.text.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(2).multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Image(systemName: slide.icon).font(.title2).foregroundStyle(Theme.goldLight).accessibilityHidden(true)
+                }
+            }
+            .padding(16)
+        }
+        .frame(height: 250)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: Theme.ink.opacity(0.16), radius: 12, y: 6)
     }
 }

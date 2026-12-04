@@ -347,31 +347,18 @@ struct FinishTryOnView: View {
 /// Витрина «Примерки отделки»: было → стало на примере спальни (ползунок двигается сам).
 struct FinishTryOnPromo: View {
     var compact = true
-    private static let before = Bundle.main.url(forResource: "finish-demo-before", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
-    private static let after = Bundle.main.url(forResource: "finish-demo-after", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let before = Self.before, let after = Self.after {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
-                    let t = context.date.timeIntervalSinceReferenceDate
-                    let split = 0.5 + 0.32 * sin(t * 0.9)
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Image(uiImage: after).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped()
-                            Image(uiImage: before).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped()
-                                .mask(alignment: .leading) { Rectangle().frame(width: geo.size.width * split) }
-                            Rectangle().fill(.white).frame(width: 2).offset(x: geo.size.width * split - 1)
-                        }
+            if BeforeAfterWipe.available {
+                BeforeAfterWipe()
+                    .frame(height: compact ? 150 : 210)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(alignment: .topLeading) {
+                        Text("БЫЛО → СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white).padding(10)
                     }
-                }
-                .frame(height: compact ? 150 : 210)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(alignment: .topLeading) {
-                    Text("БЫЛО → СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white).padding(10)
-                }
-                .accessibilityHidden(true)
+                    .accessibilityHidden(true)
             }
             if compact {
                 HStack(alignment: .top) {
@@ -388,5 +375,32 @@ struct FinishTryOnPromo: View {
         }
         .padding(compact ? 14 : 0)
         .background(compact ? AnyShapeStyle(Theme.panel) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// «Было → стало» на примере спальни: ползунок ходит сам (витрина примерки отделки).
+struct BeforeAfterWipe: View {
+    var paused = false
+    private static let before = Bundle.main.url(forResource: "finish-demo-before", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
+    private static let after = Bundle.main.url(forResource: "finish-demo-after", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
+    static var available: Bool { before != nil && after != nil }
+
+    var body: some View {
+        if let before = Self.before, let after = Self.after {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: paused)) { context in
+                let split = 0.5 + 0.32 * sin(context.date.timeIntervalSinceReferenceDate * 0.9)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Image(uiImage: after).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped()
+                        Image(uiImage: before).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped()
+                            .mask(alignment: .leading) { Rectangle().frame(width: geo.size.width * split) }
+                        Rectangle().fill(.white).frame(width: 2).offset(x: geo.size.width * split - 1)
+                    }
+                }
+            }
+            .accessibilityHidden(true)
+        } else {
+            FeatureScene(kind: .design, paused: paused, fps: 15)
+        }
     }
 }

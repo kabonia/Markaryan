@@ -6,14 +6,27 @@ struct HouseParams: Codable, Equatable {
     var length = 12.0
     var width = 10.0
     var floors = 1
-    var floorHeight = 2.8
-    var foundation = "strip"
+    /// Высота каждого этажа (от пола до пола следующего), 2,2…8 м; используются первые `floors`.
+    var floorHeights: [Double] = [2.8, 2.8, 2.8]
+    var basement = false
+    var basementHeight = 2.7
+    var basementWalls = "monolith"
+    var basementInsulate = true
+    /// Фундамент — можно сочетать: «сваи + плита», «лента + плита», «УШП на сваях»…
+    var foundations: [String] = ["strip"]
     var walls = "gasblock"
+    /// Толщина стены, мм; 0 — типовая для выбранного материала.
+    var wallThick = 0
     var slabs = "monolith"
     var roof = "gable"
     var roofCover = "metaltile"
     var pitch = 30.0
-    var facade = "plaster"
+    var roofInsulation = "attic"
+    var facade = "bark"
+    var facadeInsulation = "none"
+    var facadeInsulationThick = 100
+    var soundPartitions = false
+    var soundSlabs = false
     var finish = "rough"
     var electric = true
     var water = true
@@ -25,15 +38,120 @@ struct HouseParams: Codable, Equatable {
     var vat = false
     var contingency = 5.0
 
+    init() {}
+
+    private enum Legacy: String, CodingKey { case floorHeight, foundation }
+
+    /// Сохранённые раньше параметры (одна высота этажа, один фундамент, «штукатурка») открываются без потерь.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let old = try decoder.container(keyedBy: Legacy.self)
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback }
+        length = v(.length, 12); width = v(.width, 10); floors = min(3, max(1, v(.floors, 1)))
+        let h = ((try? old.decodeIfPresent(Double.self, forKey: .floorHeight)) ?? nil) ?? 2.8
+        var heights: [Double] = v(.floorHeights, [h, h, h])
+        while heights.count < 3 { heights.append(heights.last ?? h) }
+        floorHeights = heights.map { min(8, max(2.2, $0)) }
+        basement = v(.basement, false); basementHeight = min(8, max(2.2, v(.basementHeight, 2.7)))
+        basementWalls = v(.basementWalls, "monolith"); basementInsulate = v(.basementInsulate, true)
+        let oneFoundation = ((try? old.decodeIfPresent(String.self, forKey: .foundation)) ?? nil) ?? "strip"
+        foundations = v(.foundations, [oneFoundation]).filter { HouseOptions.foundation.map(\.0).contains($0) }
+        if foundations.isEmpty { foundations = ["strip"] }
+        walls = v(.walls, "gasblock"); if !HouseOptions.walls.map(\.0).contains(walls) { walls = "gasblock" }
+        wallThick = v(.wallThick, 0)
+        slabs = v(.slabs, "monolith"); roof = v(.roof, "gable"); roofCover = v(.roofCover, "metaltile"); pitch = v(.pitch, 30)
+        roofInsulation = v(.roofInsulation, roof == "mansard" ? "roof" : "attic")
+        facade = v(.facade, "bark"); if facade == "plaster" { facade = "bark" }
+        facadeInsulation = v(.facadeInsulation, "none"); facadeInsulationThick = v(.facadeInsulationThick, 100)
+        soundPartitions = v(.soundPartitions, false); soundSlabs = v(.soundSlabs, false)
+        finish = v(.finish, "rough"); electric = v(.electric, true); water = v(.water, true)
+        sewer = v(.sewer, "septic"); heating = v(.heating, "gas"); well = v(.well, false)
+        bathrooms = v(.bathrooms, 0); vat = v(.vat, false); contingency = v(.contingency, 5)
+    }
+
+    var heights: [Double] { Array(floorHeights.prefix(floors)) }
     var area: Double { length * width * Double(floors) }
-    var heavyWalls: Bool { ["gasblock", "brick", "ceramic"].contains(walls) }
+    var basementArea: Double { basement ? length * width : 0 }
+    var heavyWalls: Bool { HouseOptions.heavyWalls.contains(walls) }
+    /// Тяжёлым стенам нужно жёсткое основание: лента, плита, УШП, буронабивные сваи с ростверком или цоколь.
+    var rigidBase: Bool { basement || foundations.contains { ["strip", "slab", "ushp", "bored"].contains($0) } }
+    var needsRigidBase: Bool { heavyWalls && !rigidBase }
+    var thickness: Int {
+        let list = HouseOptions.thickness[walls] ?? []
+        return list.contains(wallThick) ? wallThick : (HouseOptions.defaultThickness[walls] ?? 300)
+    }
+    var flatRoof: Bool { roof == "flat" }
+
+    /// Выбор фундамента с теми же правилами, что и в расчёте: УШП — сама плита, один вид свай, столбы — отдельно.
+    mutating func toggleFoundation(_ f: String) {
+        var set = foundations
+        if set.contains(f) {
+            set.removeAll { $0 == f }
+            if set.isEmpty { return }
+        } else {
+            set.append(f)
+            switch f {
+            case "ushp": set.removeAll { ["strip", "slab", "columns"].contains($0) }
+            case "strip", "slab": set.removeAll { ["ushp", "columns"].contains($0) }
+            case "piles": set.removeAll { ["bored", "columns"].contains($0) }
+            case "bored": set.removeAll { ["piles", "columns"].contains($0) }
+            case "columns": set = ["columns"]
+            default: break
+            }
+        }
+        foundations = HouseOptions.foundation.map(\.0).filter(set.contains)
+    }
+
+    /// Смена кровли: покрытие и утепление — подходящие этой форме.
+    mutating func setRoof(_ r: String) {
+        let wasFlat = flatRoof
+        roof = r
+        if flatRoof && !["pvc", "bitumen"].contains(roofCover) { roofCover = "pvc" }
+        if !flatRoof && (wasFlat || ["pvc", "bitumen"].contains(roofCover)) { roofCover = "metaltile" }
+        if r == "mansard" { roofInsulation = "roof" }
+        pitch = min(60, max(r == "shed" ? 5 : 10, pitch))
+    }
+
+    /// Фундамент словами — как его называют строители (так же, как в смете).
+    var foundationTitle: String {
+        let has = { (f: String) in foundations.contains(f) }
+        let pile = has("bored") ? "буронабивные сваи" : has("piles") ? "винтовые сваи" : ""
+        if basement { return "плита и стены цокольного этажа (\(basementWalls == "fbs" ? "блоки ФБС" : "монолит"))" + (pile.isEmpty ? "" : " на сваях (\(pile))") }
+        if has("ushp") { return pile.isEmpty ? "утеплённая шведская плита (УШП)" : "УШП на сваях (\(pile))" }
+        if has("slab") && has("strip") { return pile.isEmpty ? "лента с монолитной плитой" : "лента с плитой на сваях (\(pile))" }
+        if has("slab") { return pile.isEmpty ? "монолитная плита" : "свайно‑плитный (\(pile) + монолитная плита)" }
+        if has("strip") { return pile.isEmpty ? "ленточный" : "свайно‑ростверковый (\(pile) + лента)" }
+        if has("columns") { return "столбчатый" }
+        return has("bored") ? "буронабивные сваи с монолитным ростверком" : "винтовые сваи"
+    }
+
+    /// Что значит выбранное сочетание — одна понятная фраза для экрана.
+    var foundationHint: String {
+        let has = { (f: String) in foundations.contains(f) }
+        let pile = has("piles") || has("bored")
+        if basement { return "С цоколем фундамент — это плита и стены цокольного этажа." }
+        if has("ushp") { return pile ? "УШП на сваях: утеплённая плита опирается на сваи — для слабых грунтов." : "УШП — утеплённая плита с тёплым полом и коммуникациями внутри." }
+        if has("strip") && has("slab") { return "Лента по контуру и плита внутри, связаны монолитно." }
+        if pile && has("strip") { return "Свайно‑ростверковый: сваи до плотного грунта, сверху лента‑ростверк." }
+        if pile && has("slab") { return "Свайно‑плитный: сетка свай через 2 м, сверху монолитная плита." }
+        if has("strip") { return "Ленточный — классика под любые стены." }
+        if has("slab") { return "Монолитная плита — для слабых и пучинистых грунтов." }
+        if has("columns") { return "Столбчатый — для лёгких построек: каркас, брус, баня." }
+        if has("bored") { return "Буронабивные сваи с монолитным ростверком — держат и тяжёлые стены." }
+        return "Винтовые сваи — быстро и недорого, но только под лёгкие стены."
+    }
 
     /// What goes to the server (and, in words, to the AI estimator for a check by documents).
     func payload(city: String, region: UserRegion?) -> [String: Any] {
         var body: [String: Any] = [
-            "length": length, "width": width, "floors": floors, "floorHeight": floorHeight,
-            "foundation": foundation, "walls": walls, "slabs": slabs, "roof": roof, "roofCover": roofCover, "pitch": pitch,
-            "facade": facade, "finish": finish, "city": city,
+            "length": length, "width": width, "floors": floors, "floorHeights": heights, "floorHeight": heights.first ?? 2.8,
+            "basement": ["on": basement, "height": basementHeight, "walls": basementWalls, "insulate": basementInsulate],
+            "foundations": foundations, "foundation": foundations.first ?? "strip",
+            "walls": walls, "wallThick": thickness, "slabs": slabs,
+            "roof": roof, "roofCover": roofCover, "pitch": pitch, "roofInsulation": roofInsulation,
+            "facade": facade, "facadeInsulation": ["material": facadeInsulation, "thickness": facadeInsulationThick],
+            "sound": ["partitions": soundPartitions, "slabs": soundSlabs],
+            "finish": finish, "city": city,
             "engineering": ["electric": electric, "water": water, "sewer": sewer, "heating": heating, "well": well],
             "options": ["vat": vat, "contingencyPct": contingency],
         ]
@@ -44,13 +162,24 @@ struct HouseParams: Codable, Equatable {
 
     var description: String {
         func t(_ list: [(String, String)], _ v: String) -> String { list.first { $0.0 == v }?.1 ?? v }
+        let f = CalculationEngine.format
+        let hs = heights.map { f($0) }
+        let heightText = Set(hs).count == 1 ? "высота этажа \(hs[0]) м" : "высота этажей \(hs.joined(separator: " / ")) м"
         var parts = [
-            "Жилой дом \(CalculationEngine.format(length))×\(CalculationEngine.format(width)) м, \(floors) эт., высота этажа \(CalculationEngine.format(floorHeight)) м, площадь \(CalculationEngine.format(area)) м².",
-            "Фундамент: \(t(HouseOptions.foundation, foundation)). Стены: \(t(HouseOptions.walls, walls)).",
-            roof == "flat" ? "Кровля плоская." : "Кровля \(t(HouseOptions.roof, roof).lowercased()), \(t(HouseOptions.roofCover, roofCover).lowercased()), уклон \(Int(pitch))°.",
-            "Фасад: \(t(HouseOptions.facade, facade).lowercased()). Отделка: \(t(HouseOptions.finish, finish).lowercased()).",
+            "Жилой дом \(f(length))×\(f(width)) м, \(floors) эт.\(basement ? " + цокольный этаж" : ""), \(heightText), площадь \(f(area)) м²\(basement ? " + цоколь \(f(basementArea)) м²" : "").",
+            "Фундамент: \(foundationTitle). Стены: \(t(HouseOptions.walls, walls).lowercased()) \(thickness) мм.",
         ]
-        if floors > 1 { parts.append("Межэтажные перекрытия: \(t(HouseOptions.slabs, slabs).lowercased()).") }
+        if basement {
+            parts.append("Цокольный этаж высотой \(f(basementHeight)) м, стены — \(basementWalls == "fbs" ? "блоки ФБС" : "монолит")\(basementInsulate ? ", гидроизоляция, утепление и дренаж" : "").")
+        }
+        parts.append(flatRoof ? "Кровля плоская: \(t(HouseOptions.flatCover, roofCover).lowercased())."
+                              : "Кровля \(t(HouseOptions.roof, roof).lowercased()), \(t(HouseOptions.roofCover, roofCover).lowercased()), уклон \(Int(pitch))°, \(t(HouseOptions.roofInsulation, roofInsulation).lowercased()).")
+        let ins = facadeInsulation == "none" ? "без утепления" : "утепление — \(facadeInsulation == "wool" ? "минвата" : "пенопласт") \(facadeInsulationThick) мм"
+        parts.append("Фасад: \(t(HouseOptions.facade, facade).lowercased()), \(ins). Отделка: \(t(HouseOptions.finish, finish).lowercased()).")
+        if floors > 1 || basement { parts.append("Межэтажные перекрытия: \(t(HouseOptions.slabs, slabs).lowercased()).") }
+        if soundPartitions || soundSlabs {
+            parts.append("Шумоизоляция: " + [soundPartitions ? "перегородки" : nil, soundSlabs ? "перекрытия" : nil].compactMap { $0 }.joined(separator: " и ") + ".")
+        }
         var eng: [String] = []
         if electric { eng.append("электрика") }
         if water { eng.append("водопровод") }
@@ -63,18 +192,55 @@ struct HouseParams: Codable, Equatable {
 }
 
 enum HouseOptions {
-    static let foundation = [("strip", "Лента"), ("slab", "Плита"), ("piles", "Сваи")]
-    static let walls = [("gasblock", "Газобетон"), ("brick", "Кирпич"), ("ceramic", "Керамоблок"), ("frame", "Каркас"), ("timber", "Брус")]
-    static let slabs = [("monolith", "Монолит"), ("wood", "Дерево")]
-    static let roof = [("gable", "Двускатная"), ("hip", "Вальмовая"), ("flat", "Плоская")]
-    static let roofCover = [("metaltile", "Металлочерепица"), ("softroof", "Гибкая черепица"), ("profroof", "Профнастил"), ("seamroof", "Фальц")]
-    static let facade = [("plaster", "Штукатурка"), ("facing", "Кирпич"), ("siding", "Сайдинг"), ("none", "Без отделки")]
+    static let foundation = [("strip", "Лента"), ("slab", "Плита"), ("ushp", "УШП"), ("piles", "Винтовые сваи"), ("bored", "Буронабивные сваи"), ("columns", "Столбы")]
+    static let walls = [("gasblock", "Газобетон"), ("foam", "Пеноблок"), ("polystyrene", "Полистиролбетон"), ("keramzit", "Керамзитоблок"),
+                        ("arbolit", "Арболит"), ("brick", "Кирпич"), ("ceramic", "Керамоблок"), ("icf", "Несъёмная опалубка"),
+                        ("sip", "СИП‑панели"), ("frame", "Каркас"), ("timber", "Брус"), ("log", "Бревно")]
+    static let heavyWalls: Set<String> = ["gasblock", "foam", "polystyrene", "keramzit", "arbolit", "brick", "ceramic", "icf"]
+    /// Толщины, мм — как в расчёте на сервере; первая по умолчанию — `defaultThickness`.
+    static let thickness: [String: [Int]] = [
+        "gasblock": [200, 250, 300, 375, 400, 500], "foam": [200, 300, 400], "polystyrene": [250, 300, 375], "keramzit": [190, 390],
+        "arbolit": [200, 300, 400], "brick": [250, 380, 510, 640], "ceramic": [250, 380, 440, 510], "icf": [250, 300],
+        "sip": [174, 224], "frame": [150, 200], "timber": [150, 200], "log": [200, 220, 240, 260],
+    ]
+    static let defaultThickness: [String: Int] = ["gasblock": 400, "foam": 300, "polystyrene": 300, "keramzit": 390, "arbolit": 300, "brick": 510,
+                                                  "ceramic": 380, "icf": 250, "sip": 174, "frame": 200, "timber": 150, "log": 220]
+    static let slabs = [("monolith", "Монолит"), ("hollow", "Пустотные плиты"), ("wood", "Дерево")]
+    static let roof = [("gable", "Двускатная"), ("hip", "Вальмовая"), ("half_hip", "Полувальмовая"), ("tent", "Шатровая"),
+                       ("shed", "Односкатная"), ("mansard", "Мансардная"), ("cross", "Многощипцовая"), ("flat", "Плоская")]
+    static let roofCover = [("metaltile", "Металлочерепица"), ("softroof", "Гибкая черепица"), ("profroof", "Профнастил"), ("seamroof", "Фальц"),
+                            ("ceramic", "Керамическая черепица"), ("cement", "Цементно‑песчаная черепица"), ("composite", "Композитная черепица"), ("ondulin", "Ондулин")]
+    static let flatCover = [("pvc", "ПВХ‑мембрана"), ("bitumen", "Наплавляемая кровля")]
+    static let roofInsulation = [("attic", "Холодный чердак"), ("roof", "Тёплые скаты"), ("none", "Без утепления")]
+    static let roofInsulationNote = ["attic": "Утепляем перекрытие последнего этажа, чердак холодный.",
+                                     "roof": "Утеплитель между стропилами, пароизоляция и подшивка — под жилую мансарду.",
+                                     "none": "Без утепления — только для неотапливаемых построек."]
+    static let facade = [("bark", "Короед"), ("stone", "Камешковая штукатурка"), ("paint", "Покраска"), ("facing", "Облицовочный кирпич"),
+                         ("clinker", "Клинкерная плитка"), ("siding", "Сайдинг"), ("metal_siding", "Металлосайдинг"), ("fibrocement", "Фиброцемент"),
+                         ("porcelain", "Керамогранит"), ("planken", "Планкен"), ("none", "Без отделки")]
+    static let facadeInsulation = [("none", "Без утепления"), ("wool", "Минвата"), ("eps", "Пенопласт")]
+    static let insulationThick = [50, 100, 150, 200]
+    static let ventFacades: Set<String> = ["siding", "metal_siding", "fibrocement", "porcelain", "planken"]
     static let finish = [("shell", "Коробка"), ("rough", "Черновая"), ("turnkey", "Под ключ")]
     static let sewer = [("septic", "Септик"), ("central", "Центральная"), ("none", "Нет")]
     static let heating = [("gas", "Газ"), ("electric", "Электро"), ("none", "Нет")]
     static let finishNote = ["shell": "Фундамент, стены, перекрытия, кровля, окна и входная дверь.",
                              "rough": "Плюс штукатурка стен и стяжка — под чистовую отделку (white box).",
                              "turnkey": "Плюс плитка, ламинат, покраска, потолки и межкомнатные двери."]
+
+    /// Как устроен выбранный фасад — одна фраза.
+    static func facadeNote(_ p: HouseParams) -> String {
+        let insulated = p.facadeInsulation != "none"
+        if ventFacades.contains(p.facade) {
+            if p.facadeInsulation == "eps" { return "Вентфасад: подсистема, утеплитель, ветрозащита, зазор. Пенопласт в вентфасад не ставят — посчитаем минвату той же толщины." }
+            return insulated ? "Вентфасад: подсистема, минвата, ветрозащита, вентзазор и облицовка." : "Вентфасад на подсистеме без утеплителя: ветрозащита, зазор и облицовка."
+        }
+        switch p.facade {
+        case "facing": return insulated ? "Облицовочный кирпич с зазором; утеплитель — плиты между стеной и кладкой, гибкие связи." : "Облицовочный кирпич с вентзазором на гибких связях."
+        case "none": return insulated ? "Утеплитель с базовым армирующим слоем, без декоративной отделки." : "Стены без отделки фасада."
+        default: return insulated ? "«Мокрый» фасад: утеплитель на клей и дюбели, армирующая сетка, грунт и финишный слой." : "Штукатурный фасад прямо по стене: грунт, армирование и финишный слой."
+        }
+    }
 }
 
 enum HouseEstimateAPI {
@@ -118,36 +284,68 @@ struct HouseEstimateParamsView: View {
                 Text("Объёмы считаются по размерам дома: периметр, стены за вычетом окон, кровля по скатам, фундамент. Цены — реальные предложения вашего города, обновляются раз в неделю.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
 
-                ParamCard("Размеры") {
+                ParamCard("Размеры и этажи") {
                     HStack(spacing: 12) {
                         numberField("Длина, м", text: $lengthText, id: "length")
                         numberField("Ширина, м", text: $widthText, id: "width")
                     }
                     Stepper("Этажей: \(p.floors)", value: $p.floors, in: 1...3)
-                    OptionChips([("2.5", "2,5 м"), ("2.7", "2,7 м"), ("2.8", "2,8 м"), ("3.0", "3,0 м"), ("3.2", "3,2 м")],
-                          selection: Binding(get: { String(format: "%.1f", p.floorHeight) }, set: { p.floorHeight = Double($0) ?? 2.8 }), title: "Высота этажа")
-                    Text("Площадь дома \(CalculationEngine.format(p.area)) м² · пятно застройки \(CalculationEngine.format(p.length * p.width)) м²")
+                    ForEach(0..<p.floors, id: \.self) { i in
+                        HeightRow(title: String(format: "%lld этаж".tr, i + 1), value: $p.floorHeights[i])
+                    }
+                    Toggle("Цокольный этаж", isOn: $p.basement.animation(.snappy))
+                    if p.basement {
+                        HeightRow(title: "Цоколь".tr, value: $p.basementHeight)
+                        OptionChips([("monolith", "Монолит"), ("fbs", "Блоки ФБС")], selection: $p.basementWalls, title: "Стены цоколя")
+                        Toggle("Гидроизоляция, утепление и дренаж", isOn: $p.basementInsulate)
+                    }
+                    Text("Высота этажа — от пола до пола следующего, до 8 м: второй свет, гараж, мастерская.")
                         .font(.caption).foregroundStyle(Theme.muted)
+                    Text(areaLine).font(.caption).foregroundStyle(Theme.muted)
                 }
                 ParamCard("Фундамент") {
-                    OptionChips(HouseOptions.foundation, selection: $p.foundation)
-                    if p.foundation == "piles" && p.heavyWalls {
-                        Label("Сваи не держат тяжёлые стены — выберите ленту или плиту, или каркас/брус.", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
+                    MultiOptionChips(HouseOptions.foundation, selected: p.foundations) { p.toggleFoundation($0) }
+                    Text("Можно сочетать: «сваи + плита», «сваи + лента», «лента + плита», «УШП на сваях».").font(.caption).foregroundStyle(Theme.muted)
+                    Label(p.foundationHint.tr, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.ink)
+                    if p.needsRigidBase {
+                        Label("Винтовые сваи и столбы не держат тяжёлые стены — добавьте плиту или ленту, выберите буронабивные сваи или лёгкие стены.", systemImage: "exclamationmark.triangle")
+                            .font(.caption).foregroundStyle(Theme.danger)
                     }
                 }
-                ParamCard("Стены") { OptionChips(HouseOptions.walls, selection: $p.walls) }
-                if p.floors > 1 { ParamCard("Межэтажные перекрытия") { OptionChips(HouseOptions.slabs, selection: $p.slabs) } }
+                ParamCard("Стены") {
+                    OptionChips(HouseOptions.walls, selection: Binding(get: { p.walls }, set: { p.walls = $0; p.wallThick = 0 }))
+                    OptionChips((HouseOptions.thickness[p.walls] ?? []).map { (String($0), String(format: "%lld мм".tr, $0)) },
+                                selection: Binding(get: { String(p.thickness) }, set: { p.wallThick = Int($0) ?? 0 }), title: "Толщина стены")
+                }
+                if p.floors > 1 || p.basement { ParamCard("Межэтажные перекрытия") { OptionChips(HouseOptions.slabs, selection: $p.slabs) } }
                 ParamCard("Кровля") {
-                    OptionChips(HouseOptions.roof, selection: $p.roof)
-                    if p.roof != "flat" {
-                        OptionChips(HouseOptions.roofCover, selection: $p.roofCover)
-                        Stepper("Уклон: \(Int(p.pitch))°", value: $p.pitch, in: 15...45, step: 5)
+                    OptionChips(HouseOptions.roof, selection: Binding(get: { p.roof }, set: { p.setRoof($0) }))
+                    if p.flatRoof {
+                        OptionChips(HouseOptions.flatCover, selection: $p.roofCover, title: "Покрытие")
+                    } else {
+                        OptionChips(HouseOptions.roofCover, selection: $p.roofCover, title: "Покрытие")
+                        Stepper("Уклон: \(Int(p.pitch))°", value: $p.pitch, in: (p.roof == "shed" ? 5 : 10)...60, step: 5)
+                        OptionChips(HouseOptions.roofInsulation, selection: $p.roofInsulation, title: "Утепление")
+                        Text((HouseOptions.roofInsulationNote[p.roofInsulation] ?? "").tr).font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
-                ParamCard("Фасад") { OptionChips(HouseOptions.facade, selection: $p.facade) }
+                ParamCard("Фасад") {
+                    OptionChips(HouseOptions.facadeInsulation, selection: $p.facadeInsulation.animation(.snappy), title: "Утепление")
+                    if p.facadeInsulation != "none" {
+                        OptionChips(HouseOptions.insulationThick.map { (String($0), String(format: "%lld мм".tr, $0)) },
+                                    selection: Binding(get: { String(p.facadeInsulationThick) }, set: { p.facadeInsulationThick = Int($0) ?? 100 }), title: "Толщина утеплителя")
+                    }
+                    OptionChips(HouseOptions.facade, selection: $p.facade, title: "Отделка фасада")
+                    Label(HouseOptions.facadeNote(p).tr, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.ink)
+                }
+                ParamCard("Шумоизоляция") {
+                    Toggle("Перегородки", isOn: $p.soundPartitions)
+                    if p.floors > 1 || p.basement { Toggle("Межэтажные перекрытия", isOn: $p.soundSlabs) }
+                    Text("Минвата в перегородках, звукоизоляционный мат под стяжкой — тише между комнатами и этажами.").font(.caption).foregroundStyle(Theme.muted)
+                }
                 ParamCard("Отделка") {
                     OptionChips(HouseOptions.finish, selection: $p.finish)
-                    Text(HouseOptions.finishNote[p.finish] ?? "").font(.caption).foregroundStyle(Theme.muted)
+                    Text((HouseOptions.finishNote[p.finish] ?? "").tr).font(.caption).foregroundStyle(Theme.muted)
                 }
                 ParamCard("Инженерия") {
                     Toggle("Электрика", isOn: $p.electric)
@@ -194,8 +392,14 @@ struct HouseEstimateParamsView: View {
         .task { await store.ensureRegion() }
     }
 
+    private var areaLine: String {
+        var line = String(format: "Площадь дома %@ м² · пятно застройки %@ м²".tr, CalculationEngine.format(p.area), CalculationEngine.format(p.length * p.width))
+        if p.basement { line += " · " + String(format: "цоколь %@ м²".tr, CalculationEngine.format(p.basementArea)) }
+        return line
+    }
+
     private var canCalculate: Bool {
-        (CalculationEngine.parse(lengthText) ?? 0) >= 4 && (CalculationEngine.parse(widthText) ?? 0) >= 4 && !(p.foundation == "piles" && p.heavyWalls)
+        (CalculationEngine.parse(lengthText) ?? 0) >= 4 && (CalculationEngine.parse(widthText) ?? 0) >= 4 && !p.needsRigidBase
     }
 
     private func load() {
@@ -230,6 +434,57 @@ struct HouseEstimateParamsView: View {
 
     private func numberField(_ title: String, text: Binding<String>, id: String) -> some View {
         NumberInputField(title: title, text: text, id: id, focused: $focused)
+    }
+}
+
+/// Высота этажа: ползунок 2,2…8 м с шагом 10 см и кнопки «−/+» для точной подстройки.
+struct HeightRow: View {
+    let title: String
+    @Binding var value: Double
+    var range: ClosedRange<Double> = 2.2...8.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).font(.subheadline)
+                Spacer()
+                Button { set(value - 0.1) } label: { Image(systemName: "minus.circle.fill") }.disabled(value <= range.lowerBound + 0.001)
+                Text(Units.length(value, digits: 1)).font(.subheadline.weight(.semibold)).monospacedDigit().frame(minWidth: 56)
+                Button { set(value + 0.1) } label: { Image(systemName: "plus.circle.fill") }.disabled(value >= range.upperBound - 0.001)
+            }
+            .buttonStyle(.plain).foregroundStyle(Theme.orange)
+            Slider(value: Binding(get: { value }, set: { set($0) }), in: range, step: 0.1).tint(Theme.orange)
+                .accessibilityLabel(title).accessibilityValue(Units.length(value, digits: 1))
+        }
+    }
+
+    private func set(_ v: Double) { value = min(range.upperBound, max(range.lowerBound, (v * 10).rounded() / 10)); Haptics.tap() }
+}
+
+/// Несколько вариантов сразу (фундамент: «сваи + плита»).
+struct MultiOptionChips: View {
+    let options: [(String, String)]
+    let selected: [String]
+    let toggle: (String) -> Void
+    init(_ options: [(String, String)], selected: [String], toggle: @escaping (String) -> Void) { self.options = options; self.selected = selected; self.toggle = toggle }
+
+    var body: some View {
+        ChipFlow(spacing: 8) {
+            ForEach(options, id: \.0) { option in
+                let on = selected.contains(option.0)
+                Button { withAnimation(.snappy) { toggle(option.0) }; Haptics.tap() } label: {
+                    HStack(spacing: 5) {
+                        if on { Image(systemName: "checkmark").font(.caption2.weight(.bold)) }
+                        Text(option.1.tr).font(.subheadline.weight(on ? .semibold : .regular))
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+                    .background(on ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Theme.panelRaised.opacity(0.6)), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
     }
 }
 

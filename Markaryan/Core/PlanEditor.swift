@@ -95,7 +95,7 @@ enum PlanEditor {
 
     /// New ceiling height for the room and its walls; doors and windows that would reach it are made lower.
     static func setCeilingHeight(_ plan: FloorPlan, to height: Double) throws -> FloorPlan {
-        guard height.isFinite, height >= 1.8, height <= 6 else { throw EditError.value("Высота потолка — от 1,8 до 6 м.") }
+        guard height.isFinite, height >= 1.8, height <= 8 else { throw EditError.value("Высота потолка — от 1,8 до 8 м.") }
         var edited = plan
         edited.ceilingHeight = height
         edited.segments = plan.segments.map { segment in

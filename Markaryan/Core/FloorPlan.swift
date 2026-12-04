@@ -141,7 +141,7 @@ enum FloorPlanBuilder {
     /// Дверь — посередине первой стены, окно — посередине противоположной (их потом можно поправить в «Правке плана»).
     static func manual(name: String, width: Double, depth: Double, cutWidth: Double = 0, cutDepth: Double = 0,
                        ceilingHeight: Double = 2.7, door: Bool = true, window: Bool = true) -> FloorPlan? {
-        guard width >= 0.8, depth >= 0.8, width <= 50, depth <= 50, ceilingHeight >= 1.8, ceilingHeight <= 6 else { return nil }
+        guard width >= 0.8, depth >= 0.8, width <= 50, depth <= 50, ceilingHeight >= 1.8, ceilingHeight <= 8 else { return nil }
         let lShape = cutWidth >= 0.3 && cutDepth >= 0.3 && cutWidth <= width - 0.6 && cutDepth <= depth - 0.6
         let polygon: [PlanPoint] = lShape
             ? [PlanPoint(x: 0, y: 0), PlanPoint(x: width, y: 0), PlanPoint(x: width, y: depth - cutDepth),

@@ -15,22 +15,39 @@ extension HouseParams {
             p.length = max(length, width).rounded(toPlaces: 1)
             p.width = min(length, width).rounded(toPlaces: 1)
         }
-        if let eave = result.eaveHeight?.value { p.floors = min(3, max(1, Int((eave / 2.9).rounded()))) }
-        switch result.roof?.type {
-        case "hip": p.roof = "hip"
-        case "flat": p.roof = "flat"
-        default: p.roof = "gable"
+        if let eave = result.eaveHeight?.value {
+            p.floors = min(3, max(1, Int((eave / 2.9).rounded())))
+            let h = (min(8, max(2.2, eave / Double(p.floors))) * 10).rounded() / 10
+            p.floorHeights = [h, h, h]
         }
-        if let pitch = result.roof?.pitchDeg?.value { p.pitch = min(45, max(15, (pitch / 5).rounded() * 5)) }
+        switch result.roof?.type {
+        case "hip": p.setRoof("hip")
+        case "half_hip": p.setRoof("half_hip")
+        case "flat": p.setRoof("flat")
+        default: p.setRoof("gable")
+        }
+        if let pitch = result.roof?.pitchDeg?.value { p.pitch = min(60, max(10, (pitch / 5).rounded() * 5)) }
         let covering = (result.roof?.byPhoto?.covering ?? "").lowercased()
-        if covering.contains("гибк") || covering.contains("мягк") || covering.contains("shingle") { p.roofCover = "softroof" }
-        else if covering.contains("профн") || covering.contains("корруг") { p.roofCover = "profroof" }
-        else if covering.contains("фальц") || covering.contains("seam") { p.roofCover = "seamroof" }
-        else { p.roofCover = "metaltile" }
+        if !p.flatRoof {
+            if covering.contains("гибк") || covering.contains("мягк") || covering.contains("shingle") { p.roofCover = "softroof" }
+            else if covering.contains("профн") || covering.contains("корруг") { p.roofCover = "profroof" }
+            else if covering.contains("фальц") || covering.contains("seam") { p.roofCover = "seamroof" }
+            else if covering.contains("керамич") || covering.contains("ceramic") || covering.contains("clay") { p.roofCover = "ceramic" }
+            else if covering.contains("цемент") || covering.contains("concrete") { p.roofCover = "cement" }
+            else if covering.contains("композит") || covering.contains("composite") { p.roofCover = "composite" }
+            else if covering.contains("ондулин") || covering.contains("ondulin") { p.roofCover = "ondulin" }
+            else { p.roofCover = "metaltile" }
+        }
         let facade = (result.roof?.byPhoto?.facade ?? "").lowercased()
-        if facade.contains("кирпич") || facade.contains("brick") { p.facade = "facing" }
+        if facade.contains("клинкер") || facade.contains("clinker") { p.facade = "clinker" }
+        else if facade.contains("кирпич") || facade.contains("brick") { p.facade = "facing" }
+        else if facade.contains("металлосайдинг") || facade.contains("metal siding") { p.facade = "metal_siding" }
         else if facade.contains("сайдинг") || facade.contains("siding") { p.facade = "siding" }
-        else if facade.contains("штукатур") || facade.contains("plaster") { p.facade = "plaster" }
+        else if facade.contains("керамогранит") || facade.contains("porcelain") { p.facade = "porcelain" }
+        else if facade.contains("фиброцемент") || facade.contains("fibre") || facade.contains("fiber") { p.facade = "fibrocement" }
+        else if facade.contains("планкен") || facade.contains("дерев") || facade.contains("wood") { p.facade = "planken" }
+        else if facade.contains("краск") || facade.contains("окраш") || facade.contains("paint") { p.facade = "paint" }
+        else if facade.contains("штукатур") || facade.contains("plaster") { p.facade = "bark" }
         return p
     }
 }
@@ -49,10 +66,16 @@ struct HouseLook: Equatable {
     func prompt(_ p: HouseParams) -> String {
         let wall = ["white": "warm white", "beige": "soft beige", "grey": "light grey", "brick": "red-brown", "dark": "dark graphite"][wallColor] ?? "white"
         let roofColor = ["graphite": "graphite grey", "brown": "chocolate brown", "red": "terracotta red", "green": "moss green"][roofColor] ?? "graphite"
-        let facade = ["plaster": "smooth \(wall) facade plaster", "facing": "\(wall) facing brick", "siding": "\(wall) horizontal siding", "none": "\(wall) aerated concrete blocks"][p.facade] ?? "\(wall) facade"
-        let cover = ["metaltile": "metal roof tiles", "softroof": "asphalt shingles", "profroof": "corrugated metal sheets", "seamroof": "standing seam metal roofing"][p.roofCover] ?? "metal roof"
-        let roof = p.roof == "flat" ? "flat roof with a neat parapet" : "\(roofColor) \(cover), \(p.roof == "hip" ? "hip" : "gable") roof"
-        return "Photorealistic exterior photograph of this exact house. Keep the shape, proportions, roof shape and pitch, and the positions of windows and doors exactly as in the image; do not add floors or extensions. Walls: \(facade). Roof: \(roof). White window frames, neat entrance, green lawn and a few shrubs, soft daylight, realistic architectural photography."
+        let facade = ["bark": "\(wall) textured bark-beetle facade plaster", "stone": "\(wall) fine textured mineral facade plaster", "paint": "\(wall) smooth painted facade",
+                      "facing": "\(wall) facing brick", "clinker": "\(wall) clinker brick slips", "siding": "\(wall) horizontal vinyl siding", "metal_siding": "\(wall) metal siding",
+                      "fibrocement": "\(wall) fibre cement facade panels", "porcelain": "\(wall) large-format porcelain facade slabs", "planken": "natural wood planken boards with \(wall) accents",
+                      "none": "\(wall) aerated concrete blocks"][p.facade] ?? "\(wall) facade"
+        let cover = ["metaltile": "metal roof tiles", "softroof": "asphalt shingles", "profroof": "corrugated metal sheets", "seamroof": "standing seam metal roofing",
+                     "ceramic": "ceramic clay roof tiles", "cement": "concrete roof tiles", "composite": "stone-coated metal roof tiles", "ondulin": "corrugated bitumen sheets"][p.roofCover] ?? "metal roof"
+        let shape = ["gable": "gable", "hip": "hip", "half_hip": "half-hipped", "tent": "pyramid hip", "shed": "single-pitch shed", "mansard": "mansard (gambrel)", "cross": "cross-gabled"][p.roof] ?? "gable"
+        let roof = p.flatRoof ? "flat roof with a neat parapet" : "\(roofColor) \(cover), \(shape) roof"
+        let plinth = p.basement ? " A visible basement level with a stone-clad plinth and small basement windows." : ""
+        return "Photorealistic exterior photograph of this exact house. Keep the shape, proportions, roof shape and pitch, and the positions of windows and doors exactly as in the image; do not add floors or extensions. Walls: \(facade). Roof: \(roof).\(plinth) White window frames, neat entrance, green lawn and a few shrubs, soft daylight, realistic architectural photography."
     }
 }
 
@@ -91,12 +114,21 @@ struct HouseNextSteps: View {
             Text("СМЕТА ПО ЭТИМ РАЗМЕРАМ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
             Text("Дом \(CalculationEngine.format(params.length)) × \(CalculationEngine.format(params.width)) м, \(params.floors) эт., кровля \(Int(params.pitch))° — из обмера. Выберите материалы:")
                 .font(.caption).foregroundStyle(Theme.muted)
-            OptionChips(HouseOptions.walls, selection: $params.walls, title: "Стены")
+            OptionChips(HouseOptions.walls, selection: Binding(get: { params.walls }, set: { params.walls = $0; params.wallThick = 0 }), title: "Стены")
+            OptionChips(HouseOptions.facadeInsulation, selection: $params.facadeInsulation, title: "Утепление фасада")
             OptionChips(HouseOptions.facade, selection: $params.facade, title: "Фасад")
-            if params.roof != "flat" { OptionChips(HouseOptions.roofCover, selection: $params.roofCover, title: "Кровля") }
-            OptionChips(HouseOptions.foundation, selection: $params.foundation, title: "Фундамент")
+            OptionChips(params.flatRoof ? HouseOptions.flatCover : HouseOptions.roofCover, selection: $params.roofCover, title: "Кровля")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Фундамент".tr).font(.caption).foregroundStyle(Theme.muted)
+                MultiOptionChips(HouseOptions.foundation, selected: params.foundations) { params.toggleFoundation($0) }
+            }
+            Toggle("Цокольный этаж", isOn: $params.basement).font(.subheadline)
             OptionChips(HouseOptions.finish, selection: $params.finish, title: "Готовность")
             Stepper("Этажей: \(params.floors)", value: $params.floors, in: 1...3).font(.subheadline)
+            if params.needsRigidBase {
+                Label("Винтовые сваи и столбы не держат тяжёлые стены — добавьте плиту или ленту, выберите буронабивные сваи или лёгкие стены.", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(Theme.danger)
+            }
             if let estimate {
                 estimateSummary(estimate)
             } else if estimating {
@@ -104,7 +136,7 @@ struct HouseNextSteps: View {
                     .frame(maxWidth: .infinity).padding(10)
             } else {
                 PrimaryButton(title: "Посчитать смету", icon: "rublesign.circle") { Task { await calculate() } }
-                    .disabled(params.foundation == "piles" && params.heavyWalls)
+                    .disabled(params.needsRigidBase)
             }
             if let estimateError { Label(estimateError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }

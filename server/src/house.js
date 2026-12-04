@@ -15,18 +15,54 @@ import { totals } from './smeta.js';
 const pick = (v, allowed, d) => (allowed.includes(v) ? v : d);
 const clamp = (v, min, max, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(Math.max(x, min), max) : d; };
 
+/** Фундаменты сочетаются: сваи + плита, сваи + лента, лента + плита, УШП на сваях. Столбчатый — только отдельно. */
+export const FOUNDATIONS = ['strip', 'slab', 'ushp', 'piles', 'bored', 'columns'];
+export const ROOFS = ['gable', 'hip', 'half_hip', 'tent', 'shed', 'mansard', 'cross', 'flat'];
+export const COVERS = ['metaltile', 'softroof', 'profroof', 'seamroof', 'ceramic', 'cement', 'composite', 'ondulin', 'pvc', 'bitumen'];
+export const FACADES = ['bark', 'stone', 'paint', 'facing', 'clinker', 'siding', 'metal_siding', 'fibrocement', 'porcelain', 'planken', 'none'];
+const VENT = new Set(['siding', 'metal_siding', 'fibrocement', 'porcelain', 'planken']);
+const WET = new Set(['bark', 'stone', 'paint', 'clinker']);
+/** Толщины стен, мм: первая в списке WALL[...].mm — по умолчанию. */
+export const THICK = {
+  gasblock: [200, 250, 300, 375, 400, 500], foam: [200, 300, 400], polystyrene: [250, 300, 375], keramzit: [190, 390],
+  arbolit: [200, 300, 400], brick: [250, 380, 510, 640], ceramic: [250, 380, 440, 510], icf: [250, 300],
+  sip: [174, 224], frame: [150, 200], timber: [150, 200], log: [200, 220, 240, 260],
+};
+function wallThick(walls, mm) { const v = Math.round(Number(mm)); return (THICK[walls].includes(v) ? v : WALL[walls].mm) / 1000; }
+
 export function cleanParams(body = {}) {
   const e = body.engineering || {};
+  const floors = Math.round(clamp(body.floors, 1, 3, 1));
+  // Высота каждого этажа — 2,2…8 м (второй свет, гараж, мастерская); старые версии присылают одну floorHeight.
+  const base = clamp(body.floorHeight, 2.2, 8, 2.8);
+  const given = Array.isArray(body.floorHeights) ? body.floorHeights : [];
+  const floorHeights = Array.from({ length: floors }, (_, i) => r2(clamp(given[i], 2.2, 8, base)));
+  let fset = (Array.isArray(body.foundations) && body.foundations.length ? body.foundations : [body.foundation])
+    .map((f) => ({ piles_screw: 'piles', piles_bored: 'bored' }[f] || f)).filter((f) => FOUNDATIONS.includes(f));
+  fset = [...new Set(fset)];
+  if (!fset.length) fset = ['strip'];
+  if (fset.includes('ushp')) fset = fset.filter((f) => f !== 'slab' && f !== 'strip'); // УШП — сама плита
+  if (fset.includes('piles') && fset.includes('bored')) fset = fset.filter((f) => f !== 'piles'); // один вид свай
+  if (fset.includes('columns') && fset.length > 1) fset = fset.filter((f) => f !== 'columns'); // столбы — только отдельно
+  const b = body.basement === true ? { on: true } : (body.basement || {});
+  const basement = b.on === true
+    ? { on: true, height: r2(clamp(b.height, 2.2, 8, 2.7)), walls: pick(b.walls, ['monolith', 'fbs'], 'monolith'), insulate: b.insulate !== false }
+    : { on: false, height: 0, walls: 'monolith', insulate: false };
+  const walls = pick(body.walls, Object.keys(WALL), 'gasblock');
+  const roof = pick(body.roof, ROOFS, 'gable');
+  const fi = body.facadeInsulation || {};
   const p = {
     length: clamp(body.length, 4, 40, 12), width: clamp(body.width, 4, 30, 10),
-    floors: Math.round(clamp(body.floors, 1, 3, 1)), floorHeight: clamp(body.floorHeight, 2.4, 4, 2.8),
-    foundation: pick(body.foundation, ['strip', 'slab', 'piles'], 'strip'),
-    walls: pick(body.walls, ['gasblock', 'brick', 'ceramic', 'frame', 'timber'], 'gasblock'),
-    slabs: pick(body.slabs, ['monolith', 'wood'], 'monolith'),
-    roof: pick(body.roof, ['gable', 'hip', 'flat'], 'gable'),
-    roofCover: pick(body.roofCover, ['metaltile', 'softroof', 'profroof', 'seamroof'], 'metaltile'),
-    pitch: clamp(body.pitch, 10, 45, 30),
-    facade: pick(body.facade, ['plaster', 'facing', 'siding', 'none'], 'plaster'),
+    floors, floorHeights, floorHeight: floorHeights[0], basement,
+    foundations: fset, foundation: fset[0],
+    walls, wallThick: wallThick(walls, body.wallThick),
+    slabs: pick(body.slabs, ['monolith', 'hollow', 'wood'], 'monolith'),
+    roof, roofCover: pick(body.roofCover, COVERS, roof === 'flat' ? 'pvc' : 'metaltile'),
+    pitch: clamp(body.pitch, roof === 'shed' ? 5 : 10, 60, roof === 'shed' ? 15 : 30),
+    roofInsulation: pick(body.roofInsulation, ['attic', 'roof', 'none'], roof === 'mansard' ? 'roof' : 'attic'),
+    facade: pick({ plaster: 'bark' }[body.facade] || body.facade, FACADES, 'bark'),
+    facadeInsulation: { material: pick(fi.material, ['none', 'wool', 'eps'], 'none'), thickness: pick(Number(fi.thickness), [50, 100, 150, 200], 100) },
+    sound: { partitions: body.sound?.partitions === true, slabs: body.sound?.slabs === true },
     finish: pick(body.finish, ['shell', 'rough', 'turnkey'], 'rough'),
     engineering: {
       electric: e.electric !== false, water: e.water !== false,
@@ -39,51 +75,89 @@ export function cleanParams(body = {}) {
     title: String(body.title ?? '').trim().slice(0, 120),
     options: { vat: Boolean(body.options?.vat), vatPct: 22, contingencyPct: clamp(body.options?.contingencyPct, 0, 30, 5), deliveryPct: 0, deliveryMode: 'lines' },
   };
+  if (p.roof !== 'flat' && (p.roofCover === 'pvc' || p.roofCover === 'bitumen')) p.roofCover = 'metaltile';
+  if (p.roof === 'flat' && p.roofCover !== 'pvc') p.roofCover = 'bitumen'; // плоская: ПВХ‑мембрана или наплавляемая
   if (p.width > p.length) [p.length, p.width] = [p.width, p.length];
   return p;
 }
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const up = (x) => Math.ceil(x - 1e-9);
+/** Число в пояснении — по‑русски, с запятой. */
+const n = (x) => String(r2(x)).replace('.', ',');
 
 // ---------- geometry → quantities ----------
 
 const WALL = {
-  gasblock: { title: 'газобетон D500, 400 мм', thick: 0.4, heavy: true },
-  brick: { title: 'кирпич, 510 мм', thick: 0.51, heavy: true },
-  ceramic: { title: 'керамоблок, 380 мм', thick: 0.38, heavy: true },
-  frame: { title: 'каркас 150 мм с утеплением', thick: 0.2, heavy: false },
-  timber: { title: 'брус 150 мм', thick: 0.15, heavy: false },
+  gasblock: { title: 'газобетон D500', mm: 400, heavy: true },
+  foam: { title: 'пеноблок D600', mm: 300, heavy: true },
+  polystyrene: { title: 'полистиролбетон D500', mm: 300, heavy: true },
+  keramzit: { title: 'керамзитобетонный блок', mm: 390, heavy: true },
+  arbolit: { title: 'арболит', mm: 300, heavy: true },
+  brick: { title: 'кирпич', mm: 510, heavy: true },
+  ceramic: { title: 'керамоблок', mm: 380, heavy: true },
+  icf: { title: 'монолит в несъёмной опалубке', mm: 250, heavy: true },
+  sip: { title: 'СИП‑панели', mm: 174, heavy: false },
+  frame: { title: 'каркас с утеплением', mm: 200, heavy: false },
+  timber: { title: 'брус', mm: 150, heavy: false },
+  log: { title: 'оцилиндрованное бревно', mm: 220, heavy: false },
 };
 const LABEL = {
-  foundation: { strip: 'ленточный', slab: 'монолитная плита', piles: 'винтовые сваи' },
-  roof: { gable: 'двускатная', hip: 'вальмовая', flat: 'плоская' },
-  roofCover: { metaltile: 'металлочерепица', softroof: 'гибкая черепица', profroof: 'профнастил', seamroof: 'фальцевая' },
-  facade: { plaster: 'декоративная штукатурка', facing: 'облицовочный кирпич', siding: 'сайдинг', none: 'без отделки' },
+  roof: { gable: 'двускатная', hip: 'вальмовая', half_hip: 'полувальмовая', tent: 'шатровая', shed: 'односкатная', mansard: 'мансардная (ломаная)', cross: 'многощипцовая', flat: 'плоская' },
+  roofCover: { metaltile: 'металлочерепица', softroof: 'гибкая черепица', profroof: 'профнастил', seamroof: 'фальцевая', ceramic: 'керамическая черепица', cement: 'цементно‑песчаная черепица', composite: 'композитная черепица', ondulin: 'ондулин', pvc: 'ПВХ‑мембрана', bitumen: 'наплавляемая мембрана в 2 слоя' },
+  facade: { bark: 'штукатурка «короед»', stone: 'штукатурка «камешковая»', paint: 'фасадная покраска', facing: 'облицовочный кирпич', clinker: 'клинкерная плитка', siding: 'виниловый сайдинг', metal_siding: 'металлосайдинг', fibrocement: 'фиброцементные панели', porcelain: 'керамогранит на подсистеме', planken: 'планкен', none: 'без отделки' },
   finish: { shell: 'коробка', rough: 'черновая (white box)', turnkey: 'под ключ' },
 };
+const COVER_CODE = { metaltile: 'metaltile', softroof: 'softroof', profroof: 'profroof', seamroof: 'seamroof', ceramic: 'ceramic_roof', cement: 'cement_roof', composite: 'composite_roof', ondulin: 'ondulin' };
+
+/** Фундамент словами: сочетания называются так, как их называют строители. */
+export function foundationLabel(p) {
+  const has = (f) => p.foundations.includes(f);
+  const pile = has('bored') ? 'буронабивные сваи' : has('piles') ? 'винтовые сваи' : '';
+  if (p.basement?.on) return `плита и стены цокольного этажа (${p.basement.walls === 'fbs' ? 'блоки ФБС' : 'монолит'})${pile ? ` на сваях (${pile})` : ''}`;
+  if (has('ushp')) return pile ? `УШП на сваях (${pile})` : 'утеплённая шведская плита (УШП)';
+  if (has('slab') && has('strip')) return pile ? `лента с плитой на сваях (${pile})` : 'лента с монолитной плитой';
+  if (has('slab')) return pile ? `свайно‑плитный (${pile} + монолитная плита)` : 'монолитная плита';
+  if (has('strip')) return pile ? `свайно‑ростверковый (${pile} + лента)` : 'ленточный';
+  if (has('columns')) return 'столбчатый';
+  return has('bored') ? 'буронабивные сваи с монолитным ростверком' : 'винтовые сваи';
+}
 
 /** All quantities of the house, each with how it was counted (shown as «основание» in the estimate). */
 export function geometry(p) {
-  const { length: L, width: W, floors: F, floorHeight: H } = p;
-  const wall = WALL[p.walls];
-  const P = 2 * (L + W), S0 = L * W, area = S0 * F;
-  const rad = (p.pitch * Math.PI) / 180;
-  const gables = p.roof === 'gable' ? 2 * 0.5 * W * (W / 2) * Math.tan(rad) : 0;
-  const windows = r2(area * 0.14);
+  const { length: L, width: W, floors: F } = p;
+  const Hs = p.floorHeights || Array(F).fill(p.floorHeight || 2.8);
+  const H = Hs.reduce((a, b) => a + b, 0); // сумма высот надземных этажей
+  const wall = { ...WALL[p.walls], thick: p.wallThick ?? WALL[p.walls].mm / 1000 };
+  const P = 2 * (L + W), S0 = L * W;
+  const rad = (p.pitch * Math.PI) / 180, tan = Math.tan(rad);
+  const over = 0.5, plan = (L + 2 * over) * (W + 2 * over);
+  const gableTri = 0.5 * W * (W / 2) * tan; // один фронтон двускатной
+  let roofArea = 0, gables = 0, gutters = 0, complex = false;
+  switch (p.roof) {
+    case 'flat': roofArea = S0 + 0.6 * P; break;
+    case 'gable': roofArea = plan / Math.cos(rad); gables = 2 * gableTri; gutters = 2 * (L + 2 * over); break;
+    case 'hip': case 'tent': roofArea = plan / Math.cos(rad); gutters = 2 * (L + W + 4 * over); complex = true; break;
+    case 'half_hip': roofArea = (plan / Math.cos(rad)) * 1.03; gables = gableTri; gutters = 2 * (L + 2 * over) + W; complex = true; break;
+    case 'shed': roofArea = plan / Math.cos(rad); gables = (L + W) * W * tan; gutters = L + 2 * over; break; // высокая стена + два треугольных торца
+    case 'mansard': roofArea = plan * 1.55; gables = 2 * (W * 2.4 * 0.85 + 0.5 * (W * 0.5) * (W * 0.25) * Math.tan(Math.PI / 6)); gutters = 2 * (L + 2 * over); complex = true; break;
+    case 'cross': roofArea = (plan / Math.cos(rad)) * 1.22; gables = 3 * gableTri; gutters = 2 * (L + W + 4 * over) * 0.9; complex = true; break;
+    default: roofArea = plan / Math.cos(rad);
+  }
+  const attic = p.roof === 'mansard' ? r2(S0 * 0.75) : 0; // жилая мансарда
+  const basement = p.basement?.on ? S0 : 0;
+  const above = S0 * F;
+  const area = above + attic + basement;
+  const windows = r2((above + attic) * 0.14 + basement * 0.04);
   const extDoors = area > 120 ? 2 : 1;
   const intDoors = Math.max(2, Math.round(area / 14));
   const bearing = S0 > 60 ? L : 0; // one inner bearing wall along the house
-  const extGross = P * H * F + gables;
-  const extNet = Math.max(extGross - windows - extDoors * 2.1, 0);
+  const extGross = P * H + gables;
+  const extNet = Math.max(extGross - (above + attic) * 0.14 - extDoors * 2.1, 0); // окна цоколя — в стенах цоколя
   const partitionLen = 0.35 * S0;
-  const partitions = Math.max(partitionLen * H * F - intDoors * 1.6, 0);
+  const partitions = Math.max(partitionLen * H + (attic ? partitionLen * 0.6 * 2.3 : 0) + (basement ? 0.2 * S0 * p.basement.height : 0) - intDoors * 1.6, 0);
   const bathrooms = p.bathrooms ?? Math.max(1, Math.round(area / 70));
-  const over = 0.5;
-  const roofPlan = p.roof === 'flat' ? S0 : (L + 2 * over) * (W + 2 * over);
-  const roofArea = p.roof === 'flat' ? S0 + 0.6 * P : roofPlan / Math.cos(rad);
-  const gutters = p.roof === 'gable' ? 2 * (L + 2 * over) : p.roof === 'hip' ? 2 * (L + W + 4 * over) : 0;
-  return { L, W, F, H, P, S0, area, gables, windows, extDoors, intDoors, bearing, extGross, extNet, partitionLen, partitions, bathrooms, roofArea, gutters, wall };
+  return { L, W, F, H, Hs, P, S0, area, above, attic, basement, gables, windows, extDoors, intDoors, bearing, extGross, extNet, partitionLen, partitions, bathrooms, roofArea, gutters, complex, wall };
 }
 
 // ---------- prices ----------
@@ -140,133 +214,292 @@ export function resolvePrices(city, lat, lon) {
 /** Lines of the estimate: works with their materials, then machines and delivery trips. */
 export function lines(p) {
   const g = geometry(p);
-  const { L, W, F, H, P, S0, area, wall } = g;
+  const { L, W, F, H, Hs, P, S0, wall } = g;
   const works = [];
+  const notes = [];
   const W_ = (section, code, quantity, basis, materials = []) => {
     if (!(quantity > 0)) return;
     works.push({ section, code, quantity: r2(quantity), basis, materials: materials.filter((m) => m.quantity > 0).map((m) => ({ ...m, quantity: m.unit === 'шт' || m.unit === 'мешок' ? up(m.quantity) : r2(m.quantity) })) });
   };
   const M = (code, quantity, note = '') => ({ code, unit: BY_CODE.get(code).unit, quantity, note });
   const t = { sand: 0, gravel: 0, steel: 0, wood: 0, blocks: 0, roof: 0, bags: 0, finish: 0 };
-  let excavation = 0, pours = 0;
+  let excavation = 0, pours = 0, crane = 0;
+  const has = (f) => p.foundations.includes(f);
+  const pileKind = has('bored') ? 'bored' : has('piles') ? 'screw' : null;
+  const rigid = has('strip') || has('slab') || has('ushp');
 
   // Подготовительные
   W_('Подготовительные работы', 'w_layout', 1, 'разбивка осей и вынос в натуру');
   W_('Подготовительные работы', 'w_site', 1, 'бытовка, временный щит на период строительства');
 
-  // Фундамент
-  const F_ = 'Фундамент';
-  if (p.foundation === 'strip') {
-    const len = P + g.bearing, h = 1.5, b = 0.4;
-    const conc = len * b * h * 1.02;
-    excavation += len * 0.8 * 1.3;
-    W_('Земляные работы', 'w_dig', len * 0.8 * 1.3, `траншея ${r2(len)} м.п. × 0,8 × 1,3 м`);
-    W_(F_, 'w_cushion', len * 0.8 * 0.2, 'подушка 200 мм под ленту', [M('sand', len * 0.8 * 0.2 * 1.2)]);
-    W_(F_, 'w_strip', conc, `лента ${r2(len)} м.п. × ${b} × ${h} м (периметр ${r2(P)} м${g.bearing ? ' + внутренняя несущая' : ''})`,
-      [M('concrete', conc), M('rebar', conc * 0.08), M('board', 2 * len * h * 0.025 * 0.5, 'опалубка, оборачиваемость 2')]);
-    W_(F_, 'w_waterproof', len * (h + b), 'боковая и горизонтальная гидроизоляция ленты', [M('waterproof', len * (h + b) * 1.15)]);
-    const floorConc = S0 * 0.1;
-    W_(F_, 'w_floor', floorConc, `бетонный пол по грунту 100 мм внутри ленты, ${r2(S0)} м²`, [M('concrete', floorConc), M('rebar', S0 * 0.005), M('sand', S0 * 0.2 * 1.2), M('xps', S0)]);
-    t.sand += (len * 0.8 * 0.2 + S0 * 0.2) * 1.2 * 1.6; t.steel += conc * 0.08 + S0 * 0.005; t.wood += 2 * len * h * 0.025 * 0.5 * 0.55;
-    pours += 2;
-  } else if (p.foundation === 'slab') {
+  // Фундамент (и цокольный этаж)
+  const F_ = 'Фундамент', Z_ = 'Земляные работы';
+  const pilesUnder = (count, basis) => {
+    if (pileKind === 'bored') {
+      W_(F_, 'w_bored_pile', count, `буронабивные сваи Ø300 мм, 2,5 м: ${basis}`, [M('concrete', count * 0.18), M('rebar', count * 0.02)]);
+      t.steel += count * 0.02; pours += 1;
+    } else {
+      W_(F_, 'w_piles', count, `винтовые сваи 108 мм: ${basis}`, [M('pile', count)]);
+      t.steel += count * 0.03;
+    }
+  };
+  const grid = (step) => up(L / step + 1) * up(W / step + 1);
+  if (p.basement.on) {
+    const Hb = p.basement.height, depth = r2(Hb / 2), pitA = (L + 2) * (W + 2), dig = pitA * (depth + 0.45);
+    excavation += dig;
+    W_(Z_, 'w_dig', dig, `котлован под цокольный этаж ${n(pitA)} м² × ${n(depth + 0.45)} м: пол цоколя на ${n(depth)} м ниже земли`);
     const A = (L + 0.6) * (W + 0.6), conc = A * 0.3 * 1.02;
-    excavation += A * 0.5;
-    W_('Земляные работы', 'w_dig', A * 0.5, `котлован под плиту ${r2(A)} м² × 0,5 м`);
     W_(F_, 'w_cushion', A * 0.4, 'подушка: песок 300 мм + щебень 100 мм', [M('sand', A * 0.3 * 1.2), M('gravel', A * 0.1 * 1.2)]);
-    W_(F_, 'w_slab', conc, `плита ${r2(L + 0.6)} × ${r2(W + 0.6)} м × 300 мм`, [M('concrete', conc), M('rebar', conc * 0.11), M('xps', A), M('board', (2 * (L + W + 1.2)) * 0.3 * 0.025)]);
-    W_(F_, 'w_waterproof', A, 'гидроизоляция под плиту', [M('waterproof', A * 1.15)]);
+    if (pileKind) pilesUnder(grid(2), `сетка 2×2 м под плитой цоколя (${n(S0)} м²)`);
+    W_(F_, 'w_slab', conc, `плита цокольного этажа ${n(L + 0.6)} × ${n(W + 0.6)} м × 300 мм`,
+      [M('concrete', conc), M('rebar', conc * 0.11), M('board', (2 * (L + W + 1.2)) * 0.3 * 0.025), ...(p.basement.insulate ? [M('xps', A)] : [])]);
     t.sand += A * 0.3 * 1.2 * 1.6; t.gravel += A * 0.1 * 1.2 * 1.4; t.steel += conc * 0.11; pours += 1;
+    if (p.basement.walls === 'fbs') {
+      const rows = up(Hb / 0.6), inRow = up(P / 2.4), blocks = rows * inRow, beltB = P * 0.4 * 0.25;
+      W_(F_, 'w_fbs', blocks, `стены цоколя из ФБС 24.4.6: ${inRow} блоков в ряду × ${rows} рядов`, [M('fbs', blocks), M('mortar', blocks * 1.5)]);
+      W_(F_, 'w_belt', beltB, 'армопояс по блокам ФБС под перекрытие', [M('concrete', beltB), M('rebar', beltB * 0.1)]);
+      t.blocks += blocks * 1.3; t.bags += blocks * 1.5 * 0.025; t.steel += beltB * 0.1; crane += Math.max(1, blocks / 45);
+    } else {
+      const vol = P * Hb * 0.3 * 1.03;
+      W_(F_, 'w_basement_walls', vol, `монолитные стены цоколя 300 мм: периметр ${n(P)} м × высота ${n(Hb)} м`,
+        [M('concrete', vol), M('rebar', vol * 0.09), M('board', P * Hb * 2 * 0.025 * 0.5, 'опалубка, оборачиваемость 2')]);
+      t.steel += vol * 0.09; t.wood += P * Hb * 2 * 0.025 * 0.5 * 0.55; pours += 1;
+    }
+    W_(F_, 'w_waterproof', P * Hb + A, 'гидроизоляция стен цоколя снаружи и под плитой', [M('waterproof', (P * Hb + A) * 1.15)]);
+    if (p.basement.insulate) W_(F_, 'w_insulate_base', P * Hb, 'утепление стен цоколя XPS 100 мм снаружи', [M('xps', P * Hb * 1.05)]);
+    W_(F_, 'w_drainage', P + 8, 'пристенный дренаж по периметру с колодцами', [M('drain_pipe', P + 8), M('geotextile', (P + 8) * 2), M('gravel', (P + 8) * 0.3)]);
+    t.gravel += (P + 8) * 0.3 * 1.4;
+    W_(Z_, 'w_backfill', dig * 0.35, 'обратная засыпка пазух котлована после гидроизоляции');
+    if (rigid || has('columns')) notes.push('С цокольным этажом отдельные лента, плита или столбы не нужны — фундамент это плита и стены цоколя.');
   } else {
-    const count = up(P / 2) + up(g.bearing / 2.5) + up(S0 / 9);
-    const gr = P + g.bearing + W * up(L / 3);
-    W_(F_, 'w_piles', count, `шаг 2 м по периметру и несущей + поле под пол (${r2(S0)} м²)`, [M('pile', count)]);
-    W_(F_, 'w_grillage', gr, 'обвязка брусом 150×200 по сваям и лагам', [M('lumber', gr * 0.15 * 0.2 * 1.1)]);
-    t.steel += count * 0.03; t.wood += gr * 0.15 * 0.2 * 0.5;
+    if (has('strip')) {
+      const len = P + g.bearing, h = pileKind ? 0.7 : 1.5, b = 0.4, depth = pileKind ? 0.8 : 1.3;
+      const conc = len * b * h * 1.02;
+      excavation += len * 0.8 * depth;
+      W_(Z_, 'w_dig', len * 0.8 * depth, `траншея ${n(len)} м.п. × 0,8 × ${n(depth)} м`);
+      W_(F_, 'w_cushion', len * 0.8 * 0.2, 'подушка 200 мм под ленту', [M('sand', len * 0.8 * 0.2 * 1.2)]);
+      if (pileKind) pilesUnder(up(len / 2), `под лентой с шагом 2 м — свайно‑ростверковый (${n(len)} м.п.)`);
+      W_(F_, 'w_strip', conc, `${pileKind ? 'лента‑ростверк' : 'лента'} ${n(len)} м.п. × ${n(b)} × ${n(h)} м (периметр ${n(P)} м${g.bearing ? ' + внутренняя несущая' : ''})`,
+        [M('concrete', conc), M('rebar', conc * 0.08), M('board', 2 * len * h * 0.025 * 0.5, 'опалубка, оборачиваемость 2')]);
+      W_(F_, 'w_waterproof', len * (h + b), 'боковая и горизонтальная гидроизоляция ленты', [M('waterproof', len * (h + b) * 1.15)]);
+      t.sand += len * 0.8 * 0.2 * 1.2 * 1.6; t.steel += conc * 0.08; t.wood += 2 * len * h * 0.025 * 0.5 * 0.55; pours += 1;
+      if (!has('slab')) {
+        const floorConc = S0 * 0.1;
+        W_(F_, 'w_floor', floorConc, `бетонный пол по грунту 100 мм внутри ленты, ${n(S0)} м²`, [M('concrete', floorConc), M('rebar', S0 * 0.005), M('sand', S0 * 0.2 * 1.2), M('xps', S0)]);
+        t.sand += S0 * 0.2 * 1.2 * 1.6; t.steel += S0 * 0.005; pours += 1;
+      }
+    }
+    if (has('slab')) {
+      const inside = has('strip'); // плита в обвязке ленты вместо пола по грунту
+      const A = inside ? S0 : (L + 0.6) * (W + 0.6), th = inside ? 0.2 : pileKind ? 0.25 : 0.3, conc = A * th * 1.02;
+      if (!inside) { excavation += A * 0.5; W_(Z_, 'w_dig', A * 0.5, `котлован под плиту ${n(A)} м² × 0,5 м`); }
+      W_(F_, 'w_cushion', A * 0.4, 'подушка: песок 300 мм + щебень 100 мм', [M('sand', A * 0.3 * 1.2), M('gravel', A * 0.1 * 1.2)]);
+      if (pileKind && !inside) pilesUnder(grid(2), `сетка 2×2 м под плитой — свайно‑плитный (${n(S0)} м²)`);
+      W_(F_, 'w_slab', conc, inside ? `плита ${n(S0)} м² × 200 мм в обвязке ленты` : `плита ${n(L + 0.6)} × ${n(W + 0.6)} м × ${Math.round(th * 1000)} мм`,
+        [M('concrete', conc), M('rebar', conc * 0.11), M('xps', A), ...(inside ? [] : [M('board', (2 * (L + W + 1.2)) * th * 0.025)])]);
+      W_(F_, 'w_waterproof', A, 'гидроизоляция под плиту', [M('waterproof', A * 1.15)]);
+      t.sand += A * 0.3 * 1.2 * 1.6; t.gravel += A * 0.1 * 1.2 * 1.4; t.steel += conc * 0.11; pours += 1;
+    }
+    if (has('ushp')) {
+      const A = (L + 0.6) * (W + 0.6), conc = A * 0.1 + P * 0.25 * 0.35;
+      excavation += A * 0.4;
+      W_(Z_, 'w_dig', A * 0.4, `котлован под УШП ${n(A)} м² × 0,4 м`);
+      W_(F_, 'w_cushion', A * 0.4, 'подушка: щебень 200 мм + песок 200 мм', [M('sand', A * 0.2 * 1.2), M('gravel', A * 0.2 * 1.2)]);
+      if (pileKind) pilesUnder(grid(2.5), 'сетка 2,5×2,5 м под УШП — для слабых и пучинистых грунтов');
+      W_(F_, 'w_ushp', A, `УШП ${n(A)} м²: XPS 200 мм, плита 100 мм с рёбрами по периметру, тёплый пол и коммуникации в плите`,
+        [M('concrete', conc), M('rebar', conc * 0.1), M('xps', A * 2 + P * 0.6 * 2)]);
+      W_(F_, 'w_drainage', P + 4, 'дренаж по периметру УШП', [M('drain_pipe', P + 4), M('geotextile', (P + 4) * 2)]);
+      t.sand += A * 0.2 * 1.2 * 1.6; t.gravel += A * 0.2 * 1.2 * 1.4; t.steel += conc * 0.1; pours += 1;
+    }
+    if (pileKind && !rigid) {
+      const count = up(P / 2) + up(g.bearing / 2.5) + up(S0 / 9);
+      pilesUnder(count, `шаг 2 м по периметру и несущей + поле под пол (${n(S0)} м²)`);
+      if (pileKind === 'bored') {
+        const len = P + g.bearing, vol = len * 0.4 * 0.5;
+        W_(F_, 'w_grillage_mono', vol, `монолитный ростверк 400×500 мм по сваям: ${n(len)} м.п.`, [M('concrete', vol), M('rebar', vol * 0.1), M('board', len * 0.5 * 2 * 0.025)]);
+        W_(F_, 'w_grillage', W * up(L / 3), 'лаги пола по ростверку', [M('lumber', W * up(L / 3) * 0.15 * 0.2 * 1.1)]);
+        t.steel += vol * 0.1; t.wood += W * up(L / 3) * 0.15 * 0.2 * 0.5; pours += 1;
+      } else {
+        const gr = P + g.bearing + W * up(L / 3);
+        W_(F_, 'w_grillage', gr, 'обвязка брусом 150×200 по сваям и лагам', [M('lumber', gr * 0.15 * 0.2 * 1.1)]);
+        t.wood += gr * 0.15 * 0.2 * 0.5;
+      }
+    }
+    if (has('columns') && !pileKind && !rigid) {
+      const count = up(P / 2) + up(g.bearing / 2.5) + up(S0 / 9), gr = P + g.bearing + W * up(L / 3);
+      excavation += count * 0.6 * 0.6 * 1.6;
+      W_(F_, 'w_columns', count, `столбчатый фундамент: ${count} опор 400×400 мм на 1,5 м`, [M('concrete', count * 0.24), M('rebar', count * 0.012)]);
+      W_(F_, 'w_grillage', gr, 'обвязка брусом 150×200 по опорам и лагам', [M('lumber', gr * 0.15 * 0.2 * 1.1)]);
+      t.steel += count * 0.012; t.wood += gr * 0.15 * 0.2 * 0.5; pours += 1;
+    }
   }
 
   // Стены и перегородки
   const S_ = 'Стены и перегородки';
-  const inner = g.bearing * H * F;
-  if (wall.heavy) {
-    const code = { gasblock: 'w_gasblock', brick: 'w_brick', ceramic: 'w_ceramic' }[p.walls];
-    const vol = (g.extNet * wall.thick + inner * (p.walls === 'gasblock' ? 0.3 : 0.38)) * 1.04;
-    const mats = p.walls === 'gasblock' ? [M('gasblock', vol), M('glue', vol * 1.1)]
-      : p.walls === 'brick' ? [M('brick', vol * 394), M('mortar', vol * 17)]
-        : [M('ceramic', vol), M('mortar', vol * 7)];
-    W_(S_, code, vol, `наружные ${r2(g.extNet)} м² за вычетом окон и дверей × ${wall.thick} м${inner ? ` + несущая ${r2(inner)} м²` : ''}${g.gables ? ' (с фронтонами)' : ''}`, mats);
-    t.blocks += vol * (p.walls === 'gasblock' ? 0.55 : p.walls === 'brick' ? 1.8 : 0.8); t.bags += vol * (p.walls === 'gasblock' ? 1.1 : p.walls === 'brick' ? 17 : 7) * 0.025;
-    const belt = P * 0.4 * 0.25 * F;
-    W_(S_, 'w_belt', belt, `армопояс по периметру на каждом этаже: ${r2(P)} м × 0,4 × 0,25 × ${F}`, [M('concrete', belt), M('rebar', belt * 0.1)]);
-    t.steel += belt * 0.1;
-    const partVol = g.partitions * 0.1 * 1.05;
-    W_(S_, 'w_partition', g.partitions, `перегородки из газобетона 100 мм: ≈${r2(g.partitionLen)} м.п. на этаж`, [M('gasblock', partVol), M('glue', partVol * 1.1)]);
-    t.blocks += partVol * 0.55;
+  const inner = g.bearing * H;
+  const MASONRY = {
+    gasblock: { work: 'w_gasblock', mat: [['gasblock', 1]], bind: ['glue', 1.1], tons: 0.55 },
+    foam: { work: 'w_foam', mat: [['foamblock', 1]], bind: ['glue', 1.2], tons: 0.6 },
+    polystyrene: { work: 'w_foam', mat: [['psb_block', 1]], bind: ['glue', 1.1], tons: 0.5 },
+    keramzit: { work: 'w_keramzit', mat: [['keramzit_block', 1]], bind: ['mortar', 12], tons: 1.1 },
+    arbolit: { work: 'w_arbolit', mat: [['arbolit', 1]], bind: ['mortar', 8], tons: 0.7 },
+    brick: { work: 'w_brick', mat: [['brick', 394]], bind: ['mortar', 17], tons: 1.8 },
+    ceramic: { work: 'w_ceramic', mat: [['ceramic', 1]], bind: ['mortar', 7], tons: 0.8 },
+  };
+  const mas = MASONRY[p.walls];
+  const mm = Math.round(wall.thick * 1000);
+  if (mas) {
+    const innerThick = p.walls === 'brick' || p.walls === 'ceramic' ? 0.38 : Math.min(wall.thick, 0.3);
+    const vol = (g.extNet * wall.thick + inner * innerThick) * 1.04;
+    W_(S_, mas.work, vol, `${wall.title} ${mm} мм: наружные ${n(g.extNet)} м² за вычетом окон и дверей × ${n(wall.thick)} м${inner ? ` + несущая ${n(inner)} м²` : ''}${g.gables ? ' (с фронтонами)' : ''}`,
+      [...mas.mat.map(([code, k]) => M(code, vol * k)), M(mas.bind[0], vol * mas.bind[1])]);
+    t.blocks += vol * mas.tons; t.bags += vol * mas.bind[1] * 0.025;
+  } else if (p.walls === 'icf') {
+    const a = g.extNet + inner;
+    W_(S_, 'w_icf', a, `стены в несъёмной опалубке ${n(a)} м²: блоки ${mm} мм, бетонное ядро 150 мм`, [M('icf_block', a * 1.03), M('concrete', a * 0.15 * 1.02), M('rebar', a * 0.15 * 0.08)]);
+    t.steel += a * 0.15 * 0.08; pours += F;
+  } else if (p.walls === 'sip') {
+    const a = g.extNet + inner;
+    W_(S_, 'w_sip', a, `стены из СИП‑панелей ${mm} мм: ${n(a)} м²`, [M('sip_panel', a * 1.05), M('lumber', a * 0.012), M('membrane', a * 1.1)]);
+    t.wood += a * 0.012 * 0.5 + a * 0.022;
   } else if (p.walls === 'frame') {
     const a = g.extNet + inner;
-    W_(S_, 'w_frame', a, `каркасные стены ${r2(a)} м²: стойки 50×150, утеплитель 150–200 мм, OSB снаружи`,
-      [M('lumber', a * 0.045), M('wool', a * 2), M('osb', a * 1.1), M('membrane', a * 2.2)]);
-    W_(S_, 'w_partition', g.partitions, 'каркасные перегородки со звукоизоляцией', [M('lumber', g.partitions * 0.02), M('wool', g.partitions)]);
-    t.wood += (a * 0.045 + g.partitions * 0.02) * 0.5 + a * 1.1 * 0.008;
+    W_(S_, 'w_frame', a, `каркасные стены ${n(a)} м²: стойки 50×${mm === 150 ? 150 : 200}, утеплитель ${mm} мм, OSB снаружи`,
+      [M('lumber', a * 0.045), M('wool', a * mm / 100), M('osb', a * 1.1), M('membrane', a * 2.2)]);
+    t.wood += a * 0.045 * 0.5 + a * 1.1 * 0.008;
+  } else if (p.walls === 'log') {
+    const a = g.extNet + inner, vol = a * wall.thick * 1.12;
+    W_(S_, 'w_log', vol, `сруб из оцилиндрованного бревна Ø${mm} мм: ${n(a)} м² стен`, [M('log', vol), M('jute', a / 0.2)]);
+    t.wood += vol * 0.55;
   } else {
-    const vol = (g.extNet + inner) * 0.15 * 1.1;
-    W_(S_, 'w_timber', vol, `стены из бруса 150 мм: ${r2(g.extNet + inner)} м²`, [M('timber', vol), M('wool', (g.extNet + inner) * 0.1)]);
-    W_(S_, 'w_partition', g.partitions, 'каркасные перегородки', [M('lumber', g.partitions * 0.02), M('wool', g.partitions)]);
-    t.wood += vol * 0.5 + g.partitions * 0.02 * 0.5;
+    const a = g.extNet + inner, vol = a * wall.thick * 1.1;
+    W_(S_, 'w_timber', vol, `стены из бруса ${mm} мм: ${n(a)} м²`, [M('timber', vol), M('wool', a * 0.1)]);
+    t.wood += vol * 0.5;
+  }
+  if (wall.heavy && p.walls !== 'icf') {
+    const belts = Hs.reduce((n, h) => n + (h > 4 ? 2 : 1), 0);
+    const belt = P * 0.4 * 0.25 * belts;
+    W_(S_, 'w_belt', belt, `армопояс по периметру: ${belts} шт.${Hs.some((h) => h > 4) ? ' (на этажах выше 4 м — два)' : ' (на каждом этаже)'} × ${n(P)} м × 0,4 × 0,25`, [M('concrete', belt), M('rebar', belt * 0.1)]);
+    t.steel += belt * 0.1;
+  }
+  if (wall.heavy) {
+    const partVol = g.partitions * 0.1 * 1.05;
+    W_(S_, 'w_partition', g.partitions, `перегородки из газобетона 100 мм: ≈${n(g.partitionLen)} м.п. на этаж`, [M('gasblock', partVol), M('glue', partVol * 1.1)]);
+    t.blocks += partVol * 0.55;
+    if (p.sound.partitions) {
+      W_(S_, 'w_sound_partitions', g.partitions, 'шумоизоляция перегородок с одной стороны: каркас, акустическая вата 50 мм, гипсокартон', [M('acoustic_wool', g.partitions * 1.05), M('gkl', g.partitions * 1.05)]);
+      t.finish += g.partitions * 0.012;
+    }
+  } else {
+    W_(S_, 'w_partition', g.partitions, p.sound.partitions ? 'каркасные перегородки с шумоизоляцией: акустическая вата 100 мм (2 × 50)' : 'каркасные перегородки',
+      [M('lumber', g.partitions * 0.02), p.sound.partitions ? M('acoustic_wool', g.partitions * 2) : M('wool', g.partitions)]);
+    t.wood += g.partitions * 0.02 * 0.5;
   }
 
   // Перекрытия
   const O_ = 'Перекрытия';
-  if (F > 1) {
-    const a = S0 * (F - 1);
-    if (p.slabs === 'monolith' && wall.heavy) {
-      const c = a * 0.2;
-      W_(O_, 'w_monolith', c, `монолит 200 мм, ${r2(a)} м²`, [M('concrete', c), M('rebar', c * 0.12)]);
-      t.steel += c * 0.12; pours += F - 1;
+  const slabArea = S0 * (F - 1) + g.basement;
+  const slabKind = !wall.heavy && !p.basement.on ? 'wood' : p.slabs;
+  if (slabArea > 0) {
+    const what = `${F > 1 ? 'межэтажные' : ''}${F > 1 && g.basement ? ' и ' : ''}${g.basement ? 'над цоколем' : ''}`;
+    if (slabKind === 'monolith') {
+      const c = slabArea * 0.2;
+      W_(O_, 'w_monolith', c, `монолит 200 мм (${what}), ${n(slabArea)} м²`, [M('concrete', c), M('rebar', c * 0.12)]);
+      t.steel += c * 0.12; pours += (F - 1) + (g.basement ? 1 : 0);
+    } else if (slabKind === 'hollow') {
+      W_(O_, 'w_hollowcore', slabArea, `пустотные плиты ПК (${what}), ${n(slabArea)} м² — монтаж краном`, [M('hollowcore', slabArea * 1.02)]);
+      t.blocks += slabArea * 0.32; crane += Math.max(1, slabArea / 150);
     } else {
-      W_(O_, 'w_beams', a, `межэтажное по деревянным балкам, ${r2(a)} м²`, [M('lumber', a * 0.06), M('wool', a), M('osb', a * 1.05)]);
-      t.wood += a * 0.06 * 0.5;
+      W_(O_, 'w_beams', slabArea, `по деревянным балкам (${what}), ${n(slabArea)} м²`, [M('lumber', slabArea * 0.06), M('wool', slabArea), M('osb', slabArea * 1.05)]);
+      t.wood += slabArea * 0.06 * 0.5;
+      if (g.basement) notes.push('Над цоколем надёжнее монолит или пустотные плиты: дерево над подвалом — только с вентиляцией и антисептиком.');
     }
+    if (p.sound.slabs) W_(O_, 'w_sound_floor', slabArea, `шумоизоляция перекрытий — «плавающий пол»: ${n(slabArea)} м²`, [M('acoustic_mat', slabArea * 1.1)]);
   }
   if (p.roof !== 'flat') {
-    W_(O_, 'w_beams', S0, `чердачное перекрытие по балкам, ${r2(S0)} м²`, [M('lumber', S0 * 0.05), M('membrane', S0 * 1.1)]);
-    W_(O_, 'w_attic', S0, 'утепление чердачного перекрытия 200 мм', [M('wool', S0 * 2)]);
+    W_(O_, 'w_beams', S0, `${g.attic ? 'пол мансардного этажа' : 'чердачное перекрытие'} по балкам, ${n(S0)} м²`, [M('lumber', S0 * 0.05), M('membrane', S0 * 1.1), ...(g.attic ? [M('osb', S0 * 1.05)] : [])]);
     t.wood += S0 * 0.05 * 0.5;
+    if (p.roofInsulation === 'attic' && !g.attic) W_(O_, 'w_attic', S0, 'утепление чердачного перекрытия 200 мм', [M('wool', S0 * 2)]);
+    if (p.sound.slabs && g.attic) W_(O_, 'w_sound_floor', S0, 'шумоизоляция пола мансарды', [M('acoustic_mat', S0 * 1.1)]);
   } else {
     const c = S0 * 0.2;
-    W_(O_, 'w_monolith', c, `плита покрытия 200 мм под плоскую кровлю, ${r2(S0)} м²`, [M('concrete', c), M('rebar', c * 0.12)]);
+    W_(O_, 'w_monolith', c, `плита покрытия 200 мм под плоскую кровлю, ${n(S0)} м²`, [M('concrete', c), M('rebar', c * 0.12)]);
     t.steel += c * 0.12; pours += 1;
   }
 
   // Кровля
   const K_ = 'Кровля';
   if (p.roof === 'flat') {
-    W_(K_, 'w_flatroof', g.roofArea, `плоская кровля ${r2(g.roofArea)} м² с парапетом: XPS 200 мм, разуклонка, 2 слоя мембраны`, [M('xps', S0 * 2), M('waterproof', g.roofArea * 2.3)]);
+    const pvc = p.roofCover === 'pvc';
+    W_(K_, 'w_flatroof', g.roofArea, `плоская кровля ${n(g.roofArea)} м² с парапетом: XPS 200 мм, разуклонка, ${pvc ? 'ПВХ‑мембрана' : '2 слоя наплавляемой мембраны'}`,
+      [M('xps', S0 * 2), pvc ? M('pvc_membrane', g.roofArea * 1.12) : M('waterproof', g.roofArea * 2.3)]);
   } else {
-    W_(K_, 'w_rafters', g.roofArea, `${LABEL.roof[p.roof]}, уклон ${p.pitch}°, со свесами 0,5 м: ${r2(g.roofArea)} м² по скатам`, [M('lumber', g.roofArea * 0.04), M('membrane', g.roofArea * 1.15)]);
-    const cover = [M(p.roofCover, g.roofArea * 1.1)];
+    const heavyCover = p.roofCover === 'ceramic' || p.roofCover === 'cement';
+    const waste = g.complex ? 1.15 : 1.1, code = COVER_CODE[p.roofCover];
+    W_(K_, 'w_rafters', g.roofArea, `${LABEL.roof[p.roof]}, уклон ${p.pitch}°, со свесами 0,5 м: ${n(g.roofArea)} м² по скатам${heavyCover ? ', стропила усилены под тяжёлую черепицу' : ''}`,
+      [M('lumber', g.roofArea * (heavyCover ? 0.05 : 0.04)), M('membrane', g.roofArea * 1.15)]);
+    const cover = [M(code, g.roofArea * waste)];
     if (p.roofCover === 'softroof') cover.push(M('osb', g.roofArea * 1.05));
-    W_(K_, 'w_roofing', g.roofArea, `${LABEL.roofCover[p.roofCover]}, запас 10 % на подрезку`, cover);
-    W_(K_, 'w_gutter', g.gutters, 'желоба по свесам, водосточные трубы по углам', [M('gutter', g.gutters)]);
-    t.wood += g.roofArea * 0.04 * 0.5 + (p.roofCover === 'softroof' ? g.roofArea * 0.008 : 0);
-    t.roof += g.roofArea * 1.1 * (p.roofCover === 'softroof' ? 0.01 : 0.005);
+    W_(K_, 'w_roofing', g.roofArea, `${LABEL.roofCover[p.roofCover]}, запас ${Math.round((waste - 1) * 100)} % на подрезку${g.complex ? ' — сложная крыша: ендовы, хребты' : ''}`, cover);
+    W_(K_, 'w_gutter', g.gutters, p.roof === 'shed' ? 'желоб по нижнему свесу, водосточные трубы' : 'желоба по свесам, водосточные трубы по углам', [M('gutter', g.gutters)]);
+    if (p.roofInsulation === 'roof' || g.attic) {
+      W_(K_, 'w_roof_insulation', g.roofArea, `утепление по стропилам 200 мм с пароизоляцией — ${g.attic ? 'жилая мансарда' : 'утеплённая кровля'}`, [M('wool', g.roofArea * 2), M('membrane', g.roofArea * 1.1)]);
+    }
+    t.wood += g.roofArea * (heavyCover ? 0.05 : 0.04) * 0.5 + (p.roofCover === 'softroof' ? g.roofArea * 0.008 : 0);
+    t.roof += g.roofArea * waste * (BY_CODE.get(code).t || 0.005);
   }
 
   // Окна и двери
   const D_ = 'Окна и двери';
-  W_(D_, 'w_window', g.windows, `остекление ≈14 % площади дома (норма естественного света): ${r2(g.windows)} м²`, [M('window', g.windows)]);
+  W_(D_, 'w_window', g.windows, `остекление ≈14 % площади жилых этажей (норма естественного света)${g.basement ? ' + окна цоколя' : ''}: ${n(g.windows)} м²`, [M('window', g.windows)]);
   W_(D_, 'w_door_ext', g.extDoors, g.extDoors > 1 ? 'главный вход и выход на участок' : 'главный вход', [M('door_ext', g.extDoors)]);
-  if (p.finish === 'turnkey') W_(D_, 'w_door_int', g.intDoors, `≈1 дверь на 14 м² дома`, [M('door_int', g.intDoors)]);
+  if (p.finish === 'turnkey') W_(D_, 'w_door_int', g.intDoors, '≈1 дверь на 14 м² дома', [M('door_int', g.intDoors)]);
 
-  // Фасад
-  const facadeArea = g.extNet;
-  if (p.facade === 'plaster' && p.walls !== 'timber') W_('Фасад', 'w_facade_plaster', facadeArea, `фасад ${r2(facadeArea)} м² за вычетом проёмов`, [M('facade_plaster', facadeArea * 1.05)]);
-  if (p.facade === 'facing') { W_('Фасад', 'w_facing', facadeArea, `облицовка в полкирпича ${r2(facadeArea)} м²`, [M('facing_brick', facadeArea * 51), M('mortar', facadeArea * 4)]); t.blocks += facadeArea * 51 * 0.0025; t.bags += facadeArea * 4 * 0.025; }
-  if (p.facade === 'siding') W_('Фасад', 'w_siding', facadeArea, `сайдинг по обрешётке ${r2(facadeArea)} м²`, [M('siding', facadeArea * 1.08)]);
+  // Фасад: утепление и отделка — мокрый фасад, вентфасад или облицовка
+  const FA = 'Фасад';
+  const fa = g.extNet;
+  let ins = p.facadeInsulation.material;
+  const th = p.facadeInsulation.thickness;
+  if (VENT.has(p.facade) && ins === 'eps') { ins = 'wool'; notes.push('В вентфасаде — только негорючая минвата: пенопласт заменён на минвату той же толщины.'); }
+  const woodWalls = p.walls === 'timber' || p.walls === 'log';
+  const insCode = ins === 'wool' ? 'facade_wool' : 'eps_facade';
+  const insQty = fa * (th / 100) * 1.05;
+  const insText = ins === 'wool' ? `минвата ${th} мм` : `пенопласт ПСБ‑С 25Ф ${th} мм`;
+  if (woodWalls && WET.has(p.facade)) notes.push('Брус и бревно по фасаду не штукатурят и не красят фасадной краской — подойдут планкен, сайдинг или фиброцемент.');
+  const wetOk = WET.has(p.facade) && !woodWalls;
+  if (ins !== 'none' && (wetOk || p.facade === 'none')) {
+    W_(FA, 'w_facade_insulation', fa, `утепление фасада — «мокрый фасад»: ${insText}, ${n(fa)} м²`, [M(insCode, insQty), M('wet_facade_kit', fa * 1.05)]);
+    if (p.facade === 'none') notes.push('Утеплитель на фасаде нужно закрыть отделкой — без неё он разрушается от солнца и влаги.');
+  }
+  if (wetOk && (p.facade === 'bark' || p.facade === 'stone')) W_(FA, 'w_facade_plaster', fa, `${LABEL.facade[p.facade]}: ${n(fa)} м²${ins !== 'none' ? ' по утеплителю' : ''}`, [M(p.facade === 'bark' ? 'facade_plaster' : 'stone_plaster', fa * 1.05)]);
+  if (wetOk && p.facade === 'paint') W_(FA, 'w_facade_paint', fa, `фасадная покраска: ${n(fa)} м²`, [M('facade_paint', fa * 1.05)]);
+  if (wetOk && p.facade === 'clinker') { W_(FA, 'w_clinker', fa, `клинкерная плитка: ${n(fa)} м²${ins !== 'none' ? ' по утеплителю' : ''}`, [M('clinker', fa * 1.06)]); t.blocks += fa * 0.02; }
+  if (p.facade === 'facing') {
+    const mats = [M('facing_brick', fa * 51), M('mortar', fa * 4), M('flex_ties', fa * 5), ...(ins !== 'none' ? [M(insCode, insQty)] : [])];
+    W_(FA, 'w_facing', fa, `облицовка в полкирпича ${n(fa)} м²${ins !== 'none' ? ` с утеплителем в зазоре (${insText})` : ''}`, mats);
+    t.blocks += fa * 51 * 0.0025; t.bags += fa * 4 * 0.025;
+  }
+  if (p.facade === 'siding' || p.facade === 'planken') {
+    const mats = [M(p.facade, fa * 1.08), M('subframe_wood', fa), M('membrane', fa * 1.1), ...(ins !== 'none' ? [M('facade_wool', insQty)] : [])];
+    W_(FA, ins !== 'none' ? 'w_vent_facade' : p.facade === 'siding' ? 'w_siding' : 'w_planken', fa, `${LABEL.facade[p.facade]} по обрешётке: ${n(fa)} м²${ins !== 'none' ? ` + утепление (${insText}) и ветрозащита` : ''}`, mats);
+    t.wood += fa * 0.004;
+  }
+  if (['metal_siding', 'fibrocement', 'porcelain'].includes(p.facade)) {
+    const code = { metal_siding: 'metal_siding', fibrocement: 'fibrocement', porcelain: 'porcelain_facade' }[p.facade];
+    const mats = [M(code, fa * 1.06), M('subframe_metal', fa), M('membrane', fa * 1.1), ...(ins !== 'none' ? [M('facade_wool', insQty)] : [])];
+    W_(FA, 'w_vent_facade', fa, `вентфасад: ${LABEL.facade[p.facade]}, ${n(fa)} м²${ins !== 'none' ? ` + утепление (${insText})` : ''}`, mats);
+    t.blocks += fa * (BY_CODE.get(code).t || 0.01);
+  }
+  if (p.basement.on) {
+    const bandH = r2(Math.max(0.3, p.basement.height / 2)), band = P * bandH;
+    W_(FA, 'w_clinker', band, `отделка надземной части цоколя клинкерной плиткой: ${n(P)} м × ${n(bandH)} м`, [M('clinker', band * 1.06)]);
+    t.blocks += band * 0.02;
+  }
 
   // Инженерные системы
   const E_ = 'Инженерные системы', e = p.engineering;
-  if (e.electric) W_(E_, 'w_electric', area, `электрика на ${r2(area)} м²: щит, кабель, розетки, свет`, [M('electric_mat', area)]);
+  const area = g.area;
+  if (e.electric) W_(E_, 'w_electric', area, `электрика на ${n(area)} м²: щит, кабель, розетки, свет`, [M('electric_mat', area)]);
   const points = g.bathrooms * 4 + 2;
   if (e.water) W_(E_, 'w_plumb', points, `${g.bathrooms} с/у × 4 точки + кухня 2 точки`, [M('plumb_mat', points)]);
   if (e.heating !== 'none') {
@@ -280,52 +513,65 @@ export function lines(p) {
   // Внутренняя отделка
   const I_ = 'Внутренняя отделка';
   if (p.finish !== 'shell') {
-    // Plaster «по маякам» — only on masonry; frame and timber walls are sheathed, not plastered.
-    const plaster = wall.heavy ? (g.extNet - g.gables) + inner * 2 + g.partitions * 2 : 0;
-    if (plaster > 0) { W_(I_, 'w_plaster', plaster, 'штукатурка стен по маякам (кладочные стены)', [M('gypsum', plaster * 10 / 30)]); t.bags += plaster * 10 / 1000; }
-    // Screed only on concrete: the ground floor on a strip or slab, and monolithic floors upstairs. Piles — a wooden floor.
-    const screed = (p.foundation === 'piles' ? 0 : S0) + (p.slabs === 'monolith' && wall.heavy ? S0 * (F - 1) : 0);
-    if (screed > 0) W_(I_, 'w_screed', screed, `стяжка 50 мм: ${r2(screed)} м²`, [M('screed_mix', screed * 2.5)]);
-    if (screed > 0) t.bags += screed * 2.5 * 0.04;
+    // Штукатурка «по маякам» — по кладке и монолиту; каркас, СИП, брус и бревно не штукатурят. Стены цоколя — бетон, штукатурятся.
+    const basementWalls = g.basement ? P * p.basement.height : 0;
+    const plaster = (wall.heavy ? (g.extNet - g.gables) + inner * 2 + g.partitions * 2 : 0) + basementWalls;
+    if (plaster > 0) { W_(I_, 'w_plaster', plaster, `штукатурка стен по маякам${g.basement ? ' (включая стены цоколя)' : ''}`, [M('gypsum', plaster * 10 / 30)]); t.bags += plaster * 10 / 1000; }
+    // Стяжка — только по бетону: пол на ленте или плите, плита цоколя, монолит и пустотные плиты. УШП — уже чистовая плита.
+    const ground = g.basement || has('strip') || has('slab') ? S0 : 0;
+    const screed = ground + (slabKind !== 'wood' ? slabArea : 0);
+    if (screed > 0) { W_(I_, 'w_screed', screed, `стяжка 50 мм: ${n(screed)} м²`, [M('screed_mix', screed * 2.5)]); t.bags += screed * 2.5 * 0.04; }
     if (p.finish === 'turnkey') {
       const tileFloor = g.bathrooms * 6, tileWalls = g.bathrooms * 20 + 3;
       W_(I_, 'w_tile', tileFloor + tileWalls, `с/у: пол ${tileFloor} м² + стены ${tileWalls} м² (с фартуком кухни)`, [M('tile', (tileFloor + tileWalls) * 1.1)]);
       W_(I_, 'w_laminate', Math.max(area - tileFloor, 0), 'ламинат в комнатах', [M('laminate', Math.max(area - tileFloor, 0) * 1.07)]);
-      const paint = Math.max((wall.heavy ? plaster : (g.extNet + g.partitions * 2)) - tileWalls, 0);
+      const paint = Math.max((wall.heavy ? plaster : (g.extNet + g.partitions * 2 + basementWalls)) - tileWalls, 0);
       W_(I_, 'w_paint', paint, 'шпаклёвка и покраска стен', [M('paint_set', paint)]);
       W_(I_, 'w_ceiling', area, 'натяжные потолки', []);
       t.finish += (tileFloor + tileWalls) * 0.025 + area * 0.009;
     }
   }
+  if (Hs.some((h) => h > 4)) notes.push(`Этаж выше 4 м (${Hs.map((h) => String(h).replace('.', ',')).join(' / ')} м): заложен второй армопояс; для высоких стен нужен расчёт конструктора — возможно, пилоны или ригели.`);
 
   // Техника и доставка — as they are really hired: shifts, outings, trips.
   const logistics = [];
   const L_ = (code, quantity, basis) => { if (quantity > 0) logistics.push({ code, quantity: up(quantity), basis }); };
-  if (excavation > 0) L_('m_excavator', Math.max(1, excavation / 250), `${r2(excavation)} м³ грунта, ≈250 м³ за смену`);
-  L_('m_pump', pours, `${pours} заливк${pours === 1 ? 'а' : 'и'}: фундамент${pours > 1 ? ', плиты перекрытий' : ''}`);
-  L_('d_dump', (t.sand + t.gravel) / 20, `${r2(t.sand + t.gravel)} т песка и щебня`);
-  L_('d_long', (t.steel + t.wood) / 10, `${r2(t.steel)} т арматуры и металла, ${r2(t.wood)} т пиломатериала`);
+  if (excavation > 0) L_('m_excavator', Math.max(1, excavation / 250), `${n(excavation)} м³ грунта, ≈250 м³ за смену`);
+  L_('m_pump', pours, `${pours} заливк${pours === 1 ? 'а' : 'и'}: фундамент${pours > 1 ? ', стены и плиты' : ''}`);
+  if (crane > 0) L_('m_crane', crane, `${g.basement && p.basement.walls === 'fbs' ? 'блоки ФБС' : ''}${g.basement && p.basement.walls === 'fbs' && slabKind === 'hollow' ? ' и ' : ''}${slabKind === 'hollow' ? 'пустотные плиты' : ''}`);
+  const facadeArea = works.filter((w) => w.section === FA && w.code !== 'w_clinker').reduce((s, w) => Math.max(s, w.quantity), 0);
+  if (facadeArea > 0 && H > 3.2) L_('m_scaffold', facadeArea * 2, `леса на ${n(facadeArea)} м² фасада на 2 месяца`);
+  L_('d_dump', (t.sand + t.gravel) / 20, `${n(t.sand + t.gravel)} т песка и щебня`);
+  L_('d_long', (t.steel + t.wood) / 10, `${n(t.steel)} т арматуры и металла, ${n(t.wood)} т пиломатериала`);
   const pallets = t.blocks + t.roof + (t.bags > 3 ? t.bags : 0);
-  L_('d_manip', pallets / 10, `${r2(pallets)} т на поддонах: блоки/кирпич${t.roof ? ', кровля' : ''}${t.bags > 3 ? ', смеси в мешках' : ''}`);
+  L_('d_manip', pallets / 10, `${n(pallets)} т на поддонах: блоки/кирпич${t.roof ? ', кровля' : ''}${t.bags > 3 ? ', смеси в мешках' : ''}`);
   const van = t.finish + (t.bags > 3 ? 0 : t.bags);
   L_('d_van', van > 0.05 ? Math.max(1, van / 1.5) : 0, 'отделочные материалы и мелочь');
-  return { geometry: g, works, logistics };
+  return { geometry: g, works, logistics, notes };
 }
 
 const SECTION_ORDER = ['Подготовительные работы', 'Земляные работы', 'Фундамент', 'Стены и перегородки', 'Перекрытия', 'Кровля', 'Окна и двери', 'Фасад', 'Инженерные системы', 'Внутренняя отделка'];
 
 export function estimate(body, { lat, lon } = {}) {
   const p = cleanParams(body);
-  if (p.foundation === 'piles' && WALL[p.walls].heavy) throw new ApiError(400, 'Винтовые сваи не подходят под тяжёлые стены (газобетон, кирпич, керамоблок). Выберите ленту или плиту — или каркас/брус.');
-  const { geometry: g, works, logistics } = lines(p);
-  const title = p.title || `Дом ${r2(g.L)}×${r2(g.W)} м, ${p.floors} эт., ${r2(g.area)} м²`;
+  // Тяжёлым стенам нужно жёсткое основание: лента, плита, УШП, цоколь или буронабивные сваи с ростверком.
+  const rigid = p.basement.on || p.foundations.some((f) => ['strip', 'slab', 'ushp', 'bored'].includes(f));
+  if (WALL[p.walls].heavy && !rigid) {
+    throw new ApiError(400, 'Винтовые сваи и столбы не держат тяжёлые стены (газобетон, пеноблок, керамзитоблок, кирпич, керамоблок, арболит, монолит). Добавьте плиту или ленту — например «сваи + плита», — выберите буронабивные сваи с ростверком или лёгкие стены: каркас, СИП, брус, бревно.');
+  }
+  const { geometry: g, works, logistics, notes } = lines(p);
+  const levels = `${p.floors} эт.${g.basement ? ' + цоколь' : ''}${g.attic ? ' + мансарда' : ''}`;
+  const title = p.title || `Дом ${n(g.L)}×${n(g.W)} м, ${levels}, ${n(g.area)} м²`;
+  const ins = p.facadeInsulation.material === 'none' ? '' : `, утепление — ${p.facadeInsulation.material === 'wool' ? 'минвата' : 'пенопласт'} ${p.facadeInsulation.thickness} мм`;
+  const heights = `высота этажей ${g.Hs.map((h) => String(h).replace('.', ',')).join(' / ')} м${g.basement ? `, цоколь ${String(p.basement.height).replace('.', ',')} м` : ''}`;
   const result = build({
     works, logistics, order: SECTION_ORDER, city: p.city, lat, lon, options: p.options, title,
-    object: { name: title, type: 'Жилой дом', area: r2(g.area), floors: p.floors, summary: `${title}: стены — ${WALL[p.walls].title}, фундамент — ${LABEL.foundation[p.foundation]}, кровля — ${LABEL.roof[p.roof]} (${LABEL.roofCover[p.roofCover]}), фасад — ${LABEL.facade[p.facade]}, отделка — ${LABEL.finish[p.finish]}.` },
+    object: { name: title, type: 'Жилой дом', area: r2(g.area), floors: p.floors,
+      summary: `${title}: стены — ${WALL[p.walls].title} ${Math.round(p.wallThick * 1000)} мм, фундамент — ${foundationLabel(p)}, кровля — ${LABEL.roof[p.roof]} (${LABEL.roofCover[p.roofCover]}), фасад — ${LABEL.facade[p.facade]}${ins}, отделка — ${LABEL.finish[p.finish]}${p.sound.partitions || p.sound.slabs ? ', с шумоизоляцией' : ''}.` },
     assumptions: [
-      `Геометрия: периметр ${r2(g.P)} м, пятно ${r2(g.S0)} м², высота этажа ${g.H} м, остекление ${r2(g.windows)} м², перегородки ≈${r2(g.partitionLen)} м.п. на этаж. Объёмы посчитаны по размерам, а не «на квадратный метр».`,
+      `Геометрия: периметр ${n(g.P)} м, пятно ${n(g.S0)} м², ${heights}, остекление ${n(g.windows)} м², перегородки ≈${n(g.partitionLen)} м.п. на этаж. Объёмы посчитаны по размерам, а не «на квадратный метр».`,
       'Не входит: проект и согласования, подключение к сетям (газ, электричество, вода), благоустройство участка, мебель и техника.',
-      ...(p.walls === 'timber' && p.facade === 'plaster' ? ['Брус по фасаду не штукатурится — фасад оставлен без отделки.'] : []),
+      ...notes,
     ],
   });
   return { ...result, params: p };

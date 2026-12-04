@@ -412,7 +412,7 @@ enum Room3DBuilder {
         scene.rootNode.addChildNode(floor)
 
         // Ceiling (interior view only)
-        let wallHeight = CGFloat(max(2.4, min(plan.ceilingHeight, 3.5)))
+        let wallHeight = CGFloat(max(2.2, min(plan.ceilingHeight, 8)))  // до 8 м: второй свет, гараж, мастерская
         if mode == .interior {
             let ceilingShape = SCNShape(path: path, extrusionDepth: 0.02)
             ceilingShape.materials = [material(ceilingColor, roughness: 1)]

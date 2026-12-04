@@ -435,7 +435,7 @@ struct PhotoRoomView: View {
             if let notes = r.notes, !notes.isEmpty { Text(notes).font(.caption).foregroundStyle(Theme.muted) }
             Label("Это оценка ±5–10 %. Для точной закупки измерьте рулеткой одну стену и поправьте цифру.", systemImage: "ruler").font(.caption).foregroundStyle(Theme.gold)
             PrimaryButton(title: "Создать комнату и посчитать", icon: "arrow.right.circle") { create() }
-                .disabled(value(length) < 0.8 || value(width) < 0.8 || value(height) < 1.8)
+                .disabled(value(length) < 0.8 || value(width) < 0.8 || value(height) < 1.8 || value(height) > 8)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
     }

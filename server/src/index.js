@@ -10,7 +10,7 @@ import * as billing from './billing.js';
 import * as payments from './payments.js';
 import { payPage, donePage } from './paypage.js';
 import * as ai from './ai.js';
-import { imageEngines, legacyEditEngines, preferredEngines, renderChoices, renderWithFallback, resolveEngines } from './providers/images.js';
+import { imageEngines, legacyEditEngines, precisePrompt, preferredEngines, renderChoices, renderWithFallback, resolveEngines } from './providers/images.js';
 import { designChoices } from './providers/openrouter.js';
 import * as hh from './hh.js';
 import * as avito from './avito.js';
@@ -516,7 +516,7 @@ async function handle(req, res) {
     if (engines.length === 0) throw new ApiError(400, 'Этот генератор не подключён на сервере.');
     if (typeof body.image !== 'string' || body.image.length < 1000) throw new ApiError(400, 'Нет изображения.');
     const references = (Array.isArray(body.references) ? body.references : []).filter((r) => typeof r === 'string' && r.length > 1000).slice(0, 4);
-    const params = { image: body.image, prompt: String(body.prompt || '').slice(0, 30_000), size: body.size, aspectRatio: aspectRatio(body.aspectRatio), references };
+    const params = { image: body.image, prompt: precisePrompt(String(body.prompt || '').slice(0, 30_000)), size: body.size, aspectRatio: aspectRatio(body.aspectRatio), references };
     const { image, engine } = await paidCall({ kind: 'imageEdit', installId, ip, attested }, () => renderWithFallback(engines, params));
     return send(res, 200, { image, engine: engine.id, title: engine.title });
   }

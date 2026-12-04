@@ -57,3 +57,88 @@ test('metal: canopy, frame building and fence — steel by the metre of every pr
     assert.ok(Math.abs(sum - (t.works + t.materials + t.machines + t.delivery)) < 1);
   }
 });
+
+test('house: floors up to 8 m, a basement and combined foundations', async () => {
+  const { config } = await import('../src/config.js');
+  config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'house-'));
+  const house = await import('../src/house.js');
+  // высота каждого этажа 2,2…8 м
+  const p = house.cleanParams({ floors: 3, floorHeights: [3, 9, 1] });
+  assert.deepEqual(p.floorHeights, [3, 8, 2.2]);
+  const g = house.geometry(house.cleanParams({ length: 12, width: 10, floors: 2, floorHeights: [3, 6] }));
+  assert.equal(g.H, 9);
+  assert.ok(Math.abs(g.extGross - (44 * 9 + g.gables)) < 1e-6);
+  // старая версия приложения: одна высота и один фундамент
+  const legacy = house.cleanParams({ floors: 2, floorHeight: 3.2, foundation: 'piles', facade: 'plaster' });
+  assert.deepEqual(legacy.floorHeights, [3.2, 3.2]);
+  assert.deepEqual(legacy.foundations, ['piles']);
+  assert.equal(legacy.facade, 'bark');
+  // цоколь: котлован, плита, стены, дренаж, перекрытие над цоколем, площадь дома с цоколем
+  const r = house.estimate({ length: 10, width: 8, floors: 1, basement: { on: true, height: 3, walls: 'monolith' }, walls: 'gasblock', city: 'Сочи' });
+  const f = r.sections.find((s) => s.title === 'Фундамент').items.map((i) => i.name);
+  assert.ok(f.some((n) => n.startsWith('Монолитные стены цокольного')));
+  assert.ok(f.some((n) => n.startsWith('Пристенный дренаж')));
+  assert.ok(!f.some((n) => n.startsWith('Устройство ленточного')));
+  assert.equal(r.object.area, 160);
+  assert.ok(r.sections.find((s) => s.title === 'Перекрытия').items.some((i) => i.basis.includes('над цоколем')));
+  const fbs = house.estimate({ length: 10, width: 8, basement: { on: true, height: 2.4, walls: 'fbs' }, city: 'Сочи' });
+  assert.ok(fbs.sections.find((s) => s.title === 'Фундамент').items.some((i) => i.name.startsWith('Монтаж стен цоколя из блоков ФБС')));
+  assert.ok(fbs.sections.find((s) => s.title === 'Техника и доставка').items.some((i) => i.name.startsWith('Аренда автокрана')));
+  // сваи + плита держат кирпич; одни винтовые сваи — нет
+  const ps = house.estimate({ walls: 'brick', foundations: ['piles', 'slab'], city: 'Сочи' });
+  const fs2 = ps.sections.find((s) => s.title === 'Фундамент').items.map((i) => i.name);
+  assert.ok(fs2.some((n) => n.startsWith('Монтаж винтовых свай')) && fs2.some((n) => n.startsWith('Устройство монолитной фундаментной плиты')));
+  assert.match(ps.object.summary, /свайно‑плитный/);
+  assert.throws(() => house.estimate({ walls: 'keramzit', foundations: ['piles'] }), /сваи/);
+  assert.doesNotThrow(() => house.estimate({ walls: 'keramzit', foundations: ['bored'] }));
+  // сваи + лента: лента становится ростверком 0,7 м
+  const pr = house.estimate({ length: 12, width: 10, walls: 'gasblock', foundations: ['bored', 'strip'], city: 'Сочи' });
+  const strip = pr.sections.find((s) => s.title === 'Фундамент').items.find((i) => i.name.startsWith('Устройство ленточного'));
+  assert.ok(Math.abs(strip.quantity - (44 + 12) * 0.4 * 0.7 * 1.02) < 0.05);
+  // столбы сочетаются только сами с собой; УШП заменяет плиту
+  assert.deepEqual(house.cleanParams({ foundations: ['columns', 'strip'] }).foundations, ['strip']);
+  assert.deepEqual(house.cleanParams({ foundations: ['ushp', 'slab', 'piles'] }).foundations, ['ushp', 'piles']);
+});
+
+test('house: walls, roofs, facade insulation and sound insulation', async () => {
+  const { config } = await import('../src/config.js');
+  config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'house-'));
+  const house = await import('../src/house.js');
+  const mats = (r) => r.sections.flatMap((s) => s.items.flatMap((i) => i.materials.map((m) => m.name)));
+  // керамзитоблок и другие стены — свои материалы и толщины
+  const k = house.estimate({ walls: 'keramzit', wallThick: 390, city: 'Сочи' });
+  assert.ok(mats(k).some((n) => n.startsWith('Керамзитобетонный блок')));
+  assert.equal(house.cleanParams({ walls: 'brick', wallThick: 380 }).wallThick, 0.38);
+  assert.equal(house.cleanParams({ walls: 'brick', wallThick: 123 }).wallThick, 0.51);
+  for (const walls of ['foam', 'polystyrene', 'arbolit', 'icf', 'sip', 'log', 'timber', 'frame', 'ceramic']) {
+    const r = house.estimate({ walls, foundations: ['slab'], city: 'Сочи' });
+    assert.ok(r.totals.typical.total > 0, walls);
+  }
+  // крыши: односкатная — один желоб, мансарда добавляет жилую площадь и утепление кровли
+  const shed = house.estimate({ length: 10, width: 8, roof: 'shed', pitch: 15, city: 'Сочи' });
+  const gutter = shed.sections.find((s) => s.title === 'Кровля').items.find((i) => i.name.startsWith('Монтаж водосточной'));
+  assert.equal(gutter.quantity, 11);
+  const mansard = house.estimate({ length: 10, width: 8, roof: 'mansard', city: 'Сочи' });
+  assert.equal(mansard.object.area, 80 + 60);
+  assert.ok(mansard.sections.find((s) => s.title === 'Кровля').items.some((i) => i.name.startsWith('Утепление кровли')));
+  for (const roof of ['hip', 'half_hip', 'tent', 'cross', 'flat']) assert.ok(house.estimate({ roof, city: 'Сочи' }).totals.typical.total > 0, roof);
+  const tile = house.estimate({ roofCover: 'ceramic', city: 'Сочи' });
+  assert.ok(mats(tile).some((n) => n.startsWith('Керамическая черепица')));
+  // фасад: минвата 150 мм под короед — «мокрый фасад»; вентфасад с пенопластом → минвата
+  const wet = house.estimate({ length: 10, width: 8, facade: 'bark', facadeInsulation: { material: 'wool', thickness: 150 }, city: 'Сочи' });
+  const fa = wet.sections.find((s) => s.title === 'Фасад').items;
+  const insul = fa.find((i) => i.name.startsWith('Утепление фасада'));
+  assert.ok(insul);
+  const wool = insul.materials.find((m) => m.name.startsWith('Минвата фасадная'));
+  assert.ok(Math.abs(wool.quantity - insul.quantity * 1.5 * 1.05) < 0.1);
+  const vent = house.estimate({ facade: 'fibrocement', facadeInsulation: { material: 'eps', thickness: 100 }, city: 'Сочи' });
+  assert.ok(mats(vent).some((n) => n.startsWith('Минвата фасадная')) && !mats(vent).some((n) => n.startsWith('Пенополистирол фасадный')));
+  assert.ok(vent.assumptions.some((a) => a.includes('негорючая минвата')));
+  const plain = house.estimate({ facade: 'bark', city: 'Сочи' });
+  assert.ok(!plain.sections.find((s) => s.title === 'Фасад').items.some((i) => i.name.startsWith('Утепление фасада')));
+  // шумоизоляция — только если выбрана
+  const quiet = house.estimate({ floors: 2, sound: { partitions: true, slabs: true }, city: 'Сочи' });
+  const names = quiet.sections.flatMap((s) => s.items.map((i) => i.name));
+  assert.ok(names.some((n) => n.startsWith('Шумоизоляция перегородок')) && names.some((n) => n.startsWith('Шумоизоляция перекрытий')));
+  assert.ok(!plain.sections.flatMap((s) => s.items.map((i) => i.name)).some((n) => n.startsWith('Шумоизоляция')));
+});

@@ -133,7 +133,7 @@ struct ManualRoomView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     PrimaryButton(title: "Создать комнату", icon: "checkmark.circle") { create(plan) }
                 } else {
-                    Label("Размеры — от 0,8 до 50 м, потолок — от 1,8 до 6 м.", systemImage: "exclamationmark.triangle")
+                    Label("Размеры — от 0,8 до 50 м, потолок — от 1,8 до 8 м.", systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Theme.danger)
                 }
             }
@@ -201,7 +201,7 @@ enum PlanFromImage {
     /// Комнаты квартиры: стены по контуру, двери и окна — на ближайшей стене.
     static func plans(_ reading: PlanReading, apartment: String) -> [FloorPlan] {
         let apartmentID = UUID()
-        let height = min(6, max(2.2, reading.ceilingHeight ?? 2.7))
+        let height = min(8, max(2.2, reading.ceilingHeight ?? 2.7))
         var result: [FloorPlan] = []
         for (index, room) in reading.rooms.enumerated() {
             let polygon = room.polygon.compactMap { $0.count >= 2 && $0[0].isFinite && $0[1].isFinite ? PlanPoint(x: $0[0], y: $0[1]) : nil }

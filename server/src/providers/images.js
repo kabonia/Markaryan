@@ -34,6 +34,27 @@ export function imageEngines() {
   return list;
 }
 
+// MARK: Точность рендера — как в «прогулке по рендеру»: геометрия основы сохраняется до пикселя.
+// Основа — точный 3D‑рендер (комната, дом, скан) или фото объекта. ИИ меняет только материалы, свет и то, о чём прямо просили;
+// стены, углы, окна, двери, проёмы и предметы остаются на своих местах, прямые — прямыми, ничего не дорисовывается.
+const EXACT_RULES = ' PRECISION RULES (most important): the input is an exact technical 3D render. Keep the camera, lens, perspective and framing exactly;'
+  + ' every wall edge, corner, ceiling and floor line, window, door, opening and every object must stay at exactly the same pixel position with the same outline and size;'
+  + ' straight lines stay perfectly straight (no fisheye, no warping, no bending); do not add, remove, move, resize or reshape anything —'
+  + ' no extra furniture, plants, lamps, pictures, rugs or decor that are not in the input; only make the existing surfaces, materials and light photorealistic.'
+  + ' No people, no text, no watermark.';
+const PHOTO_RULES = ' PRECISION RULES (most important): keep the camera, lens, perspective and framing exactly as in the input image;'
+  + ' walls, corners, ceiling and floor lines, windows, doors, openings, radiators and built-in elements stay at exactly the same pixel positions and sizes;'
+  + ' straight lines stay perfectly straight (no fisheye, no warping, no bending); change only what the instructions ask (finishes, materials, furniture, decor).'
+  + ' No people, no text, no watermark.';
+/** Инструкция к правке картинки + правила точности по типу основы (3D‑рендер или фото); точечная правка «в кружке» — как есть. */
+export function precisePrompt(prompt) {
+  let p = String(prompt || '');
+  if (!p || /red circle|PRECISION RULES/i.test(p)) return p;
+  const exact = /3D (render|scan|model)|this exact house|right after renovation/i.test(p);
+  if (exact) p = p.replace(/,?\s*tasteful decor \([^)]*\)/gi, '');
+  return p + (exact ? EXACT_RULES : PHOTO_RULES);
+}
+
 const isFlux = (engine) => /flux/i.test(engine.model);
 const isGPT = (engine) => /gpt-image/i.test(engine.model);
 
