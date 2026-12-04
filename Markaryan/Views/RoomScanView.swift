@@ -48,7 +48,7 @@ struct RoomScanView: View {
 
     var body: some View {
         scanBody
-            .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .roomScan).preferredColorScheme(.light) }
+            .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .roomScan) }
             .task {
                 let intro = FeatureIntro.roomScan
                 guard !intro.hidden, !FeatureIntro.seenThisLaunch.contains(intro.rawValue) else { return }
@@ -138,7 +138,6 @@ struct RoomScanView: View {
                     }
                     .padding(.horizontal, 20).padding(.top, 12)
         }
-        .preferredColorScheme(.light)
     }
 
     private var intro: some View {
@@ -148,6 +147,7 @@ struct RoomScanView: View {
                     .frame(width: 96, height: 96).background(Theme.orange, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                 Text("Планировка за минуту").font(.system(.largeTitle, weight: .bold)).tracking(-1)
                 StepsBar(steps: ["Подготовка", "Скан", "План и дизайн"], current: 0, hint: "включите свет, откройте двери — затем «Начать сканирование»")
+                FeatureGuideCard(.roomScan)
                 Text("iPhone Pro сканирует комнату: стены, окна, двери и мебель. Получите точный план сверху с размерами, 3D‑модель и дизайн‑проект от ИИ прямо по этой планировке.").foregroundStyle(Theme.muted)
                 VStack(alignment: .leading, spacing: 10) {
                     Label("Включите свет и откройте двери", systemImage: "lightbulb")

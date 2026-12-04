@@ -167,6 +167,7 @@ struct PhotoCountView: View {
     @State private var price = ""
     @State private var shareBundle: ShareBundle?
     @State private var error: String?
+    @ObservedObject private var billing = BillingCenter.shared
 
     private var material: CountMaterial { session.material }
     private var count: Int { session.total }
@@ -204,6 +205,7 @@ struct PhotoCountView: View {
                 SectionTitle(eyebrow: "Счёт по камере", title: "Наведите камеру —\nИИ посчитает")
                 StepsBar(steps: ["Снимите", "Проверьте метки", "Итог"], current: session.parts.isEmpty ? 0 : 1,
                          hint: session.parts.isEmpty ? "наведите камеру на пачку с торца или выберите фото" : "поправьте метки касанием — итог и цена внизу")
+                FeatureGuideCard(.photoCount)
                 Text("Снимайте прямо с камеры или загружайте фото. Большую пачку снимайте по частям — итог сложится сам.").font(.subheadline).foregroundStyle(Theme.muted)
 
                 Button { showLiveCamera = true } label: {
@@ -226,6 +228,12 @@ struct PhotoCountView: View {
                     SecondaryActionLabel(title: "Загрузить фото (можно несколько частей)", icon: "photo.on.rectangle.angled")
                 }
                 .buttonStyle(PremiumPressStyle())
+                if billing.me?.enabled == true {
+                    HStack(spacing: 6) {
+                        Text("Каждый снимок:").font(.caption).foregroundStyle(Theme.muted)
+                        PaidNote(kind: "vision")
+                    }
+                }
 
                 Toggle(isOn: $session.autoDetect.animation(.snappy)) { Label("ИИ сам определит, что на фото", systemImage: "sparkles") }
                     .tint(Theme.orange).padding(14).panelCard(14)
@@ -286,7 +294,7 @@ struct PhotoCountView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if !session.detectedName.isEmpty { Text(session.detectedName.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.sky) }
                     HStack(alignment: .firstTextBaseline) {
-                        Text("\(count)").font(.system(size: 44, weight: .bold, design: .serif)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(Theme.orange)
+                        Text("\(count)").font(.system(size: 44, weight: .bold, design: .default)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(Theme.orange)
                         Text("шт.").font(.title3.weight(.semibold))
                     }
                 }
@@ -359,7 +367,7 @@ struct PhotoCountView: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ИТОГО · \(countTitle.uppercased())").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Theme.gold)
+            Text("ИТОГО · \(countTitle.uppercased())").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Theme.muted)
             row("Количество", "\(count) шт.")
             if material != .other { row("Общая длина", "\(CalculationEngine.format((totalLength * 10).rounded() / 10)) м") }
             switch material {
@@ -480,7 +488,7 @@ struct LiveCountCameraView: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(session.detectedName.isEmpty ? "ИТОГО" : session.detectedName.uppercased()).font(.caption2.weight(.bold)).tracking(1)
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(session.total)").font(.system(size: 34, weight: .bold, design: .serif)).monospacedDigit().contentTransition(.numericText())
+                            Text("\(session.total)").font(.system(size: 34, weight: .bold, design: .default)).monospacedDigit().contentTransition(.numericText())
                             Text("шт.").font(.subheadline.weight(.semibold))
                         }
                         if session.countingCount > 0 { HStack(spacing: 5) { ProgressView().controlSize(.mini).tint(.white); Text("считаем \(session.countingCount)").font(.caption2) } }
@@ -521,7 +529,6 @@ struct LiveCountCameraView: View {
             }
             .padding(.top, 8)
         }
-        .preferredColorScheme(.light)
         .onAppear {
             camera.onPhoto = { image in session.add(image, store: store) }
             camera.start()

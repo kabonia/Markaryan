@@ -51,7 +51,7 @@ import simd
 
     init(url: URL) {
         mesh = EditableMesh(url: url)
-        scene.background.contents = UIColor(red: 0.07, green: 0.12, blue: 0.10, alpha: 1)
+        scene.background.contents = UIColor(red: 0.075, green: 0.08, blue: 0.095, alpha: 1)
         if let mesh {
             content = mesh.node()
             scene.rootNode.addChildNode(content)
@@ -214,7 +214,7 @@ struct MeshEditorSceneView: UIViewRepresentable {
         view.scene = model.scene
         view.autoenablesDefaultLighting = true
         view.antialiasingMode = .multisampling4X
-        view.backgroundColor = UIColor(red: 0.07, green: 0.12, blue: 0.10, alpha: 1)
+        view.backgroundColor = UIColor(red: 0.075, green: 0.08, blue: 0.095, alpha: 1)
         view.defaultCameraController.interactionMode = .orbitTurntable
         view.defaultCameraController.inertiaEnabled = true
         if let mesh = model.mesh {
@@ -277,7 +277,7 @@ struct MeshEditorView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.07, green: 0.12, blue: 0.10).ignoresSafeArea()
+            Color(red: 0.075, green: 0.08, blue: 0.095).ignoresSafeArea()
             if model.mesh != nil {
                 MeshEditorSceneView(model: model, tool: tool, pixels: pixels).ignoresSafeArea()
             } else {

@@ -158,8 +158,48 @@ struct HouseResultView: View {
     @State private var imperial = Units.imperial
     @State private var snapshotter = SceneSnapshotter()
     @State private var proStudio = false
+    /// Какая карточка цифр открыта: 0 — размеры, 1 — крыша, 2 — проёмы, 3 — площади.
+    @State private var section = 0
 
     private var result: HouseResult { scan.result ?? HouseResult() }
+    private var unitTitle: String { imperial ? "Футы" : "Метры" }
+
+    /// Вкладки цифр обмера; «Проёмы» — только когда окна и двери найдены.
+    private var sectionTabs: [StudioTab<Int>] {
+        var tabs: [StudioTab<Int>] = [StudioTab(0, "Размеры", "ruler"), StudioTab(1, "Крыша", "triangle")]
+        if !(result.openings ?? []).isEmpty { tabs.append(StudioTab(2, "Проёмы", "window.vertical.closed")) }
+        tabs.append(StudioTab(3, "Площади", "square.dashed"))
+        return tabs
+    }
+
+    @ViewBuilder private var sectionContent: some View {
+        switch section {
+        case 0: dimensions
+        case 1: roof
+        case 2: openings
+        default: areas
+        }
+    }
+
+    /// Что делать с макетом дальше: двойник, студия, смета и картинка, сохранение в проект.
+    @ViewBuilder private var nextBlock: some View {
+        SectionTitle(eyebrow: "Что дальше", title: "Двойник, студия и смета").padding(.top, 6)
+        NavigationLink { HouseTwinEntry(result: result) } label: { HouseTwinCard() }
+            .buttonStyle(PremiumCardPressStyle())
+        Button { Haptics.tap(); proStudio = true } label: { ProStudioCard(subtitle: "Дом снаружи: фасад, кровля, окна, забор, участок и солнце по часам — и фотореализм этого вида.") }
+            .buttonStyle(PremiumCardPressStyle())
+            .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(house: result, startOutside: true) }
+        HouseNextSteps(result: result, snapshotter: snapshotter, hasModel: scan.hasModel)
+        SaveToObjectButton(kind: .houseScan, id: scan.id, title: "3D‑обмер дома",
+                           subtitle: result.footprintArea.map { "Пятно застройки \(Units.area($0))" })
+    }
+
+    /// Цифры обмера — по вкладкам, а не четырьмя карточками подряд.
+    @ViewBuilder private var measuresBlock: some View {
+        SectionTitle(eyebrow: "Из обмера", title: "Размеры дома").padding(.top, 6)
+        StudioTabs(sectionTabs, selection: $section, vertical: true)
+        sectionContent
+    }
 
     var body: some View {
         ScrollView {
@@ -171,19 +211,12 @@ struct HouseResultView: View {
                             .background(Theme.goldTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                 }
+                StepsBar(steps: ["Обмер", "Макет", "3D и рендер", "Смета"], current: 1,
+                         hint: "Проверьте размеры, затем откройте двойник дома или посчитайте смету.")
                 model
-                NavigationLink { HouseTwinEntry(result: result) } label: { HouseTwinCard() }
-                    .buttonStyle(PremiumCardPressStyle())
-                Button { Haptics.tap(); proStudio = true } label: { ProStudioCard(subtitle: "Дом снаружи: фасад, кровля, окна, забор, участок и солнце по часам — и фотореализм этого вида.") }
-                    .buttonStyle(PremiumCardPressStyle())
-                    .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(house: result, startOutside: true) }
-                HouseNextSteps(result: result, snapshotter: snapshotter, hasModel: scan.hasModel)
-                SaveToObjectButton(kind: .houseScan, id: scan.id, title: "3D‑обмер дома",
-                                   subtitle: result.footprintArea.map { "Пятно застройки \(Units.area($0))" })
-                dimensions
-                roof
-                openings
-                areas
+                FeatureGuideCard(.houseResult)
+                nextBlock
+                measuresBlock
                 parcel
                 quality
             }
@@ -197,8 +230,11 @@ struct HouseResultView: View {
         .task { await loadModel() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(imperial ? "ft → м" : "м → ft") { imperial.toggle(); Units.imperial = imperial }
-                    .font(.subheadline.weight(.semibold))
+                Button { imperial.toggle(); Units.imperial = imperial } label: {
+                    Label(unitTitle.tr, systemImage: "arrow.left.arrow.right").labelStyle(.titleAndIcon)
+                }
+                .font(.subheadline.weight(.semibold))
+                .accessibilityHint(Text("Переключить метры и футы"))
             }
         }
         .id(imperial)
@@ -208,7 +244,7 @@ struct HouseResultView: View {
 
     private var model: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(red: 0.13, green: 0.17, blue: 0.16))
+            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.panel)
             if let modelURL {
                 HouseModelView(url: modelURL, snapshotter: snapshotter).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             } else if let modelError {
@@ -218,8 +254,15 @@ struct HouseResultView: View {
             }
         }
         .frame(height: 300)
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1).allowsHitTesting(false))
         .overlay(alignment: .bottomLeading) {
-            Text("Крутите пальцем, щипок — масштаб").font(.caption2).foregroundStyle(.white.opacity(0.7)).padding(10)
+            // Подсказка жестов — только когда модель на экране.
+            if modelURL != nil {
+                Label("Крутите пальцем, щипок — масштаб", systemImage: "hand.draw")
+                    .font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 6).background(Color.black.opacity(0.5), in: Capsule()).padding(10)
+                    .allowsHitTesting(false)
+            }
         }
     }
 
@@ -232,7 +275,7 @@ struct HouseResultView: View {
 
     private var dimensions: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("РАЗМЕРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("РАЗМЕРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             if let shape = result.shapeTitle, let sides = result.footprint?.polygon?.sides {
                 Text("\(shape.tr) дом: стороны \(sides.map { Units.length($0) }.joined(separator: " · "))")
                     .font(.footnote).foregroundStyle(Theme.muted)
@@ -270,8 +313,8 @@ struct HouseResultView: View {
 
     private var roof: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("КРЫША").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-            Text(result.roofTitle.tr).font(.system(.title3, design: .serif, weight: .bold))
+            Text("КРЫША").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(result.roofTitle.tr).font(.system(.title3, design: .default, weight: .bold))
             Text("Входит в этот обмер: высота и уклон — по стенам и фото обхода, кровля и детали — по снимкам крыши.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             MeasureRow(title: "Высота конька", measure: result.roof?.ridgeHeight, unit: "м")
@@ -305,7 +348,7 @@ struct HouseResultView: View {
         let list = result.openings ?? []
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("ОКНА И ДВЕРИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("ОКНА И ДВЕРИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 if let s = result.openingsSummary {
                     Text("Окон: \(s.windows ?? 0) · дверей: \(s.doors ?? 0) · площадь проёмов \(Units.area(s.area ?? 0))")
                         .font(.subheadline.weight(.semibold))
@@ -333,7 +376,7 @@ struct HouseResultView: View {
 
     private var areas: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ПЛОЩАДИ ДЛЯ СМЕТЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ПЛОЩАДИ ДЛЯ СМЕТЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             if let a = result.footprintArea { infoLine("Пятно застройки", Units.area(a)) }
             if let p = result.perimeter { infoLine("Периметр (отмостка, цоколь)", Units.run(p)) }
             if let a = result.roofArea { infoLine(result.hasOverhangs ? "Кровля (со свесами)" : "Кровля (без свесов)", Units.area(a)) }
@@ -350,7 +393,7 @@ struct HouseResultView: View {
     @ViewBuilder private var parcel: some View {
         if let stored = ParcelStore.load(), let building = result.siteBuilding(parcel: stored) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("УЧАСТОК \(stored.cadNumber)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("УЧАСТОК \(stored.cadNumber)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ForEach(ParcelRules.check(parcel: stored, buildings: [building])) { FindingRow(finding: $0) }
                 Text("Предварительно: дом поставлен на карту по GPS и компасу (±5–15 м). Точная привязка — по двум углам участка, на этапе «Участок».")
                     .font(.caption).foregroundStyle(Theme.muted)
@@ -427,7 +470,7 @@ struct HouseModelView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
-        view.backgroundColor = UIColor(red: 0.13, green: 0.17, blue: 0.16, alpha: 1)
+        view.backgroundColor = UIColor(Theme.panel)
         view.allowsCameraControl = true
         view.autoenablesDefaultLighting = true
         view.antialiasingMode = .multisampling4X

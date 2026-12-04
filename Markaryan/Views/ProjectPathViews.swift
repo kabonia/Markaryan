@@ -35,9 +35,16 @@ struct FeatureLauncher: ViewModifier {
     @State private var live360: HomeLiveWalk?
     @State private var studio: HomeLiveWalk?
     @State private var demoTour = false
+    /// Пояснение перед действием: «это пример» или «сначала добавьте комнату» — вместо молчаливого перехода.
+    @State private var note: LauncherNote?
 
     func body(content: Content) -> some View {
         content
+            .sheet(item: $note) { kind in
+                LauncherNoteSheet(kind: kind, onScan: { scanFromNote() }, onContinue: { continueFromNote(kind) })
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
             .onChange(of: open) { _, item in
                 guard let item else { return }
                 open = nil
@@ -45,7 +52,7 @@ struct FeatureLauncher: ViewModifier {
             }
             .navigationDestination(item: $push) { id in FeatureScreen(id: id) }
             .fullScreenCover(item: $watch) { start in
-                LiveShowcaseView(start: start.item, step: start.step) { item in
+                LiveShowcaseView(start: start.item, step: start.step, demoItems: demoItems) { item in
                     watch = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { open = item }
                 }
@@ -67,7 +74,7 @@ struct FeatureLauncher: ViewModifier {
                     if let video = DemoCine.video("demo-walk") {
                         CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Пример кино‑прогулки".tr)
                     } else {
-                        PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Пример фото‑тура".tr)
+                        PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Пример: кадры прогулки".tr)
                     }
                 }
             }
@@ -79,18 +86,214 @@ struct FeatureLauncher: ViewModifier {
         case "scan": store.showRoomScan = true
         case "house": store.showHouseScan = true
         case "ar": store.showAR = true
-        case "live360": live360 = HomeLiveWalk.latest(store)
-        case "studio": studio = HomeLiveWalk.latest(store)
+        case "live360":
+            // Своих комнат с дизайном нет — сначала честно говорим, что откроется пример.
+            if HomeLiveWalk.usesDemo(store) { note = .demoWalk } else { live360 = HomeLiveWalk.latest(store) }
+        case "studio":
+            if HomeLiveWalk.usesDemo(store) { note = .demoStudio } else { studio = HomeLiveWalk.latest(store) }
         case "walk":
-            if DemoRenders.apartment != nil { demoTour = true } else { store.tab = 2 }
+            if DemoRenders.apartment != nil {
+                demoTour = true
+            } else if plan == nil {
+                note = .needRoom
+            } else {
+                store.tab = 2
+            }
         case "helper": HelperCenter.shared.isOpen = true
-        case "apartment": store.tab = 2
+        case "apartment":
+            if plan == nil { note = .needRoom } else { store.tab = 2 }
         case "roomDesign", "market", "roomMaterials":
-            // Дизайн, цены и материалы — внутри комнаты: открываем последнюю, нет комнат — вкладку «Дизайн».
-            if let plan { store.planToOpen = plan.id }
-            store.tab = 2
+            // Дизайн, цены и материалы — внутри комнаты: открываем последнюю; нет комнат — объясняем, что сначала нужна комната.
+            if let plan {
+                store.planToOpen = plan.id
+                store.tab = 2
+            } else {
+                note = .needRoom
+            }
         default: push = item.id
         }
+    }
+
+    /// Какие функции витрины сейчас откроют пример, а не своё.
+    @MainActor private var demoItems: Set<String> {
+        HomeLiveWalk.usesDemo(store) ? ["live360", "studio"] : []
+    }
+
+    /// «Сканировать» из пояснения: закрываем лист и открываем скан комнаты.
+    @MainActor private func scanFromNote() {
+        note = nil
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            store.showRoomScan = true
+        }
+    }
+
+    /// Второе действие пояснения: посмотреть пример или перейти на вкладку «Дизайн».
+    @MainActor private func continueFromNote(_ kind: LauncherNote) {
+        note = nil
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            switch kind {
+            case .demoWalk: live360 = HomeLiveWalk.latest(store)
+            case .demoStudio: studio = HomeLiveWalk.latest(store)
+            case .needRoom: store.tab = 2
+            }
+        }
+    }
+}
+
+/// Что объяснить перед тем, как открыть функцию.
+enum LauncherNote: String, Identifiable {
+    case demoWalk, demoStudio, needRoom
+    var id: String { rawValue }
+
+    var isDemo: Bool { self != .needRoom }
+    var icon: String {
+        switch self {
+        case .demoWalk: return "figure.walk"
+        case .demoStudio: return "cube.transparent"
+        case .needRoom: return "square.dashed"
+        }
+    }
+    var title: String {
+        switch self {
+        case .demoWalk, .demoStudio: return "Это пример квартиры"
+        case .needRoom: return "Здесь нужна ваша комната"
+        }
+    }
+    var text: String {
+        switch self {
+        case .demoWalk, .demoStudio: return "Это пример: отсканируйте свою комнату — рендер будет по ней"
+        case .needRoom: return "Сначала добавьте комнату — «Сканировать» или «Ввести размеры»."
+        }
+    }
+    var detail: String {
+        switch self {
+        case .demoWalk, .demoStudio: return "Смотреть и ходить по примеру можно бесплатно. Платные рендеры здесь нарисуют чужую квартиру — кредиты лучше потратить на свою."
+        case .needRoom: return "Дизайн, материалы и цены считаются по размерам комнаты. Скан занимает около минуты."
+        }
+    }
+    var continueTitle: String {
+        switch self {
+        case .demoWalk, .demoStudio: return "Смотреть пример"
+        case .needRoom: return "Ввести размеры"
+        }
+    }
+    var continueIcon: String {
+        switch self {
+        case .demoWalk, .demoStudio: return "play.fill"
+        case .needRoom: return "ruler"
+        }
+    }
+}
+
+/// Метка «Пример» на карточках и экранах, которые открывают образец, а не своё.
+struct DemoBadge: View {
+    var body: some View {
+        Text("ПРИМЕР").font(.system(size: 10, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Theme.accentGradient, in: Capsule())
+            .fixedSize()
+            .accessibilityLabel(Text("Пример"))
+    }
+}
+
+/// Лист‑пояснение перед функцией: что сейчас откроется и что лучше сделать сначала.
+struct LauncherNoteSheet: View {
+    let kind: LauncherNote
+    var onScan: () -> Void
+    var onContinue: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: kind.icon).font(.title2.weight(.semibold)).foregroundStyle(Theme.orange)
+                        .frame(width: 52, height: 52)
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    if kind.isDemo { DemoBadge() }
+                    Spacer(minLength: 0)
+                }
+                Text(kind.title.tr).font(.title2.bold()).tracking(-0.4).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(kind.text.tr).font(.body).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(kind.detail.tr).font(.footnote).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                PrimaryButton(title: "Сканировать", icon: "camera.metering.matrix", action: onScan)
+                    .padding(.top, 6)
+                Button { Haptics.tap(); onContinue() } label: {
+                    SecondaryActionLabel(title: kind.continueTitle, icon: kind.continueIcon)
+                }
+                .buttonStyle(PremiumPressStyle())
+            }
+            .padding(20)
+            .padding(.top, 10)
+        }
+        .background(Theme.background)
+    }
+}
+
+/// «С чего начнём?» — три понятных пути вместо витрины: комната, дом или смета по документам.
+struct ProjectStartSheet: View {
+    var onPick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Выберите, что у вас. Дальше приложение поведёт по шагам.")
+                        .font(.subheadline).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 4)
+                    path(id: "scan", icon: "camera.metering.matrix", title: "Ремонт комнаты",
+                         text: "Обойдите комнату с iPhone — получите план, дизайн и смету.",
+                         steps: "Скан → дизайн → смета")
+                    path(id: "house", icon: "house.lodge.fill", title: "Дом",
+                         text: "Обойдите дом снаружи — 3D‑модель с размерами стен, крыши и фасадов.",
+                         steps: "Обход → 3D‑модель → смета дома")
+                    path(id: "docs", icon: "doc.text.magnifyingglass", title: "Смета по документам",
+                         text: "Загрузите чертежи или задание — ИИ посчитает объёмы и цены вашего города.",
+                         steps: "Файлы → расчёт → предложение PDF")
+                    InfoNote(text: "Нет iPhone Pro с лидаром? Комнату можно ввести по размерам на вкладке «Дизайн».")
+                        .padding(.top, 4)
+                }
+                .padding(20)
+            }
+            .background(Theme.background)
+            .navigationTitle("С чего начнём?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func path(id: String, icon: String, title: String, text: String, steps: String) -> some View {
+        Button { Haptics.tap(); onPick(id) } label: {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 48, height: 48)
+                    .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
+                    Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(steps.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.orange)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted.opacity(0.55))
+                    .padding(.top, 4)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .panelCard(20)
+        }
+        .buttonStyle(PremiumCardPressStyle())
     }
 }
 
@@ -154,10 +357,10 @@ struct HomeProjectPath: View {
                         Text("Все функции")
                         Image(systemName: "chevron.right").font(.caption.weight(.bold))
                     }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.gold)
+                    .font(.body).foregroundStyle(Theme.orange)
                 }
             }
-            .padding(.top, 6)
+            .padding(.top, 18)
             ForEach(ShowcaseStep.allCases) { step in
                 Button { Haptics.tap(); onStep(step) } label: {
                     HomeStepCard(step: step, status: done.contains(step) ? .done : step == now ? .now : .next, live: step == now && !paused)
@@ -178,17 +381,17 @@ struct HomeWelcomeCard: View {
         ZStack(alignment: .topLeading) {
             ShowcaseVideo(name: "w1-living", active: !paused)
             LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.22),
-                                   .init(color: .clear, location: 0.34), .init(color: Color(red: 0.02, green: 0.06, blue: 0.05).opacity(0.93), location: 0.78)],
+                                   .init(color: .clear, location: 0.26), .init(color: Color.black.opacity(0.88), location: 0.62)],
                            startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 10) {
                 Text(String(format: "ДОБРО ПОЖАЛОВАТЬ В %@".tr, Brand.name.uppercased()))
-                    .font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
+                    .font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.85))
                 Spacer(minLength: 0)
                 Text("Ремонт и стройка — увидеть, посчитать, проконтролировать")
-                    .font(.system(size: 27, weight: .bold, design: .serif)).foregroundStyle(.white)
+                    .font(.system(size: 28, weight: .bold)).tracking(-0.5).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("Как:").font(.subheadline.weight(.bold)).foregroundStyle(Theme.goldLight)
+                    Text("Как:").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                     Text("4 шага — от замера камерой до приёмки работ. Каждый можно посмотреть вживую.")
                         .font(.subheadline).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
                 }
@@ -201,31 +404,29 @@ struct HomeWelcomeCard: View {
                     }
                 }
                 Button(action: onStart) {
-                    Text("Начать свой проект").font(.headline).foregroundStyle(Theme.ink)
-                        .frame(maxWidth: .infinity).frame(height: 52)
-                        .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .shadow(color: Lux.goldMid.opacity(0.4), radius: 12, y: 5)
+                    Text("Начать свой проект").font(.headline).foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity).frame(height: 54)
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(PremiumPressStyle())
                 .padding(.top, 4)
                 Button(action: onWatch) {
                     HStack(spacing: 8) {
-                        Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+                        Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
                             .frame(width: 24, height: 24).background(.white, in: Circle())
                         Text("Сначала посмотреть, что умеет").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                     }
-                    .frame(maxWidth: .infinity).frame(height: 48)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.3), lineWidth: 1))
+                    .frame(maxWidth: .infinity).frame(height: 50)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .environment(\.colorScheme, .dark)
                 }
                 .buttonStyle(PremiumPressStyle())
             }
             .padding(18)
         }
-        .frame(height: 540)
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
+        .frame(height: 500)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 16, y: 8)
     }
 }
 
@@ -248,14 +449,14 @@ struct HomePathProgress: View {
             ZStack {
                 Circle().stroke(Theme.ink.opacity(0.08), lineWidth: 7)
                 Circle().trim(from: 0, to: shown ? fraction : 0)
-                    .stroke(LinearGradient(colors: [Theme.success, Lux.goldMid], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    .stroke(Theme.orange,
                             style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Text("\(done.count)/\(ShowcaseStep.allCases.count)").font(.system(size: 17, weight: .bold, design: .serif)).foregroundStyle(Theme.ink)
+                Text("\(done.count)/\(ShowcaseStep.allCases.count)").font(.system(size: 17, weight: .bold, design: .default)).foregroundStyle(Theme.ink)
             }
             .frame(width: 58, height: 58)
             VStack(alignment: .leading, spacing: 3) {
-                Text("МОЙ ПРОЕКТ").font(.caption2.weight(.heavy)).tracking(1.3).foregroundStyle(Theme.gold)
+                Text("МОЙ ПРОЕКТ").font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(Theme.muted)
                 Text(name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
                 Text(status).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
             }
@@ -263,8 +464,7 @@ struct HomePathProgress: View {
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
         }
         .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+        .panelCard(22)
         .onAppear { withAnimation(.easeOut(duration: 1.1).delay(0.2)) { shown = true } }
     }
 }
@@ -286,15 +486,15 @@ struct HomeStepCard: View {
                            startPoint: .leading, endPoint: .trailing)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text("\(step.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("\(step.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
                         .frame(width: 24, height: 24).background(Lux.goldGradient, in: Circle())
-                    Text(String(format: "ШАГ %lld".tr, step.number)).font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
+                    Text(String(format: "ШАГ %lld".tr, step.number)).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.85))
                 }
-                Text(step.title.tr).font(.system(size: 25, weight: .bold, design: .serif)).foregroundStyle(.white).padding(.top, 3)
+                Text(step.title.tr).font(.system(size: 25, weight: .bold, design: .default)).foregroundStyle(.white).padding(.top, 3)
                 Text(step.lead.tr).font(.footnote).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
                 Spacer(minLength: 6)
                 HStack(spacing: 7) {
-                    Image(systemName: "play.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.ink)
+                    Image(systemName: "play.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.paperInk)
                         .frame(width: 20, height: 20).background(.white, in: Circle())
                     Text(String(format: "%lld функций — смотреть вживую".tr, step.items.count)).font(.caption.weight(.heavy)).foregroundStyle(.white)
                 }
@@ -308,20 +508,20 @@ struct HomeStepCard: View {
         .frame(height: 158)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay {
-            if status == .now { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 2) }
+            if status == .now { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.orange, lineWidth: 3) }
         }
-        .shadow(color: status == .now ? Lux.goldMid.opacity(0.35) : .black.opacity(0.14), radius: status == .now ? 16 : 12, y: 8)
+        .shadow(color: .black.opacity(status == .now ? 0.16 : 0.08), radius: 12, y: 6)
         .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var badge: some View {
         switch status {
         case .done:
-            Label("Готово", systemImage: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(.white)
+            Label("Готово", systemImage: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.success.opacity(0.92), in: Capsule())
         case .now:
-            Text("Сейчас").font(.caption2.weight(.heavy)).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 9).padding(.vertical, 5).background(Lux.goldGradient, in: Capsule())
+            Text("Сейчас").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.orange, in: Capsule())
         case .next:
             Text("Дальше").font(.caption2.weight(.heavy)).foregroundStyle(.white)
                 .padding(.horizontal, 9).padding(.vertical, 5).background(.white.opacity(0.2), in: Capsule())
@@ -352,8 +552,8 @@ struct AllFeaturesView: View {
                 ForEach(steps) { step in
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 10) {
-                            Text("\(step.number)").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
-                                .frame(width: 32, height: 32).background(Lux.goldGradient, in: Circle())
+                            Text("\(step.number)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                                .frame(width: 32, height: 32).background(Theme.orange, in: Circle())
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(String(format: "Шаг %lld · %@".tr, step.number, step.title.tr)).font(.headline).foregroundStyle(Theme.ink)
                                 Text(step.lead.tr).font(.caption).foregroundStyle(Theme.muted)
@@ -392,8 +592,8 @@ struct AllFeaturesView: View {
                         HStack(spacing: 6) {
                             Text(item.name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                             if let tag = item.tag {
-                                Text(tag.tr.uppercased()).font(.system(size: 9, weight: .heavy)).tracking(0.6).foregroundStyle(Theme.ink)
-                                    .padding(.horizontal, 6).padding(.vertical, 2).background(Lux.goldGradient, in: Capsule())
+                                Text(tag.tr.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.5).foregroundStyle(Theme.orange)
+                                    .padding(.horizontal, 6).padding(.vertical, 3).background(Theme.accentTint, in: Capsule())
                                     .fixedSize()
                             }
                         }
@@ -409,8 +609,8 @@ struct AllFeaturesView: View {
                 Haptics.tap()
                 if let onWatch { onWatch(item) } else { watch = ShowcaseStart(item: item.id, step: item.step) }
             } label: {
-                Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
-                    .frame(width: 36, height: 36).background(Lux.goldGradient, in: Circle())
+                Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.orange)
+                    .frame(width: 36, height: 36).background(Theme.accentTint, in: Circle())
             }
             .buttonStyle(PremiumPressStyle())
             .accessibilityLabel(String(format: "Посмотреть вживую: %@".tr, item.name.tr))
@@ -422,7 +622,7 @@ struct AllFeaturesView: View {
     private var tariffs: some View {
         NavigationLink { BillingView() } label: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("ТАРИФЫ И КРЕДИТЫ").font(.caption.weight(.heavy)).tracking(1.3).foregroundStyle(Theme.gold)
+                Text("ТАРИФЫ И КРЕДИТЫ").font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(Theme.muted)
                 Text("Что бесплатно, что за кредиты, подписка и пакеты — на одном экране").font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 5) {
@@ -454,5 +654,107 @@ struct ShowcaseThumb: View {
             let loaded = await ShowcaseMedia.image(name, maxPixel: 220)
             withAnimation(.easeOut(duration: 0.25)) { image = loaded }
         }
+    }
+}
+
+
+// MARK: - Поиск по приложению: функции, комнаты, расчёты, сметы и задачи — одной строкой.
+
+struct AppSearchView: View {
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var docs = DocEstimateCenter.shared
+    @State private var query = ""
+    @State private var open: ShowcaseItem?
+    @State private var watch: ShowcaseStart?
+
+    private var needle: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
+    private func hit(_ texts: String...) -> Bool {
+        needle.isEmpty || texts.contains { $0.lowercased().contains(needle) || $0.tr.lowercased().contains(needle) }
+    }
+
+    private var features: [ShowcaseItem] { ShowcaseItem.all.filter { hit($0.name, $0.why) } }
+    private var calculators: [CalculationKind] { CalculationKind.allCases.filter { hit($0.title, $0.summary) } }
+    private var rooms: [FloorPlan] { needle.isEmpty ? [] : store.floorPlans.filter { hit($0.name) } }
+    private var calculations: [SavedCalculation] { needle.isEmpty ? [] : store.calculations.filter { hit($0.kind.title, $0.object) } }
+    private var estimates: [DocEstimateCenter.Saved] { needle.isEmpty ? [] : docs.saved.filter { hit($0.title, $0.city) } }
+    private var tasks: [ProjectTask] { needle.isEmpty ? [] : store.projectTasks.filter { hit($0.title, $0.notes) } }
+    private var empty: Bool { features.isEmpty && calculators.isEmpty && rooms.isEmpty && calculations.isEmpty && estimates.isEmpty && tasks.isEmpty }
+
+    var body: some View {
+        List {
+            if empty {
+                ContentUnavailableView.search(text: query)
+            }
+            if !rooms.isEmpty {
+                Section("Комнаты") {
+                    ForEach(rooms) { plan in
+                        Button { store.tab = 2; store.planToOpen = plan.id } label: {
+                            row("square.split.bottomrightquarter", plan.name.tr, "\(CalculationEngine.format((plan.area * 10).rounded() / 10)) м²")
+                        }
+                    }
+                }
+            }
+            if !estimates.isEmpty {
+                Section("Сметы") {
+                    ForEach(estimates) { item in
+                        NavigationLink { DocEstimateResultLoader(id: item.id) } label: {
+                            row("doc.richtext", item.title, "\(item.city) · \(CalculationEngine.money(item.total))")
+                        }
+                    }
+                }
+            }
+            if !calculations.isEmpty {
+                Section("Мои расчёты") {
+                    ForEach(calculations) { item in
+                        NavigationLink { SavedCalculationView(item: item) } label: {
+                            row(item.kind.icon, item.kind.title.tr, "\(item.object) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
+                        }
+                    }
+                }
+            }
+            if !tasks.isEmpty {
+                Section("Задачи") {
+                    ForEach(tasks) { task in
+                        NavigationLink { ProjectTasksView() } label: {
+                            row(task.status == .done ? "checkmark.circle.fill" : "circle", task.title,
+                                task.dueDate.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
+                        }
+                    }
+                }
+            }
+            if !features.isEmpty {
+                Section("Функции") {
+                    ForEach(features) { item in
+                        Button { Haptics.tap(); open = item } label: { row("sparkles", item.name.tr, item.why.tr) }
+                    }
+                }
+            }
+            if !calculators.isEmpty {
+                Section("Калькуляторы") {
+                    ForEach(calculators) { kind in
+                        NavigationLink { CalculatorView(kind: kind) } label: { row(kind.icon, kind.title.tr, kind.summary.tr) }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Функция, комната, смета, задача"))
+        .navigationTitle("Поиск").navigationBarTitleDisplayMode(.inline)
+        .modifier(FeatureLauncher(open: $open, watch: $watch))
+    }
+
+    private func row(_ icon: String, _ title: String, _ subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
+                .frame(width: 34, height: 34).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(2) }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
     }
 }

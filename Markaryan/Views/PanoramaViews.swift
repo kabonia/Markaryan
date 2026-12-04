@@ -297,7 +297,7 @@ struct PanoramaCaptureView: View {
             HStack { Spacer(); cancelButton }.padding(.horizontal, 16).padding(.top, 8)
             Spacer()
             VStack(alignment: .leading, spacing: 14) {
-                Text("Как снять панораму 360°").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                Text("Как снять панораму 360°").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                 step("figure.stand", "Встаньте в центр комнаты. Держите телефон вертикально, на уровне глаз.")
                 step("arrow.triangle.2.circlepath", "Не сходите с места: поворачивайтесь сами, а телефон вращайте вокруг его камеры, не вытягивая руку.")
                 step("scope", "Наведите белое кольцо на золотую точку и замрите — кольцо заполнится, кадр снимется сам.")
@@ -345,7 +345,7 @@ struct PanoramaCaptureView: View {
                 }
             }
             if let hint = model.hint {
-                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.danger.opacity(0.85), in: Capsule())
                     .padding(.horizontal, 16)
             }
@@ -507,7 +507,7 @@ struct PanoramaSection: View {
             .buttonStyle(PremiumPressStyle())
             .disabled(!ARWorldTrackingConfiguration.isSupported)
             if !items.isEmpty {
-                Text("МОИ ПАНОРАМЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("МОИ ПАНОРАМЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(items) { item in

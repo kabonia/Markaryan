@@ -63,6 +63,7 @@ struct FinishTryOnView: View {
     @State private var captured: UIImage?
     @State private var share: SharedFile?
     @State private var saved = false
+    @State private var addedToProject = false
 
     private var nothingChosen: Bool { wall == nil && floor == nil && ceiling == nil }
 
@@ -264,9 +265,44 @@ struct FinishTryOnView: View {
                 }
                 .buttonStyle(.plain)
             }
+            nextSteps(before: before, after: after)
         }
         .padding(16)
         .panelCard(22)
+    }
+
+    /// Пол из плитки считает калькулятор плитки; остальные полы — по размерам комнаты.
+    private var tileFloorChosen: Bool { floor?.id.hasPrefix("tile") ?? false }
+
+    /// Что дальше после примерки: посчитать материал для выбранной отделки и положить фото в проект.
+    private func nextSteps(before: UIImage, after: UIImage) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("ЧТО ДАЛЬШЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.orange)
+            if wall != nil {
+                NavigationLink { CalculatorView(kind: .paint) } label: {
+                    SecondaryActionLabel(title: "Посчитать краску для стен", icon: "paintbrush.fill")
+                }
+                .buttonStyle(PremiumPressStyle())
+            }
+            if tileFloorChosen {
+                NavigationLink { CalculatorView(kind: .tiles) } label: {
+                    SecondaryActionLabel(title: "Посчитать плитку для пола", icon: "square.grid.3x3.fill")
+                }
+                .buttonStyle(PremiumPressStyle())
+            }
+            if wall == nil && !tileFloorChosen {
+                NavigationLink { PhotoRoomView(initialPhotos: [before]) } label: {
+                    SecondaryActionLabel(title: "Размеры и материалы по этому фото", icon: "ruler")
+                }
+                .buttonStyle(PremiumPressStyle())
+            }
+            Button { addToProject(after) } label: {
+                SecondaryActionLabel(title: addedToProject ? "В проекте" : "В проект", icon: addedToProject ? "checkmark" : "folder.badge.plus")
+            }
+            .buttonStyle(PremiumPressStyle())
+            .disabled(addedToProject)
+        }
+        .padding(.top, 4)
     }
 
     // MARK: Действия
@@ -276,6 +312,15 @@ struct FinishTryOnView: View {
         result = nil
         error = nil
         saved = false
+        addedToProject = false
+    }
+
+    private func addToProject(_ image: UIImage) {
+        do {
+            try store.addProjectPhoto(image, caption: "Примерка отделки".tr + ": " + chosenSummary)
+            addedToProject = true
+            Haptics.success()
+        } catch { self.error = error.localizedDescription }
     }
 
     private func load(_ item: PhotosPickerItem?) async {
@@ -294,6 +339,7 @@ struct FinishTryOnView: View {
         guard let source, progress == nil else { return }
         error = nil
         saved = false
+        addedToProject = false
         progress = 0.02
         stage = "Нейросеть находит стены, пол и потолок".tr
         UIApplication.shared.isIdleTimerDisabled = true
@@ -363,7 +409,7 @@ struct FinishTryOnPromo: View {
             if compact {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Примерка отделки").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                        Text("Примерка отделки").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                         Text("Краска, пол и потолок — на фото вашей комнаты, со светом и тенями как в жизни").font(.caption).foregroundStyle(Theme.muted)
                             .multilineTextAlignment(.leading)
                     }

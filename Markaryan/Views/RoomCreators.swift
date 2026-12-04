@@ -10,39 +10,187 @@ struct StepsBar: View {
     var hint: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-        HStack(spacing: 6) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, title in
-                HStack(spacing: 5) {
-                    ZStack {
-                        Circle().fill(index < current ? Theme.success : (index == current ? Theme.orange : Theme.panelRaised))
-                        if index < current {
-                            Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.white)
-                        } else {
-                            Text("\(index + 1)").font(.system(size: 11, weight: .heavy)).foregroundStyle(index == current ? Theme.onAccent : Theme.muted)
-                        }
-                    }
-                    .frame(width: 20, height: 20)
-                    Text(title.tr).font(.caption2.weight(index == current ? .bold : .medium))
-                        .foregroundStyle(index == current ? Theme.ink : Theme.muted).lineLimit(1).minimumScaleFactor(0.75)
-                }
-                if index < steps.count - 1 {
-                    Rectangle().fill(index < current ? Theme.success.opacity(0.6) : Theme.stroke).frame(height: 1.5).frame(maxWidth: 24)
+        let safe = min(max(current, 0), max(steps.count - 1, 0))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(String(format: "Шаг %lld из %lld".tr, safe + 1, steps.count))
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.orange)
+                Spacer(minLength: 8)
+                if safe < steps.count - 1 {
+                    Text(String(format: "Дальше: %@".tr, steps[safe + 1].tr))
+                        .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
-        }
-        .frame(maxWidth: .infinity)
-            if let hint, steps.indices.contains(current) {
-                Text(String(format: "Шаг %lld из %lld: %@".tr, current + 1, steps.count, hint.tr))
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+            if steps.indices.contains(safe) {
+                Text(steps[safe].tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 5) {
+                ForEach(steps.indices, id: \.self) { index in
+                    Capsule().fill(index < safe ? Theme.success : (index == safe ? Theme.orange : Theme.panelRaised))
+                        .frame(height: 5)
+                }
+            }
+            if let hint {
+                Text(hint.tr.prefix(1).uppercased() + hint.tr.dropFirst())
+                    .font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .frame(maxWidth: .infinity)
-        .panelCard(14)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panelCard(20)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: current)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(format: "Шаг %lld из %lld: %@".tr, current + 1, steps.count, steps.indices.contains(current) ? steps[current].tr : ""))
+    }
+}
+
+/// Кнопка инструмента: значок над подписью — для панелей студии и редакторов.
+struct ToolTileLabel: View {
+    let title: String
+    let icon: String
+    var body: some View {
+        VStack(spacing: 7) {
+            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.orange).frame(height: 26)
+            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 12).padding(.horizontal, 4)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Вкладки студии: значок и подпись, золотая «таблетка» переезжает под выбранную.
+struct StudioTab<Value: Hashable>: Identifiable {
+    let value: Value
+    let title: String
+    let icon: String
+    var id: Value { value }
+
+    init(_ value: Value, _ title: String, _ icon: String) {
+        self.value = value
+        self.title = title
+        self.icon = icon
+    }
+}
+
+struct StudioTabs<Value: Hashable>: View {
+    private let tabs: [StudioTab<Value>]
+    @Binding private var selection: Value
+    /// Поверх 3D‑сцены — стекло; на странице — панель.
+    private let glass: Bool
+    /// По ширине содержимого, а не во всю ширину.
+    private let compact: Bool
+    /// Значок над подписью — когда вкладок четыре и больше.
+    private let vertical: Bool
+    @Namespace private var pill
+
+    init(_ tabs: [StudioTab<Value>], selection: Binding<Value>, glass: Bool = false, compact: Bool = false, vertical: Bool = false) {
+        self.tabs = tabs
+        self._selection = selection
+        self.glass = glass
+        self.compact = compact
+        self.vertical = vertical
+    }
+
+    private var radius: CGFloat { vertical ? 16 : 100 }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(tabs) { tab in
+                button(tab)
+            }
+        }
+        .padding(4)
+        .background(backdrop)
+        .overlay(RoundedRectangle(cornerRadius: radius + 4, style: .continuous)
+            .strokeBorder(glass ? Color.white.opacity(0.14) : Theme.stroke, lineWidth: 1))
+    }
+
+    @ViewBuilder private var backdrop: some View {
+        let shape = RoundedRectangle(cornerRadius: radius + 4, style: .continuous)
+        if glass { shape.fill(.ultraThinMaterial) } else { shape.fill(Theme.panel) }
+    }
+
+    private func button(_ tab: StudioTab<Value>) -> some View {
+        let on = tab.value == selection
+        return Button {
+            guard !on else { return }
+            Haptics.tap()
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) { selection = tab.value }
+        } label: {
+            label(tab, on: on)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title.tr)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func label(_ tab: StudioTab<Value>, on: Bool) -> some View {
+        let layout: AnyLayout = vertical ? AnyLayout(VStackLayout(spacing: 3)) : AnyLayout(HStackLayout(spacing: 6))
+        let font: Font = vertical ? .caption2.weight(.semibold) : .subheadline.weight(.semibold)
+        let ink: Color = on ? Theme.onAccent : (glass ? Color.white : Theme.ink).opacity(0.88)
+        return layout {
+            Image(systemName: tab.icon).font(.subheadline.weight(.semibold))
+            Text(tab.title.tr).font(font).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .foregroundStyle(ink)
+        .frame(maxWidth: compact ? nil : .infinity)
+        .padding(.horizontal, compact ? 14 : 6).padding(.vertical, vertical ? 8 : 9)
+        .background {
+            if on {
+                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.accentGradient)
+                    .matchedGeometryEffect(id: "pill", in: pill)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// Одноразовая подсказка поверх 3D: жесты, что где лежит и «Понятно».
+struct StudioCoachRow: Identifiable {
+    let icon: String
+    let text: String
+    var id: String { text }
+
+    init(_ icon: String, _ text: String) {
+        self.icon = icon
+        self.text = text
+    }
+}
+
+struct StudioCoach: View {
+    @Binding var shown: Bool
+    let title: String
+    let rows: [StudioCoachRow]
+
+    var body: some View {
+        if shown {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
+                ForEach(rows) { row in
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: row.icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange).frame(width: 24)
+                        Text(row.text.tr).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Button {
+                    Haptics.tap()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { shown = false }
+                } label: {
+                    Text("Понятно").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity).padding(.vertical, 11).background(Theme.accentGradient, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(16).frame(maxWidth: 330)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+            .transition(.scale(scale: 0.94).combined(with: .opacity))
+        }
     }
 }
 
@@ -84,8 +232,14 @@ struct ManualRoomView: View {
 
     private func value(_ text: String) -> Double { CalculationEngine.parse(text) ?? 0 }
 
+    /// Вырез Г‑образной комнаты не помещается — говорим об этом, а не молча делаем прямоугольник.
+    private var cutInvalid: Bool {
+        lShape && !(value(cutWidth) >= 0.3 && value(cutDepth) >= 0.3 && value(cutWidth) <= value(width) - 0.6 && value(cutDepth) <= value(depth) - 0.6)
+    }
+
     private var plan: FloorPlan? {
-        FloorPlanBuilder.manual(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Комната".tr : name,
+        if cutInvalid { return nil }
+        return FloorPlanBuilder.manual(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Комната".tr : name,
                                 width: value(width), depth: value(depth),
                                 cutWidth: lShape ? value(cutWidth) : 0, cutDepth: lShape ? value(cutDepth) : 0,
                                 ceilingHeight: value(height), door: door, window: window)
@@ -133,7 +287,7 @@ struct ManualRoomView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     PrimaryButton(title: "Создать комнату", icon: "checkmark.circle") { create(plan) }
                 } else {
-                    Label("Размеры — от 0,8 до 50 м, потолок — от 1,8 до 8 м.", systemImage: "exclamationmark.triangle")
+                    Label((cutInvalid ? "Вырез — от 0,3 м и минимум на 0,6 м меньше стороны комнаты." : "Размеры — от 0,8 до 50 м, потолок — от 1,8 до 8 м.").tr, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Theme.danger)
                 }
             }
@@ -472,7 +626,7 @@ struct DesignFinishPicker: View {
             ].compactMap { $0 }
             if !lines.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("СВОИ МАТЕРИАЛЫ НА КОМНАТУ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("СВОИ МАТЕРИАЛЫ НА КОМНАТУ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                         let amount = String(format: "%@: %@ — %@ м² с запасом 10 %%".tr, line.0, line.2.name, CalculationEngine.format((line.1 * 10).rounded() / 10))
                         Text(line.2.pricePerM2.map { amount + " × " + CalculationEngine.money($0) + " = " + CalculationEngine.money(line.1 * $0) } ?? amount)
@@ -504,7 +658,7 @@ struct DesignFinishPicker: View {
                 }
                 .frame(width: 54, height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(chosen ? Theme.gold : .black.opacity(0.08), lineWidth: chosen ? 3 : 1))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(chosen ? Theme.gold : Color.white.opacity(0.16), lineWidth: chosen ? 3 : 1))
                 Text((finish?.name ?? "Покраска").tr).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(2).multilineTextAlignment(.center).frame(width: 66)
             }
@@ -519,7 +673,7 @@ struct DesignFinishPicker: View {
                 ForEach(items) { item in
                     Button { Haptics.tap(); pick(item) } label: {
                         Circle().fill(item.color).frame(width: 46, height: 46)
-                            .overlay(Circle().strokeBorder(.black.opacity(0.08), lineWidth: 1))
+                            .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
                             .overlay(Circle().strokeBorder(selected == item ? Theme.gold : .clear, lineWidth: 3).padding(-4))
                     }
                     .buttonStyle(.plain).accessibilityLabel(item.name.tr)

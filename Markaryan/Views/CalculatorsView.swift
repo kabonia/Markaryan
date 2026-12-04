@@ -22,7 +22,7 @@ struct CalculatorsView: View {
                 if search.isEmpty {
                     NavigationLink { DocEstimateHubView() } label: {
                         HStack(spacing: 15) {
-                            Image(systemName: "doc.text.magnifyingglass").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            Image(systemName: "doc.text.magnifyingglass").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("Смета по документам").font(.headline).foregroundStyle(.white)
                                 Text("Чертежи проекта, ТЗ, готовая смета или список работ — точный расчёт ИИ‑сметчиками").font(.caption).foregroundStyle(.white.opacity(0.8))
@@ -32,23 +32,21 @@ struct CalculatorsView: View {
                         }
                         .padding(18)
                         .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
                     }
                     .buttonStyle(PremiumCardPressStyle())
 
                     NavigationLink { FullEstimateHubView() } label: {
                         HStack(spacing: 15) {
-                            Image(systemName: "house.and.flag.fill").font(.title3).foregroundStyle(Theme.onAccent).frame(width: 50, height: 50).background(Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            Image(systemName: "house.and.flag.fill").font(.title3).foregroundStyle(Theme.orange).frame(width: 50, height: 50).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("Полная смета объекта").font(.headline).foregroundStyle(.white)
                                 Text("Дом, навес, ангар, забор — по размерам, с работами, техникой и доставкой").font(.caption).foregroundStyle(.white.opacity(0.78))
                             }
                             Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.orange)
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.8))
                         }
                         .padding(18)
                         .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.orange.opacity(0.22), lineWidth: 1))
                     }
                     .buttonStyle(PremiumCardPressStyle())
 
@@ -68,7 +66,7 @@ struct CalculatorsView: View {
                 ForEach(CalculationCategory.allCases) { category in
                     let kinds = filtered.filter { $0.category == category }
                     if !kinds.isEmpty {
-                        Text(category.title.uppercased()).font(.caption.weight(.bold)).tracking(1.25).foregroundStyle(Theme.gold).padding(.top, 4)
+                        Text(category.title).font(.title3.bold()).foregroundStyle(Theme.ink).padding(.top, 10)
                         ForEach(kinds) { kind in
                             NavigationLink { CalculatorView(kind: kind) } label: { CalculatorRow(kind: kind, used: store.lastInputs[kind.rawValue] != nil) }
                                 .buttonStyle(PremiumCardPressStyle())
@@ -98,7 +96,7 @@ struct CalculatorRow: View {
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.orange.opacity(0.12), lineWidth: 0.6))
             VStack(alignment: .leading, spacing: 4) {
-                Text(kind.title.tr).font(.system(.subheadline, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(kind.title.tr).font(.system(.subheadline, design: .default, weight: .semibold)).foregroundStyle(Theme.ink)
                 Text(kind.summary.tr).font(.caption).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
@@ -120,7 +118,7 @@ struct CompactEstimateCard: View {
             Image(systemName: icon).font(.title3).foregroundStyle(Theme.gold)
                 .frame(width: 40, height: 40).background(Theme.goldTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Spacer(minLength: 2)
-            Text(title.tr).font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
             Text(caption.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
         }
         .frame(maxWidth: .infinity, minHeight: 111, alignment: .topLeading)
@@ -167,6 +165,8 @@ struct HouseEstimateView: View {
     @AppStorage("developerTools") private var developerTools = false
     let kind: FullEstimateKind
     @State private var area: String
+    /// Площадь из паспорта подставляется один раз — возврат на экран не стирает введённое.
+    @State private var areaLoaded = false
     @State private var floors = "1"
     @State private var reserve = "10"
     @State private var excluded: Set<String> = []
@@ -286,14 +286,14 @@ struct HouseEstimateView: View {
             .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
             .alert("Прайс", isPresented: Binding(get: { store.priceSyncMessage != nil && !showServerSettings }, set: { if !$0 { store.priceSyncMessage = nil } })) { Button("Понятно") { store.priceSyncMessage = nil } } message: { Text(store.priceSyncMessage ?? "") }
             .alert("Бюджет проекта", isPresented: Binding(get: { budgetMessage != nil }, set: { if !$0 { budgetMessage = nil } })) { Button("Понятно") { budgetMessage = nil } } message: { Text(budgetMessage ?? "") }
-            .onAppear { store.track("estimate_open_\(kind.rawValue)"); if kind == .house, let saved = CalculationEngine.parse(store.passport.area), saved > 0 { area = store.passport.area } }
+            .onAppear { store.track("estimate_open_\(kind.rawValue)"); if kind == .house, !areaLoaded, let saved = CalculationEngine.parse(store.passport.area), saved > 0 { area = store.passport.area }; areaLoaded = true }
             .task { await store.ensureRegion() }
     }
 
     private var totalCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(isMarketPriced ? "РЫНОЧНАЯ ЦЕНА · \(priceCity.uppercased())" : "ОРИЕНТИР · ПРЕДВАРИТЕЛЬНО").font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(.white.opacity(0.8))
-            Text(CalculationEngine.money(total)).font(.system(size: 38, weight: .bold, design: .serif)).foregroundStyle(.white).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText()).animation(.snappy, value: total)
+            Text(CalculationEngine.money(total)).font(.system(size: 38, weight: .bold, design: .default)).foregroundStyle(.white).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText()).animation(.snappy, value: total)
             if perSquareMeter > 0 { Text("≈ \(CalculationEngine.money(perSquareMeter)) за м²").font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85)) }
             if isMarketPriced, totalHigh > totalLow { Text("Рынок: \(CalculationEngine.money(totalLow)) – \(CalculationEngine.money(totalHigh))").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.white) }
             HStack { Text("Материалы: \(CalculationEngine.money(materialTotal))"); Spacer(); Text("Работа: \(CalculationEngine.money(laborTotal))") }.font(.caption).foregroundStyle(.white.opacity(0.8))
@@ -429,6 +429,7 @@ struct CalculatorView: View {
             SectionTitle(eyebrow: kind.category.title, title: kind.title)
             StepsBar(steps: ["Размеры", "Расчёт", "Цены"], current: result == nil ? 0 : (cityPrices == nil ? 1 : 2),
                      hint: result == nil ? "впишите размеры и нажмите «Рассчитать»" : (cityPrices == nil ? "проверьте объёмы — ниже можно узнать цены по городу" : "сохраните расчёт или отправьте"))
+            FeatureGuideCard(.calculator)
             if let measurementNote { InfoNote(text: measurementNote) }
             VStack(alignment: .leading, spacing: 10) {
                 Text("Объект").font(.subheadline).foregroundStyle(Theme.muted)
@@ -505,8 +506,8 @@ struct CalculatorView: View {
         if let cityPrices {
             let total = cityPrices.items.reduce(0) { $0 + $1.total }
             VStack(alignment: .leading, spacing: 10) {
-                Text("ЦЕНЫ · \(cityPrices.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
-                Text(CalculationEngine.money(total)).font(.system(.title2, design: .serif, weight: .bold)).monospacedDigit()
+                Text("ЦЕНЫ · \(cityPrices.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text(CalculationEngine.money(total)).font(.system(.title2, design: .default, weight: .bold)).monospacedDigit()
                 ForEach(cityPrices.items) { row in
                     HStack(alignment: .firstTextBaseline) {
                         Text(row.name.tr).font(.footnote)
@@ -536,7 +537,7 @@ struct CalculatorView: View {
         guard let base = AIServerConfig.marketURL else { return }
         pricing = true; priceError = nil
         defer { pricing = false }
-        let items = result.lines.filter { !$0.unit.isEmpty && $0.value > 0 && !["%", "м²", "м", "мм", "°"].contains($0.unit) }
+        let items = result.purchasableLines(for: kind)
             .map { MarketEstimateRequestItem(name: "\(kind.title): \($0.label)", kind: "material", unit: $0.unit, quantity: ($0.value * 10).rounded() / 10) }
         guard !items.isEmpty else { priceError = "В этом расчёте нет материалов для поиска цен."; return }
         do {
@@ -568,7 +569,7 @@ struct CalculationHistoryView: View {
                 } description: {
                     Text("Рассчитайте материалы и сохраните результат — он появится здесь.")
                 } actions: {
-                    Button("Выбрать калькулятор") { dismiss() }.buttonStyle(.borderedProminent).tint(Theme.orange)
+                    Button { dismiss() } label: { Text("Выбрать калькулятор").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent).tint(Theme.orange)
                 }
             }
             ForEach(store.calculations) { item in
@@ -773,7 +774,7 @@ struct AIAssistantView: View {
         let photo = attachedPhoto
         prompt = ""; error = nil; isLoading = true; inputFocused = false; attachedPhoto = nil
         messages.append(AssistantChatMessage(role: .client, text: question, image: photo))
-        let city = store.passport.address
+        let city = store.projectCity
         let fullContext = context.withCity(city)
         Task {
             if let stream = store.streamAssistant(question: question, context: fullContext, history: previous, image: photo) {
@@ -857,11 +858,25 @@ struct AIVisionStudioView: View {
         _style = State(initialValue: initialStyle)
     }
 
+    private var stepIndex: Int {
+        if result != nil { return 2 }
+        let described = !brief.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return (source != nil || described) ? 1 : 0
+    }
+    private var stepHint: String {
+        switch stepIndex {
+        case 0: return "добавьте фото дома или участка — или сразу опишите идею словами"
+        case 1: return "напишите, что изменить, и нажмите «Создать»"
+        default: return "сохраните вариант в проект или опишите по‑другому и создайте ещё"
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                SectionTitle(eyebrow: "Визуализатор объекта", title: "Опишите идею —\nувидьте результат")
-                Text("Один запрос, как в чате: выберите сценарий, добавьте фото или снимите объект камерой и опишите пожелания.")
+                SectionTitle(eyebrow: "Фасад и участок", title: "Опишите идею —\nувидьте результат")
+                StepsBar(steps: ["Фото или описание", "Что изменить", "Результат"], current: stepIndex, hint: stepHint)
+                Text("Добавьте фото дома или участка — или обойдитесь без фото — и опишите словами, что хотите увидеть.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
 
@@ -892,7 +907,7 @@ struct AIVisionStudioView: View {
                 }
 
                 if savedToPhotos {
-                    Label("Концепт сохранён в Фото", systemImage: "checkmark.circle.fill")
+                    Label("Вариант сохранён в Фото", systemImage: "checkmark.circle.fill")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.green)
                 }
@@ -901,13 +916,13 @@ struct AIVisionStudioView: View {
                     generatedConcept(result)
                 }
 
-                InfoNote(text: "Концепт помогает обсудить образ объекта. Реальные материалы, размеры, стоимость и рабочие решения уточняются по проекту и смете.")
+                InfoNote(text: "Вариант помогает обсудить образ объекта. Реальные материалы, размеры, стоимость и рабочие решения уточняются по проекту и смете.")
             }
             .padding(20)
             .readableWidth()
         }
         .background(Theme.background)
-        .navigationTitle("Визуализация ИИ").helperScreen("Визуализация ИИ").featureIntro(.facade)
+        .navigationTitle("Фасад и участок").helperScreen("Фасад и участок").featureIntro(.facade)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: item) { _, item in Task { await loadPhoto(item) } }
         .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.image]) { importImage($0) }
@@ -997,9 +1012,13 @@ struct AIVisionStudioView: View {
 
             HStack(spacing: 8) {
                 Button { showCamera = true } label: {
-                    Image(systemName: "camera.fill")
-                        .frame(width: 38, height: 38)
-                        .background(Theme.background, in: Circle()).tapArea(3)
+                    VStack(spacing: 3) {
+                        Image(systemName: "camera.fill")
+                            .frame(width: 38, height: 38)
+                            .background(Theme.background, in: Circle())
+                        Text("Камера").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    .tapArea(3)
                 }
                 .accessibilityLabel("Снять фото")
                 .foregroundStyle(Theme.ink)
@@ -1007,17 +1026,25 @@ struct AIVisionStudioView: View {
                 .accessibilityLabel("Снять камерой")
 
                 PhotosPicker(selection: $item, matching: .images) {
-                    Image(systemName: "photo.on.rectangle")
-                        .frame(width: 38, height: 38)
-                        .background(Theme.background, in: Circle()).tapArea(3)
+                    VStack(spacing: 3) {
+                        Image(systemName: "photo.on.rectangle")
+                            .frame(width: 38, height: 38)
+                            .background(Theme.background, in: Circle())
+                        Text("Галерея").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    .tapArea(3)
                 }
                 .foregroundStyle(Theme.ink)
                 .accessibilityLabel("Выбрать фото из галереи")
 
                 Button { showFilePicker = true } label: {
-                    Image(systemName: "folder")
-                        .frame(width: 38, height: 38)
-                        .background(Theme.background, in: Circle()).tapArea(3)
+                    VStack(spacing: 3) {
+                        Image(systemName: "folder")
+                            .frame(width: 38, height: 38)
+                            .background(Theme.background, in: Circle())
+                        Text("Файл").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    .tapArea(3)
                 }
                 .foregroundStyle(Theme.ink)
                 .accessibilityLabel("Выбрать изображение из файлов")
@@ -1026,7 +1053,7 @@ struct AIVisionStudioView: View {
 
                 Button { generate() } label: {
                     HStack(spacing: 7) {
-                        if isLoading { ProgressView().tint(.black) }
+                        if isLoading { ProgressView().tint(Theme.onAccent) }
                         else { Image(systemName: "arrow.up").font(.headline.weight(.bold)) }
                         Text(isLoading ? "" : "Создать").font(.subheadline.weight(.bold))
                     }
@@ -1038,6 +1065,7 @@ struct AIVisionStudioView: View {
                 .disabled(isLoading)
                 .accessibilityLabel("Создать визуализацию")
             }
+            PaidNote(kind: "imageEdit")
         }
         .padding(16)
         .panelCard(22)
@@ -1047,7 +1075,7 @@ struct AIVisionStudioView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("ВАШ КОНЦЕПТ").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(Theme.gold)
+                    Text("ВАШ ВАРИАНТ").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(Theme.muted)
                     Text(style.title.tr).font(.headline).foregroundStyle(Theme.ink)
                 }
                 Spacer()
@@ -1147,7 +1175,7 @@ struct AIVisionStudioView: View {
 
     private func addToDiary(_ image: UIImage) {
         do {
-            try store.addProjectPhoto(image, caption: "ИИ‑концепт: \(style.title.lowercased())")
+            try store.addProjectPhoto(image, caption: "\("Фасад и участок".tr): \(style.title.tr.lowercased())")
             error = nil
             addedToProject = true
             Haptics.success()

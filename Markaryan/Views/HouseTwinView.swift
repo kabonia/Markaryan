@@ -64,6 +64,14 @@ struct HouseTwinView: View {
         case model, takeoff, energy, drawings
         var id: String { rawValue }
         var title: String { switch self { case .model: "3D"; case .takeoff: "Ведомость"; case .energy: "Энергия"; case .drawings: "Чертежи" } }
+        var icon: String {
+            switch self {
+            case .model: return "cube"
+            case .takeoff: return "list.bullet.clipboard"
+            case .energy: return "bolt.fill"
+            case .drawings: return "pencil.and.ruler"
+            }
+        }
     }
 
     @EnvironmentObject private var store: AppStore
@@ -97,6 +105,10 @@ struct HouseTwinView: View {
     @State private var showModelFiles = false
     @State private var importingModel: ModelImportDraft?
     @State private var confirmLive360 = false
+    /// Ошибка добавления своей 3D‑модели — показываем рядом с кнопкой «Добавить на участок».
+    @State private var plotNote: String?
+    /// Формулы теплотехники — под «Подробнее», чтобы не пугать цифрами.
+    @State private var heatDetails = false
     struct HousePhotoCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
 
     /// Окно или дверь убраны/возвращены — двойник пересобирается.
@@ -125,28 +137,52 @@ struct HouseTwinView: View {
         return sum
     }
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                hero
-                Picker("", selection: $tab) { ForEach(Tab.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.segmented)
-                switch tab {
-                case .model: modelTab
-                case .takeoff: takeoffTab
-                case .energy: energyTab
-                case .drawings: drawingsTab
-                }
-                if !twin.notes.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(twin.notes, id: \.self) { Label($0.tr, systemImage: "info.circle").font(.caption2).foregroundStyle(Theme.muted) }
-                    }
-                }
-            }
-            .padding(16)
-            .readableWidth()
+    private var tabItems: [StudioTab<Tab>] {
+        Tab.allCases.map { StudioTab($0, $0.title, $0.icon) }
+    }
+
+    @ViewBuilder private var tabContent: some View {
+        switch tab {
+        case .model: modelTab
+        case .takeoff: takeoffTab
+        case .energy: energyTab
+        case .drawings: drawingsTab
         }
+    }
+
+    @ViewBuilder private var twinNotes: some View {
+        if !twin.notes.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(twin.notes, id: \.self) { Label($0.tr, systemImage: "info.circle").font(.caption2).foregroundStyle(Theme.muted) }
+            }
+        }
+    }
+
+    /// Страница: модель, вкладки и содержимое вкладки. Сменили вкладку — её начало подъезжает к верху экрана.
+    private var page: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    hero.id("hero")
+                    StudioTabs(tabItems, selection: $tab, vertical: true).id("tabs")
+                    tabContent
+                    twinNotes
+                }
+                .padding(16)
+                .readableWidth()
+            }
+            .onChange(of: tab) { _, newTab in
+                let target = newTab == .model ? "hero" : "tabs"
+                withAnimation(.snappy) { proxy.scrollTo(target, anchor: .top) }
+            }
+        }
+    }
+
+    var body: some View {
+        page
         .background(Theme.background)
         .navigationTitle("Цифровой двойник").navigationBarTitleDisplayMode(.inline)
+        .featureIntro(.houseTwin)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .quickLookPreview($arURL)
         .fullScreenCover(item: $housePhotos) { cover in PhotoTourScreen(frames: cover.frames, map: nil, title: "Дом".tr) }
@@ -175,6 +211,8 @@ struct HouseTwinView: View {
                 VStack(spacing: 14) {
                     ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
                     Text(String(format: "Рисуем дом: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
+                    Text("ИИ рисует три ракурса дома на закате — обычно 1–2 минуты. Можно свернуть: кадры сохранятся.")
+                        .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
                     MinimizeTaskButton { dismiss() }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.8)).ignoresSafeArea()
@@ -194,6 +232,11 @@ struct HouseTwinView: View {
 
     // MARK: Шапка — модель всегда наверху
 
+    /// Переключатель поверх модели: обычное 3D или оплаченный живой рендер.
+    private var live360Tabs: [StudioTab<Bool>] {
+        [StudioTab(false, "3D", "cube"), StudioTab(true, "Рендер 360°", "sparkles")]
+    }
+
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
             TwinSceneView(controller: scene)
@@ -201,10 +244,13 @@ struct HouseTwinView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             HStack(spacing: 6) {
                 Image(systemName: "hand.draw")
-                Text("Крутите и приближайте пальцами")
+                // Когда справа стоит переключатель «3D / Рендер 360°», подпись убираем — иначе они наезжают друг на друга.
+                if !scene.live360Ready { Text("Крутите и приближайте пальцами") }
             }
             .font(.caption2.weight(.semibold)).foregroundStyle(.white)
-            .padding(.horizontal, 10).padding(.vertical, 6).background(.black.opacity(0.35), in: Capsule()).padding(10)
+            .padding(.horizontal, 10).padding(.vertical, 6).background(.black.opacity(0.5), in: Capsule()).padding(10)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Крутите и приближайте пальцами"))
         }
         .overlay(alignment: .top) {
             if scene.movingObject != nil {
@@ -213,23 +259,13 @@ struct HouseTwinView: View {
                     Spacer()
                     Button("Готово") { scene.movingObject = nil }.font(.caption.weight(.bold))
                 }
-                .foregroundStyle(.white).padding(10).background(Theme.orange.opacity(0.92), in: RoundedRectangle(cornerRadius: 14)).padding(8)
+                .foregroundStyle(Theme.onAccent).padding(10).background(Theme.orange.opacity(0.92), in: RoundedRectangle(cornerRadius: 14)).padding(8)
             }
         }
         .overlay(alignment: .bottomTrailing) {
             if scene.live360Ready {
-                HStack(spacing: 0) {
-                    ForEach([false, true], id: \.self) { on in
-                        Button { Haptics.tap(); withAnimation { scene.live360On = on } } label: {
-                            Text((on ? "Рендер 360°" : "3D").tr).font(.caption.weight(.bold))
-                                .padding(.horizontal, 12).padding(.vertical, 7)
-                                .foregroundStyle(scene.live360On == on ? Theme.ink : .white)
-                                .background(scene.live360On == on ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.clear), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(3).background(.black.opacity(0.45), in: Capsule()).padding(10)
+                StudioTabs(live360Tabs, selection: $scene.live360On, glass: true, compact: true)
+                    .padding(10)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -240,7 +276,7 @@ struct HouseTwinView: View {
                 Button { if let url = scene.usdz(scale: 1) { shareFile = SharedFile(url: url) } } label: { Label("Выгрузить USDZ — Blender, AR", systemImage: "square.and.arrow.up") }
                 Button { if let url = scene.glb() { shareFile = SharedFile(url: url); store.track("twin_export_glb") } } label: { Label("Выгрузить GLB — Blender, Unity, Sketchfab", systemImage: "cube") }
             } label: {
-                Label("AR", systemImage: "arkit").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                Label("AR", systemImage: "arkit").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.accentGradient, in: Capsule())
             }
             .padding(10)
@@ -249,76 +285,129 @@ struct HouseTwinView: View {
 
     // MARK: 3D и солнце
 
+    /// Вкладка «3D» по шагам: отделка → солнце и участок → фотореализм. В конце — переход к ведомости.
     private var modelTab: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Button { openHousePhotos() } label: {
-                HStack(spacing: 14) {
-                    Image(systemName: "sparkles").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Фотореалистичный дом").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
-                        Text("Ваш дом с этой отделкой — как рендер архитектора, на закате. Кадры и видео 4K.").font(.caption).foregroundStyle(.white.opacity(0.8))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)
-                }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Lux.backdrop, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
-            }
-            .buttonStyle(PremiumCardPressStyle())
-            Button { Haptics.tap(); if scene.live360Ready { withAnimation { scene.live360On = true } } else { confirmLive360 = true } } label: {
-                HStack(spacing: 14) {
-                    Image(systemName: "cube.transparent").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Живой рендер 360° дома").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
-                        Text((scene.live360Ready ? "Готово — дом наверху как на рендере, крутите со всех сторон. «3D / Рендер 360°» — на модели." : "Дом со всех сторон и сверху — фотореализм прямо на 3D‑модели. Крутите и приближайте: ничего не гнётся.").tr)
-                            .font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
-                        if !scene.live360Ready { Text(live360Price).font(.caption2.weight(.semibold)).foregroundStyle(Theme.goldLight) }
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)
-                }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Lux.backdrop, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
-            }
-            .buttonStyle(PremiumCardPressStyle())
-            .disabled(live360Progress != nil)
-            if let houseNote { Text(houseNote.tr).font(.caption).foregroundStyle(Theme.danger) }
-            card("ФАСАД") {
-                chips(TwinFacade.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.facade.rawValue) { scene.look.facade = TwinFacade(rawValue: $0) ?? .plaster }
-                swatches(TwinLook.wallColors.map(\.1), selected: scene.look.wallColor) { scene.look.wallColor = $0 }
-            }
-            card("КРОВЛЯ") {
-                chips(TwinCovering.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.covering.rawValue) { scene.look.covering = TwinCovering(rawValue: $0) ?? .metaltile }
-                swatches(TwinLook.roofColors.map(\.1), selected: scene.look.roofColor) { scene.look.roofColor = $0 }
-                Text(TwinLook.roofColors[scene.look.roofColor].0).font(.caption2).foregroundStyle(Theme.muted)
-            }
-            card("ОКНА") {
-                swatches(TwinLook.frameColors.map(\.1), selected: scene.look.frameColor) { scene.look.frameColor = $0 }
-                Text("Окна и двери — на своих местах из обмера: \(twin.openings.filter { !$0.isDoor }.count) окон, \(twin.openings.filter(\.isDoor).count) дверей.")
-                    .font(.caption).foregroundStyle(Theme.muted)
-                openingsEditor
-            }
+            FeatureGuideCard(.houseTwin)
+            groupHeader(1, "Отделка дома", "Фасад, кровля и рамы — дом наверху меняется сразу.")
+            finishCards
+            groupHeader(2, "Солнце и участок", "Тени по часам, рельеф, предметы вокруг дома и панели на крыше.")
             sunCard
             surroundingsCard
-            card("СОЛНЕЧНЫЕ ПАНЕЛИ") {
-                let plan = SolarPlanner.plan(twin)
-                let panels = plan.facets.reduce(0) { $0 + $1.panels }
-                Toggle(isOn: $scene.showPanels) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Показать панели на крыше").font(.subheadline.weight(.semibold))
-                        Text("\(panels) панелей по 430 Вт · \(HouseTakeoff.fmt(plan.facets.reduce(0) { $0 + $1.kWp }, 1)) кВт").font(.caption).foregroundStyle(Theme.muted)
-                    }
-                }
-                .tint(Theme.orange)
-                Button { tab = .energy } label: { Text("Сколько они дадут и когда окупятся →").font(.caption.weight(.semibold)) }
-            }
+            panelsCard
+            groupHeader(3, "Фотореализм от ИИ", "Отделка выбрана — получите дом как на снимке архитектора.")
+            photorealCards
             dimensionsCard
+            nextTab("Дальше: ведомость материалов", .takeoff)
         }
+    }
+
+    /// Заголовок шага внутри вкладки: номер, что это и одна строка «зачем».
+    private func groupHeader(_ step: Int, _ title: String, _ hint: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text("\(step)").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                .frame(width: 26, height: 26).background(Theme.accentGradient, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
+                Text(hint.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 6)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// «Дальше» в конце вкладки: человек идёт по вкладкам по порядку и ничего не пропускает.
+    private func nextTab(_ title: String, _ target: Tab) -> some View {
+        Button {
+            Haptics.tap()
+            withAnimation(.snappy) { tab = target }
+        } label: {
+            SecondaryActionLabel(title: title, icon: "arrow.right")
+        }
+        .buttonStyle(PremiumPressStyle())
+    }
+
+    @ViewBuilder private var finishCards: some View {
+        card("ФАСАД") {
+            chips(TwinFacade.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.facade.rawValue) { scene.look.facade = TwinFacade(rawValue: $0) ?? .plaster }
+            swatches(TwinLook.wallColors.map(\.1), selected: scene.look.wallColor) { scene.look.wallColor = $0 }
+        }
+        card("КРОВЛЯ") {
+            chips(TwinCovering.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.covering.rawValue) { scene.look.covering = TwinCovering(rawValue: $0) ?? .metaltile }
+            swatches(TwinLook.roofColors.map(\.1), selected: scene.look.roofColor) { scene.look.roofColor = $0 }
+            Text(TwinLook.roofColors[scene.look.roofColor].0).font(.caption2).foregroundStyle(Theme.muted)
+        }
+        card("ОКНА") {
+            swatches(TwinLook.frameColors.map(\.1), selected: scene.look.frameColor) { scene.look.frameColor = $0 }
+            Text("Окна и двери — на своих местах из обмера: \(twin.openings.filter { !$0.isDoor }.count) окон, \(twin.openings.filter(\.isDoor).count) дверей.")
+                .font(.caption).foregroundStyle(Theme.muted)
+            openingsEditor
+        }
+    }
+
+    private var panelsCard: some View {
+        card("СОЛНЕЧНЫЕ ПАНЕЛИ") {
+            let plan = SolarPlanner.plan(twin)
+            let panels = plan.facets.reduce(0) { $0 + $1.panels }
+            Toggle(isOn: $scene.showPanels) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Показать панели на крыше").font(.subheadline.weight(.semibold))
+                    Text("\(panels) панелей по 430 Вт · \(HouseTakeoff.fmt(plan.facets.reduce(0) { $0 + $1.kWp }, 1)) кВт").font(.caption).foregroundStyle(Theme.muted)
+                }
+            }
+            .tint(Theme.orange)
+            Button { withAnimation(.snappy) { tab = .energy } } label: { Text("Сколько они дадут и когда окупятся →").font(.caption.weight(.semibold)) }
+        }
+    }
+
+    // MARK: Платный фотореализм: кадры и живой рендер 360°
+
+    @ViewBuilder private var photorealCards: some View {
+        let photosReady = PhotoTourStore.exists(houseKey)
+        let photosPrice: String = photosReady ? "Готово — смотреть бесплатно".tr : housePhotosPrice
+        let livePrice: String? = scene.live360Ready ? nil : live360Price
+        Button { openHousePhotos() } label: {
+            promoCard(icon: "sparkles", title: "Фотореалистичный дом",
+                      text: "Ваш дом с этой отделкой — как рендер архитектора, на закате. Кадры и видео 4K.", price: photosPrice)
+        }
+        .buttonStyle(PremiumCardPressStyle())
+        Button { openLive360() } label: {
+            promoCard(icon: "cube.transparent", title: "Живой рендер 360° дома", text: live360Text, price: livePrice)
+        }
+        .buttonStyle(PremiumCardPressStyle())
+        .disabled(live360Progress != nil)
+        if let houseNote { Text(houseNote.tr).font(.caption).foregroundStyle(Theme.danger) }
+    }
+
+    private var live360Text: String {
+        scene.live360Ready
+            ? "Готово — дом наверху как на рендере, крутите со всех сторон. «3D / Рендер 360°» — на модели."
+            : "Дом со всех сторон и сверху — фотореализм прямо на 3D‑модели. Крутите и приближайте: ничего не гнётся."
+    }
+
+    private func openLive360() {
+        Haptics.tap()
+        if scene.live360Ready { withAnimation { scene.live360On = true } } else { confirmLive360 = true }
+    }
+
+    /// Карточка платного действия: что получится и сколько стоит — цена видна до нажатия.
+    private func promoCard(icon: String, title: String, text: String, price: String?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return HStack(spacing: 14) {
+            Image(systemName: icon).font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
+                .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
+                Text(text.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                if let price { Text(price).font(.caption2.weight(.semibold)).foregroundStyle(Theme.goldLight) }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Lux.backdrop, in: shape)
+        .overlay(shape.strokeBorder(Theme.goldHairline, lineWidth: 1))
     }
 
     private var sunCard: some View {
@@ -385,7 +474,7 @@ struct HouseTwinView: View {
             }
             // Участок своими руками: деревья, дорожки, бассейн, беседка — двигаются пальцем по земле.
             if !scene.userObjects.isEmpty {
-                Text("НА УЧАСТКЕ — ВЫ ДОБАВИЛИ").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(Theme.gold).padding(.top, 4)
+                Text("НА УЧАСТКЕ — ВЫ ДОБАВИЛИ").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(Theme.muted).padding(.top, 4)
                 ForEach(scene.userObjects) { o in userObjectRow(o) }
             }
             Menu {
@@ -406,16 +495,19 @@ struct HouseTwinView: View {
                 guard case .success(let urls) = result else { return }
                 do {
                     switch try ImportedModels.read(urls) {
-                    case .model(let url): importingModel = ModelImportDraft(url: url)
-                    case .image: houseNote = "Для участка нужна 3D‑модель: USDZ, GLB, glTF, OBJ, STL или PLY."
+                    case .model(let url):
+                        plotNote = nil
+                        importingModel = ModelImportDraft(url: url)
+                    case .image: plotNote = "Для участка нужна 3D‑модель: USDZ, GLB, glTF, OBJ, STL или PLY."
                     }
                 } catch {
-                    houseNote = error.localizedDescription
+                    plotNote = error.localizedDescription
                 }
             }
             .sheet(item: $importingModel) { draft in
                 NavigationStack { ModelImportSheet(url: draft.url) { meta in importingModel = nil; scene.addUserModel(meta) } }
             }
+            if let plotNote { Text(plotNote.tr).font(.caption).foregroundStyle(Theme.danger) }
         }
     }
 
@@ -559,6 +651,15 @@ struct HouseTwinView: View {
     private var houseKey: String {
         let l = scene.look
         return "house-\(Int(twin.size * 100))-\(Int(twin.eave * 100))-\(l.facade.rawValue)-\(l.wallColor)-\(l.covering.rawValue)-\(l.roofColor)-\(l.frameColor)"
+    }
+
+    /// Цена кадров дома — на карточке, до нажатия (как у живого рендера 360°).
+    private var housePhotosPrice: String {
+        let count = DemoContent.houseAngles.count
+        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+            return String(format: "ИИ · %lld кадра · оплата один раз".tr, count)
+        }
+        return String(format: "ИИ · %lld кадра · %lld кредитов".tr, count, count * credits)
     }
 
     private var housePhotosQuestion: String {
@@ -770,6 +871,7 @@ struct HouseTwinView: View {
                 SecondaryActionLabel(title: prices == nil ? "Отправить ведомость мастеру" : "Отправить ведомость с ценами", icon: "square.and.arrow.up")
             }
             .buttonStyle(PremiumPressStyle())
+            nextTab("Дальше: теплопотери и солнце", .energy)
         }
     }
 
@@ -783,7 +885,7 @@ struct HouseTwinView: View {
     private func priceCard(_ estimate: MarketEstimate) -> some View {
         let total = estimate.items.reduce(0) { $0 + $1.total }
         return card("ЦЕНЫ · \(estimate.city.uppercased())") {
-            Text(CalculationEngine.money(total)).font(.system(.title2, design: .serif, weight: .bold)).monospacedDigit()
+            Text(CalculationEngine.money(total)).font(.system(.title2, design: .default, weight: .bold)).monospacedDigit()
             VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
             ForEach(estimate.items) { row in
                 HStack { Text(row.name.tr).font(.footnote); Spacer(); Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit()) }
@@ -822,7 +924,7 @@ struct HouseTwinView: View {
             }
             .font(.subheadline)
             card("ОТОПЛЕНИЕ") {
-                Text(money(report.fuelCost) + " " + "в год".tr).font(.system(.title, design: .serif, weight: .bold)).monospacedDigit()
+                Text(money(report.fuelCost) + " " + "в год".tr).font(.system(.title, design: .default, weight: .bold)).monospacedDigit()
                 Text("≈ \(HouseTakeoff.fmt(report.heatKWh, 0)) кВт·ч тепла · \(HouseTakeoff.fmt(report.perSquareMeter, 0)) кВт·ч на м² · класс \(energyClass(report.perSquareMeter))")
                     .font(.caption).foregroundStyle(Theme.muted)
                 let total = max(1, report.heatKWh)
@@ -835,12 +937,21 @@ struct HouseTwinView: View {
                             Text("\(Int(e.kWh / total * 100)) %").font(.footnote.monospacedDigit())
                         }
                         ProgressView(value: e.kWh / total).tint(e.ok ? Theme.orange : Theme.danger)
-                        Text("R = \(HouseTakeoff.fmt(e.r, 2)) при норме \(HouseTakeoff.fmt(e.required, 2)) м²·°C/Вт · \(HouseTakeoff.fmt(e.area, 0)) м²").font(.caption2).foregroundStyle(Theme.muted)
+                        if heatDetails {
+                            Text("R = \(HouseTakeoff.fmt(e.r, 2)) при норме \(HouseTakeoff.fmt(e.required, 2)) м²·°C/Вт · \(HouseTakeoff.fmt(e.area, 0)) м²").font(.caption2).foregroundStyle(Theme.muted)
+                        }
                     }
                 }
                 HStack { Text("Вентиляция и щели").font(.footnote.weight(.semibold)); Spacer(); Text("\(Int(report.ventilationKWh / total * 100)) %").font(.footnote.monospacedDigit()) }
-                Text("Градусо‑сутки \(Int(report.gsop)) (СП 131.13330, \(energy.city.isEmpty ? "по широте" : energy.city)). Расчёт ориентировочный — по наружным размерам из обмера.")
-                    .font(.caption2).foregroundStyle(Theme.muted)
+                // Формулы и нормы — по кнопке: сначала человек видит деньги и доли, цифры теплотехники — кому нужно.
+                if heatDetails {
+                    Text("Градусо‑сутки \(Int(report.gsop)) (СП 131.13330, \(energy.city.isEmpty ? "по широте" : energy.city)). Расчёт ориентировочный — по наружным размерам из обмера.")
+                        .font(.caption2).foregroundStyle(Theme.muted)
+                } else {
+                    Text("Расчёт ориентировочный — по наружным размерам из обмера.")
+                        .font(.caption2).foregroundStyle(Theme.muted)
+                }
+                heatDetailsButton
             }
             if !report.upgrades.isEmpty {
                 card("ЧТО УТЕПЛИТЬ — ВЫГОДНЕЕ ВСЕГО") {
@@ -854,6 +965,17 @@ struct HouseTwinView: View {
                 }
             }
             solarCard
+            nextTab("Дальше: чертежи в PDF", .drawings)
+        }
+    }
+
+    private var heatDetailsButton: some View {
+        let title: String = heatDetails ? "Свернуть" : "Подробнее о расчёте"
+        let icon: String = heatDetails ? "chevron.up" : "chevron.down"
+        return Button {
+            withAnimation(.snappy) { heatDetails.toggle() }
+        } label: {
+            Label(title.tr, systemImage: icon).font(.caption.weight(.semibold))
         }
     }
 
@@ -966,7 +1088,7 @@ struct HouseTwinView: View {
 
     private func card<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title.tr).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text(title.tr).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             content()
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
@@ -1025,7 +1147,7 @@ struct HouseTwinCard: View {
                     .frame(width: 48, height: 48).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("ЦИФРОВОЙ ДВОЙНИК ДОМА").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
-                    Text("Всё о доме из одного обмера").font(.system(.title3, design: .serif, weight: .bold)).foregroundStyle(.white)
+                    Text("Всё о доме из одного обмера").font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)

@@ -85,7 +85,7 @@ enum ShowcaseMedia {
     }
 }
 
-/// Шаги проекта — основа интерфейса: Обмер → Дизайн → Смета → Объект.
+/// Шаги проекта — основа интерфейса: Обмер → Дизайн → Смета → Проект.
 enum ShowcaseStep: String, CaseIterable, Identifiable, Hashable {
     case measure, design, smeta, object
     var id: String { rawValue }
@@ -95,7 +95,7 @@ enum ShowcaseStep: String, CaseIterable, Identifiable, Hashable {
         case .measure: return "Обмер"
         case .design: return "Дизайн"
         case .smeta: return "Смета"
-        case .object: return "Объект"
+        case .object: return "Проект"
         }
     }
     var lead: String {
@@ -270,7 +270,7 @@ struct ShowcaseItem: Identifiable, Hashable {
         ShowcaseItem(id: "purchase", step: .smeta, name: "Закупка", title: "Все материалы — одним списком",
                      why: "Одинаковое сложено, цены со ссылками, отметки «куплено»", visual: .photo("texture-oak"), filter: .smeta,
                      tryTitle: "Открыть закупку", howto: "v-blueprints",
-                     steps: ["Материалы всех смет объекта", "Цены со ссылками на магазины", "Отмечайте «куплено»"]),
+                     steps: ["Материалы комнат и калькуляторов", "Цены со ссылками на магазины", "Отмечайте «куплено»"]),
         // 4. Объект
         ShowcaseItem(id: "project", step: .object, name: "Мой объект", title: "Ремонт под контролем — в одном месте",
                      why: "Этапы, бюджет план/факт, задачи и журнал — вместе с семьёй или прорабом", visual: .photo("couple"), filter: .check,
@@ -302,6 +302,8 @@ struct LiveShowcaseView: View {
     var step: ShowcaseStep? = nil
     /// Запись для показа: лента листается сама и один раз открывает «Как это работает».
     var autoplay = false
+    /// Функции, которые сейчас откроют пример, а не своё (нет своих комнат с дизайном): на странице — метка «Пример».
+    var demoItems: Set<String> = []
     var onTry: (ShowcaseItem) -> Void = { _ in }
     @State private var filter: ShowcaseItem.Filter = .all
     @State private var shownStep: ShowcaseStep?
@@ -322,7 +324,7 @@ struct LiveShowcaseView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         ShowcasePage(item: item, active: current == item.id && howto == nil && !showList, number: index + 1, count: items.count,
-                                     bottomInset: shownStep == nil ? 44 : 128,
+                                     bottomInset: shownStep == nil ? 44 : 128, isDemo: demoItems.contains(item.id),
                                      onTry: { tryItem(item) }, onHow: { howto = item })
                             .containerRelativeFrame([.horizontal, .vertical])
                             .id(item.id)
@@ -366,7 +368,6 @@ struct LiveShowcaseView: View {
                     withAnimation(.snappy) { current = item.id }
                 })
             }
-            .preferredColorScheme(.light)
         }
         .task(id: autoplay) { await runDemo() }
     }
@@ -386,9 +387,9 @@ struct LiveShowcaseView: View {
                     ForEach(ShowcaseItem.Filter.allCases) { item in
                         Button { Haptics.tap(); filter = item } label: {
                             Text(item.title.tr).font(.footnote.weight(.bold))
-                                .foregroundStyle(filter == item ? Theme.ink : .white)
+                                .foregroundStyle(filter == item ? Theme.onAccent : .white)
                                 .padding(.horizontal, 13).padding(.vertical, 8)
-                                .background(filter == item ? AnyShapeStyle(Color.white) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+                                .background(filter == item ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -422,7 +423,7 @@ struct LiveShowcaseView: View {
                 closeButton
                 if let shownStep {
                     HStack(spacing: 8) {
-                        Text("\(shownStep.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Text("\(shownStep.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
                             .frame(width: 24, height: 24).background(Lux.goldGradient, in: Circle())
                         Text(String(format: "Шаг %lld · %@".tr, shownStep.number, shownStep.title.tr)).font(.footnote.weight(.bold)).foregroundStyle(.white)
                     }
@@ -450,7 +451,7 @@ struct LiveShowcaseView: View {
                     Button { Haptics.tap(); withAnimation(.snappy) { shownStep = item } } label: {
                         VStack(spacing: 4) {
                             Text("\(item.number)").font(.footnote.weight(.heavy))
-                                .foregroundStyle(item == selected ? Theme.ink : .white)
+                                .foregroundStyle(item == selected ? Theme.onAccent : .white)
                                 .frame(width: 30, height: 30)
                                 .background(item == selected ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.14)), in: Circle())
                             Text(item.title.tr).font(.caption2.weight(.bold)).foregroundStyle(item == selected ? .white : .white.opacity(0.6))
@@ -530,6 +531,8 @@ struct ShowcasePage: View {
     let number: Int
     let count: Int
     var bottomInset: CGFloat = 44
+    /// Кнопка откроет пример, а не своё: метка «Пример» и строка, что рендер будет по своей комнате.
+    var isDemo = false
     var onTry: () -> Void
     var onHow: () -> Void
 
@@ -545,20 +548,28 @@ struct ShowcasePage: View {
                     Text(String(format: "%lld ИЗ %lld · %@".tr, number, count, item.kicker))
                         .font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight).lineLimit(1).minimumScaleFactor(0.75)
                     if let tag = item.tag {
-                        Text(tag.tr.uppercased()).font(.system(size: 10, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.ink)
+                        Text(tag.tr.uppercased()).font(.system(size: 10, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 7).padding(.vertical, 3).background(Lux.goldGradient, in: Capsule())
                             .fixedSize()
                     }
+                    if isDemo { DemoBadge() }
                 }
-                Text(item.title.tr).font(.system(size: 31, weight: .bold, design: .serif)).foregroundStyle(.white)
+                Text(item.title.tr).font(.system(size: 31, weight: .bold, design: .default)).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("Зачем:").font(.subheadline.weight(.bold)).foregroundStyle(Theme.goldLight)
                     Text(item.why.tr).font(.subheadline).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
                 }
+                if isDemo {
+                    Label("Это пример: отсканируйте свою комнату — рендер будет по ней", systemImage: "info.circle.fill")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .background(Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
                 HStack(spacing: 10) {
                     Button(action: onTry) {
-                        Text(item.tryTitle.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(item.tryTitle.tr).font(.headline).foregroundStyle(Theme.onAccent).lineLimit(1).minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity).frame(height: 52)
                             .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .shadow(color: Lux.goldMid.opacity(0.4), radius: 12, y: 5)
@@ -566,7 +577,7 @@ struct ShowcasePage: View {
                     .buttonStyle(PremiumPressStyle())
                     Button(action: onHow) {
                         HStack(spacing: 8) {
-                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
                                 .frame(width: 26, height: 26).background(.white, in: Circle())
                             Text("Как это").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                         }
@@ -1160,11 +1171,11 @@ struct ShowcaseHowto: View {
                 .padding(.top, 8)
                 Spacer()
                 Text(String(format: "ШАГ %lld ИЗ %lld".tr, step + 1, item.steps.count)).font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
-                Text(item.steps[step].tr).font(.system(size: 30, weight: .bold, design: .serif)).foregroundStyle(.white)
+                Text(item.steps[step].tr).font(.system(size: 30, weight: .bold, design: .default)).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                     .id(step).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 Button { onTry() } label: {
-                    Text("Попробовать сейчас").font(.headline).foregroundStyle(Theme.ink)
+                    Text("Попробовать сейчас").font(.headline).foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity).frame(height: 54)
                         .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }

@@ -81,9 +81,11 @@ struct PlanFlow {
     }
 
     func main(on step: PlanStep) -> PlanMainButton {
+        // С ИИ‑рендером человек получает четыре кадра — число стоит в названии кнопки, цена — под ней.
+        let createTitle = canRender ? "Создать 4 рендера и PDF" : "Создать рендер и PDF"
         let render = presentationOutdated
             ? PlanMainButton(action: .buildPresentation, title: "Обновить рендер и PDF", icon: "arrow.triangle.2.circlepath")
-            : PlanMainButton(action: .buildPresentation, title: "Создать рендер и PDF", icon: "camera.aperture")
+            : PlanMainButton(action: .buildPresentation, title: createTitle, icon: "camera.aperture")
         let current = hasPresentation && !presentationOutdated
         let design = hasConcepts
             ? PlanMainButton(action: .createDesign, title: "Ещё вариант дизайна", icon: "wand.and.stars")

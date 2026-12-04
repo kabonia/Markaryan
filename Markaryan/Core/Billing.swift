@@ -85,7 +85,8 @@ final class BillingCenter: ObservableObject {
         if let answer = try? await URLSession.shared.data(for: request(base, "v1/billing/me")), (answer.1 as? HTTPURLResponse)?.statusCode == 200 {
             me = try? JSONDecoder().decode(BillingMe.self, from: answer.0)
         }
-        if !russia, storeProducts.isEmpty, let ids = me?.products.compactMap(\.apple), !ids.isEmpty {
+        // Покупки — через App Store во всех странах, в том числе в России: экран предлагает только их.
+        if storeProducts.isEmpty, let ids = me?.products.compactMap(\.apple), !ids.isEmpty {
             storeProducts = ((try? await Product.products(for: ids)) ?? []).sorted { $0.price < $1.price }
         }
         if let subscription = storeProducts.first(where: { BillingView.hasFreeTrial($0) })?.subscription {
@@ -157,6 +158,8 @@ struct BillingView: View {
     @State private var copied = false
 
     /// Платные функции: ключ прайса, название, пояснение, значок.
+    /// Под каким ключом сервер хранит остаток пакета: цены материалов продаются позициями.
+    static func packKey(_ kind: String) -> String { kind == "priceEstimate25" ? "priceEstimateItem" : kind }
     static let functions: [(key: String, title: String, note: String, icon: String)] = [
         ("houseScan", "3D‑обмер дома", "стены, окна, двери и крыша по фото", "house.lodge.fill"),
         ("json", "Дизайн‑проект комнаты", "стиль, мебель, отделка по скану", "paintpalette.fill"),
@@ -207,7 +210,7 @@ struct BillingView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("БАЛАНС").font(.caption.weight(.semibold)).tracking(1.8).foregroundStyle(Theme.goldLight)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(billing.me?.credits ?? 0)").font(.system(size: 44, weight: .bold, design: .serif)).foregroundStyle(.white).monospacedDigit()
+                Text("\(billing.me?.credits ?? 0)").font(.system(size: 44, weight: .bold, design: .default)).foregroundStyle(.white).monospacedDigit()
                 Text("кредитов").font(.headline).foregroundStyle(.white.opacity(0.8))
             }
             Text("1 кредит ≈ \(billing.money(1, exact: true)) · на балансе \(billing.money(billing.me?.credits ?? 0))")
@@ -231,7 +234,7 @@ struct BillingView: View {
         VStack(alignment: .leading, spacing: 12) {
             // Правило App Store 3.1.1/3.1.3(b): внутри приложения не указываем, где и как оплатить мимо App Store —
             // только номер аккаунта (кредиты, купленные в других местах, появляются здесь сами).
-            Text("ВАШ АККАУНТ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.gold)
+            Text("ВАШ АККАУНТ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
             Text("Номер аккаунта — для поддержки и для входа на другом устройстве. Баланс и подписка обновляются здесь автоматически.")
                 .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -257,7 +260,7 @@ struct BillingView: View {
     /// USA and the rest: App Store purchases (Apple Pay or the card of the Apple ID).
     private var storeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ПОДПИСКИ И КРЕДИТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.gold)
+            Text("ПОДПИСКИ И КРЕДИТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
             if billing.storeProducts.isEmpty {
                 Text("Загружаем предложения App Store…").font(.subheadline).foregroundStyle(Theme.muted)
             }
@@ -267,7 +270,7 @@ struct BillingView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             ProductBadge(item: item)
-                            Text(product.displayName).font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                            Text(product.displayName).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                             Text((AppLanguage.isRussian ? item?.includes : nil) ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
                             if let trial = trialLine(product) {
                                 Text(trial).font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
@@ -340,8 +343,8 @@ struct BillingView: View {
     @ViewBuilder private var packsCard: some View {
         if let packs = billing.me?.packs, !packs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("ВАШИ ПАКЕТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.gold)
-                ForEach(BillingView.functions.filter { (packs[$0.key] ?? 0) > 0 && $0.title != "План квартиры по картинке" }, id: \.title) { item in
+                Text("ВАШИ ПАКЕТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
+                ForEach(BillingView.functions.filter { (packs[BillingView.packKey($0.key)] ?? 0) > 0 && $0.title != "План квартиры по картинке" }, id: \.title) { item in
                     HStack(spacing: 10) {
                         Image(systemName: item.icon).font(.subheadline).foregroundStyle(Theme.orange).frame(width: 26)
                         Text(item.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
@@ -357,7 +360,7 @@ struct BillingView: View {
 
     private var pricesCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("СКОЛЬКО СТОИТ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.gold)
+            Text("СКОЛЬКО СТОИТ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
             ForEach(BillingView.functions, id: \.title) { item in
                 if let credits = billing.credits(for: item.key) {
                     HStack(spacing: 12) {
@@ -397,14 +400,12 @@ struct BalanceChip: View {
                     .contentTransition(.numericText()).animation(.snappy, value: billing.me?.credits)
                 Text("баланс").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
             }
-            Image(systemName: "plus").font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.ink)
-                .frame(width: 32, height: 32).background(Lux.goldGradient, in: Circle())
-                .shadow(color: Lux.goldMid.opacity(0.45), radius: 6, y: 2)
+            Image(systemName: "plus").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.onAccent)
+                .frame(width: 30, height: 30).background(Theme.orange, in: Circle())
         }
-        .padding(.leading, 6).padding(.trailing, 5).padding(.vertical, 5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Lux.goldGradient, lineWidth: 1))
-        .shadow(color: Lux.goldMid.opacity(0.22), radius: 10, y: 4)
+        .padding(.leading, 6).padding(.trailing, 6).padding(.vertical, 5)
+        .background(Theme.panel, in: Capsule())
+        .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Баланс: \(billing.me?.credits ?? 0) кредитов. Пополнить")
         .task { if billing.me == nil { await billing.refresh() } }
@@ -520,7 +521,7 @@ struct PaidNote: View {
     @ObservedObject private var billing = BillingCenter.shared
     let kind: String
     var body: some View {
-        if let packs = billing.me?.packs?[kind], packs > 0, billing.me?.enabled == true {
+        if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
             HStack(spacing: 6) { Text("Из пакета").font(.caption).foregroundStyle(Theme.muted); PackTag(count: packs) }
         } else if let credits = billing.credits(for: kind) {
             HStack(spacing: 6) {

@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreImage
 import Combine
 import UIKit
 
@@ -131,6 +132,15 @@ extension AppStore {
         throw ClaudeError.api("Картинки ИИ не подключены: впишите OPENROUTER_API_KEY в AIServer.plist.")
     }
 
+    private static let sharpenContext = CIContext()
+    static func sharpened(_ image: UIImage, amount: Double = 0.55) -> UIImage {
+        guard let cg = image.cgImage else { return image }
+        let input = CIImage(cgImage: cg)
+        guard let output = CIFilter(name: "CISharpenLuminance", parameters: [kCIInputImageKey: input, kCIInputSharpnessKey: amount])?.outputImage,
+              let result = sharpenContext.createCGImage(output, from: input.extent) else { return image }
+        return UIImage(cgImage: result)
+    }
+
     /// «Живой рендер 360°»: фотореалистичная панорама по точному эскизу 21:9 — только через сервер приложения.
     /// Возвращается уменьшенной до 4096 px по ширине (чётко и без лишней памяти на iPhone).
     func panoramaRender(_ guide: UIImage, prompt: String, references: [MaterialReference] = [], requestKey: String? = nil) async throws -> UIImage {
@@ -138,7 +148,8 @@ extension AppStore {
         let result = try await ServerAIClient(base: base).editPanorama(guide, prompt: prompt, references: references, requestKey: requestKey)
         track("live360_pano")
         registerMeaningfulAction()
-        let picture = result.image, title = "Рендер 360°".tr
+        // Лёгкая резкость по яркости: панорама растянута на всю комнату, без неё предметы вблизи выглядят мягкими.
+        let picture = Self.sharpened(result.image), title = "Рендер 360°".tr
         Task.detached(priority: .utility) { MyFiles.add(picture, to: .walks, title: title) }
         let width = picture.size.width * picture.scale
         guard width > 4096 else { return picture }

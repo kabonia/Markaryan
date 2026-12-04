@@ -28,7 +28,7 @@ enum OnboardingGoal: String, CaseIterable, Identifiable {
         case .apartment: "Увидеть ремонт заранее и не переплатить"
         case .house: "Обмер дома, кровля, фасад, участок"
         case .contractor: "Сметы, КП, тендеры и приёмка"
-        case .designer: "Сканы, визуализации и 3D‑прогулка"
+        case .designer: "Сканы, визуализации и прогулка"
         }
     }
     var scene: FeatureSceneKind {
@@ -58,7 +58,7 @@ enum OnboardingGoal: String, CaseIterable, Identifiable {
         case .designer: [
             ("cube.transparent.fill", "Скан и план помещения", "Точные размеры с iPhone Pro, чертежи А3 и развёртки."),
             ("wand.and.stars", "Визуализации с ИИ", "Фотореалистичный рендер по точной геометрии, ваши материалы."),
-            ("video.fill", "3D‑прогулка для клиента", "Мини‑карта, «как сейчас / с дизайном» и видео тура в 4K."),
+            ("video.fill", "Прогулка для клиента", "Мини‑карта, «как сейчас / с дизайном» и видео прогулки в 4K."),
         ]
         }
     }
@@ -170,6 +170,8 @@ struct OnboardingView: View {
                 }
             }
             .animation(.spring(response: 0.5, dampingFraction: 0.8), value: step)
+            .accessibilityElement()
+            .accessibilityLabel(Text(String(format: "%lld из %lld".tr, step, steps - 1)))
             Button("Пропустить") { finish(start: false) }
                 .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
         }
@@ -195,8 +197,7 @@ struct OnboardingView: View {
                 ZStack {
                     DemoApartmentVisual(showMap: true, restart: liveShown)
                         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 1.2))
-                        .shadow(color: Lux.goldMid.opacity(0.3), radius: 24, y: 10)
+                        .shadow(color: .black.opacity(0.5), radius: 24, y: 10)
                         .padding(.horizontal, 18).padding(.vertical, 8)
                         .opacity(liveShown ? 1 : 0)
                         .scaleEffect(liveShown ? 1 : 0.94)
@@ -213,15 +214,12 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
                         AppMark(size: 30)
-                        Text(Brand.name).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.goldLight)
+                        Text(Brand.name).font(.headline).foregroundStyle(.white.opacity(0.85))
                     }
                     Text("Ремонт и стройка,\nкоторые видно заранее")
-                        .font(.system(size: 36, weight: .bold, design: .serif)).tracking(-0.8)
-                        .foregroundStyle(LinearGradient(colors: [.white, Lux.goldBright], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .font(.system(size: 36, weight: .bold)).tracking(-0.9)
+                        .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
-                        .overlay(OnboardingShine(reduceMotion: reduceMotion).mask {
-                            Text("Ремонт и стройка,\nкоторые видно заранее").font(.system(size: 36, weight: .bold, design: .serif)).tracking(-0.8)
-                        })
                     Text("Сканируйте, проектируйте, считайте и гуляйте по будущему ремонту — прямо на iPhone.")
                         .font(.body).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
                 }
@@ -264,7 +262,6 @@ struct OnboardingView: View {
                 powersVisual(g)
                     .frame(height: 230).frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
                     .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
                     .padding(.top, 6)
                 header(g.title.tr.uppercased(), "Вот что вы получите", nil)
@@ -318,7 +315,7 @@ struct OnboardingView: View {
                         ForEach(g.presets, id: \.self) { preset in
                             Button { objectName = preset.tr; Haptics.tap() } label: {
                                 Text(preset.tr).font(.caption.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8).tapArea(6, .vertical)
-                                    .foregroundStyle(objectName == preset.tr ? Theme.ink : .white)
+                                    .foregroundStyle(objectName == preset.tr ? Theme.onAccent : .white)
                                     .background(objectName == preset.tr ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.08)), in: Capsule())
                             }
                         }
@@ -343,10 +340,10 @@ struct OnboardingView: View {
         return ScrollView {
             VStack(spacing: 16) {
                 OnboardingSuccessBurst(reduceMotion: reduceMotion).frame(width: 190, height: 190).padding(.top, 14)
-                Text("Всё готово!").font(.system(size: 34, weight: .bold, design: .serif)).foregroundStyle(.white)
+                Text("Всё готово!").font(.system(size: 34, weight: .bold)).tracking(-0.8).foregroundStyle(.white)
                 Text("Первый результат — уже через минуту.").font(.body).foregroundStyle(.white.opacity(0.7))
                 VStack(alignment: .leading, spacing: 12) {
-                    trust("gift.fill", "Калькуляторы, сканы, AR‑рулетка и 3D‑прогулка — бесплатно")
+                    trust("gift.fill", "Калькуляторы, сканы, AR‑рулетка и прогулка — бесплатно")
                     trust("arrow.uturn.backward.circle.fill", "Если ИИ не справился — кредиты вернутся сами")
                     trust("lock.fill", "Ваши сметы, сканы и фото видны только вам")
                 }
@@ -398,8 +395,8 @@ struct OnboardingView: View {
 
     private func header(_ eyebrow: String, _ title: String, _ text: String?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(eyebrow.tr).font(.caption.weight(.heavy)).tracking(1.6).foregroundStyle(Theme.goldLight)
-            Text(title.tr).font(.system(size: 32, weight: .bold, design: .serif)).tracking(-0.6).foregroundStyle(.white)
+            Text(eyebrow.tr).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.6))
+            Text(title.tr).font(.system(size: 34, weight: .bold)).tracking(-0.8).foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
             if let text { Text(text.tr).font(.subheadline).foregroundStyle(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true) }
         }
@@ -439,14 +436,12 @@ struct OnboardingView: View {
 
 private extension View {
     func onboardingGlass() -> some View {
-        background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(LinearGradient(colors: [Theme.goldLight.opacity(0.4), .white.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+        background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
     func onboardingChip() -> some View {
         font(.subheadline.weight(.semibold)).foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(.white.opacity(0.1), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.15), lineWidth: 1))
+            .background(.white.opacity(0.14), in: Capsule())
     }
 }
 
@@ -461,11 +456,9 @@ struct OnboardingGoldButton: View {
                 Text(title.tr).font(.headline)
                 Image(systemName: icon).font(.headline)
             }
-            .foregroundStyle(Theme.ink)
-            .frame(maxWidth: .infinity).padding(.vertical, 18)
-            .background(Lux.goldGradient, in: Capsule())
-            .overlay(OnboardingShine(reduceMotion: reduceMotion).clipShape(Capsule()).allowsHitTesting(false))
-            .shadow(color: Lux.goldMid.opacity(0.45), radius: 18, y: 8)
+            .foregroundStyle(Theme.onAccent)
+            .frame(maxWidth: .infinity).frame(minHeight: 56)
+            .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -504,7 +497,7 @@ struct OnboardingDust: View {
                     let y = size.height - ((t * speed + Double(i) * 61).truncatingRemainder(dividingBy: size.height + 20))
                     let r = 0.7 + (sin(seed * 3.1) * 0.5 + 0.5) * 1.5
                     let alpha = 0.15 + 0.3 * (sin(t * 1.1 + seed) * 0.5 + 0.5)
-                    ctx.fill(Path(ellipseIn: CGRect(x: x + 6 * sin(t * 0.5 + seed), y: y, width: r * 2, height: r * 2)), with: .color(Lux.goldBright.opacity(alpha)))
+                    ctx.fill(Path(ellipseIn: CGRect(x: x + 6 * sin(t * 0.5 + seed), y: y, width: r * 2, height: r * 2)), with: .color(Color.white.opacity(alpha * 0.7)))
                 }
             }
         }
@@ -521,11 +514,11 @@ struct OnboardingGoalCard: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: goal.icon).font(.title2.weight(.semibold))
-                    .foregroundStyle(selected ? Theme.ink : Theme.goldLight)
+                    .foregroundStyle(selected ? Theme.onAccent : Theme.goldLight)
                     .frame(width: 56, height: 56)
                     .background(selected ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.08)), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(goal.title.tr).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                    Text(goal.title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
                     Text(goal.subtitle.tr).font(.caption).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -534,8 +527,7 @@ struct OnboardingGoalCard: View {
             }
             .padding(16)
             .background(.white.opacity(selected ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(selected ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.1)), lineWidth: selected ? 1.6 : 1))
-            .shadow(color: selected ? Lux.goldMid.opacity(0.35) : .clear, radius: 16, y: 6)
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(selected ? 0.9 : 0), lineWidth: 2))
             .scaleEffect(selected ? 1.02 : 1)
         }
         .buttonStyle(PremiumCardPressStyle())
@@ -552,11 +544,10 @@ struct OnboardingFeatureRow: View {
     @State private var shown = false
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
                 .frame(width: 48, height: 48).background(Lux.goldGradient, in: Circle())
-                .shadow(color: Lux.goldMid.opacity(0.4), radius: 10, y: 4)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title.tr).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
                 Text(text.tr).font(.subheadline).foregroundStyle(.white.opacity(0.72)).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -729,7 +720,7 @@ struct OnboardingBlueprintHero: View {
             ctx.draw(Text(Units.length(g.width, digits: 1)).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(g.width / 2, -0.9, 0))
             ctx.draw(Text(Units.length(g.depth, digits: 1)).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(g.width + 0.9, g.depth / 2, 0))
             let chip = p(mx, my, 3.8)
-            let label = ctx.resolve(Text("3D · " + Units.area(g.area)).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundColor(Theme.ink))
+            let label = ctx.resolve(Text("3D · " + Units.area(g.area)).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundColor(Theme.onAccent))
             let box = label.measure(in: CGSize(width: 300, height: 40))
             ctx.fill(Path(roundedRect: CGRect(x: chip.x - box.width / 2 - 10, y: chip.y - box.height / 2 - 5, width: box.width + 20, height: box.height + 10), cornerRadius: (box.height + 10) / 2),
                      with: .linearGradient(Gradient(colors: [Lux.goldBright, Lux.goldMid]), startPoint: CGPoint(x: chip.x - box.width / 2, y: chip.y), endPoint: CGPoint(x: chip.x + box.width / 2, y: chip.y)))
@@ -774,10 +765,10 @@ struct OnboardingSuccessBurst: View {
                 let r = min(size.width, size.height) * 0.3
                 let ring = min(1, max(0, t / 0.7))
                 ctx.fill(Path(ellipseIn: CGRect(x: c.x - r * 1.6, y: c.y - r * 1.6, width: r * 3.2, height: r * 3.2)), with: .radialGradient(
-                    Gradient(colors: [Lux.goldMid.opacity(0.35), .clear]), center: c, startRadius: 0, endRadius: r * 1.6))
+                    Gradient(colors: [Color.white.opacity(0.16), .clear]), center: c, startRadius: 0, endRadius: r * 1.6))
                 var arc = Path()
                 arc.addArc(center: c, radius: r, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * ring), clockwise: false)
-                ctx.stroke(arc, with: .linearGradient(Gradient(colors: [Lux.goldBright, Lux.goldMid, Lux.goldBright]), startPoint: CGPoint(x: c.x - r, y: c.y - r), endPoint: CGPoint(x: c.x + r, y: c.y + r)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                ctx.stroke(arc, with: .linearGradient(Gradient(colors: [Theme.orangeSoft, Lux.goldBright, Theme.orangeSoft]), startPoint: CGPoint(x: c.x - r, y: c.y - r), endPoint: CGPoint(x: c.x + r, y: c.y + r)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 let check = min(1, max(0, (t - 0.55) / 0.35))
                 if check > 0 {
                     let a = CGPoint(x: c.x - r * 0.42, y: c.y + r * 0.02), b = CGPoint(x: c.x - r * 0.1, y: c.y + r * 0.32), e = CGPoint(x: c.x + r * 0.45, y: c.y - r * 0.3)

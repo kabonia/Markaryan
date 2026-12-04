@@ -43,8 +43,9 @@ struct ProcessActivityAttributes: ActivityAttributes {
 }
 
 enum ProcessPalette {
-    static let emerald = Color(red: 0.05, green: 0.2, blue: 0.16)
-    static let emeraldLight = Color(red: 0.1, green: 0.32, blue: 0.25)
+    // Исторические имена: теперь это графит экрана загрузки (фон карточки и тёмный текст на золоте).
+    static let emerald = Color(red: 0.102, green: 0.106, blue: 0.122)
+    static let emeraldLight = Color(red: 0.18, green: 0.184, blue: 0.204)
     static let gold = Color(red: 0.96, green: 0.79, blue: 0.43)
     static let goldDeep = Color(red: 0.8, green: 0.6, blue: 0.28)
     static let danger = Color(red: 1, green: 0.47, blue: 0.4)
@@ -306,7 +307,7 @@ struct ProcessLockScreenView: View {
             ProcessBadge(symbol: attributes.symbol, state: state, size: 52)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(attributes.title).font(.system(.headline, design: .serif).weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                    Text(attributes.title).font(.system(.headline, design: .default).weight(.bold)).foregroundStyle(.white).lineLimit(1)
                     Spacer(minLength: 6)
                     ProcessTimeLabel(state: state)
                     ProcessCloseButton(id: attributes.id, label: state.hide)

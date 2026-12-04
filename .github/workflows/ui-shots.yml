@@ -9,6 +9,13 @@ on:
     branches: [audit-2026-11, ui-audit-2026-11]
     paths: ['.github/ui-shots.request']
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Ветка для снимков (по умолчанию ui-shots)"
+        default: "ui-shots"
+      full:
+        description: "true — после снимков ещё тесты и сборка для iPhone, как в ios.yml (перед выпуском)"
+        default: "false"
 
 permissions:
   contents: write
@@ -45,7 +52,9 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug \
-            -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | tail -5
+            -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
+            || { grep -E "error:" build.log | sort -u | head -40; tail -5 build.log; exit 1; }
+          tail -3 build.log
       - name: Скриншоты (RU и EN)
         run: |
           ROUTES=$(cat .github/ui-shots.request | grep -v '^#' | grep -v '^frames:' | grep -v '^ipad' | grep -v '^duo:' | grep -v '^video:' | tr '\n' ' ')
@@ -159,12 +168,27 @@ jobs:
           for f in shots/*.png; do [ -f "$f" ] && { sips -s format jpeg -s formatOptions 55 -Z 1100 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; }; done
           ls shots | grep -E '^(ipad|duo)' || true
       - name: В ветку ui-shots
+        env:
+          TARGET: ${{ github.event.inputs.target || 'ui-shots' }}
         run: |
           cd shots
           git init -q
           git config user.name "ui-shots-bot"
           git config user.email "ui-shots-bot@users.noreply.github.com"
-          git checkout -q -b ui-shots
+          git checkout -q -b "$TARGET"
           git add .
           git commit -q -m "Скриншоты UI‑аудита: ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ui-shots
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$TARGET"
+      # Перед выпуском: то же, что проверяет ios.yml в main, — тесты расчётов и сборка для настоящего iPhone.
+      - name: Тесты калькуляторов и планировок
+        if: github.event.inputs.full == 'true'
+        run: |
+          sh Tests/run.sh > tests.log 2>&1 || { grep -E "error:|FAIL|Fatal error" tests.log | sort -u | head -20; tail -30 tests.log; exit 1; }
+          grep -E "PASS|passed" tests.log | tail -12
+      - name: Сборка для iPhone (без подписи)
+        if: github.event.inputs.full == 'true'
+        run: |
+          set -o pipefail
+          xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO build > device.log 2>&1 || { grep -E ": error:" device.log | sort -u | head -30; tail -20 device.log; exit 1; }
+          tail -3 device.log

@@ -77,10 +77,10 @@ struct ModelImportSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 ZStack {
                     SceneView(scene: stage.scene, pointOfView: stage.camera, options: [.allowsCameraControl, .autoenablesDefaultLighting])
-                    if source == nil && failure == nil { ProgressView().controlSize(.large) }
+                    if source == nil && failure == nil { ProgressView().controlSize(.large).tint(Theme.paperInk) }
                     if let failure {
                         Text(failure.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
-                            .padding(16).background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).padding(20)
+                            .padding(16).background(Theme.panel.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).padding(20)
                     }
                 }
                 .frame(height: 300)

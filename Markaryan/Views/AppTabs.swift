@@ -23,7 +23,7 @@ struct ProjectsTabView: View {
                         .buttonStyle(PremiumPressStyle())
                     }
                     if !store.inObject {
-                        InfoNote(text: "Сейчас вы работаете без объекта: сканы, расчёты и картинки сохраняются в «Без объекта». Выберите объект ниже или создайте новый — и всё дальше будет в нём. Сделанное раньше можно перенести кнопкой «Сохранить в объект».")
+                        InfoNote(text: "Объект не выбран — всё сохраняется в «Без объекта». Выберите объект ниже или создайте новый.")
                     }
                     if !store.objects.isEmpty || !store.inObject {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -156,7 +156,7 @@ private struct ProjectWorkspaceSelectionCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(isActive ? Theme.orange.opacity(0.7) : Color.white.opacity(0.08), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(isActive ? Theme.orange : Color.clear, lineWidth: 2))
     }
 }
 
@@ -222,9 +222,11 @@ struct ProjectTasksView: View {
                 } description: {
                     Text("Добавьте работу, укажите ответственного и срок.")
                 } actions: {
-                    Button("Добавить задачу") { showNewTask = true }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.orange)
+                    Button { showNewTask = true } label: {
+                        Text("Добавить задачу").fontWeight(.semibold).foregroundStyle(Theme.onAccent)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.orange)
                 }
             } else {
                 Section("План · \(openCount) открыто · \(doneCount) готово") {
@@ -284,7 +286,7 @@ private struct ProjectTaskRow: View {
                     .lineLimit(1)
                 if let dueDate = task.dueDate {
                     Label(dueDate.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
-                        .foregroundStyle(dueDate < .now && task.status != .done ? Theme.danger : Theme.muted)
+                        .foregroundStyle(dueDate < Calendar.current.startOfDay(for: .now) && task.status != .done ? Theme.danger : Theme.muted)
                 }
             }
             .font(.caption).foregroundStyle(Theme.muted)
@@ -374,7 +376,7 @@ struct ProfileTabView: View {
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 NavigationLink { MyFilesView() } label: {
-                    AppTabRow(icon: "folder.fill", title: "Мои файлы", subtitle: "Прогулки по рендеру, кадры, видео и фото 4K — всё оплаченное сохраняется само")
+                    AppTabRow(icon: "folder.fill", title: "Мои файлы", subtitle: "Кино‑прогулки, рендеры, видео и фото 4K — всё оплаченное сохраняется само")
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 NavigationLink { SupportView() } label: {
@@ -382,7 +384,7 @@ struct ProfileTabView: View {
                               subtitle: support.unread > 0 ? "Менеджер ответил — откройте обращение" : "Не работает, не разобрались или оплатили и не получили — напишите менеджеру")
                         .overlay(alignment: .topTrailing) {
                             if support.unread > 0 {
-                                Text("\(support.unread)").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                Text("\(support.unread)").font(.caption2.weight(.bold)).foregroundStyle(Theme.onAccent)
                                     .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.danger, in: Capsule()).padding(8)
                             }
                         }
@@ -405,7 +407,7 @@ struct ProfileTabView: View {
                 }
                 .buttonStyle(PremiumCardPressStyle())
 
-                Text("ПРИЛОЖЕНИЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold).padding(.top, 6)
+                Text("Приложение").font(.title3.bold()).foregroundStyle(Theme.ink).padding(.top, 10)
                 ShareLink(item: Brand.inviteText) {
                     AppTabRow(icon: "gift.fill", title: "Поделиться приложением", subtitle: "Отправьте калькуляторы и смету тем, кто строится")
                 }
@@ -481,8 +483,8 @@ struct ObjectVisualizerHero: View {
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.75))
                 HStack(spacing: 7) {
-                    Text("Создать по фото или идее").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Создать по фото или идее").font(.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
@@ -554,14 +556,14 @@ struct AppTabRow: View {
             Image(systemName: icon)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.orange)
-                .frame(width: 42, height: 42)
-                .background(Theme.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                .frame(width: 40, height: 40)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted.opacity(0.55))
         }
         .padding(14)
         .panelCard(18)
@@ -590,7 +592,7 @@ struct ProjectFocusCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
-        .background(LinearGradient(colors: [Color(red: 0.16, green: 0.22, blue: 0.21), Color(red: 0.09, green: 0.12, blue: 0.11)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 24))
     }
 }
 

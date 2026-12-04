@@ -21,7 +21,7 @@ enum SpokenNumber {
         guard var value = Double(raw) else { return nil }
         let tail = lower[range.upperBound...].prefix(14)
         if tail.contains("млн") || tail.contains("миллион") || tail.contains("million") { value *= 1_000_000 }
-        else if tail.contains("тыс") || tail.hasPrefix("к") || tail.hasPrefix(" к") || tail.contains("thousand") || tail.hasPrefix("k") { value *= 1_000 }
+        else if tail.contains("тыс") || tail.contains("thousand") || tail.range(of: #"^\s*[кk](\s|\.|,|$)"#, options: .regularExpression) != nil { value *= 1_000 }
         return value
     }
 }
@@ -68,8 +68,12 @@ struct ObjectDashboard: View {
         .alert("Мой бюджет на объект", isPresented: $editingLimit) {
             TextField("Например, 1 500 000", text: $limitText).keyboardType(.numberPad)
             Button("Сохранить") {
-                limit = SpokenNumber.parse(limitText) ?? 0
-                ObjectBudget.setLimit(limit, for: store.activeProjectID)
+                let typed = limitText.trimmingCharacters(in: .whitespaces)
+                // Нечитаемый ввод не обнуляет бюджет.
+                if typed.isEmpty || SpokenNumber.parse(typed) != nil {
+                    limit = SpokenNumber.parse(typed) ?? 0
+                    ObjectBudget.setLimit(limit, for: store.activeProjectID)
+                }
             }
             Button("Отмена", role: .cancel) {}
         } message: { Text("Сколько вы готовы потратить. Сравним со сметой и тратами.") }
@@ -80,7 +84,7 @@ struct ObjectDashboard: View {
     private var moneyCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("ДЕНЬГИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("ДЕНЬГИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 Spacer()
                 NavigationLink { ProjectBudgetTrackerView() } label: { Text("Статьи и траты").font(.caption.weight(.semibold)) }
             }
@@ -89,7 +93,7 @@ struct ObjectDashboard: View {
                 NavigationLink { QuoteCheckView() } label: { Label("Проверить смету подрядчика", systemImage: "checkmark.shield").font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical).background(Theme.accentTint, in: Capsule()) }
             }
             .foregroundStyle(Theme.orange)
-            moneyRow("Мой бюджет", limit, color: Theme.ink, action: { limitText = limit > 0 ? CalculationEngine.format(limit) : ""; editingLimit = true },
+            moneyRow("Мой бюджет", limit, color: Theme.ink, action: { limitText = limit > 0 ? String(Int(limit.rounded())) : ""; editingLimit = true },
                      hint: limit > 0 ? nil : "указать")
             moneyRow("Смета (план)", planned, color: Theme.orange, hint: planned > 0 ? nil : "добавьте смету или материалы в бюджет")
             moneyRow("Потрачено (факт)", actual, color: actual > max(planned, limit) && max(planned, limit) > 0 ? Theme.danger : Theme.success, hint: actual > 0 ? nil : "вносите траты в «Статьи и траты» или голосом")
@@ -203,7 +207,7 @@ struct ObjectDashboard: View {
         let done = list.filter(\.done).count
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("ЭТАПЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("ЭТАПЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 Spacer()
                 Text("\(done) из \(list.count)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.orange)
             }
@@ -245,7 +249,7 @@ struct ObjectDashboard: View {
         let open = store.projectTasks.filter { $0.status != .done }.sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("БЛИЖАЙШИЕ ЗАДАЧИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("БЛИЖАЙШИЕ ЗАДАЧИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 Spacer()
                 NavigationLink { ProjectTasksView() } label: { Text(open.isEmpty ? "Добавить" : "Все \(store.projectTasks.count)").font(.caption.weight(.semibold)) }
             }
@@ -262,7 +266,7 @@ struct ObjectDashboard: View {
                         Spacer()
                         if let due = task.dueDate {
                             Text(due.formatted(.dateTime.day().month(.abbreviated))).font(.caption.weight(.semibold))
-                                .foregroundStyle(due < Date() ? Theme.danger : Theme.muted)
+                                .foregroundStyle(due < Calendar.current.startOfDay(for: Date()) ? Theme.danger : Theme.muted)
                         }
                     }
                 }
@@ -524,7 +528,7 @@ struct ObjectShareCard: View {
         let id = store.activeProjectID ?? AppStore.looseWorkID
         let code = ObjectSync.code(id)
         VStack(alignment: .leading, spacing: 10) {
-            Text("СОВМЕСТНЫЙ ДОСТУП").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("СОВМЕСТНЫЙ ДОСТУП").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             if let code {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

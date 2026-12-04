@@ -42,6 +42,8 @@ enum ScreenshotRoute {
             PhotoCountView()
         } else if route == "photodesign" {
             PhotoDesignView()
+        } else if route == "search" {
+            NavigationStack { AppSearchView() }
         } else if route == "docs" {
             DocEstimateHubView()
         } else if route == "docsnew" {
@@ -72,6 +74,8 @@ enum ScreenshotRoute {
             }
         } else if route.hasPrefix("walk") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
+            // «walk-facade», «walk-terrace», «walk-yard», «walk-door», «walk-porch» — сразу на остановке маршрута.
+            let _ = (WalkthroughView.startStop = WalkStop(rawValue: String(route.dropFirst(5))))
             WalkthroughView(apartment: Self.sampleApartment())
         } else if route.hasPrefix("onboarding") {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
@@ -328,7 +332,7 @@ struct LiveActivityPreviewRoute: View {
                     HStack(alignment: .center) {
                         ProcessBadge(symbol: smeta.symbol, state: running, size: 42)
                         Spacer()
-                        Text(smeta.title.tr).font(.system(.headline, design: .serif).weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                        Text(smeta.title.tr).font(.system(.headline, design: .default).weight(.bold)).foregroundStyle(.white).lineLimit(1)
                         Spacer()
                         ProcessTimeLabel(state: running)
                     }
@@ -343,6 +347,6 @@ struct LiveActivityPreviewRoute: View {
             }
             .padding(16)
         }
-        .background(Color(white: 0.1).ignoresSafeArea())
+        .background(Theme.background.ignoresSafeArea())
     }
 }

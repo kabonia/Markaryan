@@ -122,7 +122,7 @@ struct CineWalkPlayer: View {
         if let map, rooms.indices.contains(state.shot), let r = rooms[state.shot], map.rooms.indices.contains(r) {
             let room = map.rooms[r]
             Text(room.name + " · " + Units.area(room.area))
-                .font(.system(.subheadline, design: .serif, weight: .bold)).foregroundStyle(.white)
+                .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(.white)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(.black.opacity(0.4), in: Capsule())
                 .padding(12)
@@ -143,6 +143,11 @@ struct CineWalkScreen: View {
     let title: String
     /// Ключ на iPhone (nil — демо): у своей прогулки можно скачать 4K.
     var key: String?
+    /// Следующий шаг после просмотра (например, смета этого дизайна): экран закроется, затем вызовется действие.
+    var onNext: (() -> Void)?
+    var nextTitle = "Смета этого дизайна"
+    /// Дом снаружи или комнаты — для видео 4K; nil — решить по наличию плана.
+    var exterior: Bool?
     @State private var busy: String?
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
@@ -199,8 +204,30 @@ struct CineWalkScreen: View {
                         .padding(.horizontal, 16).padding(.vertical, 12).background(.black.opacity(0.45), in: Capsule())
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, onNext == nil ? 24 : 10)
+            if let onNext { nextButton(onNext) }
         }
+    }
+
+    /// Что дальше: одна понятная кнопка под «Поделиться».
+    private func nextButton(_ action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.tap()
+            action()
+            dismiss()
+        } label: {
+            HStack(spacing: 6) {
+                Text("Дальше:")
+                Text(nextTitle.tr)
+                Image(systemName: "chevron.right")
+            }
+            .font(.subheadline.weight(.bold)).foregroundStyle(.white)
+            .padding(.horizontal, 16).padding(.vertical, 11)
+            .background(.black.opacity(0.5), in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.goldLight.opacity(0.6), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 20)
     }
 
     /// Копия с понятным именем для «Поделиться».
@@ -225,8 +252,9 @@ struct CineWalkScreen: View {
             CineParallax.saveDepths(depths, to: folder)
         }
         let target = folder.appendingPathComponent("walk-4k.mp4")
+        let outside: Bool = exterior ?? (map == nil)
         do {
-            _ = try await CineParallax.render(frames: frames, depths: depths, map: map, title: title, exterior: map == nil,
+            _ = try await CineParallax.render(frames: frames, depths: depths, map: map, title: title, exterior: outside,
                                               size: CGSize(width: 3840, height: 2160), overlays: true, to: target) { value in
                 busy = "Снимаем видео 4K…".tr + " \(Int(value * 100)) %"
             }
@@ -254,29 +282,67 @@ struct CineWalkScreen: View {
 final class CineWalkMaker: ObservableObject {
     @Published var progress: Double?
     @Published var stage = ""
+    /// Идёт съёмка (в том числе когда её отменили и iPhone ещё останавливается).
+    @Published private(set) var running = false
+    private var cancelled = false
+
+    /// «Отмена»: экран ожидания убирается сразу, недоснятое видео удаляется.
+    func cancel() {
+        guard running else { return }
+        cancelled = true
+        progress = nil
+    }
+
+    private func report(_ value: Double) {
+        if !cancelled { progress = value }
+    }
 
     struct Output { let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
 
-    /// key — ключ фото‑тура этого проекта: видео, трек и глубина кадров хранятся рядом с кадрами.
+    /// key — ключ кадров этого проекта: видео, трек и глубина кадров хранятся рядом с кадрами.
     func make(key: String, frames: [PhotoTourFrame], map: WalkMap?, title: String, exterior: Bool = false) async throws -> Output {
         guard frames.count >= 2 else { throw CineParallax.Failure.frames }
+        guard !running else { throw CancellationError() }
+        running = true
+        cancelled = false
         progress = 0
         stage = "Нейросеть iPhone находит глубину кадров".tr
         UIApplication.shared.isIdleTimerDisabled = true
-        defer { progress = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        defer { progress = nil; running = false; UIApplication.shared.isIdleTimerDisabled = false }
         let folder = CineWalkStore.folder(key)
-        let depths = await CineParallax.depths(for: frames) { [weak self] value in self?.progress = 0.2 * value }
+        let video = folder.appendingPathComponent("walk.mp4")
+        let trackFile = folder.appendingPathComponent("track.json")
+        // Трек пишется последним: пока его нет, видео считается недоснятым и не открывается как готовое.
+        try? FileManager.default.removeItem(at: trackFile)
+        let depths = await CineParallax.depths(for: frames) { [weak self] value in self?.report(0.2 * value) }
+        if cancelled || Task.isCancelled { throw CancellationError() }
         CineParallax.saveDepths(depths, to: folder)
         stage = "Камера проходит по комнатам".tr
-        let video = folder.appendingPathComponent("walk.mp4")
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("walk-4k.mp4"))
-        let track = try await CineParallax.render(frames: frames, depths: depths, map: map, title: title, exterior: exterior,
+        let track: CineTrack
+        do {
+            track = try await CineParallax.render(frames: frames, depths: depths, map: map, title: title, exterior: exterior,
                                                   size: CGSize(width: 1920, height: 1080), overlays: false, to: video) { [weak self] value in
-            self?.progress = 0.2 + 0.79 * value
+                self?.report(0.2 + 0.79 * value)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: video)
+            if cancelled || Task.isCancelled { throw CancellationError() }
+            throw error
         }
-        if let data = try? JSONEncoder().encode(track) { try? data.write(to: folder.appendingPathComponent("track.json")) }
+        if let data = try? JSONEncoder().encode(track) { try? data.write(to: trackFile) }
+        // Отменили, но iPhone успел доснять — видео остаётся и в следующий раз откроется сразу.
+        if cancelled { throw CancellationError() }
         Haptics.success()
         return Output(video: video, track: track, frames: frames)
+    }
+}
+
+extension CineWalkStore {
+    /// Кино‑прогулка снята до конца: есть и видео, и трек камеры (он пишется последним).
+    static func ready(_ key: String) -> Bool {
+        guard video(key) != nil else { return false }
+        return FileManager.default.fileExists(atPath: folder(key).appendingPathComponent("track.json").path)
     }
 }
 
@@ -284,14 +350,25 @@ final class CineWalkMaker: ObservableObject {
 struct CineWalkProgressOverlay: View {
     let progress: Double
     let stage: String
+    /// «Отмена» — если съёмку можно остановить.
+    var onCancel: (() -> Void)?
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "film.stack").font(.system(size: 34, weight: .semibold)).foregroundStyle(Theme.goldLight)
             ProgressView(value: progress).tint(Theme.goldLight).frame(width: 230)
             Text("Снимаем кино‑прогулку".tr + " · \(Int(progress * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
             Text(stage).font(.subheadline).foregroundStyle(.white.opacity(0.75))
-            Text("iPhone превращает кадры в видео с живым движением камеры. Около минуты.").font(.footnote).foregroundStyle(.white.opacity(0.6))
+            Text("Около минуты, бесплатно. Снимает сам iPhone — не закрывайте экран.").font(.footnote).foregroundStyle(.white.opacity(0.6))
                 .multilineTextAlignment(.center).padding(.horizontal, 34)
+            if let onCancel {
+                Button { Haptics.tap(); onCancel() } label: {
+                    Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 22).padding(.vertical, 11)
+                        .background(Color.white.opacity(0.16), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.88))
     }

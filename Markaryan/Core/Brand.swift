@@ -29,39 +29,44 @@ enum Brand {
 // MARK: - Theme
 
 enum Theme {
-    // «Премиум‑изумруд»: warm ivory page, milky cards, deep emerald‑graphite text, emerald accent, gold details.
-    static let background = Color(red: 0.953, green: 0.941, blue: 0.910)     // #F3F0E8 warm ivory
-    static let panel = Color(red: 0.992, green: 0.988, blue: 0.973)          // #FDFCF8 milky card
-    static let panelRaised = Color(red: 0.918, green: 0.898, blue: 0.851)    // #EAE5D9 sand
-    static let stroke = Color(red: 0.24, green: 0.20, blue: 0.12).opacity(0.10)
-    static let ink = Color(red: 0.086, green: 0.141, blue: 0.122)            // #16241F — main text
-    static let onAccent = Color.white                                         // text on accent fills
-    /// Main accent (historic name kept so every screen picks it up).
-    static let orange = Color(red: 0.059, green: 0.420, blue: 0.333)         // #0F6B55 deep emerald
-    static let orangeSoft = Color(red: 0.180, green: 0.612, blue: 0.486)     // #2E9C7C
-    static let accentTint = Color(red: 0.867, green: 0.929, blue: 0.898)     // #DDEDE5
-    static let muted = Color(red: 0.400, green: 0.392, blue: 0.361)          // #66645C warm grey
-    /// Gold details: eyebrows, badges, hairlines on hero cards.
-    static let gold = Color(red: 0.580, green: 0.435, blue: 0.157)           // #946F28 (readable on ivory)
-    static let goldLight = Color(red: 0.902, green: 0.784, blue: 0.533)      // #E6C888 (on emerald)
-    static let goldTint = Color(red: 0.965, green: 0.925, blue: 0.835)       // #F6ECD5
-    static let success = Color(red: 0.118, green: 0.560, blue: 0.330)
-    static let danger = Color(red: 0.780, green: 0.239, blue: 0.220)
-    static let sky = Color(red: 0.204, green: 0.420, blue: 0.788)
-    static let sage = Color(red: 0.494, green: 0.639, blue: 0.353)
+    // Палитра экрана загрузки: тёмный графит, золото бренда, белый текст. Интерфейс всегда тёмный.
+    static let background = Color(red: 0.055, green: 0.059, blue: 0.067)     // #0E0F11 page
+    static let panel = Color(red: 0.102, green: 0.106, blue: 0.122)          // #1A1B1F card
+    static let panelRaised = Color(red: 0.145, green: 0.149, blue: 0.169)    // #25262B quiet fill, fields, chips
+    static let stroke = Color.white.opacity(0.08)
+    static let ink = Color(red: 0.961, green: 0.961, blue: 0.969)            // #F5F5F7 — main text
+    static let onAccent = Color(red: 0.106, green: 0.078, blue: 0.024)       // #1B1406 — text on gold and other bright fills
+    /// Main accent (historic name kept so every screen picks it up): the gold of the logo.
+    static let orange = Color(red: 0.867, green: 0.706, blue: 0.388)         // #DDB463 gold
+    static let orangeSoft = Color(red: 0.941, green: 0.827, blue: 0.561)     // #F0D38F
+    static let accentTint = Color(red: 0.173, green: 0.149, blue: 0.094)     // #2C2618 gold tint on graphite
+    static let muted = Color(red: 0.631, green: 0.631, blue: 0.667)          // #A1A1AA secondary text
+    /// Secondary accent of labels and links (historic name): the same gold.
+    static let gold = orange
+    /// Quiet light text on dark media and hero cards (historic name): champagne.
+    static let goldLight = Color(red: 0.961, green: 0.910, blue: 0.784)      // #F5E8C8
+    static let goldTint = Color(red: 0.145, green: 0.149, blue: 0.169)       // #25262B neutral chip
+    static let success = Color(red: 0.235, green: 0.796, blue: 0.498)        // #3CCB7F
+    static let danger = Color(red: 1.000, green: 0.420, blue: 0.369)         // #FF6B5E
+    static let sky = Color(red: 0.353, green: 0.663, blue: 1.000)            // #5AA9FF
+    static let sage = Color(red: 0.612, green: 0.753, blue: 0.416)           // #9CC06A
 
-    /// Hero cards: deep emerald gradient with white text.
+    // Бумага: документы, PDF, чертежи и планы всегда светлые с тёмным текстом — как на печати.
+    static let paper = Color.white
+    static let paperInk = Color(red: 0.110, green: 0.110, blue: 0.118)       // #1C1C1E
+    static let paperMuted = Color(red: 0.388, green: 0.388, blue: 0.420)     // #63636B
+    static let paperAccent = Color(red: 0.047, green: 0.447, blue: 0.345)    // #0C7258 — акцент печатных документов
+    static let paperStroke = Color.black.opacity(0.12)
+
+    /// Hero cards: graphite stage with white text, as on the launch screen.
     static let heroGradient = LinearGradient(
-        colors: [Color(red: 0.067, green: 0.400, blue: 0.318), Color(red: 0.039, green: 0.259, blue: 0.212), Color(red: 0.027, green: 0.192, blue: 0.161)],
+        colors: [Color(red: 0.180, green: 0.184, blue: 0.204), Color(red: 0.078, green: 0.082, blue: 0.094)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
-    /// Primary buttons: a lighter emerald on top.
-    static let accentGradient = LinearGradient(
-        colors: [Color(red: 0.094, green: 0.486, blue: 0.388), Color(red: 0.051, green: 0.369, blue: 0.294)],
-        startPoint: .top, endPoint: .bottom
-    )
-    /// Hairline of gold on hero cards.
-    static let goldHairline = LinearGradient(colors: [goldLight.opacity(0.75), goldLight.opacity(0.10), goldLight.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// Primary buttons: polished gold.
+    static let accentGradient = LinearGradient(colors: [Color(red: 0.941, green: 0.816, blue: 0.518), Color(red: 0.812, green: 0.635, blue: 0.306)], startPoint: .top, endPoint: .bottom)
+    /// Thin gold hairline that outlines a surface on graphite.
+    static let goldHairline = LinearGradient(colors: [orange.opacity(0.55), orange.opacity(0.14)], startPoint: .top, endPoint: .bottom)
 }
 
 struct PanelCardModifier: ViewModifier {
@@ -69,12 +74,11 @@ struct PanelCardModifier: ViewModifier {
     var fill: Color = Theme.panel
     func body(content: Content) -> some View {
         content
-            // The shadow belongs to the card shape only (not to every glyph inside): much cheaper while scrolling.
+            // Flat white card on the grey page: no border, only a whisper of shadow under the shape itself.
             .background {
                 RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill)
-                    .shadow(color: Color(red: 0.25, green: 0.20, blue: 0.10).opacity(fill == Theme.panel ? 0.08 : 0), radius: 14, y: 6)
+                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
             }
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 0.6))
             // Плавность: у краёв экрана карточка чуть прозрачнее и меньше, в центре — во всю силу (только в прокрутке).
             .scrollTransition(.interactive) { card, phase in
                 card.opacity(phase.isIdentity ? 1 : 0.88).scaleEffect(phase.isIdentity ? 1 : 0.97)
@@ -110,7 +114,7 @@ struct AppMark: View {
         Image("BrandMark").resizable().scaledToFill()
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Theme.goldLight.opacity(0.35), lineWidth: 0.6))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5))
             .accessibilityHidden(true)
     }
 }

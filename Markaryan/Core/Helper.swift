@@ -231,11 +231,10 @@ struct HelperButton: View {
         Button { Haptics.tap(); helper.isOpen = true } label: {
             Image(systemName: "sparkles")
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(Theme.goldLight)
+                .foregroundStyle(Theme.onAccent)
                 .frame(width: 54, height: 54)
-                .background(Theme.heroGradient, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.goldHairline, lineWidth: 1))
-                .shadow(color: Theme.orange.opacity(0.35), radius: 14, y: 6)
+                .background(Theme.orange, in: Circle())
+                .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
         }
         .accessibilityLabel("ИИ‑помощник")
     }
@@ -342,7 +341,7 @@ struct HelperChatView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } }
                 if !helper.messages.isEmpty {
-                    ToolbarItem(placement: .topBarLeading) { Button("Очистить") { helper.messages.removeAll() } }
+                    ToolbarItem(placement: .topBarLeading) { Button("Очистить") { helper.messages.removeAll() }.disabled(helper.isThinking) }
                 }
             }
             .onChange(of: photo) { _, item in
@@ -422,7 +421,7 @@ struct HelperTourOverlay: View {
                             .font(.subheadline).foregroundStyle(Theme.muted)
                         HStack(spacing: 10) {
                             Button("Не сейчас") { helper.endTour() }.buttonStyle(.bordered)
-                            Button("Показать") { helper.startTour() }.buttonStyle(.borderedProminent)
+                            Button { helper.startTour() } label: { Text("Показать").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent)
                         }
                     } else {
                         let item = helper.tour[step]
@@ -438,7 +437,7 @@ struct HelperTourOverlay: View {
                         HStack {
                             Button("Пропустить") { helper.endTour() }.foregroundStyle(Theme.muted)
                             Spacer()
-                            Button(step + 1 < helper.tour.count ? "Далее" : "Понятно") { helper.nextTourStep() }.buttonStyle(.borderedProminent)
+                            Button { helper.nextTourStep() } label: { Text(step + 1 < helper.tour.count ? "Далее" : "Понятно").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent)
                         }
                     }
                 }

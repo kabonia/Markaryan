@@ -15,7 +15,7 @@ import UIKit
     @Published var milestones: [ProjectMilestone] = ProjectMilestone.defaults { didSet { scheduleSave(milestones, key: "milestones"); persistActiveWorkspace() } }
     @Published var budgetItems: [ProjectBudgetItem] = ProjectBudgetItem.defaults { didSet { scheduleSave(budgetItems, key: "budgetItems"); persistActiveWorkspace() } }
     @Published var projectPhotos: [ProjectPhoto] = [] { didSet { scheduleSave(projectPhotos, key: "projectPhotos"); persistActiveWorkspace() } }
-    @Published var projectTasks: [ProjectTask] = [] { didSet { scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace() } }
+    @Published var projectTasks: [ProjectTask] = [] { didSet { scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace(); TaskReminders.sync(projectTasks) } }
     @Published var lastInputs: [String: [String: String]] = [:] { didSet { scheduleSave(lastInputs, key: "lastInputs") } }
     @Published var floorPlans: [FloorPlan] = [] { didSet { scheduleSave(floorPlans, key: "floorPlans"); persistActiveWorkspace() } }
     /// Plan to open right after a scan or AR contour is saved.
@@ -368,8 +368,10 @@ import UIKit
         return name.isEmpty ? "Мой объект" : name
     }
     var projectCity: String {
-        let city = passport.address.trimmingCharacters(in: .whitespacesAndNewlines)
-        return city.isEmpty ? (userRegion?.city ?? Brand.city) : city
+        // Город для цен — выбранный регион; адрес объекта (улица, дом) городом не считается.
+        if let city = userRegion?.city.trimmingCharacters(in: .whitespacesAndNewlines), !city.isEmpty { return city }
+        let address = passport.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        return address.isEmpty ? Brand.city : address
     }
     var projectProgress: Double {
         milestones.isEmpty ? 0 : Double(milestones.filter(\.completed).count) / Double(milestones.count)

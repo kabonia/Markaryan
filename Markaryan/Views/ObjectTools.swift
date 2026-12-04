@@ -35,7 +35,7 @@ enum ObjectPurchase {
         if let object = store.activeProjectID {
             for link in ObjectLinks.shared.items(in: object, kind: .calculation) {
                 guard let calc = store.calculations.first(where: { $0.id.uuidString == link.itemID }) else { continue }
-                for l in calc.result.lines where !["м²", "м", "%", "мм", "°", ""].contains(l.unit) && l.value > 0 {
+                for l in calc.result.purchasableLines(for: calc.kind) {
                     add(PurchaseLine(name: "\(calc.kind.title): \(l.label)", quantity: l.value, unit: l.unit, from: [calc.kind.title]))
                 }
             }
@@ -66,10 +66,16 @@ struct ObjectPurchaseView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                StepsBar(steps: ["Список", "Покупки", "Цены города"], current: purchaseStep, hint: purchaseHint)
                 Text("Материалы из всех комнат объекта (где открыт «Расчёт материалов») и из расчётов, добавленных в объект. Одинаковое сложено. Отмечайте купленное.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if lines.isEmpty {
                     InfoNote(text: "Пока пусто. Откройте «Материалы, цены и визуализация» в комнате или добавьте расчёт калькулятора в объект.")
+                    HStack(spacing: 10) {
+                        Button { store.tab = 2 } label: { SecondaryActionLabel(title: "Открыть комнату", icon: "square.split.bottomrightquarter") }
+                        Button { store.tab = 1 } label: { SecondaryActionLabel(title: "Калькуляторы", icon: "function") }
+                    }
+                    .buttonStyle(PremiumPressStyle())
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(lines) { line in
@@ -111,6 +117,18 @@ struct ObjectPurchaseView: View {
         .onAppear { bought = Set(UserDefaults.standard.stringArray(forKey: key) ?? []) }
     }
 
+    /// Шаг закупки: собрать список → отмечать купленное → узнать цены.
+    private var purchaseStep: Int {
+        if lines.isEmpty { return 0 }
+        return prices == nil ? 1 : 2
+    }
+
+    private var purchaseHint: String {
+        if lines.isEmpty { return "посчитайте материалы в комнате или в калькуляторе — они соберутся здесь" }
+        if prices == nil { return "отмечайте купленное; внизу — цены в вашем городе" }
+        return "цены найдены — нажмите на источник, чтобы проверить"
+    }
+
     private func toggle(_ line: PurchaseLine) {
         if bought.contains(line.id) { bought.remove(line.id) } else { bought.insert(line.id); Haptics.tap() }
         UserDefaults.standard.set(Array(bought), forKey: key)
@@ -119,7 +137,7 @@ struct ObjectPurchaseView: View {
     private func priceCard(_ estimate: MarketEstimate) -> some View {
         let total = estimate.items.reduce(0) { $0 + $1.total }
         return VStack(alignment: .leading, spacing: 10) {
-            Text("ЦЕНЫ · \(estimate.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ЦЕНЫ · \(estimate.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
             ForEach(estimate.items) { row in
                 HStack { Text(row.name.tr).font(.footnote); Spacer(); Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit()) }
@@ -188,7 +206,7 @@ struct EstimateToObjectButtons: View {
     private func toBudget() {
         for section in result.sections where section.total > 0 {
             let id = "estimate-\(section.title)"
-            if let index = store.budgetItems.firstIndex(where: { $0.id == id }) {
+            if let index = store.budgetItems.firstIndex(where: { $0.id == id || $0.title == section.title }) {
                 store.budgetItems[index].planned = section.total.rounded()
             } else {
                 var item = ProjectBudgetItem(id: id, title: section.title)
@@ -345,7 +363,9 @@ struct ContractorLinkButton: View {
                 y += rect.height + 3
             }
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Объект — \(store.projectDisplayName).pdf")
+        // «/» и «:» в названии объекта ломают путь файла — заменяем.
+        let safeName = store.projectDisplayName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Объект — \(safeName).pdf")
         do { try data.write(to: url); return url } catch { return nil }
     }
 }
@@ -357,7 +377,7 @@ struct ObjectToolsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ВЕСЬ ОБЪЕКТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ВЕСЬ ОБЪЕКТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             NavigationLink { ObjectPurchaseView() } label: {
                 AppTabRow(icon: "cart.fill", title: "Закупка объекта", subtitle: "Материалы всех комнат и расчётов одним списком, с ценами и отметкой «куплено»")
             }

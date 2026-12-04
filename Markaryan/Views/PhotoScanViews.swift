@@ -83,6 +83,7 @@ struct PhotoScanHubView: View {
                 hero
                 StepsBar(steps: ["Снять", "iPhone соберёт", "Мерить и править"], current: items.isEmpty ? 0 : 2,
                          hint: items.isEmpty ? "выберите «Предмет» или «Территорию» и обойдите объект" : "откройте модель — меряйте, правьте, выгружайте")
+                FeatureGuideCard(.photoScan)
                 if PhotoScanStore.captureSupported {
                     HStack(spacing: 10) {
                         startTile(icon: "cube.fill", title: "Предмет", text: "Куча, мебель, деталь, техника", area: false)
@@ -103,7 +104,7 @@ struct PhotoScanHubView: View {
                 PanoramaSection()
                 uses
                 if !items.isEmpty {
-                    Text("МОИ 3D‑МОДЕЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("МОИ 3D‑МОДЕЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         ForEach(items) { item in
                             Button { opened = item } label: { PhotoScanTile(item: item) }
@@ -145,7 +146,7 @@ struct PhotoScanHubView: View {
             FeatureScene(kind: .capture, fps: 24).frame(height: 210)
             VStack(alignment: .leading, spacing: 6) {
                 Text("ФОТО‑3D СКАН").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
-                Text("Живая 3D‑копия чего угодно").font(.system(.title2, design: .serif, weight: .bold)).foregroundStyle(.white)
+                Text("Живая 3D‑копия чего угодно").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(.white)
                 Text("Собирается на iPhone за минуты и бесплатно — с фотографической текстурой и размерами в метрах.")
                     .font(.footnote).foregroundStyle(.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
             }
@@ -159,7 +160,7 @@ struct PhotoScanHubView: View {
 
     private var uses: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ЧТО МОЖНО С МОДЕЛЬЮ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("ЧТО МОЖНО С МОДЕЛЬЮ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             useRow("cube.transparent", "Объём кучи или ямы одним касанием", "Песок, щебень, грунт, мусор, котлован: кубометры, тонны, сколько КамАЗов и цена вывоза.")
             useRow("ruler", "Замеры пальцем по модели", "Длина, перепад высот, площадь стены или ската по точкам — когда рулеткой не достать.")
             useRow("arkit", "AR и выгрузка", "Поставить модель в комнату, отправить USDZ / OBJ в Unreal Engine, Blender, SketchUp.")
@@ -183,7 +184,7 @@ struct PhotoScanHubView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: icon).font(.title2.weight(.semibold)).foregroundStyle(Theme.orange)
                     .frame(width: 46, height: 46).background(Theme.orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                Text(title.tr).font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                 Text(text.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
                 Text("Снять в 3D").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.accentGradient, in: Capsule())
@@ -469,7 +470,7 @@ struct PhotoCaptureView: View {
 private struct CaptureHint: ViewModifier {
     var warning = false
     func body(content: Content) -> some View {
-        content.font(.subheadline.weight(.semibold)).foregroundStyle(warning ? Theme.ink : .white).multilineTextAlignment(.center)
+        content.font(.subheadline.weight(.semibold)).foregroundStyle(warning ? Theme.onAccent : .white).multilineTextAlignment(.center)
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(warning ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.black.opacity(0.5)), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
@@ -654,7 +655,7 @@ struct PhotoModelSceneView: UIViewRepresentable {
         view.allowsCameraControl = true
         view.autoenablesDefaultLighting = true
         view.antialiasingMode = .multisampling4X
-        view.backgroundColor = UIColor(red: 0.07, green: 0.12, blue: 0.10, alpha: 1)
+        view.backgroundColor = UIColor(red: 0.075, green: 0.08, blue: 0.095, alpha: 1)
         view.defaultCameraController.interactionMode = .orbitTurntable
         view.defaultCameraController.inertiaEnabled = true
         Self.frame(view, controller: controller)
@@ -1010,7 +1011,7 @@ struct PhotoModelView: View {
                 .font(.caption2).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
             if let photos {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("МАКСИМАЛЬНОЕ КАЧЕСТВО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("МАКСИМАЛЬНОЕ КАЧЕСТВО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     Text("На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.")
                         .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {

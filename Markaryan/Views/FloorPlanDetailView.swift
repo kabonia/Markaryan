@@ -187,12 +187,7 @@ struct FloorPlanDetailView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PlanStepBar(step: $step, done: flow.done)
-                Text(stepHint(step, hasConcept: !plan.proposals.isEmpty))
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                if let error {
-                    Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
-                        .transition(.opacity)
-                }
+                stepHintCard(stepHint(step, hasConcept: !plan.proposals.isEmpty))
                 if isComparing {
                     Label("Сравниваем движки рендера… 1–3 мин", systemImage: "hourglass").font(.footnote).foregroundStyle(Theme.muted)
                 }
@@ -214,11 +209,30 @@ struct FloorPlanDetailView: View {
 
     /// Что делать на этом шаге — одной строкой.
     private func stepHint(_ step: PlanStep, hasConcept: Bool) -> String {
+        let format = "Шаг %lld из %lld: %@".tr
         switch step {
-        case .measure: return String(format: "Шаг %lld из %lld: %@".tr, 1, 3, "проверьте размеры; материалы и цены — ниже. Дальше — «Дизайн».".tr)
-        case .design: return String(format: "Шаг %lld из %lld: %@".tr, 2, 3, (hasConcept ? "двигайте мебель, меняйте отделку — или создайте ещё вариант." : "нажмите «Выбрать стиль и создать дизайн» — ИИ расставит мебель и подберёт отделку.").tr)
-        case .result: return String(format: "Шаг %lld из %lld: %@".tr, 3, 3, "3D, прогулка, фото и презентация для заказчика.".tr)
+        case .measure:
+            return String(format: format, 1, 3, "проверьте размеры; материалы и цены — ниже. Дальше — «Дизайн».".tr)
+        case .design:
+            let ready = "«Мебель в 3D» и «Отделка» — правьте сами, «Правки словами» — попросите ИИ. Дальше — рендер и PDF."
+            let empty = "нажмите «Выбрать стиль и создать дизайн» — ИИ расставит мебель и подберёт отделку."
+            return String(format: format, 2, 3, (hasConcept ? ready : empty).tr)
+        case .result:
+            return String(format: format, 3, 3, "рендеры, прогулка и смета — всё для заказчика.".tr)
         }
+    }
+
+    /// Подсказка шага — плашкой «что сейчас делать», а не голой строкой.
+    private func stepHintCard(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "arrow.turn.down.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.orange)
+            Text(text).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     /// Step 1: the room as scanned — the plan, the main numbers, 3D and the plan editor; every other number
@@ -236,7 +250,7 @@ struct FloorPlanDetailView: View {
                 Image(systemName: "shippingbox.fill").font(.title2).foregroundStyle(Theme.goldLight)
                     .frame(width: 50, height: 50).background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Материалы, цены и визуализация").font(.system(.headline, design: .serif, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text("Материалы, цены и визуализация").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                     Text("Плитка по раскладке, клей, маяки, штукатурка, стяжка, краска — цены со ссылками и картинка комнаты с этой отделкой")
                         .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
@@ -252,12 +266,13 @@ struct FloorPlanDetailView: View {
             RoomMaterialsView(plan: plan, embedded: true)
                 .transition(.opacity.combined(with: .move(edge: .top)))
         }
-        HStack(spacing: 10) {
-            NavigationLink { PlanMeasurementsView(plan: plan) } label: { SecondaryActionLabel(title: "Все обмеры", icon: "list.bullet.rectangle") }
-                .buttonStyle(PremiumPressStyle())
-            Button { editPlan = true } label: { SecondaryActionLabel(title: "Исправить", icon: "pencil.and.ruler") }
-                .buttonStyle(PremiumPressStyle())
+        // Три равных плитки: цифры, правка плана и комната в 3D — без похода в меню «Ещё».
+        LazyVGrid(columns: toolColumns(3), spacing: 8) {
+            NavigationLink { PlanMeasurementsView(plan: plan) } label: { ToolTileLabel(title: "Все обмеры", icon: "list.bullet.rectangle") }
+            Button { Haptics.tap(); editPlan = true } label: { ToolTileLabel(title: "Исправить", icon: "pencil.and.ruler") }
+            Button { Haptics.tap(); show3D = true } label: { ToolTileLabel(title: "3D‑вид", icon: "rotate.3d") }
         }
+        .buttonStyle(PremiumPressStyle())
         mainButton(flow.main(on: .measure), plan: plan)
         Text(plan.source == .lidar ? "Скан iPhone Pro: точность около 1–2 см на метр." : "Контур AR: окна и двери добавьте в «Исправить».")
             .font(.caption).foregroundStyle(Theme.muted)
@@ -278,7 +293,6 @@ struct FloorPlanDetailView: View {
         if let proposal {
             planPicture(plan, proposal: proposal)
             proposalCard(proposal, plan: plan)
-            if showEdits { editsCard(proposal) }
         } else if !isGenerating {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Выберите стиль — посмотрите комнату в нём").font(.headline)
@@ -290,24 +304,62 @@ struct FloorPlanDetailView: View {
             mainButton(flow.main(on: .design), plan: plan)
         }
         if let proposal, !isGenerating {
-            // Руками: мебель и отделка; словами: правки ИИ и стиль.
-            Button { Haptics.tap(); proStudio = true } label: { ProStudioCard() }
-                .buttonStyle(PremiumCardPressStyle())
-            HStack(spacing: 10) {
-                Button { furnitureTarget = FurnitureTarget(id: proposal.id, mode: .render) } label: { SecondaryActionLabel(title: "Правка рендера", icon: "hand.draw") }
-                    .buttonStyle(PremiumPressStyle())
-                Button { finishTarget = FurnitureTarget(id: proposal.id) } label: { SecondaryActionLabel(title: "Отделка", icon: "paintbrush") }
-                    .buttonStyle(PremiumPressStyle())
+            designTools(proposal, flow: flow)
+        }
+    }
+
+    private func toolColumns(_ count: Int) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 8), count: count)
+    }
+
+    private func toolsTitle(_ title: String) -> some View {
+        Text(title.tr).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Шаг «Дизайн» под главной кнопкой: руками (студия комнаты), словами (ИИ) и посмотреть (3D, прогулка).
+    @ViewBuilder private func designTools(_ proposal: DesignProposal, flow: PlanFlow) -> some View {
+        let canRestyle: Bool = flow.main(on: .design).action != .createDesign
+        toolsTitle("ПРАВИТЬ САМОМУ")
+        LazyVGrid(columns: toolColumns(3), spacing: 8) {
+            Button { Haptics.tap(); furnitureTarget = FurnitureTarget(id: proposal.id, mode: .model) } label: {
+                ToolTileLabel(title: "Мебель в 3D", icon: "sofa.fill")
             }
-            HStack(spacing: 10) {
-                Button { withAnimation(.snappy) { showEdits.toggle() } } label: { SecondaryActionLabel(title: "Правки", icon: "text.bubble") }
-                    .buttonStyle(PremiumPressStyle())
-                if flow.main(on: .design).action != .createDesign {
-                    Button { showDesignSheet = true } label: { SecondaryActionLabel(title: "Стиль", icon: "paintpalette") }
-                        .buttonStyle(PremiumPressStyle())
+            Button { Haptics.tap(); finishTarget = FurnitureTarget(id: proposal.id) } label: {
+                ToolTileLabel(title: "Отделка", icon: "paintbrush.fill")
+            }
+            Button { Haptics.tap(); furnitureTarget = FurnitureTarget(id: proposal.id, mode: .render) } label: {
+                ToolTileLabel(title: "Правка рендера", icon: "hand.draw")
+            }
+        }
+        .buttonStyle(PremiumPressStyle())
+        toolsTitle("ПОПРОСИТЬ ИИ")
+        LazyVGrid(columns: toolColumns(2), spacing: 8) {
+            Button { Haptics.tap(); withAnimation(.snappy) { showEdits.toggle() } } label: {
+                ToolTileLabel(title: "Правки словами", icon: "text.bubble")
+            }
+            if canRestyle {
+                Button { Haptics.tap(); showDesignSheet = true } label: {
+                    ToolTileLabel(title: "Другой стиль", icon: "paintpalette")
                 }
             }
         }
+        .buttonStyle(PremiumPressStyle())
+        // Поле правок — сразу под своей плиткой, а не выше по экрану.
+        if showEdits { editsCard(proposal) }
+        toolsTitle("ПОСМОТРЕТЬ")
+        LazyVGrid(columns: toolColumns(2), spacing: 8) {
+            Button { Haptics.tap(); show3D = true } label: {
+                ToolTileLabel(title: "3D‑вид", icon: "rotate.3d")
+            }
+            Button { Haptics.tap(); showWalk = true } label: {
+                ToolTileLabel(title: "Прогулка", icon: "figure.walk")
+            }
+        }
+        .buttonStyle(PremiumPressStyle())
+        Button { Haptics.tap(); proStudio = true } label: { ProStudioCard() }
+            .buttonStyle(PremiumCardPressStyle())
     }
 
     /// Corrections in plain words: the AI remakes the concept, the render follows it.
@@ -329,10 +381,14 @@ struct FloorPlanDetailView: View {
     }
 
     /// Step 3: photoreal renders of the exact 3D model in the style, the PDF and the working drawings.
+    /// Порядок: картинки → главная кнопка с ценой → смета → прогулка и примерка → чертежи.
     @ViewBuilder private func resultStep(_ plan: FloorPlan, flow: PlanFlow) -> some View {
+        let main: PlanMainButton = flow.main(on: .result)
+        let willRender: Bool = main.action == .buildPresentation
+        let samples: Bool = flow.conceptReady && !isRendering && flow.canRender
         if let proposal {
             VStack(alignment: .leading, spacing: 4) {
-                Text("РЕЗУЛЬТАТ · \(proposal.style.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                Text("РЕЗУЛЬТАТ · \(proposal.style.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 Text(proposal.title.tr).font(.title3.bold())
             }
             if flow.presentationOutdated {
@@ -342,14 +398,8 @@ struct FloorPlanDetailView: View {
             if let presentation, presentation.proposalID == proposal.id {
                 presentationGallery(presentation)
             }
-            Button { Haptics.tap(); showWalk = true } label: {
-                WalkthroughHeroCard(subtitle: "Кино‑прогулка: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная 3D‑прогулка днём и вечером.")
-            }
-            .buttonStyle(PremiumCardPressStyle())
-            Button { Haptics.tap(); showFinish = true } label: { FinishTryOnPromo() }
-                .buttonStyle(PremiumCardPressStyle())
-                .accessibilityLabel("Примерить отделку на фото этой комнаты")
-            if flow.conceptReady && !isRendering && flow.canRender {
+            // Свои образцы — до кнопки рендера: они попадают в кадры.
+            if samples && willRender {
                 MaterialReferencesSection(items: $materials, screen: "Дизайн комнаты по скану", room: RoomKind.detect(plan: plan, proposal: proposal).russianName)
             }
             if presentation?.proposalID != proposal.id && flow.conceptReady && !isRendering {
@@ -362,16 +412,23 @@ struct FloorPlanDetailView: View {
             Text("Результат строится по дизайну: сначала выберите стиль на шаге «Дизайн». Чертежи можно сделать и по одному скану.")
                 .font(.subheadline).foregroundStyle(Theme.muted)
         }
-        mainButton(flow.main(on: .result), plan: plan)
+        mainButton(main, plan: plan)
         if let proposal {
-            NavigationLink { MarketEstimateView(plan: plan, proposal: proposal) } label: {
-                AppTabRow(icon: "rublesign.circle.fill", title: "Смета по рыночным ценам", subtitle: "Каждый материал и работа: цена в вашем городе, пример и источники")
+            estimateLink(plan, proposal: proposal)
+            Button { Haptics.tap(); showWalk = true } label: {
+                WalkthroughHeroCard(subtitle: "Кино‑прогулка: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная прогулка днём и вечером.")
             }
             .buttonStyle(PremiumCardPressStyle())
+            Button { Haptics.tap(); showFinish = true } label: { FinishTryOnPromo() }
+                .buttonStyle(PremiumCardPressStyle())
+                .accessibilityLabel("Примерить отделку на фото этой комнаты")
+            if samples && !willRender {
+                MaterialReferencesSection(items: $materials, screen: "Дизайн комнаты по скану", room: RoomKind.detect(plan: plan, proposal: proposal).russianName)
+            }
             PartnerOfferSection(category: "finishing", summary: partnerSummary(plan, proposal: proposal))
         }
         VStack(alignment: .leading, spacing: 10) {
-            Text("РАБОЧИЕ ЧЕРТЕЖИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text("РАБОЧИЕ ЧЕРТЕЖИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text("Обмерный план, расстановка, электрика, плитка и развёртки — листы А3 в масштабе.")
                 .font(.caption).foregroundStyle(Theme.muted)
             Button { openDrawings(plan) } label: { SecondaryActionLabel(title: "Открыть чертежи", icon: "doc.text.magnifyingglass") }.buttonStyle(PremiumPressStyle())
@@ -381,6 +438,18 @@ struct FloorPlanDetailView: View {
             }
         }
         .padding(16).panelCard(20)
+    }
+
+    /// Смета выбранного дизайна — второе действие шага, сразу под главной кнопкой.
+    private func estimateLink(_ plan: FloorPlan, proposal: DesignProposal) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            NavigationLink { MarketEstimateView(plan: plan, proposal: proposal) } label: {
+                SecondaryActionLabel(title: "Смета этого дизайна", icon: "rublesign.circle.fill")
+            }
+            .buttonStyle(PremiumPressStyle())
+            Text("Каждый материал и работа: цена в вашем городе, пример и источники")
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// The same purpose and style, the user's corrections as the wishes: a new concept that the render follows.
@@ -446,21 +515,37 @@ struct FloorPlanDetailView: View {
             }
     }
 
-    /// The one main button of a step.
+    /// The one main button of a step: the same gold fill and height as `PrimaryButton`;
+    /// the price of a paid action and the error of the last one stay right under it.
     private func mainButton(_ button: PlanMainButton, plan: FloorPlan) -> some View {
-        let busy = isRendering && button.action == .buildPresentation
-        let blocked = (button.action == .buildPresentation && (isRendering || isComparing)) || (button.action == .createDesign && isGenerating)
+        let isRender: Bool = button.action == .buildPresentation
+        let busy: Bool = isRendering && isRender
+        let blocked: Bool = (isRender && (isRendering || isComparing)) || (button.action == .createDesign && isGenerating)
+        let paid: Bool = isRender && !busy && canRender
+        let title: String = busy ? (progressText ?? "Готовим презентацию…").tr : button.title.tr
         return VStack(spacing: 10) {
             Button { perform(button.action, plan: plan) } label: {
                 HStack(spacing: 10) {
-                    if busy { ProgressView().tint(.white) } else { Image(systemName: button.icon) }
-                    Text(busy ? (progressText ?? "Готовим презентацию…").tr : button.title).font(.headline).lineLimit(2)
+                    if busy { ProgressView().tint(Theme.onAccent) } else { Image(systemName: button.icon) }
+                    Text(title).font(.headline).lineLimit(2)
                 }
-                .frame(maxWidth: .infinity).padding(16).foregroundStyle(Theme.onAccent)
-                .background(Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .frame(maxWidth: .infinity).frame(minHeight: 54)
+                .foregroundStyle(Theme.onAccent)
+                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(PremiumPressStyle())
             .disabled(blocked)
+            if paid { PresentationPriceNote() }
+            if busy {
+                Text("Не закрывайте экран — готовые кадры появятся здесь по одному.")
+                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            if let error {
+                Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
             if busy && !livePhotos.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -494,7 +579,9 @@ struct FloorPlanDetailView: View {
 
     private var generatingCard: some View {
         HStack(spacing: 12) {
-            ProgressView().tint(Theme.orange)
+            Image(systemName: "wand.and.stars").font(.title3.weight(.semibold)).foregroundStyle(Theme.orange)
+                .symbolEffect(.pulse, isActive: isGenerating)
+                .frame(width: 30)
             VStack(alignment: .leading, spacing: 3) {
                 Text("ИИ проектирует интерьер").font(.subheadline.weight(.semibold))
                 Text("Обычно 30–90 секунд. Не сворачивайте приложение.").font(.caption).foregroundStyle(Theme.muted)
@@ -509,7 +596,7 @@ struct FloorPlanDetailView: View {
             Button { newName = plan?.name ?? ""; showRename = true } label: { Label("Переименовать", systemImage: "pencil") }
             Button { movingToObject = true } label: { Label(store.inObject ? "Перенести в другой объект" : "Сохранить в объект", systemImage: "folder.badge.plus") }
             Button { show3D = true } label: { Label("3D‑просмотр комнаты", systemImage: "rotate.3d") }
-            Button { showWalk = true } label: { Label("3D‑прогулка и видео тура", systemImage: "figure.walk") }
+            Button { showWalk = true } label: { Label("Прогулка", systemImage: "figure.walk") }
             Button { showFinish = true } label: { Label("Примерить отделку на фото комнаты", systemImage: "paintbrush.pointed") }
             if let plan {
                 Button { sharePlan(plan) } label: { Label("Поделиться планом", systemImage: "square.and.arrow.up") }
@@ -532,7 +619,7 @@ struct FloorPlanDetailView: View {
 
     private func proposalCard(_ proposal: DesignProposal, plan: FloorPlan) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(proposal.roomPurpose.uppercased() + (proposal.style.isEmpty ? "" : " · " + proposal.style.uppercased())).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text(proposal.roomPurpose.uppercased() + (proposal.style.isEmpty ? "" : " · " + proposal.style.uppercased())).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text(proposal.title.tr).font(.title3.bold())
             Text(proposal.summary.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.88))
             if let model = DesignModel.title(of: proposal.designModel) {
@@ -556,7 +643,7 @@ struct FloorPlanDetailView: View {
             }
             if !(proposal.floor.isEmpty && proposal.walls.isEmpty && proposal.ceiling.isEmpty) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("ОТДЕЛКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+                    Text("ОТДЕЛКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                     FinishRow(title: "Пол", icon: "square.grid.3x3.fill", finish: proposal.floor)
                     FinishRow(title: "Стены", icon: "rectangle.portrait.fill", finish: proposal.walls)
                     FinishRow(title: "Потолок", icon: "light.recessed", finish: proposal.ceiling)
@@ -911,7 +998,22 @@ struct FloorPlanDetailView: View {
 
 }
 
-/// The four steps of the room screen; a finished step shows a check mark.
+/// Под «Создать 4 рендера и PDF»: сколько кадров и сколько это стоит — до нажатия.
+/// При выключенной оплате ничего не показывает (как `PaidNote`).
+private struct PresentationPriceNote: View {
+    @ObservedObject private var billing = BillingCenter.shared
+
+    var body: some View {
+        if let frame = billing.frameCredits() {
+            HStack(spacing: 6) {
+                Text("4 кадра — около").font(.caption).foregroundStyle(Theme.muted)
+                CreditTag(credits: frame * 4)
+            }
+        }
+    }
+}
+
+/// The three steps of the room screen; a finished step shows a check mark.
 struct PlanStepBar: View {
     @Binding var step: PlanStep
     let done: Set<PlanStep>
@@ -939,7 +1041,7 @@ struct PlanStepBar: View {
                     .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
                     .background {
                         if selected {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.orange)
+                            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.accentGradient)
                                 .matchedGeometryEffect(id: "step", in: selection)
                         }
                     }
@@ -962,7 +1064,7 @@ struct MeasurementGroupCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title.tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.gold)
+            Text(title.tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             ForEach(rows) { row in
                 HStack(alignment: .firstTextBaseline) {
                     Text(row.title.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.9))

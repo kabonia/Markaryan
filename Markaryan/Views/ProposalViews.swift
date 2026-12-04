@@ -18,7 +18,8 @@ struct ProposalProfileView: View {
                         }
                     }
                     .frame(width: 56, height: 56)
-                    .background(Theme.panelRaised.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                    // Логотип показываем на белом, как он ляжет на лист КП; пустая плашка — тихая графитовая.
+                    .background(store.profile.hasLogo ? Theme.paper : Theme.panelRaised.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
                     VStack(alignment: .leading, spacing: 6) {
                         PhotosPicker(selection: $logoItem, matching: .images) {
                             Text(store.logo == nil ? "Добавить логотип" : "Заменить логотип")

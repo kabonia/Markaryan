@@ -64,13 +64,20 @@ struct DesignRequestSheet: View {
                         .lineLimit(3...6).padding(14).panelCard(14)
                 }
 
-                PrimaryButton(title: purpose.isEmpty ? "Выберите назначение" : (style.map { "Сгенерировать дизайн «\($0.title)»" } ?? "Выберите стиль"), icon: "wand.and.stars") {
-                    guard !purpose.isEmpty, let style else { Haptics.warning(); return }
-                    onSubmit(style.title, purpose, wishes.trimmingCharacters(in: .whitespacesAndNewlines))
-                    dismiss()
+                // Одно главное действие листа: цена и что получится — сразу под кнопкой.
+                VStack(spacing: 8) {
+                    PrimaryButton(title: submitTitle, icon: "wand.and.stars") {
+                        guard !purpose.isEmpty, let style else { Haptics.warning(); return }
+                        onSubmit(style.title, purpose, wishes.trimmingCharacters(in: .whitespacesAndNewlines))
+                        dismiss()
+                    }
+                    .disabled(!canSubmit)
+                    .opacity(canSubmit ? 1 : 0.5)
+                    PaidNote(kind: "json")
+                    Text("Дизайн — расстановка мебели, отделка и материалы. Рендеры — следующим шагом.")
+                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .disabled(purpose.isEmpty || style == nil)
-                .opacity(purpose.isEmpty || style == nil ? 0.5 : 1)
             }
             .padding(20)
             .readableWidth()
@@ -82,6 +89,40 @@ struct DesignRequestSheet: View {
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
         .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Превью · \(style?.title ?? "стиль")") } }
         .onAppear { if purpose.isEmpty, let suggested { purpose = suggested.purposeTitle } }
+    }
+
+    private var canSubmit: Bool { !purpose.isEmpty && style != nil }
+
+    /// Подпись главной кнопки: чего не хватает или что будет создано.
+    private var submitTitle: String {
+        if purpose.isEmpty { return "Выберите назначение" }
+        guard let style else { return "Выберите стиль" }
+        return String(format: "Сгенерировать дизайн «%@»".tr, style.title.tr)
+    }
+
+    /// Превью стиля — второстепенное действие: одна картинка, чтобы примерить стиль до дизайна.
+    private func previewButton(_ style: DesignStyle) -> some View {
+        let loading: Bool = loadingStyle == style.id
+        return VStack(alignment: .leading, spacing: 8) {
+            Button { Task { await makePreview(style) } } label: {
+                if loading {
+                    HStack(spacing: 8) {
+                        ProgressView().tint(Theme.orange)
+                        Text("ИИ рисует вашу комнату… ~30 с").font(.subheadline.weight(.semibold))
+                    }
+                    .foregroundStyle(Theme.orange)
+                    .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16)
+                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                } else {
+                    SecondaryActionLabel(title: "Показать мою комнату в этом стиле", icon: "eye.fill")
+                }
+            }
+            .buttonStyle(PremiumPressStyle())
+            .disabled(loadingStyle != nil)
+            PaidNote(kind: "imageEdit")
+            Text("Превью — одна картинка, чтобы примерить стиль. Мебель и материалы — в дизайне ниже.")
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func selectedStyleCard(_ style: DesignStyle) -> some View {
@@ -106,16 +147,7 @@ struct DesignRequestSheet: View {
                     .onTapGesture { opened = FloorPlanDetailView.PhotoSheetItem(image: image) }
                 Text("Превью вашей комнаты в этом стиле от ИИ. Итоговый рендер будет по готовому дизайну.").font(.caption2).foregroundStyle(Theme.muted)
             } else if plan != nil && store.photorealAvailable {
-                Button { Task { await makePreview(style) } } label: {
-                    HStack(spacing: 8) {
-                        if loadingStyle == style.id { ProgressView().tint(.white) } else { Image(systemName: "eye.fill") }
-                        Text(loadingStyle == style.id ? "ИИ рисует вашу комнату… ~30 с" : "Показать мою комнату в этом стиле").font(.subheadline.weight(.semibold))
-                    }
-                    .frame(maxWidth: .infinity).padding(13).foregroundStyle(Theme.onAccent)
-                    .background(Theme.orange, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(PremiumPressStyle())
-                .disabled(loadingStyle != nil)
+                previewButton(style)
             }
             if let previewError { Label(previewError.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
         }
