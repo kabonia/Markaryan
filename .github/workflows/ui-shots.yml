@@ -63,6 +63,8 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
           xcrun simctl privacy "$UDID" grant location "$BID" || true
+          xcrun simctl privacy "$UDID" grant camera "$BID" || true
+          xcrun simctl privacy "$UDID" grant photos "$BID" || true
           mkdir -p shots
           for lang in ru en; do
             LOC=$([ "$lang" = ru ] && echo ru_RU || echo en_US)
