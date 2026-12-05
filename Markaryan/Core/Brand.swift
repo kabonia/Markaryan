@@ -29,27 +29,91 @@ enum Brand {
 // MARK: - Theme
 
 enum Theme {
-    // Палитра экрана загрузки: тёмный графит, золото бренда, белый текст. Интерфейс всегда тёмный.
-    static let background = Color(red: 0.055, green: 0.059, blue: 0.067)     // #0E0F11 page
-    static let panel = Color(red: 0.102, green: 0.106, blue: 0.122)          // #1A1B1F card
-    static let panelRaised = Color(red: 0.145, green: 0.149, blue: 0.169)    // #25262B quiet fill, fields, chips
-    static let stroke = Color.white.opacity(0.08)
-    static let ink = Color(red: 0.961, green: 0.961, blue: 0.969)            // #F5F5F7 — main text
-    static let onAccent = Color(red: 0.106, green: 0.078, blue: 0.024)       // #1B1406 — text on gold and other bright fills
-    /// Main accent (historic name kept so every screen picks it up): the gold of the logo.
-    static let orange = Color(red: 0.867, green: 0.706, blue: 0.388)         // #DDB463 gold
-    static let orangeSoft = Color(red: 0.941, green: 0.827, blue: 0.561)     // #F0D38F
-    static let accentTint = Color(red: 0.173, green: 0.149, blue: 0.094)     // #2C2618 gold tint on graphite
-    static let muted = Color(red: 0.631, green: 0.631, blue: 0.667)          // #A1A1AA secondary text
-    /// Secondary accent of labels and links (historic name): the same gold.
+    // Светлая тема в духе Planner: светлая страница, белые карточки, изумрудный акцент, тёмный текст.
+    // Имена исторические (orange, gold…) сохранены, чтобы все экраны собирались; значения — новые.
+    static let background = Color(red: 0.957, green: 0.961, blue: 0.976)     // #F4F5F9 страница
+    static let panel = Color.white                                          // #FFFFFF карточки
+    static let panelRaised = Color(red: 0.933, green: 0.941, blue: 0.957)   // #EEF0F4 поля, чипы, тихие заливки
+    /// Волосяная линия: чёрный 7 %.
+    static let stroke = Color.black.opacity(0.07)
+    /// Ещё тише — обводка белых карточек (чёрный 5 %).
+    static let hairline = Color.black.opacity(0.05)
+    static let ink = Color(red: 0.078, green: 0.086, blue: 0.102)           // #14161A основной текст
+    /// Текст и значки на акценте и других насыщенных заливках.
+    static let onAccent = Color.white
+    /// Главный акцент (историческое имя): изумруд.
+    static let orange = Color(red: 0.055, green: 0.561, blue: 0.431)        // #0E8F6E
+    /// Синоним главного акцента — используйте в новом коде.
+    static let accent = orange
+    /// Глубокий изумруд — нижняя точка градиента кнопок.
+    static let accentDeep = Color(red: 0.039, green: 0.420, blue: 0.325)    // #0A6B53
+    static let orangeSoft = Color(red: 0.098, green: 0.706, blue: 0.549)    // #19B48C светлый акцент
+    static let accentTint = Color(red: 0.886, green: 0.957, blue: 0.925)    // #E2F4EC подложка акцента
+    static let muted = Color(red: 0.420, green: 0.435, blue: 0.471)         // #6B6F78 вторичный текст
+    /// Второстепенный акцент подписей и ссылок (историческое имя): тот же изумруд.
     static let gold = orange
-    /// Quiet light text on dark media and hero cards (historic name): champagne.
-    static let goldLight = Color(red: 0.961, green: 0.910, blue: 0.784)      // #F5E8C8
-    static let goldTint = Color(red: 0.145, green: 0.149, blue: 0.169)       // #25262B neutral chip
-    static let success = Color(red: 0.235, green: 0.796, blue: 0.498)        // #3CCB7F
-    static let danger = Color(red: 1.000, green: 0.420, blue: 0.369)         // #FF6B5E
-    static let sky = Color(red: 0.353, green: 0.663, blue: 1.000)            // #5AA9FF
-    static let sage = Color(red: 0.612, green: 0.753, blue: 0.416)           // #9CC06A
+    /// Тихий светлый текст на тёмных фото, камере и героях (историческое имя): бледная мята.
+    static let goldLight = Color(red: 0.843, green: 0.961, blue: 0.918)     // #D7F5EA
+    /// Нейтральный чип (историческое имя) = panelRaised.
+    static let goldTint = panelRaised
+    static let success = Color(red: 0.071, green: 0.631, blue: 0.314)       // #12A150
+    static let danger = Color(red: 0.898, green: 0.282, blue: 0.302)        // #E5484D
+    static let sky = Color(red: 0.184, green: 0.420, blue: 1.000)           // #2F6BFF
+    static let sage = Color(red: 0.369, green: 0.620, blue: 0.227)          // #5E9E3A
+
+    // Дополнительные токены светлой темы.
+    /// «Живая» мятная точка статуса и акцент на тёмном (фото, камера, тёмная подсказка).
+    static let mint = Color(red: 0.263, green: 0.878, blue: 0.663)          // #43E0A9
+    /// Фиолетовый помощника: подпись «Помощник» под шаром, «Слушаю».
+    static let assistant = Color(red: 0.357, green: 0.247, blue: 0.851)     // #5B3FD9
+    /// Сиреневая подложка подсказок помощника.
+    static let assistantTint = Color(red: 0.945, green: 0.937, blue: 1.000) // #F1EFFF
+    /// Тёмно‑серый текст вторых кнопок и подписей доков.
+    static let inkSecondary = Color(red: 0.247, green: 0.263, blue: 0.294)  // #3F434B
+    /// Неактивная вкладка плавающей панели.
+    static let tabInactive = Color(red: 0.490, green: 0.506, blue: 0.545)   // #7D818B
+    /// Совсем тихий текст: шаг «ждёт», выключенные пункты.
+    static let faint = Color(red: 0.604, green: 0.616, blue: 0.647)         // #9A9DA5
+    /// Подпись невыбранного сегмента.
+    static let segmentLabel = Color(red: 0.365, green: 0.380, blue: 0.420)  // #5D616B
+    /// Дорожка нейтрального сегмента (серый 12 %).
+    static let segmentTrack = Color(red: 0.463, green: 0.463, blue: 0.502).opacity(0.12)
+
+    // Фон‑«меш» (MeshBackground): основа и четыре мягких пятна.
+    static let meshBase = Color(red: 0.961, green: 0.965, blue: 0.980)      // #F5F6FA
+    static let meshBlue = Color(red: 0.471, green: 0.706, blue: 1.000)      // голубое слева вверху
+    static let meshPeach = Color(red: 1.000, green: 0.690, blue: 0.471)     // персиковое справа вверху
+    static let meshMint = Color(red: 0.431, green: 0.863, blue: 0.706)      // мятное внизу
+    static let meshLilac = Color(red: 0.745, green: 0.627, blue: 1.000)     // сиреневое справа
+
+    // Тени (значения для SwiftUI .shadow: радиус = размытие CSS / 2).
+    /// Карточка: плотный слой (чёрный 5 %, r 1, y 1) …
+    static let cardShadowTight = Color.black.opacity(0.05)
+    /// … и мягкий слой (#101828 8 %, r 12, y 8).
+    static let cardShadow = Color(red: 0.063, green: 0.094, blue: 0.157).opacity(0.08)
+    /// Приподнятая карточка: (8 %, r 4, y 2) …
+    static let raisedShadowTight = Color(red: 0.063, green: 0.094, blue: 0.157).opacity(0.08)
+    /// … и (14 %, r 20, y 18).
+    static let raisedShadow = Color(red: 0.063, green: 0.094, blue: 0.157).opacity(0.14)
+
+    // Стекло.
+    /// Обводка светлого стекла: белый 78 %.
+    static let glassStroke = Color.white.opacity(0.78)
+    /// Тень светлого стекла (#141E3C 10 %).
+    static let glassShadow = Color(red: 0.078, green: 0.118, blue: 0.235).opacity(0.10)
+    /// Тёмное стекло поверх камеры и тёмных 3D‑сцен (#181A1E 48 %).
+    static let darkGlass = Color(red: 0.094, green: 0.102, blue: 0.118).opacity(0.48)
+    /// Затемнение снизу фото‑героя (#060E16 72 %).
+    static let heroShade = Color(red: 0.024, green: 0.055, blue: 0.086).opacity(0.72)
+
+    /// Радиусы скругления.
+    enum Radius {
+        static let card: CGFloat = 22
+        static let hero: CGFloat = 30
+        static let button: CGFloat = 18
+        static let sheet: CGFloat = 28
+        static let tile: CGFloat = 17
+    }
 
     // Бумага: документы, PDF, чертежи и планы всегда светлые с тёмным текстом — как на печати.
     static let paper = Color.white
@@ -58,45 +122,73 @@ enum Theme {
     static let paperAccent = Color(red: 0.047, green: 0.447, blue: 0.345)    // #0C7258 — акцент печатных документов
     static let paperStroke = Color.black.opacity(0.12)
 
-    /// Hero cards: graphite stage with white text, as on the launch screen.
+    /// Герои: глубокий изумруд 135° (#17A884 → #0B7A68 → #0A4F6B), белый текст читается.
     static let heroGradient = LinearGradient(
-        colors: [Color(red: 0.180, green: 0.184, blue: 0.204), Color(red: 0.078, green: 0.082, blue: 0.094)],
+        stops: [
+            Gradient.Stop(color: Color(red: 0.090, green: 0.659, blue: 0.518), location: 0),
+            Gradient.Stop(color: Color(red: 0.043, green: 0.478, blue: 0.408), location: 0.5),
+            Gradient.Stop(color: Color(red: 0.039, green: 0.310, blue: 0.420), location: 1)
+        ],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
-    /// Primary buttons: polished gold.
-    static let accentGradient = LinearGradient(colors: [Color(red: 0.941, green: 0.816, blue: 0.518), Color(red: 0.812, green: 0.635, blue: 0.306)], startPoint: .top, endPoint: .bottom)
-    /// Thin gold hairline that outlines a surface on graphite.
-    static let goldHairline = LinearGradient(colors: [orange.opacity(0.55), orange.opacity(0.14)], startPoint: .top, endPoint: .bottom)
+    /// Главные кнопки и выбранный сегмент: изумруд 135° (#19B48C → #0E8F6E → #0A6B53), текст белый.
+    static let accentGradient = LinearGradient(
+        stops: [
+            Gradient.Stop(color: Color(red: 0.098, green: 0.706, blue: 0.549), location: 0),
+            Gradient.Stop(color: Color(red: 0.055, green: 0.561, blue: 0.431), location: 0.45),
+            Gradient.Stop(color: Color(red: 0.039, green: 0.420, blue: 0.325), location: 1)
+        ],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+    /// Светлый блик‑обводка сверху (историческое имя): для героев и тёмных поверхностей; на белом почти не виден.
+    static let goldHairline = LinearGradient(colors: [Color.white.opacity(0.5), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom)
 }
 
+/// Карточка: белая — с тонкой обводкой и мягкой двухслойной тенью; с другой заливкой (тихие блоки) — без тени.
 struct PanelCardModifier: ViewModifier {
     let radius: CGFloat
     var fill: Color = Theme.panel
     func body(content: Content) -> some View {
         content
-            // Flat white card on the grey page: no border, only a whisper of shadow under the shape itself.
-            .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill)
-                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
-            }
+            .background { surface }
             // Плавность: у краёв экрана карточка чуть прозрачнее и меньше, в центре — во всю силу (только в прокрутке).
             .scrollTransition(.interactive) { card, phase in
                 card.opacity(phase.isIdentity ? 1 : 0.88).scaleEffect(phase.isIdentity ? 1 : 0.97)
             }
     }
+
+    @ViewBuilder private var surface: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if fill == Theme.panel {
+            shape.fill(fill)
+                .shadow(color: Theme.cardShadowTight, radius: 1, x: 0, y: 1)
+                .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.75))
+        } else {
+            shape.fill(fill)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.75))
+        }
+    }
 }
 
-/// Input surface: a quiet field with a hairline, emerald when focused (no card shadow on inputs).
+/// Поле ввода: тихая серая заливка с волосяной линией, при фокусе — изумрудная обводка (без тени карточки).
 struct FieldSurfaceModifier: ViewModifier {
     let radius: CGFloat
     var focused = false
-    func body(content: Content) -> some View { content.tint(Theme.orange).panelCard(radius) }
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return content
+            .tint(Theme.accent)
+            .background(Theme.panelRaised, in: shape)
+            .overlay(shape.strokeBorder(focused ? Theme.accent : Theme.stroke, lineWidth: focused ? 1.5 : 1))
+            .animation(.easeOut(duration: 0.15), value: focused)
+    }
 }
 
 extension View {
     func fieldSurface(_ radius: CGFloat = 14, focused: Bool = false) -> some View { modifier(FieldSurfaceModifier(radius: radius, focused: focused)) }
 
-    /// Standard card surface: white, soft corners, hairline and a gentle shadow.
+    /// Стандартная карточка: белая, мягкие углы, волосяная линия и мягкая двухслойная тень (для `Theme.panel`).
     func panelCard(_ radius: CGFloat = 20, fill: Color = Theme.panel) -> some View {
         modifier(PanelCardModifier(radius: radius, fill: fill))
     }
@@ -114,7 +206,9 @@ struct AppMark: View {
         Image("BrandMark").resizable().scaledToFill()
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
+            // На светлом фоне логотип «лежит» на мягкой изумрудной тени.
+            .shadow(color: Theme.accent.opacity(0.22), radius: size * 0.14, x: 0, y: size * 0.08)
             .accessibilityHidden(true)
     }
 }
@@ -125,6 +219,8 @@ struct AppMark: View {
     static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    /// Лёгкий «щелчок» выбора: переключение вкладки, сегмента, чипа.
+    static func selection() { UISelectionFeedbackGenerator().selectionChanged() }
 }
 
 // MARK: - Promotion helpers: QR code and watermark

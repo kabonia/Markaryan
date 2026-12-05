@@ -26,6 +26,10 @@ enum AdaptiveGrid {
     static let tiles = [GridItem(.adaptive(minimum: 158), spacing: 12)]
     /// Мелкие цифры и показатели: на телефоне три колонки, шире — больше.
     static let stats = [GridItem(.adaptive(minimum: 96), spacing: 10)]
+    /// Маленькие плитки‑кнопки («Новый проект», быстрые действия с `IconTileButton`): на телефоне четыре в ряд.
+    static let quad = [GridItem(.adaptive(minimum: 76, maximum: 132), spacing: 10)]
+    /// Карточки каталога и стилей с картинкой: на телефоне две колонки, шире — больше.
+    static let catalog = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 }
 
 // MARK: - Камера при любом повороте: iPhone держат вертикально, iPad — и горизонтально.

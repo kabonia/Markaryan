@@ -16,6 +16,10 @@
 		1C266A10FE91061E3480EABA /* Markaryan/Core/Calculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 721F8A47068F76758275BAFC /* Markaryan/Core/Calculator.swift */; };
 		2E7482D0163F95E5A4FD5558 /* Markaryan/Core/MeasurementGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49AD955F8784D5FA0FDEC1F2 /* Markaryan/Core/MeasurementGeometry.swift */; };
 		5E53AE73BB5734CB4E6D8A0A /* Markaryan/Views/HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */; };
+		C1F9A7779593E228558E6681 /* Markaryan/Views/VoiceAssistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F9A7779593E228558E6681 /* Markaryan/Views/VoiceAssistant.swift */; };
+		C1C8EF951463378679AC597D /* Markaryan/Views/FloatingTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C8EF951463378679AC597D /* Markaryan/Views/FloatingTabBar.swift */; };
+		C1FECB9E0992491A0484F01D /* Markaryan/Views/DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2FECB9E0992491A0484F01D /* Markaryan/Views/DesignSystem.swift */; };
+		C171BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift in Sources */ = {isa = PBXBuildFile; fileRef = C271BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift */; };
 		61784222C0B589865CEAE1C0 /* Markaryan/Core/AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25EA438EC5FCD030E16558C5 /* Markaryan/Core/AppStore.swift */; };
 		62CE50039C12941EF4975E4F /* Markaryan/MarkaryanApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14600005F965A4565541595B /* Markaryan/MarkaryanApp.swift */; };
 		7EC411016DD3A84EE22689FE /* Markaryan/Views/CalculatorsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F0A62D50EEE9C1BCE3DBDD /* Markaryan/Views/CalculatorsView.swift */; };
@@ -161,6 +165,7 @@
 		C14CB7CC8447287AE2661065 /* Markaryan/Views/MarketEstimateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24CB7CC8447287AE2661065 /* Markaryan/Views/MarketEstimateView.swift */; };
 		C12DE55A6B9A3FA64CABA86D /* Markaryan/Core/BackgroundAI.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22DE55A6B9A3FA64CABA86D /* Markaryan/Core/BackgroundAI.swift */; };
 		C1E179BEE53FFE55731864D6 /* Markaryan/Core/Helper.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E179BEE53FFE55731864D6 /* Markaryan/Core/Helper.swift */; };
+		C108200401E23B4AB660C486 /* Markaryan/Core/AssistantCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = C208200401E23B4AB660C486 /* Markaryan/Core/AssistantCommands.swift */; };
 		C11172E76A62AE85E2DA4B06 /* Markaryan/Core/Torch.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21172E76A62AE85E2DA4B06 /* Markaryan/Core/Torch.swift */; };
 		C19D5BDBD32FF7AE319B667B /* Markaryan/Views/ScreenshotRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29D5BDBD32FF7AE319B667B /* Markaryan/Views/ScreenshotRoutes.swift */; };
 		AA1000000000000000000C02 /* Markaryan/Views/Room3DView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000C02 /* Markaryan/Views/Room3DView.swift */; };
@@ -210,6 +215,10 @@
 		287A87EF29FDDB1211210671 /* Markaryan/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Markaryan/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		38A007151ABE87CC01A5B6E9 /* Markaryan.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Markaryan.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeView.swift; sourceTree = "<group>"; };
+		C2F9A7779593E228558E6681 /* Markaryan/Views/VoiceAssistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/VoiceAssistant.swift; sourceTree = "<group>"; };
+		C2C8EF951463378679AC597D /* Markaryan/Views/FloatingTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FloatingTabBar.swift; sourceTree = "<group>"; };
+		C2FECB9E0992491A0484F01D /* Markaryan/Views/DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DesignSystem.swift; sourceTree = "<group>"; };
+		C271BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AssistantBus.swift; sourceTree = "<group>"; };
 		49AD955F8784D5FA0FDEC1F2 /* Markaryan/Core/MeasurementGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MeasurementGeometry.swift; sourceTree = "<group>"; };
 		65F0A62D50EEE9C1BCE3DBDD /* Markaryan/Views/CalculatorsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CalculatorsView.swift; sourceTree = "<group>"; };
 		721F8A47068F76758275BAFC /* Markaryan/Core/Calculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Calculator.swift; sourceTree = "<group>"; };
@@ -316,6 +325,7 @@
 		C24CB7CC8447287AE2661065 /* Markaryan/Views/MarketEstimateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MarketEstimateView.swift; sourceTree = "<group>"; };
 		C22DE55A6B9A3FA64CABA86D /* Markaryan/Core/BackgroundAI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BackgroundAI.swift; sourceTree = "<group>"; };
 		C2E179BEE53FFE55731864D6 /* Markaryan/Core/Helper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Helper.swift; sourceTree = "<group>"; };
+		C208200401E23B4AB660C486 /* Markaryan/Core/AssistantCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AssistantCommands.swift; sourceTree = "<group>"; };
 		C21172E76A62AE85E2DA4B06 /* Markaryan/Core/Torch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Torch.swift; sourceTree = "<group>"; };
 		C29D5BDBD32FF7AE319B667B /* Markaryan/Views/ScreenshotRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ScreenshotRoutes.swift; sourceTree = "<group>"; };
 		AA2000000000000000000C02 /* Markaryan/Views/Room3DView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/Room3DView.swift; sourceTree = "<group>"; };
@@ -518,6 +528,7 @@
 				C24CB7CC8447287AE2661065 /* Markaryan/Views/MarketEstimateView.swift */,
 				C22DE55A6B9A3FA64CABA86D /* Markaryan/Core/BackgroundAI.swift */,
 				C2E179BEE53FFE55731864D6 /* Markaryan/Core/Helper.swift */,
+				C208200401E23B4AB660C486 /* Markaryan/Core/AssistantCommands.swift */,
 				C21172E76A62AE85E2DA4B06 /* Markaryan/Core/Torch.swift */,
 				C29D5BDBD32FF7AE319B667B /* Markaryan/Views/ScreenshotRoutes.swift */,
 				AA20000000000000000000B3 /* Markaryan/Views/OnboardingView.swift */,
@@ -562,6 +573,10 @@
 				65F0A62D50EEE9C1BCE3DBDD /* Markaryan/Views/CalculatorsView.swift */,
 				AE7A221B5C03AA02418C806D /* Markaryan/Views/ARMeasureView.swift */,
 				47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */,
+				C2F9A7779593E228558E6681 /* Markaryan/Views/VoiceAssistant.swift */,
+				C2C8EF951463378679AC597D /* Markaryan/Views/FloatingTabBar.swift */,
+				C2FECB9E0992491A0484F01D /* Markaryan/Views/DesignSystem.swift */,
+				C271BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift */,
 				C1B2A3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift */,
 				E3B8A7C6D5F40123456789AB /* Markaryan/Views/AppTabs.swift */,
 				D67512BC6A8D96BD001C0498 /* Markaryan/Assets.xcassets */,
@@ -821,6 +836,10 @@
 				7EC411016DD3A84EE22689FE /* Markaryan/Views/CalculatorsView.swift in Sources */,
 				0535AC5112474A609C984F58 /* Markaryan/Views/ARMeasureView.swift in Sources */,
 				5E53AE73BB5734CB4E6D8A0A /* Markaryan/Views/HomeView.swift in Sources */,
+				C1F9A7779593E228558E6681 /* Markaryan/Views/VoiceAssistant.swift in Sources */,
+				C1C8EF951463378679AC597D /* Markaryan/Views/FloatingTabBar.swift in Sources */,
+				C1FECB9E0992491A0484F01D /* Markaryan/Views/DesignSystem.swift in Sources */,
+				C171BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift in Sources */,
 				A1B2C3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift in Sources */,
 				D2A9B8C7E6F50123456789AB /* Markaryan/Views/AppTabs.swift in Sources */,
 				AA10000000000000000000B1 /* Markaryan/Core/Brand.swift in Sources */,
@@ -919,6 +938,7 @@
 				C14CB7CC8447287AE2661065 /* Markaryan/Views/MarketEstimateView.swift in Sources */,
 				C12DE55A6B9A3FA64CABA86D /* Markaryan/Core/BackgroundAI.swift in Sources */,
 				C1E179BEE53FFE55731864D6 /* Markaryan/Core/Helper.swift in Sources */,
+				C108200401E23B4AB660C486 /* Markaryan/Core/AssistantCommands.swift in Sources */,
 				C11172E76A62AE85E2DA4B06 /* Markaryan/Core/Torch.swift in Sources */,
 				C19D5BDBD32FF7AE319B667B /* Markaryan/Views/ScreenshotRoutes.swift in Sources */,
 				AA10000000000000000000B3 /* Markaryan/Views/OnboardingView.swift in Sources */,
