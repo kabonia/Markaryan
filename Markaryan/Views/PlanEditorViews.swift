@@ -1263,8 +1263,8 @@ struct FurnitureEditorView: View {
 
 // MARK: - The plan by hand
 
-/// Corrections of the plan: wall lengths, the ceiling, doors and windows, square corners. The furniture of every
-/// concept moves with the walls. Nothing is saved until «Сохранить».
+/// Corrections of the plan: wall lengths, the ceiling, doors and windows, square corners, columns and the check
+/// against a tape measure. The furniture of every concept moves with the walls. Nothing is saved until «Сохранить».
 struct PlanEditorView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -1281,6 +1281,8 @@ struct PlanEditorView: View {
     @State private var opening: OpeningDraft?
     @State private var confirmDiscard = false
     @State private var wallToRemove: Int?
+    /// «Колонны и сверка с рулеткой» — проверка скана поверх правки плана.
+    @State private var reviewingColumns = false
 
     struct OpeningDraft: Identifiable {
         let id = UUID()
@@ -1344,6 +1346,13 @@ struct PlanEditorView: View {
                                 ceiling: draft?.ceilingHeight ?? 2.7)
             }
         }
+        .sheet(isPresented: $reviewingColumns) {
+            if let draft {
+                NavigationStack {
+                    ScanReviewView(plan: draft, report: nil) { edited in acceptReview(edited) }
+                }
+            }
+        }
         .onAppear { if draft == nil { draft = store.floorPlans.first { $0.id == planID } } }
     }
 
@@ -1370,6 +1379,10 @@ struct PlanEditorView: View {
                 }
                 Button { straighten() } label: { SecondaryActionLabel(title: "Выпрямить углы", icon: "square.dashed") }
                     .buttonStyle(PremiumPressStyle())
+                Button { Haptics.tap(); reviewingColumns = true } label: {
+                    AppTabRow(icon: "building.columns", title: "Колонны и сверка с рулеткой", subtitle: columnsSubtitle(plan))
+                }
+                .buttonStyle(PremiumCardPressStyle())
 
                 Text("ДВЕРИ И ОКНА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted).padding(.top, 6)
                 let rows = openingRows(plan)
@@ -1576,6 +1589,32 @@ struct PlanEditorView: View {
             notice = nil
             Haptics.warning()
         }
+    }
+
+    /// Что на карточке колонн: сколько их уже на плане и сколько стоит сверить рулеткой.
+    private func columnsSubtitle(_ plan: FloorPlan) -> String {
+        let count = plan.columns.count
+        guard count > 0 else { return "Отметьте колонны и пилоны и сверьте одну стену рулеткой — план станет точнее." }
+        let unsure = plan.columns.filter { $0.needsCheck }.count
+        if unsure > 0 { return String(format: "Колонн и пилонов на плане: %lld, сверить рулеткой: %lld.".tr, count, unsure) }
+        return String(format: "Колонн и пилонов на плане: %lld. Сверьте стену рулеткой — план станет точнее.".tr, count)
+    }
+
+    /// Проверка скана вернула план: колонны и сверка с рулеткой — одна правка, её можно отменить; сохраняется с остальными.
+    private func acceptReview(_ edited: FloorPlan) {
+        reviewingColumns = false
+        guard let current = draft, Self.reviewChanged(edited, from: current) else { return }
+        history.append(current)
+        draft = edited
+        error = nil
+        notice = "Колонны и размеры обновлены."
+        Haptics.success()
+    }
+
+    /// Проверка скана что‑то поменяла: колонны, размеры (сверка ставит время правки) или контур.
+    static func reviewChanged(_ edited: FloorPlan, from original: FloorPlan) -> Bool {
+        if edited.columns != original.columns || edited.editedAt != original.editedAt { return true }
+        return edited.floorPolygon != original.floorPolygon || edited.segments.count != original.segments.count
     }
 
     private func newOpening(_ kind: PlanSegment.Kind, walls: [WallSide]) {

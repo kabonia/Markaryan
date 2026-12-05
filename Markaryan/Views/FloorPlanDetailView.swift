@@ -65,6 +65,8 @@ struct FloorPlanDetailView: View {
     /// Расчёт материалов раскрыт прямо на странице комнаты.
     @AppStorage("roomMaterialsOpen") private var materialsOpen = true
     @State private var movingToObject = false
+    /// «Колонны и сверка с рулеткой» из меню «Ещё».
+    @State private var reviewingColumns = false
 
     /// The concept whose furniture is being moved by hand.
     struct FurnitureTarget: Identifiable {
@@ -137,6 +139,13 @@ struct FloorPlanDetailView: View {
             }
         }
         .sheet(item: $comparison) { item in NavigationStack { EngineComparisonView(comparison: item) } }
+        .sheet(isPresented: $reviewingColumns) {
+            if let plan {
+                NavigationStack {
+                    ScanReviewView(plan: plan, report: nil) { edited in saveReviewed(edited) }
+                }
+            }
+        }
         .navigationDestination(isPresented: $showAssistant) {
             if let plan, let proposal { AIAssistantView(context: assistantContext(proposal, plan: plan)) }
         }
@@ -239,10 +248,15 @@ struct FloorPlanDetailView: View {
     /// a finisher or a buyer may ask for is one tap away, in «Все обмеры».
     @ViewBuilder private func measureStep(_ plan: FloorPlan, flow: PlanFlow) -> some View {
         planPicture(plan, proposal: nil)
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+        // Колонны — четвёртой плиткой, только когда они есть.
+        let statColumns: [GridItem] = Array(repeating: GridItem(.flexible()), count: plan.columns.isEmpty ? 3 : 4)
+        LazyVGrid(columns: statColumns, spacing: 10) {
             PlanStat(value: "\(CalculationEngine.format((plan.area * 10).rounded() / 10)) м²", title: "Площадь")
             PlanStat(value: "\(CalculationEngine.format((plan.perimeter * 10).rounded() / 10)) м", title: "Периметр")
             PlanStat(value: "\(CalculationEngine.format((plan.ceilingHeight * 100).rounded() / 100)) м", title: "Потолок")
+            if !plan.columns.isEmpty {
+                PlanStat(value: "\(plan.columns.count)", title: "Колонны")
+            }
         }
         // Главное после обмера — что купить: материалы, цены и картинка с этой отделкой — здесь же, без переходов.
         Button { withAnimation(.snappy) { materialsOpen.toggle() } } label: {
@@ -595,6 +609,7 @@ struct FloorPlanDetailView: View {
         Menu {
             Button { newName = plan?.name ?? ""; showRename = true } label: { Label("Переименовать", systemImage: "pencil") }
             Button { movingToObject = true } label: { Label(store.inObject ? "Перенести в другой объект" : "Сохранить в объект", systemImage: "folder.badge.plus") }
+            Button { reviewingColumns = true } label: { Label("Колонны и сверка с рулеткой", systemImage: "building.columns") }
             Button { show3D = true } label: { Label("3D‑просмотр комнаты", systemImage: "rotate.3d") }
             Button { showWalk = true } label: { Label("Прогулка", systemImage: "figure.walk") }
             Button { showFinish = true } label: { Label("Примерить отделку на фото комнаты", systemImage: "paintbrush.pointed") }
@@ -988,6 +1003,19 @@ struct FloorPlanDetailView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(Int(Date().timeIntervalSince1970)).png")
         do { try data.write(to: url, options: .atomic); shareFile = SharedFile(url: url); store.track("plan_shared") }
         catch { self.error = error.localizedDescription; HelperCenter.shared.failed(error) }
+    }
+
+    /// Колонны и сверка с рулеткой: план сохраняется сразу. Концепции, созданные, пока лист был открыт, не теряются.
+    private func saveReviewed(_ edited: FloorPlan) {
+        reviewingColumns = false
+        guard let latest = store.floorPlans.first(where: { $0.id == edited.id }),
+              PlanEditorView.reviewChanged(edited, from: latest) else { return }
+        var merged = edited
+        let known = Set(edited.proposals.map { $0.id })
+        merged.proposals += latest.proposals.filter { !known.contains($0.id) }
+        store.savePlan(merged)
+        store.track("plan_edited")
+        Haptics.success()
     }
 
     private func rename() {

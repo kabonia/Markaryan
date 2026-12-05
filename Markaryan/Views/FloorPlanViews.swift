@@ -250,12 +250,16 @@ struct PlanMeasurementsView: View {
         let rows = PlanMeasurements.list(plan)
         let groups = rows.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
         let walls = PlanMeasurements.walls(plan)
+        let statColumns: [GridItem] = Array(repeating: GridItem(.flexible()), count: plan.columns.isEmpty ? 3 : 4)
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                LazyVGrid(columns: statColumns, spacing: 10) {
                     PlanStat(value: "\(PlanWalls.numbered(plan).count)", title: "Стены")
                     PlanStat(value: "\(plan.windows.count)", title: "Окна")
                     PlanStat(value: "\(plan.doors.count)", title: "Двери")
+                    if !plan.columns.isEmpty {
+                        PlanStat(value: "\(plan.columns.count)", title: "Колонны")
+                    }
                 }
                 ForEach(groups, id: \.self) { group in
                     MeasurementGroupCard(title: group, rows: rows.filter { $0.group == group })
