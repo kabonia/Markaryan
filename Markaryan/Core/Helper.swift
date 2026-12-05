@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import AVFoundation
 
 // MARK: - Helper: one AI assistant for the whole app
 
@@ -30,6 +31,11 @@ struct HelperMessage: Identifiable {
     @Published var tourStep: Int?
     weak var store: AppStore?
     private var lastReports: [String: Date] = [:]
+    /// Функция, которую попросили открыть («открой 3D‑студию»): главная открывает её через общий пульт функций.
+    @Published var pendingFeature: String?
+    /// Отвечать голосом (вопрос задан голосом или включено в чате).
+    @Published var speaks = false
+    private let voice = AVSpeechSynthesizer()
 
     func setScreen(_ title: String, details: String = "") {
         screen = title
@@ -67,11 +73,75 @@ struct HelperMessage: Identifiable {
         На главной: дизайн по фото, AR‑рулетка, «Сколько в пачке» (счёт по фото), визуализация дома и участка.
         Помещения бывают любые: квартира, дом, гараж, магазин, офис, кафе — подстраивайся.
         Для несущих конструкций напоминай, что решение принимает проектировщик.
+        Все функции приложения (id — название: зачем):
+        \(Self.catalog)
+        ДЕЙСТВИЯ. Если человек просит что‑то сделать, а не спрашивает, — коротко скажи, что делаешь, и в КОНЦЕ ответа отдельной строкой добавь одну команду:
+        ⟦open:<id функции из списка>⟧ — открыть функцию («открой студию», «хочу посчитать смету по чертежам»);
+        ⟦spend:<сумма в рублях числом>:<статья бюджета>⟧ — записать трату («потратил 20 тысяч на плитку» → ⟦spend:20000:Отделка⟧);
+        ⟦budget:<сумма числом>⟧ — бюджет объекта; ⟦task:<текст>⟧ — задача или напоминание; ⟦note:<текст>⟧ — запись в журнал объекта.
+        Статьи бюджета: \(store?.budgetItems.map(\.title).joined(separator: ", ") ?? "Отделка").
+        КАК ПОНИМАТЬ. Сначала пойми, чего человек хочет: узнать (ответить), сделать в приложении (действие) или посчитать (дай расчёт с цифрами).
+        Учитывай всю переписку и открытый экран: «а для ванной?», «а если 30 метров?», «давай» — продолжение прошлого вопроса.
+        Понимай разговорную и неполную речь, ошибки распознавания голоса и цифры словами: «полтора ляма» = 1 500 000, «двадцатка» = 20 000,
+        «прикинь смету по чертежам» → ⟦open:docs⟧, «покажи как будет выглядеть комната» → ⟦open:design⟧, «погулять по квартире» → ⟦open:live360⟧,
+        «отметь что купил клей за 3 тыщи» → ⟦spend:3000:Отделка⟧, «не забыть позвонить плиточнику» → ⟦task:Позвонить плиточнику⟧.
+        Если нужны данные для расчёта — возьми разумные типовые и прямо скажи, что взял; переспрашивай, только если без ответа никак.
+        Не выдумывай функций, которых нет в списке. Если просьба непонятна — переспроси одним коротким вопросом.
+        Отвечай так, чтобы ответ можно было прочитать вслух: без таблиц и разметки.
         Город пользователя: \(store?.projectCity ?? Brand.city).
         Сейчас открыт экран: «\(screen)». \(screenDetails.isEmpty ? "" : "Данные экрана: \(screenDetails.prefix(1500))")
         Состояние: \(globalState())
         """
     }
+
+    /// Каталог функций для помощника: из той же витрины, что видит человек (29 функций по 4 шагам).
+    private static let catalog: String = ShowcaseItem.all.map { "\($0.id) — \($0.name): \($0.why)" }.joined(separator: "\n")
+
+    /// Команда в конце ответа: выполнить и убрать из текста.
+    private func perform(in index: Int) {
+        let text = messages[index].text
+        guard let range = text.range(of: #"⟦([a-z]+):([^⟧]*)⟧"#, options: .regularExpression) else { return }
+        let command = String(text[range]).dropFirst().dropLast()
+        messages[index].text = text.replacingCharacters(in: range, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = command.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
+        guard let kind = parts.first, let store else { return }
+        let value = parts.count > 1 ? parts[1] : ""
+        let number = Double(value.filter { $0.isNumber || $0 == "." || $0 == "," }.replacingOccurrences(of: ",", with: "."))
+        var done: VoiceAction?
+        switch kind {
+        case "open":
+            if ShowcaseItem.all.contains(where: { $0.id == value }) {
+                isOpen = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.pendingFeature = value }
+            }
+        case "spend": if let number, number > 0 { done = .spend(number, item: parts.count > 2 && !parts[2].isEmpty ? parts[2] : (store.budgetItems.first?.title ?? "Отделка")) }
+        case "budget": if let number, number > 0 { done = .budget(number) }
+        case "task": if !value.isEmpty { done = .task(value) }
+        case "note": if !value.isEmpty { done = .note(value) }
+        default: break
+        }
+        if let done {
+            done.apply(store: store)
+            Haptics.success()
+            messages[index].text += "\n✓ " + done.title
+        }
+    }
+
+    /// Прочитать ответ вслух встроенным голосом iPhone (бесплатно, без сети).
+    func speak(_ text: String) {
+        let clean = text.replacingOccurrences(of: #"[*#_`>|✓]"#, with: "", options: .regularExpression)
+        guard !clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        voice.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: clean)
+        utterance.voice = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(AppLanguage.isRussian ? "ru" : "en") }
+            .max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: AppLanguage.isRussian ? "ru-RU" : "en-US")
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
+        voice.speak(utterance)
+    }
+
+    func stopSpeaking() { voice.stopSpeaking(at: .immediate) }
 
     /// Глобальное состояние для контекста ответа: кредиты, план, сметы в работе.
     private func globalState() -> String {
@@ -122,8 +192,11 @@ struct HelperMessage: Identifiable {
             } catch {
                 messages[index].text = apology(for: error, action: "Ответ помощника")
                 report(error, action: "Вопрос помощнику", autoFixed: false)
+                return
             }
         }
+        perform(in: index)
+        if speaks { speak(messages[index].text) }
     }
 
     // MARK: Errors: apology for the user, report for the developers
@@ -294,6 +367,17 @@ struct HelperChatView: View {
     @State private var photo: PhotosPickerItem?
     @State private var image: UIImage?
     @FocusState private var focused: Bool
+    @StateObject private var listener = VoiceCommandRecognizer()
+
+    /// Голос → текст → вопрос; ответ прочитается вслух.
+    private func finishListening() {
+        listener.stop()
+        let question = listener.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty else { return }
+        text = ""
+        helper.speaks = true
+        Task { await helper.ask(question) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -343,7 +427,16 @@ struct HelperChatView: View {
                 if !helper.messages.isEmpty {
                     ToolbarItem(placement: .topBarLeading) { Button("Очистить") { helper.messages.removeAll() }.disabled(helper.isThinking) }
                 }
+                ToolbarItem(placement: .principal) {
+                    Button { helper.speaks.toggle(); if !helper.speaks { helper.stopSpeaking() } } label: {
+                        Label(helper.speaks ? "Ответ вслух" : "Без звука", systemImage: helper.speaks ? "speaker.wave.2.fill" : "speaker.slash")
+                            .font(.footnote.weight(.semibold))
+                    }
+                }
             }
+            .onChange(of: listener.text) { _, spoken in if listener.listening { text = spoken } }
+            .onChange(of: listener.listening) { was, now in if was && !now && !text.isEmpty { finishListening() } }
+            .onDisappear { listener.stop(); helper.stopSpeaking() }
             .onChange(of: photo) { _, item in
                 Task { if let data = try? await item?.loadTransferable(type: Data.self) { image = UIImage(data: data) } }
             }
@@ -386,7 +479,17 @@ struct HelperChatView: View {
                     Image(systemName: "photo").font(.title3).foregroundStyle(Theme.orange).frame(width: 40, height: 40)
                 }
                 .accessibilityLabel("Прикрепить фото")
-                TextField("Спросите что угодно…", text: $text, axis: .vertical)
+                Button {
+                    Haptics.tap()
+                    if listener.listening { finishListening() } else { helper.stopSpeaking(); Task { await listener.start() } }
+                } label: {
+                    Image(systemName: listener.listening ? "stop.fill" : "mic.fill").font(.headline)
+                        .foregroundStyle(listener.listening ? .white : Theme.orange)
+                        .frame(width: 40, height: 40)
+                        .background(listener.listening ? AnyShapeStyle(Color.red) : AnyShapeStyle(Theme.accentTint), in: Circle())
+                }
+                .accessibilityLabel(listener.listening ? "Закончить и спросить" : "Спросить голосом")
+                TextField(listener.listening ? "Говорите…" : "Спросите или скажите что угодно…", text: $text, axis: .vertical)
                     .lineLimit(1...4).focused($focused)
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))

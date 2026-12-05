@@ -10,6 +10,7 @@ struct HomeView: View {
     /// Какую функцию открыть (из живой витрины, шага или каталога) и какую живую витрину показать.
     @State private var launch: ShowcaseItem?
     @State private var watch: ShowcaseStart?
+    @ObservedObject private var helper = HelperCenter.shared
     @State private var savedWalks: [PhotoTourStore.SavedWalk] = []
     /// «Начать свой проект»: лист с тремя понятными путями.
     @State private var showStart = false
@@ -157,6 +158,12 @@ struct HomeView: View {
             }
         }
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
+        // «Открой 3D‑студию» — помощник просит открыть функцию: тот же пульт, что у витрины и каталога.
+        .onChange(of: helper.pendingFeature) { _, id in
+            guard let id, let item = ShowcaseItem.all.first(where: { $0.id == id }) else { return }
+            helper.pendingFeature = nil
+            launch = item
+        }
         .onAppear {
             visible = true
             savedWalks = PhotoTourStore.saved()
