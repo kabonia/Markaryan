@@ -17,6 +17,48 @@ enum Lux {
     static let metalGradient = LinearGradient(colors: [goldBright, goldMid, goldDeep, goldMid, goldBright], startPoint: .topLeading, endPoint: .bottomTrailing)
     /// Dark stage of the illustrations and of the welcome: neutral graphite.
     static let backdrop = RadialGradient(colors: [Color(red: 0.165, green: 0.170, blue: 0.185), Color(red: 0.075, green: 0.078, blue: 0.086), .black], center: UnitPoint(x: 0.4, y: 0.25), startRadius: 10, endRadius: 560)
+    /// Светлая сцена иллюстраций: жемчужный фон, по нему — мягкие цветные пятна (как меш на корнях вкладок).
+    static let lightStage = LinearGradient(colors: [Color(red: 0.972, green: 0.978, blue: 0.992), Color(red: 0.925, green: 0.945, blue: 0.965)], startPoint: .top, endPoint: .bottom)
+}
+
+/// Реалистичный рендер «Дом в соснах» (ассет DemoPinesHero) с медленным наездом камеры и солнечным бликом.
+/// Герой примера на Главной, в витрине функций, в инструкциях и в галерее идей.
+struct PinesHeroVisual: View {
+    var paused = false
+    /// Куда «едет» камера: центр наезда.
+    var focus = UnitPoint(x: 0.56, y: 0.52)
+    var sunGlint = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drift = false
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color(red: 0.16, green: 0.22, blue: 0.18)
+                Image("DemoPinesHero").resizable().scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .scaleEffect(drift ? 1.12 : 1.0, anchor: focus)
+                    .offset(x: drift ? -geo.size.width * 0.02 : 0)
+                if sunGlint {
+                    Glow(color: Color(red: 1, green: 0.93, blue: 0.78).opacity(drift ? 0.38 : 0.18), size: geo.size.width * 0.9)
+                        .offset(x: geo.size.width * 0.36, y: -geo.size.height * 0.42)
+                        .blendMode(.screen)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+        }
+        .onAppear { animate() }
+        .onChange(of: paused) { _, _ in animate() }
+        .accessibilityElement()
+        .accessibilityLabel(Text("Дом в соснах"))
+    }
+
+    private func animate() {
+        guard !reduceMotion else { return }
+        if paused { return }
+        withAnimation(.easeInOut(duration: 16).repeatForever(autoreverses: true)) { drift = true }
+    }
 }
 
 /// Soft light spot drawn as a gradient — looks like a blur but costs nothing to animate.
@@ -140,7 +182,7 @@ extension FeatureIntro {
     }
 }
 
-/// Dark premium stage with drifting light and gold dust; `kind` decides what lives on it.
+/// Светлая «студия» с плывущими цветными пятнами и искрами; `kind` решает, что на ней живёт.
 struct FeatureScene: View {
     let kind: FeatureSceneKind
     var paused = false
@@ -179,19 +221,23 @@ private struct SceneBackdrop: View {
     let t: Double
     var body: some View {
         ZStack {
-            Lux.backdrop
+            Lux.lightStage
             // blueprint grid, fading out to the edges
             Canvas { ctx, size in
                 var grid = Path()
                 stride(from: 0, through: size.width, by: 28).forEach { x in grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: size.height)) }
                 stride(from: 0, through: size.height, by: 28).forEach { y in grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y)) }
-                ctx.stroke(grid, with: .color(Theme.goldLight.opacity(0.06)), lineWidth: 0.6)
+                ctx.stroke(grid, with: .color(Theme.ink.opacity(0.05)), lineWidth: 0.6)
             }
             .mask(RadialGradient(colors: [.white, .clear], center: .center, startRadius: 20, endRadius: 260))
-            Glow(color: Lux.goldMid.opacity(0.30), size: 380)
+            Glow(color: Theme.meshBlue.opacity(0.42), size: 380)
                 .offset(x: -110 + 40 * sin(t * 0.35), y: -70 + 20 * cos(t * 0.3))
-            Glow(color: Lux.goldDeep.opacity(0.32), size: 360)
-                .offset(x: 130 + 30 * cos(t * 0.3), y: 80 + 20 * sin(t * 0.4))
+            Glow(color: Theme.meshPeach.opacity(0.36), size: 340)
+                .offset(x: 130 + 30 * cos(t * 0.3), y: -90 + 20 * sin(t * 0.4))
+            Glow(color: Theme.meshMint.opacity(0.40), size: 360)
+                .offset(x: 40 + 30 * sin(t * 0.25), y: 110 + 16 * cos(t * 0.33))
+            Glow(color: Theme.meshLilac.opacity(0.30), size: 300)
+                .offset(x: 150 + 20 * sin(t * 0.4), y: 60 + 20 * cos(t * 0.28))
             // gold dust
             Canvas { ctx, size in
                 for i in 0..<18 {
@@ -201,7 +247,8 @@ private struct SceneBackdrop: View {
                     let y = size.height - ((t * speed + Double(i) * 47).truncatingRemainder(dividingBy: size.height + 20))
                     let r = 0.8 + (sin(seed * 3.1) * 0.5 + 0.5) * 1.6
                     let alpha = 0.25 + 0.35 * (sin(t * 1.3 + seed) * 0.5 + 0.5)
-                    ctx.fill(Path(ellipseIn: CGRect(x: x + 6 * sin(t * 0.6 + seed), y: y, width: r * 2, height: r * 2)), with: .color(Lux.goldBright.opacity(alpha)))
+                    let tint: Color = [Theme.accent, Theme.sky, Theme.assistant][i % 3]
+                    ctx.fill(Path(ellipseIn: CGRect(x: x + 6 * sin(t * 0.6 + seed), y: y, width: r * 2, height: r * 2)), with: .color(tint.opacity(alpha * 0.7)))
                 }
             }
         }
@@ -216,8 +263,9 @@ private struct GlassCard<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         content
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(LinearGradient(colors: [Theme.goldLight.opacity(0.55), Theme.goldLight.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8))
+            .background(.white.opacity(0.86), in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Theme.glassStroke, lineWidth: 1))
+            .shadow(color: Theme.raisedShadow, radius: 20, y: 12)
     }
 }
 
@@ -230,10 +278,7 @@ private struct HomeScene: View {
             ForEach(icons.indices, id: \.self) { i in
                 let a = t * 0.35 + Double(i) / Double(icons.count) * 2 * .pi
                 let depth = (sin(a) + 1) / 2
-                Image(systemName: icons[i]).font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.goldLight)
-                    .frame(width: 46, height: 46)
-                    .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.goldLight.opacity(0.35), lineWidth: 0.7))
+                GradientIconTile(icons[i], palette: IconPalette.cycle(i), size: 46)
                     .scaleEffect(0.75 + 0.35 * depth)
                     .opacity(0.45 + 0.55 * depth)
                     .offset(x: 130 * cos(a), y: 46 * sin(a))
@@ -241,8 +286,8 @@ private struct HomeScene: View {
             }
             Image("BrandMark").resizable().scaledToFill().frame(width: 96, height: 96)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 1))
-                .shadow(color: Lux.goldMid.opacity(0.45), radius: 24)
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.glassStroke, lineWidth: 1.5))
+                .shadow(color: Theme.accent.opacity(0.35), radius: 24, y: 10)
                 .offset(y: -4 + 4 * sin(t * 1.2))
                 .zIndex(0.5)
         }
@@ -265,15 +310,15 @@ private struct DocumentsScene: View {
                         HStack(spacing: 6) {
                             Capsule().fill(Theme.paperInk.opacity(0.55)).frame(width: CGFloat(54 + (i * 17) % 36) * p, height: 5)
                             Spacer(minLength: 0)
-                            Capsule().fill(Lux.goldMid).frame(width: 24 * p, height: 5)
+                            Capsule().fill(Theme.accent).frame(width: 24 * p, height: 5)
                         }
                     }
                 }
                 .padding(.horizontal, 16).padding(.top, 34)
                 Capsule().fill(Theme.paperAccent).frame(width: 70, height: 6).padding(.top, 16).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 16)
                 // scan line
-                LinearGradient(colors: [Lux.goldBright.opacity(0), Lux.goldBright.opacity(0.9), Lux.goldBright.opacity(0)], startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 2).shadow(color: Lux.goldBright, radius: 6)
+                LinearGradient(colors: [Theme.sky.opacity(0), Theme.sky.opacity(0.9), Theme.sky.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                    .frame(height: 2).shadow(color: Theme.sky, radius: 6)
                     .offset(y: 10 + 170 * ease(phase * 1.6))
                     .opacity(phase < 0.62 ? 1 : 0)
             }
@@ -285,9 +330,9 @@ private struct DocumentsScene: View {
             }
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(Theme.orange, in: Capsule())
-            .overlay(Capsule().strokeBorder(Lux.goldGradient, lineWidth: 1))
-            .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+            .background(Theme.accentGradient, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.4), lineWidth: 1))
+            .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 6)
             .scaleEffect(0.6 + 0.4 * ease((phase - 0.62) * 8))
             .opacity(ease((phase - 0.62) * 8))
             .offset(x: 62, y: 92)
@@ -304,7 +349,7 @@ private struct DocumentsScene: View {
                 .padding(16)
             }
             .frame(width: 150, height: 196)
-            .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
+            .shadow(color: Theme.raisedShadow, radius: 16, y: 10)
     }
 }
 
@@ -318,16 +363,16 @@ private struct CalculatorScene: View {
             VStack(alignment: .leading, spacing: 10) {
                 row("Площадь", "42,5 м²", visible: ease(phase * 6))
                 row("Толщина", "0,15 м", visible: ease(phase * 6 - 1))
-                Rectangle().fill(Theme.goldLight.opacity(0.25)).frame(height: 0.6)
+                Rectangle().fill(Theme.stroke).frame(height: 0.6)
                 HStack(alignment: .firstTextBaseline) {
-                    Text("БЕТОН").font(.caption2.weight(.bold)).tracking(1.4).foregroundStyle(Theme.goldLight)
+                    Text("БЕТОН").font(.caption2.weight(.bold)).tracking(1.4).foregroundStyle(Theme.accent)
                     Spacer()
-                    Text(String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")).font(.system(size: 40, weight: .bold, design: .default)).monospacedDigit().foregroundStyle(.white)
-                    Text("м³").font(.headline).foregroundStyle(.white.opacity(0.7))
+                    Text(String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")).font(.system(size: 40, weight: .heavy, design: .default)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text("м³").font(.headline).foregroundStyle(Theme.muted)
                 }
                 HStack(spacing: 6) {
                     ForEach(0..<7, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 3).fill(Lux.goldMid.opacity(0.85)).frame(height: 12)
+                        RoundedRectangle(cornerRadius: 3).fill(Theme.accentGradient).frame(height: 12)
                             .opacity(ease(phase * 10 - 4 - Double(i) * 0.4))
                     }
                 }
@@ -340,11 +385,11 @@ private struct CalculatorScene: View {
 
     private func row(_ title: String, _ value: String, visible: Double) -> some View {
         HStack {
-            Text(title.tr).font(.subheadline).foregroundStyle(.white.opacity(0.7))
+            Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted)
             Spacer()
-            Text(value).font(.system(.subheadline, design: .rounded, weight: .semibold)).foregroundStyle(.white)
+            Text(value).font(.system(.subheadline, design: .rounded, weight: .semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 8))
                 .opacity(visible)
         }
     }
@@ -360,9 +405,9 @@ private struct DesignScene: View {
             StyleRoomIllustration(palette: ["#D8D5CF", "#A8A39B", "#6E6A65", "#8C8780"]).saturation(0)
             StyleRoomIllustration(palette: ["#EFE7DA", "#B8875A", "#1F3B3A", "#C8A15A"])
                 .mask(alignment: .leading) { Rectangle().frame(width: w * split) }
-            Rectangle().fill(.white).frame(width: 2).shadow(color: .black.opacity(0.4), radius: 4).offset(x: w * split - 1)
+            Rectangle().fill(.white).frame(width: 2).shadow(color: .black.opacity(0.25), radius: 4).offset(x: w * split - 1)
             Image(systemName: "arrow.left.and.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onAccent)
-                .frame(width: 32, height: 32).background(Theme.orange, in: Circle()).shadow(color: .black.opacity(0.3), radius: 6)
+                .frame(width: 32, height: 32).background(Theme.accentGradient, in: Circle()).overlay(Circle().strokeBorder(.white, lineWidth: 2)).shadow(color: Theme.accent.opacity(0.4), radius: 6)
                 .offset(x: w * split - 16)
             VStack {
                 HStack {
@@ -376,10 +421,10 @@ private struct DesignScene: View {
         }
         .frame(width: w, height: h)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Lux.goldGradient, lineWidth: 1))
-        .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white, lineWidth: 3))
+        .shadow(color: Theme.raisedShadow, radius: 22, y: 14)
         .overlay(alignment: .topTrailing) {
-            SparkleShape().fill(Lux.goldGradient).frame(width: 30, height: 30)
+            SparkleShape().fill(IconPalette.violet.gradient).frame(width: 30, height: 30)
                 .scaleEffect(0.85 + 0.2 * sin(t * 2)).offset(x: 14, y: -16)
         }
     }
@@ -407,28 +452,29 @@ private struct ARScene: View {
                     .fill(Theme.orange.opacity(0.28 * ease((phase - 0.6) * 6)))
                 Path { p in p.addLines(pts); p.closeSubpath() }
                     .trim(from: 0, to: draw)
-                    .stroke(Lux.goldBright, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [8, 6]))
-                    .shadow(color: Lux.goldBright.opacity(0.7), radius: 4)
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [8, 6]))
+                    .shadow(color: Theme.accent.opacity(0.45), radius: 4)
                 ForEach(pts.indices, id: \.self) { i in
                     let shown = draw * 4 >= Double(i)
                     Circle().fill(.white).frame(width: 12, height: 12)
                         .overlay(Circle().strokeBorder(Theme.orange, lineWidth: 3))
+                        .shadow(color: Theme.cardShadow, radius: 3, y: 1)
                         .scaleEffect(shown ? 1 : 0.2).opacity(shown ? 1 : 0)
                         .position(pts[i])
                 }
                 Text("4,20 м").font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 8).padding(.vertical, 4).background(Lux.goldBright, in: Capsule())
+                    .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentGradient, in: Capsule())
                     .position(x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 - 16)
                     .opacity(ease(draw * 4 - 1))
                 VStack(spacing: 0) {
-                    Text("18,6").font(.system(size: 34, weight: .bold, design: .default)).foregroundStyle(.white)
-                    Text("м² · площадь").font(.caption.weight(.semibold)).foregroundStyle(Theme.goldLight)
+                    Text("18,6").font(.system(size: 34, weight: .heavy, design: .default)).foregroundStyle(Theme.ink)
+                    Text("м² · площадь").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
                 .position(x: size.width * 0.5, y: size.height * 0.54)
                 .opacity(ease((phase - 0.62) * 6))
                 // reticle
-                Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.5).frame(width: 34, height: 34)
-                    .overlay(Circle().fill(.white).frame(width: 4, height: 4))
+                Circle().strokeBorder(Theme.ink.opacity(0.55), lineWidth: 1.5).frame(width: 34, height: 34)
+                    .overlay(Circle().fill(Theme.ink).frame(width: 4, height: 4))
                     .scaleEffect(1 + 0.12 * sin(t * 4))
                     .position(x: size.width * 0.5, y: size.height * 0.5)
                     .opacity(1 - ease((phase - 0.55) * 6))
@@ -462,8 +508,8 @@ private struct CountScene: View {
             }
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(Lux.goldGradient, in: Capsule())
-            .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+            .background(Theme.accentGradient, in: Capsule())
+            .shadow(color: Theme.accent.opacity(0.35), radius: 8, y: 4)
             .offset(x: 18, y: -28)
         }
     }
@@ -478,7 +524,7 @@ private struct CountScene: View {
             }
         }
         .frame(width: 40, height: 40)
-        .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
+        .shadow(color: .black.opacity(0.22), radius: 3, y: 2)
         .scaleEffect(checked ? 1 : 0.96)
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: checked)
     }
@@ -492,11 +538,12 @@ private struct ProjectScene: View {
         let progress = 0.68 * ease(phase * 2.5)
         HStack(spacing: 22) {
             ZStack {
-                Circle().stroke(.white.opacity(0.12), lineWidth: 12)
-                Circle().trim(from: 0, to: progress).stroke(Lux.goldGradient, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
+                Circle().fill(.white).shadow(color: Theme.raisedShadow, radius: 18, y: 10)
+                Circle().stroke(Theme.ink.opacity(0.07), lineWidth: 12)
+                Circle().trim(from: 0, to: progress).stroke(Theme.accentGradient, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
-                    Text("\(Int(progress * 100))%").font(.system(size: 30, weight: .bold, design: .default)).monospacedDigit().foregroundStyle(.white)
-                    Text("готово").font(.caption2.weight(.semibold)).foregroundStyle(Theme.goldLight)
+                    Text("\(Int(progress * 100))%").font(.system(size: 30, weight: .heavy, design: .default)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text("готово").font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
             }
             .frame(width: 120, height: 120)
@@ -512,8 +559,8 @@ private struct ProjectScene: View {
 
     private func stage(_ title: String, done: Bool) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? Lux.goldBright : .white.opacity(0.4))
-            Text(title.tr).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(done ? 1 : 0.55))
+            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? Theme.accent : Theme.faint)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(done ? Theme.ink : Theme.muted)
         }
     }
 }
@@ -565,19 +612,19 @@ struct HouseScanScene: View {
                 let a1 = a0 + 2 * .pi / 36 - 0.06
                 var arc = Path()
                 arc.addArc(center: c, radius: ring, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false)
-                ctx.stroke(arc, with: .color(i < lit ? Theme.orange : .white.opacity(0.12)), lineWidth: 7)
+                ctx.stroke(arc, with: .color(i < lit ? Theme.orange : Theme.ink.opacity(0.08)), lineWidth: 7)
                 var inner = Path()
                 inner.addArc(center: c, radius: ring - 10, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false)
-                ctx.stroke(inner, with: .color(i < lit - 4 ? Lux.goldBright : .white.opacity(0.08)), lineWidth: 4)
+                ctx.stroke(inner, with: .color(i < lit - 4 ? Theme.sky.opacity(0.8) : Theme.ink.opacity(0.05)), lineWidth: 4)
             }
             // Дом сверху: контур и конёк; заливка проявляется к концу обхода.
             let w = size.width * 0.34, h = size.width * 0.24
             let rect = CGRect(x: c.x - w / 2, y: c.y - h / 2, width: w, height: h)
             ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(Theme.orange.opacity(0.18 + 0.4 * ease((phase - 0.45) * 5))))
-            ctx.stroke(Path(roundedRect: rect, cornerRadius: 3), with: .color(.white.opacity(0.85)), lineWidth: 2)
+            ctx.stroke(Path(roundedRect: rect, cornerRadius: 3), with: .color(Theme.ink.opacity(0.8)), lineWidth: 2)
             var ridge = Path()
             ridge.move(to: CGPoint(x: rect.minX + 6, y: c.y)); ridge.addLine(to: CGPoint(x: rect.maxX - 6, y: c.y))
-            ctx.stroke(ridge, with: .color(Lux.goldBright.opacity(0.9)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            ctx.stroke(ridge, with: .color(Theme.sky.opacity(0.9)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
             // Телефон на круге и луч «камеры» на дом.
             if phase < 0.6 {
                 let r = ring * 0.78
@@ -587,9 +634,9 @@ struct HouseScanScene: View {
                 beam.addLine(to: CGPoint(x: c.x + (p.x - c.x) * 0.25 - (p.y - c.y) * 0.18, y: c.y + (p.y - c.y) * 0.25 + (p.x - c.x) * 0.18))
                 beam.addLine(to: CGPoint(x: c.x + (p.x - c.x) * 0.25 + (p.y - c.y) * 0.18, y: c.y + (p.y - c.y) * 0.25 - (p.x - c.x) * 0.18))
                 beam.closeSubpath()
-                ctx.fill(beam, with: .color(Lux.goldBright.opacity(0.22)))
-                ctx.fill(Path(roundedRect: CGRect(x: p.x - 6, y: p.y - 10, width: 12, height: 20), cornerRadius: 3), with: .color(.white))
-                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 7, width: 4, height: 4)), with: .color(Theme.paperInk))
+                ctx.fill(beam, with: .color(Theme.sky.opacity(0.18)))
+                ctx.fill(Path(roundedRect: CGRect(x: p.x - 6, y: p.y - 10, width: 12, height: 20), cornerRadius: 3), with: .color(Theme.ink))
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 7, width: 4, height: 4)), with: .color(.white))
             }
         }
         .overlay {
@@ -605,7 +652,7 @@ struct HouseScanScene: View {
                         Text("конёк 6,00 м · 36,9°").font(.system(.caption2, design: .rounded, weight: .bold))
                     }
                     .foregroundStyle(Theme.onAccent).padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Lux.goldGradient, in: Capsule())
+                    .background(IconPalette.blue.gradient, in: Capsule())
                     .position(x: c.x, y: c.y + h / 2 + 18).opacity(ease((phase - 0.7) * 8))
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.seal.fill")
@@ -622,7 +669,7 @@ struct HouseScanScene: View {
 
     private func label(_ text: String) -> some View {
         Text(text.tr).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(Theme.onAccent)
-            .padding(.horizontal, 8).padding(.vertical, 3).background(Lux.goldBright, in: Capsule())
+            .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accentGradient, in: Capsule())
     }
 }
 
@@ -652,7 +699,7 @@ struct PhotoCaptureScene: View {
             }
             // Орбита и пройденная часть.
             var orbit = Path(); orbit.addEllipse(in: CGRect(x: c.x - rx, y: c.y - ry, width: rx * 2, height: ry * 2))
-            ctx.stroke(orbit, with: .color(.white.opacity(0.14)), style: StrokeStyle(lineWidth: 1.2, dash: [4, 5]))
+            ctx.stroke(orbit, with: .color(Theme.ink.opacity(0.16)), style: StrokeStyle(lineWidth: 1.2, dash: [4, 5]))
             let steps = Int(walk * 72)
             if steps > 0 {
                 var done = Path()
@@ -667,7 +714,7 @@ struct PhotoCaptureScene: View {
             let filming = phase < 0.58
             if filming && sin(angle) < 0 { drawPhone(&ctx, phone, toward: CGPoint(x: c.x, y: c.y - mh * 0.5)) }
             // Тень и земля под кучей.
-            ctx.fill(Path(ellipseIn: CGRect(x: c.x - mw * 1.15, y: c.y - md * 1.15, width: mw * 2.3, height: md * 2.3)), with: .color(.black.opacity(0.28)))
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - mw * 1.15, y: c.y - md * 1.15, width: mw * 2.3, height: md * 2.3)), with: .color(.black.opacity(0.12)))
             // «Текстура»: заливка треугольников песком проявляется после обхода.
             let skin = ease((phase - 0.56) * 6)
             if skin > 0 {
@@ -690,7 +737,7 @@ struct PhotoCaptureScene: View {
                         lines.move(to: point(ring, seg)); lines.addLine(to: point(ring - 1, seg))
                     }
                 }
-                ctx.stroke(lines, with: .color(Lux.goldBright.opacity(0.55 * mesh * (1 - 0.5 * skin))), lineWidth: 0.8)
+                ctx.stroke(lines, with: .color(Theme.sky.opacity(0.6 * mesh * (1 - 0.5 * skin))), lineWidth: 0.8)
             }
             // Точки съёмки — загораются, когда телефон проходит мимо.
             for ring in 0...4 {
@@ -698,7 +745,7 @@ struct PhotoCaptureScene: View {
                     let lit = ring == 0 ? ease(walk * 3) : captured(seg)
                     guard lit > 0 else { continue }
                     let p = point(ring, seg)
-                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2.2, y: p.y - 2.2, width: 4.4, height: 4.4)), with: .color(Lux.goldBright.opacity(lit * (1 - 0.7 * skin))))
+                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2.2, y: p.y - 2.2, width: 4.4, height: 4.4)), with: .color(Theme.accent.opacity(lit * (1 - 0.7 * skin))))
                 }
             }
             if filming && sin(angle) >= 0 { drawPhone(&ctx, phone, toward: CGPoint(x: c.x, y: c.y - mh * 0.5)) }
@@ -730,14 +777,14 @@ struct PhotoCaptureScene: View {
         beam.addLine(to: CGPoint(x: target.x - dy * 0.22, y: target.y + dx * 0.22))
         beam.addLine(to: CGPoint(x: target.x + dy * 0.22, y: target.y - dx * 0.22))
         beam.closeSubpath()
-        ctx.fill(beam, with: .color(Lux.goldBright.opacity(0.18)))
-        ctx.fill(Path(roundedRect: CGRect(x: p.x - 6, y: p.y - 10, width: 12, height: 20), cornerRadius: 3), with: .color(.white))
-        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 7, width: 4, height: 4)), with: .color(Theme.paperInk))
+        ctx.fill(beam, with: .color(Theme.sky.opacity(0.16)))
+        ctx.fill(Path(roundedRect: CGRect(x: p.x - 6, y: p.y - 10, width: 12, height: 20), cornerRadius: 3), with: .color(Theme.ink))
+        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 7, width: 4, height: 4)), with: .color(.white))
     }
 
     private func pill(_ text: String, gold: Bool) -> some View {
         Text(text.tr).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(gold ? Theme.onAccent : .white)
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(gold ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.black.opacity(0.45)), in: Capsule())
+            .background(gold ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.ink.opacity(0.78)), in: Capsule())
     }
 }

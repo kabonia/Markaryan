@@ -17,6 +17,17 @@ struct PriceServerSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                HStack(spacing: 14) {
+                    GradientIconTile("arrow.triangle.2.circlepath", palette: .teal, size: 44)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Цены и сервер").font(.cardTitle).foregroundStyle(Theme.ink)
+                        Text(String(format: "Позиций в прайсе: %lld".tr, store.priceBook.lines.count)).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.muted)
+                            .contentTransition(.numericText())
+                    }
+                }
+                .padding(.vertical, 4)
+            }
             Section("Прайс-лист") {
                 LabeledContent("Позиций", value: "\(store.priceBook.lines.count)")
                 LabeledContent("Версия прайса", value: store.priceBook.updatedAt.formatted(date: .abbreviated, time: .shortened))
@@ -52,6 +63,7 @@ struct PriceServerSettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
+        .tint(Theme.accent)
         .navigationTitle("Цены и сервер").helperScreen("Цены и сервер")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { address = store.priceServerURL }

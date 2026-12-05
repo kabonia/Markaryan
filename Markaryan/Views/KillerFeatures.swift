@@ -72,14 +72,8 @@ struct QuoteCheckView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("ПРОВЕРКА СМЕТЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.goldLight)
-                    Text("Не переплачивайте подрядчику").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(.white)
-                    Text("Сфотографируйте смету или загрузите PDF. Сверим каждую строку с ценами вашего города — со ссылками на предложения — и покажем, где завышено и что забыли.")
-                        .font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                KillerHeader(symbol: "checkmark.shield.fill", palette: .blue, kicker: "ПРОВЕРКА СМЕТЫ", title: "Не переплачивайте подрядчику",
+                             text: "Сфотографируйте смету или загрузите PDF. Сверим каждую строку с ценами вашего города — со ссылками на предложения — и покажем, где завышено и что забыли.")
 
                 StepsBar(steps: ["Смета подрядчика", "Проверка цен", "Результат"], current: stepIndex, hint: stepHint)
                 if reading == nil { inputCard }
@@ -92,7 +86,7 @@ struct QuoteCheckView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Проверка сметы").navigationBarTitleDisplayMode(.inline).featureIntro(.quoteCheck)
         .onChange(of: pickerItems) { _, items in Task { await loadPhotos(items) } }
         .fileImporter(isPresented: $importingPDF, allowedContentTypes: [.pdf]) { result in
@@ -127,7 +121,7 @@ struct QuoteCheckView: View {
                 .disabled(pages.isEmpty || stage != nil).opacity(pages.isEmpty ? 0.5 : 1)
             HStack(spacing: 6) { PaidNote(kind: "vision"); PaidNote(kind: "priceEstimate25") }
         }
-        .padding(16).panelCard(18)
+        .padding(16).softCard(radius: 20)
     }
 
     @ViewBuilder private func resultView(_ reading: QuoteReading) -> some View {
@@ -146,7 +140,7 @@ struct QuoteCheckView: View {
             let cheap = verdicts.filter { $0.level == .cheap }.count
             if cheap > 0 { Label("Подозрительно дёшево: \(cheap) поз. — уточните, что входит (материалы, вывоз, гарантия)", systemImage: "questionmark.circle.fill").font(.caption).foregroundStyle(Theme.gold) }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
 
         ForEach(verdicts.sorted { $0.overpay > $1.overpay }) { v in
             VStack(alignment: .leading, spacing: 6) {
@@ -305,11 +299,14 @@ struct ReceiptScanView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                KillerHeader(symbol: "receipt.fill", palette: .orange, kicker: "ЧЕК → В БЮДЖЕТ", title: "Фото чека — и трата записана",
+                             text: "Сфотографируйте чек из магазина — сумма сама попадёт в «Потрачено» нужной статьи бюджета объекта. Перерасход будет виден сразу.")
                 StepsBar(steps: ["Фото чека", "Чтение чека", "В бюджет"], current: stepIndex, hint: stepHint)
-                Text("Сфотографируйте чек из магазина — сумма сама попадёт в «Потрачено» нужной статьи бюджета объекта. Перерасход будет виден сразу.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
                 if let photo {
-                    Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14))
+                    Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .shadow(color: Theme.cardShadow, radius: 14, y: 8)
+                        .frame(maxWidth: .infinity)
+                        .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
                 HStack(spacing: 10) {
                     Button { showCamera = true } label: { SecondaryActionLabel(title: "Снять чек", icon: "camera.fill") }
@@ -327,7 +324,7 @@ struct ReceiptScanView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Чек → в бюджет").navigationBarTitleDisplayMode(.inline).featureIntro(.receipt)
         .onChange(of: pickerItem) { _, item in Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data); reading = nil; added = false } } }
         .fullScreenCover(isPresented: $showCamera) { CameraCaptureView(image: $photo).ignoresSafeArea() }
@@ -352,7 +349,7 @@ struct ReceiptScanView: View {
                 PrimaryButton(title: "Добавить в «Потрачено»", icon: "plus.circle") { add(r) }
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
     }
 
     private func add(_ r: ReceiptReading) {
@@ -431,12 +428,12 @@ struct PhotoRoomView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                KillerHeader(symbol: "camera.aperture", palette: .violet, kicker: "РАЗМЕРЫ ПО ФОТО", title: "Нет iPhone Pro? Размеры по фото",
+                             text: "Нет iPhone Pro — не беда. Сфотографируйте комнату из угла (1–3 фото, чтобы были видны пол, потолок и дверь). ИИ оценит размеры по двери и потолку, вы поправите цифры — и получите материалы, цены и визуализацию.")
                 StepsBar(steps: ["Фото комнаты", "Размеры", "Комната и смета"], current: stepIndex, hint: stepHint)
-                Text("Нет iPhone Pro — не беда. Сфотографируйте комнату из угла (1–3 фото, чтобы были видны пол, потолок и дверь). ИИ оценит размеры по двери и потолку, вы поправите цифры — и получите материалы, цены и визуализацию.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
                 if !photos.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) { ForEach(photos.indices, id: \.self) { Image(uiImage: photos[$0]).resizable().scaledToFill().frame(width: 110, height: 140).clipShape(RoundedRectangle(cornerRadius: 12)) } }
+                        HStack(spacing: 8) { ForEach(photos.indices, id: \.self) { Image(uiImage: photos[$0]).resizable().scaledToFill().frame(width: 110, height: 140).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)) } }
                     }
                 }
                 PhotosPicker(selection: $pickerItems, maxSelectionCount: 3, matching: .images) { SecondaryActionLabel(title: photos.isEmpty ? "Выбрать фото комнаты" : "Другие фото", icon: "photo.on.rectangle") }
@@ -452,7 +449,7 @@ struct PhotoRoomView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Размеры по фото").navigationBarTitleDisplayMode(.inline).featureIntro(.photoRoom)
         .onChange(of: pickerItems) { _, items in
             Task {
@@ -466,7 +463,7 @@ struct PhotoRoomView: View {
     private func sizesCard(_ r: PhotoRoomReading) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("РАЗМЕРЫ ПО ФОТО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
-            TextField("Название", text: $name).padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
+            TextField("Название", text: $name).padding(10).fieldSurface(12)
             HStack(spacing: 10) {
                 field("Длина, м", $length); field("Ширина, м", $width); field("Высота, м", $height)
             }
@@ -476,14 +473,14 @@ struct PhotoRoomView: View {
             PrimaryButton(title: "Создать комнату и посчитать", icon: "arrow.right.circle") { create() }
                 .disabled(value(length) < 0.8 || value(width) < 0.8 || value(height) < 1.8 || value(height) > 8)
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
     }
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.tr).font(.caption2).foregroundStyle(Theme.muted)
             TextField("0", text: text).keyboardType(.decimalPad).font(.headline.monospacedDigit())
-                .padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
+                .padding(10).fieldSurface(12)
         }
     }
 
@@ -530,5 +527,34 @@ struct PhotoRoomView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// Шапка экрана функции: объёмная плитка, надпись капсом, крупный заголовок и польза — на белой карточке.
+private struct KillerHeader: View {
+    let symbol: String
+    let palette: IconPalette
+    let kicker: String
+    let title: String
+    let text: String
+    @State private var bounce = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                GradientIconTile(symbol, palette: palette, size: 52)
+                    .symbolEffect(.bounce, value: bounce)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(kicker.tr).font(.caption.weight(.heavy)).tracking(1.1).foregroundStyle(palette.deep)
+                    Text(title.tr).font(.title3.weight(.heavy)).tracking(-0.5).foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Text(text.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard(radius: Theme.Radius.card)
+        .onAppear { bounce.toggle() }
     }
 }

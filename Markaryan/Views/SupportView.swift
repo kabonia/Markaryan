@@ -11,16 +11,36 @@ struct SupportView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("ПОДДЕРЖКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.goldLight)
-                    Text("Напишите менеджеру").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                LiveDot(color: Theme.mint, size: 7)
+                                Text("ПОДДЕРЖКА").font(.caption.weight(.heavy)).tracking(1.0).foregroundStyle(Color.white.opacity(0.9))
+                            }
+                            Text("Напишите менеджеру").font(.title2.weight(.heavy)).tracking(-0.5).foregroundStyle(Color.white)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "bubble.left.and.bubble.right.fill").font(.system(size: 30, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.9))
+                            .symbolEffect(.bounce, value: support.unread)
+                    }
                     Text("Что‑то не работает, оплатили функцию и не получили результат или не разобрались — опишите, что случилось. Менеджер видит ваш аккаунт и списания, ответ придёт сюда. Если функция сломалась по нашей вине — вернём кредиты.")
-                        .font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Color.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    ZStack(alignment: .topTrailing) {
+                        Theme.heroGradient
+                        Circle().fill(Theme.mint.opacity(0.3)).frame(width: 200, height: 200).blur(radius: 55).offset(x: 60, y: -70)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+                .shadow(color: Theme.accent.opacity(0.25), radius: 20, y: 12)
+                .appearStagger(index: 0)
 
                 PrimaryButton(title: "Новое обращение", icon: "square.and.pencil") { composing = true }
+                    .appearStagger(index: 1)
 
                 if support.tickets.isEmpty {
                     if support.loading { ProgressView().frame(maxWidth: .infinity).padding(.top, 20) }
@@ -29,17 +49,18 @@ struct SupportView: View {
                             .font(.footnote).foregroundStyle(Theme.muted).padding(.top, 4)
                     }
                 } else {
-                    Text("МОИ ОБРАЩЕНИЯ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted).padding(.top, 4)
-                    ForEach(support.tickets) { ticket in
+                    SectionHeader("Мои обращения").padding(.top, 6)
+                    ForEach(Array(support.tickets.enumerated()), id: \.element.id) { index, ticket in
                         NavigationLink { SupportTicketView(ticketID: ticket.id) } label: { SupportTicketRow(ticket: ticket, unread: support.isUnread(ticket)) }
                             .buttonStyle(PremiumCardPressStyle())
+                            .appearStagger(index: index + 2)
                     }
                 }
             }
-            .padding(16)
+            .padding(20)
             .readableWidth()
         }
-        .background(Theme.background.ignoresSafeArea())
+        .screenBackground()
         .navigationTitle("Поддержка")
         .featureIntro(.support)
         .navigationBarTitleDisplayMode(.inline)
@@ -57,9 +78,8 @@ struct SupportTicketRow: View {
     let unread: Bool
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: SupportCenter.topics.first { $0.key == ticket.topic }?.icon ?? "bubble.left.fill")
-                .font(.body.weight(.semibold)).foregroundStyle(Theme.orange)
-                .frame(width: 40, height: 40).background(Theme.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            let icon = SupportCenter.topics.first { $0.key == ticket.topic }?.icon ?? "bubble.left.fill"
+            GradientIconTile(icon, palette: IconPalette.forSymbol(icon), size: 42)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("№\(ticket.number) · \(ticket.topicTitle.tr)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
@@ -70,7 +90,7 @@ struct SupportTicketRow: View {
                 Text(ticket.statusTitle.tr).font(.caption2.weight(.bold)).foregroundStyle(ticket.statusColor)
             }
         }
-        .padding(14).panelCard(18)
+        .padding(14).panelCard(Theme.Radius.card)
     }
 }
 
@@ -124,6 +144,9 @@ struct SupportComposeView: View {
             }
             if let error = support.error { Section { Text(error).foregroundStyle(Theme.danger).font(.footnote) } }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .tint(Theme.accent)
         .navigationTitle("Новое обращение")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -188,20 +211,27 @@ struct SupportTicketView: View {
             if let error = support.error { Text(error).font(.caption).foregroundStyle(Theme.danger).padding(.horizontal, 16) }
             HStack(alignment: .bottom, spacing: 10) {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Image(systemName: photo == nil ? "photo" : "photo.fill").font(.title3).foregroundStyle(Theme.orange)
+                    Image(systemName: photo == nil ? "photo" : "photo.fill").font(.title3).foregroundStyle(Theme.accent)
+                        .frame(width: 40, height: 40).background(Theme.accentTint, in: Circle())
                 }
                 .accessibilityLabel("Приложить снимок")
                 TextField("Сообщение менеджеру", text: $text, axis: .vertical).lineLimit(1...5)
-                    .padding(10).background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+                    .padding(10).background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
                 Button { Task { await send() } } label: {
-                    if sending { ProgressView() } else { Image(systemName: "arrow.up.circle.fill").font(.title2).foregroundStyle(Theme.orange) }
+                    if sending { ProgressView().frame(width: 40, height: 40) } else {
+                        Image(systemName: "arrow.up").font(.headline.weight(.bold)).foregroundStyle(Color.white)
+                            .frame(width: 40, height: 40).background(Theme.accentGradient, in: Circle())
+                    }
                 }
                 .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel("Отправить")
             }
-            .padding(12).background(Theme.panelRaised.opacity(0.6))
+            .padding(12).background(.ultraThinMaterial)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.stroke).frame(height: 1) }
         }
         .background(Theme.background.ignoresSafeArea())
+        .hidesFloatingTabBar()
         .navigationTitle("Обращение №\(ticket?.number ?? 0)")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: pickerItem) { _, item in
@@ -232,7 +262,7 @@ struct SupportBubble: View {
         HStack {
             if !message.isManager { Spacer(minLength: 40) }
             VStack(alignment: message.isManager ? .leading : .trailing, spacing: 4) {
-                if message.isManager { Text("Менеджер").font(.caption2.weight(.bold)).foregroundStyle(Theme.gold) }
+                if message.isManager { Text("Менеджер").font(.caption2.weight(.bold)).foregroundStyle(Theme.accent) }
                 Text(message.text).font(.subheadline).foregroundStyle(message.isManager ? Theme.ink : Theme.onAccent)
                     .fixedSize(horizontal: false, vertical: true)
                 if let credits = message.credits {
@@ -245,7 +275,8 @@ struct SupportBubble: View {
                 .font(.caption2).foregroundStyle(message.isManager ? Theme.muted : Theme.onAccent.opacity(0.75))
             }
             .padding(12)
-            .background(message.isManager ? Theme.panel : Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(message.isManager ? AnyShapeStyle(Theme.panel) : AnyShapeStyle(Theme.accentGradient), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(color: Theme.cardShadow, radius: 8, y: 4)
             if message.isManager { Spacer(minLength: 40) }
         }
     }

@@ -1,39 +1,55 @@
 import SwiftUI
 import UserNotifications
 
-// MARK: - Онбординг: план чертится и поднимается в 3D, цель человека, его возможности, город, «всё готово» с салютом.
+// MARK: - Онбординг в светлом стиле: четыре страницы на меше (знакомство с «Домом в соснах», обмер, дизайн,
+// цель и город) и финал «Всё готово» с названием объекта и уведомлениями.
 
 enum OnboardingGoal: String, CaseIterable, Identifiable {
-    case apartment, house, contractor, designer
+    case apartment, house, contractor, designer, browse
     var id: String { rawValue }
+
+    /// Что предлагаем на странице «Что планируете?». `designer` остаётся для ранее сохранённого выбора.
+    static let pickable: [OnboardingGoal] = [.apartment, .house, .contractor, .browse]
 
     var icon: String {
         switch self {
         case .apartment: "sofa.fill"
         case .house: "house.lodge.fill"
-        case .contractor: "hammer.fill"
+        case .contractor: "doc.text.fill"
         case .designer: "paintpalette.fill"
+        case .browse: "sparkles"
+        }
+    }
+    var palette: IconPalette {
+        switch self {
+        case .apartment: .orange
+        case .house: .green
+        case .contractor: .blue
+        case .designer: .pink
+        case .browse: .violet
         }
     }
     var title: String {
         switch self {
         case .apartment: "Ремонт квартиры"
-        case .house: "Строю или ремонтирую дом"
-        case .contractor: "Я прораб или подрядчик"
+        case .house: "Строю дом"
+        case .contractor: "Смета для клиента"
         case .designer: "Я дизайнер интерьера"
+        case .browse: "Просто смотрю"
         }
     }
     var subtitle: String {
         switch self {
-        case .apartment: "Увидеть ремонт заранее и не переплатить"
-        case .house: "Обмер дома, кровля, фасад, участок"
-        case .contractor: "Сметы, КП, тендеры и приёмка"
+        case .apartment: "Обмер, дизайн, смета материалов и работ"
+        case .house: "Проект, этажи, фундамент, кровля, бюджет"
+        case .contractor: "Прорабам и дизайнерам: КП, тендеры, приёмка"
         case .designer: "Сканы, визуализации и прогулка"
+        case .browse: "Готовые планировки, идеи и рендеры"
         }
     }
     var scene: FeatureSceneKind {
         switch self {
-        case .apartment, .designer: .design
+        case .apartment, .designer, .browse: .design
         case .house: .house
         case .contractor: .documents
         }
@@ -60,6 +76,11 @@ enum OnboardingGoal: String, CaseIterable, Identifiable {
             ("wand.and.stars", "Визуализации с ИИ", "Фотореалистичный рендер по точной геометрии, ваши материалы."),
             ("video.fill", "Прогулка для клиента", "Мини‑карта, «как сейчас / с дизайном» и видео прогулки в 4K."),
         ]
+        case .browse: [
+            ("house.lodge.fill", "«Дом в соснах» — пример", "Все функции на готовом проекте: план, 3D, прогулка и смета."),
+            ("square.grid.2x2.fill", "Идеи и планировки", "Готовые решения, стили и рендеры для вдохновения."),
+            ("figure.walk", "Прогулка по дому", "Пройдитесь по комнатам от первого лица — бесплатно."),
+        ]
         }
     }
     var action: String {
@@ -68,6 +89,7 @@ enum OnboardingGoal: String, CaseIterable, Identifiable {
         case .house: "Обмерить дом"
         case .contractor: "Посчитать смету"
         case .designer: "Отсканировать помещение"
+        case .browse: "Посмотреть пример"
         }
     }
     var placeholder: String {
@@ -76,6 +98,7 @@ enum OnboardingGoal: String, CaseIterable, Identifiable {
         case .house: "Например, дом за городом"
         case .contractor: "Например, коттедж заказчика"
         case .designer: "Например, студия клиента"
+        case .browse: "Например, мой будущий дом"
         }
     }
     var presets: [String] {
@@ -84,6 +107,7 @@ enum OnboardingGoal: String, CaseIterable, Identifiable {
         case .house: ["Дом", "Дача", "Баня"]
         case .contractor: ["Коттедж", "Квартира", "Офис"]
         case .designer: ["Квартира", "Студия", "Офис"]
+        case .browse: ["Дом", "Квартира", "Дача"]
         }
     }
 
@@ -101,23 +125,25 @@ struct OnboardingView: View {
     @State private var objectName = ""
     @State private var pickCity = false
     @State private var notifications: Bool?
-    @State private var liveShown = false
+    /// Пока тянут ползунок света на странице «Дизайн», свайп не листает страницы.
+    @State private var sliderActive = false
     @FocusState private var focused: Bool
+    /// Страницы с точками (0…3) и финал «Всё готово» (4).
+    private let pages = 4
     private let steps = 5
 
+    /// `initialLive` — прежний параметр маршрутов снимков экрана; заставка теперь сразу живая.
     init(initialStep: Int = 0, initialLive: Bool = false, onFinish: @escaping () -> Void) {
         self.onFinish = onFinish
-        _step = State(initialValue: initialStep)
-        _liveShown = State(initialValue: initialLive)
-        _goal = State(initialValue: initialStep > 1 ? .apartment : nil)
+        _step = State(initialValue: min(max(initialStep, 0), 4))
+        _goal = State(initialValue: initialStep >= 3 ? .apartment : nil)
     }
 
     var body: some View {
         ZStack {
-            Lux.backdrop.ignoresSafeArea()
-            OnboardingDust().ignoresSafeArea().allowsHitTesting(false)
+            MeshBackground()
             VStack(spacing: 0) {
-                if step > 0 { topBar.transition(.opacity) }
+                topBar
                 ZStack {
                     content
                         .id(step)
@@ -126,19 +152,19 @@ struct OnboardingView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
-                    guard abs(v.translation.width) > abs(v.translation.height) * 1.5 else { return }
+                    guard !sliderActive, abs(v.translation.width) > abs(v.translation.height) * 1.5 else { return }
                     if v.translation.width < -70 { next() } else if v.translation.width > 70 { back() }
                 })
+                bottomBar
             }
         }
-        .preferredColorScheme(.dark)
         .interactiveDismissDisabled()
         .sheet(isPresented: $pickCity) { RegionPickerView() }
     }
 
     // MARK: Навигация
 
-    private var canAdvance: Bool { step != 1 || goal != nil }
+    private var canAdvance: Bool { step != pages - 1 || goal != nil }
 
     private func next() {
         guard canAdvance else { return }
@@ -146,191 +172,211 @@ struct OnboardingView: View {
         guard step < steps - 1 else { finish(start: true); return }
         Haptics.tap()
         forward = true
-        withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) { step += 1 }
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { step += 1 }
     }
 
     private func back() {
         guard step > 0 else { return }
         focused = false
         forward = false
-        withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) { step -= 1 }
+        Haptics.selection()
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { step -= 1 }
     }
 
     private var topBar: some View {
-        HStack(spacing: 14) {
-            Button { back() } label: {
-                Image(systemName: "chevron.left").font(.headline).foregroundStyle(.white.opacity(0.85)).frame(width: 40, height: 40)
-                    .background(.white.opacity(0.08), in: Circle()).tapArea(2)
-            }
-            .accessibilityLabel("Назад")
-            HStack(spacing: 6) {
-                ForEach(1..<steps, id: \.self) { i in
-                    Capsule().fill(i <= step ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.14)))
-                        .frame(height: 5)
+        HStack(spacing: 10) {
+            if step > 0 {
+                Button { back() } label: {
+                    Image(systemName: "chevron.left").font(.headline).foregroundStyle(Theme.ink)
+                        .frame(width: 38, height: 38)
+                        .glassSurface(in: Circle(), interactive: true)
+                        .tapArea(4)
                 }
+                .buttonStyle(.pressScale)
+                .accessibilityLabel("Назад")
+                .transition(.scale.combined(with: .opacity))
             }
-            .animation(.spring(response: 0.5, dampingFraction: 0.8), value: step)
-            .accessibilityElement()
-            .accessibilityLabel(Text(String(format: "%lld из %lld".tr, step, steps - 1)))
-            Button("Пропустить") { finish(start: false) }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
+            AppMark(size: 32)
+            Text(Brand.name).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            if step < steps - 1 {
+                Button { finish(start: false) } label: {
+                    Text("Пропустить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .glassSurface(in: Capsule(), interactive: true)
+                }
+                .buttonStyle(.pressScale)
+            }
         }
-        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 6)
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 8)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: step)
+    }
+
+    @ViewBuilder private var bottomBar: some View {
+        if step >= pages {
+            doneActions
+        } else {
+            HStack(spacing: 16) {
+                OnboardingPageDots(count: pages, index: step)
+                Spacer(minLength: 0)
+                PrimaryButton(title: step == pages - 1 ? "Начать" : "Далее", icon: "arrow.right") { next() }
+                    .frame(maxWidth: step == pages - 1 ? 230 : 172)
+                    .disabled(!canAdvance)
+            }
+            .padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 10)
+            .readableWidth(620)
+        }
     }
 
     @ViewBuilder private var content: some View {
         switch step {
-        case 0: welcome
-        case 1: goalStep
-        case 2: powersStep
-        case 3: placeStep
+        case 0: welcomePage
+        case 1: scanPage
+        case 2: designPage
+        case 3: goalPage
         default: doneStep
         }
     }
 
-    // MARK: 1. Заставка
+    // MARK: 1–3. Рассказ: картинка + кикер + большой заголовок
 
-    private var welcome: some View {
-        GeometryReader { geo in
-            VStack(spacing: 0) {
-                // Чертёж квартиры рисуется золотом и превращается в живой 3D‑интерьер с дизайном.
-                ZStack {
-                    DemoApartmentVisual(showMap: true, restart: liveShown)
-                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                        .shadow(color: .black.opacity(0.5), radius: 24, y: 10)
-                        .padding(.horizontal, 18).padding(.vertical, 8)
-                        .opacity(liveShown ? 1 : 0)
-                        .scaleEffect(liveShown ? 1 : 0.94)
-                    OnboardingBlueprintHero(reduceMotion: reduceMotion)
-                        .opacity(liveShown ? 0 : 1)
-                        .scaleEffect(liveShown ? 1.06 : 1)
-                }
-                .frame(height: min(400, geo.size.height * 0.5))
-                .padding(.top, 10)
-                .task {
-                    try? await Task.sleep(for: .seconds(reduceMotion ? 0.3 : 4.6))
-                    withAnimation(.easeInOut(duration: 1.3)) { liveShown = true }
-                }
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 10) {
-                        AppMark(size: 30)
-                        Text(Brand.name).font(.headline).foregroundStyle(.white.opacity(0.85))
+    private func storyPage<Visual: View>(kicker: String, icon: String, title: String, text: String,
+                                         @ViewBuilder visual: () -> Visual) -> some View {
+        let picture = visual()
+        return GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    picture
+                        .frame(height: min(470, max(250, geo.size.height - 250)))
+                        .padding(.horizontal, 4)
+                    VStack(alignment: .leading, spacing: 12) {
+                        KickerLabel(kicker, icon: icon).appearStagger(index: 1, step: 0.08)
+                        Text(title.tr).font(.system(size: 34, weight: .heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .appearStagger(index: 2, step: 0.08)
+                        Text(text.tr).font(.body).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .appearStagger(index: 3, step: 0.08)
                     }
-                    Text("Ремонт и стройка,\nкоторые видно заранее")
-                        .font(.system(size: 36, weight: .bold)).tracking(-0.9)
-                        .foregroundStyle(.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("Сканируйте, проектируйте, считайте и гуляйте по будущему ремонту — прямо на iPhone.")
-                        .font(.body).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
                 }
-                .padding(.horizontal, 26)
-                Spacer(minLength: 10)
-                OnboardingGoldButton(title: "Начать", icon: "arrow.right") { next() }
-                    .padding(.horizontal, 24)
-                Button("Я уже пользуюсь — пропустить") { finish(start: false) }
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.55)).padding(.top, 12).padding(.bottom, 14)
+                .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 12)
+                .readableWidth(620)
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var welcomePage: some View {
+        storyPage(kicker: "Добро пожаловать", icon: "sparkles", title: "Дом мечты — от обмера до сметы",
+                  text: "Снимите комнаты, расставьте мебель, погуляйте по дому и сразу узнайте, сколько стоит каждый шаг.") {
+            OnboardingPhotoCard { PinesHeroVisual(paused: reduceMotion) }
+                .overlay(alignment: .topLeading) {
+                    OnboardingFloatChip(symbol: "viewfinder", palette: .blue, title: "Обмер лидаром", subtitle: "комната за 2 минуты", index: 0)
+                        .offset(x: -12, y: 36)
+                }
+                .overlay(alignment: .trailing) {
+                    OnboardingFloatChip(symbol: "rublesign", palette: .green, title: "Смета 31,4 млн ₽", subtitle: "цены вашего города", index: 1)
+                        .offset(x: 12, y: 24)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    OnboardingFloatChip(symbol: "figure.walk", palette: .violet, title: "Прогулка в 3D", subtitle: "до стройки", index: 2)
+                        .offset(x: 8, y: -20)
+                }
+        }
+    }
+
+    private var scanPage: some View {
+        storyPage(kicker: "Обмер", icon: "viewfinder", title: "Комната за 2 минуты. Просто пройдитесь",
+                  text: "Ведите iPhone вдоль стен: приложение выпрямит углы и найдёт окна, двери, колонны и пилоны. Без лидара — по фото.") {
+            OnboardingPhotoCard { OnboardingScanVisual(reduceMotion: reduceMotion) }
+                .overlay(alignment: .topTrailing) {
+                    OnboardingFloatChip(symbol: "checkmark", palette: .green, title: "Углы ровно 90°", subtitle: "стены сшиты", index: 0)
+                        .offset(x: 12, y: 26)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    OnboardingFloatChip(symbol: "building.columns.fill", palette: .slate, title: "Колонны и пилоны", subtitle: "находим сами", index: 1)
+                        .offset(x: -12, y: -56)
+                }
+        }
+    }
+
+    private var designPage: some View {
+        storyPage(kicker: "Дизайн", icon: "paintbrush.pointed.fill", title: "Расставьте мебель и прогуляйтесь по дому",
+                  text: "Каталог мебели и отделки, свет по времени суток, фото‑рендер и прогулка от первого лица.") {
+            OnboardingDesignVisual(reduceMotion: reduceMotion) { editing in
+                if editing { sliderActive = true } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { sliderActive = false }
+                }
             }
         }
     }
 
-    // MARK: 2. Цель
+    // MARK: 4. Цель и город
 
-    private var goalStep: some View {
+    private var goalPage: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                header("ВАША ЦЕЛЬ", "Что вы делаете?", "Подстроим приложение под вас — всё остальное тоже будет под рукой.")
-                ForEach(Array(OnboardingGoal.allCases.enumerated()), id: \.element) { index, item in
-                    OnboardingGoalCard(goal: item, selected: goal == item, delay: Double(index) * 0.06) {
-                        Haptics.tap()
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { goal = item }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { next() }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Что планируете?").font(.system(size: 34, weight: .heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Настроим главный экран и подсказки под вашу задачу.").font(.body).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 6)
+                ForEach(Array(OnboardingGoal.pickable.enumerated()), id: \.element) { index, item in
+                    OnboardingGoalCard(goal: item, selected: goal == item) {
+                        Haptics.selection()
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { goal = item }
                     }
+                    .appearStagger(index: index, step: 0.06)
                 }
+                regionCard
+                    .padding(.top, 10)
+                    .appearStagger(index: 4, step: 0.06)
             }
-            .padding(.horizontal, 22).padding(.bottom, 30)
-            .readableWidth()
+            .padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 16)
+            .readableWidth(620)
         }
         .scrollIndicators(.hidden)
     }
 
-    // MARK: 3. Возможности
-
-    private var powersStep: some View {
-        let g = goal ?? .apartment
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                powersVisual(g)
-                    .frame(height: 230).frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
-                    .padding(.top, 6)
-                header(g.title.tr.uppercased(), "Вот что вы получите", nil)
-                ForEach(Array(g.features.enumerated()), id: \.offset) { index, f in
-                    OnboardingFeatureRow(icon: f.icon, title: f.title, text: f.text, delay: 0.15 + Double(index) * 0.12)
-                }
+    private var regionCard: some View {
+        HStack(spacing: 14) {
+            GradientIconTile(store.userRegion?.source == .location ? "location.fill" : "mappin.and.ellipse", palette: .green, size: 48)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Ваш город: \(store.projectCity)").font(.headline).foregroundStyle(Theme.ink)
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                Text("Цены материалов и работ по региону").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 22).padding(.bottom, 16)
-        }
-        .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .bottom) {
-            OnboardingGoldButton(title: "Дальше", icon: "arrow.right") { next() }.padding(.horizontal, 24).padding(.bottom, 12)
-        }
-    }
-
-    // MARK: 4. Город и объект
-
-    private var placeStep: some View {
-        let g = goal ?? .apartment
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header("ВАШ ОБЪЕКТ", "Где объект?", "Цены в сметах — по вашему городу, название — в PDF, чертежах и КП.")
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "mappin.and.ellipse").font(.title3).foregroundStyle(Theme.goldLight)
-                            .frame(width: 46, height: 46).background(.white.opacity(0.08), in: Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Город для цен").font(.caption).foregroundStyle(.white.opacity(0.6))
-                            Text(store.projectCity).font(.title3.weight(.bold)).foregroundStyle(.white)
-                        }
-                        Spacer()
-                        if store.regionDetecting { ProgressView().tint(Theme.goldLight) }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 8) {
+                Button { pickCity = true } label: {
+                    HStack(spacing: 3) {
+                        Text("Изменить")
+                        Image(systemName: "chevron.right").font(.caption.weight(.bold))
                     }
-                    HStack(spacing: 10) {
-                        Button { Haptics.tap(); Task { _ = await store.detectRegion() } } label: {
-                            Label("Определить", systemImage: "location.fill").onboardingChip()
-                        }
-                        .disabled(store.regionDetecting)
-                        Button { pickCity = true } label: { Label("Выбрать город", systemImage: "list.bullet").onboardingChip() }
-                    }
+                    .font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                    .tapArea(8)
                 }
-                .padding(16).onboardingGlass()
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Название объекта").font(.caption).foregroundStyle(.white.opacity(0.6))
-                    TextField("", text: $objectName, prompt: Text(g.placeholder.tr).foregroundColor(.white.opacity(0.4)))
-                        .focused($focused).submitLabel(.done).onSubmit { focused = false }
-                        .font(.body.weight(.semibold)).foregroundStyle(.white).tint(Theme.goldLight)
-                        .padding(15).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(focused ? Theme.goldLight.opacity(0.7) : .white.opacity(0.12), lineWidth: 1))
-                    HStack(spacing: 8) {
-                        ForEach(g.presets, id: \.self) { preset in
-                            Button { objectName = preset.tr; Haptics.tap() } label: {
-                                Text(preset.tr).font(.caption.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8).tapArea(6, .vertical)
-                                    .foregroundStyle(objectName == preset.tr ? Theme.onAccent : .white)
-                                    .background(objectName == preset.tr ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.08)), in: Capsule())
-                            }
+                Button { Haptics.tap(); Task { _ = await store.detectRegion() } } label: {
+                    Group {
+                        if store.regionDetecting {
+                            ProgressView().controlSize(.small).tint(Theme.accent)
+                        } else {
+                            Label("Определить", systemImage: "location.fill")
                         }
                     }
-                    Text("Можно пропустить — объект создадите позже. Данные хранятся на вашем iPhone.").font(.caption2).foregroundStyle(.white.opacity(0.5))
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Theme.panelRaised, in: Capsule())
                 }
-                .padding(16).onboardingGlass()
+                .disabled(store.regionDetecting)
             }
-            .padding(.horizontal, 22).padding(.bottom, 16)
+            .buttonStyle(.pressScale)
         }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom) {
-            OnboardingGoldButton(title: "Дальше", icon: "arrow.right") { next() }.padding(.horizontal, 24).padding(.bottom, 12)
-        }
+        .padding(16)
+        .softCard()
     }
 
     // MARK: 5. Всё готово
@@ -339,68 +385,111 @@ struct OnboardingView: View {
         let g = goal ?? .apartment
         return ScrollView {
             VStack(spacing: 16) {
-                OnboardingSuccessBurst(reduceMotion: reduceMotion).frame(width: 190, height: 190).padding(.top, 14)
-                Text("Всё готово!").font(.system(size: 34, weight: .bold)).tracking(-0.8).foregroundStyle(.white)
-                Text("Первый результат — уже через минуту.").font(.body).foregroundStyle(.white.opacity(0.7))
-                VStack(alignment: .leading, spacing: 12) {
-                    trust("gift.fill", "Калькуляторы, сканы, AR‑рулетка и прогулка — бесплатно")
-                    trust("arrow.uturn.backward.circle.fill", "Если ИИ не справился — кредиты вернутся сами")
-                    trust("lock.fill", "Ваши сметы, сканы и фото видны только вам")
+                OnboardingSuccessBurst(reduceMotion: reduceMotion).frame(width: 170, height: 170).padding(.top, 4)
+                VStack(spacing: 6) {
+                    Text("Всё готово!").font(.system(size: 34, weight: .heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
+                    Text("Первый результат — уже через минуту.").font(.body).foregroundStyle(Theme.muted)
                 }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading).onboardingGlass()
-                Button { askNotifications() } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: notifications == true ? "bell.badge.fill" : "bell.fill").font(.title3).foregroundStyle(Theme.goldLight)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(notifications == true ? "Уведомления включены" : "Сообщать, когда готово").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                            Text("Смета считается 5–15 минут, обмер дома — 1–3. Можно закрыть приложение.").font(.caption).foregroundStyle(.white.opacity(0.6))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: notifications == true ? "checkmark.circle.fill" : "chevron.right").foregroundStyle(notifications == true ? Theme.goldLight : .white.opacity(0.5))
-                    }
-                    .padding(16).onboardingGlass()
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                .disabled(notifications == true)
+                .multilineTextAlignment(.center)
+                featuresCard(g)
+                objectCard(g)
+                notificationsCard
+                trustCard
             }
             .padding(.horizontal, 22).padding(.bottom, 16)
+            .readableWidth(620)
         }
         .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 10) {
-                OnboardingGoldButton(title: g.action, icon: "sparkles") { finish(start: true) }
-                Button("Сначала осмотреться") { finish(start: false) }
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
-            }
-            .padding(.horizontal, 24).padding(.bottom, 12)
-        }
+        .scrollDismissesKeyboard(.interactively)
     }
 
-    /// Живой 3D там, где он есть: квартира с дизайном или дом с отделкой.
-    @ViewBuilder private func powersVisual(_ g: OnboardingGoal) -> some View {
-        switch g {
-        case .apartment, .designer: DemoApartmentVisual(showMap: true)
-        case .house: DemoHouseVisual()
-        case .contractor: FeatureScene(kind: g.scene, fps: 30)
+    private var doneActions: some View {
+        let g = goal ?? .apartment
+        return VStack(spacing: 10) {
+            PrimaryButton(title: g.action, icon: "sparkles") { finish(start: true) }
+            Button("Сначала осмотреться") { finish(start: false) }
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                .tapArea(8)
         }
+        .padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 10)
+        .readableWidth(620)
+    }
+
+    private func featuresCard(_ g: OnboardingGoal) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                GradientIconTile(g.icon, palette: g.palette, size: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(g.title.tr).font(.headline).foregroundStyle(Theme.ink)
+                    Text("Вот что вы получите").font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+                }
+            }
+            ForEach(Array(g.features.enumerated()), id: \.offset) { index, f in
+                OnboardingFeatureRow(icon: f.icon, title: f.title, text: f.text, palette: IconPalette.cycle(index + 1))
+                    .appearStagger(index: index + 1, step: 0.08)
+            }
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+    }
+
+    private func objectCard(_ g: OnboardingGoal) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Название объекта").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+            TextField("", text: $objectName, prompt: Text(g.placeholder.tr).foregroundColor(Theme.faint))
+                .focused($focused).submitLabel(.done).onSubmit { focused = false }
+                .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).tint(Theme.accent)
+                .padding(15)
+                .fieldSurface(14, focused: focused)
+            HStack(spacing: 8) {
+                ForEach(g.presets, id: \.self) { preset in
+                    GlassChip(preset, selected: objectName == preset.tr) { objectName = preset.tr }
+                }
+            }
+            Text("Можно пропустить — объект создадите позже. Данные хранятся на вашем iPhone.").font(.caption2).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+    }
+
+    private var notificationsCard: some View {
+        Button { askNotifications() } label: {
+            HStack(spacing: 12) {
+                GradientIconTile(notifications == true ? "bell.badge.fill" : "bell.fill", palette: .orange, size: 44)
+                    .symbolEffect(.bounce, value: notifications == true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(notifications == true ? "Уведомления включены" : "Сообщать, когда готово").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Смета считается 5–15 минут, обмер дома — 1–3. Можно закрыть приложение.").font(.caption).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: notifications == true ? "checkmark.circle.fill" : "chevron.right")
+                    .foregroundStyle(notifications == true ? Theme.success : Theme.faint)
+            }
+            .padding(16)
+            .softCard()
+        }
+        .buttonStyle(PremiumCardPressStyle())
+        .disabled(notifications == true)
+    }
+
+    private var trustCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            trust("gift.fill", "Калькуляторы, сканы, AR‑рулетка и прогулка — бесплатно")
+            trust("arrow.uturn.backward.circle.fill", "Если ИИ не справился — кредиты вернутся сами")
+            trust("lock.fill", "Ваши сметы, сканы и фото видны только вам")
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .softCard(fill: Theme.accentTint)
     }
 
     private func trust(_ icon: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).foregroundStyle(Theme.goldLight).frame(width: 24)
-            Text(text.tr).font(.subheadline).foregroundStyle(.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: icon).foregroundStyle(Theme.accent).frame(width: 24)
+            Text(text.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func header(_ eyebrow: String, _ title: String, _ text: String?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(eyebrow.tr).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.6))
-            Text(title.tr).font(.system(size: 34, weight: .bold)).tracking(-0.8).foregroundStyle(.white)
-                .fixedSize(horizontal: false, vertical: true)
-            if let text { Text(text.tr).font(.subheadline).foregroundStyle(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true) }
-        }
-        .padding(.top, 10).padding(.bottom, 4)
     }
 
     private func askNotifications() {
@@ -410,7 +499,7 @@ struct OnboardingView: View {
         }
     }
 
-    /// `start` — сразу открыть первое дело по цели (скан, обмер дома, смету).
+    /// `start` — сразу открыть первое дело по цели (скан, обмер дома, смету, пример).
     private func finish(start: Bool) {
         focused = false
         let name = objectName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -427,6 +516,7 @@ struct OnboardingView: View {
             case .house: store.showHouseScan = true
             case .contractor: store.tab = 1
             case .apartment, .designer: store.tab = 2
+            case .browse: store.tab = 0
             }
         }
     }
@@ -434,72 +524,70 @@ struct OnboardingView: View {
 
 // MARK: - Детали
 
-private extension View {
-    func onboardingGlass() -> some View {
-        background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-    func onboardingChip() -> some View {
-        font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(.white.opacity(0.14), in: Capsule())
+/// Точки страниц: текущая — вытянутая изумрудная капсула.
+private struct OnboardingPageDots: View {
+    let count: Int
+    let index: Int
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(0..<count, id: \.self) { i in
+                Capsule()
+                    .fill(i == index ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.ink.opacity(0.14)))
+                    .frame(width: i == index ? 26 : 8, height: 8)
+            }
+        }
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: index)
+        .accessibilityElement()
+        .accessibilityLabel(Text(String(format: "%lld из %lld".tr, index + 1, count)))
     }
 }
 
-struct OnboardingGoldButton: View {
+/// Большая карточка‑картинка страницы: скругление 30, белый блик по краю, приподнятая тень.
+private struct OnboardingPhotoCard<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.6), lineWidth: 1))
+            .shadow(color: Theme.raisedShadowTight, radius: 4, y: 2)
+            .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
+    }
+}
+
+/// Стеклянный чип с объёмной иконкой, «парящий» над краем картинки.
+private struct OnboardingFloatChip: View {
+    let symbol: String
+    let palette: IconPalette
     let title: String
-    let icon: String
-    let action: () -> Void
+    let subtitle: String
+    let index: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        Button { action() } label: {
-            HStack(spacing: 10) {
-                Text(title.tr).font(.headline)
-                Image(systemName: icon).font(.headline)
-            }
-            .foregroundStyle(Theme.onAccent)
-            .frame(maxWidth: .infinity).frame(minHeight: 56)
-            .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(PremiumPressStyle())
-    }
-}
+    @State private var shown = false
+    @State private var bob = false
 
-/// Световая полоса, пробегающая по золоту.
-struct OnboardingShine: View {
-    let reduceMotion: Bool
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let phase = (t.truncatingRemainder(dividingBy: 3.2)) / 3.2
-            GeometryReader { geo in
-                LinearGradient(colors: [.clear, .white.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: geo.size.width * 0.35)
-                    .rotationEffect(.degrees(18))
-                    .offset(x: -geo.size.width * 0.5 + geo.size.width * 1.9 * phase)
-                    .opacity(phase < 0.55 ? 1 : 0)
+        HStack(spacing: 10) {
+            GradientIconTile(symbol, palette: palette, size: 36)
+                .symbolEffect(.bounce, value: shown)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text(subtitle.tr).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
             }
+            .lineLimit(1).minimumScaleFactor(0.8)
         }
-        .allowsHitTesting(false)
-    }
-}
-
-/// Золотая пыль на тёмном фоне.
-struct OnboardingDust: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in
-                for i in 0..<26 {
-                    let seed = Double(i) * 12.9898
-                    let x = (sin(seed) * 0.5 + 0.5) * size.width
-                    let speed = 8 + (cos(seed * 1.7) * 0.5 + 0.5) * 14
-                    let y = size.height - ((t * speed + Double(i) * 61).truncatingRemainder(dividingBy: size.height + 20))
-                    let r = 0.7 + (sin(seed * 3.1) * 0.5 + 0.5) * 1.5
-                    let alpha = 0.15 + 0.3 * (sin(t * 1.1 + seed) * 0.5 + 0.5)
-                    ctx.fill(Path(ellipseIn: CGRect(x: x + 6 * sin(t * 0.5 + seed), y: y, width: r * 2, height: r * 2)), with: .color(Color.white.opacity(alpha * 0.7)))
-                }
-            }
+        .padding(.vertical, 9).padding(.leading, 9).padding(.trailing, 14)
+        .glassCard(radius: 20)
+        .scaleEffect(shown ? 1 : 0.82)
+        .opacity(shown ? 1 : 0)
+        .offset(y: bob ? -4 : 4)
+        .accessibilityElement(children: .combine)
+        .onAppear {
+            let delay = 0.25 + Double(index) * 0.16
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.72).delay(reduceMotion ? 0 : delay)) { shown = true }
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2.4 + Double(index) * 0.5).repeatForever(autoreverses: true).delay(delay)) { bob = true }
         }
     }
 }
@@ -507,32 +595,37 @@ struct OnboardingDust: View {
 struct OnboardingGoalCard: View {
     let goal: OnboardingGoal
     let selected: Bool
-    let delay: Double
     let action: () -> Void
-    @State private var shown = false
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: goal.icon).font(.title2.weight(.semibold))
-                    .foregroundStyle(selected ? Theme.onAccent : Theme.goldLight)
-                    .frame(width: 56, height: 56)
-                    .background(selected ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.08)), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                GradientIconTile(goal.icon, palette: goal.palette, size: 58, selected: selected)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(goal.title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
-                    Text(goal.subtitle.tr).font(.caption).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
+                    Text(goal.title.tr).font(.system(.headline, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text(goal.subtitle.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.title3)
-                    .foregroundStyle(selected ? Theme.goldLight : .white.opacity(0.25))
+                ZStack {
+                    Circle().strokeBorder(Theme.ink.opacity(0.16), lineWidth: 2)
+                        .opacity(selected ? 0 : 1)
+                    Circle().fill(Theme.accentGradient)
+                        .overlay(Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(.white))
+                        .scaleEffect(selected ? 1 : 0.3)
+                        .opacity(selected ? 1 : 0)
+                }
+                .frame(width: 28, height: 28)
             }
-            .padding(16)
-            .background(.white.opacity(selected ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(selected ? 0.9 : 0), lineWidth: 2))
-            .scaleEffect(selected ? 1.02 : 1)
+            .padding(14)
+            .softCard(raised: selected)
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(Theme.accent, lineWidth: selected ? 2 : 0))
+            .scaleEffect(selected ? 1.015 : 1)
         }
         .buttonStyle(PremiumCardPressStyle())
-        .opacity(shown ? 1 : 0).offset(y: shown ? 0 : 18)
-        .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.85).delay(delay)) { shown = true } }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -540,220 +633,314 @@ struct OnboardingFeatureRow: View {
     let icon: String
     let title: String
     let text: String
-    let delay: Double
-    @State private var shown = false
+    var palette: IconPalette = .green
+
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                .frame(width: 48, height: 48).background(Lux.goldGradient, in: Circle())
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
-                Text(text.tr).font(.subheadline).foregroundStyle(.white.opacity(0.72)).fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 12) {
+            GradientIconTile(icon, palette: palette, size: 40)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text(text.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
-        .padding(16).onboardingGlass()
-        .opacity(shown ? 1 : 0).offset(x: shown ? 0 : 40)
-        .onAppear { withAnimation(.spring(response: 0.65, dampingFraction: 0.82).delay(delay)) { shown = true } }
     }
 }
 
-// MARK: - Вау‑заставка: план чертится золотом и поднимается в 3D, по комнатам идёт точка с конусом взгляда
+// MARK: - Страница «Обмер»: комната «в камере» и линии лидара, которые сами её размечают
 
-struct OnboardingBlueprintHero: View {
+private struct OnboardingScanVisual: View {
+    let reduceMotion: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                OnboardingScanCanvas(reduceMotion: reduceMotion)
+                // Подписи разметки: дверь и длина стены.
+                Text(String(format: "Дверь · %@".tr, Units.length(0.9, digits: 2)))
+                    .font(.caption.weight(.heavy)).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Theme.accentGradient, in: Capsule())
+                    .position(x: w * 0.42, y: h * 0.355)
+                Text(Units.length(4.8, digits: 2))
+                    .font(.caption.weight(.heavy)).monospacedDigit().foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .glassSurface(in: Capsule(), tone: .dark)
+                    .position(x: w * 0.66, y: h * 0.19)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Text("Обмер комнаты: стены, дверь и размеры"))
+    }
+}
+
+private struct OnboardingScanCanvas: View {
     let reduceMotion: Bool
     @State private var start = Date()
 
-    /// Чертёж той же демо‑квартиры, что потом оживает в 3D: стены, окна, мебель, маршрут взгляда — метры плана.
-    private struct Geo {
-        var walls: [(Double, Double, Double, Double)] = []
-        var windows: [(Double, Double, Double, Double)] = []
-        var furniture: [(Double, Double, Double, Double, Double)] = []
-        var floors: [[PlanPoint]] = []
-        var route: [(Double, Double)] = []
-        var width = 1.0, depth = 1.0, area = 0.0
-    }
-    private static let geo: Geo = {
-        var g = Geo()
-        let layout = DemoContent.apartment().layout
-        g.width = max(1, layout.bounds.maxX - layout.bounds.minX)
-        g.depth = max(1, layout.bounds.maxY - layout.bounds.minY)
-        for room in layout.rooms {
-            g.area += room.area
-            g.floors.append(room.plan.outline)
-            for (a, z) in WalkMap.solidParts(of: room.plan) { g.walls.append((a.x, a.y, z.x, z.y)) }
-            for w in room.plan.windows { g.windows.append((w.start.x, w.start.y, w.end.x, w.end.y)) }
-            for f in room.plan.proposals.last?.furniture ?? [] {
-                let h: Double
-                switch f.kind {
-                case "sofa": h = 0.8
-                case "bed": h = 0.55
-                case "table", "desk": h = 0.75
-                case "chair": h = 0.9
-                case "storage": h = 1.9
-                case "kitchen": h = 0.9
-                case "tv": h = 0.7
-                case "plant": h = 1.1
-                default: continue
-                }
-                let turned = Int((f.rotation / 90).rounded()) % 2 != 0
-                let w = turned ? f.depth : f.width, d = turned ? f.width : f.depth
-                g.furniture.append((f.x - w / 2, f.y - d / 2, w, d, h))
-            }
-        }
-        let map = WalkMap(layout: layout)
-        var route: [(Double, Double)] = []
-        for (k, step) in map.tourOrder().enumerated() {
-            let shot = map.shot(room: step.room, door: step.door, corner: 0)
-            if k > 0, let door = step.door { let m = (door.start + door.end) * 0.5; route.append((m.x, m.y)) }
-            route.append((shot.from.x, shot.from.y))
-            route.append((shot.to.x, shot.to.y))
-        }
-        g.route = route.count > 1 ? route + route.reversed().dropFirst() : [(g.width / 2, g.depth / 2), (g.width / 2 + 0.5, g.depth / 2)]
-        return g
-    }()
-
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: reduceMotion)) { context in
-            let elapsed = reduceMotion ? 6 : context.date.timeIntervalSince(start)
-            Canvas { ctx, size in Self.draw(&ctx, size: size, t: elapsed) }
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+            let t = reduceMotion ? 3.4 : context.date.timeIntervalSince(start)
+            Canvas { ctx, size in Self.draw(&ctx, size: size, t: t) }
         }
         .onAppear { start = Date() }
-        .accessibilityHidden(true)
     }
 
     private static func ease(_ v: Double) -> Double { let x = min(max(v, 0), 1); return x * x * (3 - 2 * x) }
-    private static func back(_ v: Double) -> Double { let x = min(max(v, 0), 1); let c = 1.7; return 1 + (c + 1) * pow(x - 1, 3) + c * pow(x - 1, 2) }
+    private static func c(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
+
+    private static func poly(_ pts: [CGPoint]) -> Path {
+        var p = Path()
+        guard let first = pts.first else { return p }
+        p.move(to: first)
+        for q in pts.dropFirst() { p.addLine(to: q) }
+        p.closeSubpath()
+        return p
+    }
 
     private static func draw(_ ctx: inout GraphicsContext, size: CGSize, t: Double) {
-        let g = geo
-        let span = g.width + g.depth
-        let s = min(size.width / (span * 0.866 + 1.6), size.height / (span * 0.5 + 4.4))
-        let cx = size.width / 2, cy = size.height * 0.6
-        let angle = 0.13 * sin(t * 0.25)
-        let c = cos(angle), sn = sin(angle)
-        let mx = g.width / 2, my = g.depth / 2
-        func p(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
-            let dx = x - mx, dy = y - my
-            let xr = dx * c - dy * sn, yr = dx * sn + dy * c
-            return CGPoint(x: cx + (xr - yr) * 0.866 * s, y: cy + (xr + yr) * 0.5 * s - z * s)
+        let w = size.width, h = size.height
+        func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * w, y: y * h) }
+        // Задняя стена и углы комнаты (перспектива с точкой схода чуть левее центра).
+        let btl = pt(0.24, 0.24), btr = pt(0.92, 0.22), bbr = pt(0.92, 0.66), bbl = pt(0.24, 0.69)
+        let ceiling = poly([pt(0, 0), pt(1, 0), pt(1, 0.2), btr, btl])
+        let back = poly([btl, btr, bbr, bbl])
+        let left = poly([pt(0, 0), btl, bbl, pt(0, 1)])
+        let right = poly([pt(1, 0.2), pt(1, 0.7), bbr, btr])
+        let floor = poly([bbl, bbr, pt(1, 0.7), pt(1, 1), pt(0, 1)])
+        ctx.fill(ceiling, with: .linearGradient(Gradient(colors: [c(0.93, 0.90, 0.86), c(0.97, 0.95, 0.92)]), startPoint: pt(0.5, 0), endPoint: pt(0.5, 0.24)))
+        ctx.fill(back, with: .linearGradient(Gradient(colors: [c(0.95, 0.91, 0.85), c(0.88, 0.82, 0.73)]), startPoint: btl, endPoint: bbl))
+        ctx.fill(left, with: .linearGradient(Gradient(colors: [c(0.80, 0.72, 0.62), c(0.88, 0.81, 0.71)]), startPoint: pt(0, 0.5), endPoint: pt(0.24, 0.5)))
+        ctx.fill(right, with: .color(c(0.90, 0.85, 0.77)))
+        ctx.fill(floor, with: .linearGradient(Gradient(colors: [c(0.77, 0.60, 0.42), c(0.56, 0.40, 0.26)]), startPoint: pt(0.5, 0.68), endPoint: pt(0.5, 1)))
+        // Доски пола сходятся к задней стене.
+        var planks = Path()
+        for i in 0...10 {
+            let u = Double(i) / 10
+            planks.move(to: pt(-0.3 + u * 1.6, 1))
+            planks.addLine(to: CGPoint(x: bbl.x + (bbr.x - bbl.x) * u, y: bbl.y + (bbr.y - bbl.y) * u))
         }
-        let drawn = ease(t / 1.8)
-        let rise = ease((t - 1.6) / 1.5)
-        let height = 2.6 * rise
-        // Свечение под планом.
-        ctx.fill(Path(ellipseIn: CGRect(x: cx - span * 0.45 * s, y: cy - span * 0.2 * s, width: span * 0.9 * s, height: span * 0.42 * s)),
-                 with: .radialGradient(Gradient(colors: [Lux.goldMid.opacity(0.22), .clear]), center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: span * 0.45 * s))
-        // Полы комнат.
-        for floor in g.floors where floor.count >= 3 {
-            var path = Path()
-            path.move(to: p(floor[0].x, floor[0].y, 0))
-            for q in floor.dropFirst() { path.addLine(to: p(q.x, q.y, 0)) }
-            path.closeSubpath()
-            ctx.fill(path, with: .color(.white.opacity(0.05 + 0.06 * rise)))
+        ctx.stroke(planks, with: .color(.black.opacity(0.07)), lineWidth: 1)
+        // Окно с соснами и тёплый свет на полу.
+        let win = CGRect(x: w * 0.60, y: h * 0.30, width: w * 0.24, height: h * 0.27)
+        ctx.fill(Path(roundedRect: win, cornerRadius: 3), with: .linearGradient(Gradient(colors: [c(0.78, 0.88, 0.93), c(0.55, 0.70, 0.55)]), startPoint: CGPoint(x: win.midX, y: win.minY), endPoint: CGPoint(x: win.midX, y: win.maxY)))
+        for k in 0..<4 {
+            let x = win.minX + win.width * (0.15 + Double(k) * 0.24)
+            let top = win.minY + win.height * (0.25 + 0.1 * Double(k % 2))
+            ctx.fill(poly([CGPoint(x: x, y: top), CGPoint(x: x + win.width * 0.11, y: win.maxY), CGPoint(x: x - win.width * 0.11, y: win.maxY)]), with: .color(c(0.20, 0.36, 0.25).opacity(0.85)))
         }
-        // Сетка 1 м.
-        var grid = Path()
-        for x in stride(from: 1.0, to: g.width, by: 1) { grid.move(to: p(x, 0, 0)); grid.addLine(to: p(x, g.depth, 0)) }
-        for y in stride(from: 1.0, to: g.depth, by: 1) { grid.move(to: p(0, y, 0)); grid.addLine(to: p(g.width, y, 0)) }
-        ctx.stroke(grid, with: .color(Lux.goldBright.opacity(0.05 * drawn)), lineWidth: 0.5)
-        // Стены: дальние рисуем первыми.
-        let order = g.walls.indices.sorted { depth(g.walls[$0], c, sn, mx, my) < depth(g.walls[$1], c, sn, mx, my) }
-        let count = Double(max(1, g.walls.count))
-        for (k, i) in order.enumerated() {
-            let w = g.walls[i]
-            let local = min(1, max(0, drawn * count * 0.6 - Double(k) * 0.35))
-            guard local > 0 else { continue }
-            let ex = w.0 + (w.2 - w.0) * local, ey = w.1 + (w.3 - w.1) * local
-            if height > 0.01 {
-                var face = Path()
-                face.move(to: p(w.0, w.1, 0)); face.addLine(to: p(ex, ey, 0)); face.addLine(to: p(ex, ey, height)); face.addLine(to: p(w.0, w.1, height)); face.closeSubpath()
-                ctx.fill(face, with: .linearGradient(Gradient(colors: [.white.opacity(0.16), Lux.goldMid.opacity(0.10)]), startPoint: p(w.0, w.1, height), endPoint: p(w.0, w.1, 0)))
-                var top = Path(); top.move(to: p(w.0, w.1, height)); top.addLine(to: p(ex, ey, height))
-                ctx.stroke(top, with: .color(Lux.goldBright.opacity(0.9)), lineWidth: 1.6)
-            }
-            var base = Path(); base.move(to: p(w.0, w.1, 0)); base.addLine(to: p(ex, ey, 0))
-            ctx.stroke(base, with: .color(Lux.goldBright.opacity(0.95)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        ctx.stroke(Path(roundedRect: win, cornerRadius: 3), with: .color(.white), lineWidth: 3)
+        var mullion = Path(); mullion.move(to: CGPoint(x: win.midX, y: win.minY)); mullion.addLine(to: CGPoint(x: win.midX, y: win.maxY))
+        ctx.stroke(mullion, with: .color(.white), lineWidth: 2)
+        ctx.fill(poly([pt(0.56, 0.74), pt(0.86, 0.73), pt(0.98, 0.9), pt(0.48, 0.92)]), with: .color(c(1, 0.93, 0.78).opacity(0.28)))
+        // Проём двери в кухню.
+        let door = CGRect(x: w * 0.35, y: h * 0.40, width: w * 0.13, height: h * 0.285)
+        ctx.fill(Path(door), with: .linearGradient(Gradient(colors: [c(0.36, 0.44, 0.40), c(0.62, 0.55, 0.45)]), startPoint: CGPoint(x: door.midX, y: door.minY), endPoint: CGPoint(x: door.midX, y: door.maxY)))
+        // Растение слева и диван справа.
+        ctx.fill(Path(roundedRect: CGRect(x: w * 0.04, y: h * 0.74, width: w * 0.14, height: h * 0.13), cornerRadius: 6), with: .color(c(0.93, 0.90, 0.85)))
+        for (dx, dy, r) in [(0.11, 0.66, 0.085), (0.06, 0.70, 0.06), (0.16, 0.70, 0.065), (0.11, 0.60, 0.06)] {
+            ctx.fill(Path(ellipseIn: CGRect(x: w * (dx - r), y: h * dy - w * r, width: w * r * 2, height: w * r * 2)), with: .color(c(0.27, 0.45, 0.25)))
         }
-        // Окна.
-        let glass = ease((t - 2.6) / 0.8)
-        for wnd in g.windows where glass > 0 {
-            var line = Path()
-            line.move(to: p(wnd.0, wnd.1, 0.3 * rise)); line.addLine(to: p(wnd.2, wnd.3, 0.3 * rise))
-            line.move(to: p(wnd.0, wnd.1, 2.4 * rise)); line.addLine(to: p(wnd.2, wnd.3, 2.4 * rise))
-            ctx.stroke(line, with: .color(Color(red: 0.55, green: 0.85, blue: 1).opacity(0.85 * glass)), lineWidth: 1.4)
+        ctx.fill(Path(roundedRect: CGRect(x: w * 0.50, y: h * 0.72, width: w * 0.56, height: h * 0.12), cornerRadius: 14), with: .color(c(0.70, 0.40, 0.30)))
+        ctx.fill(Path(roundedRect: CGRect(x: w * 0.46, y: h * 0.80, width: w * 0.62, height: h * 0.2), cornerRadius: 16), with: .color(c(0.80, 0.48, 0.37)))
+        // Светильники.
+        for x in [0.45, 0.72] {
+            let p = pt(x, 0.11)
+            ctx.fill(Path(ellipseIn: CGRect(x: p.x - 30, y: p.y - 14, width: 60, height: 28)), with: .radialGradient(Gradient(colors: [.white.opacity(0.9), .clear]), center: p, startRadius: 0, endRadius: 30))
+            ctx.fill(Path(ellipseIn: CGRect(x: p.x - 8, y: p.y - 3, width: 16, height: 6)), with: .color(.white))
         }
-        // Мебель появляется с пружинкой.
-        for (k, f) in g.furniture.enumerated() {
-            let pop = back((t - 3.0 - Double(k) * 0.12) / 0.55)
-            guard pop > 0.01 else { continue }
-            box(&ctx, p, x: f.0, y: f.1, w: f.2, d: f.3, h: f.4 * pop, k: k)
-        }
-        // Точка с конусом взгляда идёт по комнатам — как в 3D‑прогулке.
-        let walk = t - 4.0
-        if walk > 0, g.route.count > 1 {
-            let segs = g.route.count - 1
-            let total = Double(segs) * 2.2
-            let u = (walk.truncatingRemainder(dividingBy: total)) / total * Double(segs)
-            let i = min(segs - 1, Int(u)), f = ease(u - Double(i))
-            let a = g.route[i], b = g.route[i + 1]
-            let x = a.0 + (b.0 - a.0) * f, y = a.1 + (b.1 - a.1) * f
-            let yaw = atan2(b.1 - a.1, b.0 - a.0)
-            let alpha = ease(walk / 0.6)
-            var cone = Path()
-            cone.move(to: p(x, y, 0.02))
-            for k in 0...12 {
-                let ang = yaw - 0.5 + Double(k) / 12
-                cone.addLine(to: p(x + cos(ang) * 1.8, y + sin(ang) * 1.8, 0.02))
-            }
-            cone.closeSubpath()
-            ctx.fill(cone, with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.78, blue: 0.3).opacity(0.55 * alpha), .clear]), center: p(x, y, 0.02), startRadius: 0, endRadius: 1.6 * s))
-            let dot = p(x, y, 0.02)
-            ctx.fill(Path(ellipseIn: CGRect(x: dot.x - 9, y: dot.y - 9, width: 18, height: 18)), with: .color(Color(red: 1, green: 0.62, blue: 0.2).opacity(0.35 * alpha)))
-            ctx.fill(Path(ellipseIn: CGRect(x: dot.x - 5, y: dot.y - 5, width: 10, height: 10)), with: .color(Color(red: 1, green: 0.66, blue: 0.22).opacity(alpha)))
-            ctx.stroke(Path(ellipseIn: CGRect(x: dot.x - 5, y: dot.y - 5, width: 10, height: 10)), with: .color(.white.opacity(alpha)), lineWidth: 1.2)
-        }
-        // Размеры и площадь.
-        let labels = ease((t - 3.4) / 0.7)
-        if labels > 0 {
-            ctx.opacity = labels
-            ctx.draw(Text(Units.length(g.width, digits: 1)).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(g.width / 2, -0.9, 0))
-            ctx.draw(Text(Units.length(g.depth, digits: 1)).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(Lux.goldBright), at: p(g.width + 0.9, g.depth / 2, 0))
-            let chip = p(mx, my, 3.8)
-            let label = ctx.resolve(Text("3D · " + Units.area(g.area)).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundColor(Theme.onAccent))
-            let box = label.measure(in: CGSize(width: 300, height: 40))
-            ctx.fill(Path(roundedRect: CGRect(x: chip.x - box.width / 2 - 10, y: chip.y - box.height / 2 - 5, width: box.width + 20, height: box.height + 10), cornerRadius: (box.height + 10) / 2),
-                     with: .linearGradient(Gradient(colors: [Lux.goldBright, Lux.goldMid]), startPoint: CGPoint(x: chip.x - box.width / 2, y: chip.y), endPoint: CGPoint(x: chip.x + box.width / 2, y: chip.y)))
-            ctx.draw(label, at: chip)
-            ctx.opacity = 1
-        }
-    }
 
-    private static func depth(_ w: (Double, Double, Double, Double), _ c: Double, _ sn: Double, _ mx: Double, _ my: Double) -> Double {
-        let dx = (w.0 + w.2) / 2 - mx, dy = (w.1 + w.3) / 2 - my
-        return (dx * c - dy * sn) + (dx * sn + dy * c)
-    }
-
-    private static func box(_ ctx: inout GraphicsContext, _ p: (Double, Double, Double) -> CGPoint, x: Double, y: Double, w: Double, d: Double, h: Double, k: Int) {
-        let colors: [Color] = [Color(red: 0.78, green: 0.39, blue: 0.31), Lux.goldMid, Color(red: 0.9, green: 0.88, blue: 0.84), Color(red: 0.55, green: 0.42, blue: 0.3), Color(red: 0.36, green: 0.55, blue: 0.5)]
-        let color = colors[k % colors.count]
-        let corners = [(x, y), (x + w, y), (x + w, y + d), (x, y + d)]
-        for i in 0..<4 {
-            let a = corners[i], b = corners[(i + 1) % 4]
-            var side = Path()
-            side.move(to: p(a.0, a.1, 0)); side.addLine(to: p(b.0, b.1, 0)); side.addLine(to: p(b.0, b.1, h)); side.addLine(to: p(a.0, a.1, h)); side.closeSubpath()
-            ctx.fill(side, with: .color(color.opacity(0.55)))
+        // Разметка лидара: цикл 7 с — стены чертятся, проявляются сетка и дверь, луч проходит по комнате.
+        let local = t.truncatingRemainder(dividingBy: 7) / 7
+        let drawn = ease(local / 0.4)
+        let fade = 1 - ease((local - 0.92) / 0.08)
+        var edges = Path()
+        edges.move(to: pt(0, 0.04)); edges.addLine(to: btl); edges.addLine(to: btr); edges.addLine(to: pt(1, 0.19))
+        edges.move(to: pt(0, 0.97)); edges.addLine(to: bbl); edges.addLine(to: bbr); edges.addLine(to: pt(1, 0.71))
+        edges.move(to: btl); edges.addLine(to: bbl)
+        edges.move(to: btr); edges.addLine(to: bbr)
+        let trimmed = edges.trimmedPath(from: 0, to: drawn)
+        ctx.stroke(trimmed, with: .color(.white.opacity(0.35 * fade)), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+        ctx.stroke(trimmed, with: .color(.white.opacity(0.95 * fade)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+        if drawn > 0.95 {
+            for p in [btl, btr, bbr, bbl] {
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10)), with: .color(.white.opacity(fade)))
+            }
         }
-        var top = Path()
-        top.move(to: p(corners[0].0, corners[0].1, h))
-        for q in corners.dropFirst() { top.addLine(to: p(q.0, q.1, h)) }
-        top.closeSubpath()
-        ctx.fill(top, with: .color(color.opacity(0.95)))
-        ctx.stroke(top, with: .color(.white.opacity(0.5)), lineWidth: 0.8)
+        // Сетка на задней стене.
+        let grid = ease((local - 0.3) / 0.2) * fade
+        if grid > 0 {
+            var lines = Path()
+            for i in 1..<8 {
+                let x = btl.x + (btr.x - btl.x) * Double(i) / 8
+                lines.move(to: CGPoint(x: x, y: btl.y + (btr.y - btl.y) * Double(i) / 8))
+                lines.addLine(to: CGPoint(x: x, y: bbl.y + (bbr.y - bbl.y) * Double(i) / 8))
+            }
+            for j in 1..<5 {
+                let v = Double(j) / 5
+                lines.move(to: CGPoint(x: btl.x, y: btl.y + (bbl.y - btl.y) * v))
+                lines.addLine(to: CGPoint(x: btr.x, y: btr.y + (bbr.y - btr.y) * v))
+            }
+            ctx.stroke(lines, with: .color(.white.opacity(0.45 * grid)), lineWidth: 1)
+        }
+        // Дверь: мятная рамка со свечением.
+        let found = ease((local - 0.45) / 0.15) * fade
+        if found > 0 {
+            let frame = Path(door.insetBy(dx: -2, dy: -2))
+            ctx.stroke(frame, with: .color(Theme.mint.opacity(0.35 * found)), lineWidth: 9)
+            ctx.stroke(frame, with: .color(Theme.mint.opacity(found)), lineWidth: 3)
+        }
+        // Луч сканирования.
+        if local < 0.6 {
+            let x = w * (local / 0.6 * 1.4 - 0.2)
+            let band = CGRect(x: x - w * 0.12, y: 0, width: w * 0.24, height: h)
+            ctx.fill(Path(band), with: .linearGradient(Gradient(colors: [.clear, Theme.mint.opacity(0.22), .white.opacity(0.35), Theme.mint.opacity(0.22), .clear]),
+                                                     startPoint: CGPoint(x: band.minX, y: 0), endPoint: CGPoint(x: band.maxX, y: 0)))
+        }
     }
 }
 
-/// Финал: золотое кольцо рисуется, внутри — галочка, вокруг — салют из золотых искр.
+// MARK: - Страница «Дизайн»: дом в 2D и 3D, кресло из каталога и свет по времени суток
+
+private struct OnboardingDesignVisual: View {
+    let reduceMotion: Bool
+    /// Ползунок света тянут — родитель на это время отключает перелистывание свайпом.
+    let onSliderEditing: (Bool) -> Void
+    @State private var mode = 1
+    @State private var light = 0.75
+    @State private var added = false
+
+    /// 8:00 … 22:00.
+    private var hour: Double { 8 + light * 14 }
+    private var timeText: String {
+        let minutes = Int((hour * 60 / 10).rounded()) * 10
+        return String(format: "%d:%02d", minutes / 60, minutes % 60)
+    }
+    private var warmth: Double { max(0, 1 - abs(hour - 19) / 3) }
+    private var night: Double { max(0, min(1, (hour - 19.5) / 2.5)) }
+
+    var body: some View {
+        OnboardingPhotoCard {
+            ZStack {
+                PinesHeroVisual(paused: reduceMotion, focus: UnitPoint(x: 0.42, y: 0.55), sunGlint: night < 0.3)
+                Color(red: 1, green: 0.62, blue: 0.3).opacity(0.32 * warmth).blendMode(.multiply)
+                Color(red: 0.06, green: 0.10, blue: 0.26).opacity(0.55 * night).blendMode(.multiply)
+                if mode == 0 {
+                    OnboardingPlanSketch().transition(.opacity.combined(with: .scale(scale: 1.04)))
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: light)
+        }
+        .overlay(alignment: .topTrailing) {
+            PillSegmented(selection: $mode, segments: [PillSegment("2D", value: 0, icon: "square.grid.2x2"),
+                                                       PillSegment("3D", value: 1, icon: "cube")])
+                .fixedSize()
+                .padding(.top, 18).offset(x: 10)
+        }
+        .overlay(alignment: .leading) { chairCard.offset(x: -12, y: -30) }
+        .overlay(alignment: .bottomTrailing) { lightCard.padding(.bottom, 22).offset(x: 10) }
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: mode)
+    }
+
+    private var chairCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack(alignment: .bottomTrailing) {
+                GradientIconTile("chair.lounge.fill", palette: .amber, size: 74)
+                Button {
+                    Haptics.tap()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { added.toggle() }
+                } label: {
+                    Image(systemName: added ? "checkmark" : "plus")
+                        .font(.subheadline.weight(.heavy)).foregroundStyle(.white)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 30, height: 30)
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .tapArea(6)
+                }
+                .buttonStyle(.pressScale)
+                .offset(x: 8, y: 8)
+                .accessibilityLabel(added ? "Убрать из сметы" : "Добавить в смету")
+            }
+            .padding(.bottom, 4)
+            Text("Кресло «Луна»").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(added ? String(format: "%@ · в смете".tr, CalculationEngine.money(21400)) : CalculationEngine.money(21400))
+                .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(added ? Theme.accent : Theme.muted)
+                .contentTransition(.numericText())
+        }
+        .padding(12)
+        .glassCard(radius: 22)
+    }
+
+    private var lightCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: night > 0.5 ? "moon.stars.fill" : "sun.max.fill")
+                    .foregroundStyle(night > 0.5 ? Theme.sky : Color.orange)
+                    .contentTransition(.symbolEffect(.replace))
+                Text("Свет").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                Text(timeText).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.accent)
+                    .contentTransition(.numericText())
+            }
+            Slider(value: $light, in: 0...1, onEditingChanged: { onSliderEditing($0) })
+                .tint(Theme.accent)
+                .accessibilityLabel("Время суток")
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(width: 196)
+        .glassCard(radius: 20)
+        .animation(.snappy, value: timeText)
+    }
+}
+
+/// План дома «на бумаге» для режима 2D.
+private struct OnboardingPlanSketch: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(red: 0.975, green: 0.978, blue: 0.985)))
+            var grid = Path()
+            stride(from: 0.0, through: w, by: 18).forEach { x in grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: h)) }
+            stride(from: 0.0, through: h, by: 18).forEach { y in grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: w, y: y)) }
+            ctx.stroke(grid, with: .color(Theme.ink.opacity(0.05)), lineWidth: 0.6)
+            let plan = CGRect(x: w * 0.14, y: h * 0.2, width: w * 0.72, height: h * 0.62)
+            func r(_ x: Double, _ y: Double, _ rw: Double, _ rh: Double) -> CGRect {
+                CGRect(x: plan.minX + plan.width * x, y: plan.minY + plan.height * y, width: plan.width * rw, height: plan.height * rh)
+            }
+            let rooms: [(CGRect, Color)] = [
+                (r(0, 0, 0.58, 0.6), Color(red: 0.89, green: 0.96, blue: 0.93)),
+                (r(0.58, 0, 0.42, 0.45), Color(red: 1, green: 0.95, blue: 0.88)),
+                (r(0.58, 0.45, 0.42, 0.55), Color(red: 0.93, green: 0.92, blue: 1)),
+                (r(0, 0.6, 0.58, 0.4), Color(red: 0.91, green: 0.95, blue: 1)),
+            ]
+            for (rect, color) in rooms { ctx.fill(Path(rect), with: .color(color)) }
+            var walls = Path(plan)
+            walls.move(to: CGPoint(x: r(0.58, 0, 0, 0).minX, y: plan.minY)); walls.addLine(to: CGPoint(x: r(0.58, 0, 0, 0).minX, y: plan.maxY))
+            walls.move(to: CGPoint(x: plan.minX, y: r(0, 0.6, 0, 0).minY)); walls.addLine(to: CGPoint(x: r(0.58, 0, 0, 0).minX, y: r(0, 0.6, 0, 0).minY))
+            walls.move(to: CGPoint(x: r(0.58, 0, 0, 0).minX, y: r(0, 0.45, 0, 0).minY)); walls.addLine(to: CGPoint(x: plan.maxX, y: r(0, 0.45, 0, 0).minY))
+            ctx.stroke(walls, with: .color(Theme.ink), style: StrokeStyle(lineWidth: 5, lineCap: .square))
+            // Мебель.
+            let items: [(CGRect, Color)] = [
+                (r(0.06, 0.08, 0.3, 0.12), Color(red: 0.80, green: 0.48, blue: 0.37)),
+                (r(0.2, 0.3, 0.2, 0.14), Color(red: 0.36, green: 0.55, blue: 0.50)),
+                (r(0.66, 0.08, 0.26, 0.22), Color(red: 0.85, green: 0.78, blue: 0.66)),
+                (r(0.68, 0.56, 0.24, 0.3), Color(red: 0.72, green: 0.68, blue: 0.86)),
+                (r(0.06, 0.7, 0.4, 0.08), Color(red: 0.62, green: 0.70, blue: 0.82)),
+            ]
+            for (rect, color) in items { ctx.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(color)) }
+            // Размер по верхней стене.
+            var dim = Path()
+            dim.move(to: CGPoint(x: plan.minX, y: plan.minY - 16)); dim.addLine(to: CGPoint(x: plan.maxX, y: plan.minY - 16))
+            ctx.stroke(dim, with: .color(Theme.accent), lineWidth: 1.2)
+            ctx.draw(Text(Units.length(12.4, digits: 1)).font(.caption2.weight(.bold)).foregroundColor(Theme.accent),
+                     at: CGPoint(x: plan.midX, y: plan.minY - 28))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Финал: изумрудный круг наполняется, рисуется белая галочка, вокруг — салют из цветных искр.
 struct OnboardingSuccessBurst: View {
     let reduceMotion: Bool
     @State private var start = Date()
@@ -764,20 +951,25 @@ struct OnboardingSuccessBurst: View {
                 let c = CGPoint(x: size.width / 2, y: size.height / 2)
                 let r = min(size.width, size.height) * 0.3
                 let ring = min(1, max(0, t / 0.7))
-                ctx.fill(Path(ellipseIn: CGRect(x: c.x - r * 1.6, y: c.y - r * 1.6, width: r * 3.2, height: r * 3.2)), with: .radialGradient(
-                    Gradient(colors: [Color.white.opacity(0.16), .clear]), center: c, startRadius: 0, endRadius: r * 1.6))
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - r * 1.7, y: c.y - r * 1.7, width: r * 3.4, height: r * 3.4)), with: .radialGradient(
+                    Gradient(colors: [Theme.mint.opacity(0.28), .clear]), center: c, startRadius: 0, endRadius: r * 1.7))
+                let fill = r * (0.6 + 0.4 * ring)
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - fill, y: c.y - fill, width: fill * 2, height: fill * 2)),
+                         with: .linearGradient(Gradient(colors: [Theme.orangeSoft, Theme.accent, Theme.accentDeep]),
+                                               startPoint: CGPoint(x: c.x - r, y: c.y - r), endPoint: CGPoint(x: c.x + r, y: c.y + r)))
                 var arc = Path()
-                arc.addArc(center: c, radius: r, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * ring), clockwise: false)
-                ctx.stroke(arc, with: .linearGradient(Gradient(colors: [Theme.orangeSoft, Lux.goldBright, Theme.orangeSoft]), startPoint: CGPoint(x: c.x - r, y: c.y - r), endPoint: CGPoint(x: c.x + r, y: c.y + r)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                arc.addArc(center: c, radius: r * 1.18, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * ring), clockwise: false)
+                ctx.stroke(arc, with: .color(Theme.accent.opacity(0.35)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 let check = min(1, max(0, (t - 0.55) / 0.35))
                 if check > 0 {
                     let a = CGPoint(x: c.x - r * 0.42, y: c.y + r * 0.02), b = CGPoint(x: c.x - r * 0.1, y: c.y + r * 0.32), e = CGPoint(x: c.x + r * 0.45, y: c.y - r * 0.3)
                     var path = Path(); path.move(to: a); path.addLine(to: b); path.addLine(to: e)
                     ctx.stroke(path.trimmedPath(from: 0, to: check), with: .color(.white), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
                 }
-                // Салют: искры летят из кольца и гаснут.
+                // Салют: искры летят из круга и гаснут.
                 let burst = t - 0.8
                 if burst > 0 && burst < 2.2 {
+                    let colors: [Color] = [Theme.accent, Theme.mint, IconPalette.amber.deep, IconPalette.blue.deep, IconPalette.pink.deep]
                     for i in 0..<28 {
                         let seed = Double(i) * 2.399
                         let dir = seed.truncatingRemainder(dividingBy: 2 * .pi)
@@ -785,9 +977,9 @@ struct OnboardingSuccessBurst: View {
                         let d = speed * (1 - exp(-burst * 2.4))
                         let x = c.x + cos(dir) * (r + d), y = c.y + sin(dir) * (r + d) + 18 * burst * burst
                         let alpha = max(0, 1 - burst / 2.2)
-                        let size = 2.5 + (sin(seed * 5.3) * 0.5 + 0.5) * 3
+                        let size = 3 + (sin(seed * 5.3) * 0.5 + 0.5) * 3.5
                         ctx.fill(Path(ellipseIn: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)),
-                                 with: .color((i % 3 == 0 ? Color.white : Lux.goldBright).opacity(alpha)))
+                                 with: .color(colors[i % colors.count].opacity(alpha)))
                     }
                 }
             }

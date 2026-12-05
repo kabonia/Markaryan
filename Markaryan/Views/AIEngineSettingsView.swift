@@ -12,11 +12,11 @@ struct AIEngineSettingsView: View {
     var body: some View {
         Form {
             Section {
-                HStack(spacing: 12) {
-                    Image(systemName: store.usesClaude ? "sparkles" : "server.rack").font(.title2).foregroundStyle(Theme.orange).frame(width: 36)
+                HStack(spacing: 14) {
+                    GradientIconTile(store.usesClaude ? "sparkles" : "server.rack", palette: store.usesClaude ? .violet : .slate, size: 44)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Сейчас отвечает").font(.caption).foregroundStyle(Theme.muted)
-                        Text(store.aiEngineTitle.tr).font(.headline)
+                        Text(store.aiEngineTitle.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                     }
                 }
                 .padding(.vertical, 4)
@@ -70,9 +70,11 @@ struct AIEngineSettingsView: View {
                 Label("Объясняет смету и ищет, где сэкономить", systemImage: "rublesign.circle")
             }
             .font(.subheadline)
+            .foregroundStyle(Theme.ink)
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
+        .tint(Theme.accent)
         .navigationTitle("ИИ‑движок").helperScreen("ИИ‑движок")
         .navigationBarTitleDisplayMode(.inline)
     }

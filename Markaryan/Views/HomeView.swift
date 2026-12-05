@@ -17,6 +17,12 @@ struct HomeView: View {
     /// Последний готовый обмер дома — строка в «Продолжить».
     @State private var lastHouse: HouseScanUploader.Remote?
     @ObservedObject private var smeta = DocEstimateCenter.shared
+    /// Картинка героя «Продолжить»: обложка прогулки или иллюстрация дизайна комнаты.
+    @State private var heroImage: UIImage?
+    /// Прогулка по своему проекту — из героя.
+    @State private var heroWalk: HomeLiveWalk?
+    /// Смета примера «Дом в соснах».
+    @State private var showPinesEstimate = false
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: .now) {
@@ -27,6 +33,11 @@ struct HomeView: View {
         }
     }
 
+    /// Самый свежий план — «активный проект» в герое.
+    private var latestPlan: FloorPlan? {
+        store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
+    }
+
     var body: some View {
         content
             .task {
@@ -34,8 +45,15 @@ struct HomeView: View {
                 await Task.detached(priority: .background) { HouseScanStore.cleanupUploaded() }.value
                 await loadLastHouse()
             }
+            .task(id: latestPlan?.id) { await loadHeroImage() }
             .sheet(isPresented: $showStart) {
                 ProjectStartSheet { id in startPath(id) }
+            }
+            .sheet(isPresented: $showPinesEstimate) {
+                PinesEstimateSheet()
+            }
+            .fullScreenCover(item: $heroWalk) { walk in
+                if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkthroughView(apartment: walk.apartment) }
             }
     }
 
@@ -44,6 +62,19 @@ struct HomeView: View {
         guard let uploader = HouseScanUploader() else { return }
         guard let scans = try? await uploader.list() else { return }
         lastHouse = scans.first { $0.status == "ready" && $0.result != nil }
+    }
+
+    /// Обложка героя: кадр сохранённой прогулки, иначе — иллюстрация комнаты в палитре её дизайна.
+    private func loadHeroImage() async {
+        guard let plan = latestPlan else { heroImage = nil; return }
+        if let walk = PhotoTourStore.saved().first, let cover = await PhotoTourStore.cover(walk) {
+            withAnimation(.easeOut(duration: 0.35)) { heroImage = cover }
+            return
+        }
+        let palette = plan.proposals.first?.palette ?? ["#EFE7DA", "#B8875A", "#2F6F6A", "#C8A15A"]
+        let renderer = ImageRenderer(content: StyleRoomIllustration(palette: palette).frame(width: 420, height: 330))
+        renderer.scale = 3
+        withAnimation(.easeOut(duration: 0.35)) { heroImage = renderer.uiImage }
     }
 
     /// Путь из листа «С чего начнём?»: закрываем лист и открываем функцию тем же пультом, что и витрина.
@@ -56,97 +87,74 @@ struct HomeView: View {
         }
     }
 
+    /// Открыть функцию витрины по её id тем же пультом.
+    private func open(_ id: String) {
+        Haptics.tap()
+        launch = ShowcaseItem.all.first { $0.id == id }
+    }
+
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
+            VStack(alignment: .leading, spacing: 28) {
                 // Порядок сверху вниз — как человек идёт по приложению:
-                // кто я и где → что ждёт сегодня → продолжить начатое → начать новое → путь проекта → посмотреть → инструменты.
-                header
-                    .reveal(appeared, delay: 0)
-                    // Предложения подрядчиков и ответы поддержки — для полосы «Сегодня».
-                    .task { await TenderCenter.shared.refresh(); await SupportCenter.shared.refresh() }
+                // кто я и где → мой проект → начать новое → недавнее → сегодня → путь проекта → посмотреть → инструменты.
+                VStack(alignment: .leading, spacing: 14) {
+                    header
+                    Text("Мои проекты").screenTitleStyle()
+                        .fixedSize(horizontal: false, vertical: true)
+                    searchRow
+                }
+                .reveal(appeared, delay: 0)
+                // Предложения подрядчиков и ответы поддержки — для полосы «Сегодня».
+                .task { await TenderCenter.shared.refresh(); await SupportCenter.shared.refresh() }
+
+                heroSection.reveal(appeared, delay: 0.04)
+
+                newProjectSection.reveal(appeared, delay: 0.08)
+
+                recentSection
 
                 TodayStrip { todayOpen = $0 }
-                continueSection
 
                 // Скан дома, который не дошёл до сервера (оборвалась связь) — не теряем: напоминаем и продолжаем загрузку.
                 if unsentScans > 0 {
                     Button { store.showHouseScan = true } label: {
-                        Label(unsentScans == 1 ? "Скан дома не отправлен — продолжить загрузку" : "Есть неотправленные сканы дома — продолжить загрузку",
-                              systemImage: "icloud.and.arrow.up")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                            .panelCard(16)
+                        HStack(spacing: 12) {
+                            GradientIconTile("icloud.and.arrow.up", palette: .amber, size: 40)
+                            Text(unsentScans == 1 ? "Скан дома не отправлен — продолжить загрузку" : "Есть неотправленные сканы дома — продолжить загрузку")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
+                        }
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .softCard(radius: 20)
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
                 if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
 
-                VStack(alignment: .leading, spacing: 14) {
-                    HomeSectionHeader(eyebrow: "Быстрый старт", title: "Частые действия")
-                    quickActions
-                }
-                .reveal(appeared, delay: 0.03)
-
                 // Путь проекта: 4 живых шага, у каждого — живая витрина его функций. Новичку — знакомство.
                 HomeProjectPath(paused: !visible, onStep: { watch = ShowcaseStart(step: $0) },
                                 onStart: { Haptics.tap(); showStart = true }, onWatchAll: { watch = ShowcaseStart() })
-                    .reveal(appeared, delay: 0.05)
+                    .reveal(appeared, delay: 0.1)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    HomeSectionHeader(eyebrow: "Живая витрина", title: "Посмотрите вживую")
+                    SectionHeader("Посмотрите вживую", actionTitle: "Все функции") { Haptics.tap(); watch = ShowcaseStart() }
                     showcase
                 }
-                .reveal(appeared, delay: 0.07)
+                .reveal(appeared, delay: 0.12)
 
-                VStack(alignment: .leading, spacing: 14) {
-                    HomeSectionHeader(eyebrow: "Ещё", title: "Инструменты")
-                    Button { store.showHouseScan = true } label: { HouseScanHomeCard(paused: !visible) }
-                        .buttonStyle(PremiumCardPressStyle())
-                    // Один список вместо сетки высоких карточек: значок, название, одна строка пользы.
-                    VStack(spacing: 0) {
-                        NavigationLink { PhotoScanHubView() } label: {
-                            HomeToolRow(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ")
-                        }
-                        Button { store.showAR = true } label: {
-                            HomeToolRow(icon: "viewfinder", title: "AR‑рулетка", text: "Длины, площадь и периметр камерой телефона — без рулетки.", accent: Theme.success)
-                        }
-                        NavigationLink { AcceptanceView() } label: {
-                            HomeToolRow(icon: "checkmark.seal.fill", title: "Приёмка ремонта", text: "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.", accent: Theme.orange, badge: "НОВОЕ")
-                        }
-                        NavigationLink { QuoteCheckView() } label: {
-                            HomeToolRow(icon: "checkmark.shield.fill", title: "Проверка сметы", text: "Фото сметы подрядчика → где завышено, переплата и что забыли.", accent: Theme.sky, badge: "НОВОЕ")
-                        }
-                        NavigationLink { ReceiptScanView() } label: {
-                            HomeToolRow(icon: "receipt.fill", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Color.orange, badge: "НОВОЕ", last: true)
-                        }
-                    }
-                    .buttonStyle(HomeRowPressStyle())
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .panelCard(20)
-                }
-                .reveal(appeared, delay: 0.1)
+                toolsSection.reveal(appeared, delay: 0.14)
 
-                if !store.calculations.isEmpty {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .lastTextBaseline) {
-                            HomeSectionHeader(eyebrow: "Недавнее", title: "Мои расчёты")
-                            Spacer()
-                            NavigationLink("Все") { CalculationHistoryView() }.font(.body)
-                        }
-                        ForEach(store.calculations.prefix(2)) { item in
-                            NavigationLink { SavedCalculationView(item: item) } label: {
-                                AppTabRow(icon: item.kind.icon, title: item.kind.title, subtitle: "\(item.object) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
-                            }
-                            .buttonStyle(PremiumCardPressStyle())
-                        }
-                    }
-                }
+                if !store.calculations.isEmpty { calculationsSection }
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
             .readableWidth()
         }
-        .background(HomeBackdrop())
+        .screenBackground()
         .toolbar(.hidden, for: .navigationBar)
         .helperScreen("Главная").featureIntro(.home)
         .refreshable { await store.refreshPriceBook(silent: true) }
@@ -172,114 +180,255 @@ struct HomeView: View {
         .onDisappear { visible = false }
     }
 
-    /// Шапка: приветствие и баланс, крупный вопрос дня, под ним — город для цен и объект.
+    // MARK: Шапка: логотип, город и приветствие, баланс, профиль
+
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 10) {
-                AppMark(size: 36)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(Brand.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text(greeting.tr).font(.footnote).foregroundStyle(Theme.muted)
+        HStack(alignment: .center, spacing: 12) {
+            AppMark(size: 46)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Brand.name).font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                Button { Haptics.tap(); store.showRegionPicker = true } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "mappin.and.ellipse").font(.caption.weight(.semibold))
+                        Text(store.projectCity).font(.footnote.weight(.semibold)).lineLimit(1)
+                        Text("·").font(.footnote)
+                        Text(greeting.tr.lowercased()).font(.footnote).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.muted)
                 }
-                Spacer(minLength: 8)
-                NavigationLink { BillingView() } label: { BalanceChip() }
-                    .buttonStyle(PremiumPressStyle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("Город для цен: \(store.projectCity)")
             }
-            Text("Что строим сегодня?")
-                .font(.system(size: 34, weight: .bold)).tracking(-0.8).foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
+            Spacer(minLength: 8)
+            NavigationLink { BillingView() } label: { BalanceChip() }
+                .buttonStyle(PremiumPressStyle())
+            ProfileAvatarButton(size: 44)
+        }
+    }
+
+    /// Поиск по приложению и объект, к которому всё сохраняется.
+    private var searchRow: some View {
+        HStack(spacing: 8) {
             NavigationLink { AppSearchView() } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.subheadline.weight(.semibold))
-                    Text("Поиск: функция, комната, смета").font(.subheadline)
+                    Text("Поиск: функция, комната, смета").font(.subheadline).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(Theme.muted)
-                .padding(.horizontal, 12).frame(height: 40)
-                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 14).frame(height: 44)
+                .glassSurface(in: Capsule(), interactive: true)
             }
             .buttonStyle(PremiumPressStyle())
             .accessibilityLabel("Поиск по приложению")
-            HStack(spacing: 8) {
-                Button { store.showRegionPicker = true } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "location.fill").font(.caption)
-                        Text(store.projectCity).font(.caption.weight(.semibold)).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+            ObjectContextChip()
+        }
+    }
+
+    // MARK: Герой: активный проект или пример «Дом в соснах»
+
+    @ViewBuilder private var heroSection: some View {
+        if let plan = latestPlan {
+            VStack(alignment: .leading, spacing: 18) {
+                projectHero(plan)
+                pinesSecondary
+            }
+        } else {
+            pinesHero
+        }
+    }
+
+    private func projectHero(_ plan: FloorPlan) -> some View {
+        let apartment = plan.apartmentID.flatMap { id in store.apartments.first { $0.id == id } }
+        let name = apartment?.name ?? plan.name
+        let progress = Double(ProjectPath.done(store: store, links: ObjectLinks.shared, smeta: smeta).count) / Double(ShowcaseStep.allCases.count)
+        return ZStack {
+            if let heroImage {
+                HeroImageCard(image: Image(uiImage: heroImage), title: name, subtitle: projectFacts(plan, apartment: apartment), tag: "Продолжить",
+                              accessory: { ProgressRing(progress: progress, size: 64, lineWidth: 4, caption: "готово", onPhoto: true) },
+                              actions: { projectActions(plan, apartment: apartment) })
+                    .transition(.opacity)
+            } else {
+                SkeletonBlock(height: 322, radius: Theme.Radius.hero)
+            }
+        }
+        .contextMenu {
+            NavigationLink { FloorPlanDetailView(planID: plan.id) } label: { Label("Открыть проект", systemImage: "folder") }
+        }
+    }
+
+    @ViewBuilder private func projectActions(_ plan: FloorPlan, apartment: Apartment?) -> some View {
+        HeroButton("Прогулка", icon: "figure.walk", primary: true) {
+            Haptics.tap()
+            if let apartment { heroWalk = HomeLiveWalk(apartment: apartment, plan: nil) }
+            else { heroWalk = HomeLiveWalk(apartment: DemoContent.apartment(), plan: plan) }
+        }
+        HeroButton("3D", icon: "cube") {
+            Haptics.tap()
+            if let apartment { AssistantBus.shared.openStudio(apartmentID: apartment.id, mode: .inside) }
+            else { AssistantBus.shared.openStudio(planID: plan.id, mode: .inside) }
+        }
+        HeroButton("Смета", icon: "rublesign") { open("roomMaterials") }
+    }
+
+    private func projectFacts(_ plan: FloorPlan, apartment: Apartment?) -> String {
+        var parts: [String] = []
+        if let apartment, apartment.rooms.count > 1 { parts.append(String(format: "Помещений: %lld".tr, apartment.rooms.count)) }
+        let area = apartment?.area ?? plan.area
+        if area > 0.5 { parts.append(String(format: "%.0f м²", area)) }
+        if store.budgetPlanned > 0 { parts.append(String(format: "смета %@".tr, CalculationEngine.money(store.budgetPlanned))) }
+        else { parts.append(plan.proposals.isEmpty ? "Комната без дизайна — создать дизайн".tr : "Дизайн, 3D и прогулка".tr) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Новичку — главный герой: реалистичный «Дом в соснах», на котором видно все функции.
+    private var pinesHero: some View {
+        HeroImageCard(image: Image("DemoPinesHero"), title: "Дом в соснах — пример всех функций",
+                      subtitle: "2 этажа · 18 комнат · 457 м² · смета 31,4 млн ₽", tag: "Пример", height: 360,
+                      accessory: { PinesBadge() },
+                      actions: { pinesActions })
+            .accessibilityHint("Пример проекта: прогулка, 3D и смета")
+    }
+
+    @ViewBuilder private var pinesActions: some View {
+        HeroButton("Прогулка", icon: "figure.walk", primary: true) { open("walk") }
+        HeroButton("3D", icon: "cube") { Haptics.tap(); AssistantBus.shared.openStudio(demo: true, mode: .outside) }
+        HeroButton("Смета", icon: "rublesign") { Haptics.tap(); showPinesEstimate = true }
+    }
+
+    /// Есть свой проект — пример «Дом в соснах» крупной второй карточкой под героем.
+    private var pinesSecondary: some View {
+        Button { Haptics.tap(); AssistantBus.shared.openStudio(demo: true, mode: .outside) } label: {
+            ZStack(alignment: .bottomLeading) {
+                PinesHeroVisual(paused: !visible)
+                LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: Theme.heroShade, location: 1)], startPoint: .top, endPoint: .bottom)
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HeroTag(title: "Пример всех функций".tr)
+                        Text("Дом в соснах").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(.white)
+                        Text("2 этажа · 18 комнат · 457 м² · смета 31,4 млн ₽").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.8)
                     }
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 10).padding(.vertical, 8)
-                    .background(Theme.panel, in: Capsule())
+                    Spacer(minLength: 0)
+                    Image(systemName: "cube.fill").font(.headline).foregroundStyle(Theme.ink)
+                        .frame(width: 46, height: 46).background(.white, in: Circle())
+                        .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
                 }
-                .buttonStyle(PremiumPressStyle())
-                .accessibilityLabel("Город для цен: \(store.projectCity)")
-                ObjectContextChip()
+                .padding(16)
+            }
+            .frame(height: 210)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card + 4, style: .continuous))
+            .shadow(color: Theme.raisedShadow, radius: 20, y: 14)
+        }
+        .buttonStyle(.pressScale)
+        .contextMenu {
+            Button { open("walk") } label: { Label("Прогулка", systemImage: "figure.walk") }
+            Button { AssistantBus.shared.openStudio(demo: true, mode: .outside) } label: { Label("3D", systemImage: "cube") }
+            Button { showPinesEstimate = true } label: { Label("Смета", systemImage: "rublesign") }
+        }
+        .accessibilityLabel("Дом в соснах — пример всех функций")
+    }
+
+    // MARK: Новый проект — 4 объёмные плитки и ещё 4 способа
+
+    private var newProjectSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeader("Новый проект", actionTitle: "Все способы") { Haptics.tap(); showStart = true }
+            LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
+                IconTileButton("Скан лидаром", symbol: "viewfinder", palette: .blue) { store.showRoomScan = true }
+                    .appearStagger(index: 0)
+                IconTileButton("Нарисовать план", symbol: "pencil.and.ruler", palette: .orange) { store.tab = 2 }
+                    .appearStagger(index: 1)
+                NavigationLink { PhotoDesignView() } label: { tileLabel("Дизайн по фото", "photo.artframe", .violet) }
+                    .buttonStyle(.pressScale)
+                    .appearStagger(index: 2)
+                IconTileButton("Готовый шаблон", symbol: "square.grid.2x2.fill", palette: .green) { open("fullEstimate") }
+                    .appearStagger(index: 3)
+            }
+            // Частые действия, которые были здесь раньше: смета по документам, обмер дома, размеры по фото, AR‑рулетка.
+            LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
+                NavigationLink { DocEstimateHubView() } label: { tileLabel("Смета по документам", "doc.text.magnifyingglass", .teal) }
+                    .buttonStyle(.pressScale)
+                IconTileButton("3D‑обмер дома", symbol: "house.lodge.fill", palette: .amber) { store.showHouseScan = true }
+                NavigationLink { PhotoRoomView() } label: { tileLabel("Размеры по фото", "camera.aperture", .pink) }
+                    .buttonStyle(.pressScale)
+                IconTileButton("AR‑рулетка", symbol: "ruler", palette: .slate) { store.showAR = true }
             }
         }
     }
 
-    // MARK: Продолжить — то, что человек начал: возврат одним нажатием
+    /// Та же плитка, что у IconTileButton, — для переходов NavigationLink.
+    private func tileLabel(_ title: String, _ symbol: String, _ palette: IconPalette) -> some View {
+        VStack(spacing: 9) {
+            GradientIconTile(symbol, palette: palette, size: 52)
+            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 112)
+        .padding(.vertical, 12).padding(.horizontal, 4)
+        .softCard(radius: 22)
+        .contentShape(Rectangle())
+    }
 
-    @ViewBuilder private var continueSection: some View {
-        let plan = store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
-        let running = smeta.running.first
-        if plan != nil || running != nil || !savedWalks.isEmpty || lastHouse != nil {
+    // MARK: Недавние — то, что человек начал: возврат одним нажатием
+
+    @ViewBuilder private var recentSection: some View {
+        let recent = recentItems
+        if !recent.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                HomeSectionHeader(eyebrow: "Продолжить", title: "Вы начали")
-                if let running {
-                    NavigationLink { DocEstimateHubView() } label: {
-                        AppTabRow(icon: "doc.text.magnifyingglass", title: running.title, subtitle: "Смета считается — посмотреть ход")
+                SectionHeader("Недавние", actionTitle: "Все") { Haptics.tap(); store.tab = 3 }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(Array(recent.enumerated()), id: \.element.id) { index, item in
+                            NavigationLink { recentDestination(item) } label: { recentCard(item) }
+                                .buttonStyle(PremiumCardPressStyle())
+                                .appearStagger(index: index)
+                        }
                     }
+                    .padding(.vertical, 8)
                 }
-                if let plan {
-                    NavigationLink { FloorPlanDetailView(planID: plan.id) } label: {
-                        AppTabRow(icon: "cube.transparent", title: plan.name, subtitle: plan.proposals.isEmpty ? "Комната без дизайна — создать дизайн" : "Дизайн, 3D и прогулка")
-                    }
-                }
-                if let walk = savedWalks.first {
-                    NavigationLink { MyFilesView() } label: {
-                        AppTabRow(icon: "figure.walk", title: walk.title, subtitle: "Прогулка сохранена — гулять бесплатно")
-                    }
-                }
-                if let house = lastHouse {
-                    NavigationLink { HouseResultView(scan: house) } label: {
-                        AppTabRow(icon: "house.lodge.fill", title: "Обмер дома", subtitle: "3D‑модель и размеры готовы — открыть")
-                    }
-                }
+                .padding(.horizontal, -20)
+                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .scrollClipDisabled()
             }
-            .buttonStyle(PremiumCardPressStyle())
         }
     }
 
-    // MARK: Быстрые действия и витрина
+    private var recentItems: [HomeRecent] {
+        var out: [HomeRecent] = []
+        if let running = smeta.running.first { out.append(.smeta(running.title)) }
+        let plans = store.floorPlans.sorted { ($0.editedAt ?? $0.createdAt) > ($1.editedAt ?? $1.createdAt) }
+        out += plans.prefix(4).map { HomeRecent.plan($0) }
+        if let walk = savedWalks.first { out.append(.walk(walk)) }
+        if let house = lastHouse { out.append(.house(house)) }
+        return out
+    }
 
-    private var quickActions: some View {
-        HStack(spacing: 10) {
-            quickTile("camera.metering.matrix", "Скан\nкомнаты") { store.showRoomScan = true }
-            NavigationLink { PhotoDesignView() } label: { quickLabel("camera.aperture", "Дизайн\nпо фото") }
-                .buttonStyle(PremiumCardPressStyle())
-            NavigationLink { DocEstimateHubView() } label: { quickLabel("doc.text.magnifyingglass", "Смета по\nдокументам") }
-                .buttonStyle(PremiumCardPressStyle())
-            quickTile("house.lodge.fill", "3D‑обмер\nдома") { store.showHouseScan = true }
+    @ViewBuilder private func recentDestination(_ item: HomeRecent) -> some View {
+        switch item {
+        case .smeta: DocEstimateHubView()
+        case .plan(let plan): FloorPlanDetailView(planID: plan.id)
+        case .walk: MyFilesView()
+        case .house(let house): HouseResultView(scan: house)
         }
     }
 
-    private func quickTile(_ icon: String, _ title: String, _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: { quickLabel(icon, title) }
-            .buttonStyle(PremiumCardPressStyle())
+    @ViewBuilder private func recentCard(_ item: HomeRecent) -> some View {
+        switch item {
+        case .smeta(let title):
+            HomeRecentCard(title: title, subtitle: "Смета считается — посмотреть ход", symbol: "doc.text.magnifyingglass", palette: .teal)
+        case .plan(let plan):
+            HomeRecentCard(title: plan.name, subtitle: plan.proposals.isEmpty ? "Комната без дизайна — создать дизайн" : "Дизайн, 3D и прогулка",
+                           symbol: "cube.transparent", palette: .orange, roomPalette: plan.proposals.first?.palette ?? ["#F4F2EE", "#D8C3A5", "#7B8C83", "#C9714A"])
+        case .walk(let walk):
+            HomeRecentCard(title: walk.title, subtitle: "Прогулка сохранена — гулять бесплатно", symbol: "figure.walk", palette: .violet, walk: walk)
+        case .house:
+            HomeRecentCard(title: "Обмер дома", subtitle: "3D‑модель и размеры готовы — открыть", symbol: "house.lodge.fill", palette: .green, pines: true)
+        }
     }
 
-    private func quickLabel(_ icon: String, _ title: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.orange)
-                .frame(width: 50, height: 50).background(Theme.accentTint, in: Circle())
-            Text(title.tr).font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-                .lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 14)
-        .panelCard(20)
-    }
+    // MARK: Витрина и инструменты
 
     /// Витрина: самые яркие функции листаются сами и пальцем; карточка открывает живую витрину с этой функции.
     private var showcase: some View {
@@ -298,6 +447,197 @@ struct HomeView: View {
             case .capture: id = "photoScan"
             }
             watch = ShowcaseStart(item: id)
+        }
+    }
+
+    private var toolsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeader("Инструменты")
+            Button { store.showHouseScan = true } label: { HouseScanHomeCard(paused: !visible) }
+                .buttonStyle(PremiumCardPressStyle())
+            // Один список вместо сетки высоких карточек: объёмный значок, название, одна строка пользы.
+            VStack(spacing: 0) {
+                NavigationLink { PhotoScanHubView() } label: {
+                    HomeToolRow(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ", palette: .blue)
+                }
+                Button { store.showAR = true } label: {
+                    HomeToolRow(icon: "viewfinder", title: "AR‑рулетка", text: "Длины, площадь и периметр камерой телефона — без рулетки.", accent: Theme.success, palette: .teal)
+                }
+                NavigationLink { AcceptanceView() } label: {
+                    HomeToolRow(icon: "checkmark.seal.fill", title: "Приёмка ремонта", text: "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.", accent: Theme.orange, badge: "НОВОЕ", palette: .green)
+                }
+                NavigationLink { QuoteCheckView() } label: {
+                    HomeToolRow(icon: "checkmark.shield.fill", title: "Проверка сметы", text: "Фото сметы подрядчика → где завышено, переплата и что забыли.", accent: Theme.sky, badge: "НОВОЕ", palette: .violet)
+                }
+                NavigationLink { ReceiptScanView() } label: {
+                    HomeToolRow(icon: "receipt.fill", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Color.orange, badge: "НОВОЕ", palette: .orange)
+                }
+                NavigationLink { IdeasGalleryView() } label: {
+                    HomeToolRow(icon: "photo.on.rectangle.angled", title: "Галерея идей", text: "Фотореалистичные кадры и стили — «Сделать так у себя» по фото комнаты.", accent: Theme.assistant, palette: .pink, last: true)
+                }
+            }
+            .buttonStyle(HomeRowPressStyle())
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .softCard()
+        }
+    }
+
+    private var calculationsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .lastTextBaseline) {
+                HomeSectionHeader(eyebrow: "Недавнее", title: "Мои расчёты")
+                Spacer()
+                NavigationLink("Все") { CalculationHistoryView() }.font(.body.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
+            ForEach(store.calculations.prefix(2)) { item in
+                NavigationLink { SavedCalculationView(item: item) } label: {
+                    AppTabRow(icon: item.kind.icon, title: item.kind.title, subtitle: "\(item.object) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
+                }
+                .buttonStyle(PremiumCardPressStyle())
+            }
+        }
+    }
+}
+
+/// Карточка ленты «Недавние»: картинка сверху (обложка прогулки, иллюстрация дизайна или рендер), подпись снизу.
+enum HomeRecent: Identifiable {
+    case smeta(String)
+    case plan(FloorPlan)
+    case walk(PhotoTourStore.SavedWalk)
+    case house(HouseScanUploader.Remote)
+
+    var id: String {
+        switch self {
+        case .smeta: return "smeta"
+        case .plan(let plan): return "plan-" + plan.id.uuidString
+        case .walk(let walk): return "walk-" + walk.key
+        case .house: return "house"
+        }
+    }
+}
+
+struct HomeRecentCard: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let palette: IconPalette
+    var roomPalette: [String]? = nil
+    var walk: PhotoTourStore.SavedWalk? = nil
+    var pines = false
+    @State private var cover: UIImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            media
+                .frame(width: 236, height: 148)
+                .clipped()
+                .overlay(alignment: .topLeading) { GradientIconTile(symbol, palette: palette, size: 38).padding(10) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(subtitle.tr).font(.captionSmall).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .frame(width: 236, alignment: .leading)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .softCard()
+        .task { if let walk, cover == nil { cover = await PhotoTourStore.cover(walk) } }
+    }
+
+    @ViewBuilder private var media: some View {
+        if let cover {
+            Image(uiImage: cover).resizable().scaledToFill()
+        } else if pines {
+            Image("DemoPinesHero").resizable().scaledToFill()
+        } else if let roomPalette {
+            StyleRoomIllustration(palette: roomPalette)
+        } else {
+            ZStack {
+                palette.gradient.opacity(0.22)
+                Image(systemName: symbol).font(.system(size: 54, weight: .semibold)).foregroundStyle(palette.gradient).opacity(0.5)
+            }
+        }
+    }
+}
+
+/// Метка примера на герое: «бесплатно» на стеклянной капсуле.
+private struct PinesBadge: View {
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "gift.fill").font(.caption.weight(.bold))
+            Text("Бесплатно").font(.caption.weight(.bold))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .glassSurface(in: Capsule(), tone: .photo)
+    }
+}
+
+/// Смета примера «Дом в соснах»: итог и разделы под ключ — живые полосы, сумма «набегает».
+struct PinesEstimateSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var shown = false
+    private let facts = ReelFacts.pineHouse(AppLanguage.isRussian ? .ru : .en)
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    HeroImageCard(image: Image("DemoPinesHero"), title: "Дом в соснах", subtitle: "2 этажа · 18 комнат · 457 м² · смета 31,4 млн ₽", tag: "Пример", height: 220)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Смета под ключ").captionStyle()
+                        Text(CalculationEngine.money(shown ? (facts.estimateTotal ?? 0) : 0))
+                            .font(.system(size: 38, weight: .heavy)).monospacedDigit().tracking(-1)
+                            .foregroundStyle(Theme.ink)
+                            .contentTransition(.numericText(value: shown ? (facts.estimateTotal ?? 0) : 0))
+                    }
+                    VStack(spacing: 14) {
+                        ForEach(Array(facts.sections.enumerated()), id: \.offset) { index, section in
+                            sectionRow(section, index: index)
+                        }
+                    }
+                    .padding(16)
+                    .softCard()
+                    InfoNote(text: "Это пример: цены — по рынку, разделы — как в полной смете дома. Свою смету посчитаете по своему проекту.")
+                    Button {
+                        Haptics.tap()
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { AssistantBus.shared.openStudio(demo: true, mode: .outside) }
+                    } label: {
+                        SecondaryActionLabel(title: "Открыть дом в 3D", icon: "cube")
+                    }
+                    .buttonStyle(PremiumPressStyle())
+                }
+                .padding(20)
+            }
+            .screenBackground()
+            .navigationTitle("Смета примера").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .onAppear { withAnimation(.spring(response: 0.9, dampingFraction: 0.9).delay(0.2)) { shown = true } }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func sectionRow(_ section: ReelFacts.Section, index: Int) -> some View {
+        let total = max(1, facts.estimateTotal ?? 1)
+        let share = section.amount / total
+        let palette = IconPalette.cycle(index)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(section.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Spacer()
+                Text(CalculationEngine.money(section.amount)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.panelRaised)
+                    Capsule().fill(palette.gradient).frame(width: geo.size.width * (shown ? share : 0))
+                        .animation(.spring(response: 0.7, dampingFraction: 0.85).delay(0.08 * Double(index)), value: shown)
+                }
+            }
+            .frame(height: 8)
         }
     }
 }
@@ -319,8 +659,8 @@ struct HomeSectionHeader: View {
     let title: String
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(eyebrow.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(title.tr).font(.title2.bold()).tracking(-0.4).foregroundStyle(Theme.ink)
+            Text(eyebrow.tr.uppercased()).font(.caption.weight(.heavy)).tracking(1).foregroundStyle(Theme.accent)
+            Text(title.tr).sectionTitleStyle()
         }
         .accessibilityElement(children: .combine)
     }
@@ -333,19 +673,25 @@ struct HomeToolRow: View {
     let text: String
     let accent: Color
     var badge: String? = nil
+    /// Палитра объёмной плитки; без неё — плитка цвета `accent`.
+    var palette: IconPalette? = nil
     var last = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                .frame(width: 40, height: 40)
-                .background(accent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            if let palette {
+                GradientIconTile(icon, palette: palette, size: 44)
+            } else {
+                Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 44, height: 44)
+                    .background(accent.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
                     if let badge {
                         Text(badge.tr).font(.system(size: 9, weight: .bold)).tracking(0.5).padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.orange).fixedSize()
+                            .background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.accent).fixedSize()
                     }
                 }
                 Text(text.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
@@ -358,7 +704,7 @@ struct HomeToolRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .overlay(alignment: .bottom) {
-            if !last { Rectangle().fill(Theme.stroke).frame(height: 0.5).padding(.leading, 68) }
+            if !last { Rectangle().fill(Theme.stroke).frame(height: 0.5).padding(.leading, 72) }
         }
     }
 }
@@ -523,23 +869,25 @@ struct HomeProjectCard: View {
                 Text("\(Int(progress * 100))%").font(.headline.bold()).monospacedDigit().foregroundStyle(.white)
             }
             Text(name).font(.title3.bold()).foregroundStyle(.white)
-            ProgressView(value: progress).tint(Theme.orange)
+            ProgressView(value: progress).tint(Theme.mint)
             HStack(spacing: 7) {
-                Circle().fill(Theme.success).frame(width: 7, height: 7)
+                Circle().fill(Theme.mint).frame(width: 7, height: 7)
                 Text(next.map { "Этап: \(stage) · далее: \($0)" } ?? "Все этапы закрыты").font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.88)).lineLimit(1)
             }
             if planned > 0 {
                 HStack {
-                    Text("Бюджет \(CalculationEngine.money(planned))").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Бюджет \(CalculationEngine.money(planned))").font(.caption).foregroundStyle(.white.opacity(0.75))
                     Spacer()
-                    Text("потрачено \(CalculationEngine.money(actual))").font(.caption).foregroundStyle(actual > planned ? Theme.danger : Theme.muted)
+                    Text("потрачено \(CalculationEngine.money(actual))").font(.caption.weight(actual > planned ? .bold : .regular))
+                        .foregroundStyle(actual > planned ? Color(red: 1, green: 0.78, blue: 0.78) : .white.opacity(0.75))
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.orange.opacity(0.18), lineWidth: 1))
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+        .shadow(color: Theme.accent.opacity(0.28), radius: 20, y: 12)
     }
 }
 
@@ -902,17 +1250,21 @@ struct HouseScanHomeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
-                DemoHouseVisual(paused: paused).frame(height: 190)
+                PinesHeroVisual(paused: paused, focus: UnitPoint(x: 0.5, y: 0.45)).frame(height: 200)
+                HouseScanSweep(paused: paused)
                 Text("НОВОЕ").font(.caption2.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 9).padding(.vertical, 4).background(Lux.goldGradient, in: Capsule())
+                    .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.accentGradient, in: Capsule())
                     .padding(14)
             }
-            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous))
+            .frame(height: 200)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.card, topTrailingRadius: Theme.Radius.card, style: .continuous))
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("3D‑обмер дома").font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
+                HStack(spacing: 12) {
+                    GradientIconTile("house.lodge.fill", palette: .green, size: 40)
+                    Text("3D‑обмер дома").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
                     Spacer()
-                    Image(systemName: "arrow.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
+                    Image(systemName: "arrow.right").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                        .frame(width: 34, height: 34).background(Theme.accentGradient, in: Circle())
                 }
                 Text("Обойдите дом с iPhone — получите 3D‑модель с точными размерами стен и крыши, площади кровли и фасадов для сметы.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -925,8 +1277,39 @@ struct HouseScanHomeCard: View {
             }
             .padding(16)
         }
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: .black.opacity(0.05), radius: 10, y: 3)
+        .softCard()
+    }
+}
+
+/// Луч «сканера» поверх рендера дома: светлая полоса проходит сверху вниз, точки обмера загораются.
+private struct HouseScanSweep: View {
+    var paused = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: paused || reduceMotion)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let phase = t.truncatingRemainder(dividingBy: 4.0) / 4.0
+            GeometryReader { geo in
+                let y = geo.size.height * phase
+                ZStack(alignment: .topLeading) {
+                    LinearGradient(colors: [Theme.mint.opacity(0), Theme.mint.opacity(0.35)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 60).offset(y: y - 60)
+                    Rectangle().fill(Theme.mint).frame(height: 1.5).shadow(color: Theme.mint, radius: 6).offset(y: y)
+                    ForEach(0..<5, id: \.self) { i in
+                        let px = geo.size.width * [0.22, 0.38, 0.55, 0.7, 0.84][i]
+                        let py = geo.size.height * [0.52, 0.4, 0.46, 0.38, 0.56][i]
+                        Circle().fill(.white).frame(width: 6, height: 6)
+                            .overlay(Circle().strokeBorder(Theme.mint, lineWidth: 2).frame(width: 14, height: 14))
+                            .position(x: px, y: py)
+                            .opacity(y > py ? 1 : 0)
+                    }
+                }
+            }
+            .opacity(reduceMotion ? 0 : 1)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -1027,12 +1410,12 @@ struct HomeShowcaseCarousel: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 276)
+            .frame(height: 318)
             .padding(.horizontal, -inset)
             HStack(spacing: 6) {
                 ForEach(Slide.allCases) { slide in
                     Capsule()
-                        .fill(slide.rawValue == index ? Theme.ink : Theme.muted.opacity(0.3))
+                        .fill(slide.rawValue == index ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.muted.opacity(0.3)))
                         .frame(width: slide.rawValue == index ? 20 : 6, height: 6)
                 }
             }
@@ -1061,10 +1444,10 @@ struct HomeShowcaseCarousel: View {
 
     @ViewBuilder private func visual(_ slide: Slide, active: Bool) -> some View {
         switch slide {
-        case .cinema: DemoApartmentVisual(showMap: true, paused: !active)
-        case .live360: DemoApartmentVisual(showMap: false, paused: !active)
+        case .cinema: PinesHeroVisual(paused: !active, focus: UnitPoint(x: 0.4, y: 0.55))
+        case .live360: PinesHeroVisual(paused: !active, focus: UnitPoint(x: 0.7, y: 0.45))
         case .studio: FeatureScene(kind: .design, paused: !active, fps: 15)
-        case .house: DemoHouseVisual(paused: !active)
+        case .house: PinesHeroVisual(paused: !active, focus: UnitPoint(x: 0.55, y: 0.5))
         case .design: FeatureScene(kind: .design, paused: !active, fps: 15)
         case .finish: BeforeAfterWipe(paused: !active)
         case .documents: FeatureScene(kind: .documents, paused: !active, fps: 15)
@@ -1076,27 +1459,37 @@ struct HomeShowcaseCarousel: View {
     private func card(_ slide: Slide, active: Bool) -> some View {
         let isDemo = demo.contains(slide)
         let caption: String = isDemo ? "Это пример: отсканируйте свою комнату — рендер будет по ней" : slide.text
-        return ZStack(alignment: .bottomLeading) {
+        return VStack(alignment: .leading, spacing: 0) {
             visual(slide, active: active).accessibilityHidden(true)
-            LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(slide.kicker.tr).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.8))
-                Text(slide.title.tr).font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
-                    .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
-                HStack(spacing: 6) {
-                    Text(caption.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(2).multilineTextAlignment(.leading)
-                    Spacer(minLength: 4)
-                    Image(systemName: slide.icon).font(.title2).foregroundStyle(.white).accessibilityHidden(true)
+                .frame(height: 176)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .overlay(alignment: .topLeading) {
+                    HStack(spacing: 6) {
+                        HeroTag(title: slide.kicker)
+                        if isDemo { DemoBadge() }
+                    }
+                    .padding(12)
                 }
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(slide.title.tr).font(.headline.weight(.heavy)).tracking(-0.3).foregroundStyle(Theme.ink)
+                        .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                    Text(caption.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: slide.icon).font(.title2).foregroundStyle(Theme.accent)
+                    .symbolEffect(.bounce, value: active)
+                    .accessibilityHidden(true)
             }
-            .padding(16)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(height: 250)
-        .overlay(alignment: .topLeading) {
-            if isDemo { DemoBadge().padding(14) }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
+        .frame(height: 290)
+        .background(Theme.panel)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous))
+        .shadow(color: Theme.cardShadowTight, radius: 1, y: 1)
+        .shadow(color: Theme.cardShadow, radius: 14, y: 8)
     }
 }

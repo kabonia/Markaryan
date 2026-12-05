@@ -159,9 +159,29 @@ enum ScreenshotRoute {
             let item = PhotoScanStore.sample()
             MeshEditorView(url: PhotoScanStore.model(item.id), original: FileManager.default.temporaryDirectory.appendingPathComponent("original.usdz"), title: item.title)
         } else if route == "cinewalk", let demo = DemoRenders.apartment, let video = DemoCine.video("demo-walk") {
-            CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Квартира у моря")
+            CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Дом в соснах")
         } else if route == "demoframes" {
             DemoFramesRoute()
+        } else if route == "home-nav" {
+            NavigationStack { HomeView() }
+        } else if route == "home-pines-estimate" {
+            PinesEstimateSheet()
+        } else if route == "quote-check" {
+            NavigationStack { QuoteCheckView() }
+        } else if route == "receipt-scan" {
+            NavigationStack { ReceiptScanView() }
+        } else if route == "photo-room" {
+            NavigationStack { PhotoRoomView() }
+        } else if route == "help" {
+            HelpCenterView()
+        } else if route == "helpguide" {
+            HelpGuideView(guide: HelpGuide.all[0])
+        } else if route == "support" {
+            SupportView()
+        } else if route == "purchase" {
+            ObjectPurchaseView()
+        } else if route == "region" {
+            RegionPickerView()
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

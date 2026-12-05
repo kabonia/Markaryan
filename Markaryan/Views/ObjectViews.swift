@@ -27,20 +27,22 @@ struct ObjectPickerSheet: View {
                         Button {
                             onPick(object.id); Haptics.success(); dismiss()
                         } label: {
-                            HStack {
-                                Image(systemName: "building.2.fill").foregroundStyle(Theme.orange)
+                            HStack(spacing: 12) {
+                                GradientIconTile("building.2.fill", palette: object.id == current ? .green : .slate, size: 34)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(object.passport.name.isEmpty ? "Мой объект" : object.passport.name).foregroundStyle(Theme.ink)
                                     if !object.passport.address.isEmpty { Text(object.passport.address).font(.caption).foregroundStyle(Theme.muted) }
                                 }
                                 Spacer()
-                                if object.id == current { Image(systemName: "checkmark").foregroundStyle(Theme.orange) }
+                                if object.id == current { Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.accent) }
                             }
                         }
                     }
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
@@ -101,9 +103,10 @@ struct ObjectContextChip: View {
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
             }
             .foregroundStyle(store.inObject ? Theme.onAccent : Theme.ink)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .padding(.vertical, 2)
-            .background(store.inObject ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Theme.panel), in: Capsule())
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(store.inObject ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panel), in: Capsule())
+            .overlay(Capsule().strokeBorder(store.inObject ? Color.white.opacity(0.3) : Theme.hairline, lineWidth: 1))
+            .shadow(color: store.inObject ? Theme.accent.opacity(0.25) : Theme.cardShadow, radius: 8, y: 4)
         }
         .accessibilityLabel(store.inObject ? "Объект: \(store.projectDisplayName)" : "Работа без объекта")
         .alert("Новый объект", isPresented: $newObject) {
@@ -124,11 +127,11 @@ struct ObjectLinkedItems: View {
     var body: some View {
         if let object = store.activeProjectID, store.inObject, links.count(in: object) > 0 {
             VStack(alignment: .leading, spacing: 10) {
-                Text("ДОБАВЛЕНО В ОБЪЕКТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                SectionHeader("Добавлено в объект")
                 ForEach(ObjectLinks.Kind.allCases, id: \.self) { kind in
                     let items = links.items(in: object, kind: kind)
                     if !items.isEmpty {
-                        Text(kind.title.tr).font(.caption).foregroundStyle(Theme.muted).padding(.top, 2)
+                        Text(kind.title.tr).font(.captionMedium).foregroundStyle(Theme.muted).padding(.top, 4).padding(.leading, 2)
                         ForEach(items) { item in row(item, kind: kind) }
                     }
                 }

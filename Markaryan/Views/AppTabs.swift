@@ -1,78 +1,57 @@
 import SwiftUI
 import StoreKit
 
+// MARK: - Объёмные плитки для строк: палитра по смыслу значка
+
+extension IconPalette {
+    /// Палитра плитки по имени SF Symbol: одинаковые по смыслу строки окрашены одинаково во всём приложении.
+    static func forSymbol(_ symbol: String) -> IconPalette {
+        let rules: [(String, IconPalette)] = [
+            ("cart", .orange), ("receipt", .orange), ("hammer", .orange), ("paint", .orange),
+            ("doc", .blue), ("questionmark", .blue), ("globe", .blue), ("viewfinder", .blue), ("camera", .blue),
+            ("photo", .pink), ("gift", .pink), ("heart", .pink),
+            ("book", .amber), ("star", .amber), ("lightbulb", .amber), ("bell", .amber),
+            ("checkmark", .green), ("creditcard", .green), ("bubble", .green), ("rublesign", .green), ("mappin", .green),
+            ("list", .teal), ("clipboard", .teal), ("arrow", .teal), ("ruler", .teal), ("chart", .teal),
+            ("person", .violet), ("folder", .violet), ("wand", .violet), ("sparkles", .violet), ("cube", .violet),
+            ("building", .slate), ("info", .slate), ("tray", .slate), ("gear", .slate), ("link", .slate)
+        ]
+        if let hit = rules.first(where: { symbol.contains($0.0) }) { return hit.1 }
+        // Детерминированно (hashValue в Swift меняется между запусками).
+        let sum = symbol.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        return IconPalette.cycle(sum)
+    }
+
+    /// Палитра под старый цветовой параметр карточек (accent: Color).
+    static func forAccent(_ color: Color) -> IconPalette {
+        if color == Theme.sky { return .blue }
+        if color == Theme.danger { return .pink }
+        if color == Theme.sage { return .green }
+        if color == Theme.success { return .green }
+        if color == Theme.assistant { return .violet }
+        return .green
+    }
+}
+
+// MARK: - Вкладка «Проект»
+
 struct ProjectsTabView: View {
     @EnvironmentObject private var store: AppStore
     @State private var showNewProject = false
     @State private var objectToDelete: ProjectWorkspace?
-
+    @State private var open: ShowcaseItem?
+    @State private var watch: ShowcaseStart?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                // Objects: the active one first, switching is one tap.
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .lastTextBaseline) {
-                        HomeSectionHeader(eyebrow: "Мои объекты", title: store.projectDisplayName)
-                        Spacer()
-                        Button { showNewProject = true } label: {
-                            Label("Объект", systemImage: "plus").font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(Theme.orange, in: Capsule()).foregroundStyle(Theme.onAccent)
-                        }
-                        .buttonStyle(PremiumPressStyle())
-                    }
-                    if !store.inObject {
-                        InfoNote(text: "Объект не выбран — всё сохраняется в «Без объекта». Выберите объект ниже или создайте новый.")
-                    }
-                    if !store.objects.isEmpty || !store.inObject {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(store.objects) { workspace in
-                                    Button {
-                                        withAnimation(.snappy) { store.selectProject(workspace.id) }
-                                        Haptics.tap()
-                                    } label: {
-                                        ProjectWorkspaceSelectionCard(workspace: workspace, isActive: workspace.id == store.activeProjectID)
-                                            .frame(width: 250)
-                                    }
-                                    .buttonStyle(PremiumCardPressStyle())
-                                    .contextMenu {
-                                        Button(role: .destructive) { objectToDelete = workspace } label: { Label("Удалить объект", systemImage: "trash") }
-                                    }
-                                }
-                                if store.inObject {
-                                    Button { withAnimation(.snappy) { store.workWithoutObject() }; Haptics.tap() } label: {
-                                        Label("Без объекта", systemImage: "tray").font(.subheadline.weight(.semibold))
-                                            .padding(16).frame(height: 90).panelCard(18)
-                                    }
-                                    .buttonStyle(PremiumCardPressStyle())
-                                }
-                            }
-                            .padding(.horizontal, 20)
-                        }
-                        .padding(.horizontal, -20)
-                    }
-                    if store.inObject {
-                        NavigationLink { ProjectHubView() } label: {
-                            HomeProjectCard(name: store.projectDisplayName, stage: store.passport.stage, progress: store.projectProgress, next: store.nextMilestone?.title, planned: store.budgetPlanned, actual: store.budgetActual)
-                        }
-                        .buttonStyle(PremiumCardPressStyle())
-                        .contextMenu {
-                            if let active = store.activeWorkspace { Button(role: .destructive) { objectToDelete = active } label: { Label("Удалить объект", systemImage: "trash") } }
-                        }
-                    }
-                }
-                .confirmationDialog("Удалить объект «\(objectToDelete?.passport.name ?? "")»? Удалятся его планы комнат, бюджет, фото и задачи. Обмеры дома, сметы и расчёты останутся — без объекта.",
-                                    isPresented: Binding(get: { objectToDelete != nil }, set: { if !$0 { objectToDelete = nil } }), titleVisibility: .visible) {
-                    Button("Удалить объект", role: .destructive) {
-                        if let id = objectToDelete?.id { withAnimation { store.deleteObject(id) }; Haptics.success() }
-                        objectToDelete = nil
-                    }
-                    Button("Отмена", role: .cancel) { objectToDelete = nil }
-                }
-
+                objectsSection
+                    .appearStagger(index: 0)
                 if store.inObject {
+                    ProjectHeroSection { id in open = ShowcaseItem.all.first { $0.id == id } }
+                        .appearStagger(index: 1)
+                    hubLink
+                        .appearStagger(index: 2)
                     SiteWeatherCard()
                     ObjectDashboard()
                 } else {
@@ -85,14 +64,235 @@ struct ProjectsTabView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground()
         .navigationTitle("Проект").helperScreen("Проект").featureIntro(.project)
         .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { ProfileAvatarButton(size: 36) }
+        }
+        .confirmationDialog("Удалить объект «\(objectToDelete?.passport.name ?? "")»? Удалятся его планы комнат, бюджет, фото и задачи. Обмеры дома, сметы и расчёты останутся — без объекта.",
+                            isPresented: Binding(get: { objectToDelete != nil }, set: { if !$0 { objectToDelete = nil } }), titleVisibility: .visible) {
+            Button("Удалить объект", role: .destructive) {
+                if let id = objectToDelete?.id { withAnimation { store.deleteObject(id) }; Haptics.success() }
+                objectToDelete = nil
+            }
+            Button("Отмена", role: .cancel) { objectToDelete = nil }
+        }
         .sheet(isPresented: $showNewProject) {
             NewProjectSheet { name, address in
                 store.createProject(name: name, address: address)
             }
         }
+        .modifier(FeatureLauncher(open: $open, watch: $watch))
+    }
+
+    // Objects: the active one first, switching is one tap.
+    private var objectsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Мои объекты").captionStyle()
+                    Text(store.projectDisplayName).sectionTitleStyle().lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Button { Haptics.tap(); showNewProject = true } label: {
+                    Label("Объект", systemImage: "plus").font(.subheadline.weight(.bold))
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(Theme.accentGradient, in: Capsule()).foregroundStyle(Theme.onAccent)
+                        .shadow(color: Theme.accent.opacity(0.28), radius: 10, y: 5)
+                }
+                .buttonStyle(.pressScale)
+                .accessibilityLabel("Добавить объект")
+            }
+            if !store.inObject {
+                InfoNote(text: "Объект не выбран — всё сохраняется в «Без объекта». Выберите объект ниже или создайте новый.")
+            }
+            if !store.objects.isEmpty || !store.inObject {
+                carousel
+            }
+        }
+    }
+
+    private var carousel: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(store.objects) { workspace in
+                    Button {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { store.selectProject(workspace.id) }
+                        Haptics.selection()
+                    } label: {
+                        ProjectWorkspaceSelectionCard(workspace: workspace, isActive: workspace.id == store.activeProjectID)
+                            .frame(width: 258)
+                    }
+                    .buttonStyle(PremiumCardPressStyle())
+                    .contextMenu {
+                        Button(role: .destructive) { objectToDelete = workspace } label: { Label("Удалить объект", systemImage: "trash") }
+                    }
+                }
+                if store.inObject {
+                    Button { withAnimation(.snappy) { store.workWithoutObject() }; Haptics.tap() } label: {
+                        VStack(alignment: .leading, spacing: 10) {
+                            GradientIconTile("tray.fill", palette: .slate, size: 40)
+                            Text("Без объекта").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        }
+                        .padding(16).frame(height: 128, alignment: .topLeading)
+                        .softCard()
+                    }
+                    .buttonStyle(PremiumCardPressStyle())
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 6)
+        }
+        .padding(.horizontal, -20)
+    }
+
+    private var hubLink: some View {
+        NavigationLink { ProjectHubView() } label: {
+            ProjectHubLinkCard(stage: store.passport.stage, progress: store.projectProgress, next: store.nextMilestone?.title,
+                               planned: store.budgetPlanned, actual: store.budgetActual)
+        }
+        .buttonStyle(PremiumCardPressStyle())
+        .contextMenu {
+            if let active = store.activeWorkspace { Button(role: .destructive) { objectToDelete = active } label: { Label("Удалить объект", systemImage: "trash") } }
+        }
+    }
+}
+
+/// Герой объекта: большая картинка (визуализация объекта или пример «Дом в соснах»), цифры на стекле,
+/// «Открыть в редакторе» (студия) и быстрые функции.
+private struct ProjectHeroSection: View {
+    @EnvironmentObject private var store: AppStore
+    var onFeature: (String) -> Void
+    @State private var picture: UIImage?
+
+    private var latestPlan: FloorPlan? {
+        store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
+    }
+    private var roomsArea: Double { store.floorPlans.reduce(0) { $0 + $1.area } }
+    private var openTasks: Int { store.projectTasks.filter { $0.status != .done }.count }
+
+    private var subtitle: String? {
+        var parts: [String] = []
+        if !store.passport.address.isEmpty { parts.append(store.passport.address) }
+        if !store.passport.stage.isEmpty { parts.append(store.passport.stage.tr) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HeroImageCard(image: picture.map { Image(uiImage: $0) } ?? Image("DemoPinesHero"),
+                          title: store.projectDisplayName, subtitle: subtitle,
+                          tag: picture == nil ? "Пример визуализации" : "Ваш объект", height: 340,
+                          accessory: { ProgressRing(progress: store.projectProgress, size: 56, caption: "готово", onPhoto: true) },
+                          actions: { stats })
+            PrimaryButton(title: "Открыть в редакторе", icon: "pencil") { openEditor() }
+            LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
+                IconTileButton("Прогулка", symbol: "figure.walk", palette: .blue) { onFeature("live360") }
+                IconTileButton("Дизайн", symbol: "sparkles", palette: .violet) { onFeature("roomDesign") }
+                IconTileButton("Отделка", symbol: "paintbrush.pointed.fill", palette: .orange) { onFeature("finish") }
+                IconTileButton("Смета", symbol: "rublesign", palette: .green) { onFeature("fullEstimate") }
+            }
+        }
+        .task(id: store.activeProjectID) { picture = loadPicture() }
+    }
+
+    private var stats: some View {
+        HStack(spacing: 0) {
+            stat(roomsArea > 0 ? "\(CalculationEngine.format((roomsArea * 10).rounded() / 10)) м²" : "—", "площадь")
+            divider
+            stat("\(store.floorPlans.count)", "комнат")
+            divider
+            stat("\(openTasks)", "задач")
+            divider
+            stat(Self.short(store.budgetPlanned), "смета, ₽")
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .glassSurface(in: RoundedRectangle(cornerRadius: 20, style: .continuous), tone: .photo)
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color.white.opacity(0.3)).frame(width: 1, height: 28)
+    }
+
+    private func stat(_ value: String, _ caption: String) -> some View {
+        VStack(spacing: 1) {
+            Text(value).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Color.white)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+            Text(caption.tr).font(.caption2.weight(.semibold)).foregroundStyle(Color.white.opacity(0.82)).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 4)
+    }
+
+    /// «9,4 млн», «850 тыс.» — коротко для чипа.
+    static func short(_ value: Double) -> String {
+        guard value > 0 else { return "—" }
+        if value >= 1_000_000 {
+            return String(format: "%@ млн".tr, CalculationEngine.format((value / 100_000).rounded() / 10))
+        }
+        if value >= 1_000 { return String(format: "%@ тыс.".tr, CalculationEngine.format((value / 1_000).rounded())) }
+        return CalculationEngine.format(value.rounded())
+    }
+
+    private func openEditor() {
+        Haptics.tap()
+        let plan = latestPlan
+        guard AssistantBus.shared.studioMode == nil else { return }
+        AssistantBus.shared.openStudio(planID: plan?.id, apartmentID: plan?.apartmentID)
+    }
+
+    /// Картинка объекта: визуализация, сохранённая в объект, или «вид комнаты»; иначе — пример.
+    private func loadPicture() -> UIImage? {
+        if let object = store.activeProjectID {
+            for link in ObjectLinks.shared.items(in: object, kind: .picture).reversed() {
+                if let image = ObjectPictures.load(link.itemID) { return image }
+            }
+        }
+        let plans = store.floorPlans.sorted { ($0.editedAt ?? $0.createdAt) > ($1.editedAt ?? $1.createdAt) }
+        for plan in plans {
+            if let look = RoomLookStore.load(plan.id) { return look }
+        }
+        return nil
+    }
+}
+
+/// Ссылка на страницу объекта: этап, что дальше, бюджет.
+private struct ProjectHubLinkCard: View {
+    let stage: String
+    let progress: Double
+    let next: String?
+    let planned: Double
+    let actual: Double
+
+    var body: some View {
+        HStack(spacing: 14) {
+            GradientIconTile("list.clipboard.fill", palette: .teal, size: 48)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Этапы и паспорт объекта").font(.cardTitle).foregroundStyle(Theme.ink)
+                Text(next.map { String(format: "Этап: %@ · далее: %@".tr, stage.tr, $0.tr) } ?? "Все этапы закрыты".tr)
+                    .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
+                if planned > 0 {
+                    HStack(spacing: 6) {
+                        Text(String(format: "План %@".tr, CalculationEngine.money(planned)))
+                        Text("·")
+                        Text(String(format: "потрачено %@".tr, CalculationEngine.money(actual)))
+                            .foregroundStyle(actual > planned ? Theme.danger : Theme.muted)
+                    }
+                    .font(.caption.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+            Spacer(minLength: 0)
+            Text(progress, format: .percent.precision(.fractionLength(0)))
+                .font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.accent)
+                .contentTransition(.numericText(value: progress))
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
     }
 }
 
@@ -107,18 +307,18 @@ struct ProjectStatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(accent)
-                    .frame(width: 36, height: 36).background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                GradientIconTile(icon, palette: IconPalette.forAccent(accent), size: 36)
                 Spacer()
-                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
+                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Theme.faint)
             }
-            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(value).font(.title3.bold()).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+            Text(title.tr).font(.captionSmall).foregroundStyle(Theme.muted)
+            Text(value).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
             Text(caption.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .panelCard(20)
+        .softCard()
     }
 }
 
@@ -128,20 +328,28 @@ private struct ProjectWorkspaceSelectionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 12) {
+                GradientIconTile(isActive ? "building.2.fill" : "building.2", palette: isActive ? .green : .slate, size: 40)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(isActive ? "АКТИВНЫЙ ОБЪЕКТ" : "ОБЪЕКТ")
-                        .font(.caption2.weight(.bold)).tracking(1.1)
-                        .foregroundStyle(isActive ? Theme.orange : Theme.muted)
-                    Text(workspace.displayName).font(.headline).foregroundStyle(Theme.ink)
+                        .font(.caption2.weight(.heavy)).tracking(0.8)
+                        .foregroundStyle(isActive ? Theme.accent : Theme.muted)
+                    Text(workspace.displayName).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(1)
                     Text(workspace.passport.address.isEmpty ? "Адрес не указан" : workspace.passport.address)
                         .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 Image(systemName: isActive ? "checkmark.circle.fill" : "circle")
-                    .font(.title3).foregroundStyle(isActive ? Theme.orange : Theme.muted)
+                    .font(.title3).foregroundStyle(isActive ? Theme.accent : Theme.faint)
+                    .symbolEffect(.bounce, value: isActive)
             }
-            ProgressView(value: workspace.progress).tint(Theme.orange)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.panelRaised)
+                    Capsule().fill(Theme.accentGradient).frame(width: max(6, g.size.width * min(1, workspace.progress)))
+                }
+            }
+            .frame(height: 6)
             HStack {
                 Text("\(Int(workspace.progress * 100))% · \(workspace.passport.stage)")
                 Spacer()
@@ -151,12 +359,12 @@ private struct ProjectWorkspaceSelectionCard: View {
                     Text("Нажмите, чтобы выбрать")
                 }
             }
-            .font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+            .font(.caption.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(isActive ? Theme.orange : Color.clear, lineWidth: 2))
+        .softCard()
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(isActive ? Theme.accent : Color.clear, lineWidth: 2))
     }
 }
 
@@ -174,10 +382,15 @@ private struct NewProjectSheet: View {
                     TextField("Адрес или район", text: $address)
                 }
                 Section {
-                    Text("Для объекта автоматически создадутся отдельные этапы, бюджет, фото-дневник и журнал решений.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
+                    HStack(alignment: .top, spacing: 12) {
+                        GradientIconTile("building.2.fill", palette: .green, size: 36)
+                        Text("Для объекта автоматически создадутся отдельные этапы, бюджет, фото-дневник и журнал решений.")
+                            .font(.footnote).foregroundStyle(Theme.muted)
+                    }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
             .navigationTitle("Добавить объект").helperScreen("Добавить объект")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -187,12 +400,14 @@ private struct NewProjectSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Добавить") {
                         onCreate(name, address)
+                        Haptics.success()
                         dismiss()
                     }
                 }
             }
         }
         .presentationDetents([.medium])
+        .presentationCornerRadius(Theme.Radius.sheet)
     }
 }
 
@@ -206,12 +421,15 @@ struct ProjectTasksView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(store.projectDisplayName).font(.headline)
-                    Text("Задачи сохраняются отдельно для этого объекта.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
-                    Text("Пока список доступен на этом iPhone; синхронизация с участниками ещё не подключена.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
+                HStack(alignment: .top, spacing: 14) {
+                    GradientIconTile("checklist", palette: .teal, size: 44)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(store.projectDisplayName).font(.cardTitle).foregroundStyle(Theme.ink)
+                        Text("Задачи сохраняются отдельно для этого объекта.")
+                            .font(.footnote).foregroundStyle(Theme.muted)
+                        Text("Пока список доступен на этом iPhone; синхронизация с участниками ещё не подключена.")
+                            .font(.footnote).foregroundStyle(Theme.muted)
+                    }
                 }
                 .padding(.vertical, 4)
             }
@@ -226,7 +444,7 @@ struct ProjectTasksView: View {
                         Text("Добавить задачу").fontWeight(.semibold).foregroundStyle(Theme.onAccent)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(Theme.orange)
+                    .tint(Theme.accent)
                 }
             } else {
                 Section("План · \(openCount) открыто · \(doneCount) готово") {
@@ -260,7 +478,7 @@ private struct ProjectTaskRow: View {
     private var statusColor: Color {
         switch task.status {
         case .planned: return Theme.muted
-        case .inProgress: return Theme.orange
+        case .inProgress: return Theme.accent
         case .done: return Theme.success
         }
     }
@@ -269,13 +487,17 @@ private struct ProjectTaskRow: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text(task.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .strikethrough(task.status == .done, color: Theme.muted)
                 Spacer(minLength: 8)
                 Button {
-                    withAnimation(.snappy) { task.status = task.status.next }
-                    Haptics.tap()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { task.status = task.status.next }
+                    if task.status == .done { Haptics.success() } else { Haptics.tap() }
                 } label: {
                     Label(task.status.title.tr, systemImage: task.status == .done ? "checkmark.circle.fill" : "circle")
                         .font(.caption.weight(.semibold)).foregroundStyle(statusColor)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(statusColor.opacity(0.1), in: Capsule())
+                        .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Изменить статус: \(task.status.title)")
@@ -315,7 +537,7 @@ private struct NewProjectTaskSheet: View {
                     TextField("Что нужно сделать", text: $title, axis: .vertical)
                         .lineLimit(2...4)
                     TextField("Ответственный: имя или бригада", text: $assignee)
-                    Toggle("Указать срок", isOn: $hasDueDate)
+                    Toggle("Указать срок", isOn: $hasDueDate).tint(Theme.accent)
                     if hasDueDate {
                         DatePicker("Срок", selection: $dueDate, in: Date.now..., displayedComponents: .date)
                     }
@@ -325,6 +547,8 @@ private struct NewProjectTaskSheet: View {
                         .lineLimit(3...6)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
             .navigationTitle("Новая задача").helperScreen("Новая задача")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -334,6 +558,7 @@ private struct NewProjectTaskSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Создать") {
                         onCreate(title, assignee, hasDueDate ? dueDate : nil, notes)
+                        Haptics.success()
                         dismiss()
                     }
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -341,17 +566,27 @@ private struct NewProjectTaskSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationCornerRadius(Theme.Radius.sheet)
     }
 }
+
+// MARK: - Профиль
 
 struct ProfileTabView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var support = SupportCenter.shared
+    @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var company = ProposalProfileStore.shared
     @Environment(\.requestReview) private var requestReview
     /// Server and price settings for the owner and the developers: five taps on the version show them.
     @AppStorage("developerTools") private var developerTools = false
+    /// Короткие ответы помощника вслух (голосовой лист читает этот ключ).
+    @AppStorage("voice.speak") private var voiceSpeak = true
+    @State private var imperial = Units.imperial
     @State private var versionTaps = 0
     @State private var showOnboarding = false
+    @State private var pickRegion = false
+
     private var syncNote: String {
         var note = "Цены синхронизируются с сервером"
         if let sync = store.lastPriceSync { note += " (последний раз \(sync.formatted(date: .abbreviated, time: .shortened)))" }
@@ -360,162 +595,383 @@ struct ProfileTabView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 14) {
-                    AppMark(size: 64)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Brand.name).font(.title3.bold())
-                        Text(Brand.tagline).font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                }
-                .padding(.bottom, 4)
-
-                NavigationLink { BillingView() } label: {
-                    AppTabRow(icon: "creditcard.fill", title: "Тарифы и баланс", subtitle: "Кредиты, подписка и цены функций")
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                NavigationLink { MyFilesView() } label: {
-                    AppTabRow(icon: "folder.fill", title: "Мои файлы", subtitle: "Кино‑прогулки, рендеры, видео и фото 4K — всё оплаченное сохраняется само")
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                NavigationLink { SupportView() } label: {
-                    AppTabRow(icon: "bubble.left.and.bubble.right.fill", title: "Поддержка",
-                              subtitle: support.unread > 0 ? "Менеджер ответил — откройте обращение" : "Не работает, не разобрались или оплатили и не получили — напишите менеджеру")
-                        .overlay(alignment: .topTrailing) {
-                            if support.unread > 0 {
-                                Text("\(support.unread)").font(.caption2.weight(.bold)).foregroundStyle(Theme.onAccent)
-                                    .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.danger, in: Capsule()).padding(8)
-                            }
-                        }
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                // Одна строка вместо двух похожих: экскурсия по разделам и знакомство с возможностями — в меню.
-                Menu {
-                    Button { HelperCenter.shared.startTour() } label: { Label("Экскурсия: что где находится — за минуту", systemImage: "map") }
-                    Button { showOnboarding = true } label: { Label("Знакомство: что умеет приложение", systemImage: "sparkles") }
-                } label: {
-                    AppTabRow(icon: "questionmark.circle.fill", title: "Как пользоваться", subtitle: "Экскурсия по разделам и знакомство с возможностями")
-                }
-                .fullScreenCover(isPresented: $showOnboarding) { OnboardingView { showOnboarding = false }.environmentObject(store) }
-                NavigationLink { ProposalProfileView() } label: {
-                    AppTabRow(icon: "building.2.fill", title: "Реквизиты для КП", subtitle: "Ваша компания и логотип в коммерческих предложениях")
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                NavigationLink { AboutAppView() } label: {
-                    AppTabRow(icon: "info.circle.fill", title: "О приложении", subtitle: "Версия, данные и конфиденциальность")
-                }
-                .buttonStyle(PremiumCardPressStyle())
-
-                Text("Приложение").font(.title3.bold()).foregroundStyle(Theme.ink).padding(.top, 10)
-                ShareLink(item: Brand.inviteText) {
-                    AppTabRow(icon: "gift.fill", title: "Поделиться приложением", subtitle: "Отправьте калькуляторы и смету тем, кто строится")
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                Button { requestReview() } label: {
-                    AppTabRow(icon: "star.fill", title: "Оценить приложение", subtitle: "Отзыв помогает нам становиться лучше")
-                }
-                .buttonStyle(PremiumCardPressStyle())
-
+            VStack(alignment: .leading, spacing: 16) {
+                profileCard.appearStagger(index: 0)
+                planCard.appearStagger(index: 1)
+                settingsGroup.appearStagger(index: 2)
+                togglesGroup.appearStagger(index: 3)
+                helpGroup.appearStagger(index: 4)
+                SectionHeader("Приложение").padding(.top, 6)
+                appGroup
                 if developerTools {
-                    NavigationLink { PriceServerSettingsView() } label: {
-                        AppTabRow(icon: "arrow.triangle.2.circlepath", title: "Цены и синхронизация", subtitle: "Прайс, сервер и статистика")
+                    ProfileGroup {
+                        NavigationLink { PriceServerSettingsView() } label: {
+                            ProfileRow(icon: "arrow.triangle.2.circlepath", palette: .slate, title: "Цены и синхронизация", value: "Прайс, сервер и статистика")
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(PremiumCardPressStyle())
                     InfoNote(text: syncNote)
                 }
-
-                Text("Паспорт объекта, бюджет и дневник хранятся только на этом iPhone.")
-                    .font(.caption).foregroundStyle(Theme.muted).padding(.top, 4)
-                Text("Версия \(Brand.appVersion)").font(.caption2).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        versionTaps += 1
-                        guard versionTaps >= 5 else { return }
-                        versionTaps = 0
-                        withAnimation(.snappy) { developerTools.toggle() }
-                        Haptics.success()
-                    }
+                footer
             }
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground()
         .navigationTitle("Профиль").helperScreen("Профиль")
         .navigationBarTitleDisplayMode(.large)
+        .sheet(isPresented: $pickRegion) { RegionPickerView() }
+        .fullScreenCover(isPresented: $showOnboarding) { OnboardingView { showOnboarding = false }.environmentObject(store) }
+        .onChange(of: imperial) { _, value in Units.imperial = value; Haptics.selection() }
+    }
+
+    // MARK: Карточка профиля
+
+    private var displayName: String {
+        let p = company.profile
+        if !p.signerName.isEmpty { return p.signerName }
+        return p.company
+    }
+
+    private var initials: String {
+        let words = displayName.split(separator: " ").prefix(2)
+        return words.compactMap { $0.first.map(String.init) }.joined().uppercased()
+    }
+
+    private var profileLine: String {
+        var parts: [String] = []
+        let p = company.profile
+        if !p.signerName.isEmpty && !p.company.isEmpty { parts.append(p.company) }
+        if let city = store.userRegion?.city { parts.append(city) }
+        parts.append(String(format: "Объектов: %lld".tr, store.objects.count))
+        return parts.joined(separator: " · ")
+    }
+
+    private var profileCard: some View {
+        NavigationLink { ProposalProfileView() } label: {
+            HStack(spacing: 16) {
+                if displayName.isEmpty {
+                    AppMark(size: 64)
+                } else {
+                    Text(initials)
+                        .font(.title2.weight(.heavy)).foregroundStyle(Color.white)
+                        .frame(width: 64, height: 64)
+                        .background(IconPalette.orange.gradient, in: Circle())
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
+                        .shadow(color: IconPalette.orange.deep.opacity(0.35), radius: 12, y: 6)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(displayName.isEmpty ? Brand.name : displayName)
+                        .font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(displayName.isEmpty ? "Заполните реквизиты для КП".tr : profileLine)
+                        .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
+            }
+            .padding(18)
+            .softCard()
+        }
+        .buttonStyle(.pressScale)
+    }
+
+    // MARK: Тариф и кредиты
+
+    private var planTitle: String {
+        guard let me = billing.me else { return "Тарифы и баланс".tr }
+        if let plan = me.plan { return String(format: "до %@".tr, Self.date(plan.until)) }
+        return String(format: "%lld кредитов".tr, me.credits)
+    }
+
+    private var planCard: some View {
+        NavigationLink { BillingView() } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: billing.me?.plan != nil ? "crown" : "sparkles")
+                    Text(billing.me?.plan != nil ? "ТАРИФ PRO" : "ТАРИФЫ И КРЕДИТЫ")
+                }
+                .font(.caption.weight(.heavy)).tracking(0.8).foregroundStyle(Color.white.opacity(0.92))
+                Text(planTitle).font(.title2.weight(.heavy)).tracking(-0.5).foregroundStyle(Color.white)
+                    .contentTransition(.numericText())
+                Text("Кредиты, подписка и цены функций").font(.subheadline).foregroundStyle(Color.white.opacity(0.82))
+                if let me = billing.me {
+                    HStack(spacing: 10) {
+                        meter("Кредиты", "\(me.credits)")
+                        meter("Пакеты функций", "\((me.packs ?? [:]).values.reduce(0, +))")
+                    }
+                    .padding(.top, 4)
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                ZStack(alignment: .topTrailing) {
+                    Theme.heroGradient
+                    Circle().fill(Theme.mint.opacity(0.35)).frame(width: 220, height: 220).blur(radius: 60).offset(x: 60, y: -80)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card + 4, style: .continuous))
+            .shadow(color: Theme.accent.opacity(0.28), radius: 22, y: 14)
+        }
+        .buttonStyle(.pressScale)
+    }
+
+    private func meter(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.8)).lineLimit(1)
+            Text(value).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Color.white)
+                .contentTransition(.numericText())
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+    }
+
+    /// «2026-03-12…» → «12 мар. 2026».
+    private static func date(_ raw: String) -> String {
+        let iso = ISO8601DateFormatter()
+        if let d = iso.date(from: raw) { return d.formatted(date: .abbreviated, time: .omitted) }
+        let day = DateFormatter()
+        day.dateFormat = "yyyy-MM-dd"
+        day.locale = Locale(identifier: "en_US_POSIX")
+        if let d = day.date(from: String(raw.prefix(10))) { return d.formatted(date: .abbreviated, time: .omitted) }
+        return raw
+    }
+
+    // MARK: Группы настроек
+
+    private var languageName: String {
+        let code = AppLanguage.code
+        return (Locale.current.localizedString(forIdentifier: code) ?? code).capitalized
+    }
+
+    private var settingsGroup: some View {
+        ProfileGroup {
+            NavigationLink { MyFilesView() } label: {
+                ProfileRow(icon: "folder.fill", palette: .violet, title: "Мои файлы", value: "PDF, видео, 4K")
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
+            Button { Haptics.tap(); pickRegion = true } label: {
+                ProfileRow(icon: "mappin.and.ellipse", palette: .green, title: "Регион и цены", value: store.userRegion?.city ?? "Не выбран".tr)
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
+            Button {
+                Haptics.tap()
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            } label: {
+                ProfileRow(icon: "globe", palette: .blue, title: "Язык", value: languageName)
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
+            Menu {
+                Picker("Единицы", selection: $imperial) {
+                    Text("Метры, м²").tag(false)
+                    Text("Футы, кв. футы").tag(true)
+                }
+            } label: {
+                ProfileRow(icon: "ruler", palette: .teal, title: "Единицы", value: imperial ? "ft, sq ft" : "м, см")
+            }
+        }
+    }
+
+    private var togglesGroup: some View {
+        ProfileGroup {
+            ProfileToggleRow(icon: "speaker.wave.2.fill", palette: .violet, title: "Отвечать голосом",
+                             subtitle: "Помощник коротко подтверждает вслух", isOn: $voiceSpeak)
+            ProfileDivider()
+            NavigationLink { BillingView() } label: {
+                ProfileRow(icon: "creditcard.fill", palette: .green, title: "Тарифы и баланс", value: nil)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var helpGroup: some View {
+        ProfileGroup {
+            NavigationLink { SupportView() } label: {
+                ProfileRow(icon: "bubble.left.and.bubble.right.fill", palette: .green, title: "Поддержка",
+                           value: support.unread > 0 ? nil : "Напишите менеджеру", badge: support.unread)
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
+            NavigationLink { HelpCenterView() } label: {
+                ProfileRow(icon: "questionmark.circle.fill", palette: .blue, title: "Помощь и видеоуроки", value: nil)
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
+            // Одна строка вместо двух похожих: экскурсия по разделам и знакомство с возможностями — в меню.
+            Menu {
+                Button { HelperCenter.shared.startTour() } label: { Label("Экскурсия: что где находится — за минуту", systemImage: "map") }
+                Button { showOnboarding = true } label: { Label("Знакомство: что умеет приложение", systemImage: "sparkles") }
+            } label: {
+                ProfileRow(icon: "map.fill", palette: .amber, title: "Как пользоваться", value: nil)
+            }
+            ProfileDivider()
+            NavigationLink { ProposalProfileView() } label: {
+                ProfileRow(icon: "building.2.fill", palette: .slate, title: "Реквизиты для КП", value: nil)
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
+            NavigationLink { AboutAppView() } label: {
+                ProfileRow(icon: "info.circle.fill", palette: .slate, title: "О приложении", value: nil)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var appGroup: some View {
+        ProfileGroup {
+            ShareLink(item: Brand.inviteText) {
+                ProfileRow(icon: "gift.fill", palette: .pink, title: "Поделиться приложением", value: nil)
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
+            Button { requestReview() } label: {
+                ProfileRow(icon: "star.fill", palette: .amber, title: "Оценить приложение", value: nil)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 6) {
+            Text("Паспорт объекта, бюджет и дневник хранятся только на этом iPhone.")
+                .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+            Text("Версия \(Brand.appVersion)").font(.caption2).foregroundStyle(Theme.faint)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    versionTaps += 1
+                    guard versionTaps >= 5 else { return }
+                    versionTaps = 0
+                    withAnimation(.snappy) { developerTools.toggle() }
+                    Haptics.success()
+                }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
     }
 }
 
+/// Белая сгруппированная карточка строк профиля.
+private struct ProfileGroup<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .softCard()
+    }
+}
+
+private struct ProfileDivider: View {
+    var body: some View {
+        Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 68)
+    }
+}
+
+/// Строка профиля: объёмная плитка, название, значение справа, значок непрочитанного, стрелка.
+private struct ProfileRow: View {
+    let icon: String
+    let palette: IconPalette
+    let title: String
+    let value: String?
+    var badge: Int = 0
+
+    var body: some View {
+        HStack(spacing: 14) {
+            GradientIconTile(icon, palette: palette, size: 38)
+            Text(title.tr).font(.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1)
+            Spacer(minLength: 8)
+            if badge > 0 {
+                Text(verbatim: String(badge)).font(.caption.weight(.heavy).monospacedDigit()).foregroundStyle(Color.white)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Theme.danger, in: Capsule())
+                    .transition(.scale.combined(with: .opacity))
+            } else if let value {
+                Text(value.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct ProfileToggleRow: View {
+    let icon: String
+    let palette: IconPalette
+    let title: String
+    let subtitle: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            HStack(spacing: 14) {
+                GradientIconTile(icon, palette: palette, size: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title.tr).font(.body.weight(.medium)).foregroundStyle(Theme.ink)
+                    Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted)
+                }
+            }
+        }
+        .tint(Theme.accent)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .onChange(of: isOn) { _, _ in Haptics.selection() }
+    }
+}
+
+// MARK: - Карточки, которые используют другие экраны
 
 struct ObjectVisualizerHero: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [Color(red: 0.31, green: 0.23, blue: 0.17), Color(red: 0.09, green: 0.16, blue: 0.13)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            RoundedRectangle(cornerRadius: 22)
-                .fill(LinearGradient(colors: [Color(red: 0.87, green: 0.75, blue: 0.60).opacity(0.9), Color(red: 0.23, green: 0.31, blue: 0.26).opacity(0.96)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: 250, height: 155)
-                .overlay(alignment: .bottom) {
-                    RoundedRectangle(cornerRadius: 22)
-                        .fill(Color(red: 0.19, green: 0.24, blue: 0.20))
-                        .frame(height: 42)
-                }
-                .overlay(alignment: .topLeading) {
-                    HStack(spacing: 8) {
-                        RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.72)).frame(width: 33, height: 48).padding(.leading, 26)
-                        RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.72)).frame(width: 47, height: 48)
-                    }
-                    .padding(.top, 42)
-                }
-                .rotationEffect(.degrees(-6))
-                .offset(x: 156, y: -67)
-                .opacity(0.96)
-            Glow(color: Theme.orange.opacity(0.30), size: 230).offset(x: 142, y: -112)
+            Image("DemoPinesHero").resizable().scaledToFill()
+            LinearGradient(stops: [.init(color: Theme.heroShade.opacity(0), location: 0.3), .init(color: Theme.heroShade, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 7) {
-                    Image(systemName: "wand.and.stars").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent).padding(8).background(Theme.orange, in: Circle())
-                    Text("ВИЗУАЛИЗАТОР ОБЪЕКТА").font(.caption2.weight(.bold)).tracking(1.15).foregroundStyle(.white.opacity(0.78))
+                    GradientIconTile("wand.and.stars", palette: .violet, size: 30)
+                    Text("ВИЗУАЛИЗАТОР ОБЪЕКТА").font(.caption2.weight(.bold)).tracking(1.15).foregroundStyle(Color.white.opacity(0.85))
                 }
                 Text("Покажем будущее\nдо начала работ.")
-                    .font(.title3.bold())
-                    .foregroundStyle(.white)
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(Color.white)
                 Text("Дом · фасад · интерьер · мебель · участок")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(Color.white.opacity(0.8))
                 HStack(spacing: 7) {
-                    Text("Создать по фото или идее").font(.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    Text("Создать по фото или идее").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
-                .background(Color(red: 0.97, green: 0.71, blue: 0.45), in: Capsule())
+                .background(Color.white, in: Capsule())
                 .padding(.top, 2)
             }
             .padding(20)
         }
         .frame(maxWidth: .infinity, minHeight: 268, alignment: .bottomLeading)
-        .clipShape(RoundedRectangle(cornerRadius: 25))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+        .shadow(color: Theme.raisedShadow, radius: 20, y: 14)
     }
 }
 
 struct AICenterAssistCard: View {
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "hardhat.fill")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Color(red: 0.12, green: 0.17, blue: 0.11))
-                .frame(width: 48, height: 48)
-                .background(Color(red: 0.68, green: 0.81, blue: 0.47), in: RoundedRectangle(cornerRadius: 15))
+            GradientIconTile("hardhat.fill", palette: .green, size: 48)
             VStack(alignment: .leading, spacing: 6) {
-                Text("СТРОЙПОМОЩНИК").font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(Color(red: 0.68, green: 0.81, blue: 0.47))
-                Text("Смета без непонятных строк").font(.headline).foregroundStyle(Theme.ink)
+                Text("СТРОЙПОМОЩНИК").font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(Theme.accent)
+                Text("Смета без непонятных строк").font(.cardTitle).foregroundStyle(Theme.ink)
                 Text("Материалы, этапы, объёмы и наша цена — простым языком.").font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
         }
         .padding(17)
-        .panelCard(21)
+        .softCard()
     }
 }
 
@@ -528,45 +984,40 @@ struct ToolFeatureCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: 48, height: 48)
-                .background(accent, in: RoundedRectangle(cornerRadius: 15))
+            GradientIconTile(icon, palette: IconPalette.forAccent(accent), size: 48)
             VStack(alignment: .leading, spacing: 6) {
                 Text(eyebrow.tr).font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(accent)
-                Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                 Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).padding(.top, 6)
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint).padding(.top, 6)
         }
         .padding(17)
-        .panelCard(21)
+        .softCard()
     }
 }
 
+/// Строка‑ссылка в списках: объёмная плитка, название, польза, стрелка. Палитра — по смыслу значка.
 struct AppTabRow: View {
     let icon: String
     let title: String
     let subtitle: String
+    var palette: IconPalette? = nil
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.orange)
-                .frame(width: 40, height: 40)
-                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
+            GradientIconTile(icon, palette: palette ?? IconPalette.forSymbol(icon), size: 44)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.leading)
                 Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted.opacity(0.55))
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
         }
         .padding(14)
-        .panelCard(18)
+        .panelCard(Theme.Radius.card)
     }
 }
 
@@ -578,21 +1029,21 @@ struct ProjectFocusCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("ТЕКУЩИЙ ОБЪЕКТ").font(.caption2.weight(.bold)).tracking(1.3).foregroundStyle(.white.opacity(0.64))
+                Text("ТЕКУЩИЙ ОБЪЕКТ").font(.caption2.weight(.bold)).tracking(1.3).foregroundStyle(Color.white.opacity(0.75))
                 Spacer()
-                Image(systemName: "arrow.up.right").foregroundStyle(Theme.orange)
+                Image(systemName: "arrow.up.right").foregroundStyle(Color.white)
             }
-            Text(name).font(.title3.bold()).foregroundStyle(.white)
-            Text(area.isEmpty ? stage : "\(stage) · \(area) м²").font(.subheadline).foregroundStyle(.white.opacity(0.72))
+            Text(name).font(.title3.weight(.heavy)).foregroundStyle(Color.white)
+            Text(area.isEmpty ? stage : "\(stage) · \(area) м²").font(.subheadline).foregroundStyle(Color.white.opacity(0.8))
             HStack(spacing: 7) {
-                Circle().fill(Color(red: 0.45, green: 0.85, blue: 0.60)).frame(width: 7, height: 7)
-                Text("Данные сохранены").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                LiveDot(color: Theme.mint, size: 7)
+                Text("Данные сохранены").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9))
             }
             .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 24))
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous))
     }
 }
 
@@ -601,10 +1052,9 @@ struct ProfileQuickAction: View {
     let title: String
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                .frame(width: 46, height: 46).background(Theme.orange, in: Circle())
+            GradientIconTile(icon, palette: IconPalette.forSymbol(icon), size: 46)
             Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 14).panelCard(18)
+        .frame(maxWidth: .infinity).padding(.vertical, 14).softCard()
     }
 }

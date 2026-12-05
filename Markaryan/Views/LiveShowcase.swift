@@ -54,6 +54,8 @@ enum ShowcaseMedia {
 
     /// Уже скачанная картинка, уменьшенная до `maxPixel` по длинной стороне.
     static func cachedImage(_ name: String, maxPixel: Int = 1600) -> UIImage? {
+        // «asset:Имя» — картинка из каталога приложения (например, рендер «Дом в соснах»), без сети.
+        if name.hasPrefix(assetPrefix) { return UIImage(named: String(name.dropFirst(assetPrefix.count))) }
         let key = "\(name)@\(maxPixel)" as NSString
         if let image = images.object(forKey: key) { return image }
         guard let url = local(name), let image = downsample(url, maxPixel: maxPixel) else { return nil }
@@ -61,8 +63,11 @@ enum ShowcaseMedia {
         return image
     }
 
+    static let assetPrefix = "asset:"
+
     static func image(_ name: String, maxPixel: Int = 1600) async -> UIImage? {
         if let image = cachedImage(name, maxPixel: maxPixel) { return image }
+        if name.hasPrefix(assetPrefix) { return nil }
         guard await download(name) != nil else { return nil }
         return cachedImage(name, maxPixel: maxPixel)
     }
@@ -119,7 +124,8 @@ enum ShowcaseStep: String, CaseIterable, Identifiable, Hashable {
 }
 
 struct ShowcaseItem: Identifiable, Hashable {
-    enum Visual: Hashable { case video(String), photo(String), beforeAfter, pano, house3D, studio3D }
+    /// `pines` — реалистичный рендер демо‑проекта «Дом в соснах» (вшит в приложение).
+    enum Visual: Hashable { case video(String), photo(String), beforeAfter, pano, house3D, studio3D, pines }
     enum Filter: String, CaseIterable, Identifiable {
         case all, repair, house, smeta, check
         var id: String { rawValue }
@@ -155,8 +161,8 @@ struct ShowcaseItem: Identifiable, Hashable {
         case .video(let file), .photo(let file): return file + ".jpg"
         case .beforeAfter: return "finish-demo-after.jpg"
         case .pano: return "pano-thumb.jpg"
-        case .house3D: return "house-spin.jpg"
         case .studio3D: return "studio-select.jpg"
+        case .house3D, .pines: return ShowcaseMedia.assetPrefix + "DemoPinesHero"
         }
     }
 
@@ -166,8 +172,7 @@ struct ShowcaseItem: Identifiable, Hashable {
         case .video(let file): return [file + ".jpg", file + ".mp4"]
         case .photo(let file): return [file + ".jpg"]
         case .pano: return ["pano-living.jpg"]
-        case .house3D: return ["house-spin.jpg", "house-spin.mp4"]
-        case .beforeAfter, .studio3D: return []
+        case .beforeAfter, .studio3D, .house3D, .pines: return []
         }
     }
 
@@ -194,7 +199,7 @@ struct ShowcaseItem: Identifiable, Hashable {
                      tryTitle: "Снять в 3D", howto: "v-house-walk",
                      steps: ["Обойдите предмет со всех сторон", "Модель соберётся на iPhone", "Замеры пальцем, объём и вывоз"], tag: "бесплатно"),
         ShowcaseItem(id: "parcel", step: .measure, name: "Участок по ЕГРН", title: "Можно ли строить дом",
-                     why: "Площадь, категория земли и вид использования — из выписки", visual: .photo("demo-house-1"), filter: .house,
+                     why: "Площадь, категория земли и вид использования — из выписки", visual: .pines, filter: .house,
                      tryTitle: "Проверить участок", howto: "v-blueprints",
                      steps: ["Загрузите выписку ЕГРН", "Проверим категорию и вид использования", "Площадь и границы — в проект"]),
         ShowcaseItem(id: "apartment", step: .measure, name: "Квартира целиком", title: "Все комнаты — одним планом",
@@ -223,7 +228,7 @@ struct ShowcaseItem: Identifiable, Hashable {
                      tryTitle: "Смотреть пример", howto: "v-scan-room",
                      steps: ["Скан и дизайн всех комнат", "Камера пролетит через двери", "Видео 4K — в галерею и соцсети"]),
         ShowcaseItem(id: "finish", step: .design, name: "Примерка отделки", title: "Краска, пол и потолок — на фото вашей комнаты",
-                     why: "Было → стало, со светом и тенями как в жизни", visual: .photo("demo-apt-2"), filter: .repair,
+                     why: "Было → стало, со светом и тенями как в жизни", visual: .beforeAfter, filter: .repair,
                      tryTitle: "Примерить отделку", howto: "v-design-photo",
                      steps: ["Фото комнаты", "Выберите цвет стен и пол", "Было → стало за секунды"]),
         ShowcaseItem(id: "facade", step: .design, name: "Фасад и участок", title: "Дом снаружи — как после стройки",
@@ -231,7 +236,7 @@ struct ShowcaseItem: Identifiable, Hashable {
                      tryTitle: "Визуализировать дом", howto: "v-house-walk",
                      steps: ["Фото дома или участка", "Стиль и что поменять", "Фотореализм, уточняйте словами"]),
         ShowcaseItem(id: "materials", step: .design, name: "Свои материалы", title: "Ваша плитка и ваш диван — в рендере",
-                     why: "Фото товара или 3D‑файл — ИИ поставит именно его, в реальном размере", visual: .photo("demo-apt-3"), filter: .repair,
+                     why: "Фото товара или 3D‑файл — ИИ поставит именно его, в реальном размере", visual: .photo("texture-tile-white"), filter: .repair,
                      tryTitle: "Мои материалы", howto: "v-design-photo",
                      steps: ["Фото товара или файл USDZ/GLB", "Встанет в реальном размере", "Рендер нарисует именно его"]),
         // 3. Смета
@@ -319,7 +324,7 @@ struct LiveShowcaseView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.black.ignoresSafeArea()
+            Color(red: 0.05, green: 0.07, blue: 0.08).ignoresSafeArea()
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -339,7 +344,6 @@ struct LiveShowcaseView: View {
             dots
             if let shownStep { stepNav(shownStep) }
         }
-        .preferredColorScheme(.dark)
         .sensoryFeedback(.selection, trigger: current)
         .onAppear {
             guard !started else { return }
@@ -380,32 +384,19 @@ struct LiveShowcaseView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             closeButton
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(ShowcaseItem.Filter.allCases) { item in
-                        Button { Haptics.tap(); filter = item } label: {
-                            Text(item.title.tr).font(.footnote.weight(.bold))
-                                .foregroundStyle(filter == item ? Theme.onAccent : .white)
-                                .padding(.horizontal, 13).padding(.vertical, 8)
-                                .background(filter == item ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                PillSegmented(selection: $filter, segments: ShowcaseItem.Filter.allCases.map { PillSegment($0.title, value: $0, icon: $0.icon) })
             }
+            .scrollClipDisabled()
         }
         .padding(.horizontal, 14)
         .padding(.top, 6)
     }
 
     private var closeButton: some View {
-        Button { Haptics.tap(); dismiss() } label: {
-            Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                .frame(width: 38, height: 38).background(.ultraThinMaterial, in: Circle())
-        }
-        .accessibilityLabel("Закрыть")
+        CircleGlassButton("xmark", label: "Закрыть", size: 40) { Haptics.tap(); dismiss() }
     }
 
     /// Витрина шага: полоски «функция N из M», какой это шаг и «Списком».
@@ -414,7 +405,7 @@ struct LiveShowcaseView: View {
         return VStack(spacing: 10) {
             HStack(spacing: 4) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, _ in
-                    Capsule().fill(index == now ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(index < now ? 0.85 : 0.3)))
+                    Capsule().fill(index == now ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(Color.white.opacity(index < now ? 0.85 : 0.3)))
                         .frame(height: 3)
                 }
             }
@@ -424,16 +415,17 @@ struct LiveShowcaseView: View {
                 if let shownStep {
                     HStack(spacing: 8) {
                         Text("\(shownStep.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                            .frame(width: 24, height: 24).background(Lux.goldGradient, in: Circle())
-                        Text(String(format: "Шаг %lld · %@".tr, shownStep.number, shownStep.title.tr)).font(.footnote.weight(.bold)).foregroundStyle(.white)
+                            .frame(width: 26, height: 26).background(Theme.accentGradient, in: Circle())
+                            .contentTransition(.numericText())
+                        Text(String(format: "Шаг %lld · %@".tr, shownStep.number, shownStep.title.tr)).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
                     }
                     .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .glassSurface(in: Capsule())
                 }
                 Spacer()
                 Button { Haptics.tap(); showList = true } label: {
-                    Label("Списком", systemImage: "list.bullet").font(.footnote.weight(.bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 9).background(.ultraThinMaterial, in: Capsule())
+                    Label("Списком", systemImage: "list.bullet").font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12).padding(.vertical, 9).glassSurface(in: Capsule(), interactive: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -450,11 +442,10 @@ struct LiveShowcaseView: View {
                 ForEach(ShowcaseStep.allCases) { item in
                     Button { Haptics.tap(); withAnimation(.snappy) { shownStep = item } } label: {
                         VStack(spacing: 4) {
-                            Text("\(item.number)").font(.footnote.weight(.heavy))
-                                .foregroundStyle(item == selected ? Theme.onAccent : .white)
-                                .frame(width: 30, height: 30)
-                                .background(item == selected ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.14)), in: Circle())
-                            Text(item.title.tr).font(.caption2.weight(.bold)).foregroundStyle(item == selected ? .white : .white.opacity(0.6))
+                            GradientIconTile(item.icon, palette: item == selected ? item.palette : .slate, size: 34, selected: item == selected)
+                                .scaleEffect(item == selected ? 1.08 : 0.92)
+                                .opacity(item == selected ? 1 : 0.7)
+                            Text(item.title.tr).font(.caption2.weight(.bold)).foregroundStyle(item == selected ? Theme.ink : Theme.muted)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -462,9 +453,9 @@ struct LiveShowcaseView: View {
                     .accessibilityLabel(String(format: "Шаг %lld · %@".tr, item.number, item.title.tr))
                 }
             }
-            .padding(.vertical, 12)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 0.8))
+            .padding(.vertical, 10)
+            .glassSurface(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: selected)
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
         }
@@ -475,7 +466,7 @@ struct LiveShowcaseView: View {
             Spacer()
             VStack(spacing: 6) {
                 ForEach(items) { item in
-                    Capsule().fill(item.id == current ? AnyShapeStyle(Lux.goldGradient) : AnyShapeStyle(Color.white.opacity(0.35)))
+                    Capsule().fill(item.id == current ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(Color.white.opacity(0.35)))
                         .frame(width: 5, height: item.id == current ? 30 : 14)
                 }
             }
@@ -545,19 +536,20 @@ struct ShowcasePage: View {
                 .allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
+                    GradientIconTile(item.symbol, palette: item.palette, size: 34)
                     Text(String(format: "%lld ИЗ %lld · %@".tr, number, count, item.kicker))
-                        .font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight).lineLimit(1).minimumScaleFactor(0.75)
+                        .font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.75)
                     if let tag = item.tag {
                         Text(tag.tr.uppercased()).font(.system(size: 10, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 7).padding(.vertical, 3).background(Lux.goldGradient, in: Capsule())
+                            .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.accentGradient, in: Capsule())
                             .fixedSize()
                     }
                     if isDemo { DemoBadge() }
                 }
-                Text(item.title.tr).font(.system(size: 31, weight: .bold, design: .default)).foregroundStyle(.white)
+                Text(item.title.tr).font(.system(size: 32, weight: .heavy, design: .default)).tracking(-0.9).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Зачем:").font(.subheadline.weight(.bold)).foregroundStyle(Theme.goldLight)
+                    Text("Зачем:").font(.subheadline.weight(.bold)).foregroundStyle(Theme.mint)
                     Text(item.why.tr).font(.subheadline).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
                 }
                 if isDemo {
@@ -565,25 +557,29 @@ struct ShowcasePage: View {
                         .font(.footnote.weight(.semibold)).foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 12).padding(.vertical, 9)
-                        .background(Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous), tone: .dark)
                 }
                 HStack(spacing: 10) {
                     Button(action: onTry) {
-                        Text(item.tryTitle.tr).font(.headline).foregroundStyle(Theme.onAccent).lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity).frame(height: 52)
-                            .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .shadow(color: Lux.goldMid.opacity(0.4), radius: 12, y: 5)
+                        HStack(spacing: 8) {
+                            Text(item.tryTitle.tr).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                            Image(systemName: "arrow.right").font(.subheadline.weight(.bold))
+                        }
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity).frame(height: 54)
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
+                        .shadow(color: Theme.accent.opacity(0.45), radius: 14, y: 6)
                     }
                     .buttonStyle(PremiumPressStyle())
                     Button(action: onHow) {
                         HStack(spacing: 8) {
-                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
-                                .frame(width: 26, height: 26).background(.white, in: Circle())
-                            Text("Как это").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(.white)
+                                .frame(width: 26, height: 26).background(Theme.accentGradient, in: Circle())
+                            Text("Как это").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                         }
-                        .padding(.horizontal, 14).frame(height: 52)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.3), lineWidth: 1))
+                        .padding(.horizontal, 14).frame(height: 54)
+                        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous), interactive: true)
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
@@ -602,7 +598,7 @@ struct ShowcasePage: View {
         case .photo(let name): ShowcasePhoto(name: name, active: active)
         case .beforeAfter: BeforeAfterWipe(paused: !active)
         case .pano: ShowcasePanoCard(active: active)
-        case .house3D: ShowcaseHouseSpin(active: active)
+        case .house3D, .pines: PinesHeroVisual(paused: !active)
         case .studio3D: ShowcaseStudio(active: active)
         }
     }
@@ -972,8 +968,7 @@ struct ShowcaseSpinControls: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: Capsule())
-            .environment(\.colorScheme, .dark)
+            .glassSurface(in: Capsule(), tone: .dark)
             .padding(.bottom, 16)
         }
         .allowsHitTesting(false)
@@ -997,9 +992,7 @@ struct ShowcaseDragHint: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 14).padding(.vertical, 9)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.8))
-        .environment(\.colorScheme, .dark)
+        .glassSurface(in: Capsule(), tone: .dark)
         .opacity(shown ? 1 : 0)
         .animation(.easeOut(duration: 0.4), value: shown)
         .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { swing = true } }
@@ -1081,7 +1074,7 @@ struct ShowcaseStudio: View {
                 }
                 .overlay(HorizontalPan { state, dx, _ in turn(state, dx: dx) })
         }
-        .background(Color(red: 0.9, green: 0.9, blue: 0.89))
+        .background(Lux.lightStage)
     }
 
     private func turn(_ state: UIGestureRecognizer.State, dx: CGFloat) {
@@ -1165,19 +1158,20 @@ struct ShowcaseHowto: View {
                 HStack {
                     Text(String(format: "Как это работает · %@".tr, item.name.tr)).font(.footnote.weight(.bold)).foregroundStyle(.white).lineLimit(1)
                     Spacer()
-                    Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).foregroundStyle(.white).padding(8) }
-                        .accessibilityLabel("Закрыть")
+                    CircleGlassButton("xmark", label: "Закрыть", size: 38, tone: .dark) { dismiss() }
                 }
                 .padding(.top, 8)
                 Spacer()
-                Text(String(format: "ШАГ %lld ИЗ %lld".tr, step + 1, item.steps.count)).font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
-                Text(item.steps[step].tr).font(.system(size: 30, weight: .bold, design: .default)).foregroundStyle(.white)
+                Text(String(format: "ШАГ %lld ИЗ %lld".tr, step + 1, item.steps.count)).font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.mint)
+                    .contentTransition(.numericText())
+                Text(item.steps[step].tr).font(.system(size: 30, weight: .heavy, design: .default)).tracking(-0.8).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                     .id(step).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 Button { onTry() } label: {
-                    Text("Попробовать сейчас").font(.headline).foregroundStyle(Theme.onAccent)
+                    Label("Попробовать сейчас", systemImage: "sparkles").font(.headline).foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity).frame(height: 54)
-                        .background(Lux.goldGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                        .shadow(color: Theme.accent.opacity(0.45), radius: 14, y: 6)
                 }
                 .buttonStyle(PremiumPressStyle())
                 .padding(.top, 22)
@@ -1186,7 +1180,7 @@ struct ShowcaseHowto: View {
             .padding(.top, 10)
             .padding(.bottom, 30)
         }
-        .preferredColorScheme(.dark)
+        .background(Color.black.ignoresSafeArea())
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.snappy) { step = (step + 1) % item.steps.count } }
         .task {
@@ -1195,5 +1189,82 @@ struct ShowcaseHowto: View {
                 withAnimation(.snappy) { step = (step + 1) % item.steps.count }
             }
         }
+    }
+}
+
+// MARK: - Объёмные значки функций и шагов (для ленты, каталога и Главной)
+
+extension ShowcaseStep {
+    var icon: String {
+        switch self {
+        case .measure: return "viewfinder"
+        case .design: return "paintbrush.pointed.fill"
+        case .smeta: return "rublesign"
+        case .object: return "checklist"
+        }
+    }
+    var palette: IconPalette {
+        switch self {
+        case .measure: return .blue
+        case .design: return .orange
+        case .smeta: return .green
+        case .object: return .violet
+        }
+    }
+}
+
+extension ShowcaseItem.Filter {
+    var icon: String? {
+        switch self {
+        case .all: return "square.grid.2x2.fill"
+        case .repair: return "paintroller.fill"
+        case .house: return "house.fill"
+        case .smeta: return "rublesign"
+        case .check: return "checkmark.seal.fill"
+        }
+    }
+}
+
+extension ShowcaseItem {
+    /// Значок функции на объёмной плитке.
+    var symbol: String {
+        switch id {
+        case "scan": return "viewfinder"
+        case "photoRoom": return "camera.aperture"
+        case "house": return "house.fill"
+        case "ar": return "ruler"
+        case "photoScan": return "rotate.3d"
+        case "parcel": return "map.fill"
+        case "apartment": return "square.split.2x2"
+        case "design": return "photo.artframe"
+        case "roomDesign": return "wand.and.stars"
+        case "studio": return "cube.fill"
+        case "live360": return "view.3d"
+        case "walk": return "figure.walk"
+        case "finish": return "paintroller.fill"
+        case "facade": return "building.2.fill"
+        case "materials": return "square.stack.3d.up.fill"
+        case "docs": return "doc.text.magnifyingglass"
+        case "houseEstimate": return "house.lodge.fill"
+        case "fullEstimate": return "list.bullet.rectangle.fill"
+        case "metal": return "square.3.layers.3d"
+        case "market": return "cart.fill"
+        case "calculators": return "function"
+        case "roomMaterials": return "shippingbox.fill"
+        case "count": return "number"
+        case "purchase": return "bag.fill"
+        case "project": return "folder.fill"
+        case "receipt": return "receipt.fill"
+        case "quoteCheck": return "checkmark.shield.fill"
+        case "acceptance": return "checkmark.seal.fill"
+        case "helper": return "waveform"
+        default: return step.icon
+        }
+    }
+
+    /// Палитра плитки: у каждой функции своя, соседние — разные.
+    var palette: IconPalette {
+        let index = ShowcaseItem.all.firstIndex { $0.id == id } ?? 0
+        return IconPalette.cycle(index)
     }
 }

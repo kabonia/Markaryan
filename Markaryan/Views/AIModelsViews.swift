@@ -16,7 +16,7 @@ struct EngineComparisonView: View {
                 ForEach(comparison.results) { result in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(result.title.tr).font(.headline)
+                            Text(result.title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                             Spacer()
                             Text(String(format: "%.0f с", result.seconds)).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
                         }
@@ -32,13 +32,13 @@ struct EngineComparisonView: View {
                         if let error = result.error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                     }
                     .padding(14)
-                    .panelCard(16)
+                    .panelCard(Theme.Radius.card)
                 }
             }
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Сравнение движков").helperScreen("Сравнение движков")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } } }

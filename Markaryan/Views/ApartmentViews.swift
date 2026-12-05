@@ -61,18 +61,19 @@ struct ApartmentRow: View {
     var body: some View {
         HStack(spacing: 14) {
             ApartmentCanvas(layout: apartment.levels.count > 1 ? ApartmentLayout(apartment, level: apartment.levels[0]) : apartment.layout, compact: true)
-                .frame(width: 92, height: 72).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .frame(width: 96, height: 76).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
             VStack(alignment: .leading, spacing: 5) {
                 Text(apartment.name.tr).font(.headline).foregroundStyle(Theme.ink)
                 Text("\(apartment.rooms.count) \(ApartmentView.roomsWord(apartment.rooms.count)) · \(CalculationEngine.format((apartment.area * 10).rounded() / 10)) м²")
                     .font(.caption).foregroundStyle(Theme.muted)
-                Text("Квартира целиком").font(.caption.weight(.semibold)).foregroundStyle(Theme.orange)
+                StatusTag("Квартира целиком", kind: .accent, icon: "square.grid.2x2")
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
         }
         .padding(12)
-        .panelCard(18)
+        .panelCard(Theme.Radius.card)
     }
 }
 
@@ -120,7 +121,7 @@ struct ApartmentView: View {
             if let apartment { content(apartment) }
             else { ContentUnavailableView("Квартира удалена", systemImage: "trash") }
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle(apartment?.name ?? "Квартира").helperScreen(apartment?.name ?? "Квартира").featureIntro(.apartment)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -193,8 +194,12 @@ struct ApartmentView: View {
                         }
                 }
                 .aspectRatio(max(0.7, min(1.8, layout.width / max(0.5, layout.depth))), contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
                 .overlay(alignment: .bottomLeading) { planHint }
+                .shadow(color: Theme.cardShadowTight, radius: 1, y: 1)
+                .shadow(color: Theme.cardShadow, radius: 12, y: 8)
+                PrimaryButton(title: "Открыть в редакторе", icon: "pencil") { proStudio = true }
                 if let next { nextRoomRow(next) }
                 Button { Haptics.tap(); walk = true } label: {
                     WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео прогулки — для Reels, Stories и объявления.")
@@ -208,28 +213,32 @@ struct ApartmentView: View {
                 }
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
 
-                Text("КОМНАТЫ И ПЛОЩАДИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                SectionHeader("Комнаты и площади").padding(.top, 4)
                 ForEach(layout.rooms) { room in
                     Button { Haptics.tap(); openRoom = room.id } label: {
                         HStack(spacing: 12) {
-                            Text("\(room.number)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                                .frame(width: 28, height: 28).background(Theme.orange, in: Circle())
+                            Text("\(room.number)").font(.subheadline.weight(.heavy)).foregroundStyle(Color.white)
+                                .frame(width: 36, height: 36)
+                                .background(IconPalette.cycle(room.number).gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .shadow(color: IconPalette.cycle(room.number).deep.opacity(0.3), radius: 6, y: 3)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(room.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                 let concepts = room.plan.proposals.count
                                 Text(concepts == 0 ? "Дизайн ещё не создан" : "Концепций: \(concepts)").font(.caption)
-                                    .foregroundStyle(concepts == 0 ? Theme.orange : Theme.muted)
+                                    .foregroundStyle(concepts == 0 ? Theme.accent : Theme.muted)
                             }
                             Spacer(minLength: 8)
                             Text("\(CalculationEngine.format((room.area * 10).rounded() / 10)) м²").font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .panelCard(14)
+                        .panelCard(18)
                     }
                     .buttonStyle(PremiumCardPressStyle())
                     .contextMenu {
+                        Button { AssistantBus.shared.openStudio(planID: room.id, mode: .plan) } label: { Label("Открыть в студии", systemImage: "cube.transparent") }
+                        Divider()
                         // Этажи: двухуровневая квартира, дом, мансарда.
                         ForEach(0...((levels.max() ?? 0) + 1), id: \.self) { target in
                             if target != current {
@@ -244,7 +253,7 @@ struct ApartmentView: View {
                 Text(multi ? "Удерживайте комнату, чтобы перенести её на другой этаж. Лестница — в «Мебели» комнаты." : "Двухуровневая квартира или дом: удерживайте комнату — «На новый этаж 2».")
                     .font(.caption).foregroundStyle(Theme.muted)
 
-                Text("ЧЕРТЕЖИ КВАРТИРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted).padding(.top, 6)
+                SectionHeader("Чертежи квартиры").padding(.top, 8)
                 Text("Общий план с перегородками, номерами и площадями комнат — лист А3 для печати. Листы каждой комнаты — в её разделе.")
                     .font(.caption).foregroundStyle(Theme.muted)
                 HStack(spacing: 10) {
@@ -261,10 +270,10 @@ struct ApartmentView: View {
     /// Подсказка прямо на плане: комнаты открываются касанием.
     private var planHint: some View {
         Label("Коснитесь комнаты — откроется её план и дизайн", systemImage: "hand.tap")
-            .font(.caption2.weight(.semibold)).foregroundStyle(.white)
+            .font(.caption2.weight(.semibold)).foregroundStyle(Color.white)
             .lineLimit(1).minimumScaleFactor(0.75)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(Color.black.opacity(0.55), in: Capsule())
+            .glassSurface(in: Capsule(), tone: .dark)
             .padding(10)
             .allowsHitTesting(false)
     }

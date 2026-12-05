@@ -210,15 +210,15 @@ struct FeatureIntroSheet: View {
             video
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(intro.title.tr).font(.system(size: 26, weight: .bold, design: .default)).foregroundStyle(Theme.ink)
+                    Text(intro.title.tr).font(.system(size: 28, weight: .heavy, design: .default)).tracking(-0.8).foregroundStyle(Theme.ink)
                     Text(intro.summary.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     DisclosureGroup(isExpanded: $showText) {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(intro.steps.enumerated()), id: \.offset) { i, step in
                                 Button { jump(i) } label: {
                                     HStack(alignment: .top, spacing: 10) {
-                                        Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(Theme.goldLight)
-                                            .frame(width: 22, height: 22).background(Theme.heroGradient, in: Circle())
+                                        Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(.white)
+                                            .frame(width: 22, height: 22).background(i == index ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.heroGradient), in: Circle())
                                         Text(step.tr).font(.footnote).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                                         Spacer(minLength: 0)
                                     }
@@ -229,12 +229,14 @@ struct FeatureIntroSheet: View {
                         .padding(.top, 8)
                     } label: { Text("Все шаги текстом").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink) }
                     .tint(Theme.orange)
+                    .padding(14)
+                    .softCard(radius: 18)
                 }
-                .padding(.horizontal, 22).padding(.top, 16)
+                .padding(.horizontal, 22).padding(.top, 18)
             }
             actions
         }
-        .background(Theme.background)
+        .screenBackground()
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
@@ -246,8 +248,11 @@ struct FeatureIntroSheet: View {
 
     private var video: some View {
         ZStack {
-            IntroVisual(intro: intro, paused: !playing).scaleEffect(reduceMotion ? 1 : 1 + progress * 0.06)
-            LinearGradient(colors: [.black.opacity(0.35), .clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
+            stage.scaleEffect(reduceMotion ? 1 : 1 + progress * 0.06)
+            LinearGradient(stops: [.init(color: Theme.heroShade.opacity(0.55), location: 0), .init(color: .clear, location: 0.2),
+                                   .init(color: .clear, location: 0.42), .init(color: Theme.heroShade, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 0) {
                 // Полоски, как в «историях».
                 HStack(spacing: 4) {
@@ -263,27 +268,27 @@ struct FeatureIntroSheet: View {
                 }
                 .padding(.top, 16)
                 HStack {
-                    Label(intro.title.tr, systemImage: intro.icon).font(.caption.weight(.bold)).foregroundStyle(Theme.goldLight).lineLimit(1)
+                    Label(intro.title.tr, systemImage: intro.icon).font(.caption.weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .glassSurface(in: Capsule(), tone: .photo)
                     Spacer()
                 }
                 .padding(.top, 10)
                 Spacer()
                 // Значок шага — живой.
-                Image(systemName: IntroVoice.icon(for: slides[index], fallback: intro.icon))
-                    .font(.system(size: 40, weight: .semibold)).foregroundStyle(Theme.goldLight)
+                GradientIconTile(IntroVoice.icon(for: slides[index], fallback: intro.icon), palette: IconPalette.cycle(index), size: 64)
                     .symbolEffect(.bounce, value: index)
-                    .frame(width: 74, height: 74).background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldLight.opacity(0.4), lineWidth: 1))
                     .padding(.bottom, 14)
                 Text(index < intro.steps.count ? "ШАГ \(index + 1) ИЗ \(intro.steps.count)" : "СОВЕТ")
-                    .font(.caption2.weight(.heavy)).tracking(1.6).foregroundStyle(Theme.goldLight)
+                    .font(.caption2.weight(.heavy)).tracking(1.6).foregroundStyle(Theme.mint)
                 Text(slides[index].tr).font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                     .id(index).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 if finished {
                     Button { jump(0) } label: {
                         Label("Повторить", systemImage: "arrow.counterclockwise").font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14).padding(.vertical, 8).background(.white.opacity(0.2), in: Capsule()).foregroundStyle(.white)
+                            .padding(.horizontal, 14).padding(.vertical, 8).foregroundStyle(.white)
+                            .glassSurface(in: Capsule(), tone: .photo)
                     }
                     .padding(.top, 10)
                 }
@@ -301,6 +306,16 @@ struct FeatureIntroSheet: View {
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 30, bottomTrailingRadius: 30, style: .continuous))
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: index)
         .accessibilityElement(children: .contain)
+    }
+
+    /// Картинка ролика: дом и прогулка — реалистичный «Дом в соснах», остальное — живая светлая иллюстрация.
+    @ViewBuilder private var stage: some View {
+        switch intro {
+        case .walkthrough, .design, .roomScan, .roomMaterials, .apartment, .houseScan, .houseResult, .houseTwin, .proStudio, .roomStudio:
+            PinesHeroVisual(paused: !playing)
+        default:
+            FeatureScene(kind: intro.scene, paused: !playing)
+        }
     }
 
     private func jump(_ i: Int) {
@@ -423,8 +438,7 @@ struct FeatureGuideCard: View {
                 Haptics.tap()
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "list.number").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
-                        .frame(width: 34, height: 34).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    GradientIconTile("list.number", palette: .teal, size: 36)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Как это работает").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(intro.summary.tr).font(.caption).lineLimit(expanded ? nil : 1).multilineTextAlignment(.leading).foregroundStyle(Theme.muted)
@@ -444,7 +458,7 @@ struct FeatureGuideCard: View {
                         HStack(alignment: .top, spacing: 12) {
                             VStack(spacing: 0) {
                                 Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                                    .frame(width: 24, height: 24).background(Theme.orange, in: Circle())
+                                    .frame(width: 24, height: 24).background(Theme.accentGradient, in: Circle())
                                 if i < intro.steps.count - 1 {
                                     Rectangle().fill(Theme.orange.opacity(0.22)).frame(width: 2).frame(maxHeight: .infinity)
                                 }
@@ -458,7 +472,7 @@ struct FeatureGuideCard: View {
                     }
                     if let tip = intro.tip {
                         HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: "lightbulb.fill").font(.caption).foregroundStyle(Theme.muted).frame(width: 34)
+                            Image(systemName: "lightbulb.fill").font(.caption).foregroundStyle(IconPalette.amber.deep).frame(width: 34)
                             Text(tip.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
@@ -474,7 +488,7 @@ struct FeatureGuideCard: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .panelCard(20)
+        .softCard(radius: Theme.Radius.card)
         .sheet(isPresented: $showVideo) { FeatureIntroSheet(intro: intro) }
     }
 }

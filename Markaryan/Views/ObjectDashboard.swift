@@ -34,14 +34,14 @@ struct ObjectDashboard: View {
     @State private var editingLimit = false
     @State private var limitText = ""
     @State private var limit = 0.0
-    @State private var showMore = false
+    @State private var barsShown = false
 
     private var planned: Double { store.budgetPlanned }
     private var actual: Double { store.budgetActual }
     private var overspent: [ProjectBudgetItem] { store.budgetItems.filter { $0.included && $0.planned > 0 && $0.actual > $0.planned * 1.05 } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
             moneyCard
             stepsCard
             tasksCard
@@ -49,19 +49,7 @@ struct ObjectDashboard: View {
             ObjectLinkedItems()
             ObjectToolsSection()
             ObjectShareCard()
-            DisclosureGroup(isExpanded: $showMore) {
-                VStack(spacing: 10) {
-                    NavigationLink { ProjectPhotoDiaryView() } label: { AppTabRow(icon: "photo.stack.fill", title: "Фото‑дневник", subtitle: store.projectPhotos.isEmpty ? "Скрытые работы и этапы на фото" : "Фото: \(store.projectPhotos.count)") }
-                    NavigationLink { ConstructionDiaryView() } label: { AppTabRow(icon: "text.book.closed.fill", title: "Журнал решений", subtitle: store.diary.isEmpty ? "Договорённости, даты, комментарии" : "Записей: \(store.diary.count)") }
-                    NavigationLink { ChecklistView() } label: { AppTabRow(icon: "checkmark.shield.fill", title: "Контроль качества", subtitle: "Отмечено пунктов: \(store.checklistDone.count)") }
-                    NavigationLink { ObjectPassportView() } label: { AppTabRow(icon: "list.clipboard.fill", title: "Паспорт объекта", subtitle: "Адрес, площадь, этап и заметки") }
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                .padding(.top, 8)
-            } label: {
-                Text("Ещё: фото‑дневник, журнал, контроль, паспорт").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            }
-            .tint(Theme.orange)
+            journalSection
         }
         .onAppear { limit = ObjectBudget.limit(store.activeProjectID) }
         .onChange(of: store.activeProjectID) { _, id in limit = ObjectBudget.limit(id) }
@@ -71,8 +59,9 @@ struct ObjectDashboard: View {
                 let typed = limitText.trimmingCharacters(in: .whitespaces)
                 // Нечитаемый ввод не обнуляет бюджет.
                 if typed.isEmpty || SpokenNumber.parse(typed) != nil {
-                    limit = SpokenNumber.parse(typed) ?? 0
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { limit = SpokenNumber.parse(typed) ?? 0 }
                     ObjectBudget.setLimit(limit, for: store.activeProjectID)
+                    Haptics.success()
                 }
             }
             Button("Отмена", role: .cancel) {}
@@ -81,41 +70,66 @@ struct ObjectDashboard: View {
 
     // MARK: Деньги
 
+    private var overBudget: Bool { actual > max(planned, limit) && max(planned, limit) > 0 }
+
     private var moneyCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("ДЕНЬГИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
-                Spacer()
-                NavigationLink { ProjectBudgetTrackerView() } label: { Text("Статьи и траты").font(.caption.weight(.semibold)) }
+        VStack(alignment: .leading, spacing: 14) {
+            DashHeader(title: "Бюджет", link: "Статьи и траты") { ProjectBudgetTrackerView() }
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Смета (план)").captionStyle()
+                    Text(planned > 0 ? CalculationEngine.money(planned) : "—")
+                        .font(.system(size: 30, weight: .heavy)).tracking(-0.8).monospacedDigit()
+                        .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+                        .contentTransition(.numericText(value: planned))
+                }
+                Spacer(minLength: 0)
+                if max(planned, limit) > 0 {
+                    ProgressRing(progress: actual / max(planned, limit), size: 58, caption: "потрачено")
+                }
             }
-            HStack(spacing: 8) {
-                NavigationLink { ReceiptScanView() } label: { Label("Чек → в траты", systemImage: "receipt").font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical).background(Theme.accentTint, in: Capsule()) }
-                NavigationLink { QuoteCheckView() } label: { Label("Проверить смету подрядчика", systemImage: "checkmark.shield").font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical).background(Theme.accentTint, in: Capsule()) }
-            }
-            .foregroundStyle(Theme.orange)
-            moneyRow("Мой бюджет", limit, color: Theme.ink, action: { limitText = limit > 0 ? String(Int(limit.rounded())) : ""; editingLimit = true },
-                     hint: limit > 0 ? nil : "указать")
-            moneyRow("Смета (план)", planned, color: Theme.orange, hint: planned > 0 ? nil : "добавьте смету или материалы в бюджет")
-            moneyRow("Потрачено (факт)", actual, color: actual > max(planned, limit) && max(planned, limit) > 0 ? Theme.danger : Theme.success, hint: actual > 0 ? nil : "вносите траты в «Статьи и траты» или голосом")
             if max(limit, planned) > 0 { bars }
+            VStack(spacing: 10) {
+                moneyRow("Мой бюджет", limit, color: Theme.ink.opacity(0.35), valueColor: Theme.ink, action: { limitText = limit > 0 ? String(Int(limit.rounded())) : ""; editingLimit = true },
+                         hint: limit > 0 ? nil : "указать")
+                moneyRow("Смета (план)", planned, color: Theme.accent, hint: planned > 0 ? nil : "добавьте смету или материалы в бюджет")
+                moneyRow("Потрачено (факт)", actual, color: overBudget ? Theme.danger : Theme.success, hint: actual > 0 ? nil : "вносите траты в «Статьи и траты» или голосом")
+            }
             verdict
             ForEach(overspent) { item in
                 let pct = Int(((item.actual / item.planned) - 1) * 100)
                 Label("Перерасход «\(item.title)»: +\(pct) % (\(CalculationEngine.money(item.actual - item.planned)))", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
             }
+            HStack(spacing: 8) {
+                NavigationLink { ReceiptScanView() } label: { chip("Чек → в траты", icon: "receipt") }
+                NavigationLink { QuoteCheckView() } label: { chip("Проверить смету подрядчика", icon: "checkmark.shield") }
+            }
+            .buttonStyle(.pressScale)
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.85).delay(0.15)) { barsShown = true } }
     }
 
-    private func moneyRow(_ title: String, _ value: Double, color: Color, action: (() -> Void)? = nil, hint: String? = nil) -> some View {
+    private func chip(_ title: String, icon: String) -> some View {
+        Label(title.tr, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 12).padding(.vertical, 8).tapArea(6, .vertical)
+            .background(Theme.accentTint, in: Capsule())
+    }
+
+    private func moneyRow(_ title: String, _ value: Double, color: Color, valueColor: Color? = nil, action: (() -> Void)? = nil, hint: String? = nil) -> some View {
         Button { action?() } label: {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Circle().fill(color).frame(width: 8, height: 8)
                 Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted)
                 Spacer()
-                if value > 0 { Text(CalculationEngine.money(value)).font(.headline.monospacedDigit()).foregroundStyle(color) }
-                else if let hint { Text(hint.tr).font(.caption).foregroundStyle(action == nil ? Theme.muted : Theme.orange).multilineTextAlignment(.trailing) }
-                if action != nil { Image(systemName: "pencil").font(.caption).foregroundStyle(Theme.orange) }
+                if value > 0 {
+                    Text(CalculationEngine.money(value)).font(.headline.monospacedDigit()).foregroundStyle(valueColor ?? color)
+                        .contentTransition(.numericText(value: value))
+                }
+                else if let hint { Text(hint.tr).font(.caption).foregroundStyle(action == nil ? Theme.muted : Theme.accent).multilineTextAlignment(.trailing) }
+                if action != nil { Image(systemName: "pencil").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
             }
         }
         .buttonStyle(.plain)
@@ -125,20 +139,20 @@ struct ObjectDashboard: View {
     /// Три полосы в одном масштабе: бюджет, смета, факт.
     private var bars: some View {
         let top = max(limit, planned, actual, 1)
-        return VStack(spacing: 5) {
-            bar(limit / top, Theme.ink.opacity(0.25))
-            bar(planned / top, Theme.orange)
-            bar(actual / top, actual > max(planned, limit) && max(planned, limit) > 0 ? Theme.danger : Theme.success)
+        return VStack(spacing: 6) {
+            bar(limit / top, AnyShapeStyle(Theme.ink.opacity(0.22)))
+            bar(planned / top, AnyShapeStyle(Theme.accentGradient))
+            bar(actual / top, overBudget ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.success))
         }
     }
-    private func bar(_ share: Double, _ color: Color) -> some View {
+    private func bar(_ share: Double, _ style: AnyShapeStyle) -> some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.panelRaised)
-                Capsule().fill(color).frame(width: max(4, g.size.width * min(1, share)))
+                Capsule().fill(style).frame(width: max(6, g.size.width * min(1, barsShown ? share : 0)))
             }
         }
-        .frame(height: 7)
+        .frame(height: 8)
     }
 
     @ViewBuilder private var verdict: some View {
@@ -147,9 +161,13 @@ struct ObjectDashboard: View {
             if diff > 0 {
                 Label("Смета больше бюджета на \(CalculationEngine.money(diff)) (+\(Int(diff / limit * 100)) %). Уберите часть работ или выберите «Эконом».", systemImage: "exclamationmark.octagon.fill")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
                 Label("Укладываетесь в бюджет: запас \(CalculationEngine.money(-diff)).", systemImage: "checkmark.seal.fill")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.success.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         } else if limit == 0 && planned > 0 {
             Text("Укажите свой бюджет — покажем, укладывается ли смета.").font(.caption).foregroundStyle(Theme.muted)
@@ -202,34 +220,64 @@ struct ObjectDashboard: View {
         return open == 0 ? "Проверок \(c.count), замечаний нет" : "Замечаний: \(open) из \(c.count) проверок"
     }
 
+    /// Путь объекта — таймлайн: объёмные плитки шагов на одной линии, «Сейчас» — первый несделанный.
     private var stepsCard: some View {
         let list = steps
         let done = list.filter(\.done).count
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("ЭТАПЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+        let nextID = list.first { !$0.done }?.id
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Путь объекта").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
                 Spacer()
-                Text("\(done) из \(list.count)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.orange)
+                Text("\(done) из \(list.count)").font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.accent)
+                    .contentTransition(.numericText(value: Double(done)))
             }
-            ProgressView(value: Double(done), total: Double(list.count)).tint(Theme.orange).padding(.bottom, 6)
-            ForEach(list) { step in
-                stepLink(step) {
-                    HStack(spacing: 12) {
-                        Image(systemName: step.done ? "checkmark.circle.fill" : step.icon).font(.title3)
-                            .foregroundStyle(step.done ? Theme.success : Theme.orange).frame(width: 30)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(step.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(step.detail.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                    }
-                    .padding(.vertical, 8)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.panelRaised)
+                    Capsule().fill(Theme.accentGradient)
+                        .frame(width: max(6, g.size.width * (barsShown ? Double(done) / Double(max(1, list.count)) : 0)))
                 }
-                if step.id != list.last?.id { Divider().padding(.leading, 42) }
+            }
+            .frame(height: 6)
+            .padding(.bottom, 6)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(list.enumerated()), id: \.element.id) { index, step in
+                    stepLink(step) {
+                        timelineRow(step, isLast: index == list.count - 1, isNow: step.id == nextID)
+                    }
+                }
             }
         }
-        .padding(16).panelCard(18)
+        .padding(18).softCard()
+    }
+
+    private func timelineRow(_ step: Step, isLast: Bool, isNow: Bool) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            GradientIconTile(step.done ? "checkmark" : step.icon, palette: step.done ? .green : (isNow ? .blue : .slate), size: 36)
+                .opacity(step.done || isNow ? 1 : 0.75)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(step.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    if isNow { StatusTag("Сейчас", kind: .info) }
+                }
+                Text(step.detail.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(.top, 1)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint).padding(.top, 10)
+        }
+        .padding(.bottom, isLast ? 0 : 18)
+        .background(alignment: .topLeading) {
+            if !isLast {
+                Capsule().fill(step.done ? AnyShapeStyle(Theme.accent.opacity(0.45)) : AnyShapeStyle(Theme.stroke))
+                    .frame(width: 2)
+                    .padding(.top, 40).padding(.bottom, 2)
+                    .padding(.leading, 17)
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder private func stepLink<Label: View>(_ step: Step, @ViewBuilder label: () -> Label) -> some View {
@@ -247,34 +295,108 @@ struct ObjectDashboard: View {
 
     private var tasksCard: some View {
         let open = store.projectTasks.filter { $0.status != .done }.sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("БЛИЖАЙШИЕ ЗАДАЧИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
-                Spacer()
-                NavigationLink { ProjectTasksView() } label: { Text(open.isEmpty ? "Добавить" : "Все \(store.projectTasks.count)").font(.caption.weight(.semibold)) }
-            }
+        return VStack(alignment: .leading, spacing: 10) {
+            DashHeader(title: "Ближайшие задачи", link: open.isEmpty ? "Добавить" : "Все \(store.projectTasks.count)") { ProjectTasksView() }
             if open.isEmpty {
                 Text("Открытых задач нет. Добавьте вручную, голосом или из сметы → «План работ».").font(.caption).foregroundStyle(Theme.muted)
             }
             ForEach(open.prefix(3)) { task in
                 Button {
-                    if let i = store.projectTasks.firstIndex(where: { $0.id == task.id }) { withAnimation { store.projectTasks[i].status = .done }; Haptics.success() }
+                    if let i = store.projectTasks.firstIndex(where: { $0.id == task.id }) {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { store.projectTasks[i].status = .done }
+                        Haptics.success()
+                    }
                 } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "circle").foregroundStyle(Theme.muted)
-                        Text(task.title.tr).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(2)
+                    HStack(spacing: 12) {
+                        Image(systemName: "circle").font(.title3).foregroundStyle(Theme.accent)
+                        Text(task.title.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
+                            .multilineTextAlignment(.leading)
                         Spacer()
                         if let due = task.dueDate {
+                            let late = due < Calendar.current.startOfDay(for: Date())
                             Text(due.formatted(.dateTime.day().month(.abbreviated))).font(.caption.weight(.semibold))
-                                .foregroundStyle(due < Calendar.current.startOfDay(for: Date()) ? Theme.danger : Theme.muted)
+                                .foregroundStyle(late ? Theme.danger : Theme.muted)
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background((late ? Theme.danger : Theme.muted).opacity(0.1), in: Capsule())
                         }
                     }
+                    .padding(12)
+                    .background(Theme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
             }
             if !open.isEmpty { Text("Нажмите на задачу — она отметится выполненной.").font(.caption2).foregroundStyle(Theme.muted) }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    // MARK: Журнал, фото, контроль, паспорт
+
+    private var journalSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader("Журнал и документы")
+            LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
+                NavigationLink { ProjectPhotoDiaryView() } label: {
+                    DashTile(icon: "photo.stack.fill", palette: .pink, title: "Фото‑дневник", subtitle: store.projectPhotos.isEmpty ? "Скрытые работы и этапы на фото" : "Фото: \(store.projectPhotos.count)")
+                }
+                NavigationLink { ConstructionDiaryView() } label: {
+                    DashTile(icon: "text.book.closed.fill", palette: .amber, title: "Журнал решений", subtitle: store.diary.isEmpty ? "Договорённости, даты, комментарии" : "Записей: \(store.diary.count)")
+                }
+                NavigationLink { ChecklistView() } label: {
+                    DashTile(icon: "checkmark.shield.fill", palette: .green, title: "Контроль качества", subtitle: "Отмечено пунктов: \(store.checklistDone.count)")
+                }
+                NavigationLink { ObjectPassportView() } label: {
+                    DashTile(icon: "list.clipboard.fill", palette: .teal, title: "Паспорт объекта", subtitle: "Адрес, площадь, этап и заметки")
+                }
+            }
+            .buttonStyle(PremiumCardPressStyle())
+        }
+    }
+}
+
+/// Заголовок карточки сводки: название и ссылка «Все ›».
+struct DashHeader<Destination: View>: View {
+    let title: String
+    var link: String? = nil
+    @ViewBuilder var destination: Destination
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title.tr).font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if let link {
+                NavigationLink { destination } label: {
+                    HStack(spacing: 3) {
+                        Text(link.tr)
+                        Image(systemName: "chevron.right").font(.caption.weight(.bold))
+                    }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// Плитка сетки: объёмная иконка, название, подпись.
+struct DashTile: View {
+    let icon: String
+    let palette: IconPalette
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            GradientIconTile(icon, palette: palette, size: 44)
+            Spacer(minLength: 0)
+            Text(title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
+            Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 142, alignment: .topLeading)
+        .softCard()
     }
 }
 
@@ -300,6 +422,8 @@ struct ObjectDashboard: View {
         try? session.setActive(true, options: .notifyOthersOnDeactivation)
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
+        // Приватность: распознаём на устройстве, когда это возможно.
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
         let input = engine.inputNode
         input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in request.append(buffer) }
         engine.prepare()
@@ -388,36 +512,57 @@ struct VoiceCommandCard: View {
     @State private var typed = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Button { Task { if voice.listening { voice.stop() } else { done = nil; action = nil; await voice.start() } } } label: {
-                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                        .frame(width: 50, height: 50).background(voice.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                Button { Haptics.tap(); Task { if voice.listening { voice.stop() } else { done = nil; action = nil; await voice.start() } } } label: {
+                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Color.white)
+                        .frame(width: 54, height: 54)
+                        .background(voice.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                        .shadow(color: (voice.listening ? Theme.danger : Theme.accent).opacity(0.35), radius: 12, y: 6)
+                        .symbolEffect(.pulse, isActive: voice.listening)
+                        .contentTransition(.symbolEffect(.replace))
                 }
+                .buttonStyle(PressScaleStyle(scale: 0.92))
                 .accessibilityLabel(voice.listening ? "Остановить" : "Сказать команду")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(voice.listening ? "Слушаю…" : "Скажите или напишите").font(.subheadline.weight(.semibold))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(voice.listening ? "Слушаю…" : "Скажите или напишите").font(.cardTitle)
+                        .foregroundStyle(voice.listening ? Theme.assistant : Theme.ink)
                     Text("«Бюджет полтора миллиона» · «Потратил 20 тысяч на плитку» · «Задача купить клей»").font(.caption2).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if !voice.listening {
                 TextField("Или напишите команду", text: $typed).submitLabel(.done)
-                    .onSubmit { action = VoiceAction.parse(typed, store: store) }
-                    .padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 12))
+                    .onSubmit { withAnimation(.snappy) { action = VoiceAction.parse(typed, store: store) } }
+                    .padding(12).fieldSurface(14)
             }
-            if !voice.text.isEmpty { Text("«\(voice.text)»").font(.footnote).foregroundStyle(Theme.ink) }
+            if !voice.text.isEmpty { Text("«\(voice.text)»").font(.callout.weight(.medium)).foregroundStyle(Theme.ink) }
             if let action {
-                HStack {
-                    Label(action.title.tr, systemImage: "wand.and.stars").font(.footnote.weight(.semibold)).foregroundStyle(Theme.orange)
+                HStack(spacing: 10) {
+                    Label(action.title.tr, systemImage: "wand.and.stars").font(.footnote.weight(.semibold)).foregroundStyle(Theme.assistant)
                     Spacer()
-                    Button("Выполнить") { action.apply(store: store); done = action.title; self.action = nil; typed = ""; voice.text = ""; Haptics.success() }
-                        .font(.footnote.weight(.bold))
+                    Button {
+                        action.apply(store: store); done = action.title; self.action = nil; typed = ""; voice.text = ""; Haptics.success()
+                    } label: {
+                        Text("Выполнить").font(.footnote.weight(.bold)).foregroundStyle(Color.white)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(Theme.accentGradient, in: Capsule())
+                    }
+                    .buttonStyle(.pressScale)
                 }
+                .padding(12)
+                .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            if let done { Label("Готово: \(done)", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
+            if let done {
+                Label("Готово: \(done)", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                    .symbolEffect(.bounce, value: done)
+            }
             if let problem = voice.problem { Text(problem).font(.caption).foregroundStyle(Theme.danger) }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: action)
         .onChange(of: voice.listening) { _, listening in if !listening, !voice.text.isEmpty { action = VoiceAction.parse(voice.text, store: store) } }
     }
 }
@@ -527,19 +672,30 @@ struct ObjectShareCard: View {
     var body: some View {
         let id = store.activeProjectID ?? AppStore.looseWorkID
         let code = ObjectSync.code(id)
-        VStack(alignment: .leading, spacing: 10) {
-            Text("СОВМЕСТНЫЙ ДОСТУП").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                GradientIconTile("person.2.fill", palette: .violet, size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Совместный доступ").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                    Text("Супруг или прораб — в одном объекте").font(.caption).foregroundStyle(Theme.muted)
+                }
+            }
             if let code {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Код объекта").font(.caption).foregroundStyle(Theme.muted)
-                        Text(code).font(.system(.title3, design: .monospaced, weight: .bold))
+                        Text(code).font(.system(.title2, design: .monospaced, weight: .heavy)).foregroundStyle(Theme.ink)
+                            .textSelection(.enabled)
                     }
                     Spacer()
                     ShareLink(item: "Открой наш объект «\(store.projectDisplayName)» в приложении \(Brand.name): Объекты → «Открыть по коду» → \(code)") {
-                        Image(systemName: "square.and.arrow.up").font(.title3)
+                        Image(systemName: "square.and.arrow.up").font(.headline).foregroundStyle(Theme.accent)
+                            .frame(width: 44, height: 44).background(Theme.accentTint, in: Circle())
                     }
+                    .accessibilityLabel("Поделиться")
                 }
+                .padding(14)
+                .background(Theme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 HStack(spacing: 10) {
                     Button { Task { await run { try await ObjectSync.sync(id, store: store); return "Синхронизировано" } } } label: { SecondaryActionLabel(title: busy ? "Синхронизируем…" : "Синхронизировать", icon: "arrow.triangle.2.circlepath") }
                     Button(role: .destructive) { Task { await ObjectSync.leave(id); message = "Совместный доступ выключен" } } label: { SecondaryActionLabel(title: "Выключить", icon: "person.crop.circle.badge.xmark") }
@@ -552,10 +708,13 @@ struct ObjectShareCard: View {
                 }
                 .buttonStyle(PremiumPressStyle()).disabled(busy || !store.inObject)
             }
-            Button { joining = true } label: { Text("Открыть объект по коду").font(.caption.weight(.semibold)) }
-            if let message { Text(message).font(.caption).foregroundStyle(Theme.muted) }
+            Button { joining = true } label: {
+                Label("Открыть объект по коду", systemImage: "key.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
+            .buttonStyle(.plain)
+            if let message { Text(message.tr).font(.caption).foregroundStyle(Theme.muted) }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
         .task(id: store.activeProjectID) { if ObjectSync.code(id) != nil { try? await ObjectSync.sync(id, store: store) } }
         .alert("Открыть по коду", isPresented: $joining) {
             TextField("8 букв и цифр", text: $joinCode).textInputAutocapitalization(.characters)

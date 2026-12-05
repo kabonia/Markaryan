@@ -156,6 +156,8 @@ final class BillingCenter: ObservableObject {
 struct BillingView: View {
     @ObservedObject private var billing = BillingCenter.shared
     @State private var copied = false
+    /// Выбранное предложение App Store: карточки выбирают, большая кнопка покупает.
+    @State private var selectedProductID: String?
 
     /// Платные функции: ключ прайса, название, пояснение, значок.
     /// Под каким ключом сервер хранит остаток пакета: цены материалов продаются позициями.
@@ -185,6 +187,7 @@ struct BillingView: View {
                 }
                 // Покупки — только когда оплата включена на сервере (пока выключена, всё бесплатно и покупать нечего).
                 if billing.me?.enabled == true {
+                    perksStrip
                     packsCard
                     // Пока везде — оплата через Apple (и в России); ЮKassa подключится позже (server/scripts/enable-yookassa.sh).
                     storeCard
@@ -198,8 +201,9 @@ struct BillingView: View {
                 .buttonStyle(PremiumCardPressStyle())
             }
             .padding(20)
+            .readableWidth(720)
         }
-        .background(Theme.background)
+        .screenBackground()
         .navigationTitle("Тарифы и баланс").helperScreen("Тарифы и баланс").featureIntro(.billing)
         .navigationBarTitleDisplayMode(.inline)
         .task { await billing.refresh() }
@@ -208,25 +212,63 @@ struct BillingView: View {
 
     private var balance: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("БАЛАНС").font(.caption.weight(.semibold)).tracking(1.8).foregroundStyle(Theme.goldLight)
+            Text("БАЛАНС").font(.caption.weight(.heavy)).tracking(1.6).foregroundStyle(.white.opacity(0.78))
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(billing.me?.credits ?? 0)").font(.system(size: 44, weight: .bold, design: .default)).foregroundStyle(.white).monospacedDigit()
-                Text("кредитов").font(.headline).foregroundStyle(.white.opacity(0.8))
+                Text("\(billing.me?.credits ?? 0)").font(.system(size: 46, weight: .heavy)).tracking(-1.2).foregroundStyle(.white).monospacedDigit()
+                    .contentTransition(.numericText(value: Double(billing.me?.credits ?? 0)))
+                    .animation(.snappy, value: billing.me?.credits)
+                Text("кредитов").font(.headline).foregroundStyle(.white.opacity(0.85))
             }
             Text("1 кредит ≈ \(billing.money(1, exact: true)) · на балансе \(billing.money(billing.me?.credits ?? 0))")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.goldLight)
+                .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
             if let plan = billing.me?.plan {
-                Text("\(plan.id == "business" ? "Бизнес" : "Про") до \(String(plan.until.prefix(10)))").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.goldLight)
+                HStack(spacing: 6) {
+                    Image(systemName: "crown.fill").font(.caption.weight(.bold))
+                    Text("\(plan.id == "business" ? "Бизнес" : "Про") до \(String(plan.until.prefix(10)))").font(.subheadline.weight(.bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(.white.opacity(0.18), in: Capsule())
+                .padding(.top, 2)
             } else {
                 Text("Без подписки · \(billing.me?.helperFreePerDay ?? 20) вопросов помощнику в день бесплатно").font(.caption).foregroundStyle(.white.opacity(0.8))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(22).padding(.trailing, 74).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(22).padding(.trailing, 78).frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .trailing) {
-            CreditCoin(size: 72).rotationEffect(.degrees(-8)).padding(.trailing, 22)
+            CreditCoin(size: 76).rotationEffect(.degrees(-8)).padding(.trailing, 20)
+                .shadow(color: .black.opacity(0.18), radius: 12, y: 8)
         }
-        .background(Lux.backdrop, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+        .background {
+            ZStack {
+                Theme.heroGradient
+                Circle().fill(Theme.mint.opacity(0.35)).frame(width: 220).blur(radius: 50).offset(x: 120, y: -70)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+        }
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+        .shadow(color: Theme.accent.opacity(0.28), radius: 22, y: 14)
+    }
+
+    /// Что даёт оплата: три главные платные функции объёмными плитками.
+    private var perksStrip: some View {
+        HStack(alignment: .top, spacing: 10) {
+            perk("photo.fill", .violet, "Визуализация")
+            perk("doc.text.fill", .blue, "Смета по документам")
+            perk("house.lodge.fill", .green, "3D‑обмер дома")
+        }
+    }
+
+    private func perk(_ icon: String, _ palette: IconPalette, _ title: String) -> some View {
+        VStack(spacing: 8) {
+            GradientIconTile(icon, palette: palette, size: 46)
+            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14).padding(.horizontal, 6)
+        .softCard(radius: 20)
     }
 
     /// Номер аккаунта (и автопродление, если оплата шла картой на сайте).
@@ -258,35 +300,42 @@ struct BillingView: View {
     }
 
     /// USA and the rest: App Store purchases (Apple Pay or the card of the Apple ID).
+    private var selectedProduct: Product? {
+        billing.storeProducts.first { $0.id == selectedProductID }
+            ?? billing.storeProducts.first { Self.hasFreeTrial($0) }
+            ?? billing.storeProducts.first
+    }
+
+    private var ctaTitle: String {
+        guard let product = selectedProduct else { return "Купить" }
+        if billing.trialEligible, Self.hasFreeTrial(product) { return "Попробовать бесплатно" }
+        return String(format: "Купить за %@".tr, priceText(product))
+    }
+
     private var storeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("ПОДПИСКИ И КРЕДИТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
             if billing.storeProducts.isEmpty {
-                Text("Загружаем предложения App Store…").font(.subheadline).foregroundStyle(Theme.muted)
+                VStack(spacing: 10) {
+                    SkeletonBlock(height: 74, radius: 18)
+                    SkeletonBlock(height: 74, radius: 18)
+                    Text("Загружаем предложения App Store…").font(.subheadline).foregroundStyle(Theme.muted)
+                }
             }
             ForEach(billing.storeProducts, id: \.id) { product in
-                let item = billing.me?.products.first { $0.apple == product.id }
-                Button { Task { await billing.buy(product) } } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ProductBadge(item: item)
-                            Text(product.displayName).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                            Text((AppLanguage.isRussian ? item?.includes : nil) ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
-                            if let trial = trialLine(product) {
-                                Text(trial).font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
-                            }
-                        }
-                        Spacer()
-                        Text(priceText(product)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 14).padding(.vertical, 9).background(Theme.accentGradient, in: Capsule())
-                    }
-                    .padding(14).panelCard(18)
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                .disabled(billing.busy)
+                planCard(product, selected: product.id == selectedProduct?.id)
             }
-            Button("Восстановить покупки") { Task { await billing.restore() } }.font(.subheadline.weight(.semibold))
+            if let product = selectedProduct {
+                PrimaryButton(title: ctaTitle, icon: product.subscription != nil ? "crown.fill" : "sparkles") {
+                    Task { await billing.buy(product) }
+                }
+                .disabled(billing.busy)
+                .overlay { if billing.busy { ProgressView().tint(.white) } }
+                .padding(.top, 4)
+            }
+            Button("Восстановить покупки") { Task { await billing.restore() } }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity)
             Text("Подписка продлевается автоматически, пока её не отменят в настройках Apple ID не позднее чем за 24 часа до конца периода.")
                 .font(.caption2).foregroundStyle(Theme.muted)
             if let note = trialNote {
@@ -298,7 +347,50 @@ struct BillingView: View {
             }
             .font(.caption2.weight(.semibold))
         }
-        .padding(18).panelCard(20)
+        .padding(18).panelCard(Theme.Radius.card)
+    }
+
+    /// Карточка предложения: значок, название, состав, пробный период и цена; выбранная — изумрудная рамка.
+    private func planCard(_ product: Product, selected: Bool) -> some View {
+        let item = billing.me?.products.first { $0.apple == product.id }
+        return Button {
+            Haptics.selection()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selectedProductID = product.id }
+        } label: {
+            HStack(spacing: 12) {
+                GradientIconTile(product.subscription != nil ? "crown.fill" : (item?.grants != nil ? "shippingbox.fill" : "circle.hexagongrid.fill"),
+                                 palette: product.subscription != nil ? .violet : (item?.grants != nil ? .orange : .amber), size: 44)
+                VStack(alignment: .leading, spacing: 4) {
+                    ProductBadge(item: item)
+                    Text(product.displayName).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text((AppLanguage.isRussian ? item?.includes : nil) ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                    if let trial = trialLine(product) {
+                        Text(trial).font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                    }
+                }
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 8) {
+                    ZStack {
+                        Circle().strokeBorder(Theme.ink.opacity(0.16), lineWidth: 2).opacity(selected ? 0 : 1)
+                        Circle().fill(Theme.accentGradient)
+                            .overlay(Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white))
+                            .scaleEffect(selected ? 1 : 0.3).opacity(selected ? 1 : 0)
+                    }
+                    .frame(width: 24, height: 24)
+                    Text(priceText(product)).font(.subheadline.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(selected ? Theme.accent : Theme.ink)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+            .padding(14)
+            .background(selected ? Theme.accentTint.opacity(0.55) : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 2 : 1))
+        }
+        .buttonStyle(PremiumCardPressStyle())
+        .disabled(billing.busy)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: Подписка: период, пробный период, ссылки (требования App Store к экрану подписки)
@@ -346,7 +438,7 @@ struct BillingView: View {
                 Text("ВАШИ ПАКЕТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
                 ForEach(BillingView.functions.filter { (packs[BillingView.packKey($0.key)] ?? 0) > 0 && $0.title != "План квартиры по картинке" }, id: \.title) { item in
                     HStack(spacing: 10) {
-                        Image(systemName: item.icon).font(.subheadline).foregroundStyle(Theme.orange).frame(width: 26)
+                        GradientIconTile(item.icon, palette: .orange, size: 30)
                         Text(item.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
                         Spacer()
                         PackTag(count: packs[item.key] ?? 0)
@@ -364,8 +456,7 @@ struct BillingView: View {
             ForEach(BillingView.functions, id: \.title) { item in
                 if let credits = billing.credits(for: item.key) {
                     HStack(spacing: 12) {
-                        Image(systemName: item.icon).font(.subheadline).foregroundStyle(Theme.orange)
-                            .frame(width: 32, height: 32).background(Theme.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+                        GradientIconTile(item.icon, palette: IconPalette.cycle(BillingView.functions.firstIndex { $0.title == item.title } ?? 0), size: 34)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             Text(item.note.tr).font(.caption2).foregroundStyle(Theme.muted)

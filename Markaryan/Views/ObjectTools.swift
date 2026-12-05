@@ -82,14 +82,15 @@ struct ObjectPurchaseView: View {
                             Button { toggle(line) } label: {
                                 HStack(alignment: .top, spacing: 12) {
                                     Image(systemName: bought.contains(line.id) ? "checkmark.circle.fill" : "circle").font(.title3)
-                                        .foregroundStyle(bought.contains(line.id) ? Theme.success : Theme.muted)
+                                        .foregroundStyle(bought.contains(line.id) ? Theme.success : Theme.faint)
+                                        .contentTransition(.symbolEffect(.replace))
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(line.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).strikethrough(bought.contains(line.id))
-                                        if let packs = line.packs, let pack = line.pack { Text("Купить: \(packs) × \(pack.tr)").font(.caption.weight(.semibold)).foregroundStyle(Theme.orange) }
+                                        if let packs = line.packs, let pack = line.pack { Text("Купить: \(packs) × \(pack.tr)").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
                                         Text(line.from.joined(separator: ", ")).font(.caption2).foregroundStyle(Theme.muted)
                                     }
                                     Spacer()
-                                    Text("\(CalculationEngine.format((line.quantity * 10).rounded() / 10)) \(line.unit.tr)").font(.subheadline.weight(.bold).monospacedDigit())
+                                    Text("\(CalculationEngine.format((line.quantity * 10).rounded() / 10)) \(line.unit.tr)").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.ink)
                                 }
                                 .padding(.vertical, 10)
                             }
@@ -97,7 +98,7 @@ struct ObjectPurchaseView: View {
                             Divider()
                         }
                     }
-                    .padding(.horizontal, 16).panelCard(16)
+                    .padding(.horizontal, 16).softCard()
                     Text("Куплено \(bought.intersection(Set(lines.map(\.id))).count) из \(lines.count)").font(.caption).foregroundStyle(Theme.muted)
                     ShareLink(item: ObjectPurchase.text(lines, object: store.projectDisplayName, bought: bought)) { SecondaryActionLabel(title: "Отправить список", icon: "square.and.arrow.up") }
                         .buttonStyle(PremiumPressStyle())
@@ -112,7 +113,7 @@ struct ObjectPurchaseView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Закупка объекта").navigationBarTitleDisplayMode(.inline).featureIntro(.purchase)
         .onAppear { bought = Set(UserDefaults.standard.stringArray(forKey: key) ?? []) }
     }
@@ -130,21 +131,23 @@ struct ObjectPurchaseView: View {
     }
 
     private func toggle(_ line: PurchaseLine) {
-        if bought.contains(line.id) { bought.remove(line.id) } else { bought.insert(line.id); Haptics.tap() }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            if bought.contains(line.id) { bought.remove(line.id) } else { bought.insert(line.id); Haptics.success() }
+        }
         UserDefaults.standard.set(Array(bought), forKey: key)
     }
 
     private func priceCard(_ estimate: MarketEstimate) -> some View {
         let total = estimate.items.reduce(0) { $0 + $1.total }
         return VStack(alignment: .leading, spacing: 10) {
-            Text("ЦЕНЫ · \(estimate.city.uppercased())").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            KickerLabel("Цены · \(estimate.city)", icon: "rublesign.circle")
             VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
             ForEach(estimate.items) { row in
                 HStack { Text(row.name.tr).font(.footnote); Spacer(); Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit()) }
                 PriceSourceLinks(sources: row.sources ?? [], hasPrice: row.hasPrice)
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
     private func findPrices() async {
@@ -170,17 +173,18 @@ struct VariantsRow: View {
     var body: some View {
         HStack(spacing: 8) {
             variant("Эконом", low, Theme.sage)
-            variant("Средний", typical, Theme.orange)
-            variant("Премиум", high, Theme.gold)
+            variant("Средний", typical, Theme.accent)
+            variant("Премиум", high, IconPalette.violet.deep)
         }
     }
     private func variant(_ title: String, _ value: Double, _ color: Color) -> some View {
         VStack(spacing: 4) {
             Text(title.tr).font(.caption2.weight(.bold)).foregroundStyle(color)
-            Text(CalculationEngine.money(value)).font(.subheadline.weight(.bold)).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
+            Text(CalculationEngine.money(value)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 10)
-        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color.opacity(0.18), lineWidth: 1))
     }
 }
 
@@ -377,17 +381,17 @@ struct ObjectToolsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ВЕСЬ ОБЪЕКТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            SectionHeader("Весь объект")
             NavigationLink { ObjectPurchaseView() } label: {
-                AppTabRow(icon: "cart.fill", title: "Закупка объекта", subtitle: "Материалы всех комнат и расчётов одним списком, с ценами и отметкой «куплено»")
+                AppTabRow(icon: "cart.fill", title: "Закупка объекта", subtitle: "Материалы всех комнат и расчётов одним списком, с ценами и отметкой «куплено»", palette: .orange)
             }
             .buttonStyle(PremiumCardPressStyle())
             Button { if let url = ObjectKit.pdf(store: store) { kit = SharedFile(url: url); Haptics.success() } } label: {
-                AppTabRow(icon: "doc.richtext.fill", title: "Комплект объекта (PDF)", subtitle: "Картинки, планы, размеры, материалы, сметы и бюджет — одним файлом")
+                AppTabRow(icon: "doc.richtext.fill", title: "Комплект объекта (PDF)", subtitle: "Картинки, планы, размеры, материалы, сметы и бюджет — одним файлом", palette: .blue)
             }
             .buttonStyle(PremiumCardPressStyle())
             NavigationLink { TendersListView() } label: {
-                AppTabRow(icon: "person.3.sequence.fill", title: "Тендеры подрядчиков", subtitle: "Цены бригад по вашей точной смете, сравнение и рейтинг по замерам")
+                AppTabRow(icon: "person.3.sequence.fill", title: "Тендеры подрядчиков", subtitle: "Цены бригад по вашей точной смете, сравнение и рейтинг по замерам", palette: .violet)
             }
             .buttonStyle(PremiumCardPressStyle())
             ContractorLinkButton(title: store.projectDisplayName, text: { ObjectKit.text(store: store) }, images: { Array(ObjectKit.pictures(store: store).prefix(4)) })
