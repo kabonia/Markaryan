@@ -14,7 +14,7 @@ struct IdeasGalleryView: View {
                 out.append(IdeaPicture(image: frame.image, title: room))
             }
         }
-        for frame in DemoRenders.house ?? [] { out.append(IdeaPicture(image: frame.image, title: "Дом на закате")) }
+        for frame in DemoRenders.house ?? [] { out.append(IdeaPicture(image: frame.image, title: "Дом в соснах")) }
         return out
     }
 

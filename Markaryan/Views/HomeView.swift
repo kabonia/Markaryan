@@ -961,7 +961,7 @@ struct HomeLiveWalk: Identifiable {
 
 struct HomeShowcaseCarousel: View {
     enum Slide: Int, CaseIterable, Identifiable, Hashable {
-        case cinema, live360, studio, house, design, finish, documents, capture, count
+        case house, cinema, live360, studio, design, finish, documents, capture, count
         var id: Int { rawValue }
         var kicker: String {
             switch self {

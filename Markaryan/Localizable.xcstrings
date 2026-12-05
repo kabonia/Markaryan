@@ -135928,6 +135928,29 @@
           }
         }
       }
+    },
+    "Дом в соснах": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House in the Pines"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casa entre pinos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "松林之家"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
