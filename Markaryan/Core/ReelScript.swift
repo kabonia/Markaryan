@@ -276,6 +276,12 @@ enum ReelEase {
         let t = min(max(x, 0), 1)
         return t * t * (3 - 2 * t)
     }
+    /// Небольшой перелёт и возврат — «выпрыгивание» знака.
+    static func back(_ x: Double) -> Double {
+        let t = min(max(x, 0), 1) - 1
+        let k = 1.70158
+        return 1 + t * t * ((k + 1) * t + k)
+    }
     /// Быстрый старт, мягкая остановка — для появления надписей.
     static func out(_ x: Double) -> Double {
         let t = min(max(x, 0), 1)

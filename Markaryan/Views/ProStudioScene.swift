@@ -10,6 +10,8 @@ struct StudioRoom: Identifiable {
     /// Поворот (рад, x к y) и сдвиг: координаты комнаты → координаты квартиры.
     let turn: Double
     let shift: PlanPoint
+    /// +1 при каждой правке плана (2D, «Списком») — отмена по нему понимает, что комнату надо перестроить.
+    var revision = 0
     var id: UUID { plan.id }
 
     var proposalIndex: Int? { proposalID.flatMap { id in plan.proposals.firstIndex { $0.id == id } } }
@@ -27,19 +29,27 @@ struct StudioRoom: Identifiable {
     }
 
     /// Комнаты квартиры (одного этажа) на своих местах; одна комната — как есть. `focus` — комната и концепция, с которой открыли.
-    static func rooms(_ plans: [FloorPlan], focus: (room: UUID, proposal: UUID?)?) -> [StudioRoom] {
+    /// `level` — этаж (nil — этаж комнаты в фокусе). У дома в несколько этажей раскладка общая: этажи стоят друг над другом.
+    static func rooms(_ plans: [FloorPlan], focus: (room: UUID, proposal: UUID?)?, level wanted: Int? = nil) -> [StudioRoom] {
         guard !plans.isEmpty else { return [] }
-        let level = plans.first { $0.id == focus?.room }?.level ?? plans[0].level ?? 0
+        let level = wanted ?? plans.first { $0.id == focus?.room }?.level ?? plans[0].level ?? 0
         let floorPlans = plans.count > 1 ? plans.filter { ($0.level ?? 0) == level } : plans
+        let levels = Set(plans.map { $0.level ?? 0 })
         func chosen(_ plan: FloorPlan) -> UUID? {
             if plan.id == focus?.room, let id = focus?.proposal, plan.proposals.contains(where: { $0.id == id }) { return id }
             return plan.proposals.last?.id
         }
-        guard floorPlans.count > 1 else {
+        guard floorPlans.count > 1 || (levels.count > 1 && !floorPlans.isEmpty) else {
             return floorPlans.map { StudioRoom(plan: $0, proposalID: chosen($0), turn: 0, shift: PlanPoint(x: 0, y: 0)) }
         }
-        let apartment = Apartment(id: floorPlans[0].apartmentID ?? floorPlans[0].id, name: floorPlans[0].apartmentName ?? "", rooms: floorPlans)
-        let laid = apartment.layout.rooms
+        let laid: [ApartmentLayout.Room]
+        if levels.count > 1 {
+            let whole = Apartment(id: plans[0].apartmentID ?? plans[0].id, name: plans[0].apartmentName ?? "", rooms: plans)
+            laid = ApartmentLayout(whole, level: level).rooms
+        } else {
+            let apartment = Apartment(id: floorPlans[0].apartmentID ?? floorPlans[0].id, name: floorPlans[0].apartmentName ?? "", rooms: floorPlans)
+            laid = apartment.layout.rooms
+        }
         return floorPlans.enumerated().map { index, plan in
             let target = laid.first { $0.id == plan.id }?.plan.floorPolygon ?? (laid.indices.contains(index) ? laid[index].plan.floorPolygon : plan.floorPolygon)
             let (turn, shift) = transform(from: plan.floorPolygon, to: target)
@@ -73,7 +83,7 @@ final class ProStudioController: NSObject, ObservableObject {
     enum Mode: String, CaseIterable, Identifiable {
         case inside, outside, plan
         var id: String { rawValue }
-        var title: String { switch self { case .inside: return "Внутри"; case .outside: return "Снаружи"; case .plan: return "План" } }
+        var title: String { switch self { case .inside: return "3D"; case .outside: return "Снаружи"; case .plan: return "2D" } }
     }
 
     enum Tool: String, CaseIterable, Identifiable {
@@ -135,8 +145,14 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     @Published private(set) var rooms: [StudioRoom]
-    @Published var mode: Mode = .inside { didSet { if mode != oldValue { modeChanged() } } }
-    @Published var tool: Tool = .select { didSet { if tool != oldValue { toolChanged() } } }
+    @Published var mode: Mode = .inside { didSet { if mode != oldValue { modeChanged(from: oldValue) } } }
+    /// Старые инструменты (снимки экрана, демо) переводятся в новые панели; в 3D остаются «Выбор» и «Рулетка».
+    @Published var tool: Tool = .select {
+        didSet {
+            guard tool != oldValue else { return }
+            if let mapped = toolChanged() { tool = mapped }
+        }
+    }
     @Published var outTool: OutTool = .facade
     @Published var selection: Selection? { didSet { refreshMarkers() } }
     @Published var focus = 0 { didSet { refreshMarkers() } }
@@ -146,7 +162,18 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published private(set) var areaRoom: Int?
     let labels = StudioLabels()
     private var dragText: String?
-    @Published var evening = false { didSet { if evening != oldValue { buildRooms() } } }
+    @Published var evening = false {
+        didSet {
+            guard evening != oldValue else { return }
+            // Маршруты снимков ставят «вечер» напрямую — ползунок света едет следом.
+            if evening, daylightHour < 19.5 { syncingDaylight = true; daylightHour = 20.5; syncingDaylight = false }
+            if !evening, daylightHour >= 19.5 { syncingDaylight = true; daylightHour = 14; syncingDaylight = false }
+            buildRooms()
+        }
+    }
+    /// Время суток в 3D (6…23): солнце, его цвет и сила; с 19:30 — вечер с тёплыми лампами.
+    @Published var daylightHour = 14.0 { didSet { if daylightHour != oldValue, !syncingDaylight { applyDaylight() } } }
+    private var syncingDaylight = false
     /// Солнце снаружи: час дня 21 июня (6–21).
     @Published var sunHour = 13.0 { didSet { applySun() } }
     /// Размер холста — кадр под вертикальный экран телефона (или iPad).
@@ -156,8 +183,30 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Точка, вокруг которой крутится камера (середина кадра).
     private var pivot = SCNVector3(0, 0, 0)
     @Published private(set) var canUndo = false
+    @Published private(set) var canRedo = false
 
-    let title: String
+    // MARK: Студия как приложение: 2D, панели, слои, этажи, смета
+    @Published var planTool: StudioPlanTool = .select { didSet { if planTool != .select, planTool != oldValue { selection = nil } } }
+    @Published var openingTemplate = PlanEditor.OpeningSpec.window(wall: 0, from: 0)
+    @Published var layers = StudioLayers() { didSet { if layers != oldValue { applyLayers() } } }
+    @Published var panel: StudioPanel?
+    @Published var finishSurface: AssistantSurface = .floor
+    @Published var brush = false
+    @Published var coachStep: Int?
+    @Published var inspectorExpanded = false
+    @Published var toast: String?
+    @Published private(set) var cameraPreset: CameraPreset? = .corner
+    /// +1 при каждой правке, отмене, возврате, смене этажа — ключ кэшей 2D‑холста.
+    @Published private(set) var revision = 0
+    @Published private(set) var level = 0
+    @Published private(set) var estimate = StudioEstimate.empty
+    @Published private(set) var issues: [Int: [LayoutIssue]] = [:]
+    /// Все планы проекта (все этажи); пусто — только комнаты `rooms`.
+    private(set) var plans: [FloorPlan] = []
+    private(set) var levels: [Int] = []
+    var flagged: [Int: Set<Int>] { issues.mapValues { Set($0.flatMap(\.items)) } }
+
+    @Published var title: String
     let scene = SCNScene()
     let camera = SCNNode()
     /// Дом снаружи: свой обмер или пример.
@@ -172,26 +221,42 @@ final class ProStudioController: NSObject, ObservableObject {
     private let sun = SCNNode()
     private let eveningLights = SCNNode()
     private var history: [[StudioRoom]] = []
+    private var redoStack: [[StudioRoom]] = []
+    private var batching = false
     private var dragging = false
     private var rotationBase: Double?
+    /// «От двери»: эта комната строится изнутри (стены целиком).
+    private var eyeRoom: Int?
+    /// «Угол»: какой угол сейчас (0…3), повторное нажатие — следующий.
+    private var corner = 0
+    // Последний выбранный материал каждой поверхности — для кисти.
+    private(set) var lastFloor: FinishFloor?
+    private(set) var lastWall: (paint: FinishSwatch?, pattern: WallFinish?) = (nil, nil)
+    private(set) var lastCeiling: FinishSwatch?
+    private(set) var lastSkirting: String?
 
-    init(rooms: [StudioRoom], title: String, twin: TwinSceneController?, twinIsSample: Bool, startOutside: Bool = false) {
+    init(rooms: [StudioRoom], title: String, twin: TwinSceneController?, twinIsSample: Bool, startOutside: Bool = false,
+         plans: [FloorPlan] = []) {
         self.rooms = rooms
         self.title = title
         self.twin = twin
         self.twinIsSample = twinIsSample
+        self.plans = plans.isEmpty ? rooms.map(\.plan) : plans
         super.init()
+        levels = Array(Set(self.plans.map { $0.level ?? 0 })).sorted()
+        level = rooms.first?.plan.level ?? 0
         setupScene()
         buildRooms()
         frameCamera(top: false)
         applySun()
+        refreshDerived()
         if startOutside || rooms.isEmpty { mode = .outside }
     }
 
     // MARK: Сцена
 
     private func setupScene() {
-        scene.background.contents = UIColor(red: 0.115, green: 0.12, blue: 0.135, alpha: 1)
+        scene.background.contents = Self.dayBackground
         scene.lightingEnvironment.contents = UIColor(white: 0.6, alpha: 1)
         scene.lightingEnvironment.intensity = 0.8
         ambient.light = SCNLight()
@@ -225,12 +290,14 @@ final class ProStudioController: NSObject, ObservableObject {
         roomsNode.childNodes.forEach { $0.removeFromParentNode() }
         for index in rooms.indices { roomsNode.addChildNode(roomNode(index)) }
         applyLight()
+        applyLayers()
         refreshMarkers()
     }
 
     private func roomNode(_ index: Int) -> SCNNode {
         let room = rooms[index]
-        let built = Room3DBuilder.scene(plan: room.plan, proposal: room.proposal, mode: mode == .plan ? .overhead : .top)
+        // Обзор — стены в разрезе; «От двери» — комната изнутри, стены целиком.
+        let built = Room3DBuilder.scene(plan: room.plan, proposal: room.proposal, mode: eyeRoom == index ? .interior : .top)
         let group = SCNNode()
         group.name = "room-\(index)"
         for child in built.rootNode.childNodes {
@@ -252,6 +319,7 @@ final class ProStudioController: NSObject, ObservableObject {
         guard rooms.indices.contains(index) else { return }
         roomsNode.childNode(withName: "room-\(index)", recursively: false)?.removeFromParentNode()
         roomsNode.addChildNode(roomNode(index))
+        applyLayers()
         refreshMarkers()
     }
 
@@ -272,7 +340,7 @@ final class ProStudioController: NSObject, ObservableObject {
         let vfov = Float(camera.camera?.fieldOfView ?? 38) * .pi / 180
         let half = min(vfov / 2, atan(tan(vfov / 2) * Float(aspect)))
         let distance = radius / sin(half) * (top ? 0.92 : 1.0)
-        let (azimuth, elevation): (Float, Float) = top ? (0, 1.5) : (0.42, 0.95)
+        let (azimuth, elevation): (Float, Float) = top ? (0, 1.5) : (0.42 + Float(corner) * .pi / 2, 0.95)
         let direction = SIMD3<Float>(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation))
         let up = lookBasis(from: center + direction * distance, to: center).1
         var ground = SIMD3<Float>(up.x, 0, up.z)
@@ -331,27 +399,61 @@ final class ProStudioController: NSObject, ObservableObject {
 
     // MARK: Режимы и инструменты
 
-    private func modeChanged() {
-        selection = nil
+    private func modeChanged(from old: Mode) {
+        // Выбор общий у 2D и 3D: «в 3D» показывает тот же предмет. Снаружи предметов квартиры нет.
+        if mode == .outside || old == .outside { selection = nil }
         clearMeasure()
-        if mode != .outside { buildRooms() }
+        brush = false
+        // 3D не перестраивается ради 2D: план рисует свой холст. Перестройка — только при входе/выходе «Снаружи».
+        if old == .outside, mode != .outside { buildRooms() }
+        // Ракурс 3D переживает переход 2D ↔ 3D; кадр заново — только при входе и выходе «Снаружи».
+        guard mode == .outside || old == .outside else { return }
         needsFraming = true
         frameIfNeeded()
     }
 
-    private func toolChanged() {
+    /// Старые инструменты → новые панели (маршруты снимков экрана и демо). Возвращает инструмент, который оставить.
+    private func toolChanged() -> Tool? {
         clearMeasure()
         if tool != .select { selection = nil }
+        switch tool {
+        case .select, .measure: return nil
+        case .library: panel = .catalog
+        case .walls: finishSurface = .walls; panel = .finish
+        case .windows: mode = .plan; planTool = .openings
+        case .finish: panel = .finish
+        case .light: break
+        }
+        return .select
     }
 
     // MARK: Свет
 
+    /// Светлая сцена днём (#EDEFF3), сумерки — #2B3140.
+    static let dayBackground = UIColor(red: 0.929, green: 0.937, blue: 0.953, alpha: 1)
+    static let duskBackground = UIColor(red: 0.169, green: 0.192, blue: 0.251, alpha: 1)
+
+    /// Ползунок «Свет»: с 19:30 до 6:30 — вечер (лампы), иначе солнце по часу.
+    private func applyDaylight() {
+        let night = daylightHour >= 19.5 || daylightHour < 6.5
+        if night != evening { evening = night } else { applyLight() }
+    }
+
     private func applyLight() {
         eveningLights.childNodes.forEach { $0.removeFromParentNode() }
-        sun.light?.intensity = evening ? 0 : 650
-        ambient.light?.intensity = evening ? 170 : 300
+        let h = min(19.5, max(6, daylightHour))
+        let phase = Double.pi * (h - 6) / 14
+        let elevation = max(0.12, sin(phase))
+        let azimuth = phase - .pi / 2
+        sun.eulerAngles = SCNVector3(-Float(asin(min(1, elevation))), Float(azimuth), 0)
+        let warm = 1 - elevation
+        sun.light?.color = UIColor(red: 1, green: CGFloat(0.98 - 0.16 * warm), blue: CGFloat(0.95 - 0.33 * warm), alpha: 1)
+        sun.light?.intensity = evening ? 0 : CGFloat(650 * elevation.squareRoot())
+        ambient.light?.intensity = evening ? 170 : CGFloat(220 + 80 * elevation)
         ambient.light?.color = evening ? UIColor(red: 1, green: 0.86, blue: 0.7, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
-        scene.background.contents = evening ? UIColor(red: 0.16, green: 0.17, blue: 0.2, alpha: 1) : UIColor(red: 0.115, green: 0.12, blue: 0.135, alpha: 1)
+        // Фон светлый; к закату — смешение с сумерками.
+        let dusk = evening ? 1.0 : max(0, min(1, (daylightHour - 17.5) / 2))
+        scene.background.contents = Self.blend(Self.dayBackground, Self.duskBackground, dusk)
         scene.lightingEnvironment.intensity = evening ? 0.3 : 0.8
         guard evening else { return }
         for room in rooms {
@@ -369,6 +471,31 @@ final class ProStudioController: NSObject, ObservableObject {
             lamp.position = SCNVector3(Float(middle.x), Float(min(2.4, room.plan.ceilingHeight * 0.85)), Float(middle.y))
             eveningLights.addChildNode(lamp)
         }
+    }
+
+    private static func blend(_ a: UIColor, _ b: UIColor, _ t: Double) -> UIColor {
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0, r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        let k = CGFloat(t)
+        return UIColor(red: r1 + (r2 - r1) * k, green: g1 + (g2 - g1) * k, blue: b1 + (b2 - b1) * k, alpha: 1)
+    }
+
+    /// Слой «Мебель» прячет предметы в 3D.
+    private func applyLayers() {
+        let hidden = !layers.furniture
+        for group in roomsNode.childNodes {
+            for child in group.childNodes where child.name?.hasPrefix("furniture-") == true { child.isHidden = hidden }
+        }
+        // «Потолок и крыша» снаружи — крыша дома.
+        if let twin, twin.roofHidden == layers.ceiling { twin.setRoofHidden(!layers.ceiling) }
+    }
+
+    /// Копия комнат этажа для экспорта (USDZ, GLB) — без меток и камеры.
+    func exportScene() -> SCNScene {
+        let copy = SCNScene()
+        copy.rootNode.addChildNode(roomsNode.clone())
+        return copy
     }
 
     // MARK: Касания
@@ -411,6 +538,7 @@ final class ProStudioController: NSObject, ObservableObject {
 
     func tap(_ point: CGPoint) {
         guard mode != .outside else { return }
+        if brush, paint(at: point) { return }
         if tool == .measure { measureTap(point); return }
         if let hit = furniture(at: point), rooms.indices.contains(hit.room), rooms[hit.room].furniture.indices.contains(hit.item) {
             Haptics.tap()
@@ -550,10 +678,282 @@ final class ProStudioController: NSObject, ObservableObject {
         return rooms[room].plan.proposals.count - 1
     }
 
+    // MARK: Студия: 2D‑холст, голос, этажи, ракурсы, кисть
+
+    /// Касание на плане: предмет — выбрать; пол комнаты — фокус (с кистью — материал на комнату); пустое место — снять выбор.
+    func select(room: Int?, item: Int?) {
+        guard let room, rooms.indices.contains(room) else { selection = nil; return }
+        focus = room
+        if let item, rooms[room].furniture.indices.contains(item) {
+            Haptics.tap()
+            selection = Selection(room: room, item: item)
+            return
+        }
+        selection = nil
+        if brush { _ = applyLastFinish(finishSurface, room: room) }
+    }
+
+    /// Предмет после перетаскивания, поворота или смены размера на плане (один шаг «Отменить»).
+    func replaceFurniture(room: Int, item: Int, with value: DesignFurniture) {
+        guard rooms.indices.contains(room), let index = rooms[room].proposalIndex, rooms[room].furniture.indices.contains(item) else { return }
+        guard rooms[room].furniture[item] != value else { return }
+        pushHistory()
+        rooms[room].plan.proposals[index].furniture[item] = value
+        commit(room)
+    }
+
+    /// План комнаты после правки стен, проёмов или колонн на 2D‑холсте.
+    func replacePlan(room: Int, with plan: FloorPlan) {
+        guard rooms.indices.contains(room) else { return }
+        pushHistory()
+        let chosen = rooms[room].proposalID
+        var updated = plan
+        updated.editedAt = Date()
+        rooms[room].plan = updated
+        rooms[room].proposalID = chosen.flatMap { id in updated.proposals.contains { $0.id == id } ? id : nil } ?? updated.proposals.last?.id
+        rooms[room].revision += 1
+        commit(room)
+    }
+
+    /// Этаж дома: комнаты этого этажа, выбор и история — с чистого листа.
+    func setLevel(_ newLevel: Int) {
+        guard levels.contains(newLevel), newLevel != level || rooms.isEmpty else { return }
+        for index in rooms.indices { syncPlan(index) }
+        let chosen = rooms.reduce(into: [UUID: UUID]()) { result, room in if let id = room.proposalID { result[room.id] = id } }
+        var next = StudioRoom.rooms(plans, focus: nil, level: newLevel)
+        for i in next.indices { if let id = chosen[next[i].id] { next[i].proposalID = id } }
+        selection = nil
+        clearMeasure()
+        eyeRoom = nil
+        rooms = next
+        level = newLevel
+        focus = 0
+        history.removeAll()
+        redoStack.removeAll()
+        canUndo = false
+        canRedo = false
+        buildRooms()
+        revision += 1
+        issues = [:]
+        refreshDerived()
+        needsFraming = true
+        frameIfNeeded()
+    }
+
+    /// Ракурс 3D: сверху, из угла (повторно — следующий угол), от двери (глазами человека).
+    func applyCamera(_ preset: CameraPreset, animated: Bool = true) {
+        guard mode != .outside else { return }
+        if preset == .corner, cameraPreset == .corner { corner = (corner + 1) % 4 }
+        let previousEye = eyeRoom
+        eyeRoom = preset == .door ? (rooms.indices.contains(focus) ? focus : nil) : nil
+        if previousEye != eyeRoom {
+            if let previousEye { rebuildRoom(previousEye) }
+            if let eyeRoom { rebuildRoom(eyeRoom) }
+        }
+        cameraPreset = preset
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = animated ? 0.6 : 0
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        let size = view.map(\.bounds.size).flatMap { $0.width > 10 && $0.height > 10 ? $0 : nil } ?? canvasSize
+        let aspect = size.height > 10 ? size.width / size.height : 0.5
+        switch preset {
+        case .top: frameCamera(top: true, aspect: aspect)
+        case .corner: frameCamera(top: false, aspect: aspect)
+        case .door: frameFromDoor()
+        }
+        SCNTransaction.commit()
+    }
+
+    /// Камера на высоте глаз у входной двери комнаты в фокусе — смотрит в комнату.
+    private func frameFromDoor() {
+        guard rooms.indices.contains(focus) else { return }
+        let room = rooms[focus]
+        let walls = PlanWalls.numbered(room.plan)
+        let b = room.plan.bounds
+        let middle = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
+        var eye2 = middle
+        if let side = walls.first(where: { !$0.doors.isEmpty }), let door = side.doors.first {
+            eye2 = side.point(door.middle, offset: 0.45)
+        } else if let side = walls.max(by: { $0.length < $1.length }) {
+            eye2 = side.point(side.length / 2, offset: 0.45)
+        }
+        let a = room.toApartment(eye2), c = room.toApartment(middle)
+        let eye = SIMD3<Float>(Float(a.x), 1.6, Float(a.y))
+        var target = SIMD3<Float>(Float(c.x), 1.1, Float(c.y))
+        if simd_distance(eye, target) < 0.5 { target += SIMD3<Float>(1, 0, 0) }
+        camera.simdPosition = eye
+        camera.simdOrientation = simd_quatf(simd_float3x3(columns: lookBasis(from: eye, to: target)))
+        pivot = SCNVector3(target.x, target.y, target.z)
+        if let view {
+            view.defaultCameraController.target = pivot
+            view.pointOfView = camera
+        }
+    }
+
+    /// «В 3D»: камера наводится на выбранный предмет (или на комнату в фокусе).
+    func lookAtSelection(animated: Bool = true) {
+        guard mode != .outside else { return }
+        var center: PlanPoint?
+        var radius = 2.2
+        if let s = selection, rooms.indices.contains(s.room), rooms[s.room].furniture.indices.contains(s.item) {
+            let item = rooms[s.room].furniture[s.item]
+            center = rooms[s.room].toApartment(PlanPoint(x: item.x, y: item.y))
+            radius = max(1.6, max(item.width, item.depth) * 1.6)
+        } else if rooms.indices.contains(focus) {
+            let b = rooms[focus].plan.bounds
+            center = rooms[focus].toApartment(PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2))
+            radius = max(2.5, max(b.maxX - b.minX, b.maxY - b.minY) * 0.9)
+        }
+        guard let center else { return }
+        if eyeRoom != nil { let old = eyeRoom; eyeRoom = nil; if let old { rebuildRoom(old) } }
+        cameraPreset = nil
+        let aim = SIMD3<Float>(Float(center.x), 0.4, Float(center.y))
+        let azimuth: Float = 0.42 + Float(corner) * .pi / 2, elevation: Float = 0.8
+        let direction = SIMD3<Float>(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation))
+        let eye = aim + direction * Float(radius * 2.2)
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = animated ? 0.6 : 0
+        camera.simdPosition = eye
+        camera.simdOrientation = simd_quatf(simd_float3x3(columns: lookBasis(from: eye, to: aim)))
+        SCNTransaction.commit()
+        pivot = SCNVector3(aim.x, aim.y, aim.z)
+        view?.defaultCameraController.target = pivot
+    }
+
+    /// Повернуть выбранный на угол (голос: «поверни на 45»); у стены — ровно к ней.
+    func rotateSelected(by degrees: Double) {
+        editSelected { item, room in item = FurnitureEditor.rotated(item, by: degrees, walls: PlanWalls.numbered(room.plan), snap: abs(degrees.truncatingRemainder(dividingBy: 90)) < 0.5) }
+    }
+
+    /// Голос: предмет в комнату `room` у окна, двери, стены или по центру. Возвращает поставленный.
+    @discardableResult func add(_ item: DesignFurniture, room: Int, near: String?) -> DesignFurniture? {
+        guard rooms.indices.contains(room) else { return nil }
+        pushHistory()
+        let index = ensureProposal(room)
+        let placed = StudioPlacement.place(item, near: near, plan: rooms[room].plan, furniture: rooms[room].furniture)
+        rooms[room].plan.proposals[index].furniture.append(placed)
+        let added = rooms[room].furniture.count - 1
+        focus = room
+        commit(room)
+        tool = .select
+        selection = Selection(room: room, item: added)
+        dropAnimation(room: room, item: added)
+        return placed
+    }
+
+    /// iPad: предмет каталога брошен на план — в эту точку (координаты комнаты).
+    func add(_ item: DesignFurniture, room: Int, at point: PlanPoint) {
+        guard rooms.indices.contains(room) else { return }
+        pushHistory()
+        let index = ensureProposal(room)
+        var copy = item
+        copy.x = point.x
+        copy.y = point.y
+        let placed = FurnitureEditor.move(copy, to: point, walls: PlanWalls.numbered(rooms[room].plan), snap: layers.snap)
+        rooms[room].plan.proposals[index].furniture.append(placed)
+        focus = room
+        commit(room)
+        selection = Selection(room: room, item: rooms[room].furniture.count - 1)
+    }
+
+    private func dropAnimation(room: Int, item: Int) {
+        guard mode != .plan, let node = roomsNode.childNode(withName: "room-\(room)", recursively: false)?.childNode(withName: "furniture-\(item)", recursively: false) else { return }
+        let y = node.position.y
+        node.position.y = y + 1.6
+        let fall = SCNAction.moveBy(x: 0, y: -1.6, z: 0, duration: 0.45)
+        fall.timingMode = .easeIn
+        node.runAction(.sequence([fall, .moveBy(x: 0, y: 0.06, z: 0, duration: 0.08), .moveBy(x: 0, y: -0.06, z: 0, duration: 0.1)]))
+    }
+
+    /// «гостин» → номер комнаты этажа; nil — не названа или не нашлась.
+    func roomIndex(named query: String?) -> Int? {
+        guard let query = query?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty else { return nil }
+        let stem = query.count > 5 ? String(query.prefix(query.count - 2)) : query
+        return rooms.indices.first { index in
+            let name = rooms[index].plan.name.lowercased(), local = rooms[index].plan.name.tr.lowercased()
+            return name.contains(stem) || local.contains(stem) || stem.contains(name)
+        }
+    }
+
+    /// Переименовать проект (квартиру или комнату): все планы проекта, затем сохранить каждый.
+    func renameProject(_ name: String) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        title = clean
+        let apartment = rooms.count > 1 || plans.count > 1 || rooms.first?.plan.apartmentID != nil
+        for index in rooms.indices {
+            if apartment { rooms[index].plan.apartmentName = clean } else { rooms[index].plan.name = clean }
+            syncPlan(index)
+        }
+        for i in plans.indices where apartment { plans[i].apartmentName = clean }
+        for plan in plans { onSave?(plan) }
+        revision += 1
+    }
+
+    /// Кисть отделки в 3D: касание пола, стены или потолка — последний выбранный материал этой поверхности.
+    func paint(at point: CGPoint) -> Bool {
+        guard let view else { return false }
+        for hit in view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true]) {
+            var node: SCNNode? = hit.node
+            var room: Int?
+            var isFurniture = false
+            while let current = node {
+                if let name = current.name {
+                    if name.hasPrefix("furniture-") { isFurniture = true }
+                    if name == "studio-mark" { isFurniture = true }
+                    if name.hasPrefix("room-"), let r = Int(name.dropFirst(5)) { room = r; break }
+                }
+                node = current.parent
+            }
+            guard !isFurniture, let room else { continue }
+            let n = hit.worldNormal, y = hit.worldCoordinates.y
+            let surface: AssistantSurface
+            if abs(n.y) > 0.7, y < 0.2 { surface = .floor } else if n.y < -0.7 { surface = .ceiling } else if abs(n.y) < 0.35 { surface = .walls } else { continue }
+            finishSurface = surface
+            if applyLastFinish(surface, room: room) {
+                Haptics.tap()
+                return true
+            }
+            return false
+        }
+        return false
+    }
+
+    /// Последний выбранный материал поверхности — на комнату. false — материал ещё не выбран.
+    @discardableResult func applyLastFinish(_ surface: AssistantSurface, room: Int) -> Bool {
+        switch surface {
+        case .floor: guard let floor = lastFloor else { return false }; setFloor(floor, room: room)
+        case .walls:
+            if let paint = lastWall.paint { setWallPaint(paint, room: room) } else if let pattern = lastWall.pattern { setWallPattern(pattern, room: room) } else { return false }
+        case .ceiling: guard let ceiling = lastCeiling else { return false }; setCeiling(ceiling, room: room)
+        case .skirting: guard let hex = lastSkirting else { return false }; setSkirting(hex, room: room)
+        }
+        focus = room
+        toast = surfaceName(surface).tr + " — " + rooms[room].plan.name.tr
+        return true
+    }
+
+    /// Название поверхности для тостов и панели.
+    func surfaceName(_ surface: AssistantSurface) -> String {
+        switch surface { case .floor: return "Пол"; case .walls: return "Стены"; case .ceiling: return "Потолок"; case .skirting: return "Плинтус" }
+    }
+
+    /// Название текущего материала поверхности для кисти: «Дуб натуральный».
+    func lastFinishName(_ surface: AssistantSurface) -> String? {
+        switch surface {
+        case .floor: return lastFloor?.name
+        case .walls: return lastWall.paint?.name ?? lastWall.pattern?.name
+        case .ceiling: return lastCeiling?.name
+        case .skirting: return lastSkirting.flatMap { hex in ProStudioView.skirtings.first { $0.0 == hex }?.1 }
+        }
+    }
+
     // MARK: Отделка
 
-    func setFloor(_ floor: FinishFloor) {
+    func setFloor(_ floor: FinishFloor, room: Int? = nil) {
+        let focus = room ?? self.focus
         guard rooms.indices.contains(focus) else { return }
+        lastFloor = floor
         pushHistory()
         let index = ensureProposal(focus)
         if let info = FinishNames.floors[floor.id] {
@@ -569,8 +969,10 @@ final class ProStudioController: NSObject, ObservableObject {
         commit(focus)
     }
 
-    func setWallPaint(_ swatch: FinishSwatch) {
+    func setWallPaint(_ swatch: FinishSwatch, room: Int? = nil) {
+        let focus = room ?? self.focus
         guard rooms.indices.contains(focus) else { return }
+        lastWall = (swatch, nil)
         pushHistory()
         let index = ensureProposal(focus)
         rooms[focus].plan.proposals[index].walls.pattern = ""
@@ -580,8 +982,10 @@ final class ProStudioController: NSObject, ObservableObject {
         commit(focus)
     }
 
-    func setWallPattern(_ pattern: WallFinish) {
+    func setWallPattern(_ pattern: WallFinish, room: Int? = nil) {
+        let focus = room ?? self.focus
         guard rooms.indices.contains(focus) else { return }
+        lastWall = (nil, pattern)
         pushHistory()
         let index = ensureProposal(focus)
         rooms[focus].plan.proposals[index].walls.pattern = pattern.id
@@ -591,8 +995,10 @@ final class ProStudioController: NSObject, ObservableObject {
         commit(focus)
     }
 
-    func setCeiling(_ swatch: FinishSwatch) {
+    func setCeiling(_ swatch: FinishSwatch, room: Int? = nil) {
+        let focus = room ?? self.focus
         guard rooms.indices.contains(focus) else { return }
+        lastCeiling = swatch
         pushHistory()
         let index = ensureProposal(focus)
         rooms[focus].plan.proposals[index].ceiling.material = "Потолок: \(swatch.name)"
@@ -601,49 +1007,107 @@ final class ProStudioController: NSObject, ObservableObject {
         commit(focus)
     }
 
-    func setSkirting(_ hex: String) {
+    func setSkirting(_ hex: String, room: Int? = nil) {
+        let focus = room ?? self.focus
         guard rooms.indices.contains(focus) else { return }
+        lastSkirting = hex
         pushHistory()
         let index = ensureProposal(focus)
         rooms[focus].plan.proposals[index].skirting = hex
         commit(focus)
     }
 
-    /// План комнаты поменяли в другом окне (окна и двери) — берём свежий.
+    /// План комнаты поменяли в другом окне (окна и двери, «Списком») — берём свежий; это один шаг «Отменить».
+    /// Не сохраняет: лист уже сохранил.
     func reload(_ plan: FloorPlan) {
         guard let index = rooms.firstIndex(where: { $0.id == plan.id }) else { return }
+        if rooms[index].plan.editedAt != plan.editedAt { pushHistory() }
         rooms[index].plan = plan
+        rooms[index].revision += 1
         if rooms[index].proposalIndex == nil { rooms[index].proposalID = plan.proposals.last?.id }
+        syncPlan(index)
         rebuildRoom(index)
+        revision += 1
+        refreshDerived(rooms: [index])
     }
 
-    // MARK: Сохранение и «Отменить»
+    // MARK: Сохранение, «Отменить» и «Вернуть»
 
     private func pushHistory() {
+        guard !batching else { return }
         history.append(rooms)
         if history.count > 60 { history.removeFirst() }
         canUndo = true
+        redoStack.removeAll()
+        canRedo = false
+    }
+
+    /// Несколько правок — один шаг «Отменить» («Все комнаты» в отделке).
+    func batch(_ body: () -> Void) {
+        pushHistory()
+        batching = true
+        body()
+        batching = false
     }
 
     /// Правка готова: комната перерисовывается и сохраняется (кнопки «Сохранить» нет — как в профессиональных студиях).
     private func commit(_ room: Int) {
         guard rooms.indices.contains(room) else { return }
         if let index = rooms[room].proposalIndex { rooms[room].plan.proposals[index].editedAt = Date() }
+        syncPlan(room)
         rebuildRoom(room)
         onSave?(rooms[room].plan)
+        revision += 1
+        refreshDerived(rooms: [room])
+    }
+
+    /// Копия плана комнаты — в общий список планов проекта (этажи, экспорт).
+    private func syncPlan(_ room: Int) {
+        guard rooms.indices.contains(room) else { return }
+        if let i = plans.firstIndex(where: { $0.id == rooms[room].id }) { plans[i] = rooms[room].plan } else { plans.append(rooms[room].plan) }
+    }
+
+    /// Смета и замечания по расстановке. `rooms: nil` — все комнаты.
+    private func refreshDerived(rooms changed: [Int]? = nil) {
+        estimate = StudioEstimate.make(rooms.map { (plan: $0.plan, proposal: $0.proposal?.placed(in: $0.plan)) })
+        for index in changed ?? Array(rooms.indices) where rooms.indices.contains(index) {
+            if let proposal = rooms[index].proposal {
+                issues[index] = LayoutCheck.issues(plan: rooms[index].plan, furniture: proposal.placed(in: rooms[index].plan).furniture)
+            } else {
+                issues[index] = nil
+            }
+        }
+        if changed == nil { issues = issues.filter { rooms.indices.contains($0.key) } }
     }
 
     func undo() {
         guard let previous = history.popLast() else { return }
-        let changed = rooms.indices.filter { previous.indices.contains($0) && Self.differs(previous[$0], rooms[$0]) }
-        rooms = previous
+        redoStack.append(rooms)
+        restore(previous)
         canUndo = !history.isEmpty
+        canRedo = true
+    }
+
+    func redo() {
+        guard let next = redoStack.popLast() else { return }
+        history.append(rooms)
+        restore(next)
+        canUndo = true
+        canRedo = !redoStack.isEmpty
+    }
+
+    private func restore(_ snapshot: [StudioRoom]) {
+        let changed = rooms.indices.filter { snapshot.indices.contains($0) && Self.differs(snapshot[$0], rooms[$0]) }
+        rooms = snapshot
         if let s = selection, !(rooms.indices.contains(s.room) && rooms[s.room].furniture.indices.contains(s.item)) { selection = nil }
-        for index in changed { rebuildRoom(index); onSave?(rooms[index].plan) }
+        for index in changed { syncPlan(index); rebuildRoom(index); onSave?(rooms[index].plan) }
+        revision += 1
+        refreshDerived()
         Haptics.tap()
     }
 
     private static func differs(_ a: StudioRoom, _ b: StudioRoom) -> Bool {
+        if a.revision != b.revision || a.plan.editedAt != b.plan.editedAt || a.plan.name != b.plan.name { return true }
         if a.proposalID != b.proposalID || a.plan.proposals.count != b.plan.proposals.count { return true }
         for (p, q) in zip(a.plan.proposals, b.plan.proposals) {
             if p.furniture != q.furniture { return true }
@@ -860,6 +1324,27 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 }
 
+/// Лист или боковая панель студии.
+enum StudioPanel: String, Identifiable {
+    case catalog, finish, estimate, info
+    var id: String { rawValue }
+}
+
+extension ProStudioController {
+    enum CameraPreset: String, CaseIterable, Identifiable {
+        case top, corner, door
+        var id: String { rawValue }
+        var title: String { switch self { case .top: return "Сверху"; case .corner: return "Угол"; case .door: return "От двери" } }
+        var icon: String { switch self { case .top: return "square.dashed"; case .corner: return "cube"; case .door: return "door.left.hand.open" } }
+        init(_ camera: AssistantCamera) { switch camera { case .top: self = .top; case .corner: self = .corner; case .door: self = .door } }
+    }
+}
+
+extension ProStudioController.Mode {
+    init(_ mode: AssistantStudioMode) { switch mode { case .plan: self = .plan; case .inside: self = .inside; case .outside: self = .outside } }
+    var assistant: AssistantStudioMode { switch self { case .plan: return .plan; case .inside: return .inside; case .outside: return .outside } }
+}
+
 // MARK: - SceneKit на экране: касание — выбрать или замерить, палец на выбранном — двигать, два пальца — повернуть
 
 struct ProStudioSceneView: UIViewRepresentable {
@@ -877,6 +1362,22 @@ struct ProStudioSceneView: UIViewRepresentable {
             studio.drag(g.location(in: g.view), ended: ended)
         }
 
+        /// Удержание 0,35 с на любом предмете — выбрать и сразу вести по полу.
+        @MainActor @objc func hold(_ g: UILongPressGestureRecognizer) {
+            let point = g.location(in: g.view)
+            switch g.state {
+            case .began:
+                guard studio.tool == .select, let hit = studio.furniture(at: point) else { return }
+                studio.focus = hit.room
+                studio.selection = hit
+                Haptics.tap()
+                studio.drag(point, ended: false)
+            case .changed: studio.drag(point, ended: false)
+            case .ended, .cancelled, .failed: studio.drag(point, ended: true)
+            default: break
+            }
+        }
+
         @MainActor @objc func rotate(_ g: UIRotationGestureRecognizer) {
             let ended = g.state == .ended || g.state == .cancelled
             studio.rotate(by: Double(g.rotation) * 180 / .pi, ended: ended)
@@ -886,6 +1387,7 @@ struct ProStudioSceneView: UIViewRepresentable {
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             MainActor.assumeIsolated { () -> Bool in
                 if g is UIRotationGestureRecognizer { return studio.selection != nil && studio.tool == .select }
+                if g is UILongPressGestureRecognizer { return studio.tool == .select && !studio.brush && studio.furniture(at: g.location(in: g.view)) != nil }
                 guard g is UIPanGestureRecognizer, studio.tool == .select, let selected = studio.selection else { return false }
                 return studio.furniture(at: g.location(in: g.view)) == selected
             }
@@ -920,11 +1422,23 @@ struct ProStudioSceneView: UIViewRepresentable {
         let rotation = UIRotationGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.rotate(_:)))
         rotation.delegate = context.coordinator
         view.addGestureRecognizer(rotation)
+        let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.hold(_:)))
+        hold.minimumPressDuration = 0.35
+        hold.delegate = context.coordinator
+        view.addGestureRecognizer(hold)
         for recognizer in view.gestureRecognizers ?? [] where recognizer !== pan && recognizer is UIPanGestureRecognizer {
             recognizer.require(toFail: pan)
+            // Удержание на предмете — двигать его, а не крутить камеру (не на предмете удержание сразу отпадает).
+            recognizer.require(toFail: hold)
         }
         return view
     }
 
-    func updateUIView(_ view: SCNView, context: Context) {}
+    /// В 2D сцена не рисуется (план рисует свой холст) — батарея и кадры не тратятся.
+    func updateUIView(_ view: SCNView, context: Context) {
+        // Снаружи — сцена дома, в 2D — холст плана: 3D комнат прячется и не рисует кадры.
+        let hidden = studio.mode != .inside
+        if view.isHidden != hidden { view.isHidden = hidden }
+        if view.rendersContinuously == hidden { view.rendersContinuously = !hidden }
+    }
 }

@@ -359,13 +359,13 @@ struct FurnitureEditorView: View {
 
     /// Кнопка поверх холста: значок с подписью на тёмной капсуле; включённая — золотая.
     private func canvasChip(_ title: String, icon: String, active: Bool) -> some View {
-        let ink: Color = active ? Theme.onAccent : Color.white
-        let fill: AnyShapeStyle = active ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.black.opacity(0.55))
+        let ink: Color = active ? Theme.onAccent : Theme.ink
         return Label(title.tr, systemImage: icon)
             .font(.footnote.weight(.semibold)).foregroundStyle(ink)
             .lineLimit(1).minimumScaleFactor(0.75)
             .padding(.horizontal, 12).frame(height: 40)
-            .background(fill, in: Capsule())
+            .background { if active { Capsule().fill(Theme.accentGradient) } }
+            .glassSurface(in: Capsule())
             .tapArea(2)
     }
 
@@ -377,8 +377,8 @@ struct FurnitureEditorView: View {
             text = (measurePoints.isEmpty ? "Рулетка: коснитесь первой точки" : "Коснитесь второй точки").tr
         }
         return Text(text).font(measurePoints.count == 2 ? .title3.weight(.bold).monospacedDigit() : .footnote.weight(.semibold))
-            .foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.black.opacity(0.65), in: Capsule())
+            .foregroundStyle(Theme.ink).padding(.horizontal, 14).padding(.vertical, 8)
+            .glassSurface(in: Capsule())
     }
 
     /// Вкладки вида в большом режиме — те же, что в обычном, но на стекле поверх сцены.
@@ -404,7 +404,7 @@ struct FurnitureEditorView: View {
                     .disabled(history.isEmpty).opacity(history.isEmpty ? 0.5 : 1)
             }
             .padding(6)
-            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .glassCard(radius: 20)
         }
         .frame(maxWidth: 560)
         .padding(.horizontal, 12).padding(.bottom, 30)
@@ -414,7 +414,7 @@ struct FurnitureEditorView: View {
     private func floatingItemCard(_ selected: Int, walls: [WallSide]) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
-                Text(furniture[selected].name.tr).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(2)
+                Text(furniture[selected].name.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 Spacer(minLength: 4)
                 barTile("90°", icon: "rotate.right", label: "Повернуть на 90°") {
                     change { furniture[selected] = FurnitureEditor.rotated(furniture[selected], by: 90, walls: walls, snap: snap) }
@@ -434,7 +434,7 @@ struct FurnitureEditorView: View {
                         ForEach(Self.colors, id: \.0) { hex, name in
                             Button { change { if furniture.indices.contains(selected) { furniture[selected].color = hex } } } label: {
                                 Circle().fill(Color(hex: hex) ?? .gray).frame(width: 26, height: 26)
-                                    .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                                    .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: 1))
                                     .overlay(Circle().strokeBorder(furniture[selected].color == hex ? Theme.gold : .clear, lineWidth: 2).padding(-3))
                             }
                             .buttonStyle(.plain).accessibilityLabel(name.tr)
@@ -447,13 +447,13 @@ struct FurnitureEditorView: View {
                 }
             }
         }
-        .padding(10).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(10).glassCard(radius: 16)
     }
 
     /// Кнопка панели поверх сцены: значок над подписью; главная — золотая.
     private func barTile(_ title: String, icon: String, label: String? = nil, primary: Bool = false, _ action: @escaping () -> Void) -> some View {
-        let ink: Color = primary ? Theme.onAccent : Color.white
-        let fill: AnyShapeStyle = primary ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.12))
+        let ink: Color = primary ? Theme.onAccent : Theme.ink
+        let fill: AnyShapeStyle = primary ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.7))
         let spoken: String = (label ?? title).tr
         return Button { Haptics.tap(); action() } label: {
             VStack(spacing: 3) {
@@ -472,9 +472,9 @@ struct FurnitureEditorView: View {
     /// Пилюля поверх рендера; `flexible: false` — по ширине подписи, чтобы соседней хватило места на цену.
     private func barPill(_ title: String, icon: String, flexible: Bool = true, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(title.tr, systemImage: icon).font(.caption.weight(.bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+            Label(title.tr, systemImage: icon).font(.caption.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 12).padding(.vertical, 11).frame(maxWidth: flexible ? .infinity : nil)
-                .background(.black.opacity(0.55), in: Capsule())
+                .glassSurface(in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -483,12 +483,12 @@ struct FurnitureEditorView: View {
     private func noticeView(_ text: String) -> some View {
         Button { withAnimation(.easeOut(duration: 0.2)) { notice = nil } } label: {
             HStack(alignment: .top, spacing: 10) {
-                Text(text.tr).font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.leading)
+                Text(text.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.7)).padding(.top, 3)
+                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted).padding(.top, 3)
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .glassCard(radius: 14)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 24)
@@ -497,13 +497,17 @@ struct FurnitureEditorView: View {
 
     private func busy(_ text: String, detail: String? = nil) -> some View {
         VStack(spacing: 12) {
-            ProgressView().tint(Theme.goldLight).controlSize(.large)
-            Text(text.tr).font(.headline).foregroundStyle(.white)
+            ProgressView().tint(Theme.accent).controlSize(.large)
+            Text(text.tr).font(.headline).foregroundStyle(Theme.ink)
             if let detail {
-                Text(detail.tr).font(.footnote).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center)
+                Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.6))
+        .padding(.horizontal, 26).padding(.vertical, 22)
+        .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: Theme.glassShadow, radius: 18, y: 10)
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.18))
     }
 
     // MARK: По фото: ИИ понимает, что это, — поставить в комнату, на стены или пол, на предмет или на рендер
@@ -684,7 +688,8 @@ struct FurnitureEditorView: View {
     @ViewBuilder private func renderCanvas(_ plan: FloorPlan, _ shown: DesignProposal) -> some View {
         GeometryReader { geo in
             ZStack {
-                Color.black
+                // Фото рендера — на тёмной подложке; пустое состояние — светлое.
+                (renders.indices.contains(renderIndex) ? Color.black : Theme.background)
                 if renders.indices.contains(renderIndex) {
                     let image = renders[renderIndex]
                     let rect = Self.fitted(image.size, in: geo.size)
@@ -713,15 +718,15 @@ struct FurnitureEditorView: View {
                     }
                 } else {
                     VStack(spacing: 14) {
-                        Image(systemName: "sparkles").font(.system(size: 40)).foregroundStyle(Theme.goldLight)
+                        Image(systemName: "sparkles").font(.system(size: 40)).foregroundStyle(Theme.accent)
                         Text("Рендер комнаты — как фото. Потом коснитесь любого места на нём, чтобы заменить предмет или материал, в том числе по вашему фото.")
-                            .font(.subheadline).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 24)
+                            .font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).padding(.horizontal, 24)
                         PrimaryButton(title: "Сделать рендер", icon: "sparkles") { makeRender(plan, shown) }
                             .frame(maxWidth: 420)
                             .padding(.horizontal, 24)
                         // Цена и время — до нажатия.
                         PaidNote(kind: "imageEdit")
-                        Text("Обычно 30–60 секунд").font(.caption).foregroundStyle(.white.opacity(0.6))
+                        Text("Обычно 30–60 секунд").font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
                 if renderBusy { busy("Рисуем рендер…", detail: "Обычно 30–60 секунд") }
@@ -1699,6 +1704,9 @@ struct OpeningFormView: View {
                 Section { Button("Удалить", role: .destructive) { onDelete(); dismiss() } }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .tint(Theme.accent)
         .navigationTitle(isNew ? (initial.kind == .window ? "Новое окно" : "Новая дверь") : "Проём")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

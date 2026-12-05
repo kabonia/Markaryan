@@ -240,6 +240,30 @@ enum ScreenshotRoute {
             NavigationStack { ShoppingListView(demo: ShoppingList(projectKey: "demo-empty", title: "")) }
         } else if route == "barcode" {
             BarcodeScannerView { _ in }
+        } else if route == "studio-2d" {
+            StudioDemoRoute(state: "2d")
+        } else if route == "studio-2d-walls" {
+            StudioDemoRoute(state: "2d-walls")
+        } else if route == "studio-2d-openings" {
+            StudioDemoRoute(state: "2d-openings")
+        } else if route == "studio-2d-measure" {
+            StudioDemoRoute(state: "2d-measure")
+        } else if route == "studio-2d-columns" {
+            StudioDemoRoute(state: "2d-columns")
+        } else if route == "studio-2d-level2" {
+            StudioDemoRoute(state: "2d-level2")
+        } else if route == "studio-3d" {
+            StudioDemoRoute(state: "3d")
+        } else if route == "studio-catalog" {
+            StudioDemoRoute(state: "catalog")
+        } else if route == "studio-finish" {
+            StudioDemoRoute(state: "finish")
+        } else if route == "studio-estimate" {
+            StudioDemoRoute(state: "estimate")
+        } else if route == "studio-inspector" {
+            StudioDemoRoute(state: "inspector")
+        } else if route == "studio-outside" {
+            StudioDemoRoute(state: "outside")
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

@@ -515,10 +515,6 @@ private struct AssistantPresentations: ViewModifier {
 
     /// Студия: демо‑проект или выбранный план/квартира.
     @ViewBuilder private func studioScreen(_ request: StudioRequest) -> some View {
-        if request.demo {
-            ProStudioScreen()
-        } else {
-            ProStudioScreen(planID: request.planID, apartmentID: request.apartmentID)
-        }
+        ProStudioScreen(request: request)
     }
 }

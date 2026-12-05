@@ -60,3 +60,11 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
 "$OUT/markaryan-shopping-tests"
+
+# Студия 2D: привязки, размеры, проёмы и колонны на плане.
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/StudioPlan/main.swift -o "$OUT/markaryan-studioplan-tests"
+"$OUT/markaryan-studioplan-tests"
+
+# Студия: живая смета по ценам, отделка и мебель.
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" Tests/Studio/main.swift -o "$OUT/markaryan-studio-tests"
+"$OUT/markaryan-studio-tests"
