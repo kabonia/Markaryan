@@ -13,6 +13,7 @@ extension FloorPlan {
         plan.segments = segments.map { var segment = $0; segment.start = move(segment.start); segment.end = move(segment.end); return segment }
         plan.floorPolygon = floorPolygon.map(move)
         plan.objects = objects.map { var object = $0; object.center = move(object.center); object.rotation += turn; return object }
+        plan.columns = columns.map { $0.moved(turn: turn, shift: shift) }
         plan.proposals = proposals.map { proposal in
             var moved = proposal
             moved.furniture = proposal.furniture.map { item in

@@ -135537,6 +135537,397 @@
           }
         }
       }
+    },
+    "«%@» заходит на колонну — сдвиньте его": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” overlaps a column — move it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» invade una columna: muévelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”压到了柱子上——请移开"
+          }
+        }
+      }
+    },
+    "«%@» заходит на пилон — сдвиньте его": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” overlaps a pilaster — move it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» invade una pilastra: muévelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”压到了壁柱上——请移开"
+          }
+        }
+      }
+    },
+    "Колонны и пилоны": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Columns and pilasters"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Columnas y pilastras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柱子和壁柱"
+          }
+        }
+      }
+    },
+    "Стороны колонн и пилонов под отделку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Column and pilaster sides to finish"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caras de columnas y pilastras a revestir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需装修的柱子和壁柱侧面"
+          }
+        }
+      }
+    },
+    "двери ×2, окна ×3, углы колонн и пилонов на всю высоту, остальные наружные углы — уточните": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "doors ×2, windows ×3, column and pilaster corners full height, other outside corners — please confirm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "puertas ×2, ventanas ×3, esquinas de columnas y pilastras a toda la altura, otras esquinas exteriores: confírmalo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门洞 ×2、窗洞 ×3、柱子和壁柱阳角通高；其他阳角数量请核实"
+          }
+        }
+      }
+    },
+    "периметр без дверей, вокруг колонн и пилонов + 5 %": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "perimeter excluding door openings, around columns and pilasters + 5%"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "perímetro menos el ancho de las puertas, alrededor de columnas y pilastras + 5 %"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "周长（扣除门洞宽度，含柱子和壁柱四周）+ 5%"
+          }
+        }
+      }
+    },
+    "по углам комнаты, колонн и пилонов и у дверей": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "at room, column and pilaster corners and doorways"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en las esquinas de la habitación, de columnas y pilastras y junto a las puertas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于房间、柱子和壁柱的转角以及门口"
+          }
+        }
+      }
+    },
+    "Колонны и пилоны остались на своих местах — мебель стоит вокруг них.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The columns and pilasters stay where they are — the furniture stands around them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las columnas y pilastras se quedan en su sitio: los muebles se colocan alrededor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柱子和壁柱保持原位——家具摆放在它们周围。"
+          }
+        }
+      }
+    },
+    "Пилон": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pilaster"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pilastra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壁柱"
+          }
+        }
+      }
+    },
+    "8. Колонны и пилоны — несущие конструкции: не демонтировать, не штробить и не ослаблять. Размеры и привязки к стенам — на обмерном плане, уточнить по месту.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8. Columns and pilasters are load-bearing: do not demolish, chase or weaken them. Sizes and distances to the walls are on the measured plan; verify on site."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8. Las columnas y pilastras son estructurales: no demolerlas, no rozarlas ni debilitarlas. Medidas y distancias a las paredes: en el plano de levantamiento; verificar en obra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8. 柱子和壁柱为承重结构：不得拆除、开槽或削弱。尺寸及与墙体的定位见测绘平面图，现场复核。"
+          }
+        }
+      }
+    },
+    "— колонна (в разрезе), размер в мм": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— column (in section), size in mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— columna (en sección), medida en mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— 柱子（剖切），尺寸单位 mm"
+          }
+        }
+      }
+    },
+    "— пилон у стены (в разрезе), размер в мм": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— pilaster at a wall (in section), size in mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— pilastra junto a la pared (en sección), medida en mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— 靠墙壁柱（剖切），尺寸单位 mm"
+          }
+        }
+      }
+    },
+    "— скан видел не все стороны: размер сверить рулеткой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— the scan did not see every side: check the size with a tape measure"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— el escaneo no vio todos los lados: comprueba la medida con cinta métrica"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— 扫描未看到所有侧面：请用卷尺核对尺寸"
+          }
+        }
+      }
+    },
+    "в т. ч. колонны и пилоны": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "incl. columns and pilasters"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "incl. columnas y pilastras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其中：柱子和壁柱"
+          }
+        }
+      }
+    },
+    "Стороны колонн и пилонов — как стены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Column and pilaster sides — as the walls"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caras de columnas y pilastras: como las paredes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柱子和壁柱侧面——同墙面"
+          }
+        }
+      }
+    },
+    "Плинтус вокруг колонн": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baseboard around columns"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zócalo alrededor de las columnas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柱子周围踢脚线"
+          }
+        }
+      }
+    },
+    "%lld шт., не штробить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pcs, do not chase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld uds., no rozar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个，不得开槽"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

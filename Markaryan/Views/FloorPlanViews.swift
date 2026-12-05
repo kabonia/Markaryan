@@ -4,7 +4,7 @@ import Photos
 
 // MARK: - Top-down plan drawing
 
-/// Architectural top view: floor, walls, windows, doors with swing arcs, wall lengths,
+/// Architectural top view: floor, walls, windows, doors with swing arcs, wall lengths, columns and pilasters,
 /// scanned furniture and (optionally) the AI concept with zones and furniture.
 struct FloorPlanCanvas: View {
     let plan: FloorPlan
@@ -143,6 +143,8 @@ struct FloorPlanCanvas: View {
                     }
                 }
             }
+            // Колонны и пилоны — несущие, как стены: поверх стен, тем же цветом.
+            drawColumns(context, viewport: viewport)
             // Wall lengths
             if showDimensions && !compact {
                 let center = pt((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2)
@@ -339,6 +341,82 @@ struct PlanMaterialsView: View {
 }
 
 extension FloorPlanCanvas {
+    /// Янтарный «?» у колонны, размер которой скан видел не со всех сторон.
+    private static let checkAmber = Color(red: 0.96, green: 0.72, blue: 0.25)
+
+    /// Колонны и пилоны: залиты цветом стен, круглая — кругом. В крупном плане рядом — мелкий размер в сантиметрах
+    /// («40×40», «⌀30») со стороны комнаты, а у колонны, которую стоит сверить рулеткой, — янтарный кружок «?».
+    func drawColumns(_ context: GraphicsContext, viewport: PlanViewport) {
+        for column in plan.columns {
+            context.fill(columnPath(column, viewport: viewport), with: .color(ink))
+            guard !compact else { continue }
+            let direction = columnLabelDirection(column)
+            let reach = columnReach(column, along: direction)
+            let edge = viewport.screen(column.center + direction * reach)
+            let gap = 3.0
+            let at = CGPoint(x: edge.x + direction.x * gap, y: edge.y + direction.y * gap)
+            let label = Text(Self.columnSize(column)).font(.system(size: 7.5, weight: .semibold).monospacedDigit()).foregroundColor(ink.opacity(0.55))
+            context.draw(label, at: at, anchor: Self.anchor(for: direction))
+            if column.needsCheck { drawCheckBadge(context, column: column, viewport: viewport) }
+        }
+    }
+
+    private func columnPath(_ column: PlanColumn, viewport: PlanViewport) -> Path {
+        if column.shape == .round {
+            let center = viewport.screen(column.center)
+            let radius = column.width / 2 * viewport.scale
+            return Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        }
+        var path = Path()
+        path.addLines(column.footprint.map { point -> CGPoint in
+            let s = viewport.screen(point)
+            return CGPoint(x: s.x, y: s.y)
+        })
+        path.closeSubpath()
+        return path
+    }
+
+    /// Подпись — со стороны комнаты: у пилона — от стены, у отдельной колонны — снизу (у нижней стены — сверху).
+    private func columnLabelDirection(_ column: PlanColumn) -> PlanPoint {
+        if column.attached && column.shape == .box { return column.rect.axisY }
+        let down = PlanPoint(x: 0, y: 1)
+        let below = column.center + down * (columnReach(column, along: down) + 0.3)
+        return plan.contains(below) ? down : PlanPoint(x: 0, y: -1)
+    }
+
+    /// Насколько колонна выступает от центра в сторону `direction` (единичный вектор), м.
+    private func columnReach(_ column: PlanColumn, along direction: PlanPoint) -> Double {
+        if column.shape == .round { return column.width / 2 }
+        let rect = column.rect
+        return abs(direction.dot(rect.axisX)) * column.width / 2 + abs(direction.dot(rect.axisY)) * column.depth / 2
+    }
+
+    /// Текст отходит от колонны: справа от неё — прижат левым краем, снизу — верхним и т. д.
+    private static func anchor(for direction: PlanPoint) -> UnitPoint {
+        if abs(direction.x) > abs(direction.y) { return direction.x > 0 ? .leading : .trailing }
+        return direction.y > 0 ? .top : .bottom
+    }
+
+    /// «40×40» у прямоугольной, «⌀30» у круглой — сантиметрами, как меряют рулеткой.
+    static func columnSize(_ column: PlanColumn) -> String {
+        let width = Int((column.width * 100).rounded())
+        if column.shape == .round { return "⌀\(width)" }
+        return "\(width)×\(Int((column.depth * 100).rounded()))"
+    }
+
+    /// Маленький янтарный кружок «?» на правом верхнем углу колонны.
+    private func drawCheckBadge(_ context: GraphicsContext, column: PlanColumn, viewport: PlanViewport) {
+        let points = column.footprint.map { viewport.screen($0) }
+        let right = points.map(\.x).max() ?? 0
+        let top = points.map(\.y).min() ?? 0
+        let size = 11.0
+        let circle = CGRect(x: right - size / 2, y: top - size / 2, width: size, height: size)
+        context.fill(Path(ellipseIn: circle), with: .color(Self.checkAmber))
+        context.stroke(Path(ellipseIn: circle), with: .color(paper), lineWidth: 1.2)
+        let mark = Text("?").font(.system(size: 8, weight: .heavy)).foregroundColor(ink)
+        context.draw(mark, at: CGPoint(x: circle.midX, y: circle.midY))
+    }
+
     /// Лестница на плане: ступени поперёк марша и стрелка вверх (к задней кромке).
     func stairs(_ item: DesignFurniture, pt: (Double, Double) -> CGPoint, scale: CGFloat) -> Path {
         let rect = item.footprint

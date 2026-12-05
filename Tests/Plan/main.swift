@@ -874,4 +874,218 @@ if let manualL = FloorPlanBuilder.manual(name: "Гостиная", width: 6, dep
 check(FloorPlanBuilder.manual(name: "x", width: 0.5, depth: 3) == nil, "Too small a room is refused")
 check(FloorPlanBuilder.manual(name: "x", width: 4, depth: 3, ceilingHeight: 9) == nil, "Too high a ceiling is refused")
 
+// MARK: Колонны и пилоны: правка руками, сверка с рулеткой, переносы вместе с комнатой
+
+// Колонна посреди спальни 4 × 3: встаёт, пол под ней не считается, её стороны — стены под отделку.
+let colOne = PlanColumn(center: PlanPoint(x: 2, y: 1.5), width: 0.4, depth: 0.4)
+let colBase = try PlanEditor.addColumn(bedroom, colOne)
+check(colBase.columns.count == 1 && colBase.columns[0].id == colOne.id && colBase.editedAt != nil, "A column is added and the plan remembers the edit")
+check(!colBase.columns[0].attached && colBase.columns[0].center == colOne.center, "A free-standing column stays where it is put")
+near(colBase.netFloorArea, 12 - 0.16, "The floor under a column is not covered")
+near(colBase.netWallArea, bedroom.netWallArea + 1.6 * 2.7, "The sides of a column are finished like walls")
+var colRoundDraft = PlanColumn(shape: .round, center: PlanPoint(x: 1, y: 1), width: 0.3, depth: 0.3)
+colRoundDraft.depth = 0.5
+let colRound = try PlanEditor.addColumn(colBase, colRoundDraft)
+check(colRound.columns.count == 2 && colRound.columns[1].depth == 0.3, "A round column gets equal sides")
+var colTwinDraft = colOne
+colTwinDraft.center = PlanPoint(x: 3.2, y: 2.2)
+let colTwin = try PlanEditor.addColumn(colBase, colTwinDraft)
+check(colTwin.columns.count == 2 && colTwin.columns[0].id != colTwin.columns[1].id, "A copy of a column gets its own id")
+let colTouching = try PlanEditor.addColumn(colBase, PlanColumn(center: PlanPoint(x: 2.4, y: 1.5), width: 0.4, depth: 0.4))
+check(colTouching.columns.count == 2, "Columns that only touch are allowed")
+func colRefused(_ plan: FloorPlan, _ column: PlanColumn, _ name: String) {
+    do { _ = try PlanEditor.addColumn(plan, column); check(false, name) } catch {
+        check((error as? PlanEditor.EditError).map { if case .value = $0 { return true } else { return false } } == true, "\(name): \(error)")
+    }
+}
+colRefused(bedroom, PlanColumn(center: PlanPoint(x: 5, y: 1), width: 0.4, depth: 0.4), "A column outside the room is refused")
+colRefused(bedroom, PlanColumn(center: PlanPoint(x: 2, y: 1), width: 0.03, depth: 0.4), "A 3 cm column is refused")
+colRefused(bedroom, PlanColumn(center: PlanPoint(x: 2, y: 1.5), width: 2.5, depth: 0.4), "A 2.5 m column is refused")
+colRefused(bedroom, PlanColumn(center: PlanPoint(x: 2, y: 1.5), width: .nan, depth: 0.4), "A size that is not a number is refused")
+colRefused(colBase, PlanColumn(center: PlanPoint(x: 2.2, y: 1.6), width: 0.4, depth: 0.4), "A column on top of another one is refused")
+colRefused(colBase, PlanColumn(shape: .round, center: PlanPoint(x: 2.3, y: 1.5), width: 0.4, depth: 0.4), "A round column on a square one is refused")
+// Пилон проверяется уже прижатым к стене: на колонну у верхней стены он не встанет, рядом с ней — встанет.
+let colNearTop = try PlanEditor.addColumn(bedroom, PlanColumn(center: PlanPoint(x: 2.5, y: 0.5), width: 0.4, depth: 0.4))
+colRefused(colNearTop, PlanColumn(center: PlanPoint(x: 2.5, y: 0.6), width: 0.6, depth: 0.5, attached: true), "A pilaster pressed onto a column is refused")
+do { _ = try PlanEditor.addColumn(colNearTop, PlanColumn(center: PlanPoint(x: 2.5, y: 0.6), width: 0.6, depth: 0.5, attached: true)) } catch {
+    check((error as? PlanEditor.EditError)?.errorDescription?.hasPrefix("Пилон") == true, "The refusal calls a pilaster a pilaster: \(error)")
+}
+let colBeside = try PlanEditor.addColumn(colNearTop, PlanColumn(center: PlanPoint(x: 1.2, y: 0.6), width: 0.6, depth: 0.5, attached: true))
+near(colBeside.columns[1].center.y, 0.25, "A pilaster beside the column is pressed to the wall")
+
+// Правка и удаление — по id.
+var colMovedDraft = colBase.columns[0]
+colMovedDraft.center = PlanPoint(x: 3, y: 2)
+colMovedDraft.width = 0.5
+let colUpdated = try PlanEditor.updateColumn(colBase, colMovedDraft)
+check(colUpdated.columns.count == 1 && colUpdated.columns[0].center == PlanPoint(x: 3, y: 2) && colUpdated.columns[0].width == 0.5, "A column is moved and resized")
+do { _ = try PlanEditor.updateColumn(bedroom, colOne); check(false, "Updating a column that is gone") } catch {
+    check((error as? PlanEditor.EditError).map { if case .value = $0 { return true } else { return false } } == true, "Updating a column that is gone is refused")
+}
+do { _ = try PlanEditor.updateColumn(colRound, PlanColumn(id: colRound.columns[1].id, shape: .round, center: PlanPoint(x: 2.1, y: 1.5), width: 0.3, depth: 0.3)); check(false, "Moved onto another column") } catch {
+    check(error is PlanEditor.EditError, "A column moved onto another one is refused")
+}
+let colUpdatedSelf = try PlanEditor.updateColumn(colBase, colBase.columns[0])
+check(colUpdatedSelf.columns.count == 1, "A column does not collide with itself")
+var colMadePilaster = colBase.columns[0]
+colMadePilaster.center = PlanPoint(x: 2, y: 0.5)
+colMadePilaster.attached = true
+let colPressed = try PlanEditor.updateColumn(colBase, colMadePilaster)
+check(colPressed.columns.count == 1 && colPressed.columns[0].id == colOne.id && colPressed.columns[0].attached, "A column turned into a pilaster stays the same column")
+near(colPressed.columns[0].center.y, 0.2, "…and is pressed to the nearest wall")
+let colRemoved = PlanEditor.removeColumn(colRound, id: colOne.id)
+check(colRemoved.columns.count == 1 && colRemoved.columns[0].shape == .round && colRemoved.editedAt != nil, "A column is removed by id")
+check(PlanEditor.removeColumn(colRemoved, id: UUID()).columns.count == 1, "Removing a column that is not there keeps the others")
+
+// Пилон к стене: спиной на линию стены, лицом в комнату, вдоль стены остаётся на месте, но не выходит за угол.
+let colSnapTop = PlanEditor.snapToWall(PlanColumn(center: PlanPoint(x: 2.5, y: 0.4), width: 0.6, depth: 0.3), in: bedroom)
+check(colSnapTop.attached, "A snapped column is a pilaster")
+near(colSnapTop.center.x, 2.5, "Pilaster keeps its place along the wall")
+near(colSnapTop.center.y, 0.15, "Pilaster stands against the top wall")
+near(colSnapTop.rect.axisY.y, 1, "Pilaster faces into the room")
+near(colSnapTop.rect.corners.map(\.y).min()!, 0, "The back of the pilaster is on the wall line")
+let colSnapLeft = PlanEditor.snapToWall(PlanColumn(center: PlanPoint(x: 0.2, y: 1.0), width: 0.5, depth: 0.3), in: bedroom)
+near(colSnapLeft.center.x, 0.15, "Pilaster against the left wall: distance from the wall")
+near(colSnapLeft.center.y, 1.0, "Pilaster against the left wall: place along it")
+near(colSnapLeft.rect.axisY.x, 1, "Pilaster on the left wall faces into the room")
+near(colSnapLeft.rect.corners.map(\.x).min()!, 0, "The back of the left pilaster is on the wall line")
+let colSnapCorner = PlanEditor.snapToWall(PlanColumn(center: PlanPoint(x: 3.9, y: 0.2), width: 0.6, depth: 0.3), in: bedroom)
+near(colSnapCorner.center.x, 3.85, "Pilaster in the corner: against the right wall")
+near(colSnapCorner.center.y, 0.3, "Pilaster in the corner does not go past the corner")
+check(colSnapCorner.footprint.allSatisfy { $0.x <= 4 + 1e-9 && $0.x >= 0 && $0.y >= -1e-9 && $0.y <= 3 }, "Pilaster in the corner stays in the room")
+let colRoundSnap = PlanEditor.snapToWall(PlanColumn(shape: .round, center: PlanPoint(x: 2, y: 2.6), width: 0.4, depth: 0.4), in: bedroom)
+near(colRoundSnap.center.y, 2.8, "A round pilaster touches the wall")
+let colPilaster = try PlanEditor.addColumn(bedroom, PlanColumn(center: PlanPoint(x: 2.5, y: 0.4), width: 0.5, depth: 0.25, attached: true))
+near(colPilaster.columns[0].center.y, 0.125, "A pilaster added by hand is pressed to its wall")
+near(colPilaster.columns[0].exposedPerimeter, 0.5 + 0.25 * 2, "The side at the wall is not finished")
+
+// Пилон у косой стены (скошенный угол 45°): повёрнут вместе с ней, спиной на её линии, лицом в комнату.
+let colBevel = room("Скошенный угол", [(0, 0), (4, 0), (4, 3), (1, 3), (0, 2)])
+let colBevelWall = PlanWalls.numbered(colBevel).first { abs($0.direction.x) > 0.1 && abs($0.direction.y) > 0.1 }!
+let colAngled = PlanEditor.snapToWall(PlanColumn(center: PlanPoint(x: 0.8, y: 2.2), width: 0.6, depth: 0.3), in: colBevel)
+check(colAngled.attached && colBevel.contains(colAngled.center), "A pilaster at the slanted wall stands in the room")
+near(colAngled.rotation, -3 * .pi / 4, "The pilaster turns with the slanted wall", 1e-9)
+check(colAngled.rect.axisX.distance(to: colBevelWall.direction) < 1e-9, "The pilaster runs along the slanted wall")
+check(colAngled.rect.axisY.distance(to: colBevelWall.normal) < 1e-9, "The pilaster faces into the room from the slanted wall")
+near(PlanMath.distance(colAngled.rect.corners[0], toSegment: colBevelWall.start, colBevelWall.end), 0, "Back corner on the slanted wall", 1e-9)
+near(PlanMath.distance(colAngled.rect.corners[1], toSegment: colBevelWall.start, colBevelWall.end), 0, "Other back corner on the slanted wall", 1e-9)
+near(colBevelWall.project(colAngled.rect.corners[2]).offset, 0.3, "Its front stands 30 cm into the room", 1e-9)
+near(colBevelWall.project(colAngled.center).along, colBevelWall.project(PlanPoint(x: 0.8, y: 2.2)).along, "It keeps its place along the slanted wall", 1e-9)
+let colAngledPlan = try PlanEditor.addColumn(colBevel, PlanColumn(center: PlanPoint(x: 0.8, y: 2.2), width: 0.6, depth: 0.3, rotation: 0.3, attached: true))
+check(abs(colAngledPlan.columns[0].rotation - colAngled.rotation) < 1e-9, "A pilaster added at the slanted wall takes its angle")
+check(colAngledPlan.columns[0].center.distance(to: colAngled.center) < 1e-9, "A pilaster added at the slanted wall is pressed to it")
+
+// Сверка с рулеткой: верхняя стена спальни (стена 3) по скану 4 м, по рулетке 4,08 м — весь план на 2 % больше вокруг
+// своей середины; высоты те же, у мебели каталожный размер, а что стояло у стены — так и стоит вплотную.
+var calBase = designed
+calBase.objects = [PlanObject(name: "Шкаф", center: PlanPoint(x: 3.5, y: 0.5), width: 1.0, depth: 0.6, rotation: 0, height: 2.2)]
+calBase.columns = [PlanColumn(center: PlanPoint(x: 1, y: 1), width: 0.4, depth: 0.4),
+                   PlanEditor.snapToWall(PlanColumn(center: PlanPoint(x: 3.8, y: 2), width: 0.5, depth: 0.3), in: bedroom)]
+calBase.placement = PlanPlacement(x: 3, y: 4, rotation: 0.2)
+calBase.proposals[0].furniture = [
+    DesignFurniture(name: "Стол", kind: "table", x: 1.5, y: 1.6, width: 1.2, depth: 0.8, rotation: 0),
+    DesignFurniture(name: "Шкаф", kind: "storage", x: 3.67, y: 1.2, width: 1.2, depth: 0.6, rotation: 90),
+    DesignFurniture(name: "Кровать", kind: "bed", x: 1.2, y: 1.055, width: 1.6, depth: 2.05, rotation: 0)
+]
+calBase.proposals[0].zones = [DesignZone(name: "Сон", x: 2, y: 1.5, width: 2, depth: 2)]
+let calResult = try PlanEditor.calibrated(calBase, wall: 3, measured: 4.08)
+near(calResult.factor, 1.02, "Calibration ×1.02", 1e-12)
+let calPlan = calResult.plan
+let calBounds = calPlan.bounds
+near(PlanWalls.numbered(calPlan).first { $0.number == 3 }!.length, 4.08, "The 4 m wall becomes 4.08 m", 1e-9)
+near(calPlan.area, 12 * 1.02 * 1.02, "The whole floor grows with it", 1e-9)
+near((calBounds.minX + calBounds.maxX) / 2, 2, "Scaled about the middle: x", 1e-9)
+near((calBounds.minY + calBounds.maxY) / 2, 1.5, "Scaled about the middle: y", 1e-9)
+check(calPlan.ceilingHeight == 2.7 && calPlan.walls.allSatisfy { $0.height == 2.7 }, "The ceiling stays")
+check(calPlan.doors[0].height == 2.05 && calPlan.windows[0].height == 1.5 && calPlan.windows[0].elevation == calBase.windows[0].elevation, "Doors and windows keep their heights")
+near(calPlan.doors[0].length, 0.8 * 1.02, "Doors get wider with the walls", 1e-9)
+near(calPlan.columns[0].center.x, 2 - 1.02, "Column centre moves with the room: x", 1e-9)
+near(calPlan.columns[0].center.y, 1.5 - 0.5 * 1.02, "Column centre moves with the room: y", 1e-9)
+near(calPlan.columns[0].width, 0.408, "Column size follows the tape", 1e-9)
+near(calPlan.columns[1].rect.corners.map(\.x).max()!, calBounds.maxX, "A pilaster stays against its wall", 1e-9)
+near(calPlan.objects[0].width, 1.02, "Scanned objects follow the tape", 1e-9)
+check(calPlan.objects[0].height == 2.2, "Object height stays")
+let calTable = calPlan.proposals[0].furniture[0], calWardrobe = calPlan.proposals[0].furniture[1], calBed = calPlan.proposals[0].furniture[2]
+near(calTable.x, 2 + (1.5 - 2) * 1.02, "Furniture in the room moves with it: x", 1e-9)
+near(calTable.y, 1.5 + (1.6 - 1.5) * 1.02, "Furniture in the room moves with it: y", 1e-9)
+check(calPlan.proposals[0].furniture.map(\.width) == calBase.proposals[0].furniture.map(\.width), "Furniture keeps its catalogue size")
+near(calBounds.maxX - (calWardrobe.x + 0.3), 0.03 * 1.02, "A wardrobe at the wall stays at it", 1e-9)
+near(calBed.y - 1.025 - calBounds.minY, 0.03 * 1.02, "A bed at the wall stays at it", 1e-9)
+near(calPlan.proposals[0].zones[0].width, 2.04, "Zones grow with the room", 1e-9)
+check(calPlan.placement == calBase.placement && calPlan.editedAt != nil, "Placement stays, the edit is remembered")
+let calFive = try PlanEditor.calibrated(bedroom, wall: 3, measured: 4.2)
+near(calFive.factor, 1.05, "Exactly 5 % is still a calibration", 1e-12)
+for calWrong in [4.24, 3.76] {
+    do { _ = try PlanEditor.calibrated(bedroom, wall: 3, measured: calWrong); check(false, "6 % off is refused: \(calWrong)") } catch {
+        check((error as? PlanEditor.EditError).map { if case .value = $0 { return true } else { return false } } == true, "6 % off is refused: \(error)")
+        check((error as? PlanEditor.EditError)?.errorDescription?.contains("поправьте её длину") == true, "6 % off asks to fix that wall instead: \(error)")
+    }
+}
+let calSame = try PlanEditor.calibrated(bedroom, wall: 3, measured: 4.0)
+check(calSame.factor == 1 && calSame.plan.editedAt == nil, "A wall that matches the tape changes nothing")
+let calShorter = try PlanEditor.calibrated(bedroom, wall: 2, measured: 2.9)
+near(calShorter.plan.area, 12 * pow(2.9 / 3, 2), "The plan can shrink too", 1e-9)
+check(calShorter.plan.ceilingHeight == 2.7, "Shrinking keeps the ceiling too")
+let calShrunk = try PlanEditor.calibrated(calBase, wall: 3, measured: 3.84).plan
+near(calShrunk.proposals[0].furniture[2].y - 1.025 - calShrunk.bounds.minY, 0.03 * 0.96, "A bed at the wall stays at it when the room shrinks", 1e-9)
+do { _ = try PlanEditor.calibrated(bedroom, wall: 9, measured: 4); check(false, "Unknown wall") } catch { check(error as? PlanEditor.EditError == .noWall, "Calibrating an unknown wall is refused") }
+do { _ = try PlanEditor.calibrated(bedroom, wall: 3, measured: .infinity); check(false, "Not a length") } catch { check(error is PlanEditor.EditError, "A length that is not a number is refused") }
+
+// Колонны едут вместе с правками стен: в дальней половине — со стеной, в ближней — на месте, пилон у дальней стены — у неё.
+var colWalls = bedroom
+colWalls.columns = [PlanColumn(center: PlanPoint(x: 3.4, y: 1.5), width: 0.4, depth: 0.4), PlanColumn(center: PlanPoint(x: 1.0, y: 1.5), width: 0.3, depth: 0.3),
+                    PlanEditor.snapToWall(PlanColumn(center: PlanPoint(x: 3.8, y: 2), width: 0.5, depth: 0.3), in: bedroom)]
+let colLonger = try PlanEditor.setWallLength(colWalls, wall: 3, to: 4.5)
+near(colLonger.columns[0].center.x, 3.9, "A column in the far half moves with the wall")
+near(colLonger.columns[1].center.x, 1.0, "A column in the near half stays")
+near(colLonger.columns[2].rect.corners.map(\.x).max()!, 4.5, "A pilaster on the far wall stays against it")
+check(colLonger.columns.map(\.id) == colWalls.columns.map(\.id), "Columns keep their ids")
+let colShorter = try PlanEditor.setWallLength(colWalls, wall: 3, to: 3.5)
+near(colShorter.columns[2].rect.corners.map(\.x).max()!, 3.5, "A pilaster on the far wall stays against it when the wall gets shorter")
+check(colShorter.columns.allSatisfy { colShorter.contains($0.center) }, "Columns stay in the shorter room")
+
+// Выпрямление углов: колонны и пилоны едут за своей стеной и поворачиваются вместе с ней.
+let colSkewedOne = try PlanEditor.addColumn(skewed, PlanColumn(center: PlanPoint(x: 2, y: 1.5), width: 0.4, depth: 0.4))
+let colSkewed = try PlanEditor.addColumn(colSkewedOne, PlanColumn(center: PlanPoint(x: 2, y: 0.4), width: 0.5, depth: 0.3, attached: true))
+near(colSkewed.columns[1].rotation, atan2(0.15, 4), "A pilaster turns with its slanted wall", 1e-9)
+let colStraight = try PlanEditor.straightened(colSkewed)
+check(colStraight.plan.columns.map(\.id) == colSkewed.columns.map(\.id), "Columns survive straightening")
+check(abs(colStraight.plan.columns[1].rotation) < 0.01, "The pilaster turns square with its wall: \(colStraight.plan.columns[1].rotation)")
+let colTop = colStraight.plan.floorPolygon.map(\.y).min()!
+near(colStraight.plan.columns[1].rect.corners.map(\.y).min()! - colTop, 0, "The pilaster stays against its wall", 0.01)
+check(colStraight.plan.contains(colStraight.plan.columns[0].center), "The free column stays in the room")
+
+// Нормализация скана и сдвиг комнаты в квартире: колонна знает, где она в скане.
+var colRoomRaw = bedroom
+colRoomRaw.columns = [PlanColumn(center: PlanPoint(x: 1, y: 1), width: 0.4, depth: 0.3)]
+var colScanPlan = colRoomRaw.moved(turn: 0.4, shift: PlanPoint(x: 10, y: -4))
+colScanPlan.placement = nil
+let colScanCenter = colScanPlan.columns[0].center
+let colNormalized = FloorPlanBuilder.normalize(colScanPlan)
+check(colNormalized.columns.count == 1 && colNormalized.contains(colNormalized.columns[0].center), "A column survives normalising")
+let colBack = colNormalized.placement!.apply(colNormalized.columns[0].center)
+check(colBack.distance(to: colScanCenter) < 1e-9, "Placement maps the column back to the scan")
+check(abs(sin(colNormalized.columns[0].rotation)) < 1e-9, "The column turns square with the room: \(colNormalized.columns[0].rotation)")
+var colMovedBase = bedroom
+colMovedBase.columns = [PlanColumn(center: PlanPoint(x: 1, y: 1), width: 0.4, depth: 0.3, rotation: 0.1)]
+colMovedBase.placement = PlanPlacement(x: 2, y: 3, rotation: 0.5)
+let colMoved = colMovedBase.moved(turn: 0.3, shift: PlanPoint(x: 1, y: 2))
+let colScanBefore = colMovedBase.placement!.apply(colMovedBase.columns[0].center), colScanAfter = colMoved.placement!.apply(colMoved.columns[0].center)
+check(colScanBefore.distance(to: colScanAfter) < 1e-9, "A moved room keeps its column in place in the scan")
+near(colMoved.columns[0].rotation, 0.4, "The column turns with the room", 1e-12)
+
+// Сохранение: колонны читаются обратно, старые планы — без колонн, неполная колонна получает значения по умолчанию.
+var colSaved = bedroom
+colSaved.columns = [PlanColumn(center: PlanPoint(x: 1, y: 1), width: 0.4, depth: 0.3, rotation: 0.5),
+                    PlanColumn(shape: .round, center: PlanPoint(x: 3, y: 2), width: 0.3, depth: 0.3, attached: true, source: .scan, needsCheck: true)]
+let colReloaded = try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(colSaved))
+check(colReloaded.columns == colSaved.columns, "Columns survive saving")
+check(legacyPlan.columns.isEmpty, "An old plan without columns loads with none")
+var colOldJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(colSaved)) as? [String: Any] ?? [:]
+colOldJSON.removeValue(forKey: "columns")
+let colOld = try JSONDecoder().decode(FloorPlan.self, from: JSONSerialization.data(withJSONObject: colOldJSON))
+check(colOld.columns.isEmpty && colOld.id == colSaved.id && colOld.walls.count == 4 && colOld.doors.count == 1, "A plan saved before columns existed loads without them")
+let colPartial = try JSONDecoder().decode(PlanColumn.self, from: Data(#"{"center":{"x":1,"y":2},"width":0.35}"#.utf8))
+check(colPartial.shape == .box && colPartial.depth == 0.35 && colPartial.rotation == 0 && !colPartial.attached && colPartial.source == .manual && !colPartial.needsCheck, "A column saved with only its size gets defaults")
+
 print("PASS: \(passed) plan and design checks")

@@ -91,11 +91,37 @@ enum RoomMaterials {
     /// Формат чисел в тексте норм: по умолчанию русский; приложение при запуске ставит язык пользователя.
     static var locale = Locale(identifier: "ru_RU")
 
+    /// Колонны и пилоны: пол и потолок под ними не отделываются, их стороны — как стены (в площади стен),
+    /// плинтус, демпферная и гидроизоляционная лента идут и вокруг них (в периметре).
     static func surfaces(_ plan: FloorPlan) -> RoomSurfaces {
         let doorsWidth = plan.doors.reduce(0) { $0 + $1.length }
-        return RoomSurfaces(floor: plan.area, ceiling: plan.area, perimeter: plan.perimeter, height: plan.ceilingHeight,
-                            wallsGross: plan.perimeter * plan.ceilingHeight, openings: plan.openingsArea, wallsNet: plan.netWallArea,
+        let perimeter = plan.perimeter + plan.columnsPerimeter
+        return RoomSurfaces(floor: plan.netFloorArea, ceiling: plan.netFloorArea, perimeter: perimeter, height: plan.ceilingHeight,
+                            wallsGross: perimeter * plan.ceilingHeight, openings: plan.openingsArea, wallsNet: plan.netWallArea,
                             doorsWidth: doorsWidth, doors: plan.doors.count, windows: plan.windows.count)
+    }
+
+    /// Стороны колонн и пилонов, видные из комнаты, м: у пилона нет стороны у стены, круглая — одна сторона по окружности.
+    /// В сумме — `plan.columnsPerimeter`.
+    static func columnSides(_ plan: FloorPlan) -> [Double] {
+        var sides: [Double] = []
+        for column in plan.columns {
+            if column.shape == .round {
+                sides.append(.pi * column.width)
+                continue
+            }
+            sides += [column.width, column.depth, column.depth]
+            if !column.attached { sides.append(column.width) }
+        }
+        return sides
+    }
+
+    /// Наружные углы колонн и пилонов (под уголки штукатурки): у отдельной колонны 4, у пилона 2, у круглой нет.
+    static func columnOuterCorners(_ plan: FloorPlan) -> Int {
+        plan.columns.reduce(0) { (total: Int, column: PlanColumn) -> Int in
+            if column.shape == .round { return total }
+            return total + (column.attached ? 2 : 4)
+        }
     }
 
     /// Клей для плитки, кг/м²: чем крупнее плитка, тем крупнее гребёнка (нормы Ceresit CM 11/CM 17, Litokol).
@@ -121,9 +147,10 @@ enum RoomMaterials {
         return f.string(from: NSNumber(value: v)) ?? "\(v)"
     }
 
-    /// Облицовка стен на высоту `height` (doors/windows вычтены) — раскладкой, как на чертежах.
+    /// Облицовка стен на высоту `height` (doors/windows вычтены) — раскладкой, как на чертежах;
+    /// после стен — стороны колонн и пилонов на ту же высоту.
     static func wallTiles(_ plan: FloorPlan, tile: TileSize, joint: Double, height: Double) -> [TileLayout] {
-        PlanWalls.numbered(plan).map { side in
+        var layouts: [TileLayout] = PlanWalls.numbered(plan).map { side -> TileLayout in
             var holes: [(Double, Double, Double, Double)] = []
             for door in side.doors { holes.append((door.from, 0, door.to, min(height, door.segment.height > 1.5 ? door.segment.height : 2.1))) }
             for window in side.windows {
@@ -132,6 +159,10 @@ enum RoomMaterials {
             }
             return TileLayout.wall(length: side.length, height: height, holes: holes, tile: tile, joint: joint)
         }
+        for side in columnSides(plan) where side > 0.01 {
+            layouts.append(TileLayout.wall(length: side, height: height, holes: [], tile: tile, joint: joint))
+        }
+        return layouts
     }
 
     static func calculate(_ plan: FloorPlan, works w: RoomWorks) -> [MaterialGroup] {
@@ -209,6 +240,10 @@ enum RoomMaterials {
             let rows = max(1, Int((s.height / 3.0).rounded(.up)))
             let beacons = walls.reduce(0) { $0 + (Int(($1.length / 1.3).rounded(.up)) + 1) * rows }
             let beaconSize = w.plasterThicknessMM >= 12 ? 10 : 6
+            // Наружные углы колонн и пилонов — тоже под уголок, на всю высоту.
+            let columnCorners = columnOuterCorners(plan)
+            let cornerBeads = s.doors * 2 + s.windows * 3 + 4 + columnCorners * rows
+            let cornerNorm = columnCorners > 0 ? "двери ×2, окна ×3, углы колонн и пилонов на всю высоту, остальные наружные углы — уточните" : "двери ×2, окна ×3, наружные углы — уточните"
             groups.append(MaterialGroup(title: "Штукатурка стен по маякам", lines: [
                 MaterialLine(name: w.plasterCement ? "Цементная штукатурка" : "Гипсовая штукатурка", quantity: kg, unit: "кг",
                              packs: packs(kg, per: w.plasterCement ? 25 : 30), pack: w.plasterCement ? "мешок 25 кг" : "мешок 30 кг",
@@ -216,8 +251,8 @@ enum RoomMaterials {
                 MaterialLine(name: "Маяки штукатурные \(beaconSize) мм, 3 м", quantity: Double(beacons), unit: "шт", packs: nil, pack: nil,
                              norm: "шаг ≤ 1,3 м по каждой стене, \(rows) ряд(а) по высоте"),
                 MaterialLine(name: "Грунт перед штукатуркой", quantity: s.wallsNet * 0.15, unit: "л", packs: packs(s.wallsNet * 0.15, per: 10), pack: "канистра 10 л", norm: "0,15 л/м²"),
-                MaterialLine(name: "Уголки для откосов и углов", quantity: Double(s.doors * 2 + s.windows * 3 + 4), unit: "шт (3 м)", packs: nil, pack: nil,
-                             norm: "двери ×2, окна ×3, наружные углы — уточните"),
+                MaterialLine(name: "Уголки для откосов и углов", quantity: Double(cornerBeads), unit: "шт (3 м)", packs: nil, pack: nil,
+                             norm: cornerNorm),
             ]))
         }
 
@@ -269,11 +304,15 @@ enum RoomMaterials {
             floor.append(MaterialLine(name: "Подложка", quantity: s.floor * 1.05, unit: "м²", packs: packs(s.floor * 1.05, per: 10), pack: "рулон 10 м²", norm: "+5 %"))
         }
         if w.skirting {
+            // Периметр уже с колоннами и пилонами; у каждой прямоугольной — ещё 4 угла плинтуса (у круглой — гибкий плинтус).
             let length = max(0, s.perimeter - s.doorsWidth) * 1.05
+            let boxColumns = plan.columns.filter { $0.shape == .box }.count
+            let skirtingNorm = plan.columns.isEmpty ? "периметр без дверей + 5 %" : "периметр без дверей, вокруг колонн и пилонов + 5 %"
+            let cornersNorm = boxColumns > 0 ? "по углам комнаты, колонн и пилонов и у дверей" : "по углам комнаты и у дверей"
             floor.append(MaterialLine(name: "Плинтус напольный", quantity: length, unit: "м", packs: packs(length, per: 2.5), pack: "планка 2,5 м",
-                                      norm: "периметр без дверей + 5 %"))
-            floor.append(MaterialLine(name: "Углы и заглушки плинтуса", quantity: Double(max(4, plan.walls.count) + s.doors * 2), unit: "шт", packs: nil, pack: nil,
-                                      norm: "по углам комнаты и у дверей"))
+                                      norm: skirtingNorm))
+            floor.append(MaterialLine(name: "Углы и заглушки плинтуса", quantity: Double(max(4, plan.walls.count) + s.doors * 2 + boxColumns * 4), unit: "шт", packs: nil, pack: nil,
+                                      norm: cornersNorm))
         }
         if !floor.isEmpty { groups.append(MaterialGroup(title: "Напольное покрытие", lines: floor)) }
         return groups
@@ -301,7 +340,7 @@ enum RoomMaterials {
 
     /// Текст для «Поделиться» и для поиска цен.
     static func text(_ plan: FloorPlan, groups: [MaterialGroup]) -> String {
-        var lines = ["Материалы: \(plan.name) — пол \(fmt(plan.area)) м², стены \(fmt(plan.netWallArea)) м², потолок \(fmt(plan.ceilingHeight, 2)) м"]
+        var lines = ["Материалы: \(plan.name) — пол \(fmt(plan.netFloorArea)) м², стены \(fmt(plan.netWallArea)) м², потолок \(fmt(plan.ceilingHeight, 2)) м"]
         for group in groups {
             lines.append("\n\(group.title.uppercased())")
             for line in group.lines {

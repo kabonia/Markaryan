@@ -28,6 +28,8 @@ struct FloorPlan: Codable, Identifiable {
     var editedAt: Date? = nil
     /// Этаж в квартире или доме: nil или 0 — первый, 1 — второй…
     var level: Int? = nil
+    /// Колонны и пилоны: от пола до потолка, их не двигает дизайн (см. `PlanColumn`).
+    var columns: [PlanColumn] = []
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
     var doors: [PlanSegment] { segments.filter { $0.kind == .door || $0.kind == .opening } }
@@ -82,8 +84,14 @@ struct FloorPlan: Codable, Identifiable {
     }
     var perimeter: Double { walls.reduce(0) { $0 + $1.length } }
     var openingsArea: Double { (doors + windows).reduce(0) { $0 + $1.length * $1.height } }
-    /// Net wall area for paint/plaster: perimeter × height minus doors and windows.
-    var netWallArea: Double { max(0, perimeter * ceilingHeight - openingsArea) }
+    /// Пол под колоннами и пилонами, м² (внутри контура комнаты).
+    var columnsFloorArea: Double { columns.reduce(0) { $0 + $1.area } }
+    /// Стороны колонн, видные из комнаты, м: добавляются к плинтусу и к стенам под отделку.
+    var columnsPerimeter: Double { columns.reduce(0) { $0 + $1.exposedPerimeter } }
+    /// Пол без колонн — для напольных покрытий, м².
+    var netFloorArea: Double { max(0, area - columnsFloorArea) }
+    /// Net wall area for paint/plaster: perimeter × height minus doors and windows, plus the sides of the columns.
+    var netWallArea: Double { max(0, perimeter * ceilingHeight - openingsArea) + columnsPerimeter * ceilingHeight }
     var volume: Double { area * ceilingHeight }
 }
 
@@ -106,6 +114,7 @@ extension FloorPlan {
         placement = try c.decodeIfPresent(PlanPlacement.self, forKey: .placement)
         editedAt = try c.decodeIfPresent(Date.self, forKey: .editedAt)
         level = try c.decodeIfPresent(Int.self, forKey: .level)
+        columns = try c.decodeIfPresent([PlanColumn].self, forKey: .columns) ?? []
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
@@ -127,12 +136,14 @@ enum FloorPlanBuilder {
             plan.segments = plan.segments.map { var s = $0; s.start = rotate(s.start); s.end = rotate(s.end); return s }
             plan.floorPolygon = plan.floorPolygon.map(rotate)
             plan.objects = plan.objects.map { var o = $0; o.center = rotate(o.center); o.rotation += angle; return o }
+            plan.columns = plan.columns.map { $0.moved(turn: angle, shift: PlanPoint(x: 0, y: 0)) }
         }
         let b = plan.bounds
         let shift = PlanPoint(x: -b.minX, y: -b.minY)
         plan.segments = plan.segments.map { var s = $0; s.start = s.start + shift; s.end = s.end + shift; return s }
         plan.floorPolygon = plan.floorPolygon.map { $0 + shift }
         plan.objects = plan.objects.map { var o = $0; o.center = o.center + shift; return o }
+        plan.columns = plan.columns.map { var column = $0; column.center = column.center + shift; return column }
         plan.placement = (plan.placement ?? .identity).undoing(rotation: angle, thenShift: shift)
         return plan
     }
@@ -180,11 +191,17 @@ enum FloorPlanBuilder {
 
     #if canImport(RoomPlan)
     /// Plan from an Apple RoomPlan LiDAR scan: walls, doors, windows, openings, floor outline and furniture.
+    /// Высота пола в координатах скана (скан начинается там, где был iPhone): поверхность пола, иначе самый низ стен.
+    @available(iOS 17.0, *)
+    static func floorLevel(of room: CapturedRoom) -> Float {
+        room.floors.first.map { $0.transform.columns.3.y } ?? room.walls.map { $0.transform.columns.3.y - $0.dimensions.y / 2 }.min() ?? 0
+    }
+
     @available(iOS 17.0, *)
     static func fromRoom(_ room: CapturedRoom, name: String, modelFilename: String?) -> FloorPlan {
         func flat(_ v: simd_float4) -> PlanPoint { PlanPoint(x: Double(v.x), y: Double(v.z)) }
         // Floor level (the scan's origin is wherever the iPhone started): the floor surface, else the lowest bottom edge of the walls.
-        let floorLevel = room.floors.first.map { $0.transform.columns.3.y } ?? room.walls.map { $0.transform.columns.3.y - $0.dimensions.y / 2 }.min() ?? 0
+        let floorLevel = Self.floorLevel(of: room)
         func segment(_ surface: CapturedRoom.Surface, kind: PlanSegment.Kind) -> PlanSegment {
             let center = surface.transform.columns.3
             let axis = simd_normalize(simd_float3(surface.transform.columns.0.x, 0, surface.transform.columns.0.z))

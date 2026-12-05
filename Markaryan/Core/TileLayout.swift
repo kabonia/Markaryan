@@ -80,6 +80,8 @@ struct TileLayout {
         let ox = bestOffset(xs, size: tile.width, joint: joint, center: (b.minX + b.maxX) / 2)
         let oy = bestOffset(ys, size: tile.length, joint: joint, center: (b.minY + b.maxY) / 2)
         let mx = tile.width + joint, my = tile.length + joint
+        // Колонны и пилоны стоят на полу: плитка под ними не кладётся, а та, что заходит на них, подрезается.
+        let pillars = plan.columns
         var pieces: [Piece] = []
         var column = Int(((b.minX - ox) / mx).rounded(.down))
         while ox + Double(column) * mx < b.maxX {
@@ -90,14 +92,48 @@ struct TileLayout {
                 let laid = clip(outline, to: (x0, y0, x0 + tile.width, y0 + tile.length))
                 let area = abs(PlanMath.signedArea2(laid)) / 2
                 if area > 1e-6 {
-                    let whole = area >= tile.width * tile.length - 1e-6
-                    pieces.append(Piece(polygon: whole ? cell : laid, whole: whole, narrowest: whole ? min(tile.width, tile.length) : narrowestSide(laid)))
+                    var whole = area >= tile.width * tile.length - 1e-6
+                    var narrowest = whole ? min(tile.width, tile.length) : narrowestSide(laid)
+                    var underColumn = false
+                    for pillar in pillars {
+                        let cut = columnCut(pillar, cell: (x0, y0, x0 + tile.width, y0 + tile.length), laid: laid)
+                        if cut.covered { underColumn = true; break }
+                        if cut.touches {
+                            whole = false
+                            narrowest = min(narrowest, cut.strip)
+                        }
+                    }
+                    if !underColumn {
+                        pieces.append(Piece(polygon: whole ? cell : laid, whole: whole, narrowest: narrowest))
+                    }
                 }
                 row += 1
             }
             column += 1
         }
-        return TileLayout(tile: tile, joint: joint, origin: PlanPoint(x: ox, y: oy), pieces: pieces, area: plan.area)
+        return TileLayout(tile: tile, joint: joint, origin: PlanPoint(x: ox, y: oy), pieces: pieces, area: plan.netFloorArea)
+    }
+
+    /// How a column meets a tile cell (x0, y0, x1, y1) whose part in the room is `laid`: `touches` — it takes part of the
+    /// tile (touching only does not count); `covered` — what would be laid lies under it entirely (a pilaster also at a
+    /// wall), so the tile is not laid; `strip` — roughly the narrowest piece of the tile left beside the column (by the
+    /// column's bounding box), for the narrowest cut.
+    static func columnCut(_ column: PlanColumn, cell: (Double, Double, Double, Double), laid: [PlanPoint]) -> (touches: Bool, covered: Bool, strip: Double) {
+        let corners = [PlanPoint(x: cell.0, y: cell.1), PlanPoint(x: cell.2, y: cell.1), PlanPoint(x: cell.2, y: cell.3), PlanPoint(x: cell.0, y: cell.3)]
+        let footprint = column.footprint
+        guard PlanMath.convexOverlap(footprint, corners) else { return (false, false, Double.infinity) }
+        // The column is convex: the piece is under it when all its corners are.
+        let piece = laid.count >= 3 ? laid : corners
+        if piece.allSatisfy({ column.contains($0, margin: 1e-6) }) { return (true, true, 0) }
+        let xs = footprint.map(\.x), ys = footprint.map(\.y)
+        let minX = xs.min() ?? cell.0, maxX = xs.max() ?? cell.2, minY = ys.min() ?? cell.1, maxY = ys.max() ?? cell.3
+        var strip = Double.infinity
+        for side in [minX - cell.0, cell.2 - maxX, minY - cell.1, cell.3 - maxY] where side > 1e-6 { strip = min(strip, side) }
+        if !strip.isFinite {
+            // The column's box covers the cell, the column itself does not (a round one): the corners stay.
+            strip = corners.map { column.distance(to: $0) }.max() ?? 0
+        }
+        return (true, false, strip)
     }
 
     // MARK: A wall

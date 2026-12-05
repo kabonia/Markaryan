@@ -120,12 +120,14 @@ struct DXFWriter {
     var data: Data { document.data(using: .windowsCP1251, allowLossyConversion: true) ?? Data(document.utf8) }
 }
 
-/// The room for CAD: walls (outward, as on the drawings), doors, windows, the furniture of the concept, dimensions,
-/// electrics and floor tiles — each on its own layer, 1:1 in millimetres.
+/// The room for CAD: walls (outward, as on the drawings), doors, windows, columns and pilasters, the furniture of the
+/// concept, dimensions, electrics and floor tiles — each on its own layer, 1:1 in millimetres.
 enum PlanDXF {
     enum Layer {
         static let walls = "A-WALL", wallFill = "A-WALL-FILL", doors = "A-DOOR", windows = "A-GLAZ", furniture = "A-FURN"
         static let dimensions = "A-ANNO-DIMS", text = "A-ANNO-TEXT", sockets = "E-POWR", switches = "E-SWCH", lights = "E-LITE", tiles = "A-FLOR-TILE"
+        /// Колонны и пилоны. В файле объявляется, только когда они есть в плане.
+        static let columns = "COLUMNS"
     }
 
     static let layers: [DXFWriter.Layer] = [
@@ -137,9 +139,12 @@ enum PlanDXF {
         DXFWriter.Layer(name: Layer.tiles, color: 8)
     ]
 
+    /// Слой колонн и пилонов: добавляется к `layers` только у планов с колоннами — у остальных набор слоёв прежний.
+    static let columnLayer = DXFWriter.Layer(name: Layer.columns, color: 7)
+
     static func writer(plan: FloorPlan, proposal original: DesignProposal?, room: RoomKind) -> DXFWriter {
         let proposal = original?.placed(in: plan)
-        var dxf = DXFWriter(layers: layers)
+        var dxf = DXFWriter(layers: plan.columns.isEmpty ? layers : layers + [columnLayer])
         let body = WallBody(plan: plan)
 
         // Floor tiles under everything else.
@@ -149,6 +154,7 @@ enum PlanDXF {
         }
 
         addWalls(&dxf, [body])
+        addColumns(&dxf, plan.columns)
 
         // Wall lengths inside the room, and the room label.
         for side in PlanWalls.numbered(plan) where side.length >= 0.4 {
@@ -160,9 +166,10 @@ enum PlanDXF {
             dxf.text("\(Int((side.length * 1000).rounded()))", at: side.point(side.length / 2, offset: 0.25), height: 0.1, layer: Layer.dimensions, rotationDegrees: upright, centered: true)
         }
         let b = plan.bounds
-        let middle = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
+        let middle = labelPoint(plan, PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2))
         dxf.text(plan.name, at: middle, height: 0.2, layer: Layer.text, centered: true)
-        dxf.text(String(format: "%.2f м2", plan.area).replacingOccurrences(of: ".", with: ","), at: middle + PlanPoint(x: 0, y: 0.3), height: 0.15, layer: Layer.text, centered: true)
+        // Площадь помещения — без колонн и пилонов, как на чертежах (без колонн — та же `plan.area`).
+        dxf.text(String(format: "%.2f м2", plan.netFloorArea).replacingOccurrences(of: ".", with: ","), at: middle + PlanPoint(x: 0, y: 0.3), height: 0.15, layer: Layer.text, centered: true)
 
         // Furniture of the concept with names.
         for item in proposal?.furniture ?? [] where item.model != "hiddenlight" {
@@ -175,7 +182,9 @@ enum PlanDXF {
         // Electrics: simple symbols with heights.
         let power = ElectricPlanner.plan(for: plan, proposal: proposal, room: room)
         for device in power.points {
-            let p = device.position, f = device.facing, across = PlanPoint(x: -f.y, y: f.x)
+            // A column goes up through the ceiling: a ceiling light that fell into one is drawn just beside it.
+            let p = device.wall == nil ? clearOfColumns(device.position, in: plan) : device.position
+            let f = device.facing, across = PlanPoint(x: -f.y, y: f.x)
             let r = 0.08
             switch device.kind {
             case .ceilingLight, .pendant:
@@ -200,6 +209,68 @@ enum PlanDXF {
             }
         }
         return dxf
+    }
+
+    /// Колонны и пилоны в разрезе: прямоугольные — замкнутыми полилиниями, круглые — окружностями, на своём слое;
+    /// рядом — размер в миллиметрах («400x400», «%%c300» — так CAD пишет знак диаметра): у пилона — в комнату,
+    /// у отдельной колонны — под ней.
+    static func addColumns(_ dxf: inout DXFWriter, _ columns: [PlanColumn]) {
+        for column in columns {
+            if column.shape == .round {
+                dxf.circle(column.center, radius: column.width / 2, layer: Layer.columns)
+            } else {
+                dxf.polyline(column.rect.corners, closed: true, layer: Layer.columns)
+            }
+            let width = Int((column.width * 1000).rounded()), depth = Int((column.depth * 1000).rounded())
+            let size = column.shape == .round ? "%%c\(width)" : "\(width)x\(depth)"
+            let below = (column.footprint.map { $0.y - column.center.y }.max() ?? column.depth / 2) + 0.1
+            let label = column.attached ? column.center + column.rect.axisY * (column.depth / 2 + 0.1) : column.center + PlanPoint(x: 0, y: below)
+            dxf.text(size, at: label, height: 0.06, layer: Layer.dimensions, centered: true)
+        }
+    }
+
+    /// A point on the ceiling (a light of the even grid) that fell into a column or pilaster moves just clear of it,
+    /// staying in the room: a column goes up through the ceiling. Any other point stays where it is.
+    static func clearOfColumns(_ point: PlanPoint, in plan: FloorPlan) -> PlanPoint {
+        guard let column = plan.columns.first(where: { $0.contains(point, margin: 0.1) }) else { return point }
+        let outline = plan.outline
+        let away = point - column.center
+        let axisX = column.rect.axisX, axisY = column.rect.axisY
+        var directions: [PlanPoint] = [axisX, axisX * -1, axisY, axisY * -1]
+        if away.length > 1e-6 { directions.insert(away * (1 / away.length), at: 0) }
+        var best = point
+        var bestShift = Double.infinity
+        for direction in directions {
+            var shift = 0.02
+            while shift < 3 && shift < bestShift {
+                let moved = point + direction * shift
+                if plan.columns.allSatisfy({ $0.distance(to: moved) >= 0.15 }) {
+                    if PlanMath.contains(outline, moved) {
+                        best = moved
+                        bestShift = shift
+                    }
+                    break
+                }
+                shift += 0.02
+            }
+        }
+        return best
+    }
+
+    /// Где подписать комнату: в середине, а если там колонна — чуть ниже или выше, в стороне от колонн.
+    /// Без колонн — всегда середина.
+    static func labelPoint(_ plan: FloorPlan, _ middle: PlanPoint) -> PlanPoint {
+        func clear(_ p: PlanPoint) -> Bool {
+            plan.columns.allSatisfy { $0.distance(to: p) >= 0.45 && $0.distance(to: p + PlanPoint(x: 0, y: 0.3)) >= 0.25 }
+        }
+        guard !clear(middle) else { return middle }
+        for step in 1...12 {
+            for sign in [1.0, -1.0] {
+                let p = middle + PlanPoint(x: 0, y: sign * Double(step) * 0.2)
+                if plan.contains(p), clear(p) { return p }
+            }
+        }
+        return middle
     }
 
     /// Walls (faces, jambs, fill), windows and door swings of one room or of all rooms of an apartment: the middle of
@@ -234,15 +305,18 @@ enum PlanDXF {
         }
     }
 
-    /// The whole apartment: every room where the scan saw it, partitions once, doors once, the furniture of each
-    /// room's latest concept, room numbers, names and areas, the overall size.
+    /// The whole apartment: every room where the scan saw it, partitions once, doors once, columns and pilasters, the
+    /// furniture of each room's latest concept, room numbers, names and areas, the overall size.
     static func writer(apartment: ApartmentLayout, name: String) -> DXFWriter {
-        var dxf = DXFWriter(layers: layers)
+        let columns = apartment.rooms.flatMap(\.plan.columns)
+        var dxf = DXFWriter(layers: columns.isEmpty ? layers : layers + [columnLayer])
         addWalls(&dxf, apartment.wallBodies(), doors: Set(apartment.doors.map(\.door.id)))
+        addColumns(&dxf, columns)
         for room in apartment.rooms {
-            let label = room.labelPoint
+            // Beside a column or pilaster that stands at the label point (without columns — the label point itself).
+            let label = labelPoint(room.plan, room.labelPoint)
             dxf.text("\(room.number). \(room.name)", at: label, height: 0.2, layer: Layer.text, centered: true)
-            dxf.text(String(format: "%.2f м2", room.area).replacingOccurrences(of: ".", with: ","), at: label + PlanPoint(x: 0, y: 0.3), height: 0.15, layer: Layer.text, centered: true)
+            dxf.text(String(format: "%.2f м2", room.plan.netFloorArea).replacingOccurrences(of: ".", with: ","), at: label + PlanPoint(x: 0, y: 0.3), height: 0.15, layer: Layer.text, centered: true)
             for item in room.plan.proposals.last?.furniture ?? [] where item.model != "hiddenlight" {
                 dxf.polyline(item.footprint.corners, closed: true, layer: Layer.furniture)
             }
@@ -253,7 +327,8 @@ enum PlanDXF {
         dxf.line(PlanPoint(x: -0.8, y: 0), PlanPoint(x: -0.8, y: d), layer: Layer.dimensions)
         dxf.text("\(Int((w * 1000).rounded()))", at: PlanPoint(x: w / 2, y: d + 0.65), height: 0.15, layer: Layer.dimensions, centered: true)
         dxf.text("\(Int((d * 1000).rounded()))", at: PlanPoint(x: -0.95, y: d / 2), height: 0.15, layer: Layer.dimensions, rotationDegrees: 90, centered: true)
-        dxf.text("\(name): \(String(format: "%.2f", apartment.area).replacingOccurrences(of: ".", with: ",")) м2", at: PlanPoint(x: w / 2, y: d + 1.3), height: 0.2, layer: Layer.text, centered: true)
+        let netArea: Double = apartment.rooms.reduce(0) { $0 + $1.plan.netFloorArea }
+        dxf.text("\(name): \(String(format: "%.2f", netArea).replacingOccurrences(of: ".", with: ",")) м2", at: PlanPoint(x: w / 2, y: d + 1.3), height: 0.2, layer: Layer.text, centered: true)
         return dxf
     }
 

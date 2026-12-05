@@ -116,6 +116,9 @@ struct PlanMeasurement: Identifiable, Equatable {
 enum PlanMeasurements {
     static func list(_ plan: FloorPlan) -> [PlanMeasurement] {
         let height = plan.ceilingHeight
+        // Колонны и пилоны: пол и потолок под ними не отделываются, их стороны — как стены, плинтус и карниз идут вокруг них.
+        let floor = plan.netFloorArea
+        let around = plan.columnsPerimeter
         let doorWidth = plan.doors.reduce(0) { $0 + $1.length }
         let windows = plan.windows
         let windowArea = windows.reduce(0) { $0 + $1.length * $1.height }
@@ -124,29 +127,38 @@ enum PlanMeasurements {
         let revealDepth = 0.25
         let revealLength = windows.reduce(0) { $0 + 2 * $1.height + $1.length }
         let sills = windows.reduce(0) { $0 + $1.length }
-        let plinth = max(0, plan.perimeter - doorWidth)
+        let plinth = max(0, plan.perimeter - doorWidth) + around
         var rows: [PlanMeasurement] = [
-            PlanMeasurement(group: "Пол и потолок", title: "Площадь пола", value: plan.area, unit: "м²"),
-            PlanMeasurement(group: "Пол и потолок", title: "Площадь потолка", value: plan.area, unit: "м²"),
+            PlanMeasurement(group: "Пол и потолок", title: "Площадь пола", value: floor, unit: "м²"),
+            PlanMeasurement(group: "Пол и потолок", title: "Площадь потолка", value: floor, unit: "м²"),
             PlanMeasurement(group: "Пол и потолок", title: "Высота потолка", value: height, unit: "м"),
-            PlanMeasurement(group: "Пол и потолок", title: "Объём помещения", value: plan.area * height, unit: "м³"),
+            PlanMeasurement(group: "Пол и потолок", title: "Объём помещения", value: floor * height, unit: "м³"),
             PlanMeasurement(group: "Стены", title: "Периметр", value: plan.perimeter, unit: "м"),
-            PlanMeasurement(group: "Стены", title: "Стены всего", value: plan.perimeter * height, unit: "м²"),
+            PlanMeasurement(group: "Стены", title: "Стены всего", value: (plan.perimeter + around) * height, unit: "м²"),
             PlanMeasurement(group: "Стены", title: "Стены без проёмов (покраска, обои)", value: plan.netWallArea, unit: "м²"),
             PlanMeasurement(group: "Стены", title: "Плинтус (без дверей)", value: plinth, unit: "м"),
-            PlanMeasurement(group: "Стены", title: "Потолочный молдинг / карниз", value: plan.perimeter, unit: "м"),
+            PlanMeasurement(group: "Стены", title: "Потолочный молдинг / карниз", value: plan.perimeter + around, unit: "м"),
             PlanMeasurement(group: "Проёмы", title: "Окна, площадь", value: windowArea, unit: "м²"),
             PlanMeasurement(group: "Проёмы", title: "Двери, площадь", value: doorArea, unit: "м²"),
             PlanMeasurement(group: "Проёмы", title: "Откосы окон, длина", value: revealLength, unit: "м"),
             PlanMeasurement(group: "Проёмы", title: "Откосы окон, площадь (25 см)", value: revealLength * revealDepth, unit: "м²"),
             PlanMeasurement(group: "Проёмы", title: "Подоконники, длина", value: sills, unit: "м"),
         ]
+        // Сколько колонн и пилонов и сколько у них сторон под отделку — только когда они есть, в конце «Стен».
+        if !plan.columns.isEmpty {
+            let columnRows = [
+                PlanMeasurement(group: "Стены", title: "Колонны и пилоны", value: Double(plan.columns.count), unit: "шт"),
+                PlanMeasurement(group: "Стены", title: "Стороны колонн и пилонов под отделку", value: around * height, unit: "м²"),
+            ]
+            let index = rows.firstIndex { $0.group == "Проёмы" } ?? rows.count
+            rows.insert(contentsOf: columnRows, at: index)
+        }
         // Tiles: the floor plus +10 % for cutting; in a bathroom also the walls to the ceiling.
-        rows.append(PlanMeasurement(group: "Под отделку", title: "Плитка / ламинат на пол (+10 %)", value: plan.area * 1.1, unit: "м²"))
+        rows.append(PlanMeasurement(group: "Под отделку", title: "Плитка / ламинат на пол (+10 %)", value: floor * 1.1, unit: "м²"))
         rows.append(PlanMeasurement(group: "Под отделку", title: "Плитка на стены до потолка (+10 %)", value: plan.netWallArea * 1.1, unit: "м²"))
         rows.append(PlanMeasurement(group: "Под отделку", title: "Краска стен, 2 слоя (≈ 0,12 л/м²)", value: plan.netWallArea * 0.24, unit: "л"))
-        rows.append(PlanMeasurement(group: "Под отделку", title: "Краска потолка, 2 слоя", value: plan.area * 0.24, unit: "л"))
-        rows.append(PlanMeasurement(group: "Под отделку", title: "Наливной пол 1 см (≈ 16 кг/м²)", value: plan.area * 16, unit: "кг"))
+        rows.append(PlanMeasurement(group: "Под отделку", title: "Краска потолка, 2 слоя", value: floor * 0.24, unit: "л"))
+        rows.append(PlanMeasurement(group: "Под отделку", title: "Наливной пол 1 см (≈ 16 кг/м²)", value: floor * 16, unit: "кг"))
         return rows
     }
 
@@ -170,8 +182,9 @@ struct PlanCalculation: Identifiable {
 enum PlanMaterials {
     static func calculations(_ plan: FloorPlan) -> [PlanCalculation] {
         func number(_ value: Double) -> String { String(format: "%.2f", max(0, value)) }
-        let floor = number(plan.area)
-        let walls = number(plan.perimeter * plan.ceilingHeight), openings = number(plan.openingsArea)
+        // Пол и потолок — без колонн и пилонов, стены — вместе с их сторонами (как в «Всех обмерах»).
+        let floor = number(plan.netFloorArea)
+        let walls = number((plan.perimeter + plan.columnsPerimeter) * plan.ceilingHeight), openings = number(plan.openingsArea)
         return [
             PlanCalculation(kind: .tiles, title: "Пол: плитка / ламинат", values: ["area": floor]),
             PlanCalculation(kind: .screed, title: "Стяжка пола", values: ["area": floor]),

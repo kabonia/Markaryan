@@ -345,7 +345,8 @@ extension DesignProposal {
     }
 
     /// Guarantees that every item is inside the real room: fixes centimetre/millimetre answers,
-    /// limits sizes and moves items that cross a wall back inside the floor outline.
+    /// limits sizes and moves items that cross a wall back inside the floor outline, and off a column or pilaster
+    /// when there is room next to it.
     func fitted(to plan: FloorPlan) -> DesignProposal {
         var copy = self
         let b = plan.bounds
@@ -370,6 +371,34 @@ extension DesignProposal {
             return (needX, needY)
         }
         func fits(_ item: DesignFurniture) -> Bool { let n = needs(item); return !n.x && !n.y }
+        /// Колонна или пилон под предметом (вплотную к ней — можно; `slack` — сколько заступа не считается).
+        func blockingColumn(_ item: DesignFurniture, slack: Double = 0.01) -> PlanColumn? {
+            let core = item.footprint.grown(by: -slack)
+            return plan.columns.first { LayoutSpace.overlaps($0, core) }
+        }
+        /// Колонну не сдвинуть: предмет отъезжает от неё — туда, где ближе всего свободно и он не выходит за стены.
+        /// Нигде не вышло — остаётся как есть, и проверка расстановки покажет, что поправить.
+        func movedOffColumn(_ item: DesignFurniture, _ column: PlanColumn) -> DesignFurniture {
+            let away = PlanPoint(x: item.x - column.center.x, y: item.y - column.center.y)
+            var directions: [PlanPoint] = [PlanPoint(x: 1, y: 0), PlanPoint(x: -1, y: 0), PlanPoint(x: 0, y: 1), PlanPoint(x: 0, y: -1)]
+            if away.length > 1e-6 { directions.insert(away * (1 / away.length), at: 0) }
+            var best: DesignFurniture? = nil
+            var bestShift = Double.infinity
+            for direction in directions {
+                var moved = item
+                var shift = 0.0
+                while shift < 2.5 && blockingColumn(moved, slack: 0.001) != nil {
+                    shift += 0.01
+                    moved.x = item.x + direction.x * shift
+                    moved.y = item.y + direction.y * shift
+                }
+                if shift < bestShift && blockingColumn(moved, slack: 0.001) == nil && fits(moved) {
+                    best = moved
+                    bestShift = shift
+                }
+            }
+            return best ?? item
+        }
 
         // What does not belong in this type of room is removed (no sofa in a bathroom, no toilet in a bedroom).
         let room = RoomKind.detect(plan: plan, proposal: self)
@@ -399,6 +428,7 @@ extension DesignProposal {
                 step += 1
             }
             if !fits(item) { item.x = center.x; item.y = center.y }
+            if let column = blockingColumn(item) { item = movedOffColumn(item, column) }
             return item
         }
         copy.zones = zones.map { (original: DesignZone) -> DesignZone in
