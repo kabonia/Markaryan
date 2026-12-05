@@ -99,45 +99,45 @@ struct TaskPill: View {
         if let item = center.items.last {
             HStack(spacing: 10) {
                 ZStack {
-                    Circle().stroke(.white.opacity(0.18), lineWidth: 3)
+                    Circle().stroke(Theme.accent.opacity(0.15), lineWidth: 3)
                     Circle().trim(from: 0, to: item.finished ? 1 : max(0.04, item.progress))
-                        .stroke(item.failed ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Lux.goldGradient), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .stroke(item.failed ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.easeOut(duration: 0.4), value: item.progress)
                     Image(systemName: item.finished ? (item.failed ? "exclamationmark" : "checkmark") : item.symbol)
-                        .font(.caption.weight(.bold)).foregroundStyle(.white)
+                        .font(.caption.weight(.bold)).foregroundStyle(item.failed ? Theme.danger : Theme.accent)
                 }
                 .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                        Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
                         if center.items.count > 1 {
                             Text("+\(center.items.count - 1)").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 6).padding(.vertical, 1).background(Lux.goldGradient, in: Capsule())
+                                .padding(.horizontal, 6).padding(.vertical, 1).background(Theme.accentGradient, in: Capsule())
                         }
                     }
-                    Text(item.stage).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    Text(item.stage).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if item.finished {
                     Button { Haptics.tap(); center.open(item.id) } label: {
                         Text((item.action ?? "Открыть").tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 12).padding(.vertical, 7).background(Lux.goldGradient, in: Capsule())
+                            .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentGradient, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     Button { center.dismiss(item.id) } label: {
-                        Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.7)).frame(width: 28, height: 28)
+                        Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 28, height: 28)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Скрыть")
                 } else {
-                    Text("\(Int((item.progress * 100).rounded())) %").font(.footnote.weight(.bold).monospacedDigit()).foregroundStyle(Theme.goldLight)
+                    Text("\(Int((item.progress * 100).rounded())) %").font(.footnote.weight(.bold).monospacedDigit()).foregroundStyle(Theme.accent)
+                        .contentTransition(.numericText(value: item.progress))
                 }
             }
             .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 8)
-            .background(Theme.panelRaised.opacity(0.92), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.goldLight.opacity(0.35), lineWidth: 0.8))
-            .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
+            // Светлое стекло‑капсула над плавающей панелью (RootView поднимает её выше шара помощника).
+            .glassSurface(in: Capsule())
             .contentShape(Capsule())
             .onTapGesture {
                 Haptics.tap()
@@ -189,7 +189,8 @@ struct MinimizeTaskButton: View {
             Label("Свернуть — пользоваться приложением", systemImage: "chevron.down.circle.fill")
                 .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 16).padding(.vertical, 11)
-                .background(Lux.goldGradient, in: Capsule())
+                .background(Theme.accentGradient, in: Capsule())
+                .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 6)
         }
         .buttonStyle(.plain)
         .padding(.top, 8)
