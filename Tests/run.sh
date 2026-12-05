@@ -36,3 +36,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$
 # Этажи: квартира по этажам в общих координатах, этаж сохраняется, лестница в каталоге.
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" Tests/Levels/main.swift -o "$OUT/markaryan-levels-tests"
 "$OUT/markaryan-levels-tests"
+
+# Скан → точный план: прямые углы, стены точно в углах, колонны и пилоны (PlanCleanup, ColumnFinder).
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
+"$OUT/markaryan-scan-tests"

@@ -312,7 +312,12 @@ private struct Arranger {
 
     /// `ring`: a free-standing table also keeps room for chairs and people around it.
     private func isValid(_ f: DesignFurniture, relaxed: Bool, ring: Bool) -> Bool {
-        if f.isCeiling { return PlanMath.contains(space.outline, PlanPoint(x: f.x, y: f.y)) }
+        if f.isCeiling {
+            // Колонна доходит до потолка: светильник на ней не повесить.
+            let point = PlanPoint(x: f.x, y: f.y)
+            return PlanMath.contains(space.outline, point) && !plan.columns.contains { $0.contains(point) }
+        }
+        // Стены, колонны и пилоны: `isInside` не пускает предмет ни за стену, ни на колонну.
         guard space.isInside(f.footprint) else { return false }
         if f.isFlat { return true }
         let core = f.footprint.grown(by: -0.005)
@@ -379,10 +384,29 @@ private struct Arranger {
         var result: [Candidate] = []
         let w = item.width, d = item.depth
         for wall in space.walls where wall.length >= w + 0.04 {
+            // Пилон (и колонна у самой стены) делит стену на два отрезка: поперёк него предмет не ставится,
+            // а его бок для предмета — такой же угол, как конец стены (шкаф встаёт в нишу у пилона вплотную).
+            let spans = columnSpans(on: wall, reach: LayoutRules.wallGap + d)
             var positions = Array(stride(from: w / 2 + 0.02, through: wall.length - w / 2 - 0.02, by: 0.05))
             positions.append(wall.length - w / 2 - 0.02)
+            for span in spans {
+                for t in [span.from - w / 2 - 0.02, span.to + w / 2 + 0.02] where t >= w / 2 + 0.02 - 1e-9 && t <= wall.length - w / 2 - 0.02 + 1e-9 {
+                    positions.append(t)
+                }
+            }
             for t in positions {
-                let endGap = min(t - w / 2, wall.length - t - w / 2)
+                var endGap = min(t - w / 2, wall.length - t - w / 2)
+                var acrossColumn = false
+                for span in spans {
+                    if span.to <= t - w / 2 {
+                        endGap = min(endGap, t - w / 2 - span.to)
+                    } else if span.from >= t + w / 2 {
+                        endGap = min(endGap, span.from - (t + w / 2))
+                    } else {
+                        acrossColumn = true
+                    }
+                }
+                if acrossColumn { continue }
                 if cornersOnly && endGap > 0.35 { continue }
                 let f = make(item, wall.point(t, offset: LayoutRules.wallGap + d / 2), wall.itemRotation, wall: wall.number)
                 var score = preference(item, f)
@@ -395,6 +419,21 @@ private struct Arranger {
             }
         }
         return result
+    }
+
+    /// Куски стены (метры от её начала), которые занимают колонны и пилоны, стоящие к ней ближе `reach`:
+    /// предмет у этой стены их не перекрывает.
+    private func columnSpans(on wall: WallSide, reach: Double) -> [(from: Double, to: Double)] {
+        var spans: [(from: Double, to: Double)] = []
+        for column in plan.columns {
+            let projected = column.footprint.map { wall.project($0) }
+            let offsets = projected.map(\.offset), alongs = projected.map(\.along)
+            guard let near = offsets.min(), let far = offsets.max(), let from = alongs.min(), let to = alongs.max() else { continue }
+            // В комнате перед стеной, ближе вылета предмета, и напротив самой стены, а не её продолжения.
+            guard far > 0, near < reach, to > 0, from < wall.length else { continue }
+            spans.append((from: from, to: to))
+        }
+        return spans
     }
 
     private func freeStanding(_ item: DesignBrief.Item) -> [Candidate] {
@@ -474,7 +513,13 @@ private struct Arranger {
         let rotation = model == "chair" ? target.rotation + 180 : target.rotation
         let rect = target.footprint
         var result: [Candidate] = []
-        for lateral in [0, -0.1, 0.1, -0.2, 0.2, -0.35, 0.35, -0.5, 0.5] {
+        var laterals: [Double] = [0, -0.1, 0.1, -0.2, 0.2, -0.35, 0.35, -0.5, 0.5]
+        // Колонна перед диваном: столик сдвигается дальше вдоль него, но остаётся перед ним (без колонн — как было).
+        if !plan.columns.isEmpty {
+            let reach = (target.width - item.width) / 2 + 0.3
+            for lateral in stride(from: 0.65, through: reach, by: 0.15) { laterals += [-lateral, lateral] }
+        }
+        for lateral in laterals {
             for extra in [0, 0.1, 0.2, 0.35] {
                 let center = rect.center + rect.axisY * (target.depth / 2 + gap + extra + item.depth / 2) + rect.axisX * lateral
                 result.append(Candidate(furniture: make(item, center, rotation), score: -abs(lateral) * 2 - extra * 3))

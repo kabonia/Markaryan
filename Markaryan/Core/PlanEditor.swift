@@ -401,6 +401,7 @@ extension PlanEditor {
     /// Та же проверка; колонну ищет по id (нет — EditError.value(...)).
     static func updateColumn(_ plan: FloorPlan, _ column: PlanColumn) throws -> FloorPlan {
         guard let index = plan.columns.firstIndex(where: { $0.id == column.id }) else {
+            if column.attached { throw EditError.value("Этого пилона уже нет на плане.") }
             throw EditError.value("Этой колонны уже нет на плане.")
         }
         let placed = try checkedColumn(column, in: plan)
@@ -439,12 +440,14 @@ extension PlanEditor {
     /// весь план масштабируется вокруг центра своих границ (стены, проёмы — длины тоже, контур пола, предметы, колонны,
     /// мебель и зоны всех концепций; высоты не меняются; placement не трогать). Больше 5 % — EditError.value с советом
     /// «Похоже, скан ошибся именно на этой стене — поправьте её длину» (для этого есть setWallLength).
+    /// Мебель меняет только место (размеры у неё каталожные); предмет у стены так и остаётся у неё вплотную.
     static func calibrated(_ plan: FloorPlan, wall number: Int, measured: Double) throws -> (plan: FloorPlan, factor: Double) {
-        guard let side = PlanWalls.numbered(plan).first(where: { $0.number == number }) else { throw EditError.noWall }
+        let numbered = PlanWalls.numbered(plan)
+        guard let side = numbered.first(where: { $0.number == number }) else { throw EditError.noWall }
         guard measured.isFinite, measured >= 0.3, measured <= 50 else { throw EditError.value("Длина стены — от 0,3 до 50 м.") }
         let factor = measured / max(1e-9, side.length)
         guard abs(factor - 1) <= 0.05 + 1e-9 else {
-            throw EditError.value("Рулетка и скан расходятся больше чем на 5 %. Похоже, скан ошибся именно на этой стене — поправьте её длину.")
+            throw EditError.value("Рулетка и скан расходятся больше, чем на 5 %. Похоже, скан ошибся именно на этой стене — поправьте её длину.")
         }
         // Совпало до долей миллиметра — план и так точный.
         guard abs(factor - 1) >= 1e-6 else { return (plan, 1) }
@@ -452,6 +455,24 @@ extension PlanEditor {
         let b = plan.bounds
         let middle = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
         func scaled(_ point: PlanPoint) -> PlanPoint { middle + (point - middle) * factor }
+        /// Новая середина предмета мебели. Размер у него каталожный и не растёт вместе с комнатой, поэтому предмет у стены
+        /// (зазор до 10 см) едет так, чтобы на место по рулетке встала его сторона у стены, — иначе кровать ушла бы
+        /// в стену или отошла от неё. Остальные предметы просто едут вместе с комнатой.
+        func placedCenter(_ footprint: PlanRect) -> PlanPoint {
+            var moved = scaled(footprint.center)
+            let corners = footprint.corners
+            for wall in numbered {
+                let offsets: [Double] = corners.map { wall.project($0).offset }
+                let alongs: [Double] = corners.map { wall.project($0).along }
+                let back = offsets.min() ?? 0
+                let from = alongs.min() ?? 0
+                let to = alongs.max() ?? 0
+                guard back > -0.05, back < 0.1, to > 0.05, from < wall.length - 0.05 else { continue }
+                let half = wall.project(footprint.center).offset - back
+                moved = moved + wall.normal * ((1 - factor) * half)
+            }
+            return moved
+        }
 
         var edited = plan
         edited.segments = plan.segments.map { segment in
@@ -477,7 +498,8 @@ extension PlanEditor {
             // Мебель — только место: размеры у неё каталожные, рулетка их не меняет.
             p.furniture = proposal.furniture.map { furniture in
                 var f = furniture
-                let moved = scaled(PlanPoint(x: f.x, y: f.y)); f.x = moved.x; f.y = moved.y
+                let moved = placedCenter(furniture.footprint)
+                f.x = moved.x; f.y = moved.y
                 return f
             }
             p.zones = proposal.zones.map { zone in
@@ -493,22 +515,27 @@ extension PlanEditor {
     }
 
     /// Колонна, готовая встать на план: круглая — с равными сторонами, пилон — у стены, внутри комнаты, не на соседке.
+    /// Ошибки называют её так, как человек её видит: «колонна» или «пилон».
     private static func checkedColumn(_ column: PlanColumn, in plan: FloorPlan) throws -> PlanColumn {
         var checked = column
         if checked.shape == .round { checked.depth = checked.width }
+        let pilaster = checked.attached
         let numbers: [Double] = [checked.center.x, checked.center.y, checked.width, checked.depth, checked.rotation]
         guard numbers.allSatisfy(\.isFinite) else { throw EditError.value("Введите размеры числами.") }
         func fits(_ size: Double) -> Bool { size >= columnSizes.lowerBound - 1e-9 && size <= columnSizes.upperBound + 1e-9 }
         guard fits(checked.width), fits(checked.depth) else {
-            throw EditError.value("Колонна — от 5 см до 2 м в каждую сторону.")
+            if pilaster { throw EditError.value("Размер пилона — от 5 см до 2 м в каждую сторону.") }
+            throw EditError.value("Размер колонны — от 5 см до 2 м в каждую сторону.")
         }
-        if checked.attached { checked = snapToWall(checked, in: plan) }
+        if pilaster { checked = snapToWall(checked, in: plan) }
         guard plan.contains(checked.center) else {
+            if pilaster { throw EditError.value("Пилон оказался за стенами — поставьте его у стены внутри комнаты.") }
             throw EditError.value("Колонна оказалась за стенами — поставьте её внутри комнаты.")
         }
         let footprint = checked.footprint
         let id = checked.id
         if plan.columns.contains(where: { $0.id != id && PlanMath.convexOverlap($0.footprint, footprint) }) {
+            if pilaster { throw EditError.value("Пилон заходит на соседнюю колонну — сдвиньте его вдоль стены или сделайте поменьше.") }
             throw EditError.value("Колонна заходит на соседнюю — сдвиньте её или сделайте поменьше.")
         }
         return checked

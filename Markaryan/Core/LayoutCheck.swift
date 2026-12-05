@@ -2,7 +2,8 @@ import Foundation
 
 /// A problem in a furniture layout, in words the client understands.
 struct LayoutIssue: Hashable {
-    enum Kind: String { case outside, overlap, door, front, passage, window }
+    /// `column` — предмет заходит на колонну или пилон (их не сдвинуть: двигать надо предмет).
+    enum Kind: String { case outside, overlap, door, front, passage, window, column }
     let kind: Kind
     let message: String
     /// Indices of the items it is about (in the list that was checked), so an editor can mark them.
@@ -62,7 +63,7 @@ struct LayoutSpace {
     private let step: Double
     private let originX: Double, originY: Double
     private let columns: Int, rows: Int
-    /// Cell centres inside the room with their distance to the nearest wall (nil — outside the room).
+    /// Cell centres inside the room with their distance to the nearest wall, column or pilaster (nil — outside the room).
     private let wallClearance: [Double?]
 
     init(plan: FloorPlan) {
@@ -117,11 +118,15 @@ struct LayoutSpace {
         columns = max(1, Int(((b.maxX - b.minX) / step).rounded(.up)))
         rows = max(1, Int(((b.maxY - b.minY) / step).rounded(.up)))
         var clearance: [Double?] = Array(repeating: nil, count: columns * rows)
+        // Колонны и пилоны стоят от пола до потолка, как стены: проход меряется и до них, а на самой колонне его нет (0).
+        let pillars = plan.columns
         for row in 0..<rows {
             for column in 0..<columns {
                 let p = PlanPoint(x: b.minX + (Double(column) + 0.5) * step, y: b.minY + (Double(row) + 0.5) * step)
                 guard PlanMath.contains(outline, p) else { continue }
-                clearance[row * columns + column] = lines.map { PlanMath.distance(p, toSegment: $0.0, $0.1) }.min() ?? .infinity
+                var nearest: Double = lines.map { PlanMath.distance(p, toSegment: $0.0, $0.1) }.min() ?? .infinity
+                for pillar in pillars { nearest = min(nearest, pillar.distance(to: p)) }
+                clearance[row * columns + column] = nearest
             }
         }
         wallClearance = clearance
@@ -129,11 +134,29 @@ struct LayoutSpace {
 
     // MARK: Single item
 
-    /// The footprint stays inside the room and no wall line crosses it.
+    /// The footprint stays inside the room, no wall line crosses it, and it does not stand on a column or a pilaster
+    /// (standing right against one is fine).
     func isInside(_ rect: PlanRect) -> Bool {
+        guard isInsideWalls(rect) else { return false }
+        return columnUnder(rect.grown(by: -0.005)) == nil
+    }
+
+    /// Only the walls: the footprint stays inside the room and no wall line crosses it (columns are not looked at).
+    func isInsideWalls(_ rect: PlanRect) -> Bool {
         let core = rect.grown(by: -0.005)
         guard PlanMath.polygon(outline, contains: core) else { return false }
         return !plan.walls.contains { core.crosses($0.start, $0.end) }
+    }
+
+    /// The column or pilaster the rectangle stands on (only touching it does not count).
+    func columnUnder(_ rect: PlanRect) -> PlanColumn? {
+        plan.columns.first { LayoutSpace.overlaps($0, rect) }
+    }
+
+    /// Interiors overlap: a round column by its circle, a box one by its turned rectangle.
+    static func overlaps(_ column: PlanColumn, _ rect: PlanRect) -> Bool {
+        if column.shape == .round { return rect.distance(to: column.center) < column.width / 2 - 1e-9 }
+        return column.rect.overlaps(rect)
     }
 
     /// The item stands where a door leaf swings or where people walk in.
@@ -176,7 +199,7 @@ struct LayoutSpace {
     /// Half of the narrowest passage (a little less, for the 5 cm grid).
     static let walkRadius = LayoutRules.passage / 2 - 0.025
 
-    /// Cells where a 0.7 m wide person fits, given only the walls.
+    /// Cells where a 0.7 m wide person fits, given only the walls (and the columns and pilasters, which stay as they are).
     var emptyRoomMap: [Bool] { wallClearance.map { ($0 ?? 0) >= LayoutSpace.walkRadius } }
 
     /// Marks the cells a solid item takes from the passages (closer than half a passage to its footprint).
@@ -270,7 +293,8 @@ struct LayoutSpace {
     }
 }
 
-/// Checks a finished layout: inside the walls, no overlaps, doors open, room to use every item, passages ≥ 0.7 m.
+/// Checks a finished layout: inside the walls, off the columns and pilasters, no overlaps, doors open, room to use every item,
+/// passages ≥ 0.7 m (measured around the columns too).
 enum LayoutCheck {
     static func issues(plan: FloorPlan, furniture: [DesignFurniture]) -> [LayoutIssue] {
         let space = LayoutSpace(plan: plan)
@@ -280,8 +304,15 @@ enum LayoutCheck {
     static func issues(space: LayoutSpace, furniture: [DesignFurniture]) -> [LayoutIssue] {
         var issues: [LayoutIssue] = []
         let floor = furniture.indices.filter { furniture[$0].blocksFloor }
-        for i in floor where !space.isInside(furniture[i].footprint) {
-            issues.append(LayoutIssue(kind: .outside, message: "«\(furniture[i].name)» выходит за стену", items: [i]))
+        for i in floor {
+            let footprint = furniture[i].footprint
+            if !space.isInsideWalls(footprint) {
+                issues.append(LayoutIssue(kind: .outside, message: "«\(furniture[i].name)» выходит за стену", items: [i]))
+            } else if let column = space.columnUnder(footprint.grown(by: -0.03)) {
+                // Колонну и пилон не сдвинуть — сдвинуть надо предмет; вплотную (до 3 см) — не ошибка, как у предметов между собой.
+                let message = column.attached ? "«\(furniture[i].name)» заходит на пилон — сдвиньте его" : "«\(furniture[i].name)» заходит на колонну — сдвиньте его"
+                issues.append(LayoutIssue(kind: .column, message: message, items: [i]))
+            }
         }
         // Вплотную (до 3 см) — не ошибка: предметы у стены и рядом друг с другом встают впритык.
         for (n, i) in floor.enumerated() {

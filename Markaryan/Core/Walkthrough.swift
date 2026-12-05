@@ -50,6 +50,7 @@ struct WalkMap {
     }
 
     /// Стены без дверей и проёмов: скан даёт стену целиком, а дверь лежит поверх неё — вырезаем, чтобы пройти.
+    /// Колонны и пилоны стоят от пола до потолка: их стороны держат так же, как стены.
     static func solidParts(of plan: FloorPlan) -> [(PlanPoint, PlanPoint)] {
         var out: [(PlanPoint, PlanPoint)] = []
         let passages = plan.segments.filter { $0.kind == .door || $0.kind == .opening }
@@ -71,6 +72,10 @@ struct WalkMap {
                 cursor = max(cursor, cut.1)
             }
             if length > cursor + 0.01 { out.append((wall.start + u * cursor, wall.end)) }
+        }
+        // Сквозь колонну или пилон не пройти.
+        for column in plan.columns {
+            out.append(contentsOf: column.edges)
         }
         return out
     }
