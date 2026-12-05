@@ -93,6 +93,9 @@ struct HomeView: View {
         launch = ShowcaseItem.all.first { $0.id == id }
     }
 
+    /// Только для скриншотов: сдвиг ленты вверх, чтобы снять главную целиком по частям.
+    static var screenshotShift: CGFloat = 0
+
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
@@ -150,7 +153,7 @@ struct HomeView: View {
                 if !store.calculations.isEmpty { calculationsSection }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 8 - Self.screenshotShift)
             .padding(.bottom, 24)
             .readableWidth()
         }

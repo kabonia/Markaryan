@@ -164,6 +164,27 @@ enum ScreenshotRoute {
             DemoFramesRoute()
         } else if route == "home-nav" {
             NavigationStack { HomeView() }
+        } else if route == "home-p1" {
+            let _ = (HomeView.screenshotShift = 600)
+            NavigationStack { HomeView() }
+        } else if route == "home-p2" {
+            let _ = (HomeView.screenshotShift = 1200)
+            NavigationStack { HomeView() }
+        } else if route == "home-p3" {
+            let _ = (HomeView.screenshotShift = 1800)
+            NavigationStack { HomeView() }
+        } else if route == "home-p4" {
+            let _ = (HomeView.screenshotShift = 2400)
+            NavigationStack { HomeView() }
+        } else if route == "home-p5" {
+            let _ = (HomeView.screenshotShift = 3000)
+            NavigationStack { HomeView() }
+        } else if route == "home-p6" {
+            let _ = (HomeView.screenshotShift = 3600)
+            NavigationStack { HomeView() }
+        } else if route == "home-p7" {
+            let _ = (HomeView.screenshotShift = 4200)
+            NavigationStack { HomeView() }
         } else if route == "home-pines-estimate" {
             PinesEstimateSheet()
         } else if route == "quote-check" {
