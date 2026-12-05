@@ -598,7 +598,7 @@ struct StudioCatalogPanel: View {
                         .shadow(color: Theme.accent.opacity(0.4), radius: 4, y: 2).padding(7)
                 }
                 Text(entry.name.tr).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
-                Text(String(Int((entry.width * 100).rounded())) + " × " + String(Int((entry.depth * 100).rounded())) + " " + "см".tr)
+                Text(Self.sizeLabel(entry.width, entry.depth))
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
                 let price = StudioPriceBook.furniture(entry.item)
                 if price > 0 { Text("≈ " + StudioMoney.full(price)).font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.ink).monospacedDigit().lineLimit(1) }
@@ -607,6 +607,12 @@ struct StudioCatalogPanel: View {
         .buttonStyle(.pressScale)
         .draggable(entry.name)
         .accessibilityHint(Text("Добавить"))
+    }
+
+    private static func sizeLabel(_ width: Double, _ depth: Double) -> String {
+        let w = Int((width * 100).rounded())
+        let d = Int((depth * 100).rounded())
+        return "\(w) × \(d) " + "см".tr
     }
 
     private var mine: some View {

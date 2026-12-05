@@ -1301,7 +1301,7 @@ final class ProStudioController: NSObject, ObservableObject {
 
     // MARK: Числа
 
-    static func metres(_ value: Double, digits: Int = 2) -> String {
+    nonisolated static func metres(_ value: Double, digits: Int = 2) -> String {
         String(format: "%.\(digits)f", value).replacingOccurrences(of: ".", with: ",")
     }
 
