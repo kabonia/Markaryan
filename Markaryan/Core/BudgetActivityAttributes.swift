@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && os(iOS)
 import ActivityKit
 #endif
 
@@ -51,7 +51,7 @@ struct BudgetActivityAttributes: Codable, Hashable {
     }
 }
 
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && os(iOS)
 extension BudgetActivityAttributes: ActivityAttributes {}
 #endif
 
