@@ -431,7 +431,7 @@ enum AsBuiltCheck {
     }
 
     /// Пример «факта» к проекту: та же комната, снятая заново в своих координатах (поворот 1,5° и сдвиг скана);
-    /// стена 2 построена на 26 мм дальше, входная дверь сдвинута на 19 мм, окно уже на 10 мм, потолок ниже на 12 мм,
+    /// последняя стена построена на 26 мм дальше, входная дверь сдвинута на 19 мм, окно уже на 10 мм, потолок ниже на 12 мм,
     /// пилон сдвинут на 6 мм. Итог — «Принято с замечаниями».
     static func demoAsBuilt(from plan: FloorPlan) -> FloorPlan {
         var built = withWalls(plan)
@@ -442,8 +442,8 @@ enum AsBuiltCheck {
         built.source = .lidar
         let sides = PlanWalls.numbered(built)
 
-        // Стена 2 (или единственная) — на 26 мм наружу: вместе с ней едут углы, проёмы и пилоны на ней.
-        if let wall = sides.count > 1 ? sides[1] : sides.first {
+        // Последняя стена — на 26 мм наружу: вместе с ней едут углы, проёмы и пилоны на ней.
+        if let wall = sides.last {
             let shift = wall.normal * -0.026
             let a = wall.start, b = wall.end
             func near(_ p: PlanPoint) -> Bool { p.distance(to: a) < 0.06 || p.distance(to: b) < 0.06 }
@@ -877,10 +877,10 @@ enum AsBuiltCheck {
     }
 
     /// Сколько совпало при этом положении скана: длина стен + проёмы и колонны (по 0,8 м стены каждый).
-    /// Ядро узкое (25 мм): положение «посередине» между двумя отклонившимися стенами не должно обгонять точное
+    /// Ядро узкое (15 мм): положение «посередине» между двумя отклонившимися стенами не должно обгонять точное
     /// совпадение всех остальных.
     private static func score(_ d: Features, _ a: Features) -> Double {
-        let sigma = 0.025
+        let sigma = 0.015
         var total = 0.0
         for line in d.lines {
             let u = line.direction, n = line.normal, length = line.length

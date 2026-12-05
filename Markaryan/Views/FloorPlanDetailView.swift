@@ -52,6 +52,7 @@ struct FloorPlanDetailView: View {
     @State private var stepChosen = false
     @State private var show3D = false
     @State private var showWalk = false
+    @State private var showAsBuilt = false
     @State private var showFinish = false
     @State private var edits = ""
     @State private var showEdits = false
@@ -169,6 +170,7 @@ struct FloorPlanDetailView: View {
             }
         }
         .fullScreenCover(isPresented: $showWalk) { if let plan { WalkthroughView(plan: plan) } }
+        .navigationDestination(isPresented: $showAsBuilt) { if let plan { AsBuiltCheckView(design: plan) } }
         .fullScreenCover(isPresented: $editPlan) { NavigationStack { PlanEditorView(planID: planID) } }
         .fullScreenCover(item: $furnitureTarget) { target in NavigationStack { FurnitureEditorView(planID: planID, proposalID: target.id, initialMode: target.mode) } }
         .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(planID: planID, proposalID: proposal?.id) }
@@ -673,6 +675,7 @@ struct FloorPlanDetailView: View {
             Button { show3D = true } label: { Label("3D‑просмотр комнаты", systemImage: "rotate.3d") }
             Button { showWalk = true } label: { Label("Прогулка", systemImage: "figure.walk") }
             Button { showFinish = true } label: { Label("Примерить отделку на фото комнаты", systemImage: "paintbrush.pointed") }
+            Button { showAsBuilt = true } label: { Label("Приёмка по LiDAR", systemImage: "checkmark.seal") }
             if let plan {
                 Button { sharePlan(plan) } label: { Label("Поделиться планом", systemImage: "square.and.arrow.up") }
             }

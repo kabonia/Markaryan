@@ -17,6 +17,12 @@
 		1C266A10FE91061E3480EABA /* Markaryan/Core/Calculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 721F8A47068F76758275BAFC /* Markaryan/Core/Calculator.swift */; };
 		2E7482D0163F95E5A4FD5558 /* Markaryan/Core/MeasurementGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49AD955F8784D5FA0FDEC1F2 /* Markaryan/Core/MeasurementGeometry.swift */; };
 		5E53AE73BB5734CB4E6D8A0A /* Markaryan/Views/HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */; };
+		C1FD1880B39668DEFC5BCDA4 /* Markaryan/Views/BarcodeScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2FD1880B39668DEFC5BCDA4 /* Markaryan/Views/BarcodeScannerView.swift */; };
+		C15E812F932058362E926E80 /* Markaryan/Views/ShoppingListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25E812F932058362E926E80 /* Markaryan/Views/ShoppingListView.swift */; };
+		C151ADB9C79A2E9871FB0CD2 /* Markaryan/Core/ShoppingList.swift in Sources */ = {isa = PBXBuildFile; fileRef = C251ADB9C79A2E9871FB0CD2 /* Markaryan/Core/ShoppingList.swift */; };
+		C1B4AA873D6ABFD8AE06E037 /* Markaryan/Views/AsBuiltActPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B4AA873D6ABFD8AE06E037 /* Markaryan/Views/AsBuiltActPDF.swift */; };
+		C1BEC8AA287F53E603A2BA33 /* Markaryan/Views/AsBuiltCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BEC8AA287F53E603A2BA33 /* Markaryan/Views/AsBuiltCheckView.swift */; };
+		C12ECF886D3EB16E2C419B9C /* Markaryan/Core/AsBuiltCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22ECF886D3EB16E2C419B9C /* Markaryan/Core/AsBuiltCheck.swift */; };
 		C14B0535B82869D885A996B0 /* Markaryan/Core/ReelComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24B0535B82869D885A996B0 /* Markaryan/Core/ReelComposer.swift */; };
 		C1DBCB1C97CE919124C90669 /* Markaryan/Views/ReelMakerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DBCB1C97CE919124C90669 /* Markaryan/Views/ReelMakerView.swift */; };
 		C15EDF03306E1563C88F247C /* Markaryan/Core/SmetaIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25EDF03306E1563C88F247C /* Markaryan/Core/SmetaIntents.swift */; };
@@ -225,6 +231,12 @@
 		287A87EF29FDDB1211210671 /* Markaryan/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Markaryan/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		38A007151ABE87CC01A5B6E9 /* Markaryan.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Markaryan.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeView.swift; sourceTree = "<group>"; };
+		C2FD1880B39668DEFC5BCDA4 /* Markaryan/Views/BarcodeScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/BarcodeScannerView.swift; sourceTree = "<group>"; };
+		C25E812F932058362E926E80 /* Markaryan/Views/ShoppingListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ShoppingListView.swift; sourceTree = "<group>"; };
+		C251ADB9C79A2E9871FB0CD2 /* Markaryan/Core/ShoppingList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ShoppingList.swift; sourceTree = "<group>"; };
+		C2B4AA873D6ABFD8AE06E037 /* Markaryan/Views/AsBuiltActPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AsBuiltActPDF.swift; sourceTree = "<group>"; };
+		C2BEC8AA287F53E603A2BA33 /* Markaryan/Views/AsBuiltCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AsBuiltCheckView.swift; sourceTree = "<group>"; };
+		C22ECF886D3EB16E2C419B9C /* Markaryan/Core/AsBuiltCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AsBuiltCheck.swift; sourceTree = "<group>"; };
 		C24B0535B82869D885A996B0 /* Markaryan/Core/ReelComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReelComposer.swift; sourceTree = "<group>"; };
 		C2DBCB1C97CE919124C90669 /* Markaryan/Views/ReelMakerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ReelMakerView.swift; sourceTree = "<group>"; };
 		C25EDF03306E1563C88F247C /* Markaryan/Core/SmetaIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SmetaIntents.swift; sourceTree = "<group>"; };
@@ -593,6 +605,12 @@
 				65F0A62D50EEE9C1BCE3DBDD /* Markaryan/Views/CalculatorsView.swift */,
 				AE7A221B5C03AA02418C806D /* Markaryan/Views/ARMeasureView.swift */,
 				47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */,
+				C2FD1880B39668DEFC5BCDA4 /* Markaryan/Views/BarcodeScannerView.swift */,
+				C25E812F932058362E926E80 /* Markaryan/Views/ShoppingListView.swift */,
+				C251ADB9C79A2E9871FB0CD2 /* Markaryan/Core/ShoppingList.swift */,
+				C2B4AA873D6ABFD8AE06E037 /* Markaryan/Views/AsBuiltActPDF.swift */,
+				C2BEC8AA287F53E603A2BA33 /* Markaryan/Views/AsBuiltCheckView.swift */,
+				C22ECF886D3EB16E2C419B9C /* Markaryan/Core/AsBuiltCheck.swift */,
 				C24B0535B82869D885A996B0 /* Markaryan/Core/ReelComposer.swift */,
 				C2DBCB1C97CE919124C90669 /* Markaryan/Views/ReelMakerView.swift */,
 				C25EDF03306E1563C88F247C /* Markaryan/Core/SmetaIntents.swift */,
@@ -864,6 +882,12 @@
 				7EC411016DD3A84EE22689FE /* Markaryan/Views/CalculatorsView.swift in Sources */,
 				0535AC5112474A609C984F58 /* Markaryan/Views/ARMeasureView.swift in Sources */,
 				5E53AE73BB5734CB4E6D8A0A /* Markaryan/Views/HomeView.swift in Sources */,
+				C1FD1880B39668DEFC5BCDA4 /* Markaryan/Views/BarcodeScannerView.swift in Sources */,
+				C15E812F932058362E926E80 /* Markaryan/Views/ShoppingListView.swift in Sources */,
+				C151ADB9C79A2E9871FB0CD2 /* Markaryan/Core/ShoppingList.swift in Sources */,
+				C1B4AA873D6ABFD8AE06E037 /* Markaryan/Views/AsBuiltActPDF.swift in Sources */,
+				C1BEC8AA287F53E603A2BA33 /* Markaryan/Views/AsBuiltCheckView.swift in Sources */,
+				C12ECF886D3EB16E2C419B9C /* Markaryan/Core/AsBuiltCheck.swift in Sources */,
 				C14B0535B82869D885A996B0 /* Markaryan/Core/ReelComposer.swift in Sources */,
 				C1DBCB1C97CE919124C90669 /* Markaryan/Views/ReelMakerView.swift in Sources */,
 				C15EDF03306E1563C88F247C /* Markaryan/Core/SmetaIntents.swift in Sources */,

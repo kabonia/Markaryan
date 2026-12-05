@@ -241,6 +241,12 @@ struct RoomMaterialsView: View {
                     SecondaryActionLabel(title: estimate == nil ? "Отправить список материалов" : "Отправить расчёт с ценами", icon: "square.and.arrow.up")
                 }
                 .buttonStyle(PremiumPressStyle())
+                NavigationLink {
+                    ShoppingListView(importing: .room(plan, groups: groups, prices: estimate))
+                } label: {
+                    SecondaryActionLabel(title: "В список покупок", icon: "cart.badge.plus")
+                }
+                .buttonStyle(PremiumPressStyle())
                 if estimate == nil {
                     PrimaryButton(title: pricing ? "Ищем цены…" : "Цены в вашем городе", icon: "rublesign.circle") { Task { await price() } }
                         .disabled(pricing)

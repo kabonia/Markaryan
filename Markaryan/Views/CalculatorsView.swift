@@ -467,6 +467,13 @@ struct HouseEstimateView: View {
                 NavigationLink { AIAssistantView(context: assistantContext) } label: { SecondaryActionLabel(title: "Спросить ИИ", icon: "sparkles") }.buttonStyle(PremiumPressStyle())
                 Button { applyToBudget() } label: { SecondaryActionLabel(title: "В бюджет", icon: "chart.bar.doc.horizontal") }.buttonStyle(PremiumPressStyle())
             }
+            NavigationLink {
+                ShoppingListView(importing: .estimate(key: "estimate-" + kind.rawValue, title: kind.title.tr,
+                    lines: lines.compactMap { ShoppingImport.estimateLine(title: $0.title, section: $0.section, quantity: quantity($0) * reserveFactor, unit: $0.unit, materialPrice: $0.materialRate) }))
+            } label: {
+                SecondaryActionLabel(title: "Список покупок", icon: "cart.badge.plus")
+            }
+            .buttonStyle(PremiumPressStyle())
             if total > 0 { PartnerOfferSection(category: kind.rawValue, summary: partnerSummary) }
             PriceSourceNote()
         }.padding(20) }
@@ -680,6 +687,12 @@ struct CalculatorView: View {
                         ShareLink(item: snapshot.report) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
                     }
                     cityPricesCard(result)
+                    if !ShoppingImport.calculation(kind: kind, result: result, values: values).isEmpty {
+                        NavigationLink { ShoppingListView(importing: .calculation(kind, result: result, values: values)) } label: {
+                            SecondaryActionLabel(title: "В список покупок", icon: "cart.badge.plus")
+                        }
+                        .buttonStyle(PremiumPressStyle())
+                    }
                     NavigationLink { AIAssistantView(context: assistantContext(for: result)) } label: { SecondaryActionLabel(title: "Спросить ИИ", icon: "sparkles") }.buttonStyle(PremiumPressStyle())
                     PartnerOfferSection(category: kind.category.rawValue, summary: "Здравствуйте! Посчитал в приложении \(Brand.name): «\(kind.title)».\n" + result.lines.map { "\($0.label): \($0.formatted)" }.joined(separator: "\n") + "\nПодскажите вашу цену за эти работы?")
                 }

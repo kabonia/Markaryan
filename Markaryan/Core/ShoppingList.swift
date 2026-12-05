@@ -1475,6 +1475,93 @@ enum ShoppingImport {
     }
 }
 
+// MARK: - Расчёт комнаты, смета дома, пример
+
+extension ShoppingImport {
+    /// Ключ цены строки расчёта комнаты — как её отправляет поиск цен (`RoomMaterialsView.price()`): упаковками —
+    /// «Название (мешок 25 кг)» и цена за упаковку, иначе — название и цена за единицу расчёта.
+    static func priceKey(_ line: MaterialLine) -> String {
+        if line.packs != nil, let pack = line.pack { return "\(line.name) (\(pack))" }
+        return line.name
+    }
+
+    /// Расчёт материалов комнаты (`RoomMaterials.calculate`): строки с упаковками, нормой и этапом по группе;
+    /// `prices` — найденные цены по `priceKey` (нет — без цены, её можно вписать в списке).
+    static func materials(_ groups: [MaterialGroup], prices: [String: Double] = [:]) -> [ShoppingSourceLine] {
+        var out: [ShoppingSourceLine] = []
+        for group in groups {
+            let hint = stageHint(group: group.title)
+            for line in group.lines {
+                let price = prices[priceKey(line)].flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
+                let byPack = line.packs != nil && line.pack != nil
+                out.append(ShoppingSourceLine(name: line.name, quantity: line.quantity, unit: line.unit, packs: line.packs, pack: line.pack,
+                                              unitPrice: byPack ? nil : price, packPrice: byPack ? price : nil,
+                                              norm: line.norm.isEmpty ? nil : line.norm, stageHint: hint))
+            }
+        }
+        return out
+    }
+
+    /// Этап по разделу сметы дома или квартиры («Фундамент», «Коробка», «Инженерия», «Отделка»…).
+    static func sectionHint(_ section: String) -> ShoppingStage? {
+        if let hint = stageHint(group: section) { return hint }
+        let t = ShoppingClassifier.normalized(section)
+        if ["фундамент", "основани", "короб", "каркас", "стен", "перекрыт", "кровл", "фасад", "утепл", "проём", "проем"].contains(where: { t.contains($0) }) {
+            return .rough
+        }
+        if ["отделк", "пол", "потол", "двер"].contains(where: { t.contains($0) }) { return .finish }
+        return nil
+    }
+
+    /// Строка сметы с ценой материала за единицу: только то, что покупают (у работ без материала цены нет — не берём).
+    static func estimateLine(title: String, section: String, quantity: Double, unit: String, materialPrice: Double) -> ShoppingSourceLine? {
+        guard materialPrice > 0, materialPrice.isFinite, quantity > 1e-9 else { return nil }
+        return ShoppingSourceLine(name: title, quantity: quantity, unit: unit, unitPrice: materialPrice, stageHint: sectionHint(section))
+    }
+}
+
+extension ShoppingList {
+    /// Пример для показа и снимков экрана: ремонт ванной и комнаты, часть уже куплена, часть в корзине.
+    static func sample(projectKey: String = "demo", now: Date = Date()) -> ShoppingList {
+        var list = ShoppingList(projectKey: projectKey, title: ShoppingText.t("Квартира на Лесной"), reservePercent: 5, now: now)
+        let bath = ShoppingImportSource(key: "sample-bath", title: ShoppingText.t("Ванная"))
+        list.merge([
+            ShoppingSourceLine(name: "Керамогранит 600×600 — пол", quantity: 5.6, unit: "м²", unitPrice: 1890, stageHint: .finish),
+            ShoppingSourceLine(name: "Плиточный клей", quantity: 118, unit: "кг", pack: "мешок 25 кг", packPrice: 640, stageHint: .finish),
+            ShoppingSourceLine(name: "Затирка эпоксидная", quantity: 3.2, unit: "кг", packPrice: 2350, stageHint: .finish),
+            ShoppingSourceLine(name: "Гидроизоляция обмазочная", quantity: 14, unit: "кг", packPrice: 3900, stageHint: .rough),
+            ShoppingSourceLine(name: "Гипсовая штукатурка", quantity: 226, unit: "кг", pack: "мешок 30 кг", packPrice: 520, stageHint: .rough),
+            ShoppingSourceLine(name: "Смеситель для раковины", quantity: 1, unit: "шт", unitPrice: 7400),
+            ShoppingSourceLine(name: "Гофра для унитаза", quantity: 1, unit: "шт", unitPrice: 450)
+        ], from: bath, now: now)
+        let room = ShoppingImportSource(key: "sample-room", title: ShoppingText.t("Спальня"))
+        list.merge([
+            ShoppingSourceLine(name: "Краска интерьерная матовая", quantity: 11.5, unit: "л", unitPrice: 690, stageHint: .finish),
+            ShoppingSourceLine(name: "Грунтовка глубокого проникновения", quantity: 8, unit: "л", unitPrice: 95, stageHint: .rough),
+            ShoppingSourceLine(name: "Ламинат 33 класс", quantity: 16.8, unit: "м²", unitPrice: 1150, stageHint: .finish),
+            ShoppingSourceLine(name: "Подложка под ламинат", quantity: 16.8, unit: "м²", unitPrice: 85, stageHint: .finish),
+            ShoppingSourceLine(name: "Плинтус напольный", quantity: 17.2, unit: "м", unitPrice: 210, stageHint: .finish),
+            ShoppingSourceLine(name: "Кабель ВВГнг 3×2,5", quantity: 45, unit: "м", unitPrice: 98),
+            ShoppingSourceLine(name: "Розетка с заземлением", quantity: 6, unit: "шт", unitPrice: 340)
+        ], from: room, now: now)
+        list.addCustom(name: "Перчатки рабочие", unit: "пара", count: 3, price: 90, now: now)
+        func id(_ prefix: String) -> UUID? { list.items.first { $0.name.hasPrefix(prefix) }?.id }
+        for prefix in ["Гипсовая штукатурка", "Гидроизоляция", "Грунтовка", "Кабель"] {
+            if let id = id(prefix) { list.setStatus(.bought, of: id, now: now) }
+        }
+        if let id = id("Гипсовая штукатурка"), var item = list.item(id) {
+            item.actualPrice = 489
+            item.barcodes = ["4607001234561"]
+            list.update(item, now: now)
+            list.markSpendRecorded([id], now: now)
+        }
+        for prefix in ["Плиточный клей", "Розетка"] {
+            if let id = id(prefix) { list.setStatus(.inCart, of: id, now: now) }
+        }
+        return list
+    }
+}
+
 // MARK: - Хранение
 
 /// Списки объектов и память штрихкодов — JSON‑файлы в Application Support/Shopping.

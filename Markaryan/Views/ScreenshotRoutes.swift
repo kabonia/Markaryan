@@ -179,7 +179,7 @@ enum ScreenshotRoute {
         } else if route == "support" {
             SupportView()
         } else if route == "purchase" {
-            ObjectPurchaseView()
+            ShoppingListView(demo: ShoppingList.sample())
         } else if route == "region" {
             RegionPickerView()
         } else if route == "calcs-nav" { NavigationStack { CalculatorsView() }
@@ -231,6 +231,15 @@ enum ScreenshotRoute {
             SmetaSiriSnippetGallery()
         } else if route == "reel" { NavigationStack { ReelMakerView(demo: true) }
         } else if route == "reel-wide" { NavigationStack { ReelMakerView(demo: true, format: .horizontal) }
+        } else if route == "asbuilt" { NavigationStack { AsBuiltCheckView(design: AsBuiltSamples.design, asBuilt: AsBuiltSamples.asBuilt, isSample: true) }
+        } else if route == "asbuilt-start" { NavigationStack { AsBuiltCheckView(design: AsBuiltSamples.design) }
+        } else if route == "asbuilt-hub" { NavigationStack { AsBuiltCheckHubView() }
+        } else if route == "shopping" {
+            NavigationStack { ShoppingListView(demo: ShoppingList.sample()) }
+        } else if route == "shoppingEmpty" {
+            NavigationStack { ShoppingListView(demo: ShoppingList(projectKey: "demo-empty", title: "")) }
+        } else if route == "barcode" {
+            BarcodeScannerView { _ in }
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {
