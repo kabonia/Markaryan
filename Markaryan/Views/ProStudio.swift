@@ -719,7 +719,7 @@ extension ProStudioView {
     private var modeSegments: [PillSegment<ProStudioController.Mode>] {
         var list = [PillSegment("2D", value: ProStudioController.Mode.plan, icon: "square.grid.2x2"),
                     PillSegment("3D", value: ProStudioController.Mode.inside, icon: "cube")]
-        if studio.twin != nil, !studio.twinIsSample || studio.mode == .outside || isDemo {
+        if studio.twin != nil, !studio.twinIsSample || studio.mode == .outside {
             list.append(PillSegment(wideLayout ? "Снаружи" : "", value: ProStudioController.Mode.outside, icon: "house"))
         }
         return list
@@ -804,6 +804,9 @@ extension ProStudioView {
         return [
             DockItem("Стены", icon: "square.split.2x2", isOn: studio.mode == .plan && studio.planTool == .walls) { planTool(.walls) },
             DockItem("Окна, двери", icon: "door.left.hand.closed", isOn: studio.mode == .plan && studio.planTool == .openings) { planTool(.openings) },
+        ] + (studio.mode == .plan && StudioPlanCanvas.supportsColumns ? [
+            DockItem("Колонны", icon: "square.fill", isOn: studio.planTool == .columns) { planTool(.columns) },
+        ] : []) + [
             DockItem("Отделка", icon: "paintbrush.pointed.fill", isOn: studio.panel == .finish) { togglePanel(.finish) },
             DockItem(total > 0 ? StudioMoney.short(total) : "Смета", icon: "rublesign", id: "estimate", isOn: studio.panel == .estimate) { togglePanel(.estimate) },
         ]
@@ -1168,6 +1171,7 @@ extension ProStudioView {
             reply("Открываю прогулку".tr)
         case .cineTour:
             guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
+            WalkthroughView.startCine = true
             openWalk()
             reply("Открываю кино‑прогулку".tr)
         default:

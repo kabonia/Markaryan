@@ -296,13 +296,13 @@ struct HomeView: View {
 
     @ViewBuilder private var pinesActions: some View {
         HeroButton("Прогулка", icon: "figure.walk", primary: true) { open("walk") }
-        HeroButton("3D", icon: "cube") { Haptics.tap(); AssistantBus.shared.openStudio(demo: true, mode: .outside) }
+        HeroButton("3D", icon: "cube") { Haptics.tap(); AssistantBus.shared.openStudio(demo: true, mode: .inside) }
         HeroButton("Смета", icon: "rublesign") { Haptics.tap(); showPinesEstimate = true }
     }
 
     /// Есть свой проект — пример «Дом в соснах» крупной второй карточкой под героем.
     private var pinesSecondary: some View {
-        Button { Haptics.tap(); AssistantBus.shared.openStudio(demo: true, mode: .outside) } label: {
+        Button { Haptics.tap(); AssistantBus.shared.openStudio(demo: true, mode: .inside) } label: {
             ZStack(alignment: .bottomLeading) {
                 PinesHeroVisual(paused: !visible)
                 LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: Theme.heroShade, location: 1)], startPoint: .top, endPoint: .bottom)
@@ -326,7 +326,7 @@ struct HomeView: View {
         .buttonStyle(.pressScale)
         .contextMenu {
             Button { open("walk") } label: { Label("Прогулка", systemImage: "figure.walk") }
-            Button { AssistantBus.shared.openStudio(demo: true, mode: .outside) } label: { Label("3D", systemImage: "cube") }
+            Button { AssistantBus.shared.openStudio(demo: true, mode: .inside) } label: { Label("3D", systemImage: "cube") }
             Button { showPinesEstimate = true } label: { Label("Смета", systemImage: "rublesign") }
         }
         .accessibilityLabel("Дом в соснах — пример всех функций")
@@ -606,7 +606,7 @@ struct PinesEstimateSheet: View {
                     Button {
                         Haptics.tap()
                         dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { AssistantBus.shared.openStudio(demo: true, mode: .outside) }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { AssistantBus.shared.openStudio(demo: true, mode: .inside) }
                     } label: {
                         SecondaryActionLabel(title: "Открыть дом в 3D", icon: "cube")
                     }
