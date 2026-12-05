@@ -176,7 +176,7 @@ struct FloorPlanCanvas: View {
             if wallNumbers && !compact {
                 for wall in PlanWalls.numbered(plan) {
                     let center = p(wall.point(wall.length / 2, offset: 0.32))
-                    context.fill(Path(ellipseIn: CGRect(x: center.x - 10, y: center.y - 10, width: 20, height: 20)), with: .color(wall))
+                    context.fill(Path(ellipseIn: CGRect(x: center.x - 10, y: center.y - 10, width: 20, height: 20)), with: .color(self.wall))
                     context.draw(Text("\(wall.number)").font(.system(size: 11, weight: .bold)).foregroundColor(paper), at: center)
                 }
             }
