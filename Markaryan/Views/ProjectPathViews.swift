@@ -348,24 +348,6 @@ struct HomeProjectPath: View {
                 NavigationLink { ProjectHubView() } label: { HomePathProgress(done: done, now: now, name: store.projectDisplayName) }
                     .buttonStyle(PremiumCardPressStyle())
             }
-            HStack(alignment: .lastTextBaseline) {
-                HomeSectionHeader(eyebrow: "Путь проекта", title: "Ваш проект — 4 шага")
-                Spacer()
-                NavigationLink { AllFeaturesView() } label: {
-                    HStack(spacing: 3) {
-                        Text("Все функции")
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold))
-                    }
-                    .font(.body).foregroundStyle(Theme.orange)
-                }
-            }
-            .padding(.top, 18)
-            ForEach(ShowcaseStep.allCases) { step in
-                Button { Haptics.tap(); onStep(step) } label: {
-                    HomeStepCard(step: step, status: done.contains(step) ? .done : step == now ? .now : .next, live: step == now && !paused)
-                }
-                .buttonStyle(PremiumCardPressStyle())
-            }
         }
     }
 }

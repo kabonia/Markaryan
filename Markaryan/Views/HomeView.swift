@@ -142,12 +142,6 @@ struct HomeView: View {
                                 onStart: { Haptics.tap(); showStart = true }, onWatchAll: { watch = ShowcaseStart() })
                     .reveal(appeared, delay: 0.1)
 
-                VStack(alignment: .leading, spacing: 14) {
-                    SectionHeader("Посмотрите вживую", actionTitle: "Все функции") { Haptics.tap(); watch = ShowcaseStart() }
-                    showcase
-                }
-                .reveal(appeared, delay: 0.12)
-
                 toolsSection.reveal(appeared, delay: 0.14)
 
                 if !store.calculations.isEmpty { calculationsSection }
