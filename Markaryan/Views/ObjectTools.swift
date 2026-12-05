@@ -382,7 +382,7 @@ struct ObjectToolsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader("Весь объект")
-            NavigationLink { ObjectPurchaseView() } label: {
+            NavigationLink { ShoppingListView() } label: {
                 AppTabRow(icon: "cart.fill", title: "Закупка объекта", subtitle: "Материалы всех комнат и расчётов одним списком, с ценами и отметкой «куплено»", palette: .orange)
             }
             .buttonStyle(PremiumCardPressStyle())

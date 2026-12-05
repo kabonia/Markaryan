@@ -114,6 +114,15 @@ enum AssistantParser {
     /// Многошаговые фразы («поставь диван у окна в гостиной и покажи в 3D») делятся на шаги по «и», «потом», «затем», запятым;
     /// студийные шаги при закрытой студии идут после `.openStudio`.
     static func parse(_ text: String, context: AssistantContext = AssistantContext()) -> AssistantPlan {
+        var plan = parseSteps(text, context: context)
+        // «сири и виджеты» — одна функция, а не два одинаковых шага подряд.
+        var steps: [AssistantStep] = []
+        for step in plan.steps where steps.last?.command != step.command { steps.append(step) }
+        plan.steps = steps
+        return plan
+    }
+
+    private static func parseSteps(_ text: String, context: AssistantContext) -> AssistantPlan {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return AssistantPlan(said: text, steps: [], confidence: 0) }
         let en = context.english
@@ -692,7 +701,10 @@ private enum AssistantRules {
         ("market", [["цен", "дизайн"], ["стоимост", "дизайн"], ["price", "design"], ["design", "cost"]]),
         ("roomMaterials", [["материал", "комнат"], ["materials", "room"]]),
         ("count", [["счет", "фото"], ["посчита", "фото"], ["сосчита", "фото"], ["сколько", "пачк"], ["торц"], ["count", "photo"]]),
-        ("purchase", [["закупк"], ["список", "покуп"], ["shopping"], ["purchas"]]),
+        ("lidarAcceptance", [["приемк", "лидар"], ["приемк", "lidar"], ["приемк", "скан"], ["свер", "проект"], ["отклонен", "проект"], ["as", "built"], ["lidar", "acceptance"]]),
+        ("reel", [["видео", "клиент"], ["ролик", "клиент"], ["сделай", "ролик"], ["ролик", "рилс"], ["видео", "рилс"], ["reels"], ["client", "video"]]),
+        ("siri", [["сири"], ["siri"], ["виджет"], ["widget"], ["быстр", "команд"], ["shortcut"]]),
+        ("purchase", [["закупк"], ["список", "покуп"], ["штрихкод"], ["штрих", "код"], ["barcode"], ["shopping"], ["purchas"]]),
         ("receipt", [["чек"], ["receipt"]]),
         ("acceptance", [["приемк"], ["прием", "ремонт"], ["принять", "ремонт"], ["дефект"], ["ровност"], ["acceptance"], ["inspection"], ["defect"]]),
         ("design", [["дизайн", "фото"], ["стил", "комнат"], ["нов", "стил"], ["редизайн"], ["design", "photo"], ["restyle"], ["redesign"]]),
@@ -1246,7 +1258,7 @@ private enum AssistantTitles {
         "metal": ("Металлоконструкции", "Steel structures"), "market": ("Цены дизайн‑проекта", "Design prices"), "calculators": ("Калькуляторы", "Calculators"),
         "roomMaterials": ("Материалы комнаты", "Room materials"), "count": ("Счёт по фото", "Count from photo"), "purchase": ("Закупка", "Shopping list"),
         "project": ("Мой объект", "My site"), "receipt": ("Чек → в бюджет", "Receipt → budget"), "quoteCheck": ("Проверка сметы", "Quote check"),
-        "acceptance": ("Приёмка без приёмщика", "DIY acceptance"), "helper": ("Помощник", "Assistant"),
+        "acceptance": ("Приёмка без приёмщика", "DIY acceptance"), "lidarAcceptance": ("Приёмка по LiDAR", "LiDAR acceptance"), "reel": ("Видео для клиента", "Client video"), "siri": ("Siri и виджеты", "Siri & widgets"), "helper": ("Помощник", "Assistant"),
     ]
     static let calcNames: [String: (String, String)] = [
         "slab": ("Фундаментная плита", "Slab foundation"), "strip": ("Ленточный фундамент", "Strip foundation"), "piles": ("Бетонные сваи", "Concrete piles"),

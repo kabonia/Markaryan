@@ -16,9 +16,11 @@ struct VoiceSkillGroup: Identifiable {
         VoiceSkillGroup(id: "estimate", title: "Смета и расчёты", symbol: "rublesign", palette: .green,
                         phrases: ["Посчитай плитку для ванной 4 м²", "Посчитай краску на 30 м²", "Сколько стоит ремонт кухни?", "Открой смету по чертежам"]),
         VoiceSkillGroup(id: "house", title: "Дом и прогулка", symbol: "figure.walk", palette: .violet,
-                        phrases: ["Покажи Дом в соснах", "Прогулка по дому", "Покажи дом снаружи", "Включи кино‑тур"]),
+                        phrases: ["Покажи Дом в соснах", "Прогулка по дому", "Включи кино‑тур"]),
         VoiceSkillGroup(id: "object", title: "Объект и бюджет", symbol: "chart.pie.fill", palette: .amber,
                         phrases: ["Бюджет полтора миллиона", "Потратил 20 тысяч на плитку", "Добавь задачу позвонить плиточнику", "Запиши: привезли ламинат"]),
+        VoiceSkillGroup(id: "new", title: "Закупка, приёмка, видео", symbol: "sparkles", palette: .green,
+                        phrases: ["Список покупок", "Приёмка по лидару", "Сделай видео для клиента", "Сири и виджеты"]),
     ]
 }
 

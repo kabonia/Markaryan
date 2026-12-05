@@ -67,25 +67,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The camera is used for AR measurements of distances and areas, 3D house scans, placing models on site, and photos of your project."
+            "value": "The camera is used for AR measurements of distances and areas, 3D house scans, scanning barcodes in your shopping list, placing models on site, and photos of your project."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La cámara se usa para medir distancias y áreas con RA, escanear tu casa en 3D, colocar modelos en el terreno y tomar fotos de tu obra."
+            "value": "La cámara se usa para medir distancias y áreas con RA, escanear tu casa en 3D, leer códigos de barras en tu lista de compras, colocar modelos en el terreno y tomar fotos de tu obra."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Камера нужна для AR-замеров расстояний и площади, размещения макета на площадке и съёмки фото объекта."
+            "value": "Камера нужна для AR-замеров расстояний и площади, сканирования штрихкодов в списке покупок, размещения макета на площадке и съёмки фото объекта."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "相机用于 AR 测量距离和面积、房屋 3D 扫描、在现场放置模型以及拍摄项目照片。"
+            "value": "相机用于 AR 测量距离和面积、房屋 3D 扫描、扫描购物清单中的条形码、在现场放置模型以及拍摄项目照片。"
           }
         }
       }

@@ -12,6 +12,7 @@ struct HelpCenterView: View {
     @State private var lesson: ShowcaseItem?
     @State private var showAll = false
     @State private var openFAQ: String?
+    @State private var scanHelp = false
 
     private var needle: String { query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
     private func hit(_ texts: String...) -> Bool {
@@ -160,13 +161,24 @@ struct HelpCenterView: View {
 
     // MARK: Инструкции
 
+    /// «Как снять комнату» — живой гид по съёмке (тот же, что перед сканом); остальное — текстовые инструкции.
+    @ViewBuilder private func guideLink(_ guide: HelpGuide) -> some View {
+        if guide.id == "room" {
+            Button { scanHelp = true } label: { guideRow(guide) }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $scanHelp) { ScanGuideHelpSheet(kind: .room, hasLiDAR: RoomScanView.lidarAvailable) }
+        } else {
+            NavigationLink { HelpGuideView(guide: guide) } label: { guideRow(guide) }
+                .buttonStyle(.plain)
+        }
+    }
+
     private var guideSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader("Инструкции")
             VStack(spacing: 0) {
                 ForEach(Array(guides.enumerated()), id: \.element.id) { index, guide in
-                    NavigationLink { HelpGuideView(guide: guide) } label: { guideRow(guide) }
-                        .buttonStyle(.plain)
+                    guideLink(guide)
                     if index < guides.count - 1 {
                         Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 76)
                     }
@@ -398,7 +410,12 @@ struct HelpGuide: Identifiable, Hashable {
         HelpGuide(id: "design", icon: "sparkles", palette: .violet, title: "Как сделать дизайн", featureID: "roomDesign"),
         HelpGuide(id: "estimate", icon: "rublesign", palette: .orange, title: "Как посчитать смету", featureID: "docs"),
         HelpGuide(id: "walk", icon: "figure.walk", palette: .teal, title: "Как пройтись по проекту", featureID: "live360"),
-        HelpGuide(id: "studio", icon: "cube.transparent", palette: .pink, title: "Как работать в студии", featureID: "studio")
+        HelpGuide(id: "studio", icon: "cube.transparent", palette: .pink, title: "Как работать в студии", featureID: "studio"),
+        HelpGuide(id: "voice", icon: "waveform", palette: .violet, title: "Как говорить с помощником", featureID: "helper"),
+        HelpGuide(id: "asbuilt", icon: "checkmark.seal", palette: .green, title: "Как принять ремонт по LiDAR", featureID: "lidarAcceptance"),
+        HelpGuide(id: "purchase", icon: "cart.fill", palette: .orange, title: "Как закупать по списку", featureID: "purchase"),
+        HelpGuide(id: "reel", icon: "film.stack.fill", palette: .pink, title: "Как сделать видео для клиента", featureID: "reel"),
+        HelpGuide(id: "siri", icon: "mic.badge.plus", palette: .blue, title: "Как настроить Siri и виджеты", featureID: "siri")
     ]
 }
 

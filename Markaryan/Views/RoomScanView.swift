@@ -57,6 +57,15 @@ struct RoomScanView: View {
 
     enum Phase { case intro, scanning, processing, review, between }
 
+    /// Есть ли LiDAR для RoomPlan — для гида по съёмке в «Помощи».
+    static var lidarAvailable: Bool {
+        #if canImport(RoomPlan)
+        return RoomCaptureSession.isSupported
+        #else
+        return false
+        #endif
+    }
+
     private var isSupported: Bool {
         #if canImport(RoomPlan)
         return RoomCaptureSession.isSupported

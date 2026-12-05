@@ -301,6 +301,10 @@ struct ShowcaseItem: Identifiable, Hashable {
                      why: "Повторный скан покажет, где стены, проёмы и колонны ушли от проекта, — с миллиметрами и актом", visual: .video("v-scan-room"), filter: .check,
                      tryTitle: "Начать сверку", howto: "v-acceptance",
                      steps: ["Отсканируйте готовую комнату", "Сравним с проектом по СП", "Карта отклонений и акт PDF"]),
+        ShowcaseItem(id: "siri", step: .object, name: "Siri и виджеты", title: "«Привет, Siri, добавь трату»",
+                     why: "Траты, задачи и бюджет голосом без открытия приложения; виджет с быстрыми действиями", visual: .pines, filter: .check,
+                     tryTitle: "Настроить Siri", howto: "v-acceptance",
+                     steps: ["Скажите Siri команду", "Трата или задача — в объект", "Виджет: голос, скан, смета в одно касание"]),
         ShowcaseItem(id: "helper", step: .object, name: "Помощник", title: "Спросите или скажите голосом",
                      why: "«Потратил 20 тысяч на плитку» — и записано; любой вопрос по ремонту", visual: .photo("couple"), filter: .check,
                      tryTitle: "Открыть помощника", howto: "v-acceptance",
@@ -1267,6 +1271,7 @@ extension ShowcaseItem {
         case "quoteCheck": return "checkmark.shield.fill"
         case "acceptance": return "checkmark.seal.fill"
         case "helper": return "waveform"
+        case "siri": return "mic.badge.plus"
         default: return step.icon
         }
     }

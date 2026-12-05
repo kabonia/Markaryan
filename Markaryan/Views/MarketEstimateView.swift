@@ -147,7 +147,7 @@ struct MarketEstimateView: View {
             SectionHeader("Что дальше")
             HStack(spacing: 10) {
                 Button { toBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.pie") }
-                NavigationLink { ObjectPurchaseView() } label: { SecondaryActionLabel(title: "Закупка объекта", icon: "cart") }
+                NavigationLink { ShoppingListView() } label: { SecondaryActionLabel(title: "Закупка объекта", icon: "cart") }
             }
             .buttonStyle(PremiumPressStyle())
             if budgetDone {
