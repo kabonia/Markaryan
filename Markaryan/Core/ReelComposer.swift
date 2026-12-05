@@ -640,7 +640,7 @@ enum ReelVoices {
         let collector = ReelSpeechCollector()
         return await withCheckedContinuation { continuation in
             collector.start(continuation)
-            synthesizer.write(utterance) { buffer in collector.receive(buffer) }
+            synthesizer.write(utterance) { @Sendable buffer in collector.receive(buffer) }
             Task.detached { await collector.watch() }
         }
     }
@@ -679,12 +679,15 @@ final class ReelSpeechCollector: @unchecked Sendable {
         if let pending { pending.0.resume(returning: pending.1) }
     }
 
-    /// Сторож: синтезатор не сказал «конец» — заканчиваем сами (тишина 1,5 с после речи или 15 с без ответа).
+    /// Сторож: синтезатор не сказал «конец» — заканчиваем сами.
     func watch() async {
         while true {
             try? await Task.sleep(nanoseconds: 250_000_000)
+            // Тишина 1,5 с после речи; 10 с без единого буфера (голос не скачан); 45 с — предел на одну фразу.
             let state: (done: Bool, quiet: Bool, stale: Bool) = lock.withLock {
-                (continuation == nil, last.map { Date().timeIntervalSince($0) > 1.5 } ?? false, Date().timeIntervalSince(started) > 15)
+                let elapsed = Date().timeIntervalSince(started)
+                return (continuation == nil, last.map { Date().timeIntervalSince($0) > 1.5 } ?? false,
+                        (last == nil && elapsed > 10) || elapsed > 45)
             }
             if state.done { return }
             if state.quiet || state.stale { finish(); return }

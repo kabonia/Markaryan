@@ -1,0 +1,738 @@
+import SwiftUI
+import UIKit
+import AVKit
+import Photos
+
+// MARK: - «Видео для клиента»: ролик Reels 9:16 или YouTube 16:9 в один тап
+// Кадры — рендеры презентаций, фото объекта и кадры прогулок (или вшитый пример «Дом в соснах»),
+// голос за кадром, субтитры, смета и контакты. Сборка — ReelComposer (не на главном потоке), сценарий — ReelScriptBuilder.
+
+/// Картинка, которую можно поставить в ролик.
+struct ReelCandidate: Identifiable {
+    let id: String
+    var title: String
+    var kind: ReelStill.Kind
+    var asset: ReelAsset
+    var thumb: CGImage? = nil
+    var failed = false
+
+    var aspect: Double {
+        guard let thumb, thumb.height > 0 else { return 4.0 / 3.0 }
+        return Double(thumb.width) / Double(thumb.height)
+    }
+}
+
+/// Откуда кадры: свой проект или вшитый пример.
+enum ReelSourceKind: String, Hashable { case project, demo }
+
+/// Состояние экрана: выбор, сборка, готовый ролик.
+@MainActor final class ReelMakerModel: ObservableObject {
+    enum Phase: Equatable {
+        case idle
+        case rendering(Double, ReelComposer.Stage)
+        case done(URL)
+        case failed(String)
+    }
+
+    @Published var source: ReelSourceKind = .demo
+    @Published var candidates: [ReelCandidate] = []
+    /// Выбранные кадры — в порядке показа.
+    @Published var selected: [String] = []
+    @Published var format: ReelFormat = .vertical
+    @Published var language: ReelLanguage = AppLanguage.isRussian ? .ru : .en
+    @Published var voiceOver = true
+    @Published var captions = true
+    @Published var showEstimate = true
+    @Published var showContacts = true
+    @Published var voiceID: String? = nil
+    @Published var phase: Phase = .idle
+    @Published var storyboard: [UIImage] = []
+    @Published var saveState: String? = nil
+    @Published private(set) var isSaving = false
+
+    static let maxStills = 8
+    private var job: Task<Void, Never>?
+    /// Номер текущей сборки: отменённая сборка не трогает экран, даже если её ответ пришёл позже новой.
+    private var run = 0
+    private var ownFacts = ReelFacts(name: "")
+    private(set) var hasOwnStills = false
+
+    var isRendering: Bool { if case .rendering = phase { return true } else { return false } }
+
+    // MARK: Источники
+
+    func load(store: AppStore, preferDemo: Bool) {
+        let own = Self.projectCandidates(store)
+        hasOwnStills = !own.isEmpty
+        ownFacts = Self.projectFacts(store)
+        let useDemo = preferDemo || own.count < 2
+        setSource(useDemo ? .demo : .project, own: own)
+    }
+
+    func switchSource(_ kind: ReelSourceKind, store: AppStore) {
+        guard kind != source else { return }
+        setSource(kind, own: Self.projectCandidates(store))
+    }
+
+    private func setSource(_ kind: ReelSourceKind, own: [ReelCandidate]) {
+        source = kind
+        candidates = kind == .demo ? Self.demoCandidates() : own
+        selected = Array(candidates.prefix(6).map(\.id))
+        storyboard = []
+        loadThumbs()
+    }
+
+    private func loadThumbs() {
+        let list = candidates
+        for item in list {
+            Task {
+                let image = await item.asset.image(maxPixel: 520)
+                guard let index = self.candidates.firstIndex(where: { $0.id == item.id }) else { return }
+                if let image {
+                    self.candidates[index].thumb = image
+                } else {
+                    self.candidates[index].failed = true
+                    self.selected.removeAll { $0 == item.id }
+                }
+                self.refreshStoryboard()
+            }
+        }
+    }
+
+    // MARK: Выбор и порядок
+
+    func toggle(_ id: String) {
+        if let index = selected.firstIndex(of: id) {
+            selected.remove(at: index)
+        } else if selected.count < Self.maxStills {
+            selected.append(id)
+        } else {
+            Haptics.warning()
+            return
+        }
+        Haptics.selection()
+        refreshStoryboard()
+    }
+
+    func move(_ id: String, by step: Int) {
+        guard let index = selected.firstIndex(of: id) else { return }
+        let target = index + step
+        guard selected.indices.contains(target) else { return }
+        selected.swapAt(index, target)
+        Haptics.selection()
+        refreshStoryboard()
+    }
+
+    var chosen: [ReelCandidate] {
+        selected.compactMap { id in candidates.first { $0.id == id && !$0.failed } }
+    }
+
+    // MARK: Сценарий
+
+    var facts: ReelFacts {
+        var facts = source == .demo ? ReelFacts.pineHouse(language) : ownFacts
+        let profile = ProposalProfileStore.shared.profile
+        facts.company = profile.company
+        facts.phone = profile.phone
+        facts.website = profile.website.isEmpty ? profile.email : profile.website
+        return facts
+    }
+
+    var options: ReelOptions {
+        var options = ReelOptions()
+        options.format = format
+        options.language = language
+        options.voiceOver = voiceOver
+        options.captions = captions
+        options.showEstimate = showEstimate
+        options.showContacts = showContacts
+        options.imperial = Units.imperial
+        return options
+    }
+
+    var script: ReelScript {
+        let stills = chosen.map { ReelStill(id: $0.id, title: $0.title, kind: $0.kind, aspect: $0.aspect) }
+        return ReelScriptBuilder.build(facts: facts, stills: stills, options: options)
+    }
+
+    var canMakeEstimate: Bool { facts.hasEstimate }
+    var canShowContacts: Bool { facts.hasContacts }
+
+    func refreshStoryboard() {
+        let chosen = self.chosen
+        if chosen.isEmpty { storyboard = []; return }
+        guard chosen.allSatisfy({ $0.thumb != nil }) else { return }
+        let script = self.script
+        let images: [CGImage?] = script.stills.map { still in chosen.first { $0.id == still.id }?.thumb }
+        storyboard = ReelComposer.posters(script, images: images, mark: UIImage(named: "BrandMark"),
+                                          logo: showContacts ? ProposalProfileStore.shared.logo : nil,
+                                          width: format == .vertical ? 180 : 300)
+    }
+
+    // MARK: Сборка
+
+    func start() {
+        guard !isRendering else { return }
+        let chosen = self.chosen
+        guard !chosen.isEmpty else { return }
+        let script = self.script
+        let assets: [ReelAsset?] = script.stills.map { still in chosen.first { $0.id == still.id }?.asset }
+        let request = ReelComposer.Request(script: script, assets: assets, voiceOver: voiceOver, voiceIdentifier: voiceID,
+                                           mark: UIImage(named: "BrandMark"),
+                                           logo: showContacts ? ProposalProfileStore.shared.logo : nil,
+                                           fileName: facts.name)
+        saveState = nil
+        phase = .rendering(0, .voice)
+        UIApplication.shared.isIdleTimerDisabled = true
+        run += 1
+        let current = run
+        job = Task { [weak self] in
+            do {
+                let url = try await ReelComposer.render(request) { value, stage in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.run == current, self.isRendering else { return }
+                        self.phase = .rendering(value, stage)
+                    }
+                }
+                guard let self, self.run == current, !Task.isCancelled else {
+                    try? FileManager.default.removeItem(at: url)
+                    return
+                }
+                UIApplication.shared.isIdleTimerDisabled = false
+                Haptics.success()
+                self.phase = .done(url)
+            } catch {
+                guard let self, self.run == current else { return }
+                UIApplication.shared.isIdleTimerDisabled = false
+                if error is CancellationError || Task.isCancelled {
+                    self.phase = .idle
+                } else {
+                    Haptics.warning()
+                    self.phase = .failed("Не получилось собрать видео — попробуйте ещё раз.".tr)
+                }
+            }
+        }
+    }
+
+    func cancel() {
+        run += 1
+        job?.cancel()
+        job = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        phase = .idle
+    }
+
+    func reset() {
+        if case .done(let url) = phase { try? FileManager.default.removeItem(at: url) }
+        phase = .idle
+        saveState = nil
+    }
+
+    func saveToPhotos(_ url: URL) {
+        guard !isSaving else { return }
+        isSaving = true
+        saveState = "Сохраняем…".tr
+        Task {
+            defer { isSaving = false }
+            // Только «добавить в Фото» — доступ к библиотеке не нужен; спрашиваем в момент первого сохранения.
+            let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard status == .authorized || status == .limited else {
+                Haptics.warning()
+                saveState = "Нет доступа к Фото — разрешите в Настройках".tr
+                return
+            }
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    _ = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                }
+                Haptics.success()
+                saveState = "Сохранено в Фото".tr
+            } catch {
+                Haptics.warning()
+                saveState = "Не получилось сохранить видео".tr
+            }
+        }
+    }
+
+    // MARK: Кадры проекта
+
+    static func projectCandidates(_ store: AppStore) -> [ReelCandidate] {
+        var out: [ReelCandidate] = []
+        // 1. Рендеры клиентских презентаций.
+        if let root = try? AppStore.presentationsFolder() {
+            for plan in store.floorPlans {
+                for proposal in plan.proposals {
+                    guard let saved = proposal.presentation else { continue }
+                    for (index, picture) in saved.pictures.enumerated() {
+                        let url = root.appendingPathComponent(saved.folder, isDirectory: true).appendingPathComponent(picture.file)
+                        guard FileManager.default.fileExists(atPath: url.path) else { continue }
+                        let title = picture.title.isEmpty ? plan.name : picture.title
+                        out.append(ReelCandidate(id: "pres-\(proposal.id.uuidString)-\(index)", title: title, kind: .interior, asset: .file(url)))
+                    }
+                }
+            }
+        }
+        // 2. Кадры сохранённых фото‑прогулок (по три с прогулки).
+        let walks = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("PhotoTours", isDirectory: true)
+        for walk in PhotoTourStore.saved().prefix(3) {
+            let dir = walks.appendingPathComponent(walk.key, isDirectory: true)
+            let picks = walk.frames <= 3 ? Array(0..<walk.frames) : [0, walk.frames / 2, walk.frames - 1]
+            for index in picks {
+                let url = dir.appendingPathComponent("\(index).jpg")
+                guard FileManager.default.fileExists(atPath: url.path) else { continue }
+                let room = walk.rooms.indices.contains(index) ? walk.rooms[index] : walk.title
+                out.append(ReelCandidate(id: "walk-\(walk.key)-\(index)", title: room, kind: .walk, asset: .file(url)))
+            }
+        }
+        // 3. Фото объекта.
+        for photo in store.projectPhotos.prefix(12) {
+            guard let url = store.projectPhotoURL(photo) else { continue }
+            out.append(ReelCandidate(id: "photo-\(photo.id.uuidString)", title: photo.caption, kind: .photo, asset: .file(url)))
+        }
+        return out
+    }
+
+    static func projectFacts(_ store: AppStore) -> ReelFacts {
+        let passport = store.passport
+        let plans = store.floorPlans
+        var facts = ReelFacts(name: passport.name.trimmingCharacters(in: .whitespacesAndNewlines))
+        if facts.name.isEmpty { facts.name = "Мой объект".tr }
+        let typed = Double(passport.area.replacingOccurrences(of: ",", with: ".").filter { "0123456789.".contains($0) })
+        let measured = plans.reduce(0) { $0 + $1.area }
+        if let typed, typed > 0 { facts.area = typed } else if measured > 1 { facts.area = measured }
+        if !plans.isEmpty { facts.rooms = plans.count }
+        facts.kind = plans.count > 1 ? .apartment : plans.count == 1 ? .room : .project
+        facts.style = plans.lazy.flatMap(\.proposals).first.map(\.style)
+        let budget = store.budgetItems.filter { $0.included && $0.planned > 0 }
+        let total = budget.reduce(0) { $0 + $1.planned }
+        if total >= 1 {
+            facts.estimateTotal = total
+            facts.sections = budget.sorted { $0.planned > $1.planned }.prefix(5)
+                .map { ReelFacts.Section(title: $0.title.tr, amount: $0.planned) }
+        }
+        return facts
+    }
+
+    // MARK: Пример «Дом в соснах»
+
+    static func demoCandidates() -> [ReelCandidate] {
+        var out: [ReelCandidate] = []
+        if let url = pinesHeroFile() {
+            out.append(ReelCandidate(id: "demo-pines", title: "Фасад".tr, kind: .exterior, asset: .file(url)))
+        }
+        let houseTitles = ["Вид с участка", "Вход и терраса", "Дом в соснах"]
+        for index in 0..<3 {
+            guard let url = Bundle.main.url(forResource: "demo-house-\(index)", withExtension: "jpg") else { continue }
+            out.append(ReelCandidate(id: "demo-house-\(index)", title: houseTitles[index].tr, kind: .exterior, asset: .file(url)))
+        }
+        let map = WalkMap(layout: DemoContent.apartment().layout)
+        let poses = DemoContent.tourPoses(map)
+        for index in 0..<5 {
+            guard let url = Bundle.main.url(forResource: "demo-apt-\(index)", withExtension: "jpg") else { continue }
+            var title = ""
+            if poses.indices.contains(index), map.rooms.indices.contains(poses[index].room) { title = map.rooms[poses[index].room].name }
+            out.append(ReelCandidate(id: "demo-apt-\(index)", title: title, kind: .interior, asset: .file(url)))
+        }
+        if let video = DemoCine.video("demo-walk") {
+            out.append(ReelCandidate(id: "demo-walk-a", title: "Кино‑прогулка".tr, kind: .walk, asset: .videoFrame(video, seconds: 3)))
+            out.append(ReelCandidate(id: "demo-walk-b", title: "Кино‑прогулка".tr, kind: .walk, asset: .videoFrame(video, seconds: 9)))
+        }
+        // Сначала дом снаружи, потом комнаты — так ролик начинается с главного кадра.
+        return out
+    }
+
+    /// Рендер «Дом в соснах» лежит в каталоге ассетов — для ролика нужен файл.
+    private static func pinesHeroFile() -> URL? {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("ReelStills", isDirectory: true)
+        let url = dir.appendingPathComponent("demo-pines-hero.jpg")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        guard let data = UIImage(named: "DemoPinesHero")?.jpegData(compressionQuality: 0.92) else { return nil }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return (try? data.write(to: url, options: .atomic)) != nil ? url : nil
+    }
+}
+
+// MARK: - Экран
+
+struct ReelMakerView: View {
+    @EnvironmentObject private var store: AppStore
+    @StateObject private var model = ReelMakerModel()
+    @State private var loaded = false
+    @State private var player: AVPlayer?
+    private let preferDemo: Bool
+    private let startFormat: ReelFormat
+
+    /// demo — сразу пример «Дом в соснах»; иначе свой проект, если в нём хватает кадров.
+    init(demo: Bool = false, format: ReelFormat = .vertical) {
+        preferDemo = demo
+        startFormat = format
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                switch model.phase {
+                case .done(let url): resultSection(url)
+                case .rendering(let value, let stage): renderingSection(value, stage)
+                default: setupSections
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 120)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+        }
+        .screenBackground()
+        .navigationTitle("Видео для клиента")
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) { bottomBar }
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            model.format = startFormat
+            model.load(store: store, preferDemo: preferDemo)
+        }
+        .onDisappear {
+            if model.isRendering { model.cancel() }
+            player?.pause()
+        }
+        .onChange(of: model.phase) { _, phase in
+            if case .done(let url) = phase {
+                let next = AVPlayer(url: url)
+                player = next
+                next.play()
+            } else {
+                player?.pause()
+                player = nil
+            }
+        }
+    }
+
+    // MARK: Шапка
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            KickerLabel("Reels · Shorts · YouTube", icon: "play.rectangle.fill")
+            Text("Ролик о проекте — в один тап").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
+            Text("Рендеры и прогулка, голос за кадром, субтитры и смета — готово к отправке клиенту").captionStyle()
+        }
+    }
+
+    // MARK: Настройка
+
+    @ViewBuilder private var setupSections: some View {
+        if case .failed(let message) = model.phase {
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        formatCard
+        if model.hasOwnStills { sourcePicker }
+        stillsCard
+        if !model.storyboard.isEmpty { storyboardCard }
+        optionsCard
+    }
+
+    private var formatCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader("Формат", inCard: true)
+            PillSegmented(selection: $model.format, segments: [
+                PillSegment("Reels 9:16", value: ReelFormat.vertical, icon: "rectangle.portrait"),
+                PillSegment("YouTube 16:9", value: ReelFormat.horizontal, icon: "rectangle")
+            ], style: .neutral)
+            .onChange(of: model.format) { _, _ in model.refreshStoryboard() }
+            HStack(spacing: 6) {
+                Image(systemName: "clock").font(.caption)
+                Text(verbatim: durationLine).font(.captionMedium).monospacedDigit()
+            }
+            .foregroundStyle(Theme.muted)
+        }
+        .padding(16).softCard()
+    }
+
+    private var durationLine: String {
+        let script = model.script
+        let size = "\(script.format.width) × \(script.format.height)"
+        return String(format: "≈ %lld с · %@ · %lld сцен".tr, Int(script.duration.rounded()), size, script.scenes.count)
+    }
+
+    private var sourcePicker: some View {
+        PillSegmented(selection: Binding(get: { model.source }, set: { model.switchSource($0, store: store) }), segments: [
+            PillSegment("Мой проект", value: ReelSourceKind.project, icon: "house"),
+            PillSegment("Пример", value: ReelSourceKind.demo, icon: "sparkles")
+        ])
+    }
+
+    private var stillsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                SectionHeader("Кадры", inCard: true)
+                Spacer()
+                Text(verbatim: "\(model.selected.count)/\(ReelMakerModel.maxStills)")
+                    .font(.captionMedium).monospacedDigit().foregroundStyle(Theme.muted)
+            }
+            if model.source == .demo {
+                Text("Пример: «Дом в соснах». Свои рендеры, прогулки и фото объекта появятся здесь сами").captionStyle()
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+                ForEach(model.candidates.filter { !$0.failed }) { item in
+                    thumbButton(item)
+                }
+            }
+            if model.selected.count > 1 { orderStrip }
+        }
+        .padding(16).softCard()
+    }
+
+    private func thumbButton(_ item: ReelCandidate) -> some View {
+        let order = model.selected.firstIndex(of: item.id)
+        return Button { model.toggle(item.id) } label: {
+            ZStack(alignment: .topTrailing) {
+                Theme.panelRaised
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay {
+                        if let thumb = item.thumb {
+                            Image(decorative: thumb, scale: 1).resizable().scaledToFill()
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        if !item.title.isEmpty {
+                            Text(verbatim: item.title).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                                .lineLimit(1).padding(.horizontal, 6).padding(.vertical, 4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(order == nil ? Theme.stroke : Theme.accent, lineWidth: order == nil ? 1 : 3))
+                ZStack {
+                    Circle().fill(order == nil ? AnyShapeStyle(Color.black.opacity(0.28)) : AnyShapeStyle(Theme.accentGradient))
+                    if let order {
+                        Text(verbatim: "\(order + 1)").font(.caption.weight(.bold)).foregroundStyle(.white)
+                    } else {
+                        Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5)
+                    }
+                }
+                .frame(width: 24, height: 24).padding(6)
+            }
+            .opacity(order == nil && model.selected.count >= ReelMakerModel.maxStills ? 0.45 : 1)
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityLabel(item.title.isEmpty ? "Кадр".tr : item.title)
+        .accessibilityAddTraits(order == nil ? [] : .isSelected)
+    }
+
+    /// Порядок показа: стрелки «раньше / позже».
+    private var orderStrip: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Порядок в ролике").font(.captionMedium).foregroundStyle(Theme.muted)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(model.chosen.enumerated()), id: \.element.id) { index, item in
+                        VStack(spacing: 4) {
+                            Group {
+                                if let thumb = item.thumb {
+                                    Image(decorative: thumb, scale: 1).resizable().scaledToFill()
+                                } else { Theme.panelRaised }
+                            }
+                            .frame(width: 64, height: 48).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            HStack(spacing: 2) {
+                                orderButton("chevron.left", label: "Раньше", enabled: index > 0) { model.move(item.id, by: -1) }
+                                Text(verbatim: "\(index + 1)").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink).frame(minWidth: 14)
+                                orderButton("chevron.right", label: "Позже", enabled: index < model.chosen.count - 1) { model.move(item.id, by: 1) }
+                            }
+                        }
+                    }
+                }
+                .animation(.spring(response: 0.35, dampingFraction: 0.85), value: model.selected)
+            }
+        }
+    }
+
+    private func orderButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.caption2.weight(.bold)).frame(width: 22, height: 22)
+                .foregroundStyle(enabled ? Theme.accent : Theme.faint)
+                .background(Theme.accentTint.opacity(enabled ? 1 : 0.4), in: Circle())
+        }
+        .buttonStyle(.plain).disabled(!enabled)
+        .accessibilityLabel(label.tr)
+    }
+
+    private var storyboardCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Раскадровка", inCard: true)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    let scenes = model.script.scenes
+                    ForEach(Array(model.storyboard.enumerated()), id: \.offset) { index, poster in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Image(uiImage: poster).resizable().scaledToFit()
+                                .frame(height: model.format == .vertical ? 200 : 120)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.stroke))
+                            if scenes.indices.contains(index) {
+                                Text(verbatim: String(format: "%.1f с".tr, scenes[index].duration))
+                                    .font(.captionSmall).monospacedDigit().foregroundStyle(Theme.muted)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16).softCard()
+    }
+
+    private var optionsCard: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SectionHeader("В ролике", inCard: true).padding(.bottom, 6)
+            toggleRow("Озвучка", icon: "waveform", isOn: $model.voiceOver)
+            if model.voiceOver { voiceRow }
+            toggleRow("Субтитры", icon: "captions.bubble", isOn: $model.captions)
+            toggleRow("Смета в ролике", icon: "rublesign.circle", isOn: $model.showEstimate, enabled: model.canMakeEstimate,
+                      hint: model.canMakeEstimate ? nil : "Заполните бюджет проекта — сумма появится в ролике")
+            toggleRow("Контакты", icon: "person.crop.rectangle", isOn: $model.showContacts, enabled: model.canShowContacts,
+                      hint: model.canShowContacts ? nil : "Реквизиты компании — в профиле, раздел «Коммерческое предложение»")
+            Divider().padding(.vertical, 6)
+            HStack {
+                Label("Язык ролика", systemImage: "globe").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+                Spacer()
+                Picker("Язык ролика", selection: $model.language) {
+                    Text(verbatim: "Русский").tag(ReelLanguage.ru)
+                    Text(verbatim: "English").tag(ReelLanguage.en)
+                }
+                .pickerStyle(.menu).tint(Theme.accent)
+            }
+        }
+        .padding(16).softCard()
+        .onChange(of: model.language) { _, _ in model.voiceID = nil; model.refreshStoryboard() }
+        .onChange(of: model.showEstimate) { _, _ in model.refreshStoryboard() }
+        .onChange(of: model.showContacts) { _, _ in model.refreshStoryboard() }
+        .onChange(of: model.captions) { _, _ in model.refreshStoryboard() }
+    }
+
+    private func toggleRow(_ title: String, icon: String, isOn: Binding<Bool>, enabled: Bool = true, hint: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle(isOn: Binding(get: { isOn.wrappedValue && enabled }, set: { isOn.wrappedValue = $0 })) {
+                Label(title.tr, systemImage: icon).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+            }
+            .tint(Theme.accent).disabled(!enabled)
+            if let hint { Text(hint.tr).font(.captionSmall).foregroundStyle(Theme.muted) }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var voiceRow: some View {
+        let voices = ReelVoices.voices(for: model.language)
+        return HStack {
+            Text("Голос").font(.subheadline).foregroundStyle(Theme.muted).padding(.leading, 30)
+            Spacer()
+            Picker("Голос", selection: $model.voiceID) {
+                Text("Авто — лучший голос").tag(String?.none)
+                ForEach(voices, id: \.identifier) { voice in
+                    Text(verbatim: "\(voice.name) · \(ReelVoices.qualityTitle(voice))").tag(String?.some(voice.identifier))
+                }
+            }
+            .pickerStyle(.menu).tint(Theme.accent)
+        }
+        .padding(.bottom, 2)
+    }
+
+    // MARK: Сборка
+
+    private func renderingSection(_ value: Double, _ stage: ReelComposer.Stage) -> some View {
+        VStack(spacing: 18) {
+            ProgressRing(progress: value, size: 120, lineWidth: 8, caption: "готово")
+                .animation(.easeOut(duration: 0.25), value: value)
+            Text(stageTitle(stage)).font(.cardTitle).foregroundStyle(Theme.ink)
+            Text("Не сворачивайте приложение — ролик собирается на iPhone, без интернета").captionStyle().multilineTextAlignment(.center)
+            Button(role: .cancel) { model.cancel() } label: {
+                Label("Отменить", systemImage: "xmark").font(.buttonLabel).foregroundStyle(Theme.danger)
+                    .padding(.horizontal, 22).padding(.vertical, 12)
+                    .background(Theme.danger.opacity(0.08), in: Capsule())
+            }
+            .buttonStyle(.pressScale)
+        }
+        .padding(.vertical, 36).frame(maxWidth: .infinity).softCard()
+    }
+
+    private func stageTitle(_ stage: ReelComposer.Stage) -> LocalizedStringKey {
+        switch stage {
+        case .voice: return "Записываем голос за кадром…"
+        case .frames: return "Рисуем кадры…"
+        case .finishing: return "Сводим звук и видео…"
+        }
+    }
+
+    // MARK: Готово
+
+    private func resultSection(_ url: URL) -> some View {
+        VStack(spacing: 14) {
+            Group {
+                if let player {
+                    VideoPlayer(player: player)
+                } else {
+                    Theme.panelRaised
+                }
+            }
+            .aspectRatio(CGFloat(model.format.aspect), contentMode: .fit)
+            .frame(maxHeight: model.format == .vertical ? 520 : nil)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .frame(maxWidth: .infinity)
+
+            HStack(spacing: 8) {
+                StatusTag("Готово", kind: .success, icon: "checkmark")
+                Text(verbatim: fileInfo(url)).font(.captionMedium).monospacedDigit().foregroundStyle(Theme.muted)
+                Spacer()
+            }
+
+            ShareLink(item: url) {
+                Label("Отправить клиенту", systemImage: "square.and.arrow.up")
+                    .font(.buttonLabel).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).frame(minHeight: 54)
+                    .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .buttonStyle(.pressScale)
+
+            Button { model.saveToPhotos(url) } label: { SecondaryActionLabel(title: "Сохранить в Фото", icon: "photo.on.rectangle") }
+                .buttonStyle(.pressScale).disabled(model.isSaving)
+            if let state = model.saveState {
+                Text(verbatim: state).font(.captionMedium).foregroundStyle(Theme.muted)
+            }
+            Button { model.reset() } label: {
+                Label("Изменить и собрать заново", systemImage: "arrow.counterclockwise").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private func fileInfo(_ url: URL) -> String {
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        return "\(model.format.width) × \(model.format.height) · 30 fps · \(size)"
+    }
+
+    // MARK: Низ
+
+    @ViewBuilder private var bottomBar: some View {
+        if case .idle = model.phase {
+            createButton
+        } else if case .failed = model.phase {
+            createButton
+        }
+    }
+
+    private var createButton: some View {
+        PrimaryButton(title: "Создать видео", icon: "film.stack") { model.start() }
+            .disabled(model.chosen.isEmpty)
+            .frame(maxWidth: 720)
+            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+            .background(.ultraThinMaterial)
+    }
+}

@@ -225,6 +225,12 @@ enum ScreenshotRoute {
         } else if route == "myfiles" { NavigationStack { MyFilesView() }
         } else if route == "walkhero" { ScrollView { WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео прогулки — для Reels, Stories и объявления.").padding(20) }.screenBackground()
         } else if route == "walk-cine" { let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough"); let _ = (WalkthroughView.startCine = true); WalkthroughView(apartment: Self.sampleApartment())
+        } else if route == "siri" {
+            SmetaSiriGuideView()
+        } else if route == "siriSnippets" {
+            SmetaSiriSnippetGallery()
+        } else if route == "reel" { NavigationStack { ReelMakerView(demo: true) }
+        } else if route == "reel-wide" { NavigationStack { ReelMakerView(demo: true, format: .horizontal) }
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

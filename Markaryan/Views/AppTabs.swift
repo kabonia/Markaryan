@@ -802,6 +802,11 @@ struct ProfileTabView: View {
             }
             .buttonStyle(.plain)
             ProfileDivider()
+            NavigationLink { SmetaSiriGuideView() } label: {
+                ProfileRow(icon: "waveform", palette: .violet, title: "Siri и виджеты", value: "«Добавь трату»")
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
             // Одна строка вместо двух похожих: экскурсия по разделам и знакомство с возможностями — в меню.
             Menu {
                 Button { HelperCenter.shared.startTour() } label: { Label("Экскурсия: что где находится — за минуту", systemImage: "map") }

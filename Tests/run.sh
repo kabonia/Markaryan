@@ -40,3 +40,11 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$
 # Скан → точный план: прямые углы, стены точно в углах, колонны и пилоны (PlanCleanup, ColumnFinder).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
 "$OUT/markaryan-scan-tests"
+
+# Ссылки smetapro://… (Siri, виджеты) и ответы Siri: суммы «как говорят», бюджет, перерасход.
+swiftc -swift-version 5 -O "$CORE/DeepLinks.swift" Tests/DeepLinks/main.swift -o "$OUT/markaryan-deeplinks-tests"
+"$OUT/markaryan-deeplinks-tests"
+
+# Ролик для клиента: сценарий, тайминги, субтитры и голос за кадром.
+swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$OUT/markaryan-reel-tests"
+"$OUT/markaryan-reel-tests"

@@ -1055,6 +1055,7 @@ struct ProjectHubView: View {
     var body: some View {
         ScrollView { VStack(alignment: .leading, spacing: 18) {
             SectionTitle(eyebrow: "Личный кабинет объекта", title: store.projectDisplayName)
+            SmetaSiriTipCard()
             Text(store.passport.address.isEmpty ? "Добавьте район или адрес — он попадёт в PDF‑сметы и чертежи." : store.passport.address).font(.subheadline).foregroundStyle(Theme.muted)
             VStack(alignment: .leading, spacing: 14) {
                 HStack { VStack(alignment: .leading, spacing: 4) { Text("Готовность проекта").font(.caption).foregroundStyle(Theme.muted); Text("\(complete) из \(store.milestones.count) этапов").font(.title3.bold()) }; Spacer(); Text("\(Int(store.projectProgress * 100))%").font(.title.bold()).monospacedDigit().foregroundStyle(Theme.orange).contentTransition(.numericText()) }

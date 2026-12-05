@@ -11,5 +11,16 @@
 		<key>UIImageRespectsSafeAreaInsets</key>
 		<false/>
 	</dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.sochiart.markaryan</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>smetapro</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

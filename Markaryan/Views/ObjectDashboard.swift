@@ -349,6 +349,9 @@ struct ObjectDashboard: View {
                 NavigationLink { ObjectPassportView() } label: {
                     DashTile(icon: "list.clipboard.fill", palette: .teal, title: "Паспорт объекта", subtitle: "Адрес, площадь, этап и заметки")
                 }
+                NavigationLink { ReelMakerView() } label: {
+                    DashTile(icon: "film.stack.fill", palette: .violet, title: "Видео для клиента", subtitle: "Ролик Reels с голосом и сметой")
+                }
             }
             .buttonStyle(PremiumCardPressStyle())
         }

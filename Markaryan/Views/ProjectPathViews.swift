@@ -317,6 +317,8 @@ struct FeatureScreen: View {
         case "receipt": ReceiptScanView()
         case "quoteCheck": QuoteCheckView()
         case "acceptance": AcceptanceView()
+        case "siri": SmetaSiriGuideView()
+        case "reel": ReelMakerView()
         default: ContentUnavailableView("Функция скоро появится", systemImage: "sparkles")
         }
     }

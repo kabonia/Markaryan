@@ -7,7 +7,10 @@ import WidgetKit
 
 @main
 struct SmetaProWidgets: WidgetBundle {
-    var body: some Widget { ProcessLiveActivity() }
+    var body: some Widget {
+        ProcessLiveActivity()
+        QuickActionsWidget()
+    }
 }
 
 struct ProcessLiveActivity: Widget {

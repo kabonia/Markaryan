@@ -227,6 +227,10 @@ struct ShowcaseItem: Identifiable, Hashable {
                      why: "Ролик по квартире с новым дизайном — для семьи, Reels и объявления", visual: .video("w1-living"), filter: .repair,
                      tryTitle: "Смотреть пример", howto: "v-scan-room",
                      steps: ["Скан и дизайн всех комнат", "Камера пролетит через двери", "Видео 4K — в галерею и соцсети"]),
+        ShowcaseItem(id: "reel", step: .design, name: "Видео для клиента", title: "Ролик для Reels — в один тап",
+                     why: "Рендеры, прогулка, голос за кадром, субтитры и смета — клиенту в мессенджер", visual: .pines, filter: .repair,
+                     tryTitle: "Создать видео", howto: "v-house-walk",
+                     steps: ["Выберите кадры и формат", "Голос и субтитры — сами", "Готовое видео — клиенту и в соцсети"]),
         ShowcaseItem(id: "finish", step: .design, name: "Примерка отделки", title: "Краска, пол и потолок — на фото вашей комнаты",
                      why: "Было → стало, со светом и тенями как в жизни", visual: .beforeAfter, filter: .repair,
                      tryTitle: "Примерить отделку", howto: "v-design-photo",
@@ -1241,6 +1245,7 @@ extension ShowcaseItem {
         case "studio": return "cube.fill"
         case "live360": return "view.3d"
         case "walk": return "figure.walk"
+        case "reel": return "film.stack.fill"
         case "finish": return "paintroller.fill"
         case "facade": return "building.2.fill"
         case "materials": return "square.stack.3d.up.fill"

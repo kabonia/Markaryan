@@ -32,6 +32,8 @@ import Combine
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 // Касание карточки процесса в Dynamic Island / на экране блокировки: smetapro://process/<вид>.
                 .onOpenURL { url in
+                    // Siri, виджеты, «Команды»: smetapro://voice, scan, estimate, demo, project?id=…, shopping, feature/<id>.
+                    if DeepLinkCenter.shared.handle(url: url) { return }
                     guard url.scheme == "smetapro", url.host == "process" else { return }
                     switch url.lastPathComponent {
                     case "smeta": store.tab = 1
@@ -326,6 +328,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { floatingBar }
         .overlay(alignment: .bottomTrailing) { regularOrb }
         .onChange(of: store.tab) { old, tab in tabChanged(from: old, to: tab) }
+        .deepLinkRouting()
         .onChange(of: helper.tourStep) { _, step in tourChanged(step) }
         .onChange(of: store.meaningfulActions) { _, _ in
             if store.shouldAskForReview {

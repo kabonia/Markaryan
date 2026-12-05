@@ -11,11 +11,16 @@
 		FECA7A94A533A4C52E3E481D /* Markaryan/Core/LiveActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */; };
 		F5BC80A7DB67FE1DC058BF64 /* Markaryan/Core/LiveProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */; };
 		3837476E9169D3BC4D46B0CB /* LiveActivity/ProcessLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */; };
+		C15FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift */; };
 		12A05F92ADC3E959231DBE4C /* LiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 276287B57654CF4725BF7C2F /* LiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0535AC5112474A609C984F58 /* Markaryan/Views/ARMeasureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7A221B5C03AA02418C806D /* Markaryan/Views/ARMeasureView.swift */; };
 		1C266A10FE91061E3480EABA /* Markaryan/Core/Calculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 721F8A47068F76758275BAFC /* Markaryan/Core/Calculator.swift */; };
 		2E7482D0163F95E5A4FD5558 /* Markaryan/Core/MeasurementGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49AD955F8784D5FA0FDEC1F2 /* Markaryan/Core/MeasurementGeometry.swift */; };
 		5E53AE73BB5734CB4E6D8A0A /* Markaryan/Views/HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */; };
+		C14B0535B82869D885A996B0 /* Markaryan/Core/ReelComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24B0535B82869D885A996B0 /* Markaryan/Core/ReelComposer.swift */; };
+		C1DBCB1C97CE919124C90669 /* Markaryan/Views/ReelMakerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DBCB1C97CE919124C90669 /* Markaryan/Views/ReelMakerView.swift */; };
+		C15EDF03306E1563C88F247C /* Markaryan/Core/SmetaIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25EDF03306E1563C88F247C /* Markaryan/Core/SmetaIntents.swift */; };
+		C17B6417AF6A14D75FCA4E84 /* Markaryan/Core/DeepLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27B6417AF6A14D75FCA4E84 /* Markaryan/Core/DeepLinks.swift */; };
 		C140D1D0DC4832931837D7F7 /* Markaryan/Views/VoiceSkills.swift in Sources */ = {isa = PBXBuildFile; fileRef = C240D1D0DC4832931837D7F7 /* Markaryan/Views/VoiceSkills.swift */; };
 		C12D9DFC391753C63F5241DA /* Markaryan/Views/ScanGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22D9DFC391753C63F5241DA /* Markaryan/Views/ScanGuideView.swift */; };
 		C1052332C339E122F0299BB0 /* Markaryan/Views/HelpCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2052332C339E122F0299BB0 /* Markaryan/Views/HelpCenterView.swift */; };
@@ -212,6 +217,7 @@
 		0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveActivityViews.swift; sourceTree = "<group>"; };
 		CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveProgress.swift; sourceTree = "<group>"; };
 		D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/ProcessLiveActivity.swift; sourceTree = "<group>"; };
+		C25FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/QuickActionsWidget.swift; sourceTree = "<group>"; };
 		15F62CC430A81DDBA54C69EC /* LiveActivity/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = LiveActivity/Info.plist; sourceTree = "<group>"; };
 		276287B57654CF4725BF7C2F /* LiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		14600005F965A4565541595B /* Markaryan/MarkaryanApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/MarkaryanApp.swift; sourceTree = "<group>"; };
@@ -219,6 +225,10 @@
 		287A87EF29FDDB1211210671 /* Markaryan/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Markaryan/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		38A007151ABE87CC01A5B6E9 /* Markaryan.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Markaryan.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeView.swift; sourceTree = "<group>"; };
+		C24B0535B82869D885A996B0 /* Markaryan/Core/ReelComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReelComposer.swift; sourceTree = "<group>"; };
+		C2DBCB1C97CE919124C90669 /* Markaryan/Views/ReelMakerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ReelMakerView.swift; sourceTree = "<group>"; };
+		C25EDF03306E1563C88F247C /* Markaryan/Core/SmetaIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SmetaIntents.swift; sourceTree = "<group>"; };
+		C27B6417AF6A14D75FCA4E84 /* Markaryan/Core/DeepLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DeepLinks.swift; sourceTree = "<group>"; };
 		C240D1D0DC4832931837D7F7 /* Markaryan/Views/VoiceSkills.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/VoiceSkills.swift; sourceTree = "<group>"; };
 		C22D9DFC391753C63F5241DA /* Markaryan/Views/ScanGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ScanGuideView.swift; sourceTree = "<group>"; };
 		C2052332C339E122F0299BB0 /* Markaryan/Views/HelpCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HelpCenterView.swift; sourceTree = "<group>"; };
@@ -435,6 +445,7 @@
 				0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */,
 				CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */,
 				D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */,
+				C25FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift */,
 				15F62CC430A81DDBA54C69EC /* LiveActivity/Info.plist */,
 				14600005F965A4565541595B /* Markaryan/MarkaryanApp.swift */,
 				721F8A47068F76758275BAFC /* Markaryan/Core/Calculator.swift */,
@@ -582,6 +593,10 @@
 				65F0A62D50EEE9C1BCE3DBDD /* Markaryan/Views/CalculatorsView.swift */,
 				AE7A221B5C03AA02418C806D /* Markaryan/Views/ARMeasureView.swift */,
 				47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */,
+				C24B0535B82869D885A996B0 /* Markaryan/Core/ReelComposer.swift */,
+				C2DBCB1C97CE919124C90669 /* Markaryan/Views/ReelMakerView.swift */,
+				C25EDF03306E1563C88F247C /* Markaryan/Core/SmetaIntents.swift */,
+				C27B6417AF6A14D75FCA4E84 /* Markaryan/Core/DeepLinks.swift */,
 				C240D1D0DC4832931837D7F7 /* Markaryan/Views/VoiceSkills.swift */,
 				C22D9DFC391753C63F5241DA /* Markaryan/Views/ScanGuideView.swift */,
 				C2052332C339E122F0299BB0 /* Markaryan/Views/HelpCenterView.swift */,
@@ -831,6 +846,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3837476E9169D3BC4D46B0CB /* LiveActivity/ProcessLiveActivity.swift in Sources */,
+				C15FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift in Sources */,
 				FECA7A94A533A4C52E3E481D /* Markaryan/Core/LiveActivityViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -848,6 +864,10 @@
 				7EC411016DD3A84EE22689FE /* Markaryan/Views/CalculatorsView.swift in Sources */,
 				0535AC5112474A609C984F58 /* Markaryan/Views/ARMeasureView.swift in Sources */,
 				5E53AE73BB5734CB4E6D8A0A /* Markaryan/Views/HomeView.swift in Sources */,
+				C14B0535B82869D885A996B0 /* Markaryan/Core/ReelComposer.swift in Sources */,
+				C1DBCB1C97CE919124C90669 /* Markaryan/Views/ReelMakerView.swift in Sources */,
+				C15EDF03306E1563C88F247C /* Markaryan/Core/SmetaIntents.swift in Sources */,
+				C17B6417AF6A14D75FCA4E84 /* Markaryan/Core/DeepLinks.swift in Sources */,
 				C140D1D0DC4832931837D7F7 /* Markaryan/Views/VoiceSkills.swift in Sources */,
 				C12D9DFC391753C63F5241DA /* Markaryan/Views/ScanGuideView.swift in Sources */,
 				C1052332C339E122F0299BB0 /* Markaryan/Views/HelpCenterView.swift in Sources */,
