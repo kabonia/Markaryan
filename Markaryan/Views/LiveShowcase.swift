@@ -21,6 +21,13 @@ enum ShowcaseMedia {
     }
 
     static func local(_ name: String) -> URL? {
+        // Кадры и ролик «Дома в соснах» лежат в самом приложении — работают без сети.
+        // Обложка кино‑тура — первый кадр гостиной‑кухни.
+        let file = name == "demo-walk.jpg" ? "demo-apt-2.jpg" : name
+        if file.hasPrefix("demo-"),
+           let bundled = Bundle.main.url(forResource: (file as NSString).deletingPathExtension, withExtension: (file as NSString).pathExtension) {
+            return bundled
+        }
         let url = folder.appendingPathComponent(name)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
@@ -115,7 +122,7 @@ enum ShowcaseStep: String, CaseIterable, Identifiable, Hashable {
     var video: String {
         switch self {
         case .measure: return "v-scan-room"
-        case .design: return "w1-living"
+        case .design: return "demo-walk"
         case .smeta: return "v-blueprints"
         case .object: return "v-acceptance"
         }
@@ -224,7 +231,7 @@ struct ShowcaseItem: Identifiable, Hashable {
                      tryTitle: "Открыть прогулку", howto: "v-scan-room",
                      steps: ["Отсканируйте комнаты iPhone Pro", "Выберите дизайн комнаты", "ИИ рисует 360° точно по 3D — гуляйте"], tag: "новое"),
         ShowcaseItem(id: "walk", step: .design, name: "Кино‑прогулка", title: "Ваш будущий ремонт — как в кино",
-                     why: "Ролик по квартире с новым дизайном — для семьи, Reels и объявления", visual: .video("w1-living"), filter: .repair,
+                     why: "Ролик по дому с новым дизайном — для семьи, Reels и объявления", visual: .video("demo-walk"), filter: .repair,
                      tryTitle: "Смотреть пример", howto: "v-scan-room",
                      steps: ["Скан и дизайн всех комнат", "Камера пролетит через двери", "Видео 4K — в галерею и соцсети"]),
         ShowcaseItem(id: "reel", step: .design, name: "Видео для клиента", title: "Ролик для Reels — в один тап",

@@ -378,7 +378,7 @@ struct HomeWelcomeCard: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ShowcaseVideo(name: "w1-living", active: !paused)
+            ShowcaseVideo(name: "demo-walk", active: !paused)
             LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.22),
                                    .init(color: .clear, location: 0.26), .init(color: Color.black.opacity(0.88), location: 0.62)],
                            startPoint: .top, endPoint: .bottom)
