@@ -71,6 +71,7 @@ struct HelperMessage: Identifiable {
         Если вопрос про то, как сделать что‑то в приложении, объясни, где это: вкладки «Главная», «Смета» (смета по документам — АР, КР, ТЗ, Excel или список работ; калькуляторы; типовая смета по рыночным ценам),
         «Дизайн» (скан помещения лидаром, планировка, стиль, визуализация, чертежи), «Проект» (объекты, бюджет, задачи, фото), «Профиль» (тарифы и баланс, город, настройки). Баланс кредитов и пополнение — справа вверху на главной.
         На главной: дизайн по фото, AR‑рулетка, «Сколько в пачке» (счёт по фото), визуализация дома и участка.
+        Внизу по центру экрана — голосовой шар помощника: человек может просто сказать команду («поставь диван у окна», «посчитай плитку»), и приложение выполнит её по шагам.
         Помещения бывают любые: квартира, дом, гараж, магазин, офис, кафе — подстраивайся.
         Для несущих конструкций напоминай, что решение принимает проектировщик.
         Все функции приложения (id — название: зачем):
@@ -112,7 +113,10 @@ struct HelperMessage: Identifiable {
         case "open":
             if ShowcaseItem.all.contains(where: { $0.id == value }) {
                 isOpen = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.pendingFeature = value }
+                // Функцию открывает Главная: сначала уходят листы чата и голосового помощника.
+                AssistantBus.shared.assistantOpen = false
+                store.tab = 0
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.pendingFeature = value }
             }
         case "spend": if let number, number > 0 { done = .spend(number, item: parts.count > 2 && !parts[2].isEmpty ? parts[2] : (store.budgetItems.first?.title ?? "Отделка")) }
         case "budget": if let number, number > 0 { done = .budget(number) }
@@ -273,7 +277,7 @@ struct HelperMessage: Identifiable {
         TourStep(tab: 2, icon: "cube.transparent.fill", title: "Дизайн", text: "Сканируйте любое помещение — комнату, гараж, магазин. Получите план, стиль, визуализацию и чертежи."),
         TourStep(tab: 3, icon: "folder.fill", title: "Проект", text: "Ваши объекты: этапы, бюджет план/факт, задачи, фото и журнал решений."),
         TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Город для цен, настройки и сведения о приложении."),
-        TourStep(tab: nil, icon: "sparkles", title: "Я всегда рядом", text: "Кнопка помощника есть на каждом экране. Спросите что угодно: нормы расхода, как пользоваться, что значит строка сметы — или пришлите фото."),
+        TourStep(tab: nil, icon: "waveform", title: "Я всегда рядом", text: "Шар внизу по центру — голосовой помощник. Нажмите и скажите, что сделать, или удерживайте, чтобы написать в чат."),
     ]
 
     func offerTour() { tourStep = -1 }
@@ -297,18 +301,15 @@ extension View {
 
 // MARK: - Views
 
-/// Round button in the corner of every screen.
+/// Круглая кнопка помощника (RootView её больше не ставит — помощник теперь шар в панели вкладок; тип оставлен).
 struct HelperButton: View {
     @ObservedObject var helper = HelperCenter.shared
     var body: some View {
         Button { Haptics.tap(); helper.isOpen = true } label: {
-            Image(systemName: "sparkles")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: 54, height: 54)
-                .background(Theme.orange, in: Circle())
-                .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+            VoiceOrb(size: 54)
+                .frame(width: 60, height: 60)
         }
+        .buttonStyle(.pressScale)
         .accessibilityLabel("ИИ‑помощник")
     }
 }
@@ -327,31 +328,36 @@ struct HelperNoticeBanner: View {
 
     @ViewBuilder private var banner: some View {
         if let notice = helper.notice {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: helper.needsTopUp ? "creditcard.fill" : "sparkles").foregroundStyle(Theme.orange)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(notice).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 12) {
+                GradientIconTile(helper.needsTopUp ? "creditcard.fill" : "sparkles", palette: helper.needsTopUp ? .amber : .violet, size: 38)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(notice).font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     if helper.needsTopUp {
                         Button { helper.notice = nil; showBilling = true } label: {
-                            Label("Пополнить баланс", systemImage: "plus.circle.fill").font(.footnote.weight(.semibold))
-                                .padding(.horizontal, 12).padding(.vertical, 8).foregroundStyle(Theme.onAccent)
-                                .background(Theme.orange, in: Capsule())
+                            Label("Пополнить баланс", systemImage: "plus.circle.fill").font(.footnote.weight(.bold))
+                                .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.onAccent)
+                                .background(Theme.accentGradient, in: Capsule())
                         }
+                        .buttonStyle(.pressScale)
                     } else {
                         Button { helper.notice = nil; showSupport = true } label: {
-                            Label("Написать в поддержку", systemImage: "bubble.left.and.bubble.right.fill").font(.footnote.weight(.semibold))
-                                .padding(.horizontal, 12).padding(.vertical, 8).foregroundStyle(Theme.orange)
+                            Label("Написать в поддержку", systemImage: "bubble.left.and.bubble.right.fill").font(.footnote.weight(.bold))
+                                .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.accent)
                                 .background(Theme.accentTint, in: Capsule())
                         }
+                        .buttonStyle(.pressScale)
                     }
                 }
                 Spacer(minLength: 0)
-                Button { helper.notice = nil } label: { Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).padding(4).tapArea(13) }
-                    .accessibilityLabel("Скрыть")
+                Button { helper.notice = nil } label: {
+                    Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                        .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle()).tapArea(9)
+                }
+                .accessibilityLabel("Скрыть")
             }
             .padding(14)
-            .panelCard(18)
-            .padding(.horizontal, 16)
+            .glassCard(radius: 22)
+            .padding(.horizontal, 14)
             .onTapGesture { helper.notice = nil; if !helper.needsTopUp { helper.isOpen = true } }
             .transition(.move(edge: .top).combined(with: .opacity))
             .task(id: notice) { try? await Task.sleep(for: .seconds(9)); if helper.notice == notice { withAnimation { helper.notice = nil } } }
@@ -383,54 +389,38 @@ struct HelperChatView: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if helper.messages.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                AppMark(size: 48)
-                                Text("Чем помочь?").font(.title2.bold()).foregroundStyle(Theme.ink)
-                                Text("Отвечу про нормы и расход материалов, разберу смету или фото, подскажу, где что в приложении. Сейчас открыто: «\(helper.screen)».")
-                                    .font(.subheadline).foregroundStyle(Theme.muted)
-                            }
-                            .padding(.bottom, 6)
+                    VStack(alignment: .leading, spacing: 14) {
+                        if helper.messages.isEmpty { welcome }
+                        ForEach(helper.messages) { message in
+                            bubble(message).id(message.id)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
-                        ForEach(helper.messages) { message in bubble(message).id(message.id) }
-                        if helper.isThinking && helper.messages.last?.text.isEmpty == true {
-                            HStack(spacing: 8) { ProgressView(); Text("Думаю…").font(.footnote).foregroundStyle(Theme.muted) }
-                        }
-                        if !helper.isThinking {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(helper.suggestions, id: \.self) { question in
-                                    Button { Task { await helper.ask(question) } } label: {
-                                        Text(question).font(.subheadline).foregroundStyle(Theme.orange).multilineTextAlignment(.leading)
-                                            .padding(.horizontal, 14).padding(.vertical, 10)
-                                            .background(Theme.accentTint, in: Capsule())
-                                    }
-                                }
-                                Button { helper.isOpen = false; helper.startTour() } label: {
-                                    Label("Показать, что где в приложении", systemImage: "map").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                        .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.panelRaised, in: Capsule())
-                                }
-                            }
-                            .padding(.top, 4)
-                        }
+                        if helper.isThinking && helper.messages.last?.text.isEmpty == true { thinking }
+                        if !helper.isThinking { suggestionChips }
                         Color.clear.frame(height: 1).id("end")
                     }
                     .padding(16)
+                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: helper.messages.count)
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .onChange(of: helper.messages.last?.text) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
-            .background(Theme.background)
+            .background { chatBackground }
             .safeAreaInset(edge: .bottom) { composer }
             .navigationTitle("ИИ‑помощник").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() }.fontWeight(.semibold) }
                 if !helper.messages.isEmpty {
                     ToolbarItem(placement: .topBarLeading) { Button("Очистить") { helper.messages.removeAll() }.disabled(helper.isThinking) }
                 }
                 ToolbarItem(placement: .principal) {
-                    Button { helper.speaks.toggle(); if !helper.speaks { helper.stopSpeaking() } } label: {
+                    Button { Haptics.selection(); helper.speaks.toggle(); if !helper.speaks { helper.stopSpeaking() } } label: {
                         Label(helper.speaks ? "Ответ вслух" : "Без звука", systemImage: helper.speaks ? "speaker.wave.2.fill" : "speaker.slash")
                             .font(.footnote.weight(.semibold))
+                            .foregroundStyle(helper.speaks ? Theme.assistant : Theme.muted)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(helper.speaks ? Theme.assistantTint : Theme.panelRaised, in: Capsule())
+                            .contentTransition(.symbolEffect(.replace))
                     }
                 }
             }
@@ -441,25 +431,77 @@ struct HelperChatView: View {
                 Task { if let data = try? await item?.loadTransferable(type: Data.self) { image = UIImage(data: data) } }
             }
         }
-        .tint(Theme.orange)
+        .tint(Theme.accent)
+    }
+
+    private var chatBackground: some View {
+        LinearGradient(colors: [Theme.background, Theme.assistantTint.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea()
+    }
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VoiceOrb(size: 56)
+                .frame(width: 64, height: 64)
+            Text("Чем помочь?").font(.system(size: 30, weight: .heavy)).tracking(-0.9).foregroundStyle(Theme.ink)
+            Text("Отвечу про нормы и расход материалов, разберу смету или фото, подскажу, где что в приложении. Сейчас открыто: «\(helper.screen)».")
+                .font(.subheadline).foregroundStyle(Theme.muted)
+        }
+        .padding(.bottom, 6)
+        .appearStagger(index: 0)
+    }
+
+    private var thinking: some View {
+        HStack(spacing: 10) {
+            VoiceOrb(size: 26, listening: true, level: 0.4).frame(width: 30, height: 30)
+            Text("Думаю…").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private var suggestionChips: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(helper.suggestions, id: \.self) { question in
+                Button { Haptics.tap(); Task { await helper.ask(question) } } label: {
+                    Text(question).font(.subheadline.weight(.medium)).foregroundStyle(Theme.assistant).multilineTextAlignment(.leading)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(Theme.assistantTint, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.assistant.opacity(0.12), lineWidth: 1))
+                }
+                .buttonStyle(.pressScale)
+            }
+            Button { helper.isOpen = false; helper.startTour() } label: {
+                Label("Показать, что где в приложении", systemImage: "map").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Theme.panel, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+            }
+            .buttonStyle(.pressScale)
+        }
+        .padding(.top, 4)
     }
 
     private func bubble(_ message: HelperMessage) -> some View {
-        HStack {
-            if message.role == .user { Spacer(minLength: 40) }
+        HStack(alignment: .bottom, spacing: 8) {
+            if message.role == .user { Spacer(minLength: 48) }
+            if message.role == .helper {
+                VoiceOrb(size: 24).frame(width: 28, height: 28)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 if let image = message.image {
-                    Image(uiImage: image).resizable().scaledToFill().frame(width: 180, height: 130).clipShape(RoundedRectangle(cornerRadius: 12))
+                    Image(uiImage: image).resizable().scaledToFill().frame(width: 190, height: 136)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 if !message.text.isEmpty {
                     Text(LocalizedStringKey(message.text)).font(.subheadline)
-                        .foregroundStyle(message.role == .user ? Theme.onAccent : Theme.ink)
+                        .foregroundStyle(message.role == .user ? Color.white : Theme.ink)
                         .textSelection(.enabled)
                 }
             }
-            .padding(12)
-            .background(message.role == .user ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Theme.panel), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: .black.opacity(message.role == .user ? 0 : 0.05), radius: 6, y: 2)
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .background(message.role == .user ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panel),
+                        in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: message.role == .user ? 20 : 6,
+                                                   bottomTrailingRadius: message.role == .user ? 6 : 20, topTrailingRadius: 20, style: .continuous))
+            .shadow(color: message.role == .user ? Theme.accent.opacity(0.22) : Theme.cardShadow, radius: 10, y: 4)
             if message.role == .helper { Spacer(minLength: 40) }
         }
     }
@@ -468,90 +510,227 @@ struct HelperChatView: View {
         VStack(spacing: 8) {
             if let image {
                 HStack {
-                    Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10))
-                    Text("Фото прикреплено").font(.footnote).foregroundStyle(Theme.muted)
+                    Image(uiImage: image).resizable().scaledToFill().frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Text("Фото прикреплено").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
                     Spacer()
                     Button { self.image = nil; photo = nil } label: { Image(systemName: "xmark.circle.fill").accessibilityLabel("Очистить").foregroundStyle(Theme.muted).tapArea(14) }
                 }
             }
-            HStack(spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
                 PhotosPicker(selection: $photo, matching: .images) {
-                    Image(systemName: "photo").font(.title3).foregroundStyle(Theme.orange).frame(width: 40, height: 40)
+                    Image(systemName: "photo").font(.headline).foregroundStyle(Theme.inkSecondary)
+                        .frame(width: 42, height: 42).background(Theme.panelRaised, in: Circle())
                 }
                 .accessibilityLabel("Прикрепить фото")
-                Button {
-                    Haptics.tap()
-                    if listener.listening { finishListening() } else { helper.stopSpeaking(); Task { await listener.start() } }
-                } label: {
-                    Image(systemName: listener.listening ? "stop.fill" : "mic.fill").font(.headline)
-                        .foregroundStyle(listener.listening ? .white : Theme.orange)
-                        .frame(width: 40, height: 40)
-                        .background(listener.listening ? AnyShapeStyle(Color.red) : AnyShapeStyle(Theme.accentTint), in: Circle())
-                }
-                .accessibilityLabel(listener.listening ? "Закончить и спросить" : "Спросить голосом")
                 TextField(listener.listening ? "Говорите…" : "Спросите или скажите что угодно…", text: $text, axis: .vertical)
                     .lineLimit(1...4).focused($focused)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                Button {
-                    let question = text; let picture = image
-                    text = ""; image = nil; photo = nil
-                    Task { await helper.ask(question, image: picture) }
-                } label: {
-                    Image(systemName: "arrow.up").font(.headline).foregroundStyle(Theme.onAccent)
-                        .frame(width: 40, height: 40).background(Theme.orange, in: Circle())
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 11)
+                    .fieldSurface(21, focused: focused)
+                if text.trimmingCharacters(in: .whitespaces).isEmpty && image == nil {
+                    micButton
+                } else {
+                    Button {
+                        let question = text; let picture = image
+                        text = ""; image = nil; photo = nil
+                        Task { await helper.ask(question, image: picture) }
+                    } label: {
+                        Image(systemName: "arrow.up").font(.headline).foregroundStyle(Theme.onAccent)
+                            .frame(width: 42, height: 42).background(Theme.accentGradient, in: Circle())
+                            .shadow(color: Theme.accent.opacity(0.3), radius: 8, y: 4)
+                    }
+                    .disabled(helper.isThinking)
+                    .accessibilityLabel("Отправить")
                 }
-                .disabled((text.trimmingCharacters(in: .whitespaces).isEmpty && image == nil) || helper.isThinking)
-                .accessibilityLabel("Отправить")
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(.bar)
+        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
+        .background {
+            Rectangle().fill(.ultraThinMaterial)
+                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                .ignoresSafeArea()
+        }
+    }
+
+    private var micButton: some View {
+        Button {
+            Haptics.tap()
+            if listener.listening { finishListening() } else { helper.stopSpeaking(); Task { await listener.start() } }
+        } label: {
+            Image(systemName: listener.listening ? "stop.fill" : "mic.fill").font(.headline)
+                .foregroundStyle(Color.white)
+                .frame(width: 42, height: 42)
+                .background(listener.listening
+                            ? AnyShapeStyle(Theme.danger)
+                            : AnyShapeStyle(LinearGradient(colors: [OrbPalette.indigo, OrbPalette.violet], startPoint: .topLeading, endPoint: .bottomTrailing)),
+                            in: Circle())
+                .symbolEffect(.pulse, isActive: listener.listening)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .accessibilityLabel(listener.listening ? "Закончить и спросить" : "Спросить голосом")
     }
 }
 
-/// The tour: a card at the bottom that walks through the tabs.
+/// Экскурсия — подсказки «коуч‑марки»: затемнение с вырезом над разделом в панели вкладок, белая подсказка со стрелкой,
+/// «1 из 6», «Пропустить» и «Далее».
 struct HelperTourOverlay: View {
     @ObservedObject var helper = HelperCenter.shared
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    private struct Spot { let center: CGPoint; let radius: CGFloat }
+
     var body: some View {
         if let step = helper.tourStep {
-            ZStack(alignment: .bottom) {
-                Color.black.opacity(0.18).ignoresSafeArea().onTapGesture {}
-                VStack(alignment: .leading, spacing: 12) {
-                    if step < 0 {
-                        Label("Показать, что где?", systemImage: "map").font(.headline).foregroundStyle(Theme.ink)
-                        Text("Короткая экскурсия по разделам — меньше минуты. Её можно включить позже в профиле или спросить у помощника.")
-                            .font(.subheadline).foregroundStyle(Theme.muted)
-                        HStack(spacing: 10) {
-                            Button("Не сейчас") { helper.endTour() }.buttonStyle(.bordered)
-                            Button { helper.startTour() } label: { Text("Показать").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent)
-                        }
-                    } else {
-                        let item = helper.tour[step]
-                        HStack(spacing: 12) {
-                            Image(systemName: item.icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                                .frame(width: 44, height: 44).background(Theme.orange, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(step + 1) из \(helper.tour.count)").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                                Text(item.title.tr).font(.headline).foregroundStyle(Theme.ink)
-                            }
-                        }
-                        Text(item.text.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                        HStack {
-                            Button("Пропустить") { helper.endTour() }.foregroundStyle(Theme.muted)
-                            Spacer()
-                            Button { helper.nextTourStep() } label: { Text(step + 1 < helper.tour.count ? "Далее" : "Понятно").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent)
-                        }
+            GeometryReader { geo in
+                let spot = spotlight(step: step, in: geo.size)
+                ZStack(alignment: .bottom) {
+                    scrim(spot)
+                    if let spot { ring(spot) }
+                    tip(step: step, spot: spot, size: geo.size)
+                }
+                .animation(.spring(response: 0.45, dampingFraction: 0.85), value: step)
+            }
+            .ignoresSafeArea()
+            .tint(Theme.accent)
+            .transition(.opacity)
+            .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true } } }
+        }
+    }
+
+    /// Где вырез: над вкладкой в плавающей панели (Главная, Смета, [шар], Дизайн, Проект). Профиль и iPad — без выреза.
+    private func spotlight(step: Int, in size: CGSize) -> Spot? {
+        guard step >= 0, step < helper.tour.count, sizeClass != .regular else { return nil }
+        let slot: Int
+        switch helper.tour[step].tab {
+        case 0: slot = 0
+        case 1: slot = 1
+        case 2: slot = 3
+        case 3: slot = 4
+        case nil: slot = 2
+        default: return nil
+        }
+        let width = size.width - FloatingTabBar.sideMargin * 2
+        let x = FloatingTabBar.sideMargin + width * (CGFloat(slot) + 0.5) / 5
+        let barTop = size.height - FloatingTabBar.bottomPadding - FloatingTabBar.height
+        if slot == 2 { return Spot(center: CGPoint(x: x, y: barTop - FloatingTabBar.orbLift + FloatingTabBar.orbSize / 2), radius: 44) }
+        return Spot(center: CGPoint(x: x, y: barTop + FloatingTabBar.height / 2), radius: 36)
+    }
+
+    private func scrim(_ spot: Spot?) -> some View {
+        Rectangle()
+            .fill(Color.black.opacity(0.45))
+            .mask {
+                ZStack {
+                    Rectangle()
+                    if let spot {
+                        Circle()
+                            .frame(width: spot.radius * 2, height: spot.radius * 2)
+                            .position(spot.center)
+                            .blendMode(.destinationOut)
                     }
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .panelCard(26)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 96)
+                .compositingGroup()
             }
-            .tint(Theme.orange)
-            .transition(.opacity)
+            .contentShape(Rectangle())
+            .onTapGesture {}
+    }
+
+    private func ring(_ spot: Spot) -> some View {
+        ZStack {
+            Circle().strokeBorder(Color.white, lineWidth: 3)
+                .shadow(color: Theme.mint.opacity(0.7), radius: 14)
+            Circle().strokeBorder(Theme.mint.opacity(pulse ? 0 : 0.6), lineWidth: 2)
+                .scaleEffect(pulse ? 1.35 : 1)
         }
+        .frame(width: spot.radius * 2, height: spot.radius * 2)
+        .position(spot.center)
+        .allowsHitTesting(false)
+    }
+
+    private func tip(step: Int, spot: Spot?, size: CGSize) -> some View {
+        let bottom: CGFloat = spot.map { size.height - ($0.center.y - $0.radius) + 18 } ?? (FloatingTabBar.bottomPadding + FloatingTabBar.height + 40)
+        let arrowX: CGFloat = spot.map { min(max($0.center.x - size.width / 2, -size.width / 2 + 56), size.width / 2 - 56) } ?? 0
+        return tipCard(step: step)
+            .padding(20)
+            .frame(maxWidth: 520, alignment: .leading)
+            .background(alignment: .bottom) {
+                if spot != nil {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Theme.panel)
+                        .frame(width: 22, height: 22)
+                        .rotationEffect(.degrees(45))
+                        .offset(x: arrowX, y: 9)
+                }
+            }
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
+            .padding(.horizontal, 16)
+            .padding(.bottom, bottom)
+            .frame(maxWidth: .infinity)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    @ViewBuilder private func tipCard(step: Int) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if step < 0 {
+                HStack(spacing: 12) {
+                    GradientIconTile("map.fill", palette: .green, size: 44)
+                    Text("Показать, что где?").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                }
+                Text("Короткая экскурсия по разделам — меньше минуты. Её можно включить позже в профиле или спросить у помощника.")
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 12) {
+                    Spacer()
+                    Button("Не сейчас") { helper.endTour() }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Button { Haptics.tap(); helper.startTour() } label: { accentCapsule("Показать") }.buttonStyle(.pressScale)
+                }
+            } else {
+                let item = helper.tour[step]
+                HStack(spacing: 12) {
+                    GradientIconTile(item.icon, palette: IconPalette.cycle(step), size: 44)
+                        .symbolEffect(.bounce, value: step)
+                    Text(item.title.tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                    Spacer(minLength: 0)
+                    Text("\(step + 1) из \(helper.tour.count)")
+                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).monospacedDigit()
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Theme.panelRaised, in: Capsule())
+                }
+                Text(item.text.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 14) {
+                    dots(step)
+                    Spacer()
+                    Button("Пропустить") { helper.endTour() }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Button { Haptics.selection(); helper.nextTourStep() } label: {
+                        accentCapsule(step + 1 < helper.tour.count ? "Далее" : "Понятно")
+                    }
+                    .buttonStyle(.pressScale)
+                }
+            }
+        }
+    }
+
+    private func dots(_ step: Int) -> some View {
+        HStack(spacing: 5) {
+            ForEach(0..<helper.tour.count, id: \.self) { index in
+                Capsule()
+                    .fill(index == step ? Theme.accent : Theme.faint.opacity(0.4))
+                    .frame(width: index == step ? 20 : 7, height: 7)
+            }
+        }
+        .animation(.spring(response: 0.35), value: step)
+        .accessibilityHidden(true)
+    }
+
+    private func accentCapsule(_ title: String) -> some View {
+        Text(title.tr)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, 20)
+            .frame(height: 44)
+            .background(Theme.accentGradient, in: Capsule())
+            .shadow(color: Theme.accent.opacity(0.3), radius: 10, y: 5)
     }
 }

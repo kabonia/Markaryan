@@ -234,7 +234,9 @@ struct LiveWalkDemo: View {
             if showMap, model.stage != nil {
                 WalkMiniMapView(map: model.map, state: model.poseState, current: model.room)
                     .frame(width: 92, height: 92 * mapAspect)
-                    .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(4)
+                    .glassCard(radius: 16)
                     .padding(10)
             }
         }
@@ -296,7 +298,8 @@ struct LiveTwinDemo: View {
     @StateObject private var model = LiveTwinDemoModel()
     var body: some View {
         ZStack {
-            Color.black
+            // Пока сцена строится — фотореалистичный кадр демо‑дома, а не чёрный экран.
+            Color.black.overlay { Image("DemoPinesHero").resizable().scaledToFill() }.clipped()
             if let c = model.controller {
                 LiveSceneView(scene: c.scene, camera: c.cameraNode, playing: model.playing, antialias: .multisampling4X)
                     .transition(.opacity)

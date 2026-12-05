@@ -46,7 +46,7 @@ struct HouseScansView: View {
                 .padding(20)
                 .readableWidth()
             }
-            .background(Theme.background)
+            .screenBackground(mesh: false)
             .navigationTitle("Мои обмеры")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -127,17 +127,17 @@ struct HouseScanRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: scan.status == "ready" ? "house.lodge.fill" : scan.status == "failed" ? "exclamationmark.triangle" : "hourglass")
-                .font(.title3).foregroundStyle(scan.status == "failed" ? Theme.danger : Theme.gold).frame(width: 32)
+            GradientIconTile(scan.status == "ready" ? "house.lodge.fill" : scan.status == "failed" ? "exclamationmark.triangle.fill" : "hourglass",
+                             palette: scan.status == "ready" ? .green : scan.status == "failed" ? .pink : .amber, size: 44)
             VStack(alignment: .leading, spacing: 4) {
-                Text(date).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(date).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 Text(statusText).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
-                if scan.status == "processing", let p = scan.progress { ProgressView(value: p).tint(Theme.orange) }
+                if scan.status == "processing", let p = scan.progress { ProgressView(value: p).tint(Theme.accent) }
             }
             Spacer(minLength: 0)
-            if scan.status == "ready" { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
+            if scan.status == "ready" { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint) }
         }
-        .padding(16).panelCard(16)
+        .padding(14).softCard(radius: Theme.Radius.card)
     }
 }
 
@@ -160,6 +160,8 @@ struct HouseResultView: View {
     @State private var proStudio = false
     /// Какая карточка цифр открыта: 0 — размеры, 1 — крыша, 2 — проёмы, 3 — площади.
     @State private var section = 0
+    /// Плитка «Двойник» в сетке действий открывает двойник дома.
+    @State private var openTwin = false
 
     private var result: HouseResult { scan.result ?? HouseResult() }
     private var unitTitle: String { imperial ? "Футы" : "Метры" }
@@ -183,7 +185,7 @@ struct HouseResultView: View {
 
     /// Что делать с макетом дальше: двойник, студия, смета и картинка, сохранение в проект.
     @ViewBuilder private var nextBlock: some View {
-        SectionTitle(eyebrow: "Что дальше", title: "Двойник, студия и смета").padding(.top, 6)
+        SectionTitle(eyebrow: "Что дальше", title: "Двойник, студия и смета").padding(.top, 6).id("next")
         NavigationLink { HouseTwinEntry(result: result) } label: { HouseTwinCard() }
             .buttonStyle(PremiumCardPressStyle())
         Button { Haptics.tap(); proStudio = true } label: { ProStudioCard(subtitle: "Дом снаружи: фасад, кровля, окна, забор, участок и солнце по часам — и фотореализм этого вида.") }
@@ -196,34 +198,43 @@ struct HouseResultView: View {
 
     /// Цифры обмера — по вкладкам, а не четырьмя карточками подряд.
     @ViewBuilder private var measuresBlock: some View {
-        SectionTitle(eyebrow: "Из обмера", title: "Размеры дома").padding(.top, 6)
-        StudioTabs(sectionTabs, selection: $section, vertical: true)
+        SectionTitle(eyebrow: "Из обмера", title: "Размеры дома").padding(.top, 6).id("measures")
+        PillSegmented(selection: $section.animation(.spring(response: 0.4, dampingFraction: 0.86)),
+                      segments: sectionTabs.map { PillSegment($0.title, value: $0.value, icon: $0.icon) }, style: .neutral)
         sectionContent
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+            .id(section)
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                ForEach(Array((result.warnings ?? []).enumerated()), id: \.offset) { _, warning in
-                    if let text = warning.text {
-                        Label(text.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.ink)
-                            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Theme.goldTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(Array((result.warnings ?? []).enumerated()), id: \.offset) { _, warning in
+                        if let text = warning.text {
+                            Label(text.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.ink)
+                                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color(red: 1, green: 0.96, blue: 0.86), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
                     }
+                    header.appearStagger(index: 0)
+                    model.appearStagger(index: 1)
+                    statsRow.appearStagger(index: 2)
+                    actionsGrid(proxy).appearStagger(index: 3)
+                    StepsBar(steps: ["Обмер", "Макет", "3D и рендер", "Смета"], current: 1,
+                             hint: "Проверьте размеры, затем откройте двойник дома или посчитайте смету.")
+                    FeatureGuideCard(.houseResult)
+                    nextBlock
+                    measuresBlock
+                    parcel
+                    quality
                 }
-                StepsBar(steps: ["Обмер", "Макет", "3D и рендер", "Смета"], current: 1,
-                         hint: "Проверьте размеры, затем откройте двойник дома или посчитайте смету.")
-                model
-                FeatureGuideCard(.houseResult)
-                nextBlock
-                measuresBlock
-                parcel
-                quality
+                .padding(20)
+                .readableWidth()
             }
-            .padding(20)
-            .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground()
+        .navigationDestination(isPresented: $openTwin) { HouseTwinEntry(result: result) }
         .navigationTitle("Макет дома")
         .featureIntro(.houseResult)
         .navigationBarTitleDisplayMode(.inline)
@@ -243,25 +254,73 @@ struct HouseResultView: View {
     // MARK: 3D
 
     private var model: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.panel)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
+        return ZStack {
+            shape.fill(LinearGradient(colors: [Color(red: 0.93, green: 0.96, blue: 1), Theme.panel], startPoint: .top, endPoint: .bottom))
             if let modelURL {
-                HouseModelView(url: modelURL, snapshotter: snapshotter).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                HouseModelView(url: modelURL, snapshotter: snapshotter).clipShape(shape)
+                    .transition(.opacity)
             } else if let modelError {
-                Text(modelError).font(.footnote).foregroundStyle(.white.opacity(0.8)).padding()
+                VStack(spacing: 10) {
+                    GradientIconTile("cube.transparent", palette: .slate, size: 52)
+                    Text(modelError.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                }
+                .padding()
             } else {
-                ProgressView().tint(.white)
+                VStack(spacing: 10) {
+                    GradientIconTile("cube.fill", palette: .teal, size: 52).shimmer()
+                    ProgressView().tint(Theme.accent)
+                }
             }
         }
-        .frame(height: 300)
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1).allowsHitTesting(false))
+        .frame(height: 320)
+        .animation(.easeInOut(duration: 0.35), value: modelURL)
+        .softCard(radius: Theme.Radius.hero, raised: true)
         .overlay(alignment: .bottomLeading) {
             // Подсказка жестов — только когда модель на экране.
             if modelURL != nil {
                 Label("Крутите пальцем, щипок — масштаб", systemImage: "hand.draw")
-                    .font(.caption2.weight(.semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 10).padding(.vertical, 6).background(Color.black.opacity(0.5), in: Capsule()).padding(10)
+                    .font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule()).padding(12)
                     .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if modelURL != nil { StatusTag("3D‑модель", kind: .accent, icon: "cube.fill").padding(12).allowsHitTesting(false) }
+        }
+    }
+
+    // MARK: Шапка, цифры, действия
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            KickerLabel("3D‑обмер дома", icon: "house.lodge.fill")
+            Text(result.shapeTitle.map { "\($0.tr) дом" } ?? "Макет дома".tr).screenTitleStyle()
+            Text(result.roofTitle.tr).captionStyle()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Три главные цифры обмера крупно.
+    private var statsRow: some View {
+        LazyVGrid(columns: AdaptiveGrid.stats, spacing: 10) {
+            HouseStatTile(symbol: "square.dashed", palette: .green, value: result.footprintArea.map { Units.area($0) } ?? "—", title: "Пятно застройки")
+            HouseStatTile(symbol: "triangle.fill", palette: .orange, value: result.roofArea.map { Units.area($0) } ?? "—", title: "Кровля")
+            HouseStatTile(symbol: "arrow.up.and.down", palette: .blue, value: result.eaveHeight?.value.map { Units.length($0) } ?? "—", title: "Высота до карниза")
+        }
+    }
+
+    /// Быстрые действия с объёмными плитками.
+    private func actionsGrid(_ proxy: ScrollViewProxy) -> some View {
+        LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
+            IconTileButton("Двойник", symbol: "house.fill", palette: .teal) { openTwin = true }
+            IconTileButton("Студия", symbol: "cube.transparent.fill", palette: .violet) { proStudio = true }
+            IconTileButton("Размеры", symbol: "ruler.fill", palette: .blue) {
+                section = 0
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { proxy.scrollTo("measures", anchor: .top) }
+            }
+            IconTileButton("Смета", symbol: "rublesign.circle.fill", palette: .amber) {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { proxy.scrollTo("next", anchor: .top) }
             }
         }
     }
@@ -306,7 +365,7 @@ struct HouseResultView: View {
             }
             .padding(.top, 2)
         }
-        .padding(16).panelCard(16)
+        .padding(18).softCard()
     }
 
     // MARK: Крыша
@@ -314,7 +373,7 @@ struct HouseResultView: View {
     private var roof: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("КРЫША").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
-            Text(result.roofTitle.tr).font(.system(.title3, design: .default, weight: .bold))
+            Text(result.roofTitle.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
             Text("Входит в этот обмер: высота и уклон — по стенам и фото обхода, кровля и детали — по снимкам крыши.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             MeasureRow(title: "Высота конька", measure: result.roof?.ridgeHeight, unit: "м")
@@ -339,7 +398,7 @@ struct HouseResultView: View {
                 if let hidden = photo.hidden, !hidden.isEmpty { infoLine("Не попало в кадр", hidden.joined(separator: "; ")) }
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
     // MARK: Окна и двери
@@ -368,7 +427,7 @@ struct HouseResultView: View {
                 Text("Размеры — по фото и стенам, снятым iPhone Pro (±2–3 см). Окно, отмеченное на одном фото, — с серой меткой: проверьте рулеткой.")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
         }
     }
 
@@ -385,7 +444,7 @@ struct HouseResultView: View {
             if let g = result.gutterLength { infoLine("Водосточный жёлоб", Units.run(g)) }
             if let facade = result.roof?.byPhoto?.facade, !facade.isEmpty { infoLine("Стены сейчас", facade) }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
     // MARK: Участок
@@ -414,7 +473,7 @@ struct HouseResultView: View {
         HStack(alignment: .top) {
             Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
             Spacer(minLength: 12)
-            Text(value).font(.footnote.weight(.semibold)).multilineTextAlignment(.trailing)
+            Text(value).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
         }
     }
 }
@@ -437,7 +496,7 @@ struct MeasureRow: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Circle().fill(color).frame(width: 8, height: 8)
-                Text(title.tr).font(.subheadline)
+                Text(title.tr).font(.subheadline).foregroundStyle(Theme.ink)
                 Spacer()
                 if let value = measure?.value {
                     Text(unit == "м" ? Units.length(value, digits: digits) : "\(ParcelRules.format(value, digits: digits))\(unit)").font(.subheadline.weight(.semibold).monospacedDigit())
@@ -452,6 +511,26 @@ struct MeasureRow: View {
                 Text(measure.note.map { "\(measure.sourceTitle): \($0)" } ?? measure.sourceTitle).font(.caption2).foregroundStyle(Theme.muted).padding(.leading, 16)
             }
         }
+    }
+}
+
+/// Плитка цифры обмера: объёмная иконка, крупное значение, подпись.
+private struct HouseStatTile: View {
+    let symbol: String
+    let palette: IconPalette
+    let value: String
+    let title: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GradientIconTile(symbol, palette: palette, size: 34)
+            Text(value).font(.system(.headline, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+            Text(title.tr).font(.captionSmall).foregroundStyle(Theme.muted).lineLimit(2)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .softCard(radius: 20)
     }
 }
 
@@ -470,7 +549,7 @@ struct HouseModelView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
-        view.backgroundColor = UIColor(Theme.panel)
+        view.backgroundColor = .clear
         view.allowsCameraControl = true
         view.autoenablesDefaultLighting = true
         view.antialiasingMode = .multisampling4X

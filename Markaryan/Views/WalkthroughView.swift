@@ -790,9 +790,14 @@ struct WalkJoystick: View {
     private let radius: CGFloat = 52
     var body: some View {
         ZStack {
-            Circle().fill(.black.opacity(0.28)).overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
-            Circle().fill(.white.opacity(0.9)).frame(width: 46, height: 46).shadow(color: .black.opacity(0.3), radius: 6)
-                .overlay(Image(systemName: "figure.walk").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.paperInk))
+            Circle().fill(Color.clear).glassSurface(in: Circle())
+            Circle().strokeBorder(Theme.accent.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 5])).padding(14)
+            Circle().fill(Theme.accentGradient).frame(width: 50, height: 50)
+                .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 4)
+                .overlay(Image(systemName: "figure.walk").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+                    .symbolEffect(.bounce, value: knob == .zero))
+                .scaleEffect(knob == .zero ? 1 : 1.06)
                 .offset(knob)
         }
         .frame(width: radius * 2 + 20, height: radius * 2 + 20)
@@ -848,6 +853,8 @@ struct WalkthroughView: View {
     @State private var confirmStreet = false
     /// Для снимков экрана: сразу встать на остановку маршрута («walk-facade», «walk-yard»…).
     static var startStop: WalkStop?
+    /// Студия просит открыть сразу кино‑прогулку (команда «.cineTour»): одноразовый флаг.
+    static var startCine = false
     struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
     struct CineCover: Identifiable { let id = UUID(); let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
     struct EstimateTarget: Identifiable { let id = UUID(); let plan: FloorPlan; let proposal: DesignProposal }
@@ -900,6 +907,10 @@ struct WalkthroughView: View {
             if let stop = Self.startStop {
                 Self.startStop = nil
                 model.jump(to: stop)
+            }
+            if Self.startCine {
+                Self.startCine = false
+                openCine()
             }
         }
         .onDisappear { model.stop() }
@@ -1097,7 +1108,7 @@ struct WalkthroughView: View {
 
     private func photoTourOverlay(_ p: (done: Int, total: Int)) -> some View {
         VStack(spacing: 14) {
-            ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
+            ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
             Text(String(format: "Рисуем кадры кино‑прогулки: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
             Text("Рисуем по 4 кадра одновременно — обычно 2–3 минуты. Можно свернуть приложение: кадры дорисуются, а в Dynamic Island видно, сколько осталось.").font(.footnote).foregroundStyle(.white.opacity(0.7))
                 .multilineTextAlignment(.center).padding(.horizontal, 30)
@@ -1115,7 +1126,9 @@ struct WalkthroughView: View {
                     WalkMiniMapView(map: model.map, state: model.poseState, current: model.room,
                                     site: model.outside ? model.site : nil, target: model.guideOn ? model.goalPoint : nil)
                         .frame(width: 132, height: 132 * min(1.2, max(0.55, mapAspect)))
-                        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .padding(5)
+                        .glassCard(radius: 19)
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 .accessibilityLabel("План: нажмите, чтобы открыть и перейти в любую точку")
@@ -1133,18 +1146,15 @@ struct WalkthroughView: View {
                     .buttonStyle(PremiumPressStyle())
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
-                Button { model.stop(); dismiss() } label: {
-                    Image(systemName: "xmark").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
-                }
-                .accessibilityLabel("Закрыть")
+                CircleGlassButton("xmark", label: "Закрыть") { model.stop(); dismiss() }
             }
             .padding(.horizontal, 16).padding(.top, 8)
             // Подсказчик: авто‑прогулка идёт — как взять управление; дальше — маршрут «изнутри — наружу» по шагам.
             if model.touring {
                 Label("Идёт авто‑прогулка. Коснитесь экрана или джойстика — и идите сами.", systemImage: "play.circle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(.black.opacity(0.5), in: Capsule())
+                    .glassSurface(in: Capsule())
                     .padding(.top, 10).padding(.horizontal, 16)
                     .transition(.opacity)
             } else if model.site != nil, model.guideOn {
@@ -1153,18 +1163,18 @@ struct WalkthroughView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if let caption = model.caption {
-                Text(caption).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 16).padding(.vertical, 9).background(.black.opacity(0.45), in: Capsule())
+                Text(caption).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 16).padding(.vertical, 9).glassSurface(in: Capsule())
                     .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if model.after, let room = model.room, model.map.rooms.indices.contains(room), model.map.rooms[room].plan.proposals.isEmpty, model.stage?.hasDesign == true {
                 Text("В этой комнате ещё нет дизайна — она показана как снята. Создайте дизайн в разделе «Дизайн».").font(.caption.weight(.semibold))
-                    .foregroundStyle(.white).multilineTextAlignment(.center).padding(10)
-                    .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12)).padding(.top, 10).padding(.horizontal, 24)
+                    .foregroundStyle(Theme.ink).multilineTextAlignment(.center).padding(12)
+                    .glassCard(radius: 16).padding(.top, 10).padding(.horizontal, 24)
             }
             Spacer()
-            if let note { Text(note.tr).font(.caption).foregroundStyle(.white).padding(10).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 16).padding(.bottom, 8) }
+            if let note { Text(note.tr).font(.caption.weight(.medium)).foregroundStyle(Theme.ink).padding(12).glassCard(radius: 16).padding(.horizontal, 16).padding(.bottom, 8) }
             if let saved {
                 SavedNoticeBar(notice: saved, onShare: { video = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
                     .padding(.bottom, 8)
@@ -1179,9 +1189,9 @@ struct WalkthroughView: View {
                 WalkStopsBar(model: model).padding(.bottom, 10)
             } else {
                 Text("Тяните по экрану — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.")
-                    .font(.caption2).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .padding(.horizontal, 16).padding(.bottom, 6)
             }
         }
@@ -1226,6 +1236,7 @@ struct WalkthroughView: View {
             }
             .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
             .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(color: Theme.accent.opacity(0.32), radius: 12, y: 6)
         }
         .buttonStyle(PremiumPressStyle())
         .disabled(busy)
@@ -1252,6 +1263,7 @@ struct WalkthroughView: View {
             Label((aiBusy ? "Рисуем…" : "Снять").tr, systemImage: "camera.fill").font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Theme.accentGradient, in: Capsule())
+                .shadow(color: Theme.accent.opacity(0.32), radius: 12, y: 6)
         }
         .disabled(aiBusy)
     }
@@ -1468,7 +1480,7 @@ struct WalkthroughView: View {
 
     private func streetOverlay(_ p: (done: Int, total: Int)) -> some View {
         VStack(spacing: 14) {
-            ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
+            ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
             Text(String(format: "Рисуем улицу 360°: %lld из %lld ракурсов".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
             Text("iPhone снимает дом с участком в 360° по 3D‑модели, ИИ рисует фасад, террасу и двор фотореалистично — около минуты. Можно свернуть приложение: прогресс — в Dynamic Island.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
@@ -1480,7 +1492,7 @@ struct WalkthroughView: View {
 
     private func live360Overlay(_ p: (done: Int, total: Int)) -> some View {
         VStack(spacing: 14) {
-            ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
+            ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
             Text(String(format: "Рисуем рендер 360°: %lld из %lld комнат".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
             Text("iPhone снимает каждую комнату в 360° по 3D‑модели, ИИ рисует её фотореалистично — по 3 комнаты одновременно, около минуты. Можно свернуть приложение: прогресс — в Dynamic Island.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
@@ -1513,26 +1525,28 @@ struct WalkthroughView: View {
             segment(right, icon: icons.1, on: isRight) { set(true) }
         }
         .padding(3)
-        .background(Color.black.opacity(0.45), in: Capsule())
+        .glassSurface(in: Capsule())
     }
 
     private func segment(_ text: String, icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Label(text.tr, systemImage: icon).font(.caption.weight(.bold))
-                .foregroundStyle(on ? Theme.onAccent : .white.opacity(0.85))
+                .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
                 .padding(.horizontal, 11).padding(.vertical, 8)
                 .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
         }
         .buttonStyle(.plain)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: on)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func pill(_ text: String, icon: String, filled: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Label(text.tr, systemImage: icon).font(.subheadline.weight(.semibold))
-                .foregroundStyle(filled ? Theme.onAccent : .white)
+                .foregroundStyle(filled ? Theme.onAccent : Theme.ink)
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.black.opacity(0.45)), in: Capsule())
+                .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
+                .glassSurface(in: Capsule())
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -1540,7 +1554,7 @@ struct WalkthroughView: View {
     /// Большой план: касание — перейти в эту точку.
     private var bigPlan: some View {
         ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea().onTapGesture { withAnimation { bigMap = false } }
+            Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { withAnimation { bigMap = false } }
             VStack(spacing: 12) {
                 GeometryReader { geo in
                     WalkMiniMapView(map: model.map, state: model.poseState, current: model.room, labels: true,
@@ -1554,16 +1568,19 @@ struct WalkthroughView: View {
                         }
                 }
                 .aspectRatio(1 / max(0.55, min(1.6, bigAspect)), contentMode: .fit)
-                Text("Коснитесь места на плане — перейдём туда").font(.footnote).foregroundStyle(.white.opacity(0.85))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                Label("Коснитесь места на плане — перейдём туда", systemImage: "hand.tap.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
             }
-            .padding(24)
+            .padding(12)
+            .glassCard(radius: 28)
+            .padding(18)
         }
         .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }
 
     private func exportOverlay(_ progress: Double) -> some View {
         VStack(spacing: 14) {
-            ProgressView(value: progress).tint(Theme.goldLight).frame(width: 220)
+            ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
             Text("Снимаем видео прогулки…".tr + " \(Int(progress * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
             Text("Всё считается на iPhone — бесплатно. 4K — 2–5 минут, не сворачивайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.7))
                 .multilineTextAlignment(.center).padding(.horizontal, 30)
@@ -1819,26 +1836,22 @@ struct WalkthroughHeroCard: View {
     var subtitle: String
     var body: some View {
         HStack(spacing: 14) {
-            ZStack {
-                Circle().fill(Lux.goldGradient).frame(width: 54, height: 54)
-                Image(systemName: "figure.walk").font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
-            }
+            GradientIconTile("figure.walk", palette: .green, size: 54)
             VStack(alignment: .leading, spacing: 5) {
-                Text("Прогулка").font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
-                Text(subtitle.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                Text("Прогулка").font(.system(.title3, design: .default, weight: .heavy)).foregroundStyle(Theme.ink)
+                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) { chip("Кино‑прогулка"); chip("Мини‑карта"); chip("3D") }
             }
             Spacer(minLength: 0)
-            Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundStyle(Theme.goldLight)
+            Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundStyle(Theme.accent)
+                .symbolRenderingMode(.hierarchical)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Lux.backdrop, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+        .softCard(radius: 22)
     }
     private func chip(_ text: String) -> some View {
-        Text(text.tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.goldLight)
-            .padding(.horizontal, 8).padding(.vertical, 4).background(.white.opacity(0.1), in: Capsule())
+        Text(text.tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
+            .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentTint, in: Capsule())
     }
 }

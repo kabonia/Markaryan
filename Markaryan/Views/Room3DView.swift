@@ -858,21 +858,32 @@ struct Room3DView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             if let scene { Room3DSceneView(scene: scene, controller: controller, mode: mode).ignoresSafeArea(edges: .bottom) }
-            else { ProgressView().tint(Theme.orange).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else {
+                VStack(spacing: 12) {
+                    GradientIconTile("cube.fill", palette: .teal, size: 56).shimmer()
+                    ProgressView().tint(Theme.accent)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             VStack(spacing: 10) {
-                StudioTabs(modeTabs, selection: $mode, glass: true).frame(maxWidth: 420)
+                presetChips
                 Spacer()
-                Text(mode == .interior ? "Смотрите по сторонам пальцем, шагайте двумя пальцами" : "Вращайте одним пальцем, двигайте двумя, приближайте щипком").font(.caption).foregroundStyle(Theme.ink.opacity(0.85))
-                    .padding(.horizontal, 12).padding(.vertical, 7).background(.ultraThinMaterial, in: Capsule())
+                Text(mode == .interior ? "Смотрите по сторонам пальцем, шагайте двумя пальцами" : "Вращайте одним пальцем, двигайте двумя, приближайте щипком")
+                    .font(.caption.weight(.medium)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: Capsule())
+                    .id(mode)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 bottomBar
             }
             .padding(16)
-            .padding(.bottom, 70)
+            .padding(.bottom, 12)
             .padding(.top, 8)
+            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: mode)
             .frame(maxHeight: .infinity)
             coach
         }
         .background(Theme.background)
+        .hidesFloatingTabBar()
         .navigationTitle(proposal?.title ?? plan.name).helperScreen(proposal?.title ?? plan.name)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
@@ -887,6 +898,19 @@ struct Room3DView: View {
         }
         .onChange(of: mode) { _, newMode in scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: newMode) }
         .onChange(of: coachShown) { _, visible in if !visible { coachSeen = true } }
+    }
+
+    /// Ракурсы камеры — стеклянные чипы поверх 3D, как в студии.
+    private var presetChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(modeTabs) { item in
+                    GlassChip(item.title, icon: item.icon, selected: mode == item.value) { mode = item.value }
+                }
+            }
+            .padding(.horizontal, 2).padding(.vertical, 4)
+        }
+        .frame(maxWidth: 460)
     }
 
     /// Низ экрана: два коротких действия с видом и главное — выгрузка модели.
@@ -921,9 +945,9 @@ struct Room3DView: View {
             }
             .foregroundStyle(Theme.ink)
             .frame(width: 64, height: 54)
-            .background(.ultraThinMaterial, in: shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+            .glassSurface(in: shape, interactive: true)
         }
+        .buttonStyle(.pressScale)
         .accessibilityLabel(Text(hint.tr))
     }
 
@@ -1026,19 +1050,33 @@ struct RenderResultView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                Image(uiImage: shown).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                Button { share() } label: { SecondaryActionLabel(title: "Поделиться", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
+            VStack(spacing: 16) {
+                Image(uiImage: shown).resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+                    .overlay(alignment: .topLeading) { HeroTag(title: "Фотореализм").padding(12) }
+                    .shadow(color: Theme.raisedShadowTight, radius: 4, y: 2)
+                    .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
+                    .appearStagger(index: 0)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title.tr).screenTitleStyle().lineLimit(2).minimumScaleFactor(0.7)
+                    Text("Фото создано ИИ по 3D‑макету").captionStyle()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .appearStagger(index: 1)
+                PrimaryButton(title: "Поделиться", icon: "square.and.arrow.up") { share() }
+                    .appearStagger(index: 2)
                 Button {
                     if (try? store.addProjectPhoto(shown, caption: "Визуализация: \(title)")) != nil { saved = true; Haptics.success() }
                 } label: { SecondaryActionLabel(title: saved ? "Сохранено в фото‑дневник" : "В фото‑дневник проекта", icon: saved ? "checkmark" : "folder.badge.plus") }
                 .buttonStyle(PremiumPressStyle()).disabled(saved)
+                .symbolEffect(.bounce, value: saved)
+                .appearStagger(index: 3)
                 InfoNote(text: "Фото создано ИИ по 3D‑макету. Материалы и детали — художественные; размеры и расстановка соответствуют плану.")
             }
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground()
         .navigationTitle("Фотореализм").helperScreen("Фотореализм")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } } }

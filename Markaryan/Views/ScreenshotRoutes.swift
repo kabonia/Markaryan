@@ -201,6 +201,30 @@ enum ScreenshotRoute {
         } else if route == "scan-review" { ScanReviewDemoView()
         } else if route == "room-scan" { RoomScanView()
         } else if route == "ar-measure" { ARMeasureView()
+        } else if route == "voice" {
+            VoiceAssistantSheet()
+        } else if route == "voice-plan" {
+            let _ = VoiceAssistantModel.shared.showSample(running: true)
+            VoiceAssistantSheet()
+        } else if route == "voice-done" {
+            let _ = VoiceAssistantModel.shared.showSample(running: false)
+            VoiceAssistantSheet()
+        } else if route == "voice-skills" {
+            NavigationStack { VoiceSkillsView { _ in } }
+        } else if route == "tour-offer" {
+            RootView().onAppear { HelperCenter.shared.offerTour() }
+        } else if route == "houseresult" {
+    let scan: HouseScanUploader.Remote? = {
+        var s = try? JSONDecoder().decode(HouseScanUploader.Remote.self, from: Data(#"{"id":"demo","status":"ready","hasModel":false}"#.utf8))
+        s?.result = Self.sampleHouse()
+        return s
+    }()
+    if let scan { NavigationStack { HouseResultView(scan: scan) } }
+        } else if route == "renderresult" { NavigationStack { RenderResultView(image: UIImage(named: "DemoPinesHero") ?? UIImage(), title: "Дом в соснах") }
+        } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
+        } else if route == "myfiles" { NavigationStack { MyFilesView() }
+        } else if route == "walkhero" { ScrollView { WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео прогулки — для Reels, Stories и объявления.").padding(20) }.screenBackground()
+        } else if route == "walk-cine" { let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough"); let _ = (WalkthroughView.startCine = true); WalkthroughView(apartment: Self.sampleApartment())
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

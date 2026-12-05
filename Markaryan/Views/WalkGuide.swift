@@ -77,7 +77,7 @@ struct WalkGoalArrow: View {
                 .rotationEffect(.radians(angle))
             Text(String(format: "%lld м".tr, Int(distance.rounded()))).font(.caption.weight(.bold)).monospacedDigit()
         }
-        .foregroundStyle(Theme.goldLight)
+        .foregroundStyle(Theme.accent)
         .accessibilityLabel(String(format: "До цели %lld м".tr, Int(distance.rounded())))
     }
 }
@@ -108,26 +108,23 @@ struct WalkCoachCard: View {
     }
 
     private func dot(done: Bool, now: Bool) -> some View {
-        let style: AnyShapeStyle = done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(now ? 0.9 : 0.28))
+        let style: AnyShapeStyle = done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.ink.opacity(now ? 0.75 : 0.18))
         return Capsule().fill(style).frame(width: now ? 16 : 7, height: 4)
     }
 
     private func step(_ goal: WalkGoal) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                Circle().fill(Theme.accentGradient).frame(width: 42, height: 42)
-                Image(systemName: goal.icon).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.onAccent)
-                    .symbolEffect(.bounce, value: model.goalsDone)
-            }
+            GradientIconTile(goal.icon, palette: IconPalette.cycle(goal.rawValue), size: 44)
+                .symbolEffect(.bounce, value: model.goalsDone)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(String(format: "Шаг %lld из %lld".tr, goal.rawValue + 1, WalkGoal.allCases.count))
-                        .font(.caption2.weight(.bold)).foregroundStyle(Theme.goldLight)
+                        .font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
                     dots
                 }
-                Text(goal.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                Text(goal.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(goal.hint.tr).font(.caption).foregroundStyle(.white.opacity(0.85))
+                Text(goal.hint.tr).font(.caption).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if goal != .look {
                     HStack(spacing: 10) {
@@ -146,8 +143,7 @@ struct WalkCoachCard: View {
         }
         .padding(12)
         .frame(maxWidth: 460, alignment: .leading)
-        .background(Color.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+        .glassCard(radius: 20)
         .overlay(alignment: .topTrailing) { hide }
         .accessibilityElement(children: .contain)
     }
@@ -157,10 +153,10 @@ struct WalkCoachCard: View {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.seal.fill").font(.title3).foregroundStyle(Theme.orange)
                     .symbolEffect(.bounce, value: model.goalsDone)
-                Text("Маршрут пройден").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                Text("Маршрут пройден").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
             }
             Text("Вы посмотрели дом изнутри и снаружи. Гуляйте свободно: внизу — быстрые переходы, на плане — любая точка.")
-                .font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button { Haptics.tap(); model.travel(to: .inside) } label: {
                     Label("В дом", systemImage: "sofa.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
@@ -168,23 +164,22 @@ struct WalkCoachCard: View {
                 }
                 .buttonStyle(.plain)
                 Button { Haptics.tap(); model.restartGuide() } label: {
-                    Label("Ещё раз", systemImage: "arrow.counterclockwise").font(.caption.weight(.bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 7).background(Color.white.opacity(0.14), in: Capsule())
+                    Label("Ещё раз", systemImage: "arrow.counterclockwise").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentTint, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(12)
         .frame(maxWidth: 460, alignment: .leading)
-        .background(Color.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+        .glassCard(radius: 20)
         .overlay(alignment: .topTrailing) { hide }
     }
 
     private var hide: some View {
         Button { Haptics.tap(); withAnimation(.easeOut(duration: 0.25)) { model.guideOn = false } } label: {
-            Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.8))
-                .frame(width: 26, height: 26).background(Color.white.opacity(0.12), in: Circle())
+            Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted)
+                .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
                 .padding(6)
         }
         .buttonStyle(.plain)
@@ -200,17 +195,19 @@ struct WalkStopsBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                Text("Перейти:").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
+                Text("Перейти:").font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                 ForEach(stops) { stop in
                     let here = stop == .inside ? !model.outside : false
                     Button { Haptics.tap(); model.travel(to: stop) } label: {
                         Label(stop.title.tr, systemImage: stop.icon).font(.caption.weight(.bold))
-                            .foregroundStyle(here ? Theme.onAccent : Color.white)
+                            .foregroundStyle(here ? Theme.onAccent : Theme.ink)
                             .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(here ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.black.opacity(0.5)), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(here ? 0 : 0.2), lineWidth: 1))
+                            .background(here ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
+                            .glassSurface(in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
+                    .appearStagger(index: stops.firstIndex(of: stop) ?? 0)
                 }
             }
             .padding(.horizontal, 16)

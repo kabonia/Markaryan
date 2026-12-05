@@ -111,7 +111,7 @@ struct HouseNextSteps: View {
 
     private var estimateCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("СМЕТА ПО ЭТИМ РАЗМЕРАМ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            cardHeader("rublesign.circle.fill", .amber, "СМЕТА ПО ЭТИМ РАЗМЕРАМ")
             Text("Дом \(CalculationEngine.format(params.length)) × \(CalculationEngine.format(params.width)) м, \(params.floors) эт., кровля \(Int(params.pitch))° — из обмера. Выберите материалы:")
                 .font(.caption).foregroundStyle(Theme.muted)
             OptionChips(HouseOptions.walls, selection: Binding(get: { params.walls }, set: { params.walls = $0; params.wallThick = 0 }), title: "Стены")
@@ -122,7 +122,7 @@ struct HouseNextSteps: View {
                 Text("Фундамент".tr).font(.caption).foregroundStyle(Theme.muted)
                 MultiOptionChips(HouseOptions.foundation, selected: params.foundations) { params.toggleFoundation($0) }
             }
-            Toggle("Цокольный этаж", isOn: $params.basement).font(.subheadline)
+            Toggle("Цокольный этаж", isOn: $params.basement).font(.subheadline).tint(Theme.accent)
             OptionChips(HouseOptions.finish, selection: $params.finish, title: "Готовность")
             Stepper("Этажей: \(params.floors)", value: $params.floors, in: 1...3).font(.subheadline)
             if params.needsRigidBase {
@@ -140,12 +140,14 @@ struct HouseNextSteps: View {
             }
             if let estimateError { Label(estimateError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
     private func estimateSummary(_ r: DocEstimateResult) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(CalculationEngine.money(r.totals.typical.total)).font(.system(.title, design: .default, weight: .bold)).monospacedDigit()
+            Text(CalculationEngine.money(r.totals.typical.total)).font(.system(size: 34, weight: .heavy)).tracking(-1).monospacedDigit()
+                .foregroundStyle(Theme.ink)
+                .contentTransition(.numericText(value: r.totals.typical.total))
             Text("Диапазон рынка: \(CalculationEngine.money(r.totals.low.total)) – \(CalculationEngine.money(r.totals.high.total))")
                 .font(.caption).foregroundStyle(Theme.muted)
             HStack {
@@ -185,6 +187,13 @@ struct HouseNextSteps: View {
                     }
                 }
             }
+        }
+    }
+
+    private func cardHeader(_ symbol: String, _ palette: IconPalette, _ title: String) -> some View {
+        HStack(spacing: 10) {
+            GradientIconTile(symbol, palette: palette, size: 32)
+            Text(title.tr).font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
         }
     }
 
@@ -245,7 +254,10 @@ struct HouseVisualCard: View {
 
     private var visualCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ДОМ С ЭТОЙ ОТДЕЛКОЙ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            HStack(spacing: 10) {
+                GradientIconTile("wand.and.stars", palette: .violet, size: 32)
+                Text("ДОМ С ЭТОЙ ОТДЕЛКОЙ").font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
+            }
             Text(hasModel ? "Нарисуем ваш дом по 3D‑модели — с фасадом и кровлей из сметы. Поверните модель выше, чтобы выбрать ракурс."
                           : "Нарисуем дом по вашим размерам — с фасадом и кровлей из сметы.")
                 .font(.caption).foregroundStyle(Theme.muted)
@@ -253,11 +265,12 @@ struct HouseVisualCard: View {
             if params.roof != "flat" { OptionChips(HouseLook.roofColors, selection: $look.roofColor, title: "Цвет кровли") }
             if let picture {
                 if let before {
-                    BeforeAfterSlider(before: before, after: picture).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    BeforeAfterSlider(before: before, after: picture).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     Button("Открыть картинку") { openedPicture = true }.font(.caption.weight(.semibold))
                 } else {
                     Button { openedPicture = true } label: {
-                        Image(uiImage: picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        Image(uiImage: picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                            .overlay(alignment: .topLeading) { HeroTag(title: "Фотореализм").padding(10) }
                     }
                     .buttonStyle(PremiumCardPressStyle())
                 }
@@ -268,15 +281,18 @@ struct HouseVisualCard: View {
                 SavePictureToObjectButton(image: picture, title: "Дом с отделкой")
             }
             if drawing {
-                HStack(spacing: 10) { ProgressView(); Text("Рисуем дом… около 1–2 минут").font(.subheadline).foregroundStyle(Theme.muted) }
-                    .frame(maxWidth: .infinity).padding(10)
+                VStack(spacing: 10) {
+                    SkeletonBlock(height: 180, radius: Theme.Radius.card)
+                    HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("Рисуем дом… около 1–2 минут").font(.subheadline).foregroundStyle(Theme.muted) }
+                }
+                .frame(maxWidth: .infinity)
             } else {
                 PrimaryButton(title: picture == nil ? "Показать дом с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await draw() } }
                 PaidNote(kind: "imageEdit")
             }
             if let pictureError { Label(pictureError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
     private func draw() async {
@@ -311,16 +327,19 @@ struct HouseScansInline: View {
         VStack(alignment: .leading, spacing: 10) {
             if !scans.isEmpty {
                 HStack {
-                    Text("МОИ ОБМЕРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                    Text("МОИ ОБМЕРЫ").font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
                     Spacer()
-                    if scans.count > 3 { Button("Все") { showAll = true }.font(.caption.weight(.semibold)) }
+                    if scans.count > 3 { Button("Все") { showAll = true }.font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
                 }
-                ForEach(scans.prefix(3)) { scan in
-                    if scan.status == "ready", scan.result != nil {
-                        Button { opened = scan } label: { HouseScanRow(scan: scan) }.buttonStyle(PremiumCardPressStyle())
-                    } else {
-                        HouseScanRow(scan: scan)
+                ForEach(Array(scans.prefix(3).enumerated()), id: \.element.id) { index, scan in
+                    Group {
+                        if scan.status == "ready", scan.result != nil {
+                            Button { opened = scan } label: { HouseScanRow(scan: scan) }.buttonStyle(PremiumCardPressStyle())
+                        } else {
+                            HouseScanRow(scan: scan)
+                        }
                     }
+                    .appearStagger(index: index)
                 }
             }
         }

@@ -256,12 +256,13 @@ struct PanoramaCaptureView: View {
                 Color(white: 0.25).ignoresSafeArea()
                 if model.phase != .intro { aim.allowsHitTesting(false) }
             } else {
-                Text("Этот iPhone не поддерживает съёмку панорам.").foregroundStyle(.white)
+                Text("Этот iPhone не поддерживает съёмку панорам.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .padding(14).glassCard(radius: 18)
             }
             if model.phase == .intro { intro } else { controls }
             if model.processing {
                 VStack(spacing: 12) {
-                    ProgressView().tint(Theme.goldLight).controlSize(.large)
+                    ProgressView().tint(Theme.mint).controlSize(.large)
                     Text("Склеиваем панораму…").font(.headline).foregroundStyle(.white)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.75))
@@ -297,7 +298,7 @@ struct PanoramaCaptureView: View {
             HStack { Spacer(); cancelButton }.padding(.horizontal, 16).padding(.top, 8)
             Spacer()
             VStack(alignment: .leading, spacing: 14) {
-                Text("Как снять панораму 360°").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
+                Text("Как снять панораму 360°").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
                 step("figure.stand", "Встаньте в центр комнаты. Держите телефон вертикально, на уровне глаз.")
                 step("arrow.triangle.2.circlepath", "Не сходите с места: поворачивайтесь сами, а телефон вращайте вокруг его камеры, не вытягивая руку.")
                 step("scope", "Наведите белое кольцо на золотую точку и замрите — кольцо заполнится, кадр снимется сам.")
@@ -305,7 +306,7 @@ struct PanoramaCaptureView: View {
                 PrimaryButton(title: "Начать", icon: "camera.fill") { model.begin() }
             }
             .padding(20)
-            .background(Theme.background.opacity(0.97), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .glassCard(radius: 28)
             .readableWidth(560)
             .padding(16)
         }
@@ -313,16 +314,15 @@ struct PanoramaCaptureView: View {
 
     private func step(_ icon: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
-                .frame(width: 30, height: 30).background(Theme.orange.opacity(0.12), in: Circle())
+            GradientIconTile(icon, palette: .teal, size: 34)
             Text(text.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
 
     private var cancelButton: some View {
-        Button("Отмена") { model.stop(); dismiss() }.font(.headline).foregroundStyle(.white)
-            .padding(.horizontal, 14).padding(.vertical, 9).background(.black.opacity(0.45), in: Capsule())
+        Button("Отмена") { model.stop(); dismiss() }.font(.headline).foregroundStyle(Theme.ink)
+            .padding(.horizontal, 14).padding(.vertical, 9).glassSurface(in: Capsule())
     }
 
     private var controls: some View {
@@ -331,7 +331,7 @@ struct PanoramaCaptureView: View {
                 cancelButton
                 Spacer()
                 Text(String(format: "Кадры: %lld из %lld".tr, model.captured, model.total)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.45), in: Capsule())
+                    .foregroundStyle(Theme.ink).padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
             }
             .padding(.horizontal, 16).padding(.top, 8)
             HStack(spacing: 6) {
@@ -339,9 +339,11 @@ struct PanoramaCaptureView: View {
                     let done = model.rings[i] >= PanoramaCaptureModel.ringSizes[i]
                     Text("\(PanoramaCaptureModel.ringTitles[i].tr) \(model.rings[i])/\(PanoramaCaptureModel.ringSizes[i])")
                         .font(.caption2.weight(.bold)).monospacedDigit()
-                        .foregroundStyle(done ? Theme.onAccent : .white)
+                        .foregroundStyle(done ? Theme.onAccent : Theme.ink)
                         .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.black.opacity(0.45)), in: Capsule())
+                        .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
+                        .glassSurface(in: Capsule())
+                        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: done)
                 }
             }
             if let hint = model.hint {
@@ -352,8 +354,8 @@ struct PanoramaCaptureView: View {
             Spacer()
             VStack(spacing: 10) {
                 Text(model.instruction.tr)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
-                    .padding(12).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                    .padding(12).glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 if let failed = model.failed { Text(failed).font(.footnote).foregroundStyle(Theme.danger) }
                 HStack(spacing: 10) {
                     Button {
@@ -361,8 +363,8 @@ struct PanoramaCaptureView: View {
                         if model.phase == .paused { model.resume() } else { model.pause() }
                     } label: {
                         Label(model.phase == .paused ? "Продолжить" : "Пауза", systemImage: model.phase == .paused ? "play.fill" : "pause.fill")
-                            .font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(15)
-                            .background(.black.opacity(0.55), in: Capsule())
+                            .font(.headline).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).padding(15)
+                            .glassSurface(in: Capsule())
                     }
                     Button { model.finish(title: "Панорама".tr + " " + Date().formatted(date: .abbreviated, time: .shortened)) } label: {
                         Text(model.processing ? "Склеиваем…" : "Готово").font(.headline).foregroundStyle(Theme.onAccent)
@@ -452,26 +454,27 @@ struct PanoramaScreen: View {
             }
             VStack {
                 HStack {
-                    Text(item.title.tr).font(.headline).foregroundStyle(.white).lineLimit(1)
-                        .padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.45), in: Capsule())
+                    Text(item.title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
+                        .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
                     Spacer()
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
+                        Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
                     }
                     .accessibilityLabel("Закрыть")
                 }
                 .padding(.horizontal, 16).padding(.top, 8)
                 Spacer()
-                Text("Ведите пальцем — смотрите вокруг, щипок — ближе.").font(.caption).foregroundStyle(.white.opacity(0.85))
-                    .padding(.horizontal, 12).padding(.vertical, 7).background(.black.opacity(0.4), in: Capsule())
+                Text("Ведите пальцем — смотрите вокруг, щипок — ближе.").font(.caption).foregroundStyle(Theme.inkSecondary)
+                    .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule())
                 HStack(spacing: 10) {
                     Button { share = SharedFile(url: named()) } label: {
                         Label("Поделиться 360°", systemImage: "square.and.arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.accentGradient, in: Capsule())
+                            .shadow(color: Theme.accent.opacity(0.3), radius: 12, y: 6)
                     }
                     Button { confirmDelete = true } label: {
-                        Label("Удалить", systemImage: "trash").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                            .padding(.horizontal, 16).padding(.vertical, 12).background(.black.opacity(0.45), in: Capsule())
+                        Label("Удалить", systemImage: "trash").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 16).padding(.vertical, 12).glassSurface(in: Capsule())
                     }
                 }
                 .padding(.bottom, 24)
@@ -517,14 +520,22 @@ struct PanoramaSection: View {
                                         if let thumb = UIImage(contentsOfFile: PanoramaStore.thumb(item.id).path) { Image(uiImage: thumb).resizable().scaledToFill() }
                                         else { Theme.panelRaised }
                                     }
-                                    .frame(width: 200, height: 100).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    Text(item.title.tr).font(.caption).foregroundStyle(Theme.ink).lineLimit(1).frame(width: 200, alignment: .leading)
+                                    .frame(width: 220, height: 124).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .overlay(alignment: .topLeading) {
+                                        Label("360°", systemImage: "pano.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.ink)
+                                            .padding(.horizontal, 8).padding(.vertical, 4).glassSurface(in: Capsule()).padding(8)
+                                    }
+                                    Text(item.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                                        .frame(width: 204, alignment: .leading).padding(.horizontal, 8).padding(.bottom, 8)
                                 }
+                                .softCard(radius: 18)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressScale)
+                            .appearStagger(index: items.firstIndex(where: { $0.id == item.id }) ?? 0)
                         }
                     }
                 }
+                .scrollClipDisabled()
             }
         }
         .onAppear { items = PanoramaStore.list() }

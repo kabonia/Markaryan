@@ -163,14 +163,19 @@ struct HouseTwinView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    hero.id("hero")
-                    StudioTabs(tabItems, selection: $tab, vertical: true).id("tabs")
+                    hero.id("hero").appearStagger(index: 0)
+                    PillSegmented(selection: $tab, segments: tabItems.map { PillSegment($0.title, value: $0.value, icon: $0.icon) }, style: .neutral)
+                        .id("tabs").appearStagger(index: 1)
                     tabContent
+                        .id(tab)
+                        .transition(.opacity.combined(with: .offset(y: 12)))
+                        .appearStagger(index: 2)
                     twinNotes
                 }
                 .padding(16)
                 .readableWidth()
             }
+            .animation(.spring(response: 0.42, dampingFraction: 0.88), value: tab)
             .onChange(of: tab) { _, newTab in
                 let target = newTab == .model ? "hero" : "tabs"
                 withAnimation(.snappy) { proxy.scrollTo(target, anchor: .top) }
@@ -180,7 +185,8 @@ struct HouseTwinView: View {
 
     var body: some View {
         page
-        .background(Theme.background)
+        .screenBackground(mesh: false)
+        .hidesFloatingTabBar()
         .navigationTitle("Цифровой двойник").navigationBarTitleDisplayMode(.inline)
         .featureIntro(.houseTwin)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
@@ -197,25 +203,25 @@ struct HouseTwinView: View {
         .overlay {
             if let p = live360Progress {
                 VStack(spacing: 14) {
-                    ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
+                    ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
                     Text(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
                     Text("iPhone снимает дом в 360° с пяти точек по 3D‑модели, ИИ рисует каждую фотореалистично — около минуты.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
                     MinimizeTaskButton { dismiss() }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.8)).ignoresSafeArea()
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(red: 0.03, green: 0.07, blue: 0.1).opacity(0.82)).ignoresSafeArea()
             }
         }
         .overlay {
             if let p = houseProgress {
                 VStack(spacing: 14) {
-                    ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.goldLight).frame(width: 220)
+                    ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
                     Text(String(format: "Рисуем дом: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
                     Text("ИИ рисует три ракурса дома на закате — обычно 1–2 минуты. Можно свернуть: кадры сохранятся.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
                     MinimizeTaskButton { dismiss() }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.8)).ignoresSafeArea()
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(red: 0.03, green: 0.07, blue: 0.1).opacity(0.82)).ignoresSafeArea()
             }
         }
         .onAppear {
@@ -240,15 +246,17 @@ struct HouseTwinView: View {
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
             TwinSceneView(controller: scene)
-                .frame(height: 330)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .frame(height: 360)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+                .shadow(color: Theme.raisedShadowTight, radius: 4, y: 2)
+                .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
             HStack(spacing: 6) {
                 Image(systemName: "hand.draw")
                 // Когда справа стоит переключатель «3D / Рендер 360°», подпись убираем — иначе они наезжают друг на друга.
                 if !scene.live360Ready { Text("Крутите и приближайте пальцами") }
             }
-            .font(.caption2.weight(.semibold)).foregroundStyle(.white)
-            .padding(.horizontal, 10).padding(.vertical, 6).background(.black.opacity(0.5), in: Capsule()).padding(10)
+            .font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink)
+            .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule()).padding(12)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Крутите и приближайте пальцами"))
         }
@@ -259,14 +267,21 @@ struct HouseTwinView: View {
                     Spacer()
                     Button("Готово") { scene.movingObject = nil }.font(.caption.weight(.bold))
                 }
-                .foregroundStyle(Theme.onAccent).padding(10).background(Theme.orange.opacity(0.92), in: RoundedRectangle(cornerRadius: 14)).padding(8)
+                .foregroundStyle(Theme.onAccent).padding(12).background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: Theme.accent.opacity(0.3), radius: 12, y: 6).padding(10)
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .overlay(alignment: .bottomTrailing) {
             if scene.live360Ready {
-                StudioTabs(live360Tabs, selection: $scene.live360On, glass: true, compact: true)
-                    .padding(10)
+                PillSegmented(selection: $scene.live360On, segments: live360Tabs.map { PillSegment($0.title, value: $0.value, icon: $0.icon) })
+                    .fixedSize()
+                    .padding(12)
             }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: scene.movingObject != nil)
+        .overlay(alignment: .topLeading) {
+            if scene.movingObject == nil { HeroTag(title: "Цифровой двойник").padding(12).allowsHitTesting(false) }
         }
         .overlay(alignment: .topTrailing) {
             Menu {
@@ -276,10 +291,10 @@ struct HouseTwinView: View {
                 Button { if let url = scene.usdz(scale: 1) { shareFile = SharedFile(url: url) } } label: { Label("Выгрузить USDZ — Blender, AR", systemImage: "square.and.arrow.up") }
                 Button { if let url = scene.glb() { shareFile = SharedFile(url: url); store.track("twin_export_glb") } } label: { Label("Выгрузить GLB — Blender, Unity, Sketchfab", systemImage: "cube") }
             } label: {
-                Label("AR", systemImage: "arkit").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.accentGradient, in: Capsule())
+                Label("AR", systemImage: "arkit").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 10).glassSurface(in: Capsule(), interactive: true)
             }
-            .padding(10)
+            .padding(12)
         }
     }
 
@@ -395,19 +410,22 @@ struct HouseTwinView: View {
     private func promoCard(icon: String, title: String, text: String, price: String?) -> some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         return HStack(spacing: 14) {
-            Image(systemName: icon).font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
-                .frame(width: 52, height: 52).background(Lux.goldGradient, in: Circle())
+            GradientIconTile(icon, palette: icon == "sparkles" ? .violet : .teal, size: 52)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(.white)
+                Text(title.tr).font(.cardTitle).foregroundStyle(.white)
                 Text(text.tr).font(.caption).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
-                if let price { Text(price).font(.caption2.weight(.semibold)).foregroundStyle(Theme.goldLight) }
+                if let price {
+                    Text(price).font(.caption2.weight(.bold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 9).padding(.vertical, 4).background(Color.white.opacity(0.92), in: Capsule()).padding(.top, 3)
+                }
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)
+            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.8))
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Lux.backdrop, in: shape)
+        .background(Theme.heroGradient, in: shape)
         .overlay(shape.strokeBorder(Theme.goldHairline, lineWidth: 1))
+        .shadow(color: Theme.raisedShadow, radius: 18, y: 12)
     }
 
     private var sunCard: some View {
@@ -417,7 +435,7 @@ struct HouseTwinView: View {
                 ForEach(days, id: \.0) { item in
                     Button { day = date(month: item.1, day: item.2); updateSun() } label: {
                         Text(item.0.tr).font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 6).tapArea(8, .vertical)
-                            .background(sameDay(item.1, item.2) ? Theme.orange : Theme.panelRaised, in: Capsule())
+                            .background(sameDay(item.1, item.2) ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
                             .foregroundStyle(sameDay(item.1, item.2) ? Theme.onAccent : Theme.ink)
                     }
                 }
@@ -426,15 +444,16 @@ struct HouseTwinView: View {
                 }
             }
             HStack {
-                Image(systemName: "sunrise.fill").foregroundStyle(Theme.gold)
-                Slider(value: $hour, in: 4...22, step: 0.25).tint(Theme.gold).onChange(of: hour) { _, _ in updateSun() }
-                Image(systemName: "sunset.fill").foregroundStyle(Theme.gold)
+                Image(systemName: "sunrise.fill").symbolRenderingMode(.multicolor).foregroundStyle(.orange)
+                Slider(value: $hour, in: 4...22, step: 0.25).tint(Theme.accent).onChange(of: hour) { _, _ in updateSun() }
+                Image(systemName: "sunset.fill").symbolRenderingMode(.multicolor).foregroundStyle(.orange)
             }
             let s = scene.sun
             Text(s.elevation > 0
                  ? "\(timeText) · солнце \(TwinMath.compass(s.azimuth)), \(Int(s.elevation.rounded()))° над горизонтом"
                  : "\(timeText) · солнце за горизонтом")
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                .contentTransition(.numericText())
             let light = TwinSun.daylight(on: day, latitude: latitude, longitude: longitude)
             if let rise = light.sunrise, let set = light.sunset {
                 Text("Восход \(rise.formatted(date: .omitted, time: .shortened)) · закат \(set.formatted(date: .omitted, time: .shortened)) · световой день \(dayLength(rise, set))")
@@ -1088,10 +1107,10 @@ struct HouseTwinView: View {
 
     private func card<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title.tr).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
             content()
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
     private func chips(_ options: [(String, String)], selected: String, _ pick: @escaping (String) -> Void) -> some View {
@@ -1101,7 +1120,7 @@ struct HouseTwinView: View {
                     Button { withAnimation(.snappy) { pick(option.0) }; Haptics.tap() } label: {
                         Text(option.1.tr).font(.subheadline.weight(selected == option.0 ? .semibold : .regular))
                             .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(selected == option.0 ? Theme.orange : Theme.panelRaised, in: Capsule())
+                            .background(selected == option.0 ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
                             .foregroundStyle(selected == option.0 ? Theme.onAccent : Theme.ink)
                     }
                 }
@@ -1114,7 +1133,10 @@ struct HouseTwinView: View {
             ForEach(colors.indices, id: \.self) { i in
                 Button { pick(i); Haptics.tap() } label: {
                     Circle().fill(Color(colors[i])).frame(width: 30, height: 30)
-                        .overlay(Circle().strokeBorder(selected == i ? Theme.gold : Theme.stroke, lineWidth: selected == i ? 3 : 1)).tapArea(7)
+                        .overlay(Circle().strokeBorder(selected == i ? Theme.accent : Theme.stroke, lineWidth: selected == i ? 3 : 1).padding(selected == i ? -3 : 0))
+                        .scaleEffect(selected == i ? 1.08 : 1)
+                        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: selected)
+                        .tapArea(7)
                 }
                 .accessibilityLabel("Цвет \(i + 1)")
             }
@@ -1126,7 +1148,7 @@ struct HouseTwinView: View {
             ForEach(items, id: \.0) { item in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.0.tr).font(.caption2).foregroundStyle(Theme.muted)
-                    Text(item.1).font(.subheadline.weight(.semibold)).monospacedDigit()
+                    Text(item.1).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -1143,8 +1165,7 @@ struct HouseTwinCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Image(systemName: "cube.transparent.fill").font(.title2).foregroundStyle(Theme.goldLight)
-                    .frame(width: 48, height: 48).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                GradientIconTile("cube.transparent.fill", palette: .teal, size: 48)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("ЦИФРОВОЙ ДВОЙНИК ДОМА").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
                     Text("Всё о доме из одного обмера").font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
@@ -1156,7 +1177,9 @@ struct HouseTwinCard: View {
                 .font(.footnote).foregroundStyle(.white.opacity(0.88)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+        .shadow(color: Theme.raisedShadowTight, radius: 4, y: 2)
+        .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
     }
 }

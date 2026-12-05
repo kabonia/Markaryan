@@ -23,7 +23,8 @@ struct ParcelView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 18) {
+                    header.appearStagger(index: 0)
                     StepsBar(steps: ["Данные", "Проверка"], current: parcel == nil ? 0 : 1,
                              hint: parcel == nil ? "введите площадь и вид использования из выписки ЕГРН" : "смотрите, можно ли строить дом")
                     FeatureGuideCard(.parcel)
@@ -32,7 +33,7 @@ struct ParcelView: View {
                             .font(.footnote).foregroundStyle(Theme.muted)
                         TextField("Площадь, м²", text: $area)
                             .keyboardType(.decimalPad).focused($typing)
-                            .padding(12).background(Theme.background, in: RoundedRectangle(cornerRadius: 12))
+                            .foregroundStyle(Theme.ink).padding(14).fieldSurface(14, focused: typing)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Категория земли").font(.caption).foregroundStyle(Theme.muted)
                             Picker("Категория земли", selection: $category) { ForEach(Self.categories, id: \.self) { Text($0.tr).tag($0) } }
@@ -43,16 +44,19 @@ struct ParcelView: View {
                         }
                         TextField("Кадастровый номер (можно не вводить)", text: $number)
                             .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing)
-                            .padding(12).background(Theme.background, in: RoundedRectangle(cornerRadius: 12))
+                            .foregroundStyle(Theme.ink).padding(14).fieldSurface(14, focused: typing)
                         PrimaryButton(title: "Проверить участок", icon: "checkmark.seal") { save() }
                     }
-                    if let parcel { check(parcel) }
+                    if let parcel {
+                        check(parcel).transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
                 .padding(20)
                 .readableWidth()
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.background)
+            .animation(.spring(response: 0.45, dampingFraction: 0.86), value: parcel?.cadNumber)
+            .screenBackground()
             .navigationTitle("Участок")
             .featureIntro(.parcel)
             .navigationBarTitleDisplayMode(.inline)
@@ -61,17 +65,44 @@ struct ParcelView: View {
         }
     }
 
+    /// Крупный заголовок с объёмной иконкой и итогом проверки.
+    private var header: some View {
+        HStack(alignment: .center, spacing: 14) {
+            GradientIconTile("map.fill", palette: .green, size: 56)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Участок").screenTitleStyle()
+                Text("Можно ли строить жилой дом").captionStyle()
+            }
+            Spacer(minLength: 0)
+            if let parcel {
+                let findings = ParcelRules.check(parcel: parcel, buildings: [])
+                let problems = findings.filter { $0.level == .problem }.count
+                StatusTag(problems == 0 ? "Можно строить" : "Есть ограничения", kind: problems == 0 ? .success : .danger,
+                          icon: problems == 0 ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+            }
+        }
+    }
+
     private func check(_ parcel: CadastralParcel) -> some View {
         StepCard(number: 2, title: "Проверка") {
             if !parcel.isEmpty {
                 Map(position: $camera) {
                     MapPolygon(coordinates: parcel.outline.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) })
-                        .foregroundStyle(Theme.gold.opacity(0.18))
-                        .stroke(Theme.gold, lineWidth: 2)
+                        .foregroundStyle(Theme.mint.opacity(0.22))
+                        .stroke(Theme.mint, lineWidth: 2.5)
                 }
                 .mapStyle(.hybrid)
-                .frame(height: 220)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .frame(height: 240)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .overlay(alignment: .topLeading) {
+                    HeroTag(title: parcel.cadNumber).padding(10).allowsHitTesting(false)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if let a = parcel.areaDocument {
+                        Text("\(ParcelRules.format(a)) м²").font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule()).padding(10)
+                    }
+                }
                 .onAppear {
                     let c = parcel.centroid
                     camera = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: c.lat, longitude: c.lon), latitudinalMeters: 160, longitudinalMeters: 160))
@@ -109,25 +140,25 @@ extension URL: Identifiable { public var id: String { absoluteString } }
 struct FindingRow: View {
     let finding: ParcelFinding
 
-    private var icon: (String, Color) {
+    private var icon: (String, IconPalette) {
         switch finding.level {
-        case .ok: return ("checkmark.circle.fill", Theme.success)
-        case .warning: return ("exclamationmark.triangle.fill", Theme.gold)
-        case .problem: return ("xmark.octagon.fill", Theme.danger)
-        case .info: return ("info.circle.fill", Theme.sky)
+        case .ok: return ("checkmark", .green)
+        case .warning: return ("exclamationmark", .amber)
+        case .problem: return ("xmark", .pink)
+        case .info: return ("info", .blue)
         }
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon.0).foregroundStyle(icon.1)
+        HStack(alignment: .top, spacing: 12) {
+            GradientIconTile(icon.0, palette: icon.1, size: 32)
             VStack(alignment: .leading, spacing: 3) {
-                Text(finding.title.tr).font(.subheadline.weight(.semibold))
+                Text(finding.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 if !finding.detail.isEmpty { Text(finding.detail.tr).font(.caption).foregroundStyle(Theme.muted) }
-                if let norm = finding.norm { Text(norm).font(.caption2).foregroundStyle(Theme.gold) }
+                if let norm = finding.norm { Text(norm).font(.caption2.weight(.medium)).foregroundStyle(Theme.accent) }
             }
         }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading).panelCard(14)
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 18)
     }
 }
 

@@ -677,6 +677,17 @@ struct TwinObjectState: Codable, Equatable {
         return node
     }
 
+    /// Крыша скрыта (слой «Потолок и крыша» в студии): видно стены и планировку сверху.
+    private(set) var roofHidden = false
+
+    /// Показать или спрятать скаты и конёк. Узлы крыши помечены именем "roof".
+    func setRoofHidden(_ hidden: Bool) {
+        roofHidden = hidden
+        houseNode.enumerateChildNodes { node, _ in
+            if node.name == "roof" { node.isHidden = hidden }
+        }
+    }
+
     private func buildHouse() {
         houseNode.childNodes.forEach { $0.removeFromParentNode() }
         let (wallImage, wallTile) = TwinTextures.facade(look.facade, look.wall)
@@ -708,14 +719,20 @@ struct TwinObjectState: Codable, Equatable {
             u = u.unit
             var v = u.cross(f.normal).unit
             if v.y < 0 { v = v * -1 }
-            houseNode.addChildNode(polygon(f.points, u: u, v: v, material: roofMaterial))
+            let facet = polygon(f.points, u: u, v: v, material: roofMaterial)
+            facet.name = "roof"
+            facet.isHidden = roofHidden
+            houseNode.addChildNode(facet)
         }
         // Конёк, желоба и водосточные трубы.
         let metal = color(look.roof, roughness: 0.35, metalness: 0.5)
         let gutterMetal = color(UIColor(white: 0.85, alpha: 1), roughness: 0.3, metalness: 0.6)
         let tops = twin.facets.flatMap(\.points).filter { $0.y > twin.ridge - 0.02 }
         if let a = tops.min(by: { $0.x + $0.z < $1.x + $1.z }), let b = tops.max(by: { $0.x + $0.z < $1.x + $1.z }), (b - a).length > 0.3, twin.roofKind == .gable {
-            houseNode.addChildNode(bar(a + up * 0.05, b + up * 0.05, radius: 0.09, material: metal))
+            let ridgeBar = bar(a + up * 0.05, b + up * 0.05, radius: 0.09, material: metal)
+            ridgeBar.name = "roof"
+            ridgeBar.isHidden = roofHidden
+            houseNode.addChildNode(ridgeBar)
         }
         var pipes: [P3] = []
         if twin.pitchDeg >= 5 {

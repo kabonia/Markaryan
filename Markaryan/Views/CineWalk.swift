@@ -109,7 +109,9 @@ struct CineWalkPlayer: View {
         if state.mix > 0.5, rooms.indices.contains(state.shot + 1) { room = rooms[state.shot + 1] }
         return MiniMapCanvas(map: map, pose: state.pose, current: room)
             .frame(width: 104, height: 104 * aspect)
-            .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(4)
+            .glassCard(radius: 16)
             .padding(10)
     }
 
@@ -122,9 +124,9 @@ struct CineWalkPlayer: View {
         if let map, rooms.indices.contains(state.shot), let r = rooms[state.shot], map.rooms.indices.contains(r) {
             let room = map.rooms[r]
             Text(room.name + " · " + Units.area(room.area))
-                .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(.white)
+                .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(.black.opacity(0.4), in: Capsule())
+                .glassSurface(in: Capsule())
                 .padding(12)
                 .opacity(captionOpacity(state))
         }
@@ -179,18 +181,18 @@ struct CineWalkScreen: View {
     private var controls: some View {
         VStack {
             HStack {
-                Label("Кино‑прогулка", systemImage: "film.stack").font(.headline).foregroundStyle(.white)
-                    .padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.4), in: Capsule())
+                Label("Кино‑прогулка", systemImage: "film.stack").font(.headline).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
+                    Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
                 }
                 .accessibilityLabel("Закрыть")
             }
             .padding(.horizontal, 16).padding(.top, 8)
             .padding(.leading, map == nil ? 0 : 120)
             Spacer()
-            if let note { Text(note.tr).font(.caption).foregroundStyle(.white).padding(10).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12)) }
+            if let note { Text(note.tr).font(.caption).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
             HStack(spacing: 10) {
                 Menu {
                     if key != nil { Button { Task { await share4K() } } label: { Label("Видео 4K — для ТВ, YouTube, объявления", systemImage: "4k.tv") } }
@@ -200,8 +202,8 @@ struct CineWalkScreen: View {
                         .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.accentGradient, in: Capsule())
                 }
                 Button { shareFrames() } label: {
-                    Label("Кадры", systemImage: "photo.on.rectangle").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 16).padding(.vertical, 12).background(.black.opacity(0.45), in: Capsule())
+                    Label("Кадры", systemImage: "photo.on.rectangle").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 16).padding(.vertical, 12).glassSurface(in: Capsule())
                 }
             }
             .padding(.bottom, onNext == nil ? 24 : 10)
@@ -221,10 +223,10 @@ struct CineWalkScreen: View {
                 Text(nextTitle.tr)
                 Image(systemName: "chevron.right")
             }
-            .font(.subheadline.weight(.bold)).foregroundStyle(.white)
+            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 16).padding(.vertical, 11)
-            .background(.black.opacity(0.5), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.goldLight.opacity(0.6), lineWidth: 1))
+            .glassSurface(in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.35), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .padding(.bottom, 20)
