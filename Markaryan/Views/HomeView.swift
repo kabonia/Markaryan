@@ -3,7 +3,6 @@ import PhotosUI
 
 struct HomeView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var appeared = false
     @State private var visible = true
     @State private var todayOpen: TodayStrip.Action?
     @State private var unsentScans = 0
@@ -107,17 +106,17 @@ struct HomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     searchRow
                 }
-                .reveal(appeared, delay: 0)
+                .wowRise(index: 0)
                 // Предложения подрядчиков и ответы поддержки — для полосы «Сегодня».
                 .task { await TenderCenter.shared.refresh(); await SupportCenter.shared.refresh() }
 
-                heroSection.reveal(appeared, delay: 0.04)
+                heroSection.wowRise(index: 1)
 
-                newProjectSection.reveal(appeared, delay: 0.08)
+                newProjectSection.wowRise(index: 2)
 
-                recentSection
+                recentSection.wowRise(index: 3)
 
-                TodayStrip { todayOpen = $0 }
+                TodayStrip { todayOpen = $0 }.wowRise(index: 4)
 
                 // Скан дома, который не дошёл до сервера (оборвалась связь) — не теряем: напоминаем и продолжаем загрузку.
                 if unsentScans > 0 {
@@ -140,15 +139,15 @@ struct HomeView: View {
                 // Путь проекта: 4 живых шага, у каждого — живая витрина его функций. Новичку — знакомство.
                 HomeProjectPath(paused: !visible, onStep: { watch = ShowcaseStart(step: $0) },
                                 onStart: { Haptics.tap(); showStart = true }, onWatchAll: { watch = ShowcaseStart() })
-                    .reveal(appeared, delay: 0.1)
+                    .wowRise(index: 5)
 
                 VStack(alignment: .leading, spacing: 14) {
                     SectionHeader("Посмотрите вживую", actionTitle: "Все функции") { Haptics.tap(); watch = ShowcaseStart() }
                     showcase
                 }
-                .reveal(appeared, delay: 0.12)
+                .wowRise(index: 6)
 
-                toolsSection.reveal(appeared, delay: 0.14)
+                toolsSection.wowRise(index: 7)
 
                 if !store.calculations.isEmpty { calculationsSection }
             }
@@ -178,7 +177,6 @@ struct HomeView: View {
         .onAppear {
             visible = true
             savedWalks = PhotoTourStore.saved()
-            if !appeared { withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) { appeared = true } }
         }
         .onDisappear { visible = false }
     }
@@ -286,12 +284,23 @@ struct HomeView: View {
     }
 
     /// Новичку — главный герой: реалистичный «Дом в соснах», на котором видно все функции.
+    /// Фото лежит под карточкой и медленно «дышит» (наезд и параллакс), по метке «Пример» пробегает блик.
     private var pinesHero: some View {
-        HeroImageCard(image: Image("DemoPinesHero"), title: "Дом в соснах — пример всех функций",
-                      subtitle: "2 этажа · 19 комнат · 432 м² · смета 31,4 млн ₽", tag: "Пример", height: 360,
+        HeroImageCard(image: WowAssets.clear, title: "Дом в соснах — пример всех функций",
+                      subtitle: "2 этажа · 19 комнат · 432 м² · смета 31,4 млн ₽", tag: nil, height: 360,
                       accessory: { PinesBadge() },
                       actions: { pinesActions })
+            .overlay(alignment: .topLeading) { HeroTag(title: "Пример").wowShimmer().padding(14).allowsHitTesting(false) }
+            .background { pinesHeroPhoto }
             .accessibilityHint("Пример проекта: прогулка, 3D и смета")
+    }
+
+    private var pinesHeroPhoto: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
+        return WowKenBurns(image: Image("DemoPinesHero"))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(shape)
+            .background(shape.fill(Theme.panelRaised).shadow(color: Theme.raisedShadow, radius: 16, y: 14))
     }
 
     @ViewBuilder private var pinesActions: some View {

@@ -43,6 +43,7 @@ struct ObjectDashboard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             moneyCard
+            BudgetLiveActivityToggle()
             stepsCard
             tasksCard
             VoiceCommandCard()

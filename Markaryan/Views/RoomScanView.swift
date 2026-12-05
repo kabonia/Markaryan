@@ -845,6 +845,8 @@ struct ScanReviewView: View {
             ScanReviewPlan(plan: model.plan, rawOutline: model.report.rawOutline, selected: model.selected,
                            highlightWall: showTape ? tapeWall : nil) { id in model.select(id) }
                 .frame(height: 320)
+                // Стены рисуются и выпрямляются, на углах — галочки, колонны «выпрыгивают» (≤ 0,9 с).
+                .overlay { WowScanReveal(plan: model.plan, rawOutline: model.report.rawOutline, ready: model.stage != .cleaning) }
                 .overlay(alignment: .topTrailing) {
                     if model.stage != .ready {
                         HStack(spacing: 8) {
