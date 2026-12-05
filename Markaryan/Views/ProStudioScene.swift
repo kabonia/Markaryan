@@ -174,6 +174,12 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Время суток в 3D (6…23): солнце, его цвет и сила; с 19:30 — вечер с тёплыми лампами.
     @Published var daylightHour = 14.0 { didSet { if daylightHour != oldValue, !syncingDaylight { applyDaylight() } } }
     private var syncingDaylight = false
+    /// 3D → 2D: сцена ещё видна, пока камера поднимается «сверху» (холст плана проявляется поверх).
+    @Published private(set) var morphHold = false
+    private var morphToken = 0
+    private var morphHome: (position: SIMD3<Float>, orientation: simd_quatf, pivot: SCNVector3)?
+    /// Стены уже «выросли» в этой студии (только при первом входе в 3D).
+    private var wallsRisen = false
     /// Солнце снаружи: час дня 21 июня (6–21).
     @Published var sunHour = 13.0 { didSet { applySun() } }
     /// Размер холста — кадр под вертикальный экран телефона (или iPad).
@@ -395,6 +401,7 @@ final class ProStudioController: NSObject, ObservableObject {
         view.pointOfView = camera
         view.defaultCameraController.target = pivot
         frameIfNeeded()
+        if mode == .inside { riseWallsIfNeeded() }
     }
 
     // MARK: Режимы и инструменты
@@ -406,10 +413,154 @@ final class ProStudioController: NSObject, ObservableObject {
         brush = false
         // 3D не перестраивается ради 2D: план рисует свой холст. Перестройка — только при входе/выходе «Снаружи».
         if old == .outside, mode != .outside { buildRooms() }
+        // 2D ↔ 3D: камера перелетает «сверху» в перспективу и обратно, при первом входе стены поднимаются.
+        if old == .plan, mode == .inside { morphIntoPerspective() }
+        if old == .inside, mode == .plan { morphToTop() }
+        if old == .outside, mode == .inside { riseWallsIfNeeded() }
         // Ракурс 3D переживает переход 2D ↔ 3D; кадр заново — только при входе и выходе «Снаружи».
         guard mode == .outside || old == .outside else { return }
         needsFraming = true
         frameIfNeeded()
+    }
+
+    // MARK: Вау: 2D ↔ 3D, подъём стен, падение предмета
+
+    private var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
+
+    /// Ракурс «план сверху» под текущий экран — без смены камеры (вычисляется и откатывается).
+    private func topPose() -> (position: SIMD3<Float>, orientation: simd_quatf)? {
+        guard let view, view.bounds.width > 10, view.bounds.height > 10 else { return nil }
+        let position = camera.simdPosition, orientation = camera.simdOrientation, savedPivot = pivot
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        frameCamera(top: true, aspect: view.bounds.width / view.bounds.height)
+        let pose = (position: camera.simdPosition, orientation: camera.simdOrientation)
+        camera.simdPosition = position
+        camera.simdOrientation = orientation
+        SCNTransaction.commit()
+        pivot = savedPivot
+        view.defaultCameraController.target = savedPivot
+        return pose
+    }
+
+    private func placeCamera(_ position: SIMD3<Float>, _ orientation: simd_quatf, duration: Double) {
+        SCNTransaction.begin()
+        if duration > 0 {
+            SCNTransaction.animationDuration = duration
+            SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
+        } else {
+            SCNTransaction.disableActions = true
+        }
+        camera.simdPosition = position
+        camera.simdOrientation = orientation
+        SCNTransaction.commit()
+    }
+
+    /// 2D → 3D: камера стартует «сверху» (как план) и за 0,7 с опускается в свой 3D‑ракурс.
+    private func morphIntoPerspective() {
+        morphToken += 1
+        morphHold = false
+        if let home = morphHome {
+            placeCamera(home.position, home.orientation, duration: 0)
+            pivot = home.pivot
+            view?.defaultCameraController.target = home.pivot
+            morphHome = nil
+        }
+        defer { riseWallsIfNeeded() }
+        guard !reduceMotion, let top = topPose() else { return }
+        let target = (camera.simdPosition, camera.simdOrientation)
+        placeCamera(top.position, top.orientation, duration: 0)
+        let token = morphToken
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000)
+            // Камеру уже повёл кто‑то другой («В 3D» к предмету) — он и долетит от плана.
+            guard let self, self.morphToken == token, self.mode == .inside,
+                  simd_distance(self.camera.simdPosition, top.position) < 1e-3 else { return }
+            self.placeCamera(target.0, target.1, duration: 0.7)
+        }
+    }
+
+    /// 3D → 2D: камера за 0,45 с поднимается «сверху», сцена видна, пока проявляется холст плана;
+    /// затем 3D‑ракурс тихо возвращается на место (2D ↔ 3D его сохраняет).
+    private func morphToTop() {
+        morphToken += 1
+        guard !reduceMotion, let top = topPose() else { return }
+        morphHome = (camera.simdPosition, camera.simdOrientation, pivot)
+        morphHold = true
+        placeCamera(top.position, top.orientation, duration: 0.45)
+        let token = morphToken
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard let self, self.morphToken == token else { return }
+            self.morphHold = false
+            if let home = self.morphHome {
+                self.placeCamera(home.position, home.orientation, duration: 0)
+                self.pivot = home.pivot
+                self.view?.defaultCameraController.target = home.pivot
+                self.morphHome = nil
+            }
+        }
+    }
+
+    /// Первый вход в 3D: стены (вся комната) поднимаются из плана за 0,7 с.
+    private func riseWallsIfNeeded() {
+        guard !wallsRisen else { return }
+        wallsRisen = true
+        guard !reduceMotion else { return }
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        roomsNode.scale = SCNVector3(1, 0.02, 1)
+        SCNTransaction.commit()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000)
+            guard let self else { return }
+            SCNTransaction.begin()
+            SCNTransaction.animationDuration = 0.7
+            SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
+            self.roomsNode.scale = SCNVector3(1, 1, 1)
+            SCNTransaction.commit()
+        }
+    }
+
+    /// Новый предмет «приземляется»: появляется уменьшенным выше пола, падает с ростом 0.6 → 1.05 и оседает в 1.
+    private func wowDrop(_ node: SCNNode, delay: TimeInterval) {
+        if reduceMotion {
+            node.opacity = 0
+            node.runAction(.sequence([.wait(duration: delay), .fadeIn(duration: 0.25)]))
+            return
+        }
+        let s = node.scale
+        guard abs(s.x - 1) < 1e-3, abs(s.y - 1) < 1e-3, abs(s.z - 1) < 1e-3 else {
+            // Предмет со своим масштабом — прежнее простое падение.
+            node.position.y += 1.6
+            let fall = SCNAction.moveBy(x: 0, y: -1.6, z: 0, duration: 0.45)
+            fall.timingMode = .easeIn
+            node.runAction(.sequence([.wait(duration: delay), fall]))
+            return
+        }
+        node.opacity = 0
+        node.position.y += 0.7
+        node.scale = SCNVector3(0.6, 0.6, 0.6)
+        let move = SCNAction.moveBy(x: 0, y: -0.7, z: 0, duration: 0.3)
+        move.timingMode = .easeIn
+        let grow = SCNAction.scale(to: 1.05, duration: 0.3)
+        grow.timingMode = .easeOut
+        let fall = SCNAction.group([move, grow, .fadeIn(duration: 0.12)])
+        let up = SCNAction.moveBy(x: 0, y: 0.04, z: 0, duration: 0.07)
+        up.timingMode = .easeOut
+        let down = SCNAction.moveBy(x: 0, y: -0.04, z: 0, duration: 0.09)
+        down.timingMode = .easeIn
+        let settle = SCNAction.group([.scale(to: 1, duration: 0.16), .sequence([up, down])])
+        node.runAction(.sequence([.wait(duration: delay), fall, settle]))
+    }
+
+    /// Точка предмета на экране (глобальные координаты окна) — куда прилетает миниатюра каталога. nil — не 3D.
+    func screenPoint(room: Int, item: Int) -> CGPoint? {
+        guard mode == .inside, let view,
+              let node = roomsNode.childNode(withName: "room-\(room)", recursively: false)?.childNode(withName: "furniture-\(item)", recursively: false) else { return nil }
+        let p = view.projectPoint(node.worldPosition)
+        guard p.z > 0, p.z < 1, p.x.isFinite, p.y.isFinite else { return nil }
+        return view.convert(CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)), to: nil)
     }
 
     /// Старые инструменты → новые панели (маршруты снимков экрана и демо). Возвращает инструмент, который оставить.
@@ -642,7 +793,7 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Новый предмет — в комнату в фокусе, в свободное место; падает сверху и сразу выбран.
-    func add(_ item: DesignFurniture) {
+    func add(_ item: DesignFurniture, dropDelay: TimeInterval = 0) {
         guard rooms.indices.contains(focus) else { return }
         pushHistory()
         let index = ensureProposal(focus)
@@ -652,12 +803,9 @@ final class ProStudioController: NSObject, ObservableObject {
         commit(focus)
         tool = .select
         selection = Selection(room: focus, item: added)
-        if let node = roomsNode.childNode(withName: "room-\(focus)", recursively: false)?.childNode(withName: "furniture-\(added)", recursively: false) {
-            let y = node.position.y
-            node.position.y = y + 1.6
-            let fall = SCNAction.moveBy(x: 0, y: -1.6, z: 0, duration: 0.45)
-            fall.timingMode = .easeIn
-            node.runAction(.sequence([fall, .moveBy(x: 0, y: 0.06, z: 0, duration: 0.08), .moveBy(x: 0, y: -0.06, z: 0, duration: 0.1)]))
+        // В 2D сцена не рисуется — там предмет просто стоит на месте (иначе застыл бы невидимым до входа в 3D).
+        if mode == .inside, let node = roomsNode.childNode(withName: "room-\(focus)", recursively: false)?.childNode(withName: "furniture-\(added)", recursively: false) {
+            wowDrop(node, delay: dropDelay)
         }
     }
 
@@ -854,15 +1002,12 @@ final class ProStudioController: NSObject, ObservableObject {
         focus = room
         commit(room)
         selection = Selection(room: room, item: rooms[room].furniture.count - 1)
+        dropAnimation(room: room, item: rooms[room].furniture.count - 1)
     }
 
     private func dropAnimation(room: Int, item: Int) {
         guard mode != .plan, let node = roomsNode.childNode(withName: "room-\(room)", recursively: false)?.childNode(withName: "furniture-\(item)", recursively: false) else { return }
-        let y = node.position.y
-        node.position.y = y + 1.6
-        let fall = SCNAction.moveBy(x: 0, y: -1.6, z: 0, duration: 0.45)
-        fall.timingMode = .easeIn
-        node.runAction(.sequence([fall, .moveBy(x: 0, y: 0.06, z: 0, duration: 0.08), .moveBy(x: 0, y: -0.06, z: 0, duration: 0.1)]))
+        wowDrop(node, delay: 0)
     }
 
     /// «гостин» → номер комнаты этажа; nil — не названа или не нашлась.
@@ -1437,7 +1582,7 @@ struct ProStudioSceneView: UIViewRepresentable {
     /// В 2D сцена не рисуется (план рисует свой холст) — батарея и кадры не тратятся.
     func updateUIView(_ view: SCNView, context: Context) {
         // Снаружи — сцена дома, в 2D — холст плана: 3D комнат прячется и не рисует кадры.
-        let hidden = studio.mode != .inside
+        let hidden = studio.mode != .inside && !studio.morphHold
         if view.isHidden != hidden { view.isHidden = hidden }
         if view.rendersContinuously == hidden { view.rendersContinuously = !hidden }
     }

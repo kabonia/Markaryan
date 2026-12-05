@@ -285,6 +285,11 @@ enum ScreenshotRoute {
             StudioDemoRoute(state: "inspector")
         } else if route == "studio-outside" {
             StudioDemoRoute(state: "outside")
+        } else if route == "wow-home" { HomeView()
+        } else if route == "wow-home-mid" { let _ = (WowLaunch.debugFreeze = 0.3); HomeView()
+        } else if route == "wow-scan" { ScanReviewDemoView()
+        } else if route == "wow-scan-mid" { let _ = (WowScanReveal.debugFreeze = 0.45); ScanReviewDemoView()
+        } else if route == "wow-studio" { WowStudioDemo()
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

@@ -9,8 +9,10 @@
 /* Begin PBXBuildFile section */
 		4615D1345C6188DF0EDD7134 /* Markaryan/Core/LiveActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */; };
 		FECA7A94A533A4C52E3E481D /* Markaryan/Core/LiveActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */; };
+		C5B4244AFB596A845E8B0FA6 /* Markaryan/Core/BudgetActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift */; };
 		F5BC80A7DB67FE1DC058BF64 /* Markaryan/Core/LiveProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */; };
 		3837476E9169D3BC4D46B0CB /* LiveActivity/ProcessLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */; };
+		C11E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift */; };
 		C15FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift */; };
 		12A05F92ADC3E959231DBE4C /* LiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 276287B57654CF4725BF7C2F /* LiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0535AC5112474A609C984F58 /* Markaryan/Views/ARMeasureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7A221B5C03AA02418C806D /* Markaryan/Views/ARMeasureView.swift */; };
@@ -203,6 +205,10 @@
 		AA1000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */; };
 		AA1000000000000000000D08 /* Markaryan/Core/PlanFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */; };
 		AA1000000000000000000D09 /* Markaryan/Core/PlanEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */; };
+		C1BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift */; };
+		C13FD2C351AC65C6E046E13F /* Markaryan/Core/BudgetActivityCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23FD2C351AC65C6E046E13F /* Markaryan/Core/BudgetActivityCenter.swift */; };
+		C10F44A2EC4D5223334342FC /* Markaryan/Core/WowMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20F44A2EC4D5223334342FC /* Markaryan/Core/WowMath.swift */; };
+		C1D5C130008CD4B6D9722CD8 /* Markaryan/Views/WowEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D5C130008CD4B6D9722CD8 /* Markaryan/Views/WowEffects.swift */; };
 		C17DAB17B87E66D922C49CE0 /* Markaryan/Core/DemoVilla.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27DAB17B87E66D922C49CE0 /* Markaryan/Core/DemoVilla.swift */; };
 		C1A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift */; };
 		C1CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift */; };
@@ -231,6 +237,7 @@
 		0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveActivityViews.swift; sourceTree = "<group>"; };
 		CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveProgress.swift; sourceTree = "<group>"; };
 		D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/ProcessLiveActivity.swift; sourceTree = "<group>"; };
+		C21E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/BudgetLiveActivity.swift; sourceTree = "<group>"; };
 		C25FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/QuickActionsWidget.swift; sourceTree = "<group>"; };
 		15F62CC430A81DDBA54C69EC /* LiveActivity/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = LiveActivity/Info.plist; sourceTree = "<group>"; };
 		276287B57654CF4725BF7C2F /* LiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -383,6 +390,10 @@
 		AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LayoutEngine.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanFlow.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanEditor.swift; sourceTree = "<group>"; };
+		C2BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BudgetActivityAttributes.swift; sourceTree = "<group>"; };
+		C23FD2C351AC65C6E046E13F /* Markaryan/Core/BudgetActivityCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BudgetActivityCenter.swift; sourceTree = "<group>"; };
+		C20F44A2EC4D5223334342FC /* Markaryan/Core/WowMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WowMath.swift; sourceTree = "<group>"; };
+		C2D5C130008CD4B6D9722CD8 /* Markaryan/Views/WowEffects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WowEffects.swift; sourceTree = "<group>"; };
 		C27DAB17B87E66D922C49CE0 /* Markaryan/Core/DemoVilla.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DemoVilla.swift; sourceTree = "<group>"; };
 		C2A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/StudioPriceBook.swift; sourceTree = "<group>"; };
 		C2CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/StudioPlanMath.swift; sourceTree = "<group>"; };
@@ -473,6 +484,7 @@
 				0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */,
 				CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */,
 				D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */,
+				C21E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift */,
 				C25FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift */,
 				15F62CC430A81DDBA54C69EC /* LiveActivity/Info.plist */,
 				14600005F965A4565541595B /* Markaryan/MarkaryanApp.swift */,
@@ -594,6 +606,10 @@
 				AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */,
 				AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */,
 				AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */,
+				C2BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift */,
+				C23FD2C351AC65C6E046E13F /* Markaryan/Core/BudgetActivityCenter.swift */,
+				C20F44A2EC4D5223334342FC /* Markaryan/Core/WowMath.swift */,
+				C2D5C130008CD4B6D9722CD8 /* Markaryan/Views/WowEffects.swift */,
 				C27DAB17B87E66D922C49CE0 /* Markaryan/Core/DemoVilla.swift */,
 				C2A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift */,
 				C2CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift */,
@@ -891,8 +907,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				3837476E9169D3BC4D46B0CB /* LiveActivity/ProcessLiveActivity.swift in Sources */,
+				C11E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift in Sources */,
 				C15FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift in Sources */,
 				FECA7A94A533A4C52E3E481D /* Markaryan/Core/LiveActivityViews.swift in Sources */,
+				C5B4244AFB596A845E8B0FA6 /* Markaryan/Core/BudgetActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1042,6 +1060,10 @@
 				AA1000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift in Sources */,
 				AA1000000000000000000D08 /* Markaryan/Core/PlanFlow.swift in Sources */,
 				AA1000000000000000000D09 /* Markaryan/Core/PlanEditor.swift in Sources */,
+				C1BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift in Sources */,
+				C13FD2C351AC65C6E046E13F /* Markaryan/Core/BudgetActivityCenter.swift in Sources */,
+				C10F44A2EC4D5223334342FC /* Markaryan/Core/WowMath.swift in Sources */,
+				C1D5C130008CD4B6D9722CD8 /* Markaryan/Views/WowEffects.swift in Sources */,
 				C17DAB17B87E66D922C49CE0 /* Markaryan/Core/DemoVilla.swift in Sources */,
 				C1A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift in Sources */,
 				C1CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift in Sources */,

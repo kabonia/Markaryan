@@ -587,6 +587,7 @@ struct StudioCatalogPanel: View {
                     Image(systemName: ProStudioView.icon(entry.kind, name: entry.name)).font(.system(size: 34, weight: .regular)).foregroundStyle(Theme.inkSecondary)
                 }
                 .aspectRatio(1, contentMode: .fit)
+                .wowFlySource(entry.name)
                 .overlay(alignment: .topLeading) {
                     Text("3D").font(.system(size: 9.5, weight: .heavy)).foregroundStyle(Theme.inkSecondary)
                         .padding(.horizontal, 6).padding(.vertical, 3).background(Color.white.opacity(0.9), in: Capsule()).padding(7)

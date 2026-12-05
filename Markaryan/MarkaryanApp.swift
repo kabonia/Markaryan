@@ -156,6 +156,7 @@ struct LaunchGateView: View {
             }
             #endif
             KeyboardHelper.install()
+            BudgetActivityCenter.shared.attach(store)
             Task { await store.refreshPriceBook(silent: true) }
             withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { revealsLogo = true }
             try? await Task.sleep(for: .milliseconds(1250))

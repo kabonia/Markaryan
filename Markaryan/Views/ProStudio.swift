@@ -146,6 +146,8 @@ struct ProStudioView: View {
                 stage(geo)
                 chrome(geo)
                 overlays
+                // Миниатюра из каталога летит к месту предмета (касания проходят насквозь).
+                WowFlyLayer()
             }
             .onAppear { updateLayout(geo.size) }
             .onChange(of: geo.size) { _, size in updateLayout(size) }
@@ -863,7 +865,12 @@ extension ProStudioView {
 
     private func addEntry(_ entry: FurnitureCatalog.Entry) {
         if studio.mode == .outside { studio.mode = .inside }
-        studio.add(entry.item)
+        let flies = WowFly.shared.canFly(entry.name)
+        studio.add(entry.item, dropDelay: flies && studio.mode == .inside ? WowFly.dropDelay : 0)
+        if flies, let placed = studio.selection {
+            WowFly.shared.launch(symbol: Self.icon(entry.kind, name: entry.name), from: entry.name,
+                                 to: studio.screenPoint(room: placed.room, item: placed.item))
+        }
         store.track("studio_add")
         studio.toast = String(format: "%@ — в комнате «%@»".tr, entry.name.tr, studio.rooms.indices.contains(studio.focus) ? studio.rooms[studio.focus].plan.name.tr : "")
     }
