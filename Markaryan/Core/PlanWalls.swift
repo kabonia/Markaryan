@@ -59,7 +59,7 @@ enum PlanWalls {
             let nearest = walls.min { PlanMath.distance(object.center, toSegment: $0.start, $0.end) < PlanMath.distance(object.center, toSegment: $1.start, $1.end) }
             return ["name": object.name, "nearWall": nearest?.number ?? 0]
         }
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "units": "метры",
             "floorArea": r(plan.area),
             "ceilingHeight": r(plan.ceilingHeight),
@@ -68,8 +68,34 @@ enum PlanWalls {
             "wallNumbering": "по часовой стрелке на плане, стена 1 — с входной дверью (без дверей — верхняя); from/to — метры от начала стены по ходу нумерации",
             "scannedObjects": objects
         ]
+        // Колонны и пилоны — часть здания: ИИ ставит мебель вокруг них. Ключи — только когда они есть (без колонн описание прежнее).
+        if !plan.columns.isEmpty {
+            payload["columns"] = plan.columns.map { columnDescription($0, walls: walls) }
+            payload["columnsNote"] = "Колонны и пилоны — несущие части здания, их нельзя убрать или сдвинуть: мебель ставится вокруг них и не заходит на них. Пилон стоит у стены и делит её на два отрезка — поперёк пилона мебель не ставится. nearWall — ближайшая стена, from/to — метры по этой стене, где колонна начинается и кончается, distanceFromWall — отступ колонны от стены в метрах."
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) else { return "" }
         return text
+    }
+
+    /// Колонна для ИИ: «колонна» или «пилон», размер в сантиметрах («40×40 см», «⌀30 см»), ближайшая стена,
+    /// где по ней колонна начинается и кончается (метры от начала стены по ходу нумерации) и как далеко от неё стоит.
+    private static func columnDescription(_ column: PlanColumn, walls: [WallSide]) -> [String: Any] {
+        func r(_ value: Double) -> Double { (value * 100).rounded() / 100 }
+        let width = Int((column.width * 100).rounded()), depth = Int((column.depth * 100).rounded())
+        let size = column.shape == .round ? "⌀\(width) см" : "\(width)×\(depth) см"
+        var item: [String: Any] = ["type": column.attached ? "пилон" : "колонна", "size": size]
+        let footprint = column.footprint
+        func gap(_ wall: WallSide) -> Double {
+            footprint.map { PlanMath.distance($0, toSegment: wall.start, wall.end) }.min() ?? .infinity
+        }
+        guard let wall = walls.min(by: { gap($0) < gap($1) }) else { return item }
+        let projected = footprint.map { wall.project($0) }
+        let from = projected.map(\.along).min() ?? 0, to = projected.map(\.along).max() ?? 0
+        item["nearWall"] = wall.number
+        item["from"] = r(max(0, min(wall.length, from)))
+        item["to"] = r(max(0, min(wall.length, to)))
+        item["distanceFromWall"] = r(max(0, projected.map(\.offset).min() ?? 0))
+        return item
     }
 
     /// Walls numbered clockwise on screen from the entrance (the first door, or the top wall when there is no door).

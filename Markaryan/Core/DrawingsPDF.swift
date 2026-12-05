@@ -83,8 +83,8 @@ enum DrawingsPDF {
             Self.drawWallNumbers(cg, walls: walls, plan: plan, t: t)
             Self.drawDimensionChains(cg, plan: plan, t: t)
             Self.drawInnerDimensions(cg, plan: plan, t: t)
-            Self.drawRoomMarker(cg, plan: plan, t: t, number: "1", name: roomName)
-            Self.drawLevelMark(cg, at: t.p((b.minX + b.maxX) / 2 + min(1.2, widthM * 0.25), (b.minY + b.maxY) / 2 + min(0.9, depthM * 0.22)), value: "±0,000")
+            Self.drawColumnSizes(cg, plan: plan, t: t)
+            Self.drawMeasuredMarks(cg, plan: plan, t: t, name: roomName, level: true)
             Self.drawNorthArrow(cg, at: CGPoint(x: sideX + mm(84), y: field.minY + mm(4)))
             Self.drawTable(cg, at: CGPoint(x: sideX, y: field.minY + mm(20)), title: "Ведомость проёмов",
                            columns: [("Марка", 14), ("Тип", 26), ("Размер, мм", 26), ("Кол.", 12)],
@@ -121,11 +121,11 @@ enum DrawingsPDF {
             Self.drawFloorHatch(cg, plan: plan, t: t, tiled: Self.isTiledFloor(room, proposal?.floor))
             Self.drawWalls(cg, plan: plan, t: t, hatch: false)
             Self.drawDimensionChains(cg, plan: plan, t: t, onlyOverall: true)
-            Self.drawRoomMarker(cg, plan: plan, t: t, number: "1", name: roomName, typeMark: "1")
+            Self.drawRoomMarker(cg, plan: plan, t: t, number: "1", name: roomName, typeMark: "1", at: Self.markerPoint(plan, t: t))
             let finish = proposal?.floor
             Self.drawTable(cg, at: CGPoint(x: sideX, y: field.minY), title: "Экспликация полов",
                            columns: [("Пом.", 10), ("Тип", 10), ("Покрытие пола", 42), ("Пл., м²", 16)],
-                           rows: [["1", "1", [finish?.material ?? "", finish?.details ?? ""].filter { !$0.isEmpty }.joined(separator: ". ").orDefault("По проекту"), Self.area(plan.area)]])
+                           rows: [["1", "1", [finish?.material ?? "", finish?.details ?? ""].filter { !$0.isEmpty }.joined(separator: ". ").orDefault("По проекту"), Self.area(plan.netFloorArea)]])
             Self.drawHatchLegend(cg, at: CGPoint(x: sideX, y: field.minY + mm(40)), title: "Тип 1", tiled: Self.isTiledFloor(room, proposal?.floor))
         })
         // Tiles: the floor when it is tiled, the walls of a bathroom; sizes from the finishes when they name one.
@@ -151,15 +151,16 @@ enum DrawingsPDF {
         }
         sheets.append(Sheet(title: "План потолка. Размещение светильников", usesScale: true) { cg in
             Self.drawWalls(cg, plan: plan, t: t, hatch: false, openings: false)
-            let lights = ElectricPlanner.spotLights(plan)
+            // A column goes up through the ceiling: a light of the grid that fell into one moves just beside it.
+            let lights = ElectricPlanner.spotLights(plan).map { PlanDXF.clearOfColumns($0, in: plan) }
             for light in lights { Self.drawLightSymbol(cg, at: t.p(light)) }
             Self.drawLightSettingOut(cg, lights: lights, plan: plan, t: t)
             Self.drawDimensionChains(cg, plan: plan, t: t, onlyOverall: true)
-            Self.drawLevelMark(cg, at: t.p((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2), value: "+\(Self.meters3(plan.ceilingHeight))", label: "низ потолка")
+            Self.drawLevelMark(cg, at: Self.levelPoint(plan, near: PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2), t: t), value: "+\(Self.meters3(plan.ceilingHeight))", label: "низ потолка")
             let finish = proposal?.ceiling
             Self.drawTable(cg, at: CGPoint(x: sideX, y: field.minY), title: "Ведомость потолка и светильников",
                            columns: [("Поз.", 10), ("Наименование", 48), ("Кол.", 20)],
-                           rows: [["1", (finish?.material ?? "").orDefault("Потолок по проекту"), Self.area(plan.area) + " м²"],
+                           rows: [["1", (finish?.material ?? "").orDefault("Потолок по проекту"), Self.area(plan.netFloorArea) + " м²"],
                                   ["2", "Светильник точечный встраиваемый", "\(lights.count) шт."]]
                                  + ((finish?.details.isEmpty ?? true) ? [] : [["", finish?.details ?? "", ""]]))
             Self.drawLightLegend(cg, at: CGPoint(x: sideX, y: field.minY + mm(48)))
@@ -168,7 +169,7 @@ enum DrawingsPDF {
         sheets.append(Sheet(title: "План электрооборудования: розетки, выключатели, свет", usesScale: true) { cg in
             Self.drawWalls(cg, plan: plan, t: t, hatch: false)
             for item in proposal?.furniture ?? [] where item.blocksFloor { Self.drawGhost(cg, item: item, t: t) }
-            Self.drawElectric(cg, power: power, t: t)
+            Self.drawElectric(cg, power: power, plan: plan, t: t)
             Self.drawDimensionChains(cg, plan: plan, t: t, onlyOverall: true)
             let rows = Self.electricRows(power)
             Self.drawTable(cg, at: CGPoint(x: sideX, y: field.minY), title: "Ведомость электроустановочных изделий",
@@ -246,12 +247,17 @@ enum DrawingsPDF {
             let cg = context.cgContext
             UIColor.white.setFill(); cg.fill(sheet)
             drawFrame(cg, frame: frame)
-            drawBodies(cg, apartment.wallBodies(thickness: wallThickness), t: t, hatch: true, doors: Set(apartment.doors.map(\.door.id)))
+            drawBodies(cg, apartment.wallBodies(thickness: wallThickness), t: t, hatch: true, doors: Set(apartment.doors.map(\.door.id)),
+                       columns: apartment.rooms.flatMap(\.plan.columns))
             for room in apartment.rooms {
-                drawRoomMarker(cg, plan: room.plan, t: t, number: "\(room.number)", name: room.name, at: room.labelPoint)
+                // A column or pilaster at the room's label point: the marker stands beside it (without columns — as before).
+                let spot = clearPoint(room.plan, near: room.labelPoint, t: t, size: CGSize(width: mm(26), height: mm(20))) ?? room.labelPoint
+                drawRoomMarker(cg, plan: room.plan, t: t, number: "\(room.number)", name: room.name, at: spot)
             }
             drawDimensionChains(cg, plan: whole, t: t, onlyOverall: true)
-            let rows = apartment.rooms.map { ["\($0.number)", $0.name, area($0.area)] } + [["", "Итого", area(apartment.area)]]
+            // Площади — без колонн и пилонов, как у маркера каждой комнаты (без колонн — прежние).
+            let netTotal: Double = apartment.rooms.reduce(0) { $0 + $1.plan.netFloorArea }
+            let rows = apartment.rooms.map { ["\($0.number)", $0.name, area($0.plan.netFloorArea)] } + [["", "Итого", area(netTotal)]]
             drawTable(cg, at: CGPoint(x: sideX, y: field.minY), title: "Экспликация помещений", columns: [("№", 10), ("Наименование", 56), ("Площадь, м²", 28)], rows: rows)
             drawNotes(cg, at: CGPoint(x: sideX, y: field.minY + mm(6) + mm(9) + mm(6) * CGFloat(rows.count) + mm(8)), width: mm(94), title: "Указания", notes: [
                 "1. Комнаты сняты одним сканом и поставлены на свои места; перегородки — по фактическому зазору между комнатами.",
@@ -373,24 +379,44 @@ enum DrawingsPDF {
     // MARK: Walls (cut, hatched) and openings
 
     /// Walls as one closed contour: the scanned line is the inner face, the wall goes outward (`WallBody`),
-    /// corners are mitred, doors and windows are gaps with jambs.
+    /// corners are mitred, doors and windows are gaps with jambs. Columns and pilasters are cut like the walls.
     private static func drawWalls(_ cg: CGContext, plan: FloorPlan, t: Transform, hatch: Bool, openings: Bool = true) {
-        drawBodies(cg, [WallBody(plan: plan, thickness: wallThickness)], t: t, hatch: hatch, openings: openings)
+        drawBodies(cg, [WallBody(plan: plan, thickness: wallThickness)], t: t, hatch: hatch, openings: openings, columns: plan.columns)
+    }
+
+    /// Columns and pilasters as one path on the sheet: rectangles as they stand, round ones as circles.
+    private static func columnPath(_ columns: [PlanColumn], t: Transform) -> CGPath {
+        let path = CGMutablePath()
+        for column in columns {
+            if column.shape == .round {
+                let c = t.p(column.center), r = t.len(column.width / 2)
+                path.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+            } else {
+                path.addLines(between: column.rect.corners.map { t.p($0) })
+                path.closeSubpath()
+            }
+        }
+        return path
     }
 
     /// The walls of one room or of all rooms of an apartment, filled and hatched together: the middle of a partition
-    /// is not drawn, and only the doors in `doors` get a leaf (nil — every door).
-    private static func drawBodies(_ cg: CGContext, _ bodies: [WallBody], t: Transform, hatch: Bool, openings: Bool = true, doors: Set<UUID>? = nil) {
+    /// is not drawn, and only the doors in `doors` get a leaf (nil — every door). `columns` — columns and pilasters,
+    /// cut like the walls: the same fill or hatching and the same main line round them.
+    private static func drawBodies(_ cg: CGContext, _ bodies: [WallBody], t: Transform, hatch: Bool, openings: Bool = true, doors: Set<UUID>? = nil, columns: [PlanColumn] = []) {
         let pieces = bodies.flatMap(\.pieces)
         let polygons = pieces.map { $0.polygon.map { t.p($0) } }
+        let pillars = columnPath(columns, t: t)
         // Fill + 45° hatching for cut walls (ГОСТ 2.306), or solid poché on design sheets.
         cg.saveGState()
         for polygon in polygons { cg.addLines(between: polygon); cg.closePath() }
+        cg.addPath(pillars)
         if hatch {
             cg.setFillColor(UIColor.white.cgColor); cg.fillPath()
             for polygon in polygons { cg.addLines(between: polygon); cg.closePath() }
+            cg.addPath(pillars)
             cg.clip()
-            let box = polygons.flatMap { $0 }.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+            let wallsBox = polygons.flatMap { $0 }.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+            let box = wallsBox.union(pillars.boundingBoxOfPath)
             cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s3)
             var x = box.minX - box.height
             while x < box.maxX { cg.move(to: CGPoint(x: x, y: box.maxY)); cg.addLine(to: CGPoint(x: x + box.height, y: box.minY)); x += mm(1.6) }
@@ -405,6 +431,12 @@ enum DrawingsPDF {
             if !piece.shared { line(cg, [t.p(piece.outerStart), t.p(piece.outerEnd)], s1) }
             if piece.capStart { line(cg, [t.p(piece.innerStart), t.p(piece.outerStart)], s1) }
             if piece.capEnd { line(cg, [t.p(piece.innerEnd), t.p(piece.outerEnd)], s1) }
+        }
+        if !columns.isEmpty {
+            cg.saveGState()
+            cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s1); cg.setLineDash(phase: 0, lengths: [])
+            cg.addPath(pillars); cg.strokePath()
+            cg.restoreGState()
         }
         guard openings else { return }
         for gap in bodies.flatMap(\.gaps) {
@@ -447,11 +479,29 @@ enum DrawingsPDF {
 
     private static func drawOpeningMarks(_ cg: CGContext, plan: FloorPlan, t: Transform) {
         let center = PlanPoint(x: (plan.bounds.minX + plan.bounds.maxX) / 2, y: (plan.bounds.minY + plan.bounds.maxY) / 2)
+        // A column, its size or its ties at the usual place: the mark slides along its opening, clear of them.
+        let taken = measuredTaken(plan, t: t)
+        let markFont = font(8, bold: true)
         func mark(_ label: String, _ segment: PlanSegment) {
             let mid = PlanPoint(x: (segment.start.x + segment.end.x) / 2, y: (segment.start.y + segment.end.y) / 2)
             let dx = center.x - mid.x, dy = center.y - mid.y, length = max(0.001, hypot(dx, dy))
-            let p = t.p(mid.x + dx / length * 0.45, mid.y + dy / length * 0.45)
-            text(label, at: p, font: font(8, bold: true), centered: true)
+            var spot = PlanPoint(x: mid.x + dx / length * 0.45, y: mid.y + dy / length * 0.45)
+            let size = (label as NSString).size(withAttributes: [.font: markFont])
+            func blocked(_ point: PlanPoint) -> Bool {
+                let q = t.p(point)
+                let rect = CGRect(x: q.x - size.width / 2 - mm(0.5), y: q.y - size.height / 2, width: size.width + mm(1), height: size.height)
+                return taken.contains { $0.intersects(rect) }
+            }
+            if blocked(spot) && segment.length > 0.01 {
+                let along = (segment.end - segment.start) * (1 / segment.length)
+                let step = Double(mm(1) / t.ppm)
+                var shift = step
+                while shift <= segment.length / 2 + 0.3 {
+                    if let free = [spot + along * shift, spot + along * -shift].first(where: { !blocked($0) }) { spot = free; break }
+                    shift += step
+                }
+            }
+            text(label, at: t.p(spot), font: markFont, centered: true)
         }
         for (index, door) in plan.doors.enumerated() { mark("Д\(index + 1)", door) }
         for (index, window) in plan.windows.enumerated() { mark("ОК\(index + 1)", window) }
@@ -460,11 +510,29 @@ enum DrawingsPDF {
     private static func drawWallNumbers(_ cg: CGContext, walls: [PlanSegment], plan: FloorPlan, t: Transform) {
         guard walls.count <= 16 else { return }
         let center = PlanPoint(x: (plan.bounds.minX + plan.bounds.maxX) / 2, y: (plan.bounds.minY + plan.bounds.maxY) / 2)
+        // A pilaster or a column by the middle of a wall: the number slides along the wall, clear of it, its size and ties.
+        let taken = measuredTaken(plan, t: t)
         for (index, wall) in walls.enumerated() where wall.length > 0.4 {
             let mid = PlanPoint(x: (wall.start.x + wall.end.x) / 2, y: (wall.start.y + wall.end.y) / 2)
             let dx = center.x - mid.x, dy = center.y - mid.y, length = max(0.001, hypot(dx, dy))
-            let p = t.p(mid.x + dx / length * 0.28, mid.y + dy / length * 0.28)
+            var spot = PlanPoint(x: mid.x + dx / length * 0.28, y: mid.y + dy / length * 0.28)
             let r = mm(2.4)
+            let box = CGSize(width: r * 2.6 + mm(1), height: r * 1.6 + mm(1))
+            func blocked(_ point: PlanPoint) -> Bool {
+                let q = t.p(point)
+                let rect = CGRect(x: q.x - box.width / 2, y: q.y - box.height / 2, width: box.width, height: box.height)
+                return taken.contains { $0.intersects(rect) }
+            }
+            if blocked(spot) {
+                let along = PlanPoint(x: (wall.end.x - wall.start.x) / wall.length, y: (wall.end.y - wall.start.y) / wall.length)
+                let step = Double(mm(1) / t.ppm)
+                var shift = step
+                while shift <= wall.length / 2 - 0.1 {
+                    if let free = [spot + along * shift, spot + along * -shift].first(where: { !blocked($0) }) { spot = free; break }
+                    shift += step
+                }
+            }
+            let p = t.p(spot)
             cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s3)
             cg.stroke(CGRect(x: p.x - r * 1.3, y: p.y - r * 0.8, width: r * 2.6, height: r * 1.6))
             text("С\(index + 1)", at: p, font: font(6.5), centered: true)
@@ -623,14 +691,277 @@ enum DrawingsPDF {
                 return w.start.y + (w.end.y - w.start.y) * k
             }.sorted()
         }
-        let xs = crossings(horizontalAt: cy + 0.35)
+        // A column in the way: the lines go beside it, its size and its ties (without columns — 0.35 m off the centre).
+        let lines = innerDimensionLines(plan, t: t)
+        let hy = lines.y, vx = lines.x
+        let xs = crossings(horizontalAt: hy)
         if let left = xs.last(where: { $0 < cx }), let right = xs.first(where: { $0 > cx }), right - left > 0.6 {
-            tickDimension(cg, from: t.p(left, cy + 0.35), to: t.p(right, cy + 0.35), lineOffset: .zero, label: "\(Int(((right - left) * 1000).rounded()))")
+            tickDimension(cg, from: t.p(left, hy), to: t.p(right, hy), lineOffset: .zero, label: "\(Int(((right - left) * 1000).rounded()))")
         }
-        let ys = crossings(verticalAt: cx - 0.35)
+        let ys = crossings(verticalAt: vx)
         if let top = ys.last(where: { $0 < cy }), let bottom = ys.first(where: { $0 > cy }), bottom - top > 0.6 {
-            tickDimension(cg, from: t.p(cx - 0.35, bottom), to: t.p(cx - 0.35, top), lineOffset: .zero, label: "\(Int(((bottom - top) * 1000).rounded()))")
+            tickDimension(cg, from: t.p(vx, bottom), to: t.p(vx, top), lineOffset: .zero, label: "\(Int(((bottom - top) * 1000).rounded()))")
         }
+    }
+
+    // MARK: Columns and pilasters on the measured plan
+
+    /// «400×400» or «Ø300»: the size of a column in millimetres, like every size on the drawings.
+    static func columnSize(_ column: PlanColumn) -> String {
+        let width = Int((column.width * 1000).rounded()), depth = Int((column.depth * 1000).rounded())
+        return column.shape == .round ? "Ø\(width)" : "\(width)×\(depth)"
+    }
+
+    /// The x of the walls a horizontal line `y` crosses, sorted.
+    private static func wallCrossings(_ plan: FloorPlan, horizontalAt y: Double) -> [Double] {
+        plan.walls.compactMap { w -> Double? in
+            guard (w.start.y - y) * (w.end.y - y) <= 0, abs(w.end.y - w.start.y) > 0.01 else { return nil }
+            let k = (y - w.start.y) / (w.end.y - w.start.y)
+            return w.start.x + (w.end.x - w.start.x) * k
+        }.sorted()
+    }
+
+    /// The y of the walls a vertical line `x` crosses, sorted.
+    private static func wallCrossings(_ plan: FloorPlan, verticalAt x: Double) -> [Double] {
+        plan.walls.compactMap { w -> Double? in
+            guard (w.start.x - x) * (w.end.x - x) <= 0, abs(w.end.x - w.start.x) > 0.01 else { return nil }
+            let k = (x - w.start.x) / (w.end.x - w.start.x)
+            return w.start.y + (w.end.y - w.start.y) * k
+        }.sorted()
+    }
+
+    /// The bounding box of a column in metres.
+    private static func columnBounds(_ column: PlanColumn) -> (minX: Double, minY: Double, maxX: Double, maxY: Double) {
+        if column.shape == .round {
+            let radius = column.width / 2
+            return (column.center.x - radius, column.center.y - radius, column.center.x + radius, column.center.y + radius)
+        }
+        let xs = column.footprint.map(\.x), ys = column.footprint.map(\.y)
+        return (xs.min() ?? column.center.x, ys.min() ?? column.center.y, xs.max() ?? column.center.x, ys.max() ?? column.center.y)
+    }
+
+    /// The size of a column and the box it takes on the sheet: in front of a pilaster, under a free-standing column,
+    /// just clear of it.
+    private static func columnLabel(_ column: PlanColumn, t: Transform) -> (text: String, box: CGRect) {
+        let label = columnSize(column)
+        let size = (label as NSString).size(withAttributes: [.font: font(7)])
+        let direction: PlanPoint = column.attached ? column.rect.axisY : PlanPoint(x: 0, y: 1)
+        let face: PlanPoint = column.attached ? column.center + column.rect.axisY * (column.depth / 2) : PlanPoint(x: column.center.x, y: columnBounds(column).maxY)
+        // Moved off the face by the label's half-size along the direction it is moved in.
+        let dx = CGFloat(direction.x), dy = CGFloat(direction.y)
+        let reachX: CGFloat = abs(dx) > 1e-6 ? size.width / 2 / abs(dx) : .greatestFiniteMagnitude
+        let reachY: CGFloat = abs(dy) > 1e-6 ? size.height / 2 / abs(dy) : .greatestFiniteMagnitude
+        let gap = min(reachX, reachY) + mm(1.2)
+        let anchor = t.p(face)
+        let middle = CGPoint(x: anchor.x + dx * gap, y: anchor.y + dy * gap)
+        return (label, CGRect(x: middle.x - size.width / 2, y: middle.y - size.height / 2, width: size.width, height: size.height))
+    }
+
+    /// The amber circle for «?» at the corner of a column the scan did not see from every side.
+    private static func columnBadge(_ column: PlanColumn, t: Transform) -> CGRect {
+        let bounds = columnBounds(column)
+        let corner = t.p(bounds.maxX, bounds.minY)
+        let r = mm(1.8)
+        return CGRect(x: corner.x + mm(0.6), y: corner.y - mm(0.6) - r * 2, width: r * 2, height: r * 2)
+    }
+
+    /// The ties of a column, each from a wall to a face of it: for a pilaster its place along its wall (drawn a little in
+    /// front of it, towards `inward`), for a free-standing column the clear distance from the wall on the left and from
+    /// the wall above.
+    private static func columnTies(_ column: PlanColumn, plan: FloorPlan) -> [(from: PlanPoint, to: PlanPoint, inward: PlanPoint)] {
+        let box = columnBounds(column)
+        var ties: [(from: PlanPoint, to: PlanPoint, inward: PlanPoint)] = []
+        if column.attached {
+            let along = column.rect.axisX, inward = column.rect.axisY
+            if abs(along.x) > 0.99 {
+                let frontY = inward.y > 0 ? box.maxY : box.minY
+                if let left = wallCrossings(plan, horizontalAt: frontY).last(where: { $0 < box.minX + 0.005 }), box.minX - left > 0.02 {
+                    ties.append((from: PlanPoint(x: left, y: frontY), to: PlanPoint(x: box.minX, y: frontY), inward: inward))
+                }
+            } else if abs(along.y) > 0.99 {
+                let frontX = inward.x > 0 ? box.maxX : box.minX
+                if let top = wallCrossings(plan, verticalAt: frontX).last(where: { $0 < box.minY + 0.005 }), box.minY - top > 0.02 {
+                    ties.append((from: PlanPoint(x: frontX, y: box.minY), to: PlanPoint(x: frontX, y: top), inward: inward))
+                }
+            }
+        } else {
+            let still = PlanPoint(x: 0, y: 0)
+            let x = column.center.x, y = column.center.y
+            if let left = wallCrossings(plan, horizontalAt: y).last(where: { $0 < box.minX + 0.005 }), box.minX - left > 0.02 {
+                ties.append((from: PlanPoint(x: left, y: y), to: PlanPoint(x: box.minX, y: y), inward: still))
+            }
+            if let top = wallCrossings(plan, verticalAt: x).last(where: { $0 < box.minY + 0.005 }), box.minY - top > 0.02 {
+                ties.append((from: PlanPoint(x: x, y: box.minY), to: PlanPoint(x: x, y: top), inward: still))
+            }
+        }
+        return ties
+    }
+
+    /// Columns and pilasters on the measured plan: the size beside each (in front of a pilaster, under a free-standing
+    /// column), the ties — for a column the clear distance from the wall on the left and from the wall above to its
+    /// faces, for a pilaster its place along its wall — and «?» in an amber circle at its corner when the scan did not
+    /// see every side.
+    private static func drawColumnSizes(_ cg: CGContext, plan: FloorPlan, t: Transform) {
+        for column in plan.columns {
+            let label = columnLabel(column, t: t)
+            text(label.text, at: CGPoint(x: label.box.midX, y: label.box.midY), font: font(7), centered: true)
+            for tie in columnTies(column, plan: plan) {
+                let length = Int((hypot(tie.to.x - tie.from.x, tie.to.y - tie.from.y) * 1000).rounded())
+                let offset = CGPoint(x: CGFloat(tie.inward.x) * mm(5), y: CGFloat(tie.inward.y) * mm(5))
+                tickDimension(cg, from: t.p(tie.from), to: t.p(tie.to), lineOffset: offset, label: "\(length)")
+            }
+            if column.needsCheck {
+                let badge = columnBadge(column, t: t)
+                cg.setFillColor(UIColor(red: 0.96, green: 0.72, blue: 0.25, alpha: 1).cgColor); cg.fillEllipse(in: badge)
+                cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s3); cg.strokeEllipse(in: badge)
+                text("?", at: CGPoint(x: badge.midX, y: badge.midY), font: font(6.5, bold: true), centered: true)
+            }
+        }
+    }
+
+    /// What the columns take on the measured plan, on the sheet: `bodies` — each column with its size and «?»,
+    /// `ties` — its ties with their figures (above the line or left of it; 4.5 mm covers them and the ticks).
+    private static func columnZones(_ plan: FloorPlan, t: Transform) -> (bodies: [CGRect], ties: [CGRect]) {
+        var bodies: [CGRect] = [], ties: [CGRect] = []
+        for column in plan.columns {
+            let bounds = columnBounds(column)
+            let corner = t.p(bounds.minX, bounds.minY)
+            var body = CGRect(x: corner.x, y: corner.y, width: t.len(bounds.maxX - bounds.minX), height: t.len(bounds.maxY - bounds.minY))
+            body = body.union(columnLabel(column, t: t).box)
+            if column.needsCheck { body = body.union(columnBadge(column, t: t)) }
+            bodies.append(body)
+            for tie in columnTies(column, plan: plan) {
+                let a = t.p(tie.from), b = t.p(tie.to)
+                let x = min(a.x, b.x) + CGFloat(tie.inward.x) * mm(5), y = min(a.y, b.y) + CGFloat(tie.inward.y) * mm(5)
+                let run = CGRect(x: x, y: y, width: abs(b.x - a.x), height: abs(b.y - a.y))
+                ties.append(run.insetBy(dx: -mm(4.5), dy: -mm(4.5)))
+            }
+        }
+        return (bodies, ties)
+    }
+
+    /// Where the inner dimensions of the measured plan run: 0.35 m below and left of the centre of the room. With
+    /// columns — the first of the places beside it that does not run through a column or its size, then the one whose
+    /// figure stays off their ties, then the one that crosses fewest ties.
+    private static func innerDimensionLines(_ plan: FloorPlan, t: Transform) -> (y: Double, x: Double) {
+        let b = plan.bounds
+        let cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
+        guard !plan.columns.isEmpty else { return (cy + 0.35, cx - 0.35) }
+        let zones = columnZones(plan, t: t)
+        let all = zones.bodies + zones.ties
+        let margin = mm(5)
+        let middle = t.p(cx, cy)
+        func cost(horizontalAt y: Double) -> Int {
+            let line = t.p(cx, y).y
+            let figure = CGRect(x: middle.x - mm(6), y: line - mm(4.4), width: mm(12), height: mm(4))
+            let through = zones.bodies.contains { $0.minY - margin < line && line < $0.maxY + margin }
+            let covered = all.contains { $0.intersects(figure) }
+            let crossed = zones.ties.filter { $0.minY < line && line < $0.maxY }.count
+            return (through ? 100 : 0) + (covered ? 10 : 0) + crossed
+        }
+        func cost(verticalAt x: Double) -> Int {
+            let line = t.p(x, cy).x
+            let figure = CGRect(x: line - mm(4.4), y: middle.y - mm(6), width: mm(4), height: mm(12))
+            let through = zones.bodies.contains { $0.minX - margin < line && line < $0.maxX + margin }
+            let covered = all.contains { $0.intersects(figure) }
+            let crossed = zones.ties.filter { $0.minX < line && line < $0.maxX }.count
+            return (through ? 100 : 0) + (covered ? 10 : 0) + crossed
+        }
+        let shifts: [Double] = [0.35, -0.35, 0.8, -0.8, 1.25, -1.25]
+        let y = shifts.map { cy + $0 }.min { cost(horizontalAt: $0) < cost(horizontalAt: $1) } ?? cy + 0.35
+        let x = shifts.map { cx - $0 }.min { cost(verticalAt: $0) < cost(verticalAt: $1) } ?? cx - 0.35
+        return (y, x)
+    }
+
+    /// What the room marker, the level mark and the wall numbers of the measured plan keep clear of: the columns with
+    /// their sizes and ties and the inner dimensions with their figures. Empty without columns — all stay at their places.
+    private static func measuredTaken(_ plan: FloorPlan, t: Transform) -> [CGRect] {
+        guard !plan.columns.isEmpty else { return [] }
+        let zones = columnZones(plan, t: t)
+        let lines = innerDimensionLines(plan, t: t)
+        let b = plan.bounds
+        let left = t.p(b.minX, lines.y), right = t.p(b.maxX, lines.y)
+        let top = t.p(lines.x, b.minY), bottom = t.p(lines.x, b.maxY)
+        let horizontal = CGRect(x: left.x, y: left.y - mm(4.5), width: right.x - left.x, height: mm(5.5))
+        let vertical = CGRect(x: top.x - mm(4.5), y: top.y, width: mm(5.5), height: bottom.y - top.y)
+        return zones.bodies + zones.ties + [horizontal, vertical]
+    }
+
+    /// The room marker and, on the sheet, the ±0,000 mark of the measured plan — clear of the columns, their sizes and
+    /// ties, the inner dimensions and each other (without columns — at their usual places).
+    private static func drawMeasuredMarks(_ cg: CGContext, plan: FloorPlan, t: Transform, name: String, level: Bool) {
+        let taken = measuredTaken(plan, t: t)
+        let marker = markerPoint(plan, t: t, taken: taken)
+        drawRoomMarker(cg, plan: plan, t: t, number: "1", name: name, at: marker)
+        guard level else { return }
+        let b = plan.bounds
+        let widthM = max(0.5, b.maxX - b.minX), depthM = max(0.5, b.maxY - b.minY)
+        let usual = PlanPoint(x: (b.minX + b.maxX) / 2 + min(1.2, widthM * 0.25), y: (b.minY + b.maxY) / 2 + min(0.9, depthM * 0.22))
+        let spot = t.p(marker ?? markerUsual(plan))
+        let markerBox = CGRect(x: spot.x - mm(13), y: spot.y - mm(10), width: mm(26), height: mm(20))
+        drawLevelMark(cg, at: levelPoint(plan, near: usual, t: t, taken: taken + [markerBox]), value: "±0,000")
+    }
+
+    /// The usual place of the room marker: in the middle of the room, a little above its centre.
+    private static func markerUsual(_ plan: FloorPlan) -> PlanPoint {
+        let b = plan.bounds
+        return PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 - min(0.6, (b.maxY - b.minY) * 0.15))
+    }
+
+    /// Where the room marker goes when a column (or, on the measured plan, its size, its ties) stands at its usual place:
+    /// the nearest clear spot in the room. Nil — the usual place (always so without columns).
+    private static func markerPoint(_ plan: FloorPlan, t: Transform, taken: [CGRect] = []) -> PlanPoint? {
+        // The marker (number, name, area) takes about 26 × 20 mm of the sheet.
+        clearPoint(plan, near: markerUsual(plan), t: t, size: CGSize(width: mm(26), height: mm(20)), taken: taken)
+    }
+
+    /// A level mark at `usual`, or beside it when a column stands there: the triangle, its leader and the value take
+    /// about 20 × 9 mm of the sheet right of and above the point.
+    private static func levelPoint(_ plan: FloorPlan, near usual: PlanPoint, t: Transform, taken: [CGRect] = []) -> CGPoint {
+        let spot = clearPoint(plan, near: usual, t: t, size: CGSize(width: mm(20), height: mm(9)), offset: CGPoint(x: mm(7), y: -mm(2.5)), taken: taken)
+        return t.p(spot ?? usual)
+    }
+
+    /// The nearest spot to `usual` where a label of `size` on the sheet (its centre `offset` from the spot) stays off the
+    /// columns and off `taken`: the usual place when it is clear, otherwise the nearest spot of a grid around it where the
+    /// label stays wholly in the room. Nil — the usual place (always so without columns, and when no spot is clear).
+    private static func clearPoint(_ plan: FloorPlan, near usual: PlanPoint, t: Transform, size: CGSize, offset: CGPoint = .zero, taken: [CGRect] = []) -> PlanPoint? {
+        guard !plan.columns.isEmpty else { return nil }
+        // One point of the sheet in metres of the room.
+        let metre = Double(1 / t.ppm)
+        let width = Double(size.width) * metre, depth = Double(size.height) * metre
+        let shift = PlanPoint(x: Double(offset.x) * metre, y: Double(offset.y) * metre)
+        let outline = plan.outline
+        func box(_ p: PlanPoint) -> PlanRect { PlanRect(center: p + shift, width: width, depth: depth, rotation: 0) }
+        func free(_ p: PlanPoint) -> Bool {
+            let label = box(p)
+            if plan.columns.contains(where: { LayoutSpace.overlaps($0, label) }) { return false }
+            let q = t.p(p + shift)
+            let sheet = CGRect(x: q.x - size.width / 2, y: q.y - size.height / 2, width: size.width, height: size.height)
+            return !taken.contains { $0.intersects(sheet) }
+        }
+        if PlanMath.contains(outline, usual) && free(usual) { return nil }
+        // Every direction, nearest first (straight up or down before sideways, at equal distance).
+        let b = plan.bounds
+        let step = max(0.05, min(0.15, depth / 4))
+        let reach = max(b.maxX - b.minX, b.maxY - b.minY)
+        let count = max(1, min(40, Int((reach / step).rounded(.up))))
+        var moves: [(i: Int, j: Int)] = []
+        for i in -count...count {
+            for j in -count...count where i != 0 || j != 0 { moves.append((i: i, j: j)) }
+        }
+        moves.sort { a, b in
+            let da = a.i * a.i + a.j * a.j, db = b.i * b.i + b.j * b.j
+            if da != db { return da < db }
+            if abs(a.i) != abs(b.i) { return abs(a.i) < abs(b.i) }
+            if a.j != b.j { return a.j < b.j }
+            return a.i < b.i
+        }
+        for move in moves {
+            let p = usual + PlanPoint(x: Double(move.i) * step, y: Double(move.j) * step)
+            if PlanMath.polygon(outline, contains: box(p)) && free(p) { return p }
+        }
+        return nil
     }
 
     // MARK: Room marker, levels, north arrow
@@ -644,7 +975,8 @@ enum DrawingsPDF {
         cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s3); cg.strokeEllipse(in: oval)
         text(number, at: CGPoint(x: oval.midX, y: oval.midY), font: font(8, bold: true), centered: true)
         text(name, at: CGPoint(x: c.x, y: c.y + mm(1.5)), font: font(8.5), centered: true)
-        let areaText = "\(area(plan.area))"
+        // Площадь помещения — без колонн и пилонов (как в экспликациях); без колонн — та же `plan.area`.
+        let areaText = "\(area(plan.netFloorArea))"
         text(areaText, at: CGPoint(x: c.x, y: c.y + mm(6.5)), font: font(9, bold: true), centered: true)
         let w = (areaText as NSString).size(withAttributes: [.font: font(9, bold: true)]).width
         line(cg, [CGPoint(x: c.x - w / 2, y: c.y + mm(8.8)), CGPoint(x: c.x + w / 2, y: c.y + mm(8.8))], s2)
@@ -991,7 +1323,8 @@ enum DrawingsPDF {
                 drawOpeningMarks(cg, plan: plan, t: t)
                 drawDimensionChains(cg, plan: plan, t: t)
                 drawInnerDimensions(cg, plan: plan, t: t)
-                drawRoomMarker(cg, plan: plan, t: t, number: "1", name: plan.name)
+                drawColumnSizes(cg, plan: plan, t: t)
+                drawMeasuredMarks(cg, plan: plan, t: t, name: plan.name, level: false)
             }
         }
     }
@@ -1107,9 +1440,11 @@ enum DrawingsPDF {
         cg.addLines(between: corners); cg.closePath(); cg.strokePath()
     }
 
-    private static func drawElectric(_ cg: CGContext, power: ElectricPlan, t: Transform) {
+    private static func drawElectric(_ cg: CGContext, power: ElectricPlan, plan: FloorPlan, t: Transform) {
+        // A column goes up through the ceiling: a ceiling light that fell into one is drawn just beside it.
+        func spot(_ device: ElectricPoint) -> PlanPoint { device.wall == nil ? PlanDXF.clearOfColumns(device.position, in: plan) : device.position }
         // Control lines: every switch to its nearest light.
-        let lights = power.lights.map { t.p($0.position) }
+        let lights = power.lights.map { t.p(spot($0)) }
         for device in power.switches {
             let p = t.p(device.position)
             if let light = lights.min(by: { hypot($0.x - p.x, $0.y - p.y) < hypot($1.x - p.x, $1.y - p.y) }) {
@@ -1117,7 +1452,7 @@ enum DrawingsPDF {
             }
         }
         for device in power.points {
-            let p = t.p(device.position)
+            let p = t.p(spot(device))
             let facing = CGPoint(x: device.facing.x, y: device.facing.y)
             drawElectricSymbol(cg, device.kind, at: p, facing: facing)
             if device.wall != nil {
@@ -1285,6 +1620,19 @@ enum DrawingsPDF {
                 }
                 tickDimension(cg, from: CGPoint(x: o.minX, y: rect.maxY), to: CGPoint(x: o.maxX, y: rect.maxY), lineOffset: CGPoint(x: 0, y: mm(5)), label: "\(Int(((s1v - s0) * 1000).rounded()))")
             }
+            // Pilasters standing at this wall: the face from the floor to the ceiling, its width under the top edge.
+            for column in plan.columns where column.attached {
+                let back = column.center - column.rect.axisY * (column.depth / 2)
+                guard abs((back.x - wall.start.x) * dy - (back.y - wall.start.y) * dx) / length < 0.05 else { continue }
+                let alongs = column.footprint.map { (($0.x - wall.start.x) * dx + ($0.y - wall.start.y) * dy) / length }
+                guard let first = alongs.min(), let last = alongs.max() else { continue }
+                let from = max(0, first), to = min(wall.length, last)
+                guard to - from > 0.05 else { continue }
+                let face = CGRect(x: rect.minX + CGFloat(from) * ppm, y: rect.minY, width: CGFloat(to - from) * ppm, height: h)
+                cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s2); cg.stroke(face)
+                text("Пилон", at: CGPoint(x: face.midX, y: face.midY), font: font(6.5), centered: true, angle: -.pi / 2)
+                tickDimension(cg, from: CGPoint(x: face.minX, y: rect.minY + mm(5)), to: CGPoint(x: face.maxX, y: rect.minY + mm(5)), lineOffset: .zero, label: "\(Int(((to - from) * 1000).rounded()))")
+            }
             tickDimension(cg, from: CGPoint(x: rect.minX, y: rect.maxY), to: CGPoint(x: rect.maxX, y: rect.maxY), lineOffset: CGPoint(x: 0, y: mm(11)), label: "\(Int((wall.length * 1000).rounded()))")
             tickDimension(cg, from: CGPoint(x: rect.maxX, y: rect.maxY), to: CGPoint(x: rect.maxX, y: rect.minY), lineOffset: CGPoint(x: mm(5), y: 0), label: "\(Int((height * 1000).rounded()))")
             text("Развёртка стены С\(index + 1)", at: CGPoint(x: rect.minX, y: rect.minY - mm(6)), font: font(8.5, bold: true))
@@ -1326,10 +1674,10 @@ enum DrawingsPDF {
                   rows: titles.enumerated().map { ["\($0.offset + 1)", $0.element, $0.offset == 0 ? "" : "А3"] })
         drawTable(cg, at: CGPoint(x: x0, y: y0 + mm(70)), title: "Экспликация помещений",
                   columns: [("Номер", 15), ("Наименование", 80), ("Площадь, м²", 30), ("Высота, м", 25), ("Кат.", 15)],
-                  rows: [["1", plan.name, area(plan.area), meters(plan.ceilingHeight), "—"]])
+                  rows: [["1", plan.name, area(plan.netFloorArea), meters(plan.ceilingHeight), "—"]])
         let notesX = x0 + mm(200)
         text("Общие указания", at: CGPoint(x: notesX, y: y0), font: font(9, bold: true))
-        let notes = [
+        var notes = [
             "1. Рабочие чертежи разработаны на основании обмеров помещения, выполненных лазерным сканированием (LiDAR) с последующей обработкой.",
             "2. Размеры даны в миллиметрах, отметки — в метрах. За отметку ±0,000 принят уровень чистого пола помещения.",
             "3. Погрешность обмера — не более 10–20 мм на 1 м. До начала работ размеры и отметки уточнить по месту.",
@@ -1338,6 +1686,9 @@ enum DrawingsPDF {
             "6. Расположение светильников — ориентировочное; электротехнические решения выполнить по разделу ЭМ.",
             "7. Работы выполнять в соответствии с СП 71.13330.2017 «Изоляционные и отделочные покрытия»."
         ]
+        if !plan.columns.isEmpty {
+            notes.append("8. Колонны и пилоны — несущие конструкции: не демонтировать, не штробить и не ослаблять. Размеры и привязки к стенам — на обмерном плане, уточнить по месту.")
+        }
         var y = y0 + mm(7)
         for note in notes {
             let attributed = NSAttributedString(string: note, attributes: [.font: font(8)])
@@ -1356,6 +1707,33 @@ enum DrawingsPDF {
         cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s3); cg.strokePath(); cg.restoreGState()
         cg.setLineWidth(s1); cg.stroke(wallBox)
         text("— стены существующие (в разрезе)", at: CGPoint(x: wallBox.maxX + mm(3), y: wallBox.minY + mm(0.5)), font: font(7.5))
+        // Columns and pilasters: cut and hatched like the walls.
+        func hatched(_ box: CGRect) {
+            cg.saveGState(); cg.addRect(box); cg.clip()
+            var x = box.minX - box.height
+            while x < box.maxX { cg.move(to: CGPoint(x: x, y: box.maxY)); cg.addLine(to: CGPoint(x: x + box.height, y: box.minY)); x += mm(1.6) }
+            cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s3); cg.strokePath(); cg.restoreGState()
+            cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s1); cg.stroke(box)
+        }
+        if plan.columns.contains(where: { !$0.attached }) {
+            y += mm(7)
+            hatched(CGRect(x: notesX + mm(4.5), y: y, width: mm(5), height: mm(5)))
+            text("— колонна (в разрезе), размер в мм", at: CGPoint(x: wallBox.maxX + mm(3), y: y + mm(0.5)), font: font(7.5))
+        }
+        if plan.columns.contains(where: { $0.attached }) {
+            y += mm(7)
+            hatched(CGRect(x: notesX, y: y, width: mm(14), height: mm(2.5)))
+            hatched(CGRect(x: notesX + mm(4.5), y: y + mm(2.5), width: mm(5), height: mm(2.5)))
+            text("— пилон у стены (в разрезе), размер в мм", at: CGPoint(x: wallBox.maxX + mm(3), y: y + mm(0.5)), font: font(7.5))
+        }
+        if plan.columns.contains(where: { $0.needsCheck }) {
+            y += mm(7)
+            let badge = CGRect(x: notesX + mm(5.2), y: y + mm(0.7), width: mm(3.6), height: mm(3.6))
+            cg.setFillColor(UIColor(red: 0.96, green: 0.72, blue: 0.25, alpha: 1).cgColor); cg.fillEllipse(in: badge)
+            cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s3); cg.strokeEllipse(in: badge)
+            text("?", at: CGPoint(x: badge.midX, y: badge.midY), font: font(6.5, bold: true), centered: true)
+            text("— скан видел не все стороны: размер сверить рулеткой", at: CGPoint(x: wallBox.maxX + mm(3), y: y + mm(0.5)), font: font(7.5))
+        }
         y += mm(9)
         text("Д1, ОК1 — марки дверных и оконных проёмов;   С1 — номер стены (см. развёртки)", at: CGPoint(x: notesX, y: y), font: font(7.5))
         y += mm(6)
@@ -1372,11 +1750,18 @@ enum DrawingsPDF {
             guard let finish, !finish.isEmpty else { return "По проекту" }
             return [finish.material, finish.details].filter { !$0.isEmpty }.joined(separator: ". ")
         }
-        let skirting = max(0, plan.perimeter - plan.doors.reduce(0) { $0 + $1.length })
+        // Columns and pilasters: no ceiling over them, their sides are finished like the walls (they are in
+        // `netWallArea`), the skirting goes round them.
+        let doorWidth = plan.doors.reduce(0) { $0 + $1.length }
+        let skirting = max(0, plan.perimeter - doorWidth) + plan.columnsPerimeter
+        var rows: [[String]] = [[plan.name, describe(proposal?.ceiling), area(plan.netFloorArea), describe(proposal?.walls), area(plan.netWallArea), "Плинтус напольный", meters(skirting), "Пол — см. экспликацию полов"]]
+        if !plan.columns.isEmpty {
+            rows.append(["в т. ч. колонны и пилоны", "", "", "Стороны колонн и пилонов — как стены", area(plan.columnsPerimeter * plan.ceilingHeight), "Плинтус вокруг колонн", meters(plan.columnsPerimeter), "\(plan.columns.count) шт., не штробить"])
+        }
         // ГОСТ 21.501 form: room | ceiling | area | walls | area | skirting | area | note
         drawTable(cg, at: origin, title: "Ведомость отделки помещений",
                   columns: [("Наименование помещения", 38), ("Потолок", 62), ("Пл., м²", 16), ("Стены и перегородки", 62), ("Пл., м²", 16), ("Плинтус / низ стен", 36), ("Кол., п.м", 16), ("Примечание", 34)],
-                  rows: [[plan.name, describe(proposal?.ceiling), area(plan.area), describe(proposal?.walls), area(plan.netWallArea), "Плинтус напольный", meters(skirting), "Пол — см. экспликацию полов"]])
+                  rows: rows)
         if let proposal, !proposal.materials.isEmpty {
             drawTable(cg, at: CGPoint(x: origin.x, y: origin.y + mm(50)), title: "Спецификация отделочных материалов",
                       columns: [("Поз.", 12), ("Наименование", 95), ("Место применения", 110), ("Кол-во", 45)],

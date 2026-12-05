@@ -82,6 +82,40 @@ check(two.count == 2 && two[0].from.point.distance(to: two[1].from.point) > 1.5,
 let lRoom = WalkMap(rooms: [room("Г‑комната", [(0, 0), (6, 0), (6, 2), (2, 2), (2, 6), (0, 6)], extra: [segment(.door, 5, 0, 5.8, 0)])])
 for s in lRoom.tour() { check(lRoom.clearPath(s.from.point, s.to.point), "L-room shot path is clear") }
 
+// Колонна 0,4 × 0,4 посреди холла и пилон у верхней стены: сквозь них не пройти, как сквозь стену.
+let hall = room("Холл", [(0, 0), (4, 0), (4, 3), (0, 3)], extra: [segment(.door, 1, 3, 1.8, 3)])
+var hallPlan = hall.plan
+hallPlan.columns = [PlanColumn(center: PlanPoint(x: 2, y: 1.5), width: 0.4, depth: 0.4),
+                    PlanColumn(center: PlanPoint(x: 3, y: 0.15), width: 0.6, depth: 0.3, attached: true)]
+let pillars = WalkMap(rooms: [WalkRoom(id: hall.id, name: hall.name, plan: hallPlan, label: hall.label)])
+let openHall = WalkMap(rooms: [hall])
+check(pillars.blockers.count == openHall.blockers.count + 8, "column and pilaster sides block: \(pillars.blockers.count)")
+// В колонну упёрлись — стоим перед ней, не ближе радиуса; без колонны тот же путь идёт дальше.
+p = PlanPoint(x: 0.8, y: 1.5)
+for _ in 0..<40 { p = pillars.move(from: p, by: PlanPoint(x: 0.05, y: 0)) }
+check(p.x <= 1.8 - WalkMap.radius + 1e-6 && p.x > 1.5, "stopped at the column: \(p)")
+var q = PlanPoint(x: 0.8, y: 1.5)
+for _ in 0..<40 { q = openHall.move(from: q, by: PlanPoint(x: 0.05, y: 0)) }
+check(q.x > 2.5, "without the column the same walk goes on: \(q)")
+check(!pillars.clearPath(PlanPoint(x: 1, y: 1.5), PlanPoint(x: 3, y: 1.5)), "no straight path through the column")
+check(openHall.clearPath(PlanPoint(x: 1, y: 1.5), PlanPoint(x: 3, y: 1.5)), "the same path without the column is clear")
+check(pillars.clearPath(PlanPoint(x: 1, y: 0.8), PlanPoint(x: 3, y: 0.8)), "the way past the column is clear")
+// Наискосок на колонну — скользим мимо, ближе радиуса к ней не подходим.
+p = PlanPoint(x: 1.2, y: 1.0)
+for _ in 0..<60 {
+    p = pillars.move(from: p, by: PlanPoint(x: 0.04, y: 0.025))
+    check(hallPlan.columns[0].distance(to: p) >= WalkMap.radius - 1e-6, "never walks into the column: \(p)")
+}
+// Пилон держит так же: к стене за ним не подойти, сквозь него не пройти.
+p = PlanPoint(x: 3, y: 1.5)
+for _ in 0..<40 { p = pillars.move(from: p, by: PlanPoint(x: 0, y: -0.05)) }
+check(p.y >= 0.3 + WalkMap.radius - 1e-6 && p.y < 0.6, "stopped at the pilaster: \(p)")
+q = PlanPoint(x: 3, y: 1.5)
+for _ in 0..<40 { q = openHall.move(from: q, by: PlanPoint(x: 0, y: -0.05)) }
+check(q.y < 0.3, "without the pilaster only the wall stops the walk: \(q)")
+check(!pillars.clearPath(PlanPoint(x: 3, y: 1), PlanPoint(x: 3, y: 0.1)), "no straight path through the pilaster")
+check(openHall.clearPath(PlanPoint(x: 3, y: 1), PlanPoint(x: 3, y: 0.1)), "the same path without the pilaster is clear")
+
 // Улица: участок, терраса у входа, выход через входную дверь и маршрут «изнутри — наружу».
 guard let site = WalkSite(map: map) else { fatalError("FAIL: the house has a site") }
 check(site.room == 0 && site.door != nil, "exit is the living room entrance")

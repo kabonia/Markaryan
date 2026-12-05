@@ -9,7 +9,8 @@ enum OfflineDesigner {
 
     private static func items(_ room: RoomKind, plan: FloorPlan, wishes: String, purpose: String) -> [DesignBrief.Item] {
         let w = wishes.lowercased(), p = purpose.lowercased()
-        let area = plan.area
+        // Свободный пол: колонны и пилоны его занимают.
+        let area = plan.netFloorArea
         let narrow = min(plan.width, plan.depth)
         var list: [DesignBrief.Item] = []
         /// Adds an item and returns its number in the brief (from 1) for relations.
@@ -197,25 +198,27 @@ enum OfflineDesigner {
         let room = RoomKind.keyword(purpose) ?? RoomKind.fromScan(plan) ?? .living
         let s = style(styleName, room: room)
         let area = plan.area
+        // Отделка — без пола и потолка под колоннами и пилонами, но с их сторонами (в `netWallArea`) и периметром.
+        let floorArea = plan.netFloorArea
         let wallArea = plan.netWallArea
         func r(_ v: Double) -> Double { (v * 10).rounded() / 10 }
         let budgetMin = (area * s.rate.0 / 10_000).rounded() * 10_000
         let budgetMax = (area * s.rate.1 / 10_000).rounded() * 10_000
 
         var materials: [[String: Any]] = [
-            ["name": s.floor.0, "where": "Пол", "amount": "\(CalculationEngine.format(r(area * 1.08))) м² (с запасом 8 %)"],
+            ["name": s.floor.0, "where": "Пол", "amount": "\(CalculationEngine.format(r(floorArea * 1.08))) м² (с запасом 8 %)"],
             ["name": s.walls.0, "where": "Стены", "amount": "\(CalculationEngine.format(r(wallArea * 1.1))) м² (с запасом 10 %)"],
-            ["name": s.ceiling.0, "where": "Потолок", "amount": "\(CalculationEngine.format(r(area))) м²"]
+            ["name": s.ceiling.0, "where": "Потолок", "amount": "\(CalculationEngine.format(r(floorArea))) м²"]
         ]
         if room == .bathroom {
             // Отдельными шагами: длинные выражения компилятор проверяет слишком долго.
-            let membrane: Double = area + plan.perimeter * 0.2 + 2.5
-            let tiledArea: Double = area + wallArea * 0.6
+            let membrane: Double = floorArea + (plan.perimeter + plan.columnsPerimeter) * 0.2 + 2.5
+            let tiledArea: Double = floorArea + wallArea * 0.6
             let glueBags: Int = Int(tiledArea * 5 / 25 + 1)
             materials.append(["name": "Обмазочная гидроизоляция + лента", "where": "Пол и мокрая зона", "amount": "\(CalculationEngine.format(r(membrane))) м²"])
             materials.append(["name": "Плиточный клей С2", "where": "Пол и стены", "amount": "≈ \(glueBags) меш. по 25 кг"])
         }
-        let primedArea: Double = area * 2 + wallArea
+        let primedArea: Double = floorArea * 2 + wallArea
         let primerCans: Int = Int((primedArea * 0.15 / 10).rounded(.up))
         materials.append(["name": "Грунтовка глубокого проникновения", "where": "Все поверхности", "amount": "\(primerCans) канистр по 10 л"])
 
@@ -249,6 +252,9 @@ enum OfflineDesigner {
         var proposal = DesignComposer.compose(base, brief: brief, plan: plan, room: room)
         let names = proposal.furniture.map(\.name).joined(separator: ", ")
         proposal.summary = "Концепция собрана встроенным дизайнером приложения по скану: \(names.isEmpty ? "расстановка без мебели" : names.lowercased()). Предметы расставлены по правилам: дверь открывается свободно, проходы не уже 0,7 м, перед сантехникой и кухней есть место. Отделка — в стиле «\(styleName)»."
+        if !plan.columns.isEmpty {
+            proposal.summary += " Колонны и пилоны остались на своих местах — мебель стоит вокруг них."
+        }
         return proposal
     }
 
