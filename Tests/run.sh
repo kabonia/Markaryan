@@ -68,3 +68,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/Studio
 # Студия: живая смета по ценам, отделка и мебель.
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" Tests/Studio/main.swift -o "$OUT/markaryan-studio-tests"
 "$OUT/markaryan-studio-tests"
+
+# Пример «Дом в соснах»: 19 комнат на 2 этажах, дом не поворачивается, расстановка без замечаний, двери парами, тур из холла.
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" Tests/DemoVilla/main.swift -o "$OUT/markaryan-demovilla-tests"
+"$OUT/markaryan-demovilla-tests"

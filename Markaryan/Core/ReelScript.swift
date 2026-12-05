@@ -58,10 +58,10 @@ struct ReelFacts: Equatable {
     var phone: String? = nil
     var website: String? = nil
 
-    /// Демо‑проект «Дом в соснах»: двухэтажная вилла, 18 комнат (площади — по плану дома), смета под ключ разделами.
+    /// Демо‑проект «Дом в соснах»: двухэтажная вилла, 19 комнат (площади — по плану дома), смета под ключ разделами.
     static func pineHouse(_ language: ReelLanguage) -> ReelFacts {
         let ru = language == .ru
-        return ReelFacts(name: ru ? "Дом в соснах" : "House in the Pines", kind: .house, area: 457, rooms: 18, floors: 2,
+        return ReelFacts(name: ru ? "Дом в соснах" : "House in the Pines", kind: .house, area: 432, rooms: 19, floors: 2,
                          style: ru ? "Современный" : "Modern", estimateTotal: 31_400_000,
                          sections: [Section(title: ru ? "Фундамент и коробка" : "Foundation and shell", amount: 11_200_000),
                                     Section(title: ru ? "Кровля и фасад" : "Roof and facade", amount: 6_400_000),

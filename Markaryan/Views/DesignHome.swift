@@ -237,7 +237,7 @@ struct FloorPlansView: View {
 
     /// Готовый проект для старта: пример с дизайном — копия, её можно менять как свою.
     private func openExample() {
-        let demo = DemoContent.apartment()
+        let demo = DemoContent.villa()
         let id = UUID()
         let start = Date()
         let rooms = demo.rooms.enumerated().map { index, plan -> FloorPlan in

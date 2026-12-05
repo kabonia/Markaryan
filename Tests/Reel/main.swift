@@ -114,8 +114,8 @@ check(script.imageScenes == 5, "5 кадров: \(script.imageScenes)")
 check(script.scenes.contains { $0.kind == .estimate }, "смета в ролике")
 check(script.duration >= ReelScript.minDuration && script.duration <= ReelScript.maxDuration, "длина 15–45 с: \(script.duration)")
 check(script.scenes[0].headline == "Дом в соснах" && script.scenes[0].kicker == "ПРОЕКТ ДОМА", "титр")
-check(script.scenes[0].items == ["457\(nb)м²", "18 комнат", "2 этажа", "Современный"], "капсулы титра: \(script.scenes[0].items)")
-check(script.scenes[0].narration == "Дом в соснах. 2 этажа, 457 квадратных метров, 18 комнат.", "озвучка титра: \(script.scenes[0].narration)")
+check(script.scenes[0].items == ["432\(nb)м²", "19 комнат", "2 этажа", "Современный"], "капсулы титра: \(script.scenes[0].items)")
+check(script.scenes[0].narration == "Дом в соснах. 2 этажа, 432 квадратных метра, 19 комнат.", "озвучка титра: \(script.scenes[0].narration)")
 check(Set(script.scenes.map(\.id)).count == script.scenes.count, "номера сцен разные")
 let estimate = script.scenes.first { $0.kind == .estimate }
 check(estimate?.headline == "31\(nb)400\(nb)000\(nb)₽", "сумма сметы")
@@ -225,10 +225,10 @@ let english = ReelScriptBuilder.build(facts: ReelFacts.pineHouse(.en), stills: s
 check(english.scenes.allSatisfy { !ReelText.hasCyrillic($0.narration) }, "английская озвучка без кириллицы")
 check(english.scenes.filter { $0.kind == .image }.allSatisfy { $0.headline.isEmpty }, "русские подписи скрыты")
 check(english.scenes.last?.headline == "Estimates and design — Estimate 3D", "английский финал")
-check(english.scenes[0].narration == "House in the Pines. 2 floors, 457 square meters, 18 rooms.", "английский титр: \(english.scenes[0].narration)")
+check(english.scenes[0].narration == "House in the Pines. 2 floors, 432 square meters, 19 rooms.", "английский титр: \(english.scenes[0].narration)")
 check(english.scenes.first { $0.kind == .estimate }?.narration == "The estimate is 31.4 million rubles. Timeline: 12 months.", "английская смета")
 check(english.scenes.first { $0.kind == .estimate }?.rows.first?.amount == "11.2M\(nb)₽", "английские суммы разделов")
-check(ReelScriptBuilder.build(facts: ReelFacts.pineHouse(.en), stills: stills(3), options: ReelOptions(language: .en, imperial: true)).scenes[0].items.first == "4,919\(nb)sq ft",
+check(ReelScriptBuilder.build(facts: ReelFacts.pineHouse(.en), stills: stills(3), options: ReelOptions(language: .en, imperial: true)).scenes[0].items.first == "4,650\(nb)sq ft",
       "футы в капсуле")
 
 // 13. Много разделов сметы: четыре крупных и «Прочее».

@@ -285,7 +285,7 @@ struct HomeView: View {
     /// Новичку — главный герой: реалистичный «Дом в соснах», на котором видно все функции.
     private var pinesHero: some View {
         HeroImageCard(image: Image("DemoPinesHero"), title: "Дом в соснах — пример всех функций",
-                      subtitle: "2 этажа · 18 комнат · 457 м² · смета 31,4 млн ₽", tag: "Пример", height: 360,
+                      subtitle: "2 этажа · 19 комнат · 432 м² · смета 31,4 млн ₽", tag: "Пример", height: 360,
                       accessory: { PinesBadge() },
                       actions: { pinesActions })
             .accessibilityHint("Пример проекта: прогулка, 3D и смета")
@@ -307,7 +307,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HeroTag(title: "Пример всех функций".tr)
                         Text("Дом в соснах").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(.white)
-                        Text("2 этажа · 18 комнат · 457 м² · смета 31,4 млн ₽").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.8)
+                        Text("2 этажа · 19 комнат · 432 м² · смета 31,4 млн ₽").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "cube.fill").font(.headline).foregroundStyle(Theme.ink)
@@ -584,7 +584,7 @@ struct PinesEstimateSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    HeroImageCard(image: Image("DemoPinesHero"), title: "Дом в соснах", subtitle: "2 этажа · 18 комнат · 457 м² · смета 31,4 млн ₽", tag: "Пример", height: 220)
+                    HeroImageCard(image: Image("DemoPinesHero"), title: "Дом в соснах", subtitle: "2 этажа · 19 комнат · 432 м² · смета 31,4 млн ₽", tag: "Пример", height: 220)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Смета под ключ").captionStyle()
                         Text(CalculationEngine.money(shown ? (facts.estimateTotal ?? 0) : 0))

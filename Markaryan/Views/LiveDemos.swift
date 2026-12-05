@@ -1,10 +1,10 @@
 import SwiftUI
 import SceneKit
 
-// MARK: - Живые демо: квартира с дизайном (камера сама идёт по комнатам) и дом с отделкой (облёт, солнце движется).
+// MARK: - Живые демо: пример «Дом в соснах» с дизайном (камера сама идёт по комнатам) и дом с отделкой (облёт, солнце движется).
 // Онбординг, видеоинструкции и главная показывают не схему, а настоящий 3D‑рендер — как будет у человека.
 
-/// Демо‑содержимое: та же квартира и тот же дом, что в снимках экрана CI.
+/// Демо‑содержимое: тот же пример «Дом в соснах» и тот же дом, что в снимках экрана CI.
 enum DemoContent {
     /// Демо‑дом (онбординг, инструкции, главная, снимки): 10 × 8 м (или Г‑образный), карниз 3 м, конёк 6 м, окна на своих местах.
     static func house(lShape: Bool = false) -> HouseResult {
@@ -36,42 +36,20 @@ enum DemoContent {
         return r
     }
 
-    /// Демо‑квартира с дизайном (онбординг, инструкции, снимки): гостиная, кухня и спальня с мебелью и окнами в пол.
-    static func apartment() -> Apartment {
-        let id = UUID(uuidString: "00000000-0000-0000-0000-0000000A9A47")!
-        func seg(_ kind: PlanSegment.Kind, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> PlanSegment {
-            var s = PlanSegment(kind: kind, start: PlanPoint(x: x1, y: y1), end: PlanPoint(x: x2, y: y2), height: kind == .window ? 2.3 : 2.1)
-            if kind == .window { s.elevation = 0.25 }
-            return s
-        }
-        func room(_ name: String, _ pts: [(Double, Double)], _ extra: [PlanSegment], _ json: String) -> FloorPlan {
-            let points = pts.map { PlanPoint(x: $0.0, y: $0.1) }
-            let walls = points.indices.map { PlanSegment(kind: .wall, start: points[$0], end: points[($0 + 1) % points.count], height: 2.9) }
-            var plan = FloorPlan(name: name, source: .lidar, segments: walls + extra, objects: [], floorPolygon: points, ceilingHeight: 2.9, modelFilename: nil)
-            if let proposal = try? JSONDecoder().decode(DesignProposal.self, from: Data(json.utf8)) { plan.proposals = [proposal] }
-            plan.apartmentID = id
-            plan.apartmentName = "Квартира у моря"
-            return plan
-        }
-        let living = room("Гостиная", [(0, 0), (6.5, 0), (6.5, 5), (0, 5)],
-                          [seg(.window, 0.8, 0, 5.6, 0), seg(.door, 6.5, 1.5, 6.5, 2.5), seg(.door, 1.2, 5, 2.1, 5), seg(.door, 0, 3.6, 0, 4.5)],
-                          ##"{"title":"Тёплый минимализм","style":"Минимализм","roomPurpose":"Гостиная","palette":["#EDE8E0","#B89A7A","#C8644E","#2F6F6A"],"walls":{"color":"#EFEAE3"},"floor":{"color":"#B89A7A"},"ceiling":{"color":"#F7F5F2"},"furniture":[{"name":"Диван","kind":"sofa","x":3.2,"y":3.3,"width":2.6,"depth":1.0,"rotation":180},{"name":"Журнальный стол","kind":"table","x":3.2,"y":2.2,"width":1.1,"depth":0.6,"rotation":0},{"name":"Кресло","kind":"chair","x":1.2,"y":2.0,"width":0.8,"depth":0.8,"rotation":90},{"name":"ТВ","kind":"tv","x":3.2,"y":0.35,"width":1.6,"depth":0.4,"rotation":0},{"name":"Растение","kind":"plant","x":5.9,"y":0.6,"width":0.6,"depth":0.6,"rotation":0},{"name":"Торшер","kind":"floorlamp","x":5.2,"y":3.6,"width":0.4,"depth":0.4,"rotation":0}]}"##)
-        let kitchen = room("Кухня", [(6.6, 0), (10.6, 0), (10.6, 5), (6.6, 5)],
-                           [seg(.door, 6.6, 1.5, 6.6, 2.5), seg(.window, 7.5, 0, 9.8, 0)],
-                           ##"{"title":"Кухня","style":"Минимализм","roomPurpose":"Кухня","palette":["#F1EEE9","#D9D2C7","#3A3F44","#C8644E"],"walls":{"color":"#F1EEE9"},"floor":{"color":"#D9D2C7"},"furniture":[{"name":"Кухня","kind":"kitchen","x":10.25,"y":2.5,"width":3.6,"depth":0.65,"rotation":270},{"name":"Остров","kind":"table","x":8.4,"y":2.6,"width":1.8,"depth":0.9,"rotation":90},{"name":"Стул","kind":"chair","x":7.6,"y":2.3,"width":0.45,"depth":0.45,"rotation":90},{"name":"Стул","kind":"chair","x":7.6,"y":3.0,"width":0.45,"depth":0.45,"rotation":90}]}"##)
-        let bedroom = room("Спальня", [(0, 5.1), (4.5, 5.1), (4.5, 9), (0, 9)],
-                           [seg(.door, 1.2, 5.1, 2.1, 5.1), seg(.window, 0.9, 9, 3.6, 9)],
-                           ##"{"title":"Спальня","style":"Минимализм","roomPurpose":"Спальня","palette":["#E9E4DC","#A88B6F","#5B6B73","#C8644E"],"walls":{"color":"#E6E0D8"},"floor":{"color":"#A88B6F"},"furniture":[{"name":"Кровать","kind":"bed","x":2.5,"y":7.6,"width":1.8,"depth":2.1,"rotation":180},{"name":"Шкаф","kind":"storage","x":4.15,"y":6.6,"width":1.8,"depth":0.6,"rotation":270},{"name":"Бра","kind":"sconce","x":1.4,"y":8.9,"width":0.2,"depth":0.2,"rotation":0}]}"##)
-        return Apartment(id: id, name: "Квартира у моря", rooms: [living, kitchen, bedroom])
-    }
+    /// Пример «Дом в соснах» (онбординг, инструкции, главная, снимки): первый этаж — холл, кухня‑столовая, гостиная,
+    /// гостевая спальня, санузел, душевая, кладовая и гараж с мебелью и отделкой. Один этаж: прогулка, мини‑карта,
+    /// кадры и кино‑тур примера идут по нему (два этажа в одной карте легли бы друг на друга).
+    static func apartment() -> Apartment { DemoVilla.apartment().onLevel(0) }
+
+    /// Весь дом «Дом в соснах»: оба этажа, 19 комнат (копия примера в проекты, студия, смета).
+    static func villa() -> Apartment { DemoVilla.apartment() }
 
 }
 
 extension DemoContent {
-    /// Ракурсы фото‑тура по квартире: в каждой комнате — от входа и глубже, с поворотом взгляда.
-    static func tourPoses(_ map: WalkMap) -> [(room: Int, pose: WalkPose)] {
-        map.tour().flatMap { shot in [0.2, 0.8].map { (shot.room, WalkMap.pose(shot, at: shot.duration * $0)) } }
-    }
+    /// Ракурсы готовых кадров примера (demo-apt-N.jpg, кадр N — ракурс N): тур по этажу через комнаты‑витрины,
+    /// в каждой — от входа и глубже, с поворотом взгляда.
+    static func tourPoses(_ map: WalkMap) -> [(room: Int, pose: WalkPose)] { DemoVilla.tourPoses(map) }
     /// Отделка демо‑дома: бежевая штукатурка, графитовая металлочерепица.
     static var houseLook: TwinLook {
         var look = TwinLook()
@@ -94,7 +72,7 @@ extension DemoContent {
 }
 
 #if DEBUG
-/// CI: кадры‑основы для фото‑демо — 6 ракурсов квартиры и 3 дома, 1600 × 1200, в Documents/demo-frames.
+/// CI: кадры‑основы для фото‑демо — ракурсы примера «Дом в соснах» (как demo-apt-N) и 3 дома, 1600 × 1200, в Documents/demo-frames.
 struct DemoFramesRoute: View {
     @State private var status = "Рендер кадров…"
     var body: some View {

@@ -44,7 +44,7 @@ struct AsBuiltCheckHubView: View {
 /// Пример: гостиная из демо‑квартиры и её «повторный скан» с отклонениями.
 enum AsBuiltSamples {
     static let design: FloorPlan = {
-        let base = DemoContent.apartment().rooms.max(by: { $0.area < $1.area })
+        let base = DemoContent.apartment().rooms.first(where: { $0.name == "Гостиная" })
             ?? FloorPlan(name: "Гостиная", source: .lidar,
                          segments: AsBuiltSamples.box.indices.map {
                              PlanSegment(kind: .wall, start: AsBuiltSamples.box[$0], end: AsBuiltSamples.box[($0 + 1) % 4], height: 2.8)

@@ -372,11 +372,11 @@ struct HomeProgressDemoRoute: View {
                         var copy = plan
                         copy.id = UUID()
                         copy.apartmentID = id
-                        copy.apartmentName = "Квартира у моря"
+                        copy.apartmentName = "Дом в соснах"
                         return copy
                     })
                 }
-                if store.passport.name.isEmpty { store.passport.name = "Квартира у моря" }
+                if store.passport.name.isEmpty { store.passport.name = "Дом в соснах" }
                 ready = true
             }
     }

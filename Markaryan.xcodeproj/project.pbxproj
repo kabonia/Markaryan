@@ -69,6 +69,9 @@
 		C38710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */; };
 		C3C60472F885CC4BC4920D09 /* Markaryan/DemoRenders/demo-house-0.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4C60472F885CC4BC4920D09 /* Markaryan/DemoRenders/demo-house-0.jpg */; };
 		C3512882479255EDC5E57D4E /* Markaryan/DemoRenders/demo-apt-4.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4512882479255EDC5E57D4E /* Markaryan/DemoRenders/demo-apt-4.jpg */; };
+		C3E66FDCCEF5B1DEC16ADE5A /* Markaryan/DemoRenders/demo-apt-5.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4E66FDCCEF5B1DEC16ADE5A /* Markaryan/DemoRenders/demo-apt-5.jpg */; };
+		C36FD4EB6CA75BC5757A22A5 /* Markaryan/DemoRenders/demo-apt-6.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C46FD4EB6CA75BC5757A22A5 /* Markaryan/DemoRenders/demo-apt-6.jpg */; };
+		C316BD1336D227FD85F17C87 /* Markaryan/DemoRenders/demo-apt-7.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C416BD1336D227FD85F17C87 /* Markaryan/DemoRenders/demo-apt-7.jpg */; };
 		C3745C3E84F1801951A2A2BE /* Markaryan/DemoRenders/demo-apt-3.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4745C3E84F1801951A2A2BE /* Markaryan/DemoRenders/demo-apt-3.jpg */; };
 		C3F0393E0C75F543F462F551 /* Markaryan/DemoRenders/demo-apt-2.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4F0393E0C75F543F462F551 /* Markaryan/DemoRenders/demo-apt-2.jpg */; };
 		C30DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C40DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg */; };
@@ -200,6 +203,7 @@
 		AA1000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */; };
 		AA1000000000000000000D08 /* Markaryan/Core/PlanFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */; };
 		AA1000000000000000000D09 /* Markaryan/Core/PlanEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */; };
+		C17DAB17B87E66D922C49CE0 /* Markaryan/Core/DemoVilla.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27DAB17B87E66D922C49CE0 /* Markaryan/Core/DemoVilla.swift */; };
 		C1A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift */; };
 		C1CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift */; };
 		C15DF6437110AF9F6611B455 /* Markaryan/Views/StudioPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25DF6437110AF9F6611B455 /* Markaryan/Views/StudioPanels.swift */; };
@@ -379,6 +383,7 @@
 		AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LayoutEngine.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanFlow.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanEditor.swift; sourceTree = "<group>"; };
+		C27DAB17B87E66D922C49CE0 /* Markaryan/Core/DemoVilla.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DemoVilla.swift; sourceTree = "<group>"; };
 		C2A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/StudioPriceBook.swift; sourceTree = "<group>"; };
 		C2CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/StudioPlanMath.swift; sourceTree = "<group>"; };
 		C25DF6437110AF9F6611B455 /* Markaryan/Views/StudioPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioPanels.swift; sourceTree = "<group>"; };
@@ -432,6 +437,9 @@
 		C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house-1.jpg; sourceTree = "<group>"; };
 		C4C60472F885CC4BC4920D09 /* Markaryan/DemoRenders/demo-house-0.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house-0.jpg; sourceTree = "<group>"; };
 		C4512882479255EDC5E57D4E /* Markaryan/DemoRenders/demo-apt-4.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-4.jpg; sourceTree = "<group>"; };
+		C4E66FDCCEF5B1DEC16ADE5A /* Markaryan/DemoRenders/demo-apt-5.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-5.jpg; sourceTree = "<group>"; };
+		C46FD4EB6CA75BC5757A22A5 /* Markaryan/DemoRenders/demo-apt-6.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-6.jpg; sourceTree = "<group>"; };
+		C416BD1336D227FD85F17C87 /* Markaryan/DemoRenders/demo-apt-7.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-7.jpg; sourceTree = "<group>"; };
 		C4745C3E84F1801951A2A2BE /* Markaryan/DemoRenders/demo-apt-3.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-3.jpg; sourceTree = "<group>"; };
 		C4F0393E0C75F543F462F551 /* Markaryan/DemoRenders/demo-apt-2.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-2.jpg; sourceTree = "<group>"; };
 		C40DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-1.jpg; sourceTree = "<group>"; };
@@ -586,6 +594,7 @@
 				AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */,
 				AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */,
 				AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */,
+				C27DAB17B87E66D922C49CE0 /* Markaryan/Core/DemoVilla.swift */,
 				C2A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift */,
 				C2CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift */,
 				C25DF6437110AF9F6611B455 /* Markaryan/Views/StudioPanels.swift */,
@@ -668,6 +677,9 @@
 				C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */,
 				C4C60472F885CC4BC4920D09 /* Markaryan/DemoRenders/demo-house-0.jpg */,
 				C4512882479255EDC5E57D4E /* Markaryan/DemoRenders/demo-apt-4.jpg */,
+				C4E66FDCCEF5B1DEC16ADE5A /* Markaryan/DemoRenders/demo-apt-5.jpg */,
+				C46FD4EB6CA75BC5757A22A5 /* Markaryan/DemoRenders/demo-apt-6.jpg */,
+				C416BD1336D227FD85F17C87 /* Markaryan/DemoRenders/demo-apt-7.jpg */,
 				C4745C3E84F1801951A2A2BE /* Markaryan/DemoRenders/demo-apt-3.jpg */,
 				C4F0393E0C75F543F462F551 /* Markaryan/DemoRenders/demo-apt-2.jpg */,
 				C40DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg */,
@@ -835,6 +847,9 @@
 				C38710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg in Resources */,
 				C3C60472F885CC4BC4920D09 /* Markaryan/DemoRenders/demo-house-0.jpg in Resources */,
 				C3512882479255EDC5E57D4E /* Markaryan/DemoRenders/demo-apt-4.jpg in Resources */,
+				C3E66FDCCEF5B1DEC16ADE5A /* Markaryan/DemoRenders/demo-apt-5.jpg in Resources */,
+				C36FD4EB6CA75BC5757A22A5 /* Markaryan/DemoRenders/demo-apt-6.jpg in Resources */,
+				C316BD1336D227FD85F17C87 /* Markaryan/DemoRenders/demo-apt-7.jpg in Resources */,
 				C3745C3E84F1801951A2A2BE /* Markaryan/DemoRenders/demo-apt-3.jpg in Resources */,
 				C3F0393E0C75F543F462F551 /* Markaryan/DemoRenders/demo-apt-2.jpg in Resources */,
 				C30DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg in Resources */,
@@ -1027,6 +1042,7 @@
 				AA1000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift in Sources */,
 				AA1000000000000000000D08 /* Markaryan/Core/PlanFlow.swift in Sources */,
 				AA1000000000000000000D09 /* Markaryan/Core/PlanEditor.swift in Sources */,
+				C17DAB17B87E66D922C49CE0 /* Markaryan/Core/DemoVilla.swift in Sources */,
 				C1A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift in Sources */,
 				C1CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift in Sources */,
 				C15DF6437110AF9F6611B455 /* Markaryan/Views/StudioPanels.swift in Sources */,

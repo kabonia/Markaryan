@@ -7,8 +7,7 @@ import SceneKit
 /// Демо‑проект студии «Дом в соснах»: план, дом снаружи и название.
 @MainActor enum StudioDemo {
     static func project() -> (plans: [FloorPlan], house: HouseResult?, title: String) {
-        let apartment = DemoContent.apartment()
-        return (apartment.rooms, nil, "Дом в соснах")
+        return (DemoContent.villa().rooms, nil, "Дом в соснах")
     }
 }
 
