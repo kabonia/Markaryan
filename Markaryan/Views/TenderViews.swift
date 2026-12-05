@@ -15,17 +15,17 @@ struct TenderStartButton: View {
         VStack(alignment: .leading, spacing: 4) {
             Button { Task { await start() } } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "person.3.sequence.fill").font(.title3).foregroundStyle(Theme.goldLight)
-                        .frame(width: 44, height: 44).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    GradientIconTile("person.3.sequence.fill", palette: .violet, size: 46)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(busy ? "Готовим тендер…" : "Собрать цены подрядчиков").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                         Text("Ссылка 3–5 бригадам: они впишут цену по каждой строке, вы сравните").font(.caption).foregroundStyle(.white.opacity(0.85))
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)
+                    if busy { ProgressView().tint(.white) } else { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.85)) }
                 }
                 .padding(14)
-                .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
             }
             .buttonStyle(PremiumCardPressStyle())
             .disabled(busy)
@@ -61,8 +61,7 @@ struct TendersListView: View {
                 ForEach(center.tenders) { t in
                     NavigationLink { TenderDetailView(tenderID: t.id) } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: t.winner != nil ? "checkmark.seal.fill" : "person.3.sequence.fill").font(.title3)
-                                .foregroundStyle(t.winner != nil ? Theme.success : Theme.orange).frame(width: 34)
+                            GradientIconTile(t.winner != nil ? "checkmark.seal.fill" : "person.3.sequence.fill", palette: t.winner != nil ? .green : .violet, size: 44)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(t.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                 Text(t.winner != nil ? "Подрядчик выбран: \(t.winnerBid?.name ?? "")" : "Предложений: \(t.bids.count)" + (t.bids.map(\.total).min().map { " · от \(CalculationEngine.money($0))" } ?? ""))
@@ -71,7 +70,7 @@ struct TendersListView: View {
                             Spacer()
                             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
                         }
-                        .padding(14).panelCard(18)
+                        .padding(14).softCard(radius: 20)
                     }
                     .buttonStyle(PremiumCardPressStyle())
                 }
@@ -79,7 +78,7 @@ struct TendersListView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Тендеры подрядчиков").navigationBarTitleDisplayMode(.inline)
         .refreshable { await center.refresh() }
         .task { await center.refresh() }
@@ -117,7 +116,7 @@ struct TenderDetailView: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
             }
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Тендер").navigationBarTitleDisplayMode(.inline)
         .refreshable { await center.refresh() }
         .task {
@@ -143,12 +142,14 @@ struct TenderDetailView: View {
             if t.winner == nil, let url = URL(string: t.url) {
                 ShareLink(item: url, message: Text("Здравствуйте! Прошу посчитать работы по точной смете (объёмы по 3D‑обмеру): впишите цену за единицу по строкам — это 5 минут.")) {
                     Label("Отправить ссылку подрядчикам", systemImage: "paperplane.fill").font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity).padding(12).background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous)).foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity).padding(14).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.accent)
                 }
             }
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+        .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 12)
     }
 
     private func waiting(_ t: Tender) -> some View {
@@ -157,7 +158,7 @@ struct TenderDetailView: View {
             Text("Отправьте ссылку 3–5 бригадам в WhatsApp или Telegram. Им не нужно приложение: откроется страница со сметой, они впишут цены — предложения появятся здесь сами.")
                 .font(.footnote).foregroundStyle(Theme.muted)
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
     }
 
     private func bidCard(_ b: TenderBid, in t: Tender) -> some View {
@@ -167,12 +168,12 @@ struct TenderDetailView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(b.name.tr).font(.headline)
+                    Text(b.name.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                     if let c = b.company, !c.isEmpty { Text(c).font(.caption).foregroundStyle(Theme.muted) }
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(CalculationEngine.money(b.total)).font(.system(.title3, design: .rounded, weight: .bold)).monospacedDigit()
+                    Text(CalculationEngine.money(b.total)).font(.system(.title3, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
                         .contentTransition(.numericText())
                     if b.total == best && t.bids.count > 1 { Text("дешевле всех").font(.caption2.weight(.bold)).foregroundStyle(Theme.success) }
                 }
@@ -198,7 +199,7 @@ struct TenderDetailView: View {
             .buttonStyle(PremiumPressStyle())
         }
         .padding(16)
-        .panelCard(20)
+        .softCard()
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(isWinner ? Theme.success : .clear, lineWidth: 2))
     }
 
@@ -247,7 +248,7 @@ struct TenderDetailView: View {
                 Divider()
             }
         }
-        .padding(.horizontal, 16).panelCard(18)
+        .padding(.horizontal, 16).softCard(radius: 20)
     }
 
     /// После работ: приёмка лидаром → итог в рейтинг подрядчика.
@@ -273,7 +274,7 @@ struct TenderDetailView: View {
                 Label("Рейтинг обновлён: \(Int((share * 100).rounded())) % в норме", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success)
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
     }
 
     private func acceptanceCounts(_ t: Tender) -> (total: Int, ok: Int, defects: Int) {
@@ -319,7 +320,7 @@ struct TodayStrip: View {
     var body: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Сегодня").font(.title3.bold()).foregroundStyle(Theme.ink)
+                SectionHeader("Сегодня")
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(items) { item in

@@ -29,7 +29,6 @@ struct HouseScanView: View {
 
     var body: some View {
         content
-            .preferredColorScheme(colorScheme)
             .onAppear { pending = HouseScanStore.pending() }
             .onChange(of: phase) { _, value in phaseChanged(value) }
             .onDisappear { closed() }
@@ -40,18 +39,20 @@ struct HouseScanView: View {
     }
 
     private var showsCamera: Bool { phase == .scanning || phase == .control }
-    private var colorScheme: ColorScheme { .dark }
 
     private var content: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
             if showsCamera {
+                Color.black.ignoresSafeArea()
                 HouseARContainer(recorder: recorder).ignoresSafeArea()
+            } else {
+                MeshBackground()
             }
             phaseView
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .safeAreaInset(edge: .top, spacing: 0) { header }
+                .safeAreaInset(edge: .top, spacing: 0) { if !showsCamera { header } }
         }
+        .animation(.spring(response: 0.45, dampingFraction: 0.88), value: phase)
         // На уровне всего экрана: «Мои сканы» открываются и со вступления, и после отправки.
         .sheet(isPresented: $showScans) { HouseScansView() }
         .sheet(isPresented: $showIntro) { FeatureIntroSheet(intro: .houseScan) }
@@ -94,21 +95,21 @@ struct HouseScanView: View {
         if !saved { recorder.discard() }
     }
 
+    /// Шапка светлых шагов (вступление, отправка): название капсом и стеклянные кнопки.
     private var header: some View {
-        HStack {
-            Text(title.tr).font(.headline).tracking(2)
+        HStack(spacing: 10) {
+            KickerLabel(title, icon: "house.fill")
             Spacer()
-            if phase == .scanning { TorchButton() }
             if phase == .intro {
-                Button { showIntro = true } label: { Image(systemName: "questionmark").padding(12).background(.ultraThinMaterial, in: Circle()).tapArea(2) }
-                    .accessibilityLabel("Как пользоваться")
+                CircleGlassButton("questionmark", label: "Как пользоваться") { showIntro = true }
             }
-            Button {
-                if phase == .scanning && recorder.frameCount > 0 { confirmCancel = true } else { dismiss() }
-            } label: { Image(systemName: "xmark").padding(12).background(.ultraThinMaterial, in: Circle()) }
-                .accessibilityLabel("Закрыть")
+            CircleGlassButton("xmark", label: "Закрыть") { close() }
         }
-        .padding(.horizontal, 20).padding(.top, 12)
+        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 4)
+    }
+
+    private func close() {
+        if phase == .scanning && recorder.frameCount > 0 { confirmCancel = true } else { dismiss() }
     }
 
     private var title: String {
@@ -126,27 +127,23 @@ struct HouseScanView: View {
     private var intro: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Image(systemName: "house.lodge").font(.system(size: 50, weight: .semibold)).foregroundStyle(Theme.orange)
-                    .frame(width: 96, height: 96).background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Theme.goldLight.opacity(0.5), lineWidth: 1))
-                Text("3D‑обмер дома").font(.system(.largeTitle, design: .default, weight: .bold)).tracking(-0.5)
+                Text("3D‑обмер дома").screenTitleStyle().appearStagger(index: 0)
+                HeroImageCard(image: Image("DemoPinesHero"), title: "Обойдите дом с iPhone",
+                              subtitle: "Точный 3D‑макет: стены, окна и крыша с размерами", tag: "Пример: «Дом в соснах»", height: 250)
+                    .appearStagger(index: 1)
                 StepsBar(steps: ["Участок", "Обход дома", "Макет"], current: 0, hint: "по желанию впишите участок — затем «Начать обход»")
+                    .padding(14).softCard(radius: 22)
                 FeatureGuideCard(.houseScan)
                 Text("Обойдите дом с iPhone — получите точный 3D‑макет дома с размерами стен, окон и крыши. Потом в нём можно менять крышу, фасад и окна и сразу видеть смету.")
-                    .foregroundStyle(Theme.muted)
-                accuracyNote
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                accuracyNote.appearStagger(index: 2)
                 ForEach(HouseScanPrecheck.issues(), id: \.self) { issue in
-                    Label(issue.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.gold)
+                    Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(red: 1, green: 0.95, blue: 0.85), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    Label("Днём, лучше в пасмурную погоду — без резких теней", systemImage: "sun.haze")
-                    Label("Обойдите дом по кругу в 4–8 м от стен", systemImage: "figure.walk.circle")
-                    Label("Второй круг — дальше, с поднятой камерой: крыша и фронтоны", systemImage: "house")
-                    Label("Третий круг — телефон к земле: рельеф, машины, деревья", systemImage: "mountain.2")
-                    Label("Идите медленно, 5–10 минут. Кольцо вверху покажет, что осталось", systemImage: "circle.dashed")
-                }
-                .font(.subheadline)
-                parcelCard
+                walkSteps.appearStagger(index: 3)
+                parcelCard.appearStagger(index: 4)
                 if HouseScanRecorder.isSupported {
                     PaidNote(kind: "houseScan")
                     PrimaryButton(title: "Начать обход", icon: "viewfinder") {
@@ -160,27 +157,53 @@ struct HouseScanView: View {
                     InfoNote(text: "На этом устройстве нет AR‑камеры. 3D‑обмер работает на iPhone XS и новее.")
                 }
                 if !pending.isEmpty { pendingList }
-                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.danger) }
                 HouseScansInline()
             }
-            .padding(24)
+            .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 24)
             .readableWidth()
         }
+        .scrollIndicators(.hidden)
+    }
+
+    private static let walkTips: [(String, String, IconPalette)] = [
+        ("Днём, лучше в пасмурную погоду — без резких теней", "sun.haze.fill", .amber),
+        ("Обойдите дом по кругу в 4–8 м от стен", "figure.walk.circle.fill", .blue),
+        ("Второй круг — дальше, с поднятой камерой: крыша и фронтоны", "house.fill", .violet),
+        ("Третий круг — телефон к земле: рельеф, машины, деревья", "mountain.2.fill", .green),
+        ("Идите медленно, 5–10 минут. Кольцо вверху покажет, что осталось", "circle.dashed", .teal)
+    ]
+
+    private var walkSteps: some View {
+        VStack(spacing: 0) {
+            ForEach(Self.walkTips.indices, id: \.self) { index in
+                let tip = Self.walkTips[index]
+                if index > 0 { Divider().overlay(Theme.hairline).padding(.leading, 76) }
+                HStack(spacing: 14) {
+                    GradientIconTile(tip.1, palette: tip.2, size: 46)
+                    Text(tip.0.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 11)
+            }
+        }
+        .softCard(radius: 26)
     }
 
     /// Участок по выписке ЕГРН — до скана: проверим категорию земли и вид использования.
     private var parcelCard: some View {
         Button { showParcel = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "map").font(.title3).foregroundStyle(Theme.gold)
+            HStack(spacing: 14) {
+                GradientIconTile("map.fill", palette: .green, size: 46)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(parcelTitle).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(parcelTitle).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                     Text("Площадь, категория земли и вид использования — проверим, можно ли строить").font(.caption).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.faint)
             }
-            .padding(16).panelCard(16)
+            .padding(16).softCard(radius: 22)
         }
         .buttonStyle(PremiumCardPressStyle())
         .sheet(isPresented: $showParcel) { ParcelView() }
@@ -193,34 +216,37 @@ struct HouseScanView: View {
 
     private var accuracyNote: some View {
         let lidar = HouseScanRecorder.hasLiDAR
-        return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: lidar ? "scope" : "ruler").font(.title3).foregroundStyle(Theme.gold)
+        return HStack(alignment: .top, spacing: 14) {
+            GradientIconTile(lidar ? "scope" : "ruler", palette: lidar ? .blue : .amber, size: 46)
             VStack(alignment: .leading, spacing: 4) {
-                Text(lidar ? "iPhone Pro: точность до сантиметров" : "Обычный iPhone: точность ±2–5 %").font(.subheadline.weight(.semibold))
+                Text(lidar ? "iPhone Pro: точность до сантиметров" : "Обычный iPhone: точность ±2–5 %").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 Text(lidar ? "Стены и проёмы меряет iPhone Pro, крышу — по фото и геометрии стен."
                            : "После обхода измерьте рулеткой одну стену — макет подгонится под этот размер.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
     }
 
     private var pendingList: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("НЕОТПРАВЛЕННЫЕ И В ОБРАБОТКЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            SectionHeader("Неотправленные и в обработке")
             ForEach(pending) { item in
-                HStack {
+                HStack(spacing: 14) {
+                    GradientIconTile(item.state.status == "failed" ? "exclamationmark.triangle.fill" : "icloud.and.arrow.up.fill",
+                                     palette: item.state.status == "failed" ? .pink : .slate, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.state.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.subheadline.weight(.semibold))
+                        Text(item.state.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(statusText(item.state)).font(.caption).foregroundStyle(Theme.muted)
                     }
                     Spacer()
                     if item.state.status == "local" || item.state.status == "uploading" {
                         Button("Отправить") { Task { await upload(folder: item.folder, frames: item.state.frames) } }
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentTint, in: Capsule())
                     }
                 }
-                .padding(14).panelCard(14)
+                .padding(14).softCard(radius: 20)
                 .contextMenu {
                     Button(role: .destructive) {
                         try? FileManager.default.removeItem(at: item.folder)
@@ -246,58 +272,62 @@ struct HouseScanView: View {
 
     private var scanningOverlay: some View {
         VStack(spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                CoverageRing(coverage: recorder.coverage).frame(width: 84, height: 84)
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(recorder.hint.text.tr, systemImage: recorder.hint.icon)
-                        .onChange(of: recorder.hint) { _, hint in voice.say(hint) }
-                        .onAppear { voice.prepare(); voice.say(recorder.hint) }
-                        .onDisappear { voice.stop() }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        .animation(.easeInOut(duration: 0.2), value: recorder.hint)
-                    Text("Стены \(Int(recorder.coverage.wallShare * 100)) % · крыша \(Int(recorder.coverage.roofShare * 100)) %")
-                        .font(.caption).foregroundStyle(.white.opacity(0.8))
-                    Text("\(recorder.frameCount) кадров · \(HouseScanUploader.mb(recorder.bytesWritten))")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.7))
-                    HouseScanDistanceChip(meters: recorder.distance)
-                }
-                Spacer(minLength: 0)
-                HouseScanMiniMap(wallPoints: recorder.wallPoints, track: recorder.track, here: recorder.here)
-                    .frame(width: 92, height: 92)
+            ScanHUDTopBar(title: "Обход дома",
+                          subtitle: String(format: "%lld кадров · %@".tr, recorder.frameCount, HouseScanUploader.mb(recorder.bytesWritten)),
+                          recording: recorder.recording, progress: recorder.coverage.total, onClose: { close() }) {
+                CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showIntro = true }
             }
-            .padding(12).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .padding(.horizontal, 10).padding(.top, 10)
+            HStack(spacing: 8) {
+                HouseScanDistanceChip(meters: recorder.distance)
+                Spacer()
+                TorchButton()
+            }
+            ScanCoachPill(text: recorder.hint.text, icon: recorder.hint.icon)
+                .onChange(of: recorder.hint) { _, hint in voice.say(hint) }
+                .onAppear { voice.prepare(); voice.say(recorder.hint) }
+                .onDisappear { voice.stop() }
+                .padding(.horizontal, 6)
             Spacer()
-            Button { recorder.markBlocked() } label: {
-                Label("Сторона недоступна", systemImage: "hand.raised").font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 9).background(.ultraThinMaterial, in: Capsule())
-            }
-            .disabled(recorder.coverage.current == nil)
             if recorder.blockedLimitReached {
-                Text("Недоступной может быть не больше трети дома — остальное нужно снять.").font(.caption).foregroundStyle(.white)
-                    .padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.5), in: Capsule())
+                hudNote("Недоступной может быть не больше трети дома — остальное нужно снять.")
+            }
+            if !enoughCoverage && recorder.frameCount >= 10 {
+                hudNote("Снято меньше 60 % — макет будет неполным")
+            }
+            HStack(spacing: 8) {
+                ScanPercentChip(title: "Стены", value: recorder.coverage.wallShare, icon: "square.grid.3x3.fill")
+                ScanPercentChip(title: "Крыша", value: recorder.coverage.roofShare, icon: "house.fill")
+                Spacer(minLength: 0)
+            }
+            HStack(alignment: .bottom, spacing: 12) {
+                ScanMapCard {
+                    HStack(spacing: 8) {
+                        CoverageRing(coverage: recorder.coverage).frame(width: 84, height: 84)
+                        HouseScanMiniMap(wallPoints: recorder.wallPoints, track: recorder.track, here: recorder.here)
+                            .frame(width: 92, height: 92)
+                    }
+                }
+                Spacer()
+                ScanShutterButton(title: "Готово", dimmed: !enoughCoverage) { finishScan() }
+                    .disabled(recorder.frameCount < 10)
             }
             HStack(spacing: 10) {
-                Button { recorder.recording ? recorder.pause() : recorder.start() } label: {
-                    Label(recorder.recording ? "Пауза" : "Дальше", systemImage: recorder.recording ? "pause.fill" : "play.fill")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity).padding(.vertical, 14).background(.ultraThinMaterial, in: Capsule())
+                ScanHUDButton(title: recorder.recording ? "Пауза" : "Дальше", icon: recorder.recording ? "pause.fill" : "play.fill") {
+                    recorder.recording ? recorder.pause() : recorder.start()
                 }
-                Button { finishScan() } label: {
-                    Label("Готово", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity).padding(.vertical, 14)
-                        .background(doneFill, in: Capsule())
-                }
-                .disabled(recorder.frameCount < 10)
-            }
-            .padding(.horizontal, 16).padding(.bottom, 28)
-            if !enoughCoverage && recorder.frameCount >= 10 {
-                Text("Снято меньше 60 % — макет будет неполным").font(.caption).foregroundStyle(.white.opacity(0.85)).padding(.bottom, 12)
+                ScanHUDButton(title: "Сторона недоступна", icon: "hand.raised") { recorder.markBlocked() }
+                    .disabled(recorder.coverage.current == nil)
             }
         }
+        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: recorder.hint)
     }
 
-    private var doneFill: Color { enoughCoverage ? Theme.orange : Theme.orange.opacity(0.45) }
+    private func hudNote(_ text: String) -> some View {
+        Text(text.tr).font(.caption.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .glassSurface(in: Capsule(), tone: .dark)
+    }
 
     private var controlHint: String {
         HouseScanRecorder.hasLiDAR
@@ -319,11 +349,10 @@ struct HouseScanView: View {
         let walls = Int(recorder.coverage.wallShare * 100)
         let roof = Int(recorder.coverage.roofShare * 100)
         let short = walls < 85 || roof < 50
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: short ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
-                    .foregroundStyle(short ? Theme.gold : Theme.success)
-                Text("Снято: стены \(walls) %, крыша \(roof) %").font(.subheadline.weight(.semibold))
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                GradientIconTile(short ? "exclamationmark.triangle.fill" : "checkmark.seal.fill", palette: short ? .amber : .green, size: 42)
+                Text("Снято: стены \(walls) %, крыша \(roof) %").font(.cardTitleSmall).foregroundStyle(Theme.ink)
             }
             Text("Кадров: \(recorder.frameCount) · снимков крыши: \(recorder.stillCount) · смазанных отброшено: \(recorder.rejectedBlurry)")
                 .font(.caption).foregroundStyle(Theme.muted)
@@ -334,7 +363,7 @@ struct HouseScanView: View {
                     .buttonStyle(PremiumPressStyle())
             }
         }
-        .padding(14).background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(14).softCard(radius: 20)
     }
 
     private func resumeScan() {
@@ -344,29 +373,38 @@ struct HouseScanView: View {
     }
 
     private var controlStep: some View {
-        VStack {
+        VStack(spacing: 12) {
+            ScanHUDTopBar(title: "Контрольный размер", subtitle: String(format: "%lld кадров · %@".tr, recorder.frameCount, HouseScanUploader.mb(recorder.bytesWritten)), recording: false, onClose: { close() })
+                .padding(.horizontal, 14).padding(.top, 6)
             Spacer()
             VStack(alignment: .leading, spacing: 14) {
                 scanSummary
-                Text(HouseScanRecorder.hasLiDAR ? "Контрольный размер (по желанию)" : "Измерьте рулеткой одну стену")
-                    .font(.headline)
-                Text(controlHint)
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                HStack(spacing: 12) {
+                    GradientIconTile("ruler", palette: .blue, size: 42)
+                    Text(HouseScanRecorder.hasLiDAR ? "Контрольный размер (по желанию)" : "Измерьте рулеткой одну стену")
+                        .font(.cardTitle).foregroundStyle(Theme.ink)
+                }
+                Text(controlHint).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 TextField("Например, 9,42", text: $controlText)
-                    .keyboardType(.decimalPad).padding(14).background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+                    .keyboardType(.decimalPad).font(.body.monospacedDigit()).padding(14).fieldSurface(14, focused: !controlText.isEmpty)
                 if recorder.hasBlocked {
                     Text("Недоступная сторона: если знаете её длину (техпаспорт, замер изнутри + толщина стен) — впишите, сверим с достроенной.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     TextField("Длина недоступной стороны, м (необязательно)", text: $blockedText)
-                        .keyboardType(.decimalPad).padding(14).background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+                        .keyboardType(.decimalPad).padding(14).fieldSurface(14, focused: !blockedText.isEmpty)
                 }
                 PrimaryButton(title: "Отправить на обработку", icon: "icloud.and.arrow.up") { Task { await sendScan() } }
                 if HouseScanRecorder.hasLiDAR {
-                    Button("Без размера") { controlText = ""; Task { await sendScan() } }.font(.subheadline).frame(maxWidth: .infinity)
+                    Button("Без размера") { controlText = ""; Task { await sendScan() } }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(maxWidth: .infinity, minHeight: 36)
                 }
-                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.danger) }
             }
-            .padding(20).background(Theme.background, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(12)
+            .padding(20)
+            .glassCard(radius: 30)
+            .padding(.horizontal, 12).padding(.bottom, 8)
+            .readableWidth(600)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
@@ -421,31 +459,58 @@ struct HouseScanView: View {
     private var uploading: some View {
         VStack(spacing: 18) {
             Spacer()
-            ProgressView(value: uploadShare).tint(Theme.orange).padding(.horizontal, 40)
-            Text(uploadText).font(.subheadline.monospacedDigit())
+            ProgressRing(progress: uploadShare, size: 132, lineWidth: 9, caption: "загрузка")
+            Text(uploadText).font(.headline.monospacedDigit()).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                .contentTransition(.numericText())
             Text("Не закрывайте приложение до конца загрузки. Если связь пропадёт — продолжим с того же места.")
                 .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.horizontal, 30)
             Spacer()
         }
+        .padding(24)
     }
 
     private var sent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Spacer()
-            Image(systemName: "checkmark.seal.fill").font(.system(size: 54)).foregroundStyle(Theme.success)
-            Text("Скан на обработке").font(.system(.title, design: .default, weight: .bold))
-            Text(resultText ?? "Макет будет готов через несколько минут.").foregroundStyle(Theme.muted)
-            Text("Можно не уходить: как только макет будет готов, он откроется здесь — с размерами, сметой и визуализацией.")
-                .font(.footnote).foregroundStyle(Theme.muted)
-            HouseScansInline()
-            Button("Закрыть") { dismiss() }.font(.subheadline).frame(maxWidth: .infinity)
-            Spacer()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                GradientIconTile("checkmark.seal.fill", palette: .green, size: 72)
+                    .symbolEffect(.bounce, value: phase)
+                    .padding(.top, 20)
+                Text("Скан на обработке").screenTitleStyle()
+                Text(resultText ?? "Макет будет готов через несколько минут.").font(.body).foregroundStyle(Theme.muted)
+                Text("Можно не уходить: как только макет будет готов, он откроется здесь — с размерами, сметой и визуализацией.")
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                HouseScansInline()
+                Button { dismiss() } label: { SecondaryActionLabel(title: "Закрыть", icon: "xmark") }
+                    .buttonStyle(PremiumPressStyle())
+            }
+            .padding(24)
+            .readableWidth()
         }
-        .padding(24)
     }
 }
 
-/// Кольцо покрытия: внешнее кольцо — стены, внутреннее — крыша; белая риска — где вы сейчас.
+/// Процент снятого (стены, крыша) на тёмном стекле HUD.
+struct ScanPercentChip: View {
+    let title: String
+    let value: Double
+    let icon: String
+
+    var body: some View {
+        let percent = Int((min(1, max(0, value)) * 100).rounded())
+        HStack(spacing: 7) {
+            Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(.white)
+                .frame(width: 26, height: 26).background(Theme.accentGradient, in: Circle())
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+            Text("\(percent) %").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.7))
+                .contentTransition(.numericText(value: Double(percent)))
+        }
+        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+        .glassSurface(in: Capsule(), tone: .dark)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: percent)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct CoverageRing: View {
     let coverage: HouseCoverage
 
@@ -465,7 +530,7 @@ struct CoverageRing: View {
                     context.stroke(path, with: .color(values[i] > 0 ? color : .white.opacity(0.18)), style: StrokeStyle(lineWidth: width, lineCap: .butt))
                 }
             }
-            ring(coverage.walls, outer: radius, width: radius * 0.22, color: Theme.orange)
+            ring(coverage.walls, outer: radius, width: radius * 0.22, color: Theme.mint)
             ring(coverage.roof, outer: radius * 0.74, width: radius * 0.16, color: Theme.goldLight)
             if let current = coverage.current {
                 let angle = (Double(current) + 0.5) * step

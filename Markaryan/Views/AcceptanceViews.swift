@@ -288,12 +288,14 @@ struct FlatnessScanView: View {
         // Крестик всегда на месте — сверху поверх камеры и результата.
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack {
-                Text("РОВНОСТЬ ЛИДАРОМ").font(.headline).tracking(2).foregroundStyle(.white).shadow(radius: 4)
-                Spacer()
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.headline).foregroundStyle(.white).padding(12).background(.black.opacity(0.45), in: Circle())
+                HStack(spacing: 8) {
+                    LiveDot()
+                    Text("Ровность лидаром").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                 }
-                .accessibilityLabel("Закрыть")
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .glassSurface(in: Capsule(), tone: .dark)
+                Spacer()
+                CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }
             }
             .padding(.horizontal, 20).padding(.top, 6)
         }
@@ -301,8 +303,8 @@ struct FlatnessScanView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Поверхность", selection: $surface) { ForEach(SurfaceKind.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.menu)
-            TextField("Комната, например «Кухня»", text: $room).padding(10).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10))
+            Picker("Поверхность", selection: $surface) { ForEach(SurfaceKind.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.menu).tint(Theme.accent)
+            TextField("Комната, например «Кухня»", text: $room).foregroundStyle(Theme.ink).padding(12).fieldSurface(14)
             Text("Встаньте в 1–1,5 м, направьте телефон прямо на \(surface.isFloor ? "пол" : surface == .ceiling ? "потолок" : "стену"), держите неподвижно 1 секунду.")
                 .font(.caption).foregroundStyle(Theme.muted)
             if failed { Text("Не хватило точек глубины: подойдите ближе, включите свет, не двигайте телефон.").font(.caption).foregroundStyle(Theme.danger) }
@@ -317,7 +319,7 @@ struct FlatnessScanView: View {
             }
             .disabled(measuring)
         }
-        .padding(18).background(Theme.background.opacity(0.96), in: RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(12)
+        .padding(18).glassCard(radius: Theme.Radius.sheet).padding(12)
     }
 
     private func resultCard(_ r: FlatnessResult) -> some View {
@@ -343,7 +345,10 @@ struct FlatnessScanView: View {
             }
             .buttonStyle(PremiumPressStyle())
         }
-        .padding(16).background(Theme.background.opacity(0.97), in: RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(12)
+        .foregroundStyle(Theme.ink)
+        .padding(16).background(Theme.panel.opacity(0.97), in: RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
+        .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 12)
+        .padding(12)
     }
 
     private func fmt(_ v: Double) -> String { ParcelRules.format(v, digits: 1) }
@@ -432,7 +437,7 @@ struct AcceptanceView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Приёмка").navigationBarTitleDisplayMode(.inline).featureIntro(.acceptance)
         .onAppear { acceptance.load(object: store.inObject ? store.activeProjectID : nil) }
         .fullScreenCover(isPresented: $scanning) {
@@ -452,19 +457,27 @@ struct AcceptanceView: View {
     }
 
     private var hero: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: -10) {
+                GradientIconTile("ruler.fill", palette: .blue, size: 46)
+                GradientIconTile("camera.fill", palette: .amber, size: 46)
+                GradientIconTile("checkmark.seal.fill", palette: .green, size: 46)
+            }
+            .padding(.bottom, 4)
             Text("ПРИЁМКА БЕЗ ПРИЁМЩИКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.goldLight)
-            Text("Проверьте ремонт или новостройку сами").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(.white)
+            Text("Проверьте ремонт или новостройку сами").font(.system(.title2, design: .default, weight: .heavy)).tracking(-0.5).foregroundStyle(.white)
             Text("iPhone Pro меряет ровность стен и пола по нормам СП и рисует карту отклонений. ИИ находит дефекты на фото. В конце — акт осмотра с фото и нормами для застройщика или бригады.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+        .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 12)
     }
 
     private var tools: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Комната, например «Ванная»", text: $room).padding(12).background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
+            TextField("Комната, например «Ванная»", text: $room).foregroundStyle(Theme.ink).padding(14).softCard(radius: 16)
             if HouseScanRecorder.hasLiDAR {
                 Button { scanning = true } label: {
                     AppTabRow(icon: "ruler.fill", title: "Ровность стен и пола — iPhone Pro", subtitle: "Цветная карта горбов и ям, просвет и вертикаль в мм против нормы")
@@ -484,13 +497,13 @@ struct AcceptanceView: View {
 
     private var howTo: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("КАК ПРОВЕРИТЬ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            SectionHeader("Как проверить", inCard: true)
             Label("Впишите комнату и измерьте каждую стену, пол и потолок — по одному замеру на участок 1–1,5 м", systemImage: "1.circle.fill")
             Label("Снимите вблизи всё подозрительное: швы плитки, углы, окна, двери, стыки — ИИ отметит дефекты на фото", systemImage: "2.circle.fill")
             Label("Нажмите «Акт осмотра» — PDF с фото, мм и пунктами норм. Замечания одной кнопкой станут задачами бригаде", systemImage: "3.circle.fill")
         }
-        .font(.footnote).foregroundStyle(Theme.ink)
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .font(.footnote).foregroundStyle(Theme.ink).symbolRenderingMode(.hierarchical).tint(Theme.accent)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
     private var summary: some View {
@@ -506,19 +519,19 @@ struct AcceptanceView: View {
         ForEach(acceptance.checks) { check in
             HStack(alignment: .top, spacing: 12) {
                 if let image = acceptance.image(check) {
-                    Image(uiImage: image).resizable().scaledToFill().frame(width: 74, height: 74).clipShape(RoundedRectangle(cornerRadius: 10))
+                    Image(uiImage: image).resizable().scaledToFill().frame(width: 78, height: 78).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Image(systemName: check.ok ? "checkmark.circle.fill" : check.fixed ? "checkmark.circle" : "exclamationmark.circle.fill")
                             .foregroundStyle(check.ok ? Theme.success : check.fixed ? Theme.muted : Theme.danger)
-                        Text(check.title.tr).font(.subheadline.weight(.semibold)).strikethrough(check.fixed)
+                        Text(check.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).strikethrough(check.fixed)
                     }
                     Text("\(check.room) · \(check.detail)").font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     Text(check.norm.tr).font(.caption2).foregroundStyle(Theme.gold).lineLimit(2)
                 }
             }
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
             .contextMenu {
                 if !check.ok { Button { acceptance.toggleFixed(check.id) } label: { Label(check.fixed ? "Не исправлено" : "Исправлено", systemImage: "checkmark") } }
                 Button(role: .destructive) { acceptance.remove(check.id) } label: { Label("Удалить", systemImage: "trash") }

@@ -15,12 +15,14 @@ struct UserMaterialTile: View {
                 if let image = UserMaterialFiles.image(material.key) { Image(uiImage: image).resizable().scaledToFill() } else { Theme.panelRaised }
             }
             .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(selected ? Theme.gold : Theme.stroke, lineWidth: selected ? 3 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 3 : 1))
             .overlay(alignment: .topTrailing) {
                 Image(systemName: "person.crop.square.fill").font(.system(size: 11)).foregroundStyle(Theme.onAccent)
-                    .padding(3).background(Theme.orange, in: Circle()).offset(x: 4, y: -4)
+                    .padding(3).background(Theme.accentGradient, in: Circle()).offset(x: 4, y: -4)
             }
+            .scaleEffect(selected ? 1.04 : 1)
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selected)
             Text(material.name.tr).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.center).frame(width: size + 12)
         }
@@ -33,10 +35,10 @@ struct AddUserMaterialTile: View {
     var size: CGFloat = 54
     var body: some View {
         VStack(spacing: 4) {
-            Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(Theme.orange)
+            Image(systemName: "plus").font(.title3.weight(.bold)).foregroundStyle(Theme.accent)
                 .frame(width: size, height: size)
-                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.orange.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.accent.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
             Text("Свой материал").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.center).frame(width: size + 12)
         }
@@ -89,8 +91,10 @@ struct UserMaterialEditor: View {
                     StepCard(number: 1, title: "Фото образца") {
                         if let image {
                             Image(uiImage: UserMaterialStore.prepare(image) ?? image).resizable().scaledToFit()
-                                .frame(maxWidth: 220).frame(maxWidth: .infinity)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .frame(maxWidth: 240).frame(maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .shadow(color: Theme.raisedShadow, radius: 16, y: 10)
+                                .transition(.scale(scale: 0.95).combined(with: .opacity))
                             Text("Возьмём квадрат из середины кадра.").font(.caption).foregroundStyle(Theme.muted)
                         } else {
                             Text("Плитка, обои, ламинат, ткань — снимите прямо, при ровном свете, без бликов; в кадре — только материал. Подойдёт и картинка с сайта магазина.")
@@ -106,7 +110,7 @@ struct UserMaterialEditor: View {
                     if image != nil {
                         StepCard(number: 2, title: "Название и размер") {
                             TextField("Название, например «Плитка Kerama 30×60»", text: $name)
-                                .focused($typing).padding(12).background(Theme.background, in: RoundedRectangle(cornerRadius: 12))
+                                .focused($typing).padding(12).fieldSurface(14, focused: typing)
                             Text("Для чего").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                             HStack(spacing: 8) {
                                 ForEach(UserMaterial.Use.allCases) { option in
@@ -114,10 +118,11 @@ struct UserMaterialEditor: View {
                                     Button { Haptics.tap(); if on { uses.remove(option) } else { uses.insert(option) } } label: {
                                         Label(option.title.tr, systemImage: on ? "checkmark.circle.fill" : "circle").font(.subheadline.weight(.semibold))
                                             .padding(.horizontal, 12).padding(.vertical, 8)
-                                            .background(on ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: Capsule())
-                                            .overlay(Capsule().strokeBorder(on ? Theme.gold : .clear, lineWidth: 1.5))
+                                            .background(on ? Theme.accentTint : Theme.panelRaised, in: Capsule())
+                                            .overlay(Capsule().strokeBorder(on ? Theme.accent : .clear, lineWidth: 1.5))
+                                            .contentTransition(.symbolEffect(.replace))
                                     }
-                                    .buttonStyle(.plain).foregroundStyle(Theme.ink)
+                                    .buttonStyle(.pressScale).foregroundStyle(on ? Theme.accent : Theme.ink)
                                 }
                             }
                             Text("Размер одного куска (плитки, доски) или повтора рисунка, см").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
@@ -128,7 +133,7 @@ struct UserMaterialEditor: View {
                                             Text(preset.title.tr).font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 7).tapArea(7, .vertical)
                                                 .background(Theme.panelRaised, in: Capsule())
                                         }
-                                        .buttonStyle(.plain).foregroundStyle(Theme.ink)
+                                        .buttonStyle(.pressScale).foregroundStyle(Theme.ink)
                                     }
                                 }
                             }
@@ -150,7 +155,8 @@ struct UserMaterialEditor: View {
                 .readableWidth()
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.background)
+            .screenBackground(mesh: false)
+            .animation(.spring(response: 0.45, dampingFraction: 0.86), value: image != nil)
             .navigationTitle("Свой материал").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
             .onAppear { if uses.isEmpty { uses = [use] } }
@@ -166,7 +172,7 @@ struct UserMaterialEditor: View {
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
         TextField(title, text: text).keyboardType(.decimalPad).focused($typing)
-            .padding(12).background(Theme.background, in: RoundedRectangle(cornerRadius: 12))
+            .padding(12).fieldSurface()
     }
 
     private func save() {
@@ -182,6 +188,10 @@ struct UserMaterialEditor: View {
 
 /// Библиотека: все свои материалы, добавить, удалить.
 struct UserMaterialsView: View {
+    /// Пустая библиотека: плитка, обои, ламинат, ткань — объёмными значками.
+    private static let emptyTiles: [(String, IconPalette)] = [
+        ("square.grid.3x3.fill", .amber), ("rectangle.split.3x1.fill", .pink), ("square.stack.3d.up.fill", .teal), ("sofa.fill", .violet),
+    ]
     @ObservedObject private var store = UserMaterialStore.shared
     @State private var adding = false
     @State private var confirmDelete: UserMaterial?
@@ -191,28 +201,37 @@ struct UserMaterialsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 StepsBar(steps: ["Добавьте образец", "Выберите в «Отделке»", "Смотрите в 3D"], current: store.items.isEmpty ? 0 : 1,
                          hint: store.items.isEmpty ? "сфотографируйте плитку, обои или ламинат" : "откройте комнату → «Отделка» или «Мебель» — ваши материалы там")
-                Button { adding = true } label: { SecondaryActionLabel(title: "Добавить материал: фото или камера", icon: "plus.circle") }
-                    .buttonStyle(PremiumPressStyle())
+                PrimaryButton(title: "Добавить материал: фото или камера", icon: "plus.circle.fill") { adding = true }
                 if store.items.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(Array(Self.emptyTiles.enumerated()), id: \.offset) { index, item in
+                            GradientIconTile(item.0, palette: item.1, size: 56)
+                                .frame(maxWidth: .infinity)
+                                .appearStagger(index: index, step: 0.06)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                    .accessibilityHidden(true)
                     InfoNote(text: "Свои материалы — это образцы, которые вы выбрали в магазине: плитка, обои, ламинат, ткань. Укажите размер куска — в 3D он будет настоящего размера; с ценой — посчитаем стоимость на комнату.")
                 } else {
                     LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-                        ForEach(store.items) { material in
+                        ForEach(Array(store.items.enumerated()), id: \.element.id) { index, material in
                             VStack(alignment: .leading, spacing: 6) {
                                 Group {
                                     if let image = UserMaterialFiles.image(material.key) { Image(uiImage: image).resizable().scaledToFill() } else { Theme.panelRaised }
                                 }
-                                .frame(height: 120).frame(maxWidth: .infinity)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .frame(height: 150).frame(maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 Text(material.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                                 Text(material.sizeText + " · " + material.uses.map { $0.title.tr }.joined(separator: ", "))
                                     .font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
                                 if let price = material.pricePerM2 {
-                                    Text(CalculationEngine.money(price) + " / " + "м²".tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.gold)
+                                    Text(CalculationEngine.money(price) + " / " + "м²".tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                                 }
                             }
                             .padding(10)
-                            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .softCard(radius: Theme.Radius.card)
+                            .appearStagger(index: index)
                             .contextMenu {
                                 Button(role: .destructive) { confirmDelete = material } label: { Label("Удалить", systemImage: "trash") }
                             }
@@ -224,7 +243,7 @@ struct UserMaterialsView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground()
         .navigationTitle("Мои материалы").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $adding) { UserMaterialEditor(use: .wall) }
         .confirmationDialog("Удалить материал? В комнатах, где он выбран, будет обычная отделка.", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {

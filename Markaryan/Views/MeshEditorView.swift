@@ -51,7 +51,8 @@ import simd
 
     init(url: URL) {
         mesh = EditableMesh(url: url)
-        scene.background.contents = UIColor(red: 0.075, green: 0.08, blue: 0.095, alpha: 1)
+        // Светлая «студия»: модель на мягком сером фоне, как остальные 3D‑экраны.
+        scene.background.contents = UIColor(red: 0.925, green: 0.933, blue: 0.953, alpha: 1)
         if let mesh {
             content = mesh.node()
             scene.rootNode.addChildNode(content)
@@ -214,7 +215,7 @@ struct MeshEditorSceneView: UIViewRepresentable {
         view.scene = model.scene
         view.autoenablesDefaultLighting = true
         view.antialiasingMode = .multisampling4X
-        view.backgroundColor = UIColor(red: 0.075, green: 0.08, blue: 0.095, alpha: 1)
+        view.backgroundColor = UIColor(red: 0.925, green: 0.933, blue: 0.953, alpha: 1)
         view.defaultCameraController.interactionMode = .orbitTurntable
         view.defaultCameraController.inertiaEnabled = true
         if let mesh = model.mesh {
@@ -277,11 +278,14 @@ struct MeshEditorView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.075, green: 0.08, blue: 0.095).ignoresSafeArea()
+            LinearGradient(colors: [Theme.meshBase, Color(red: 0.89, green: 0.9, blue: 0.925)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             if model.mesh != nil {
                 MeshEditorSceneView(model: model, tool: tool, pixels: pixels).ignoresSafeArea()
             } else {
-                Text("Модель не открылась для правки.").foregroundStyle(.white)
+                VStack(spacing: 12) {
+                    GradientIconTile("cube.transparent", palette: .slate, size: 64)
+                    Text("Модель не открылась для правки.").font(.headline).foregroundStyle(Theme.ink)
+                }
             }
             VStack(spacing: 0) {
                 topBar
@@ -295,82 +299,100 @@ struct MeshEditorView: View {
         }
         .onChange(of: cut) { _, value in model.previewCut(value) }
         .onChange(of: tool) { _, value in if value != .cut { cut = 0; model.previewCut(0) } }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: tool)
     }
 
     private var topBar: some View {
-        HStack {
-            Button("Отмена") { if model.changed { confirmDiscard = true } else { dismiss() } }
-                .font(.headline).foregroundStyle(.white)
-                .padding(.horizontal, 14).padding(.vertical, 9).background(.black.opacity(0.45), in: Capsule())
+        HStack(spacing: 10) {
+            Button { if model.changed { confirmDiscard = true } else { dismiss() } } label: {
+                Text("Отмена").font(.headline).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 16).frame(minHeight: 44)
+                    .glassSurface(in: Capsule(), interactive: true)
+            }
+            .buttonStyle(.pressScale)
             Spacer()
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                .padding(.horizontal, 14).frame(minHeight: 36)
+                .glassSurface(in: Capsule())
             Spacer()
-            Button("Сохранить") { save() }
-                .font(.headline).foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 14).padding(.vertical, 9).background(Theme.accentGradient, in: Capsule())
-                .disabled(!model.changed).opacity(model.changed ? 1 : 0.5)
+            Button { save() } label: {
+                Text("Сохранить").font(.headline).foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 16).frame(minHeight: 44)
+                    .background(Theme.accentGradient, in: Capsule())
+                    .shadow(color: Theme.accent.opacity(model.changed ? 0.35 : 0), radius: 8, x: 0, y: 5)
+            }
+            .buttonStyle(.pressScale)
+            .disabled(!model.changed).opacity(model.changed ? 1 : 0.5)
         }
         .padding(.horizontal, 14).padding(.top, 8)
     }
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let failed {
-                Label(failed.tr, systemImage: "exclamationmark.triangle").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
-            } else if let notice = model.notice {
-                Label(notice.tr, systemImage: "checkmark.circle").font(.caption.weight(.semibold)).foregroundStyle(Theme.goldLight)
-            } else {
-                Text(tool.hint.tr).font(.caption).foregroundStyle(.white.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+            Group {
+                if let failed {
+                    Label(failed.tr, systemImage: "exclamationmark.triangle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                } else if let notice = model.notice {
+                    Label(notice.tr, systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                } else {
+                    Text(tool.hint.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .transition(.opacity)
             switch tool {
             case .erase, .patch:
                 HStack(spacing: 10) {
-                    Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.white.opacity(0.7))
-                    Slider(value: $brush, in: 0...1).tint(Theme.goldLight)
-                    Image(systemName: "circle.fill").font(.system(size: 18)).foregroundStyle(.white.opacity(0.7))
+                    Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(Theme.muted)
+                    Slider(value: $brush, in: 0...1).tint(Theme.accent)
+                    Image(systemName: "circle.fill").font(.system(size: 18)).foregroundStyle(Theme.muted)
                 }
                 .accessibilityLabel("Размер кисти")
                 if tool == .patch {
                     Button { model.fillAllHoles() } label: { chip("Замазать все небольшие дыры", icon: "bandage.fill") }
+                        .buttonStyle(.pressScale)
                 }
             case .cut:
-                Slider(value: $cut, in: 0...0.6).tint(.green).accessibilityLabel("Высота среза")
+                Slider(value: $cut, in: 0...0.6).tint(Theme.success).accessibilityLabel("Высота среза")
                 Button { model.applyCut(cut); cut = 0 } label: { chip("Срезать всё ниже плоскости", icon: "scissors") }
+                    .buttonStyle(.pressScale)
                     .disabled(cut <= 0).opacity(cut <= 0 ? 0.5 : 1)
             case .look:
                 EmptyView()
             }
             HStack(spacing: 8) {
-                ForEach(MeshEditorModel.Tool.allCases) { item in
-                    Button { tool = item; model.notice = nil; Haptics.tap() } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: item.icon).font(.headline)
-                            Text(item.title.tr).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                ForEach(Array(MeshEditorModel.Tool.allCases.enumerated()), id: \.element.id) { index, item in
+                    Button { tool = item; model.notice = nil; Haptics.selection() } label: {
+                        VStack(spacing: 6) {
+                            GradientIconTile(item.icon, palette: IconPalette.cycle(index), size: 38, selected: tool == item)
+                            Text(item.title.tr).font(.caption2.weight(.semibold)).foregroundStyle(tool == item ? Theme.accent : Theme.ink)
+                                .lineLimit(1).minimumScaleFactor(0.7)
                         }
-                        .frame(maxWidth: .infinity).padding(.vertical, 9)
-                        .foregroundStyle(tool == item ? Theme.onAccent : .white)
-                        .background(tool == item ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.1)), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .accessibilityAddTraits(tool == item ? .isSelected : [])
                 }
             }
             HStack(spacing: 8) {
                 Button { model.removeDebris() } label: { chip("Убрать мусор", icon: "sparkles") }
+                    .buttonStyle(.pressScale)
                 Button { model.undo() } label: { chip("Отменить", icon: "arrow.uturn.backward") }
+                    .buttonStyle(.pressScale)
                     .disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.5)
             }
         }
         .padding(16)
-        .background(.ultraThinMaterial.opacity(0.9), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .environment(\.colorScheme, .dark)
+        .glassCard(radius: 28)
         .padding(.horizontal, 10).padding(.bottom, 10)
+        .readableWidth(620)
     }
 
     private func chip(_ text: String, icon: String) -> some View {
-        Label(text.tr, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(.white)
-            .frame(maxWidth: .infinity).padding(.vertical, 10)
-            .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        Label(text.tr, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func save() {

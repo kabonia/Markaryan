@@ -12,14 +12,15 @@ struct ProposalProfileView: View {
                 HStack(spacing: 14) {
                     Group {
                         if let logo = store.logo {
-                            Image(uiImage: logo).resizable().scaledToFit()
+                            Image(uiImage: logo).resizable().scaledToFit().padding(6)
                         } else {
-                            Image(systemName: "building.2").font(.title2).foregroundStyle(Theme.muted)
+                            GradientIconTile("building.2.fill", palette: .slate, size: 56)
                         }
                     }
                     .frame(width: 56, height: 56)
-                    // Логотип показываем на белом, как он ляжет на лист КП; пустая плашка — тихая графитовая.
-                    .background(store.profile.hasLogo ? Theme.paper : Theme.panelRaised.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                    // Логотип показываем на белом, как он ляжет на лист КП.
+                    .background(store.profile.hasLogo ? Theme.paper : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(store.profile.hasLogo ? Theme.stroke : Color.clear, lineWidth: 1))
                     VStack(alignment: .leading, spacing: 6) {
                         PhotosPicker(selection: $logoItem, matching: .images) {
                             Text(store.logo == nil ? "Добавить логотип" : "Заменить логотип")
@@ -73,6 +74,9 @@ struct ProposalProfileView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .tint(Theme.accent)
         .navigationTitle("Реквизиты для КП")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: logoItem) { _, item in
@@ -111,6 +115,16 @@ struct ProposalExportSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    HStack(spacing: 14) {
+                        GradientIconTile("doc.richtext.fill", palette: .blue, size: 52)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(result.title.tr).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(2)
+                            Text(CalculationEngine.money(result.totals.typical.total)).font(.system(.title3, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
                 Section("Предложение") {
                     LabeledContent("Номер") { TextField("Номер", text: $details.number).multilineTextAlignment(.trailing) }
                     TextField("Заказчик: ФИО или компания", text: $details.client)
@@ -125,7 +139,10 @@ struct ProposalExportSheet: View {
                 }
                 Section {
                     NavigationLink { ProposalProfileView() } label: {
-                        Label(store.profile.isFilled ? store.profile.company : "Указать свои реквизиты", systemImage: "building.2")
+                        HStack(spacing: 12) {
+                            GradientIconTile("building.2.fill", palette: store.profile.isFilled ? .green : .slate, size: 34)
+                            Text(store.profile.isFilled ? store.profile.company : "Указать свои реквизиты".tr).foregroundStyle(Theme.ink)
+                        }
                     }
                 } header: {
                     Text("Исполнитель")
@@ -135,21 +152,24 @@ struct ProposalExportSheet: View {
                          : "Сейчас в шапке «\(Brand.name)». Впишите свою компанию — оформление останется тем же.")
                 }
                 Section {
-                    Button {
+                    PrimaryButton(title: "Сформировать PDF", icon: "doc.richtext") {
                         if let url = CommercialProposalPDF.make(result, profile: store.profile, logo: store.logo, details: details) {
                             Haptics.success()
                             shareFile = SharedFile(url: url)
                         } else {
                             failed = true
                         }
-                    } label: {
-                        Label("Сформировать PDF", systemImage: "doc.richtext").font(.headline)
                     }
                     .disabled(details.number.trimmingCharacters(in: .whitespaces).isEmpty)
-                    if failed { Text("Не удалось сохранить PDF. Попробуйте ещё раз.").font(.footnote).foregroundStyle(Theme.danger) }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    if failed { Text("Не удалось сохранить PDF. Попробуйте ещё раз.").font(.footnote).foregroundStyle(Theme.danger).listRowBackground(Color.clear) }
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .tint(Theme.accent)
             .navigationTitle("Коммерческое предложение")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }

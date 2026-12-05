@@ -58,7 +58,13 @@ struct MetalEstimateParamsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                SectionTitle(eyebrow: "Металлоконструкции", title: "Посчитаем по весу металла")
+                HStack(spacing: 14) {
+                    GradientIconTile("wrench.and.screwdriver.fill", palette: .teal, size: 58)
+                    VStack(alignment: .leading, spacing: 3) {
+                        KickerLabel("Металлоконструкции")
+                        Text("Посчитаем по весу металла").font(.system(.title, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 StepsBar(steps: ["Опишите конструкцию", "Смета"], current: busy || result != nil ? 1 : 0,
                          hint: busy ? "считаем смету…" : "впишите размеры и выберите профиль — внизу «Рассчитать смету»")
                 FeatureGuideCard(.metalEstimate)
@@ -66,11 +72,11 @@ struct MetalEstimateParamsView: View {
                 Text("Металл считается по длине каждого профиля и весу метра, работа — по тоннам, окраска — по площади поверхности. Цены — реальные предложения вашего города, раз в неделю.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
 
-                ParamCard("Что строим") {
+                ParamCard("Что строим", icon: "square.on.square.dashed", palette: .teal) {
                     OptionChips(MetalOptions.type, selection: $p.type)
                     Text(MetalOptions.note[p.type] ?? "").font(.caption).foregroundStyle(Theme.muted)
                 }
-                ParamCard("Размеры") {
+                ParamCard("Размеры", icon: "ruler.fill", palette: .blue) {
                     HStack(spacing: 12) {
                         NumberInputField(title: fence ? "Длина забора, м" : "Длина, м", text: $lengthText, id: "length", focused: $focused)
                         if !fence { NumberInputField(title: "Ширина, м", text: $widthText, id: "width", focused: $focused) }
@@ -81,25 +87,25 @@ struct MetalEstimateParamsView: View {
                 }
                 switch p.type {
                 case "canopy":
-                    ParamCard("Кровля") {
+                    ParamCard("Кровля", icon: "house.fill", palette: .blue) {
                         OptionChips(MetalOptions.roof, selection: $p.roof)
                         OptionChips(MetalOptions.cover, selection: $p.cover)
                     }
                 case "hangar":
-                    ParamCard("Стены и кровля") { OptionChips(MetalOptions.walls, selection: $p.walls) }
-                    ParamCard("Ворота, двери, пол") {
+                    ParamCard("Стены и кровля", icon: "building.2.fill", palette: .amber) { OptionChips(MetalOptions.walls, selection: $p.walls) }
+                    ParamCard("Ворота, двери, пол", icon: "door.garage.closed", palette: .orange) {
                         Stepper("Секционные ворота 4×4 м: \(p.gates)", value: $p.gates, in: 0...6)
                         Stepper("Входные двери: \(p.doors)", value: $p.doors, in: 0...6)
                         Toggle("Бетонный пол", isOn: $p.floor)
                     }
                 default:
-                    ParamCard("Заполнение") { OptionChips(MetalOptions.filling, selection: $p.filling) }
-                    ParamCard("Ворота и калитки") {
+                    ParamCard("Заполнение", icon: "square.grid.3x3.fill", palette: .slate) { OptionChips(MetalOptions.filling, selection: $p.filling) }
+                    ParamCard("Ворота и калитки", icon: "door.left.hand.open", palette: .orange) {
                         Stepper("Распашные ворота 4 м: \(p.gates)", value: $p.gates, in: 0...6)
                         Stepper("Калитки: \(p.wickets)", value: $p.wickets, in: 0...6)
                     }
                 }
-                ParamCard("Защита и начисления") {
+                ParamCard("Защита и начисления", icon: "shield.lefthalf.filled", palette: .green) {
                     Toggle("Грунтовка и окраска металла", isOn: $p.paint)
                     Toggle("НДС 22 %", isOn: $p.vat)
                     Stepper("Непредвиденные: \(Int(p.contingency)) %", value: $p.contingency, in: 0...20)
@@ -107,7 +113,8 @@ struct MetalEstimateParamsView: View {
 
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
                 if busy {
-                    HStack(spacing: 10) { ProgressView(); Text("Считаем металл и цены…").font(.subheadline).foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity).padding(16)
+                    HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("Считаем металл и цены…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent) }
+                        .frame(maxWidth: .infinity).padding(16).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)).shimmer()
                 } else {
                     PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await calculate() } }
                         .disabled(!canCalculate).opacity(canCalculate ? 1 : 0.5)
@@ -117,7 +124,7 @@ struct MetalEstimateParamsView: View {
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Металлоконструкции").navigationBarTitleDisplayMode(.inline).featureIntro(.metalEstimate)
         .helperScreen("Смета металлоконструкций", details: "\(MetalOptions.type.first { $0.0 == p.type }?.1 ?? ""): \(CalculationEngine.format(p.length))×\(CalculationEngine.format(p.width))×\(CalculationEngine.format(p.height)) м")
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } } }

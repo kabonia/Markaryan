@@ -182,6 +182,25 @@ enum ScreenshotRoute {
             ObjectPurchaseView()
         } else if route == "region" {
             RegionPickerView()
+        } else if route == "calcs-nav" { NavigationStack { CalculatorsView() }
+        } else if route == "estimate-result" { NavigationStack { DocEstimateResultView(result: .pinesPreview) }
+        } else if route == "apartment-estimate" { NavigationStack { ApartmentEstimateHubView() }
+        } else if route == "calc-result" { NavigationStack { CalculatorView(kind: .slab) }
+        } else if route == "market-estimate", let sample = Room3DDemoRoute.sample("") { NavigationStack { MarketEstimateView(plan: sample.plan, proposal: sample.proposal) }
+        } else if route == "acceptance" { NavigationStack { AcceptanceView() }
+        } else if route == "tenders" { NavigationStack { TendersListView() }
+        } else if route == "kp-sheet" { ProposalExportSheet(result: .pinesPreview)
+        } else if route == "docs-nav" { NavigationStack { DocEstimateHubView() }
+        } else if route == "estimate-nav" { NavigationStack { HouseEstimateParamsView() }
+        } else if route == "design-gallery" { NavigationStack { DesignGalleryDemoRoute() }
+        } else if route == "room-page" { NavigationStack { RoomPageDemoRoute() }
+        } else if route == "room-materials" { if let plan = DemoContent.apartment().rooms.first { NavigationStack { RoomMaterialsView(plan: plan) } }
+        } else if route == "design-request" { NavigationStack { DesignRequestSheet(suggested: .living, reason: nil, plan: DemoContent.apartment().rooms.first) { _, _, _ in } }
+        } else if route == "scan-guide" { ScanGuideView(kind: .room, hasLiDAR: true, backTitle: "Новый проект", onClose: {}, onStart: {}, onManual: {})
+        } else if route == "scan-guide-help" { ScanGuideHelpSheet(kind: .room, hasLiDAR: true)
+        } else if route == "scan-review" { ScanReviewDemoView()
+        } else if route == "room-scan" { RoomScanView()
+        } else if route == "ar-measure" { ARMeasureView()
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

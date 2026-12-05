@@ -15,26 +15,35 @@ struct RoomTemplatesView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 Text("Готовая комната с мебелью и отделкой: откройте и меняйте под себя — размеры, предметы, материалы. Дальше 3D, прогулка и смета.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-                Picker("Комнаты", selection: $group) {
-                    ForEach(RoomTemplate.groups, id: \.self) { Text($0.tr).tag($0) }
+                    .captionStyle().fixedSize(horizontal: false, vertical: true)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(RoomTemplate.groups.enumerated()), id: \.element) { index, item in
+                            GlassChip(item, icon: Self.groupIcon(item), palette: IconPalette.cycle(index), selected: group == item) {
+                                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { group = item }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
                 }
-                .pickerStyle(.segmented)
-                LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-                    ForEach(RoomTemplates.all.filter { $0.group == group }) { template in
+                .accessibilityLabel("Комнаты")
+                LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 14) {
+                    ForEach(Array(RoomTemplates.all.filter { $0.group == group }.enumerated()), id: \.element.id) { index, template in
                         Button { open(template) } label: { card(template) }
                             .buttonStyle(PremiumCardPressStyle())
                             .accessibilityLabel(template.title.tr)
+                            .appearStagger(index: index)
                     }
                 }
+                .id(group)
                 InfoNote(text: "Мебель расставлена с проходами 0,7 м, двери и окна свободны. Двигайте предметы в «Мебели», меняйте отделку в «Отделке».")
             }
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground()
         .navigationTitle("Готовые комнаты").helperScreen("Готовые комнаты")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -49,21 +58,32 @@ struct RoomTemplatesView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 130)
+            .frame(height: 150)
             .background(Theme.panelRaised)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            Text(template.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Text(template.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             Text(template.style.tr + " · " + CalculationEngine.format(template.area) + " " + "м²".tr).font(.caption).foregroundStyle(Theme.muted)
             HStack(spacing: 4) {
                 ForEach(template.palette, id: \.self) { hex in
                     Circle().fill(Color(hex: hex) ?? .gray).frame(width: 12, height: 12)
-                        .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                        .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: 0.5))
                 }
             }
         }
         .padding(10)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .softCard(radius: Theme.Radius.card)
+    }
+
+    /// Значок группы комнат для чипа.
+    private static func groupIcon(_ group: String) -> String {
+        switch group {
+        case "Спальни": return "bed.double.fill"
+        case "Гостиные": return "sofa.fill"
+        case "Кухни": return "fork.knife"
+        case "Ванные": return "shower.fill"
+        default: return "square.grid.2x2.fill"
+        }
     }
 
     private func open(_ template: RoomTemplate) {

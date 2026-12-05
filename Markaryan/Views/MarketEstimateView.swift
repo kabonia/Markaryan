@@ -89,22 +89,36 @@ struct MarketEstimateView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                SectionTitle(eyebrow: "Смета по рынку", title: proposal.title)
+                HStack(spacing: 14) {
+                    GradientIconTile("rublesign", palette: .green, size: 58)
+                    VStack(alignment: .leading, spacing: 3) {
+                        KickerLabel("Смета по рынку")
+                        Text(proposal.title.tr).font(.system(.title, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(String(format: "%@ · %@ м²".tr, plan.name, CalculationEngine.format((plan.area * 10).rounded() / 10))).captionStyle()
+                    }
+                }
                 StepsBar(steps: ["Дизайн", "Цены города", "Смета"], current: estimate == nil ? 1 : 2, hint: stepHint)
                 if let estimate {
                     totalCard(estimate)
-                    section("МАТЕРИАЛЫ", rows.filter { $0.kind == "material" })
-                    section("РАБОТЫ", rows.filter { $0.kind == "work" })
+                    section("Материалы", rows.filter { $0.kind == "material" })
+                    section("Работы", rows.filter { $0.kind == "work" })
                     InfoNote(text: "Цены найдены в магазинах, на маркетплейсах и в прайсах мастеров вашего города: «обычно» — типичная цена, вилка — от недорогих до дорогих предложений. Нажмите на источник, чтобы проверить цену. Количество материалов — с запасом 10%.")
                     nextSteps(estimate)
                     PartnerOfferSection(category: "finishing", summary: "Здравствуйте! Смета ремонта «\(plan.name)» по рыночным ценам: около \(CalculationEngine.money(total)). Подскажите вашу цену?")
                 } else if loading {
-                    VStack(spacing: 12) {
-                        ProgressView().controlSize(.large)
-                        Text("Ищем цены в магазинах и у мастеров \(store.projectCity)…").font(.subheadline).foregroundStyle(Theme.muted)
-                        Text("Обычно 15–40 секунд. Можно свернуть приложение — пришлём уведомление.").font(.caption).foregroundStyle(Theme.muted)
+                    VStack(spacing: 14) {
+                        GradientIconTile("magnifyingglass", palette: .green, size: 64)
+                            .symbolEffect(.pulse)
+                        Text("Ищем цены в магазинах и у мастеров \(store.projectCity)…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                        Text("Обычно 15–40 секунд. Можно свернуть приложение — пришлём уведомление.").font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        VStack(spacing: 10) {
+                            SkeletonBlock(height: 64, radius: 18)
+                            SkeletonBlock(height: 64, radius: 18)
+                            SkeletonBlock(height: 64, radius: 18)
+                        }
+                        .padding(.top, 8)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 50)
+                    .frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else {
                     if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
                     PrimaryButton(title: "Посчитать по рыночным ценам", icon: "magnifyingglass") { Task { await load() } }
@@ -114,7 +128,7 @@ struct MarketEstimateView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground()
         .navigationTitle("Смета по рынку").helperScreen("Смета дизайн‑проекта по рынку", details: estimate.map { shareText($0) } ?? "").featureIntro(.marketEstimate)
         .navigationBarTitleDisplayMode(.inline)
         .task { if estimate == nil && !loading { await load() } }
@@ -130,7 +144,7 @@ struct MarketEstimateView: View {
     /// Куда идти со сметой дальше: бюджет объекта, закупка, отправить.
     private func nextSteps(_ estimate: MarketEstimate) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ЧТО ДАЛЬШЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            SectionHeader("Что дальше")
             HStack(spacing: 10) {
                 Button { toBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.pie") }
                 NavigationLink { ObjectPurchaseView() } label: { SecondaryActionLabel(title: "Закупка объекта", icon: "cart") }
@@ -142,8 +156,13 @@ struct MarketEstimateView: View {
             } else if !store.inObject {
                 Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.").font(.caption2).foregroundStyle(Theme.muted)
             }
-            ShareLink(item: shareText(estimate)) { SecondaryActionLabel(title: "Отправить смету", icon: "square.and.arrow.up") }
-                .buttonStyle(PremiumPressStyle())
+            ShareLink(item: shareText(estimate)) {
+                HStack(spacing: 8) { Text("Отправить смету".tr).font(.headline); Image(systemName: "square.and.arrow.up").font(.subheadline.weight(.semibold)) }
+                    .frame(maxWidth: .infinity).frame(minHeight: 54).foregroundStyle(Theme.onAccent)
+                    .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                    .shadow(color: Theme.accent.opacity(0.4), radius: 13, x: 0, y: 12)
+            }
+            .buttonStyle(PremiumPressStyle())
         }
     }
 
@@ -175,25 +194,52 @@ struct MarketEstimateView: View {
     }
 
     private func totalCard(_ estimate: MarketEstimate) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("РЫНОК · \(estimate.city.uppercased())").font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(.white.opacity(0.8))
-            Text(CalculationEngine.money(total)).font(.system(size: 36, weight: .bold, design: .default)).monospacedDigit().foregroundStyle(.white).minimumScaleFactor(0.6).lineLimit(1)
-            if high > low { Text("Вилка: \(CalculationEngine.money(low)) – \(CalculationEngine.money(high))").font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85)) }
-            let materials = rows.filter { $0.kind == "material" }.reduce(0) { $0 + $1.total }
-            HStack { Text("Материалы: \(CalculationEngine.money(materials))"); Spacer(); Text("Работы: \(CalculationEngine.money(total - materials))") }
-                .font(.caption).foregroundStyle(.white.opacity(0.8))
+        let materials = rows.filter { $0.kind == "material" }.reduce(0) { $0 + $1.total }
+        let works = total - materials
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                KickerLabel("Рынок · \(estimate.city)", icon: "mappin.and.ellipse")
+                Spacer()
+                StatusTag("Цены города", kind: .success, icon: "checkmark")
+            }
+            Text(CalculationEngine.money(total)).font(.system(size: 40, weight: .heavy)).tracking(-1.2).monospacedDigit().foregroundStyle(Theme.ink)
+                .minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText(value: total))
+            if high > low { Text("Вилка: \(CalculationEngine.money(low)) – \(CalculationEngine.money(high))").font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Theme.muted) }
+            if total > 0 {
+                GeometryReader { proxy in
+                    HStack(spacing: 3) {
+                        Capsule().fill(Theme.accentGradient).frame(width: max(6, proxy.size.width * materials / total))
+                        Capsule().fill(Theme.sky)
+                    }
+                }
+                .frame(height: 8)
+                .accessibilityHidden(true)
+            }
+            HStack {
+                legend("Материалы", materials, Theme.accent)
+                Spacer()
+                legend("Работы", works, Theme.sky)
+            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+        .softCard(radius: Theme.Radius.hero, raised: true)
+    }
+
+    private func legend(_ title: String, _ value: Double, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) { Circle().fill(color).frame(width: 8, height: 8); Text(title.tr).font(.captionMedium).foregroundStyle(Theme.muted) }
+            Text(CalculationEngine.money(value)).font(.system(.headline, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+        }
     }
 
     private func section(_ title: String, _ items: [MarketEstimateRow]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if !items.isEmpty {
-                Text(title.tr).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
-                ForEach(items) { row in MarketEstimateRowCard(row: row) }
+                SectionHeader(title)
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, row in
+                    MarketEstimateRowCard(row: row).appearStagger(index: index, step: 0.03)
+                }
             }
         }
     }
@@ -214,10 +260,11 @@ struct MarketEstimateRowCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 12) {
+                GradientIconTile(row.kind == "work" ? "hammer.fill" : "shippingbox.fill", palette: row.kind == "work" ? .blue : .amber, size: 36)
                 Text(row.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                if row.hasPrice { Text(CalculationEngine.money(row.total)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink) }
+                if row.hasPrice { Text(CalculationEngine.money(row.total)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink) }
             }
             if row.hasPrice {
                 Text("\(CalculationEngine.format(row.quantity ?? 0)) \(row.unit ?? "") × \(CalculationEngine.money(row.typical ?? 0))")
@@ -232,7 +279,7 @@ struct MarketEstimateRowCard: View {
             }
         }
         .padding(14)
-        .panelCard(18)
+        .softCard(radius: 20)
     }
 
     /// Low — typical — high on one line.
@@ -243,8 +290,8 @@ struct MarketEstimateRowCard: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.panelRaised).frame(height: 6)
-                    Capsule().fill(Theme.orangeSoft.opacity(0.5)).frame(height: 6)
-                    Circle().fill(Theme.orange).frame(width: 12, height: 12).offset(x: max(0, min(proxy.size.width - 12, proxy.size.width * position - 6)))
+                    Capsule().fill(Theme.accentTint).frame(height: 6)
+                    Circle().fill(Theme.accentGradient).overlay(Circle().strokeBorder(.white, lineWidth: 2)).frame(width: 14, height: 14).offset(x: max(0, min(proxy.size.width - 12, proxy.size.width * position - 6)))
                 }
             }
             .frame(height: 12)

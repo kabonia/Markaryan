@@ -379,6 +379,7 @@ struct LidarScanView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = LidarScanModel()
     @State private var confirmEarly = false
+    @State private var showGuide = false
 
     private var title: String {
         String(format: "LiDAR‑скан %@".tr, Date().formatted(date: .abbreviated, time: .shortened))
@@ -388,19 +389,24 @@ struct LidarScanView: View {
         ZStack {
             if LidarScanModel.supported { LidarARView(model: model).ignoresSafeArea() } else { Color(white: 0.2).ignoresSafeArea() }
             if model.phase == .intro {
-                intro
+                intro.transition(.opacity)
             } else {
-                scanning
+                scanning.transition(.opacity)
             }
             if model.building {
-                VStack(spacing: 12) {
-                    ProgressView().tint(Theme.goldLight).controlSize(.large)
+                VStack(spacing: 14) {
+                    ProgressView().tint(Theme.mint).controlSize(.large)
                     Text("Собираем 3D‑модель с цветом…").font(.headline).foregroundStyle(.white)
                     Text("Обычно до минуты. Не закрывайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.75))
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.75))
+                .padding(28)
+                .glassCard(radius: 28, tone: .dark)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.heroShade.ignoresSafeArea())
+                .transition(.opacity)
             }
         }
+        .animation(.spring(response: 0.45, dampingFraction: 0.88), value: model.phase)
+        .sheet(isPresented: $showGuide) { ScanGuideHelpSheet(kind: .mesh, hasLiDAR: LidarScanModel.supported) }
         .onAppear {
             model.onSaved = { item in
                 onSaved(item)
@@ -422,130 +428,86 @@ struct LidarScanView: View {
     // MARK: Инструкция перед съёмкой
 
     private var intro: some View {
-        VStack {
-            HStack {
-                Spacer()
-                closeButton
-            }
-            Spacer()
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Как снять комнату").font(.system(.title2, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                step(1, "lightbulb.fill", "Включите весь свет. Уберите из кадра людей и животных.")
-                step(2, "figure.walk", "Встаньте у стены и медленно идите по кругу вдоль стен на расстоянии 1–3 м.")
-                step(3, "arrow.up.and.down", "Ведите телефон от пола до потолка, как кисточкой. Цветная сетка — то, что уже снято.")
-                step(4, "checklist", "Снимите пол и потолок, углы и места за мебелью. Галочки внизу покажут, что готово.")
-                step(5, "timer", "На комнату обычно уходит 1,5–3 минуты. Можно ставить на паузу.")
+        ScanGuideView(kind: .mesh, hasLiDAR: LidarScanModel.supported, onClose: { model.stop(); dismiss() },
+                      onStart: { model.begin() }, onManual: nil) {
+            HStack(alignment: .top, spacing: 14) {
+                GradientIconTile("square.dashed", palette: .slate, size: 42)
                 Text("Нужен чистый план с размерами стен, окон и дверей — используйте «Скан комнаты»; этот скан делает 3D‑модель с цветом как есть.")
-                    .font(.caption).foregroundStyle(Theme.muted)
-                PrimaryButton(title: "Начать скан", icon: "record.circle") { model.begin() }
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(20)
-            .background(Theme.background.opacity(0.97), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .readableWidth(560)
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
         }
-        .padding(16)
-    }
-
-    private func step(_ number: Int, _ icon: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
-                .frame(width: 30, height: 30).background(Theme.orange.opacity(0.12), in: Circle())
-            Text(text.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(String(format: "Шаг %lld: %@".tr, number, text.tr))
-    }
-
-    private var closeButton: some View {
-        Button { model.stop(); dismiss() } label: {
-            Image(systemName: "xmark").font(.headline).foregroundStyle(.white).padding(12).background(.black.opacity(0.45), in: Circle())
-        }
-        .accessibilityLabel("Закрыть")
     }
 
     // MARK: Съёмка
 
+    /// Сколько снято: стены — 70 %, пол и потолок — по 15 %.
+    private var progress: Double {
+        min(1, model.walls) * 0.7 + (model.floorDone ? 0.15 : 0) + (model.ceilingDone ? 0.15 : 0)
+    }
+
     private var scanning: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Text(String(format: "%lld:%02lld", model.seconds / 60, model.seconds % 60)).font(.headline.monospacedDigit()).foregroundStyle(.white)
-                    .padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.45), in: Capsule())
-                if model.phase == .paused {
-                    Text("ПАУЗА").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.orange, in: Capsule())
-                }
-                Spacer()
-                closeButton
+        VStack(spacing: 12) {
+            ScanHUDTopBar(title: model.phase == .paused ? "Пауза" : "LiDAR‑скан",
+                          subtitle: String(format: "%lld:%02lld · снято %lld%%".tr, model.seconds / 60, model.seconds % 60, Int((progress * 100).rounded())),
+                          recording: model.phase == .scanning, progress: progress, onClose: { model.stop(); dismiss() }) {
+                CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showGuide = true }
             }
             if let hint = model.hint, model.phase == .scanning {
-                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 14).padding(.vertical, 9).background(Theme.danger.opacity(0.85), in: Capsule())
+                ScanCoachPill(text: hint, icon: "exclamationmark", warning: true).transition(.move(edge: .top).combined(with: .opacity))
+            } else {
+                ScanCoachPill(text: model.phase == .paused ? "Пауза. Продолжите с того же места — наведите камеру туда, где снимали." : model.nextStep,
+                              icon: model.complete ? "checkmark" : "arrow.right")
                     .transition(.opacity)
             }
             Spacer()
-            VStack(alignment: .leading, spacing: 12) {
-                Text((model.phase == .paused ? "Пауза. Продолжите с того же места — наведите камеру туда, где снимали." : model.nextStep).tr)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
-                    coverage("Стены", value: model.walls, icon: "square.split.bottomrightquarter")
-                    coverage("Пол", done: model.floorDone, icon: "arrow.down.to.line")
-                    coverage("Потолок", done: model.ceilingDone, icon: "arrow.up.to.line")
-                }
-                if let failure = model.failure { Text(failure).font(.caption).foregroundStyle(Theme.danger) }
-                HStack(spacing: 10) {
-                    Button {
-                        Haptics.tap()
-                        if model.phase == .paused { model.resume() } else { model.pause() }
-                    } label: {
-                        Label(model.phase == .paused ? "Продолжить" : "Пауза", systemImage: model.phase == .paused ? "play.fill" : "pause.fill")
-                            .font(.headline).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).padding(.vertical, 15)
-                            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                    .disabled(model.building)
-                    Button {
-                        Haptics.tap()
-                        if model.complete { model.finish(title: title) } else { confirmEarly = true }
-                    } label: {
-                        Label("Готово", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity).padding(.vertical, 15)
-                            .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                    .disabled(!model.canFinish)
-                    .opacity(model.canFinish ? 1 : 0.5)
-                }
+            if let failure = model.failure {
+                Text(failure).font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Theme.danger.opacity(0.85), in: Capsule())
             }
-            .padding(16)
-            .background(Theme.background.opacity(0.96), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .readableWidth(560)
+            HStack(spacing: 8) {
+                ScanPercentChip(title: "Стены", value: model.walls, icon: "square.grid.3x3.fill")
+                doneChip("Пол", done: model.floorDone, icon: "arrow.down.to.line")
+                doneChip("Потолок", done: model.ceilingDone, icon: "arrow.up.to.line")
+                Spacer(minLength: 0)
+            }
+            HStack(alignment: .bottom, spacing: 12) {
+                ScanMapCard {
+                    ProgressRing(progress: progress, size: 84, lineWidth: 6, caption: "снято", onPhoto: true)
+                        .padding(6)
+                }
+                Spacer()
+                ScanShutterButton(title: "Готово", dimmed: !model.canFinish) {
+                    if model.complete { model.finish(title: title) } else { confirmEarly = true }
+                }
+                .disabled(!model.canFinish)
+            }
+            HStack(spacing: 10) {
+                ScanHUDButton(title: model.phase == .paused ? "Продолжить" : "Пауза", icon: model.phase == .paused ? "play.fill" : "pause.fill",
+                              highlighted: model.phase == .paused) {
+                    if model.phase == .paused { model.resume() } else { model.pause() }
+                }
+                .disabled(model.building)
+                ScanHUDButton(title: "Как снимать", icon: "lightbulb") { showGuide = true }
+            }
         }
-        .padding(16)
-        .animation(.easeInOut(duration: 0.2), value: model.hint)
+        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+        .readableWidth(620)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.hint)
     }
 
-    private func coverage(_ title: String, value: Double, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Image(systemName: value >= 0.85 ? "checkmark.circle.fill" : icon).foregroundStyle(value >= 0.85 ? Theme.success : Theme.muted)
-                Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            HStack(spacing: 6) {
-                ProgressView(value: min(1, value)).tint(value >= 0.85 ? Theme.success : Theme.orange)
-                Text("\(Int((value * 100).rounded()))%").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(Theme.muted).fixedSize()
-            }
+    private func doneChip(_ title: String, done: Bool, icon: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: done ? "checkmark" : icon).font(.caption.weight(.bold)).foregroundStyle(.white)
+                .frame(width: 26, height: 26)
+                .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.2)), in: Circle())
+                .symbolEffect(.bounce, value: done)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
         }
-        .padding(10).frame(maxWidth: .infinity).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private func coverage(_ title: String, done: Bool, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Image(systemName: done ? "checkmark.circle.fill" : icon).foregroundStyle(done ? Theme.success : Theme.muted)
-                Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            Text((done ? "Снят" : "Ещё нет").tr).font(.caption2).foregroundStyle(done ? Theme.success : Theme.muted)
-        }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+        .glassSurface(in: Capsule(), tone: .dark)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(done ? "Снят" : "Ещё нет"))
     }
 }

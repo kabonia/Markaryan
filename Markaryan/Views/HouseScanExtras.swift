@@ -82,7 +82,7 @@ struct HouseScanMiniMap: View {
             }
             for p in wallPoints {
                 let c = point(p)
-                context.fill(Path(ellipseIn: CGRect(x: c.x - 1.3, y: c.y - 1.3, width: 2.6, height: 2.6)), with: .color(Lux.goldBright.opacity(0.85)))
+                context.fill(Path(ellipseIn: CGRect(x: c.x - 1.3, y: c.y - 1.3, width: 2.6, height: 2.6)), with: .color(Theme.mint.opacity(0.9)))
             }
             if track.count > 1 {
                 var path = Path()
@@ -98,12 +98,12 @@ struct HouseScanMiniMap: View {
                 arrow.addLine(to: CGPoint(x: c.x + 5 * sin(a + 2.5), y: c.y - 5 * cos(a + 2.5)))
                 arrow.addLine(to: CGPoint(x: c.x + 5 * sin(a - 2.5), y: c.y - 5 * cos(a - 2.5)))
                 arrow.closeSubpath()
-                context.fill(arrow, with: .color(Theme.orangeSoft))
+                context.fill(Path(ellipseIn: CGRect(x: c.x - 8, y: c.y - 8, width: 16, height: 16)), with: .color(Theme.mint.opacity(0.3)))
+                context.fill(arrow, with: .color(Theme.mint))
                 context.stroke(arrow, with: .color(.white), lineWidth: 1)
             }
         }
-        .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
+        // Подложка — тёмное стекло карточки HUD (ScanMapCard).
         .accessibilityLabel("Карта обхода")
     }
 }
@@ -121,7 +121,7 @@ struct HouseScanDistanceChip: View {
             }
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 9).padding(.vertical, 5)
-            .background(good ? Theme.success : Theme.gold.opacity(0.85), in: Capsule())
+            .background(good ? Theme.success : Color(red: 0.906, green: 0.580, blue: 0), in: Capsule())
             .accessibilityLabel("До стены")
         }
     }
@@ -155,8 +155,8 @@ struct RoomScanMiniMap: View {
                 path.move(to: point(room.outline[0]))
                 for p in room.outline.dropFirst() { path.addLine(to: point(p)) }
                 path.closeSubpath()
-                context.fill(path, with: .color(Theme.orangeSoft.opacity(0.35)))
-                context.stroke(path, with: .color(Lux.goldBright), lineWidth: 1.5)
+                context.fill(path, with: .color(Theme.mint.opacity(0.22)))
+                context.stroke(path, with: .color(.white), lineWidth: 2)
                 let c = room.outline.reduce(SIMD2<Float>(0, 0), +) / Float(room.outline.count)
                 context.draw(Text("\(room.number)").font(.caption2.weight(.bold)).foregroundColor(.white), at: point(c))
             }
@@ -168,12 +168,12 @@ struct RoomScanMiniMap: View {
                 arrow.addLine(to: CGPoint(x: c.x + 5 * sin(a + 2.5), y: c.y - 5 * cos(a + 2.5)))
                 arrow.addLine(to: CGPoint(x: c.x + 5 * sin(a - 2.5), y: c.y - 5 * cos(a - 2.5)))
                 arrow.closeSubpath()
-                context.fill(arrow, with: .color(.white))
-                context.stroke(arrow, with: .color(Theme.orange), lineWidth: 1)
+                context.fill(Path(ellipseIn: CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18)), with: .color(Theme.mint.opacity(0.3)))
+                context.fill(arrow, with: .color(Theme.mint))
+                context.stroke(arrow, with: .color(.white), lineWidth: 1)
             }
         }
-        .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
+        // Подложка — тёмное стекло карточки HUD (ScanMapCard).
         .accessibilityLabel("Карта комнат")
     }
 }

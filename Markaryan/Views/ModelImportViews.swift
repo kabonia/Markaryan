@@ -79,23 +79,38 @@ struct ModelImportSheet: View {
                     SceneView(scene: stage.scene, pointOfView: stage.camera, options: [.allowsCameraControl, .autoenablesDefaultLighting])
                     if source == nil && failure == nil { ProgressView().controlSize(.large).tint(Theme.paperInk) }
                     if let failure {
-                        Text(failure.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
-                            .padding(16).background(Theme.panel.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).padding(20)
+                        VStack(spacing: 10) {
+                            GradientIconTile("exclamationmark.triangle.fill", palette: .amber, size: 48)
+                            Text(failure.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                        }
+                        .padding(18).glassCard(radius: 22).padding(20)
+                    }
+                    if source != nil {
+                        VStack {
+                            Spacer()
+                            HStack {
+                                Label(dimensions, systemImage: "ruler").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
+                                    .contentTransition(.numericText())
+                                    .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
+                                Spacer()
+                            }
+                        }
+                        .padding(12).allowsHitTesting(false)
                     }
                 }
-                .frame(height: 300)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .frame(height: 320)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+                .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 14)
                 if source != nil {
-                    Text(dimensions).font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
                     Text("Рядом — человек 1,75 м. Модель крошечная или огромная — поменяйте единицы файла; лежит на боку — «Поставить ровно».")
                         .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    TextField("Название", text: $name).textFieldStyle(.roundedBorder)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Единицы файла").font(.subheadline.weight(.semibold))
-                        Picker("Единицы файла", selection: $unit) {
-                            ForEach(Self.units, id: \.0) { Text($0.1.tr).tag($0.0) }
-                        }
-                        .pickerStyle(.segmented)
+                        Text("Название").font(.captionMedium).foregroundStyle(Theme.muted)
+                        TextField("Название", text: $name).font(.body).foregroundStyle(Theme.ink).padding(14).fieldSurface(14)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Единицы файла").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                        PillSegmented(selection: $unit, segments: Self.units.map { PillSegment($0.1, value: $0.0) }, style: .neutral)
                     }
                     HStack(spacing: 8) {
                         Button { tilt = (tilt + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Поставить ровно", icon: "rotate.3d") }
@@ -103,12 +118,9 @@ struct ModelImportSheet: View {
                         Button { turn = (turn + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Передом ко мне", icon: "arrow.triangle.2.circlepath") }
                             .buttonStyle(PremiumPressStyle())
                     }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Где стоит").font(.subheadline.weight(.semibold))
-                        Picker("Где стоит", selection: $mount) {
-                            ForEach(ImportedModels.Mount.allCases) { Text($0.title.tr).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Где стоит").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                        PillSegmented(selection: $mount, segments: ImportedModels.Mount.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
                     }
                     PrimaryButton(title: "Поставить в комнату", icon: "plus.circle") { save() }
                         .disabled(saving)
@@ -117,8 +129,10 @@ struct ModelImportSheet: View {
                 }
             }
             .padding(20)
+            .readableWidth(620)
         }
-        .background(Theme.background)
+        .scrollIndicators(.hidden)
+        .screenBackground(mesh: false)
         .navigationTitle("Модель из файла").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
         .onChange(of: unit) { _, _ in rebuild() }

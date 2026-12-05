@@ -29,10 +29,11 @@ struct DesignRequestSheet: View {
                 SectionTitle(eyebrow: "ИИ‑дизайнер", title: "Каким будет\nэто помещение?")
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Назначение").font(.headline)
+                    sectionLabel("Назначение", icon: "square.split.bottomrightquarter.fill", palette: .blue)
                     if let suggested {
                         Label("Определено по скану: \(suggested.russianName)" + (reason.map { " — \($0)" } ?? ""), systemImage: "checkmark.seal.fill")
-                            .font(.caption).foregroundStyle(Theme.orange)
+                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                            .symbolEffect(.bounce, value: suggested.russianName)
                     }
                     FlowChips(items: purposes, selection: $purpose)
                     if let chosen {
@@ -45,23 +46,24 @@ struct DesignRequestSheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(style == nil ? "Стиль — выберите карточку" : "Стиль").font(.headline)
-                        .foregroundStyle(style == nil ? Theme.orange : Theme.ink)
+                    sectionLabel(style == nil ? "Стиль — выберите карточку" : "Стиль", icon: "paintpalette.fill", palette: .violet,
+                                 highlight: style == nil)
                     LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-                        ForEach(DesignStyle.all) { item in
-                            Button { Haptics.tap(); withAnimation(.snappy) { style = item } } label: {
+                        ForEach(Array(DesignStyle.all.enumerated()), id: \.element.id) { index, item in
+                            Button { Haptics.selection(); withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { style = item } } label: {
                                 StyleCard(style: item, selected: style?.id == item.id, preview: previews[item.id], loading: loadingStyle == item.id)
                             }
                             .buttonStyle(PremiumCardPressStyle())
+                            .appearStagger(index: index, step: 0.04)
                         }
                     }
                     if let style { selectedStyleCard(style) }
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Пожелания").font(.headline)
+                    sectionLabel("Пожелания", icon: "text.bubble.fill", palette: .amber)
                     TextField(chosen == .bathroom ? "Например: душ с трапом вместо ванны, подвесной унитаз, место под стиральную машину" : "Например: рабочее место у окна, много хранения, кровать 180 см, светлый пол", text: $wishes, axis: .vertical)
-                        .lineLimit(3...6).padding(14).panelCard(14)
+                        .lineLimit(3...6).padding(14).softCard(radius: 18)
                 }
 
                 // Одно главное действие листа: цена и что получится — сразу под кнопкой.
@@ -83,7 +85,7 @@ struct DesignRequestSheet: View {
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Новый дизайн").helperScreen("Новый дизайн")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
@@ -92,6 +94,17 @@ struct DesignRequestSheet: View {
     }
 
     private var canSubmit: Bool { !purpose.isEmpty && style != nil }
+
+    /// Заголовок блока листа: объёмная плитка и название.
+    private func sectionLabel(_ title: String, icon: String, palette: IconPalette, highlight: Bool = false) -> some View {
+        HStack(spacing: 10) {
+            GradientIconTile(icon, palette: palette, size: 32)
+            Text(title.tr).font(.cardTitle).foregroundStyle(highlight ? Theme.accent : Theme.ink)
+                .contentTransition(.opacity)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
 
     /// Подпись главной кнопки: чего не хватает или что будет создано.
     private var submitTitle: String {
@@ -107,10 +120,10 @@ struct DesignRequestSheet: View {
             Button { Task { await makePreview(style) } } label: {
                 if loading {
                     HStack(spacing: 8) {
-                        ProgressView().tint(Theme.orange)
+                        ProgressView().tint(Theme.accent)
                         Text("ИИ рисует вашу комнату… ~30 с").font(.subheadline.weight(.semibold))
                     }
-                    .foregroundStyle(Theme.orange)
+                    .foregroundStyle(Theme.accent)
                     .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16)
                     .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 } else {
@@ -137,8 +150,8 @@ struct DesignRequestSheet: View {
             Text(style.summary.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.85))
             FlowLayout(spacing: 6) {
                 ForEach(style.materials, id: \.self) { material in
-                    Text(material).font(.caption.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(Theme.background, in: Capsule())
+                    Text(material).font(.caption.weight(.medium)).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Theme.panelRaised, in: Capsule())
                 }
             }
             if let image = previews[style.id] {
@@ -192,23 +205,30 @@ struct StyleCard: View {
                         StyleRoomIllustration(palette: style.palette)
                     }
                 }
-                .frame(height: 108).frame(maxWidth: .infinity).clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .frame(height: 128).frame(maxWidth: .infinity).clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 if loading {
                     ProgressView().tint(.white).padding(8).background(.black.opacity(0.5), in: Circle()).padding(6)
                 } else if preview != nil {
                     Text("ИИ").font(.caption2.weight(.heavy)).padding(.horizontal, 7).padding(.vertical, 4)
-                        .background(Theme.orange, in: Capsule()).foregroundStyle(Theme.onAccent).padding(6)
+                        .background(Theme.accentGradient, in: Capsule()).foregroundStyle(Theme.onAccent).padding(6)
+                }
+                if selected && !loading {
+                    Image(systemName: "checkmark.circle.fill").font(.title3).symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, Theme.accent)
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .transition(.scale.combined(with: .opacity))
                 }
             }
             Text(style.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             Text(style.tagline).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .padding(8)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(selected ? Theme.orange : Color.white.opacity(0.06), lineWidth: selected ? 2 : 1))
+        .softCard(radius: 20)
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(selected ? Theme.accent : .clear, lineWidth: 2))
         .scaleEffect(selected ? 1 : 0.98)
-        .animation(.snappy, value: selected)
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: selected)
     }
 }
 
@@ -264,11 +284,15 @@ struct FlowChips: View {
         FlowLayout(spacing: 8) {
             ForEach(items, id: \.self) { item in
                 Button { Haptics.tap(); selection = item } label: {
-                    Text(item).font(.subheadline.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(selection == item ? Theme.orange : Theme.panel, in: Capsule()).overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
+                    Text(item).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).padding(.vertical, 10)
+                        .background {
+                            if selection == item { Capsule().fill(Theme.accentGradient) } else { Capsule().fill(Theme.panel) }
+                        }
+                        .overlay(Capsule().strokeBorder(selection == item ? Color.clear : Theme.stroke, lineWidth: 1))
                         .foregroundStyle(selection == item ? Theme.onAccent : Theme.ink)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selection == item)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
             }
         }
     }

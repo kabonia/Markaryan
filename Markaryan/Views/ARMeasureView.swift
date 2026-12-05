@@ -372,35 +372,45 @@ struct ARMeasureView: View {
     @State private var snapshot: UIImage?
     @State private var showShare = false
     @State private var showLengthTransfer = false
+    private var cameraOn: Bool { model.supported && model.permission }
+
+    private static func modeIcon(_ mode: ARMode) -> String {
+        switch mode {
+        case .distance: return "ruler"
+        case .area: return "square.dashed"
+        case .preview: return "cube"
+        }
+    }
+
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
-            if model.supported && model.permission {
+            if cameraOn {
+                Color.black.ignoresSafeArea()
                 ARCameraView(model: model).ignoresSafeArea()
-                Image(systemName: "plus").font(.system(size: 30, weight: .light)).foregroundStyle(model.ready ? Theme.orange : .white).shadow(radius: 3).accessibilityHidden(true)
+                reticle
+            } else {
+                MeshBackground()
             }
             VStack(spacing: 12) {
-                HStack(spacing: 10) { Text("AR-СТУДИЯ").font(.headline).tracking(2); Spacer(); if model.supported && model.permission { TorchButton() }; Button { dismiss() } label: { Image(systemName: "xmark").padding(12).background(.ultraThinMaterial, in: Circle()).tapArea(2) }.accessibilityLabel("Закрыть AR") }.padding(.horizontal, 20)
-                if model.permission && model.supported {
-                    Picker("Режим AR", selection: $model.mode) { ForEach(ARMode.allCases) { Text($0.rawValue.tr).tag($0) } }.pickerStyle(.segmented).padding(.horizontal, 20).onChange(of: model.mode) { _, _ in model.reset() }
-                    Text(model.status.tr).font(.footnote).multilineTextAlignment(.center).padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal, 20)
+                topBar
+                if cameraOn {
+                    PillSegmented(selection: $model.mode, segments: ARMode.allCases.map { PillSegment($0.rawValue, value: $0, icon: Self.modeIcon($0)) })
+                        .padding(.horizontal, 16)
+                        .onChange(of: model.mode) { _, _ in model.reset() }
+                    ScanCoachPill(text: model.status, icon: model.ready ? "scope" : "iphone.gen3.radiowaves.left.and.right", warning: false)
+                        .padding(.horizontal, 20)
                     Spacer()
                     controls
                 } else {
                     Spacer()
-                    VStack(spacing: 22) {
-                        Image(systemName: "viewfinder").font(.system(size: 56)).foregroundStyle(Theme.orange)
-                        Text(model.supported ? "Пространство\nв цифрах." : "AR недоступен на этом устройстве").font(.largeTitle.bold()).multilineTextAlignment(.center)
-                        Text(model.supported ? "Измеряйте расстояния и площадь пола. Размещайте на площадке плиту, стены, крышу, окна, двери и септик с заданными размерами." : "Для замеров нужен совместимый iPhone с камерой. Обычные калькуляторы работают без AR.").foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                        if model.denied { Text("Разрешите камеру в настройках iPhone, затем откройте AR снова.").font(.footnote); Link("Открыть настройки", destination: URL(string: UIApplication.openSettingsURLString)!) }
-                        else if model.supported { PrimaryButton(title: "Включить камеру", icon: "camera") { model.requestAccess() } }
-                        Text("Камера не записывается. AR-замеры приблизительны; перед закупкой перепроверьте размеры рулеткой.").font(.footnote).foregroundStyle(Theme.muted)
-                    }.padding(28)
+                    intro
                     Spacer()
                 }
-            }.padding(.top, 12)
+            }
+            .padding(.top, 8)
         }.onDisappear { model.stop() }
             .onAppear { model.checkExistingAccess() }
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.mode)
             .helperScreen("AR‑замер").featureIntro(.ar)
             .confirmationDialog("Использовать площадь в расчёте", isPresented: $showTransfer, titleVisibility: .visible) {
                 ForEach([CalculationKind.tiles, .screed, .paint, .plaster, .drywall, .insulation]) { kind in Button(kind.title.tr) { transfer(kind, key: "area", value: model.area) } }
@@ -414,41 +424,134 @@ struct ARMeasureView: View {
             }
             .sheet(isPresented: $showShare) { if let snapshot { ActivityShareSheet(items: [BrandGraphics.watermarked(snapshot)]) } }
     }
+
+    /// Прицел в центре: белый на камере, изумрудный — когда поверхность найдена.
+    private var reticle: some View {
+        ZStack {
+            Circle().strokeBorder(model.ready ? Theme.mint : Color.white.opacity(0.8), lineWidth: 2).frame(width: 46, height: 46)
+                .scaleEffect(model.ready ? 1 : 0.85)
+            Image(systemName: "plus").font(.system(size: 22, weight: .semibold)).foregroundStyle(model.ready ? Theme.mint : .white)
+        }
+        .shadow(color: .black.opacity(0.35), radius: 3)
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: model.ready)
+        .accessibilityHidden(true)
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            if cameraOn {
+                Text("AR‑студия").font(.headline).foregroundStyle(.white)
+                    .padding(.horizontal, 16).frame(minHeight: 44)
+                    .glassSurface(in: Capsule(), tone: .dark)
+            } else {
+                KickerLabel("AR‑студия", icon: "viewfinder")
+            }
+            Spacer()
+            if cameraOn { TorchButton() }
+            CircleGlassButton("xmark", label: "Закрыть AR", tone: cameraOn ? .dark : .light) { dismiss() }
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private var intro: some View {
+        VStack(spacing: 20) {
+            GradientIconTile("viewfinder", palette: .blue, size: 92)
+            Text(model.supported ? "Пространство\nв цифрах." : "AR недоступен на этом устройстве")
+                .font(.screenTitle).tracking(-1.1).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+            Text(model.supported ? "Измеряйте расстояния и площадь пола. Размещайте на площадке плиту, стены, крышу, окна, двери и септик с заданными размерами." : "Для замеров нужен совместимый iPhone с камерой. Обычные калькуляторы работают без AR.")
+                .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+            if model.supported {
+                HStack(spacing: 10) {
+                    ForEach(Array(ARMode.allCases.enumerated()), id: \.element) { index, mode in
+                        VStack(spacing: 8) {
+                            GradientIconTile(Self.modeIcon(mode), palette: IconPalette.cycle(index), size: 46)
+                            Text(mode.rawValue.tr).font(.captionMedium).foregroundStyle(Theme.ink)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 14).softCard(radius: 20)
+                        .appearStagger(index: index)
+                    }
+                }
+            }
+            if model.denied {
+                Text("Разрешите камеру в настройках iPhone, затем откройте AR снова.").font(.footnote).foregroundStyle(Theme.ink)
+                Link(destination: URL(string: UIApplication.openSettingsURLString)!) { SecondaryActionLabel(title: "Открыть настройки", icon: "gear") }
+            } else if model.supported {
+                PrimaryButton(title: "Включить камеру", icon: "camera") { model.requestAccess() }
+            }
+            Text("Камера не записывается. AR-замеры приблизительны; перед закупкой перепроверьте размеры рулеткой.").font(.footnote).foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+        }
+        .padding(24)
+        .readableWidth(560)
+    }
+
+    private var readout: String {
+        if model.mode == .distance { return model.points.count == 2 ? "≈ " + Units.length(model.distance) : "Отметьте две точки".tr }
+        return model.points.count >= 3 ? "≈ " + Units.area(model.area, digits: 2) : "Отметьте углы пола".tr
+    }
+
     var controls: some View {
         VStack(spacing: 14) {
             if model.mode == .preview {
-                Picker("Элемент", selection: $model.previewKind) {
-                    ForEach(ARPreviewKind.allCases) { kind in Label(kind.rawValue.tr, systemImage: kind.icon).tag(kind) }
-                }.pickerStyle(.menu).tint(Theme.orange).frame(maxWidth: .infinity, alignment: .leading)
-                Menu { ForEach(ARBlueprintPreset.allCases) { preset in Button(preset.title) { model.apply(preset) } } } label: { Label("Готовый макет", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading) }
+                HStack(spacing: 10) {
+                    Picker("Элемент", selection: $model.previewKind) {
+                        ForEach(ARPreviewKind.allCases) { kind in Label(kind.rawValue.tr, systemImage: kind.icon).tag(kind) }
+                    }
+                    .pickerStyle(.menu).tint(Theme.accent)
+                    .padding(.horizontal, 6).frame(minHeight: 40).fieldSurface(14)
+                    Menu { ForEach(ARBlueprintPreset.allCases) { preset in Button(preset.title) { model.apply(preset) } } } label: {
+                        Label("Готовый макет", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 12).frame(minHeight: 40).background(Theme.accentTint, in: Capsule())
+                    }
+                    Spacer(minLength: 0)
+                }
                 HStack { dimension("Длина, м", $model.lengthText); dimension("Ширина, м", $model.widthText); dimension("Высота, м", $model.heightText) }
             } else {
-                Text(model.mode == .distance ? (model.points.count == 2 ? "≈ " + Units.length(model.distance) : "Отметьте две точки".tr) : (model.points.count >= 3 ? "≈ " + Units.area(model.area, digits: 2) : "Отметьте углы пола".tr))
-                    .font(.title.bold()).monospacedDigit().contentTransition(.numericText())
-                Text(model.mode == .area ? "Одна горизонтальная поверхность. Углы по периметру." : "Наведите центр на поверхность и добавьте точку.").font(.caption).multilineTextAlignment(.center)
+                Text(readout)
+                    .font(.system(size: 34, weight: .heavy)).tracking(-0.8).monospacedDigit().foregroundStyle(Theme.ink)
+                    .contentTransition(.numericText())
+                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: readout)
+                Text(model.mode == .area ? "Одна горизонтальная поверхность. Углы по периметру." : "Наведите центр на поверхность и добавьте точку.")
+                    .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             }
-            PrimaryButton(title: model.mode == .preview ? "Разместить: \(model.previewKind.rawValue)" : "Добавить точку", icon: model.mode == .preview ? model.previewKind.icon : "plus") { model.addPoint() }.disabled(!model.ready).opacity(model.ready ? 1 : 0.5)
-            if model.mode == .preview { Button { model.snapshot { image in snapshot = image; showShare = image != nil } } label: { Label("Сохранить снимок AR", systemImage: "camera.viewfinder").frame(maxWidth: .infinity).padding(13).background(.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 14)) }.buttonStyle(.plain).disabled(model.arView == nil) }
-            HStack {
-                Button("Отменить точку") { model.undo() }.disabled(model.points.isEmpty)
-                Spacer(); Button("Сбросить") { model.restart() }
-            }.font(.footnote)
-            if model.mode == .area && model.points.count >= 3 && model.area > 0 {
-                HStack {
-                    Button("В калькулятор") { showTransfer = true }
-                    Spacer()
-                    Button { savePlan() } label: { Label("Сохранить как план", systemImage: "square.split.bottomrightquarter") }
+            PrimaryButton(title: model.mode == .preview ? "Разместить: \(model.previewKind.rawValue)" : "Добавить точку", icon: model.mode == .preview ? model.previewKind.icon : "plus") { model.addPoint() }
+                .disabled(!model.ready)
+            HStack(spacing: 8) {
+                GlassChip("Отменить точку", icon: "arrow.uturn.backward") { model.undo() }
+                    .disabled(model.points.isEmpty).opacity(model.points.isEmpty ? 0.5 : 1)
+                GlassChip("Сбросить", icon: "arrow.counterclockwise") { model.restart() }
+                Spacer(minLength: 0)
+                if model.mode == .preview {
+                    GlassChip("Сохранить снимок AR", icon: "camera.viewfinder") { model.snapshot { image in snapshot = image; showShare = image != nil } }
+                        .disabled(model.arView == nil)
                 }
-                .font(.subheadline.weight(.semibold))
+            }
+            if model.mode == .area && model.points.count >= 3 && model.area > 0 {
+                HStack(spacing: 10) {
+                    Button { showTransfer = true } label: { SecondaryActionLabel(title: "В калькулятор", icon: "function") }
+                    Button { savePlan() } label: { SecondaryActionLabel(title: "Сохранить как план", icon: "square.split.bottomrightquarter") }
+                }
+                .buttonStyle(PremiumPressStyle())
             }
             if model.mode == .distance && model.points.count == 2 {
-                Button("Использовать длину в калькуляторе") { showLengthTransfer = true }.font(.subheadline.weight(.semibold))
+                Button { showLengthTransfer = true } label: { SecondaryActionLabel(title: "Использовать длину в калькуляторе", icon: "function") }
+                    .buttonStyle(PremiumPressStyle())
             }
             Text("Приблизительный замер. Не используйте для разбивки осей и контроля несущих конструкций.").font(.caption2).foregroundStyle(Theme.muted)
-        }.padding(20).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26)).padding(12)
+                .multilineTextAlignment(.center)
+        }
+        .padding(18)
+        .glassCard(radius: 28)
+        .padding(.horizontal, 12).padding(.bottom, 8)
+        .readableWidth(600)
     }
+
     func dimension(_ label: String, _ binding: Binding<String>) -> some View {
-        VStack(alignment: .leading) { Text(label.tr).font(.caption); TextField("м", text: binding).keyboardType(.decimalPad).padding(10).background(.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 10)) }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label.tr).font(.captionSmall).foregroundStyle(Theme.muted)
+            TextField("м", text: binding).keyboardType(.decimalPad).font(.body.monospacedDigit()).foregroundStyle(Theme.ink)
+                .padding(10).fieldSurface(12)
+        }
     }
     func savePlan() {
         guard let plan = FloorPlanBuilder.fromContour(model.points, name: "Помещение \(store.floorPlans.count + 1)") else { return }

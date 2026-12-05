@@ -95,10 +95,11 @@ struct FinishTryOnView: View {
                 if source == nil { FinishTryOnPromo(compact: false) }
             }
             .padding(20)
-            .animation(.snappy(duration: 0.3), value: result != nil)
+            .animation(.spring(response: 0.45, dampingFraction: 0.86), value: result != nil)
+            .animation(.spring(response: 0.45, dampingFraction: 0.86), value: source != nil)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground()
         .navigationTitle(title.tr).navigationBarTitleDisplayMode(.inline)
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
@@ -122,8 +123,9 @@ struct FinishTryOnView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ФОТО КОМНАТЫ → НОВАЯ ОТДЕЛКА").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Theme.orange)
-            Text("Примерьте краску и пол\nв своей комнате").font(.title2.bold())
+            KickerLabel("Фото комнаты → новая отделка", icon: "paintbrush.pointed.fill")
+            Text("Примерьте краску и пол\nв своей комнате").font(.system(.title, design: .default, weight: .heavy)).tracking(-0.8)
+                .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Text("Снимите комнату — выберите цвет стен, пол и потолок. Нейросеть сама найдёт стены, пол и потолок, а свет, тени и мебель оставит как на фото.")
                 .font(.subheadline).foregroundStyle(Theme.muted)
         }
@@ -133,25 +135,26 @@ struct FinishTryOnView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let source {
                 Image(uiImage: source).resizable().scaledToFill()
-                    .frame(maxWidth: .infinity).frame(height: 190).clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .frame(maxWidth: .infinity).frame(height: 260).clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(alignment: .topTrailing) {
-                        Text("ВАШЕ ФОТО").font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 5)
-                            .background(.black.opacity(0.6), in: Capsule()).foregroundStyle(.white).padding(10)
+                        Text("ВАШЕ ФОТО").font(.caption2.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
+                            .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
                     }
+                    .transition(.scale(scale: 0.97).combined(with: .opacity))
             }
             HStack(spacing: 10) {
                 Button { showCamera = true } label: {
-                    Label(source == nil ? "Снять комнату" : "Другое фото", systemImage: "camera.fill").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.onAccent)
-                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    Label(source == nil ? "Снять комнату" : "Другое фото", systemImage: "camera.fill").font(.buttonLabel)
+                        .frame(maxWidth: .infinity).frame(minHeight: 52).foregroundStyle(Theme.onAccent)
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                 }
                 .buttonStyle(PremiumPressStyle())
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Label("Из галереи", systemImage: "photo.on.rectangle").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.ink)
-                        .panelCard(15, fill: Theme.panelRaised)
+                    Label("Из галереи", systemImage: "photo.on.rectangle").font(.buttonLabel)
+                        .frame(maxWidth: .infinity).frame(minHeight: 52).foregroundStyle(Theme.accent)
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -161,16 +164,16 @@ struct FinishTryOnView: View {
             }
         }
         .padding(16)
-        .panelCard(22)
+        .softCard()
     }
 
     private var choices: some View {
         VStack(alignment: .leading, spacing: 18) {
-            row(title: "Стены", value: wall?.name) {
+            row(title: "Стены", icon: "paintbrush.fill", palette: .pink, value: wall?.name) {
                 keepChip(selected: wall == nil) { wall = nil }
                 ForEach(FinishCatalog.walls) { item in colorChip(item, selected: wall == item) { wall = item } }
             }
-            row(title: "Пол", value: floor?.name) {
+            row(title: "Пол", icon: "square.grid.3x3.fill", palette: .amber, value: floor?.name) {
                 keepChip(selected: floor == nil) { floor = nil }
                 ForEach(FinishCatalog.floors) { item in floorChip(item, selected: floor == item) { floor = item } }
                 ForEach(materials.items(for: .floor)) { material in
@@ -179,24 +182,27 @@ struct FinishTryOnView: View {
                 }
                 Button { addingMaterial = true } label: { AddUserMaterialTile(size: 46) }.buttonStyle(.plain)
             }
-            row(title: "Потолок", value: ceiling?.name) {
+            row(title: "Потолок", icon: "light.recessed", palette: .blue, value: ceiling?.name) {
                 keepChip(selected: ceiling == nil) { ceiling = nil }
                 ForEach(FinishCatalog.ceilings) { item in colorChip(item, selected: ceiling == item) { ceiling = item } }
             }
         }
         .padding(16)
-        .panelCard(22)
+        .softCard()
         .sheet(isPresented: $addingMaterial) {
             UserMaterialEditor(use: .floor) { material in floor = FinishFloor(id: material.key, name: material.name) }
         }
     }
 
-    private func row<Content: View>(title: String, value: String?, @ViewBuilder content: () -> Content) -> some View {
+    private func row<Content: View>(title: String, icon: String, palette: IconPalette, value: String?, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(title.tr).font(.headline)
+            HStack(spacing: 10) {
+                GradientIconTile(icon, palette: palette, size: 30)
+                Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                 Spacer()
                 Text((value ?? "Как есть").tr).font(.subheadline).foregroundStyle(Theme.muted)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut(duration: 0.2), value: value)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) { content() }.padding(.vertical, 4).padding(.horizontal, 2)
@@ -208,7 +214,7 @@ struct FinishTryOnView: View {
         Button { Haptics.tap(); action() } label: {
             Image(systemName: "nosign").font(.title3).foregroundStyle(Theme.muted)
                 .frame(width: 46, height: 46).background(Theme.panelRaised, in: Circle())
-                .overlay(Circle().strokeBorder(selected ? Theme.gold : Theme.stroke, lineWidth: selected ? 3 : 1))
+                .overlay(Circle().strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 3 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Оставить как есть")
@@ -217,8 +223,10 @@ struct FinishTryOnView: View {
     private func colorChip(_ item: FinishSwatch, selected: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Circle().fill(item.color).frame(width: 46, height: 46)
-                .overlay(Circle().strokeBorder(.black.opacity(0.08), lineWidth: 1))
-                .overlay(Circle().strokeBorder(selected ? Theme.gold : .clear, lineWidth: 3).padding(-4))
+                .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: 1))
+                .overlay(Circle().strokeBorder(selected ? Theme.accent : .clear, lineWidth: 3).padding(-4))
+                .scaleEffect(selected ? 1.06 : 1)
+                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selected)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.name.tr)
@@ -231,7 +239,9 @@ struct FinishTryOnView: View {
             }
             .frame(width: 46, height: 46)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(selected ? Theme.gold : .clear, lineWidth: 3).padding(-4))
+            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(selected ? Theme.accent : .clear, lineWidth: 3).padding(-4))
+            .scaleEffect(selected ? 1.06 : 1)
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selected)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.name.tr)
@@ -239,36 +249,43 @@ struct FinishTryOnView: View {
 
     private func progressCard(_ value: Double) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            ProgressView(value: value).tint(Theme.orange)
-            Text(stage.isEmpty ? "Нейросеть работает".tr : stage).font(.subheadline.weight(.semibold))
+            HStack(spacing: 10) {
+                GradientIconTile("wand.and.stars", palette: .violet, size: 34)
+                    .symbolEffect(.pulse, isActive: true)
+                Text(stage.isEmpty ? "Нейросеть работает".tr : stage).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            }
+            ProgressView(value: value).tint(Theme.accent)
             Text("Обычно несколько секунд.").font(.caption).foregroundStyle(Theme.muted)
         }
         .padding(16)
-        .panelCard(18)
+        .softCard(radius: 18)
     }
 
     private func resultCard(before: UIImage, after: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             BeforeAfterSlider(before: before, after: after)
                 .aspectRatio(after.size.width / max(1, after.size.height), contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             Text(chosenSummary).font(.caption).foregroundStyle(Theme.muted)
             HStack(spacing: 10) {
                 Button { save(after) } label: {
                     Label(saved ? "Сохранено" : "В Фото", systemImage: saved ? "checkmark" : "square.and.arrow.down").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(14).foregroundStyle(Theme.ink).panelCard(14, fill: Theme.panelRaised)
+                        .frame(maxWidth: .infinity).padding(14).foregroundStyle(Theme.accent)
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
                 Button { shareImage(after) } label: {
                     Label("Поделиться", systemImage: "square.and.arrow.up").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(14).foregroundStyle(Theme.ink).panelCard(14, fill: Theme.panelRaised)
+                        .frame(maxWidth: .infinity).padding(14).foregroundStyle(Theme.accent)
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
             nextSteps(before: before, after: after)
         }
         .padding(16)
-        .panelCard(22)
+        .softCard()
     }
 
     /// Пол из плитки считает калькулятор плитки; остальные полы — по размерам комнаты.
@@ -277,7 +294,7 @@ struct FinishTryOnView: View {
     /// Что дальше после примерки: посчитать материал для выбранной отделки и положить фото в проект.
     private func nextSteps(before: UIImage, after: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ЧТО ДАЛЬШЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.orange)
+            KickerLabel("Что дальше", icon: "arrow.right.circle.fill")
             if wall != nil {
                 NavigationLink { CalculatorView(kind: .paint) } label: {
                     SecondaryActionLabel(title: "Посчитать краску для стен", icon: "paintbrush.fill")
@@ -398,29 +415,35 @@ struct FinishTryOnPromo: View {
         VStack(alignment: .leading, spacing: 12) {
             if BeforeAfterWipe.available {
                 BeforeAfterWipe()
-                    .frame(height: compact ? 150 : 210)
+                    .frame(height: compact ? 170 : 240)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(alignment: .topLeading) {
-                        Text("БЫЛО → СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white).padding(10)
+                        Text("БЫЛО → СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 9).padding(.vertical, 5)
+                            .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
                     }
                     .accessibilityHidden(true)
             }
             if compact {
-                HStack(alignment: .top) {
+                HStack(alignment: .top, spacing: 12) {
+                    GradientIconTile("paintbrush.pointed.fill", palette: .pink, size: 42)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Примерка отделки").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                         Text("Краска, пол и потолок — на фото вашей комнаты, со светом и тенями как в жизни").font(.caption).foregroundStyle(Theme.muted)
                             .multilineTextAlignment(.leading)
                     }
                     Spacer()
-                    Text("НОВОЕ").font(.caption2.weight(.heavy)).tracking(0.8).foregroundStyle(Theme.orange)
-                        .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.orange.opacity(0.12), in: Capsule())
+                    StatusTag("Новое", kind: .accent)
                 }
             }
         }
         .padding(compact ? 14 : 0)
-        .background(compact ? AnyShapeStyle(Theme.panel) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background {
+            if compact {
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.panel)
+                    .shadow(color: Theme.cardShadowTight, radius: 1, y: 1)
+                    .shadow(color: Theme.cardShadow, radius: 12, y: 8)
+            }
+        }
     }
 }
 

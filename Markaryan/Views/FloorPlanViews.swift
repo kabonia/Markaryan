@@ -14,8 +14,12 @@ struct FloorPlanCanvas: View {
     /// Wall numbers in circles (the picture sent to the AI: «стена 2» in its answer is the wall marked 2 here).
     var wallNumbers = false
 
-    private let paper = Color(red: 0.97, green: 0.96, blue: 0.93)
-    private let ink = Color(red: 0.13, green: 0.15, blue: 0.14)
+    // Светлая палитра плана: белая бумага, тёплый светлый пол, графитовые стены #34373C, подписи цвета ink, размеры — muted.
+    private let paper = Color(red: 0.984, green: 0.984, blue: 0.988)
+    private let ink = Color(red: 0.078, green: 0.086, blue: 0.102)
+    private let wall = Color(red: 0.204, green: 0.216, blue: 0.235)
+    private let dim = Color(red: 0.42, green: 0.435, blue: 0.47)
+    private let floorTone = Color(red: 0.949, green: 0.914, blue: 0.859)
 
     /// Space around the plan inside the canvas (the editors use the same to hit what is drawn).
     static func margin(compact: Bool) -> Double { compact ? 10 : 34 }
@@ -33,7 +37,7 @@ struct FloorPlanCanvas: View {
             // Floor
             let outline = plan.floorPolygon.count >= 3 ? plan.floorPolygon : [PlanPoint(x: b.minX, y: b.minY), PlanPoint(x: b.maxX, y: b.minY), PlanPoint(x: b.maxX, y: b.maxY), PlanPoint(x: b.minX, y: b.maxY)]
             var floor = Path(); floor.addLines(outline.map(p)); floor.closeSubpath()
-            context.fill(floor, with: .color(Color(red: 0.91, green: 0.88, blue: 0.82)))
+            context.fill(floor, with: .color(floorTone))
             // Grid 1 m
             if !compact {
                 var grid = Path()
@@ -81,7 +85,7 @@ struct FloorPlanCanvas: View {
             let wallPoints = CGFloat(body.thickness) * scale
             var walls = Path()
             for piece in body.pieces { walls.addLines(piece.polygon.map(p)); walls.closeSubpath() }
-            context.fill(walls, with: .color(ink))
+            context.fill(walls, with: .color(wall))
             for gap in body.gaps {
                 if gap.opening.kind == .window {
                     // Window: frame lines on both faces, the glass in the middle of the wall.
@@ -90,11 +94,11 @@ struct FloorPlanCanvas: View {
                         frame.move(to: p(gap.innerStart + gap.outward * (gap.thickness * k)))
                         frame.addLine(to: p(gap.innerEnd + gap.outward * (gap.thickness * k)))
                     }
-                    context.stroke(frame, with: .color(ink), lineWidth: 1)
+                    context.stroke(frame, with: .color(wall), lineWidth: 1)
                     var glass = Path()
                     glass.move(to: p(gap.innerStart + gap.outward * (gap.thickness / 2)))
                     glass.addLine(to: p(gap.innerEnd + gap.outward * (gap.thickness / 2)))
-                    context.stroke(glass, with: .color(Color(red: 0.25, green: 0.55, blue: 0.85)), lineWidth: 2)
+                    context.stroke(glass, with: .color(Color(red: 0.36, green: 0.62, blue: 0.92)), lineWidth: 2)
                 } else if gap.opening.kind == .opening || (gap.opening.kind == .door && gap.innerStart.distance(to: gap.innerEnd) > 1.9) {
                     // Проём (и «дверь» шире 1,9 м — портал или раздвижная): пунктир по линии стены — комната видна целиком.
                     var dash = Path()
@@ -161,7 +165,7 @@ struct FloorPlanCanvas: View {
                     if angle > .pi / 2 { angle -= .pi } else if angle < -.pi / 2 { angle += .pi }
                     label.x = min(max(label.x, 7), size.width - 7)
                     label.y = min(max(label.y, 7), size.height - 7)
-                    let text = Text(String(format: "%.2f м", wall.length).replacingOccurrences(of: ".", with: ",")).font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundColor(ink.opacity(0.8))
+                    let text = Text(String(format: "%.2f м", wall.length).replacingOccurrences(of: ".", with: ",")).font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundColor(dim)
                     context.drawLayer { layer in
                         layer.translateBy(x: label.x, y: label.y)
                         layer.rotate(by: .radians(angle))
@@ -172,12 +176,12 @@ struct FloorPlanCanvas: View {
             if wallNumbers && !compact {
                 for wall in PlanWalls.numbered(plan) {
                     let center = p(wall.point(wall.length / 2, offset: 0.32))
-                    context.fill(Path(ellipseIn: CGRect(x: center.x - 10, y: center.y - 10, width: 20, height: 20)), with: .color(ink))
+                    context.fill(Path(ellipseIn: CGRect(x: center.x - 10, y: center.y - 10, width: 20, height: 20)), with: .color(wall))
                     context.draw(Text("\(wall.number)").font(.system(size: 11, weight: .bold)).foregroundColor(paper), at: center)
                 }
             }
         }
-        .accessibilityLabel("План помещения: площадь \(CalculationEngine.format((plan.area * 10).rounded() / 10)) квадратных метров")
+        .accessibilityLabel("План помещения: площадь \(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) квадратных метров")
     }
 
     private func rotatedRect(center: CGPoint, width: CGFloat, depth: CGFloat, radians: Double) -> Path {
@@ -309,23 +313,24 @@ struct PlanMaterialsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Размеры уже подставлены из плана: пол \(format(plan.area)) м², стены \(format(plan.perimeter * plan.ceilingHeight)) м², окна и двери \(format(plan.openingsArea)) м².")
+                Text("Размеры уже подставлены из плана: пол \(format(plan.netFloorArea)) м², стены \(format(plan.perimeter * plan.ceilingHeight)) м², окна и двери \(format(plan.openingsArea)) м².")
                     .font(.footnote).foregroundStyle(Theme.muted)
-                ForEach(PlanMaterials.calculations(plan)) { item in
+                ForEach(Array(PlanMaterials.calculations(plan).enumerated()), id: \.element.id) { index, item in
                     NavigationLink {
                         CalculatorView(kind: item.kind, initialValues: item.values, measurementNote: "Размеры взяты из плана комнаты. Перепроверьте их перед закупкой.")
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: item.kind.icon).foregroundStyle(Theme.orange).frame(width: 26)
-                            Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                            GradientIconTile(item.kind.icon, palette: IconPalette.cycle(index), size: 40)
+                            Text(item.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
                         }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-                        .panelCard(14)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                        .softCard(radius: 18)
                     }
                     .buttonStyle(PremiumCardPressStyle())
+                    .appearStagger(index: index)
                 }
                 InfoNote(text: "Перед закупкой перепроверьте ключевые размеры рулеткой.")
             }
@@ -348,14 +353,14 @@ extension FloorPlanCanvas {
     /// («40×40», «⌀30») со стороны комнаты, а у колонны, которую стоит сверить рулеткой, — янтарный кружок «?».
     func drawColumns(_ context: GraphicsContext, viewport: PlanViewport) {
         for column in plan.columns {
-            context.fill(columnPath(column, viewport: viewport), with: .color(ink))
+            context.fill(columnPath(column, viewport: viewport), with: .color(wall))
             guard !compact else { continue }
             let direction = columnLabelDirection(column)
             let reach = columnReach(column, along: direction)
             let edge = viewport.screen(column.center + direction * reach)
             let gap = 3.0
             let at = CGPoint(x: edge.x + direction.x * gap, y: edge.y + direction.y * gap)
-            let label = Text(Self.columnSize(column)).font(.system(size: 7.5, weight: .semibold).monospacedDigit()).foregroundColor(ink.opacity(0.55))
+            let label = Text(Self.columnSize(column)).font(.system(size: 7.5, weight: .semibold).monospacedDigit()).foregroundColor(dim)
             context.draw(label, at: at, anchor: Self.anchor(for: direction))
             if column.needsCheck { drawCheckBadge(context, column: column, viewport: viewport) }
         }

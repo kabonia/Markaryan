@@ -60,12 +60,12 @@ struct PhotoDesignView: View {
                 }
             }
             .padding(20)
-            .animation(.snappy(duration: 0.3), value: results.count)
-            .animation(.snappy(duration: 0.3), value: source != nil)
+            .animation(.spring(response: 0.45, dampingFraction: 0.86), value: results.count)
+            .animation(.spring(response: 0.45, dampingFraction: 0.86), value: source != nil)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Theme.background)
+        .screenBackground()
         .navigationTitle("Дизайн по фото").helperScreen("Дизайн по фото").featureIntro(.photoDesign)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
@@ -97,8 +97,9 @@ struct PhotoDesignView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ФОТО → НОВЫЙ ДИЗАЙН").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Theme.orange)
-            Text("Снимите помещение —\nувидьте его обновлённым").font(.title2.bold())
+            KickerLabel("Фото → новый дизайн", icon: "camera.aperture")
+            Text("Снимите помещение —\nувидьте его обновлённым").font(.system(.title, design: .default, weight: .heavy)).tracking(-0.8)
+                .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Text("ИИ сохранит стены, окна и ракурс, а отделку, мебель и свет сделает в выбранном стиле. Все результаты сохраняются на iPhone.")
                 .font(.subheadline).foregroundStyle(Theme.muted)
         }
@@ -109,53 +110,59 @@ struct PhotoDesignView: View {
             if let source {
                 ZStack(alignment: .topTrailing) {
                     Image(uiImage: source).resizable().scaledToFill()
-                        .frame(maxWidth: .infinity).frame(height: 200).clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    Text("ИСХОДНОЕ ФОТО").font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(.black.opacity(0.6), in: Capsule()).foregroundStyle(.white).padding(10)
+                        .frame(maxWidth: .infinity).frame(height: 260).clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    Text("ИСХОДНОЕ ФОТО").font(.caption2.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
+                        .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
                 }
+                .transition(.scale(scale: 0.97).combined(with: .opacity))
+            } else {
+                // Пусто — крупная витрина «было → стало», чтобы сразу было понятно, что получится.
+                BeforeAfterWipe()
+                    .frame(height: 200)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(alignment: .topLeading) {
+                        Text("БЫЛО → СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 9).padding(.vertical, 5)
+                            .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
+                    }
             }
             HStack(spacing: 10) {
                 Button { showCamera = true } label: {
-                    Label(source == nil ? "Снять сейчас" : "Новое фото", systemImage: "camera.fill").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.onAccent)
-                        .background(Theme.orange, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    Label(source == nil ? "Снять сейчас" : "Новое фото", systemImage: "camera.fill").font(.buttonLabel)
+                        .frame(maxWidth: .infinity).frame(minHeight: 52).foregroundStyle(Theme.onAccent)
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                 }
                 .buttonStyle(PremiumPressStyle())
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Label("Из галереи", systemImage: "photo.on.rectangle").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.ink)
-                        .panelCard(15, fill: Theme.panelRaised)
+                    Label("Из галереи", systemImage: "photo.on.rectangle").font(.buttonLabel)
+                        .frame(maxWidth: .infinity).frame(minHeight: 52).foregroundStyle(Theme.accent)
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(16)
-        .panelCard(22)
+        .softCard()
     }
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Что на фото").font(.headline)
-                    .foregroundStyle(room == nil ? Theme.orange : Theme.ink)
+                settingsLabel("Что на фото", icon: "photo.fill", palette: .blue, highlight: room == nil)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(PhotoDesignRoom.allCases) { item in
-                            Button { Haptics.tap(); withAnimation(.snappy) { room = item } } label: {
-                                Label(item.title.tr, systemImage: item.icon).font(.subheadline.weight(.medium))
-                                    .padding(.horizontal, 12).padding(.vertical, 9)
-                                    .background(room == item ? Theme.orange : Theme.panel, in: Capsule()).overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
-                                    .foregroundStyle(room == item ? Theme.onAccent : Theme.ink)
+                        ForEach(Array(PhotoDesignRoom.allCases.enumerated()), id: \.element) { index, item in
+                            GlassChip(item.title, icon: item.icon, palette: IconPalette.cycle(index), selected: room == item) {
+                                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { room = item }
                             }
-                            .buttonStyle(.plain)
                         }
                     }
+                    .padding(.vertical, 4)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Что сделать").font(.headline)
+                settingsLabel("Что сделать", icon: "wand.and.stars", palette: .violet)
                 HStack(spacing: 10) {
                     ForEach(PhotoDesignMode.allCases) { item in
                         Button { Haptics.tap(); withAnimation(.snappy) { mode = item } } label: {
@@ -165,15 +172,23 @@ struct PhotoDesignView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading).padding(12)
                             .foregroundStyle(mode == item ? Theme.onAccent : Theme.ink)
-                            .background(mode == item ? Theme.orange : Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background {
+                                if mode == item {
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.accentGradient)
+                                        .shadow(color: Theme.accent.opacity(0.3), radius: 10, y: 6)
+                                } else {
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel)
+                                        .shadow(color: Theme.cardShadow, radius: 12, y: 6)
+                                }
+                            }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressScale)
                     }
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(mode == .redesign ? "Стиль" : "Стиль (необязательно)").font(.headline)
-                    .foregroundStyle(mode == .redesign && style == nil ? Theme.orange : Theme.ink)
+                settingsLabel(mode == .redesign ? "Стиль" : "Стиль (необязательно)", icon: "paintpalette.fill", palette: .pink,
+                              highlight: mode == .redesign && style == nil)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         if mode == .refine {
@@ -183,28 +198,40 @@ struct PhotoDesignView: View {
                                         .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                     Text("Как есть").font(.caption.weight(.semibold))
                                 }
+                                .foregroundStyle(Theme.muted)
                                 .padding(8)
-                                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(style == nil ? Theme.orange : .clear, lineWidth: 2))
+                                .softCard(radius: 20)
+                                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(style == nil ? Theme.accent : .clear, lineWidth: 2))
                             }
                             .buttonStyle(.plain)
                         }
                         ForEach(DesignStyle.all) { item in
-                            Button { Haptics.tap(); withAnimation(.snappy) { style = item } } label: {
-                                StyleCard(style: item, selected: style?.id == item.id).frame(width: 144)
+                            Button { Haptics.selection(); withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { style = item } } label: {
+                                StyleCard(style: item, selected: style?.id == item.id).frame(width: 150)
                             }
                             .buttonStyle(.plain)
                         }
                     }
+                    .padding(.vertical, 6).padding(.horizontal, 2)
                 }
                 if let style { Text(style.summary.tr).font(.caption).foregroundStyle(Theme.muted) }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Примечание").font(.headline)
+                settingsLabel("Примечание", icon: "text.bubble.fill", palette: .amber)
                 TextField(room == .bathroom ? "Например: душ вместо ванны, крупная светлая плитка, тёплый свет" : room == .kitchen ? "Например: фасады цвета шалфея, столешница под камень, открытые полки" : "Например: светлый пол, больше хранения, рабочее место у окна", text: $wishes, axis: .vertical)
-                    .lineLimit(2...5).padding(14).panelCard(14)
+                    .lineLimit(2...5).padding(14).softCard(radius: 18)
             }
         }
+    }
+
+    /// Заголовок настройки: объёмная плитка и название; пока не выбрано — акцентом.
+    private func settingsLabel(_ title: String, icon: String, palette: IconPalette, highlight: Bool = false) -> some View {
+        HStack(spacing: 10) {
+            GradientIconTile(icon, palette: palette, size: 30)
+            Text(title.tr).font(.cardTitle).foregroundStyle(highlight ? Theme.accent : Theme.ink)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     /// What is still to choose before the AI may start; nil — everything is chosen.
@@ -221,7 +248,8 @@ struct PhotoDesignView: View {
                 .disabled(isLoading || missingChoice != nil)
                 .opacity(isLoading || missingChoice != nil ? 0.5 : 1)
             if let missingChoice, !isLoading {
-                Label(missingChoice.tr, systemImage: "hand.point.up.left.fill").font(.caption).foregroundStyle(Theme.orange)
+                Label(missingChoice.tr, systemImage: "hand.point.up.left.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .symbolEffect(.bounce, value: missingChoice)
             }
             if !isLoading { PaidNote(kind: "imageEdit") }
         }
@@ -230,14 +258,14 @@ struct PhotoDesignView: View {
     /// Следующий шаг после результата: ремонт по этому же фото — размеры комнаты → материалы, цены, смета (без лидара).
     private func nextStep(source: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ЧТО ДАЛЬШЕ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.orange)
+            KickerLabel("Что дальше", icon: "arrow.right.circle.fill")
             NavigationLink { PhotoRoomView(initialPhotos: [source]) } label: {
                 HStack(spacing: 8) {
                     Text("Размеры и материалы по этому фото").font(.headline).multilineTextAlignment(.center)
                     Image(systemName: "ruler").font(.subheadline.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16).foregroundStyle(Theme.onAccent)
-                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             }
             .buttonStyle(PremiumPressStyle())
             Text("ИИ оценит размеры комнаты по фото и посчитает материалы и смету.").font(.caption).foregroundStyle(Theme.muted)
@@ -249,10 +277,11 @@ struct PhotoDesignView: View {
     @ViewBuilder private var savedDesigns: some View {
         if !library.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("МОИ ДИЗАЙНЫ ПО ФОТО").font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(Theme.orange)
-                ForEach(library) { item in
+                SectionHeader("Мои дизайны по фото")
+                ForEach(Array(library.enumerated()), id: \.element.id) { index, item in
                     Button { open(item) } label: { PhotoDesignRow(record: item) }
                         .buttonStyle(PremiumCardPressStyle())
+                        .appearStagger(index: index)
                         .contextMenu {
                             Button(role: .destructive) { confirmDelete = item } label: { Label("Удалить", systemImage: "trash") }
                         }
@@ -263,29 +292,36 @@ struct PhotoDesignView: View {
     }
 
     private var loadingCard: some View {
-        HStack(spacing: 12) {
-            ProgressView().tint(Theme.orange)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("ИИ создаёт дизайн").font(.subheadline.weight(.semibold))
-                Text("Обычно 20–60 секунд. Не закрывайте экран — результат сохранится на iPhone.").font(.caption).foregroundStyle(Theme.muted)
+        VStack(alignment: .leading, spacing: 12) {
+            SkeletonBlock(height: 200, radius: 20)
+            HStack(spacing: 12) {
+                GradientIconTile("wand.and.stars", palette: .violet, size: 38)
+                    .symbolEffect(.pulse, isActive: isLoading)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("ИИ создаёт дизайн").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("Обычно 20–60 секунд. Не закрывайте экран — результат сохранится на iPhone.").font(.caption).foregroundStyle(Theme.muted)
+                }
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
     private func resultCard(before: UIImage, after: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("РЕЗУЛЬТАТ").font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(Theme.orange)
-                    Text("\(room?.title ?? "Дизайн")\(style.map { " · \($0.title)" } ?? "")").font(.headline)
+                    KickerLabel("Результат", icon: "sparkles")
+                    Text("\(room?.title ?? "Дизайн")\(style.map { " · \($0.title)" } ?? "")").font(.cardTitle).foregroundStyle(Theme.ink)
                 }
                 Spacer()
-                if results.count > 1 { Text("Вариант \(shown + 1) из \(results.count)").font(.caption).foregroundStyle(Theme.muted) }
+                if results.count > 1 {
+                    Text("Вариант \(shown + 1) из \(results.count)").font(.caption).foregroundStyle(Theme.muted)
+                        .contentTransition(.numericText(value: Double(shown)))
+                }
             }
             BeforeAfterSlider(before: before, after: after)
-                .frame(height: 280)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .frame(height: 320)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .onTapGesture(count: 2) { opened = FloorPlanDetailView.PhotoSheetItem(image: after) }
             Text("Двигайте ползунок: слева — было, справа — стало. Двойное касание — на весь экран. Все варианты сохранены в «Моих дизайнах».").font(.caption2).foregroundStyle(Theme.muted)
             if resultModels.indices.contains(shown) {
@@ -295,22 +331,23 @@ struct PhotoDesignView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Array(results.enumerated()), id: \.offset) { index, image in
-                            Image(uiImage: image).resizable().scaledToFill().frame(width: 74, height: 56).clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(index == shown ? Theme.orange : .clear, lineWidth: 2))
-                                .onTapGesture { withAnimation(.snappy) { shown = index } }
+                            Image(uiImage: image).resizable().scaledToFill().frame(width: 84, height: 62).clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(index == shown ? Theme.accent : .clear, lineWidth: 2.5))
+                                .scaleEffect(index == shown ? 1.05 : 1)
+                                .onTapGesture { Haptics.selection(); withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shown = index } }
                         }
                     }
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("ВНЕСТИ ПРАВКУ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.orange)
+                KickerLabel("Внести правку", icon: "text.bubble.fill")
                 TextField("Например: сделай стены темнее, убери люстру, добавь растения", text: $correction, axis: .vertical)
-                    .lineLimit(1...4).padding(12).background(Theme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .lineLimit(1...4).padding(12).fieldSurface()
                 Button { correct(after) } label: {
                     Label("Применить к этому варианту", systemImage: "wand.and.rays").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(13).foregroundStyle(Theme.onAccent)
-                        .background(Theme.orange, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .frame(maxWidth: .infinity).padding(14).foregroundStyle(Theme.onAccent)
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(PremiumPressStyle())
                 .disabled(isLoading || correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -329,7 +366,7 @@ struct PhotoDesignView: View {
             nextStep(source: before)
         }
         .padding(16)
-        .panelCard(22)
+        .softCard()
     }
 
     // MARK: Actions
@@ -562,8 +599,8 @@ struct PhotoDesignRow: View {
                     Theme.panelRaised
                 }
             }
-            .frame(width: 76, height: 58).clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(width: 88, height: 66).clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 let room = PhotoDesignRoom(rawValue: record.room) ?? .other
                 let style = record.style.flatMap { id in DesignStyle.all.first { $0.id == id } }
@@ -572,10 +609,10 @@ struct PhotoDesignRow: View {
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
         }
         .padding(10)
-        .panelCard(16)
+        .softCard(radius: 20)
     }
 }
 
@@ -594,13 +631,13 @@ struct BeforeAfterSlider: View {
                     .mask(alignment: .leading) { Rectangle().frame(width: max(0, width * split)) }
                 Rectangle().fill(.white).frame(width: 2, height: height).offset(x: width * split - 1)
                 Image(systemName: "arrow.left.and.right").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
-                    .frame(width: 34, height: 34).background(.white, in: Circle()).shadow(radius: 4)
+                    .frame(width: 34, height: 34).background(.white, in: Circle()).shadow(color: Theme.raisedShadow, radius: 8, y: 3)
                     .offset(x: width * split - 17)
-                Text("БЫЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 7).padding(.vertical, 4)
-                    .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white)
+                Text("БЫЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 8).padding(.vertical, 4)
+                    .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark)
                     .frame(maxHeight: .infinity, alignment: .top).padding(10)
                 Text("СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 7).padding(.vertical, 4)
-                    .background(Theme.orange, in: Capsule()).foregroundStyle(Theme.onAccent)
+                    .background(Theme.accentGradient, in: Capsule()).foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(10)
             }
             .contentShape(Rectangle())

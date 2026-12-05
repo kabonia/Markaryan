@@ -14,7 +14,7 @@ struct StepsBar: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(String(format: "Шаг %lld из %lld".tr, safe + 1, steps.count))
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.orange)
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                 Spacer(minLength: 8)
                 if safe < steps.count - 1 {
                     Text(String(format: "Дальше: %@".tr, steps[safe + 1].tr))
@@ -27,7 +27,7 @@ struct StepsBar: View {
             }
             HStack(spacing: 5) {
                 ForEach(steps.indices, id: \.self) { index in
-                    Capsule().fill(index < safe ? Theme.success : (index == safe ? Theme.orange : Theme.panelRaised))
+                    Capsule().fill(index < safe ? Theme.success : (index == safe ? Theme.accent : Theme.panelRaised))
                         .frame(height: 5)
                 }
             }
@@ -39,7 +39,7 @@ struct StepsBar: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .panelCard(20)
+        .softCard()
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: current)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(format: "Шаг %lld из %lld: %@".tr, current + 1, steps.count, steps.indices.contains(current) ? steps[current].tr : ""))
@@ -50,15 +50,23 @@ struct StepsBar: View {
 struct ToolTileLabel: View {
     let title: String
     let icon: String
+    /// Цвет объёмной плитки; nil — по названию (у одного инструмента всегда один цвет).
+    var palette: IconPalette? = nil
+
+    private var tone: IconPalette {
+        if let palette { return palette }
+        let sum = title.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
+        return IconPalette.cycle(sum)
+    }
+
     var body: some View {
-        VStack(spacing: 7) {
-            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.orange).frame(height: 26)
+        VStack(spacing: 8) {
+            GradientIconTile(icon, palette: tone, size: 40)
             Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 12).padding(.horizontal, 4)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
+        .softCard(radius: 18)
         .contentShape(Rectangle())
     }
 }
@@ -107,7 +115,7 @@ struct StudioTabs<Value: Hashable>: View {
         .padding(4)
         .background(backdrop)
         .overlay(RoundedRectangle(cornerRadius: radius + 4, style: .continuous)
-            .strokeBorder(glass ? Color.white.opacity(0.14) : Theme.stroke, lineWidth: 1))
+            .strokeBorder(glass ? Theme.glassStroke : Theme.stroke, lineWidth: 1))
     }
 
     @ViewBuilder private var backdrop: some View {
@@ -132,7 +140,7 @@ struct StudioTabs<Value: Hashable>: View {
     private func label(_ tab: StudioTab<Value>, on: Bool) -> some View {
         let layout: AnyLayout = vertical ? AnyLayout(VStackLayout(spacing: 3)) : AnyLayout(HStackLayout(spacing: 6))
         let font: Font = vertical ? .caption2.weight(.semibold) : .subheadline.weight(.semibold)
-        let ink: Color = on ? Theme.onAccent : (glass ? Color.white : Theme.ink).opacity(0.88)
+        let ink: Color = on ? Theme.onAccent : Theme.ink.opacity(0.88)
         return layout {
             Image(systemName: tab.icon).font(.subheadline.weight(.semibold))
             Text(tab.title.tr).font(font).lineLimit(1).minimumScaleFactor(0.75)
@@ -173,7 +181,7 @@ struct StudioCoach: View {
                 Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
                 ForEach(rows) { row in
                     HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: row.icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange).frame(width: 24)
+                        GradientIconTile(row.icon, palette: .green, size: 28)
                         Text(row.text.tr).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -187,8 +195,7 @@ struct StudioCoach: View {
                 .buttonStyle(.plain)
             }
             .padding(16).frame(maxWidth: 330)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+            .glassCard(radius: 22)
             .transition(.scale(scale: 0.94).combined(with: .opacity))
         }
     }
@@ -205,13 +212,13 @@ struct StepCard<Content: View>: View {
             HStack(spacing: 10) {
                 Text("\(number)").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
                     .frame(width: 28, height: 28).background(Theme.accentGradient, in: Circle())
-                Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
             }
             content
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .panelCard(20)
+        .softCard()
     }
 }
 
@@ -254,12 +261,11 @@ struct ManualRoomView: View {
                     .font(.footnote).foregroundStyle(Theme.muted)
                 StepCard(number: 1, title: "Форма комнаты") {
                     TextField("Название, например «Спальня»", text: $name)
-                        .padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
-                    Picker("", selection: $lShape) {
-                        Text("Прямоугольная").tag(false)
-                        Text("Г‑образная").tag(true)
-                    }
-                    .pickerStyle(.segmented)
+                        .padding(12).fieldSurface()
+                    PillSegmented(selection: $lShape, segments: [
+                        PillSegment("Прямоугольная", value: false, icon: "rectangle"),
+                        PillSegment("Г‑образная", value: true, icon: "square.split.bottomrightquarter"),
+                    ], style: .neutral)
                 }
                 StepCard(number: 2, title: "Размеры, м") {
                     HStack(spacing: 10) {
@@ -276,15 +282,25 @@ struct ManualRoomView: View {
                     }
                 }
                 StepCard(number: 3, title: "Двери и окна") {
-                    Toggle("Дверь посередине левой стены", isOn: $door).tint(Theme.orange)
-                    Toggle("Окно посередине верхней стены", isOn: $window).tint(Theme.orange)
+                    Toggle("Дверь посередине левой стены", isOn: $door).tint(Theme.accent)
+                    Toggle("Окно посередине верхней стены", isOn: $window).tint(Theme.accent)
                     Text("Точное место двери и окна — потом в «Исправить план».").font(.caption).foregroundStyle(Theme.muted)
                 }
                 if let plan {
                     FloorPlanCanvas(plan: plan, proposal: nil, wallNumbers: true)
                         .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
                         .frame(maxWidth: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .padding(10)
+                        .softCard()
+                        .overlay(alignment: .topTrailing) {
+                            Text("\(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) м²")
+                                .font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                                .contentTransition(.numericText(value: plan.netFloorArea))
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .glassSurface(in: Capsule()).padding(18)
+                        }
+                        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: plan.netFloorArea)
                     PrimaryButton(title: "Создать комнату", icon: "checkmark.circle") { create(plan) }
                 } else {
                     Label((cutInvalid ? "Вырез — от 0,3 м и минимум на 0,6 м меньше стороны комнаты." : "Размеры — от 0,8 до 50 м, потолок — от 1,8 до 8 м.").tr, systemImage: "exclamationmark.triangle")
@@ -294,15 +310,16 @@ struct ManualRoomView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Комната по размерам").navigationBarTitleDisplayMode(.inline)
+        .hidesFloatingTabBar()
     }
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.tr).font(.caption2).foregroundStyle(Theme.muted)
             TextField("0", text: text).keyboardType(.decimalPad).font(.headline.monospacedDigit())
-                .padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
+                .padding(11).fieldSurface(12)
         }
     }
 
@@ -423,12 +440,16 @@ struct PlanFromImageView: View {
             VStack(alignment: .leading, spacing: 14) {
                 StepsBar(steps: ["Картинка плана", "ИИ читает", "Проверьте"], current: step,
                          hint: step == 0 ? "сфотографируйте план или выберите скриншот — затем «Прочитать план»" : (step == 1 ? "ждите 20–40 секунд" : "проверьте комнаты и размеры — затем «Создать квартиру»"))
-                Text("Сфотографируйте или выберите план квартиры: от застройщика, БТИ или нарисованный от руки с размерами. ИИ найдёт комнаты, стены, двери и окна — получится квартира для дизайна, 3D и сметы.")
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 14) {
+                    GradientIconTile("doc.viewfinder", palette: .violet, size: 52)
+                    Text("Сфотографируйте или выберите план квартиры: от застройщика, БТИ или нарисованный от руки с размерами. ИИ найдёт комнаты, стены, двери и окна — получится квартира для дизайна, 3D и сметы.")
+                        .captionStyle().fixedSize(horizontal: false, vertical: true)
+                }
                 StepCard(number: 1, title: "Картинка плана") {
                     if let image {
-                        Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity).frame(maxHeight: 320)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .transition(.scale(scale: 0.96).combined(with: .opacity))
                     }
                     PhotosPicker(selection: $pickerItem, matching: .images) {
                         SecondaryActionLabel(title: image == nil ? "Выбрать план из Фото" : "Другая картинка", icon: "photo.on.rectangle")
@@ -439,7 +460,12 @@ struct PlanFromImageView: View {
                 if image != nil && plans.isEmpty {
                     StepCard(number: 2, title: "ИИ читает план") {
                         if busy {
-                            HStack(spacing: 10) { ProgressView(); Text("Находим комнаты и размеры… 20–60 секунд").foregroundStyle(Theme.muted) }
+                            HStack(spacing: 10) {
+                                Image(systemName: "wand.and.stars").foregroundStyle(Theme.accent).symbolEffect(.pulse, isActive: busy)
+                                Text("Находим комнаты и размеры… 20–60 секунд").foregroundStyle(Theme.muted)
+                            }
+                            SkeletonBlock(height: 14)
+                            SkeletonBlock(height: 14, width: 180)
                         } else {
                             PrimaryButton(title: "Прочитать план", icon: "wand.and.stars") { Task { await read() } }
                             PaidNote(kind: "json")
@@ -450,16 +476,18 @@ struct PlanFromImageView: View {
                 if !plans.isEmpty {
                     StepCard(number: 3, title: "Проверьте комнаты") {
                         TextField("Название квартиры", text: $name)
-                            .padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
-                        ForEach(plans) { plan in
-                            HStack {
-                                Text(plan.name.tr).font(.subheadline.weight(.semibold))
+                            .padding(12).fieldSurface()
+                        ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
+                            HStack(spacing: 12) {
+                                GradientIconTile("square.dashed", palette: IconPalette.cycle(index), size: 34)
+                                Text(plan.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                 Spacer()
-                                Text(Units.area(plan.area)).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
+                                Text(Units.area(plan.netFloorArea)).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
                             }
+                            .appearStagger(index: index)
                         }
                         Text(String(format: "Всего: %@. Сверьте с площадью на плане — если не совпадает, поправьте стены в «Исправить план» каждой комнаты.".tr,
-                                    Units.area(plans.reduce(0) { $0 + $1.area })))
+                                    Units.area(plans.reduce(0) { $0 + $1.netFloorArea })))
                             .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         PrimaryButton(title: "Создать квартиру", icon: "checkmark.circle") { create() }
                     }
@@ -468,8 +496,9 @@ struct PlanFromImageView: View {
             .padding(20)
             .readableWidth()
         }
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("План по картинке").navigationBarTitleDisplayMode(.inline)
+        .hidesFloatingTabBar()
         .onChange(of: pickerItem) { _, item in
             Task {
                 guard let item, let data = try? await item.loadTransferable(type: Data.self), let picked = UIImage(data: data) else { return }
@@ -550,8 +579,11 @@ struct DesignFinishPicker: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Выберите отделку сами — 3D, прогулка, фотореализм и смета материалов возьмут её.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                HStack(alignment: .top, spacing: 14) {
+                    GradientIconTile("paintbrush.pointed.fill", palette: .pink, size: 48)
+                    Text("Выберите отделку сами — 3D, прогулка, фотореализм и смета материалов возьмут её.")
+                        .captionStyle().fixedSize(horizontal: false, vertical: true)
+                }
                 StepCard(number: 1, title: "Стены") {
                     Text("Цвет").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                     chips(FinishCatalog.walls, selected: wall) { wall = $0 }
@@ -577,9 +609,12 @@ struct DesignFinishPicker: View {
                                     Group {
                                         if let image = item.image { Image(uiImage: image).resizable().scaledToFill() } else { Theme.panelRaised }
                                     }
-                                    .frame(width: 50, height: 50)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(floor == item ? Theme.gold : .clear, lineWidth: 3).padding(-4))
+                                    .frame(width: 64, height: 64)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+                                    .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(floor == item ? Theme.accent : .clear, lineWidth: 3).padding(-4))
+                                    .scaleEffect(floor == item ? 1.04 : 1)
+                                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: floor == item)
                                 }
                                 .buttonStyle(.plain).accessibilityLabel(item.name.tr)
                             }
@@ -588,7 +623,7 @@ struct DesignFinishPicker: View {
                     }
                     if let floor { Text(floor.name.tr).font(.caption).foregroundStyle(Theme.muted) }
                     Button { adding = .floor } label: { Label("Свой материал пола: фото плитки или ламината", systemImage: "plus.circle").font(.caption.weight(.semibold)) }
-                        .foregroundStyle(Theme.orange)
+                        .foregroundStyle(Theme.accent)
                 }
                 costs
                 StepCard(number: 3, title: "Потолок") {
@@ -626,14 +661,14 @@ struct DesignFinishPicker: View {
             ].compactMap { $0 }
             if !lines.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("СВОИ МАТЕРИАЛЫ НА КОМНАТУ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                    KickerLabel("Свои материалы на комнату", icon: "shippingbox")
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                         let amount = String(format: "%@: %@ — %@ м² с запасом 10 %%".tr, line.0, line.2.name, CalculationEngine.format((line.1 * 10).rounded() / 10))
                         Text(line.2.pricePerM2.map { amount + " × " + CalculationEngine.money($0) + " = " + CalculationEngine.money(line.1 * $0) } ?? amount)
                             .font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(14).panelCard(16)
+                .padding(16).softCard(radius: 18)
             }
         }
     }
@@ -656,11 +691,13 @@ struct DesignFinishPicker: View {
                         wall?.color ?? Color(white: 0.93)
                     }
                 }
-                .frame(width: 54, height: 54)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(chosen ? Theme.gold : Color.white.opacity(0.16), lineWidth: chosen ? 3 : 1))
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(chosen ? Theme.accent : Theme.stroke, lineWidth: chosen ? 3 : 1))
+                .scaleEffect(chosen ? 1.04 : 1)
+                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: chosen)
                 Text((finish?.name ?? "Покраска").tr).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)
-                    .lineLimit(2).multilineTextAlignment(.center).frame(width: 66)
+                    .lineLimit(2).multilineTextAlignment(.center).frame(width: 72)
             }
         }
         .buttonStyle(.plain)
@@ -672,9 +709,11 @@ struct DesignFinishPicker: View {
             HStack(spacing: 10) {
                 ForEach(items) { item in
                     Button { Haptics.tap(); pick(item) } label: {
-                        Circle().fill(item.color).frame(width: 46, height: 46)
-                            .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
-                            .overlay(Circle().strokeBorder(selected == item ? Theme.gold : .clear, lineWidth: 3).padding(-4))
+                        Circle().fill(item.color).frame(width: 48, height: 48)
+                            .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: 1))
+                            .overlay(Circle().strokeBorder(selected == item ? Theme.accent : .clear, lineWidth: 3).padding(-4))
+                            .scaleEffect(selected == item ? 1.06 : 1)
+                            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selected == item)
                     }
                     .buttonStyle(.plain).accessibilityLabel(item.name.tr)
                 }

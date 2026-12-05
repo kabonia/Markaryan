@@ -202,24 +202,29 @@ struct PhotoCountView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                SectionTitle(eyebrow: "Счёт по камере", title: "Наведите камеру —\nИИ посчитает")
+                VStack(alignment: .leading, spacing: 6) {
+                    KickerLabel("Счёт по камере", icon: "camera.viewfinder")
+                    Text("Наведите камеру —\nИИ посчитает").screenTitleStyle().fixedSize(horizontal: false, vertical: true)
+                }
                 StepsBar(steps: ["Снимите", "Проверьте метки", "Итог"], current: session.parts.isEmpty ? 0 : 1,
                          hint: session.parts.isEmpty ? "наведите камеру на пачку с торца или выберите фото" : "поправьте метки касанием — итог и цена внизу")
                 FeatureGuideCard(.photoCount)
                 Text("Снимайте прямо с камеры или загружайте фото. Большую пачку снимайте по частям — итог сложится сам.").font(.subheadline).foregroundStyle(Theme.muted)
 
                 Button { showLiveCamera = true } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "camera.viewfinder").font(.title2.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                            .frame(width: 52, height: 52).background(Theme.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    HStack(spacing: 16) {
+                        GradientIconTile("camera.viewfinder", palette: .pink, size: 58)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Считать камерой").font(.headline).foregroundStyle(Theme.ink)
-                            Text("Снимайте часть за частью — счёт идёт сразу").font(.caption).foregroundStyle(Theme.muted)
+                            Text("Считать камерой").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(.white)
+                            Text("Снимайте часть за частью — счёт идёт сразу").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.82))
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.85))
                     }
-                    .padding(16).panelCard(20)
+                    .padding(18)
+                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+                    .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 12)
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
@@ -236,7 +241,7 @@ struct PhotoCountView: View {
                 }
 
                 Toggle(isOn: $session.autoDetect.animation(.snappy)) { Label("ИИ сам определит, что на фото", systemImage: "sparkles") }
-                    .tint(Theme.orange).padding(14).panelCard(14)
+                    .foregroundStyle(Theme.ink).tint(Theme.accent).padding(14).softCard(radius: 18)
                 if !session.autoDetect {
                     Picker("Материал", selection: $session.material) { ForEach(CountMaterial.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.segmented)
                     if session.material == .other {
@@ -251,7 +256,7 @@ struct PhotoCountView: View {
                         Label("Мелочь (гайки, болты) рассыпьте в один слой на контрастном фоне", systemImage: "circle.grid.3x3")
                     }
                     .font(.footnote).foregroundStyle(Theme.ink.opacity(0.85))
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(18)
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
                 } else {
                     totalCard
                     if let index = session.selectedIndex { partCard(session.parts[index]) }
@@ -265,7 +270,7 @@ struct PhotoCountView: View {
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Theme.background)
+        .screenBackground(mesh: false)
         .navigationTitle("Счёт по фото").helperScreen("Счёт по фото").featureIntro(.photoCount)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -294,8 +299,9 @@ struct PhotoCountView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if !session.detectedName.isEmpty { Text(session.detectedName.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.sky) }
                     HStack(alignment: .firstTextBaseline) {
-                        Text("\(count)").font(.system(size: 44, weight: .bold, design: .default)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(Theme.orange)
-                        Text("шт.").font(.title3.weight(.semibold))
+                        Text("\(count)").font(.system(size: 52, weight: .heavy)).tracking(-1.4).monospacedDigit().contentTransition(.numericText(value: Double(count))).foregroundStyle(Theme.accent)
+                            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: count)
+                        Text("шт.").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                     }
                 }
                 Spacer()
@@ -313,7 +319,7 @@ struct PhotoCountView: View {
                 }
             }
         }
-        .padding(14).panelCard(20)
+        .padding(14).softCard()
     }
 
     private func partCard(_ part: CountPart) -> some View {
@@ -343,7 +349,7 @@ struct PhotoCountView: View {
             }
             if !part.note.isEmpty { Label(part.note.tr, systemImage: "sparkles").font(.caption).foregroundStyle(Theme.muted) }
         }
-        .padding(14).panelCard(20)
+        .padding(14).softCard()
     }
 
     // MARK: Parameters and result
@@ -379,11 +385,11 @@ struct PhotoCountView: View {
             Button { share() } label: { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
                 .padding(.top, 4)
         }
-        .padding(18).panelCard(20)
+        .padding(18).softCard()
     }
 
     private func row(_ title: String, _ value: String) -> some View {
-        HStack { Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted); Spacer(); Text(value).font(.subheadline.bold()).monospacedDigit() }
+        HStack { Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted); Spacer(); Text(value).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink) }
     }
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
@@ -470,8 +476,10 @@ struct LiveCountCameraView: View {
                 CameraPreview(session: camera.session).ignoresSafeArea()
             } else if camera.denied {
                 VStack(spacing: 14) {
-                    Text("Нет доступа к камере").font(.title3.bold())
+                    Text("Нет доступа к камере").font(.title3.bold()).foregroundStyle(.white)
                     Link("Открыть настройки", destination: URL(string: UIApplication.openSettingsURLString)!)
+                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 18).padding(.vertical, 11).background(.white, in: Capsule())
                 }
             }
             Color.white.opacity(flash ? 0.6 : 0).ignoresSafeArea().allowsHitTesting(false)
@@ -481,8 +489,7 @@ struct LiveCountCameraView: View {
 
             VStack(spacing: 12) {
                 HStack {
-                    Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).padding(12).background(.ultraThinMaterial, in: Circle()) }
-                        .accessibilityLabel("Закрыть камеру")
+                    CircleGlassButton("xmark", label: "Закрыть камеру", tone: .dark) { dismiss() }
                     if camera.authorized { TorchButton() }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
@@ -493,11 +500,13 @@ struct LiveCountCameraView: View {
                         }
                         if session.countingCount > 0 { HStack(spacing: 5) { ProgressView().controlSize(.mini).tint(.white); Text("считаем \(session.countingCount)").font(.caption2) } }
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 8).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous), tone: .dark)
                 }
                 .padding(.horizontal, 16)
                 Text(session.parts.isEmpty ? "Наведите на пачку или кучу и сделайте снимок" : "Сдвиньтесь к следующей части без перекрытия и снимите ещё").font(.footnote.weight(.medium))
-                    .padding(.horizontal, 14).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: Capsule(), tone: .dark)
                 Spacer()
                 if !session.parts.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -522,7 +531,7 @@ struct LiveCountCameraView: View {
                     .accessibilityLabel("Снять часть")
                     Spacer()
                     Button { dismiss() } label: {
-                        Text("Готово").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent).frame(width: 70, height: 44).background(Theme.orange, in: Capsule())
+                        Text("Готово").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent).frame(width: 76, height: 44).background(Theme.accentGradient, in: Capsule())
                     }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 24)
