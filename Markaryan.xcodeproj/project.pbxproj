@@ -187,6 +187,7 @@
 		AA1000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */; };
 		AA1000000000000000000D08 /* Markaryan/Core/PlanFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */; };
 		AA1000000000000000000D09 /* Markaryan/Core/PlanEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */; };
+		C173B791C039AF5C7DD2B4A2 /* Markaryan/Core/ReelScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = C273B791C039AF5C7DD2B4A2 /* Markaryan/Core/ReelScript.swift */; };
 		C1479BABE9901BA4EB062215 /* Markaryan/Core/ColumnFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2479BABE9901BA4EB062215 /* Markaryan/Core/ColumnFinder.swift */; };
 		C12714F705EA52DFC36389EF /* Markaryan/Core/PlanCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22714F705EA52DFC36389EF /* Markaryan/Core/PlanCleanup.swift */; };
 		AA1000000000000000000D0A /* Markaryan/Core/FurnitureEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D0A /* Markaryan/Core/FurnitureEditor.swift */; };
@@ -348,6 +349,7 @@
 		AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LayoutEngine.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanFlow.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanEditor.swift; sourceTree = "<group>"; };
+		C273B791C039AF5C7DD2B4A2 /* Markaryan/Core/ReelScript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReelScript.swift; sourceTree = "<group>"; };
 		C2479BABE9901BA4EB062215 /* Markaryan/Core/ColumnFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ColumnFinder.swift; sourceTree = "<group>"; };
 		C22714F705EA52DFC36389EF /* Markaryan/Core/PlanCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanCleanup.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D0A /* Markaryan/Core/FurnitureEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FurnitureEditor.swift; sourceTree = "<group>"; };
@@ -549,6 +551,7 @@
 				AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */,
 				AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */,
 				AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */,
+				C273B791C039AF5C7DD2B4A2 /* Markaryan/Core/ReelScript.swift */,
 				C2479BABE9901BA4EB062215 /* Markaryan/Core/ColumnFinder.swift */,
 				C22714F705EA52DFC36389EF /* Markaryan/Core/PlanCleanup.swift */,
 				AA2000000000000000000D0A /* Markaryan/Core/FurnitureEditor.swift */,
@@ -960,6 +963,7 @@
 				AA1000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift in Sources */,
 				AA1000000000000000000D08 /* Markaryan/Core/PlanFlow.swift in Sources */,
 				AA1000000000000000000D09 /* Markaryan/Core/PlanEditor.swift in Sources */,
+				C173B791C039AF5C7DD2B4A2 /* Markaryan/Core/ReelScript.swift in Sources */,
 				C1479BABE9901BA4EB062215 /* Markaryan/Core/ColumnFinder.swift in Sources */,
 				C12714F705EA52DFC36389EF /* Markaryan/Core/PlanCleanup.swift in Sources */,
 				AA1000000000000000000D0A /* Markaryan/Core/FurnitureEditor.swift in Sources */,
