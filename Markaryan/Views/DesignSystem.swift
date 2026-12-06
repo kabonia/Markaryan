@@ -106,7 +106,8 @@ struct GlassSurfaceModifier<S: Shape>: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.glassEffect(liquidGlass, in: shape)
+            // Форма стекла — зона касания: кнопка нажимается по всей плашке, а не только по тексту и значку.
+            content.glassEffect(liquidGlass, in: shape).contentShape(shape)
         } else {
             content.background { fallback }
         }

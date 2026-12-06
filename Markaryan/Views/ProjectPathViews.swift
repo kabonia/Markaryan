@@ -305,6 +305,7 @@ struct FeatureScreen: View {
         case "photoRoom": PhotoRoomView()
         case "photoScan": PhotoScanHubView()
         case "parcel": ParcelView()
+        case "houseRooms": HouseFromRoomsView()
         case "design": PhotoDesignView()
         case "finish": FinishTryOnView()
         case "facade": AIVisionStudioView(initialStyle: .object)

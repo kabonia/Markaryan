@@ -221,6 +221,8 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var title: String
     let scene = SCNScene()
     let camera = SCNNode()
+    /// Своё управление камерой: вращение, сдвиг, щипок к точке, инерция, упоры (StudioCameraRig.swift).
+    let cameraRig = StudioCameraRig()
     /// Дом снаружи: свой обмер или пример.
     let twin: TwinSceneController?
     let twinIsSample: Bool
@@ -1570,10 +1572,7 @@ struct ProStudioSceneView: UIViewRepresentable {
         let view = SCNView()
         view.antialiasingMode = .multisampling4X
         view.backgroundColor = .clear
-        view.allowsCameraControl = true
-        view.defaultCameraController.interactionMode = .orbitTurntable
-        view.defaultCameraController.maximumVerticalAngle = 89
-        view.defaultCameraController.minimumVerticalAngle = 8
+        view.allowsCameraControl = false   // камерой управляет studio.cameraRig (ставится в конце makeUIView)
         view.delegate = context.coordinator
         view.rendersContinuously = true
         studio.attach(view)
@@ -1590,11 +1589,18 @@ struct ProStudioSceneView: UIViewRepresentable {
         hold.minimumPressDuration = 0.35
         hold.delegate = context.coordinator
         view.addGestureRecognizer(hold)
-        for recognizer in view.gestureRecognizers ?? [] where recognizer !== pan && recognizer is UIPanGestureRecognizer {
-            recognizer.require(toFail: pan)
-            // Удержание на предмете — двигать его, а не крутить камеру (не на предмете удержание сразу отпадает).
-            recognizer.require(toFail: hold)
-        }
+        // Камера — свой риг: палец на выбранном предмете и удержание на предмете остаются предмету,
+        // остальное — вращение, сдвиг, щипок к точке, двойной тап, инерция.
+        let controller = studio
+        let rig = controller.cameraRig
+        rig.pitchRange = 8...89
+        rig.pivotHint = { [weak controller] in controller?.pivot }
+        rig.onPivotChange = { [weak controller] pivot in controller?.pivot = pivot }
+        rig.modelBox = { [weak controller] in controller?.cameraBox() }
+        rig.topAction = { [weak controller] in controller?.applyCamera(.top) }
+        rig.canTwist = { [weak controller] in controller.map { $0.selection == nil || $0.tool != .select } ?? true }
+        rig.canDoubleTap = { [weak controller] in controller.map { $0.tool != .measure && !$0.brush } ?? false }
+        rig.install(on: view, camera: controller.camera, yieldTo: [pan, hold])
         return view
     }
 

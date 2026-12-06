@@ -191,6 +191,16 @@ struct TwinObjectState: Codable, Equatable {
         ("car", "Машина", "car.fill", (4.5, 1.8, 1.5)),
     ]
     let cameraNode = SCNNode()
+    /// Управление камерой (StudioCameraRig.swift): щипок к точке, инерция, упоры, глаз не заходит в стены.
+    let cameraRig = StudioCameraRig()
+    /// Габариты дома для рига камеры.
+    var cameraBox: CameraRigMath.Box? {
+        let points = housePoints
+        guard let first = points.first else { return nil }
+        let lo: SIMD3<Double> = points.reduce(first) { simd_min($0, $1) }
+        let hi: SIMD3<Double> = points.reduce(first) { simd_max($0, $1) }
+        return CameraRigMath.Box(min: lo, max: hi)
+    }
     /// Стрелка «север» на земле — подсказка в 3D; на фото для рендера её прячем (ИИ превращает её в красный предмет).
     private(set) var compass = SCNNode()
     private let houseNode = SCNNode()
@@ -868,19 +878,23 @@ struct TwinSceneView: UIViewRepresentable {
         context.coordinator.panRecognizer = pan
         view.scene = controller.scene
         view.pointOfView = controller.cameraNode
-        view.allowsCameraControl = true
+        view.allowsCameraControl = false
         view.autoenablesDefaultLighting = false
         view.antialiasingMode = .multisampling4X
         view.backgroundColor = .clear
-        view.defaultCameraController.interactionMode = .orbitTurntable
-        view.defaultCameraController.target = SCNVector3(0, Float(controller.twin.eave * 0.6), 0)
-        view.defaultCameraController.maximumVerticalAngle = 85
-        view.defaultCameraController.minimumVerticalAngle = 2
+        let twinController = controller
+        let rig = twinController.cameraRig
+        rig.keepOutside = true
+        rig.pitchRange = 2...85
+        rig.framingLift = 0
+        rig.modelBox = { [weak twinController] in twinController?.cameraBox }
+        rig.pivotHint = { [weak twinController] in twinController.map { SCNVector3(0, Float($0.twin.eave * 0.6), 0) } }
+        rig.install(on: view, camera: twinController.cameraNode)
         return view
     }
     func updateUIView(_ view: SCNView, context: Context) {
         // Пока двигаем предмет — камера стоит, палец двигает предмет.
-        view.allowsCameraControl = controller.movingObject == nil
+        controller.cameraRig.isEnabled = controller.movingObject == nil
         context.coordinator.panRecognizer?.isEnabled = controller.movingObject != nil
     }
 }

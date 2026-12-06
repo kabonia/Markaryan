@@ -1092,6 +1092,7 @@ struct ScanReviewView: View {
             Button { Haptics.tap(); onSave(model.raw) } label: {
                 Text("Сохранить как есть").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     .frame(maxWidth: .infinity, minHeight: 36)
+                    .tapArea(4, .vertical)
             }
             .buttonStyle(.pressScale)
         }

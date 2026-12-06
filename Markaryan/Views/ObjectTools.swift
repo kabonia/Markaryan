@@ -93,6 +93,7 @@ struct ObjectPurchaseView: View {
                                     Text("\(CalculationEngine.format((line.quantity * 10).rounded() / 10)) \(line.unit.tr)").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.ink)
                                 }
                                 .padding(.vertical, 10)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             Divider()

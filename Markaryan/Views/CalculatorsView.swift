@@ -549,6 +549,7 @@ struct HouseEstimateView: View {
                     Spacer()
                     Text(CalculationEngine.money(sectionTotal(section))).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(isOn ? Theme.ink : Theme.muted).strikethrough(!isOn)
                 }
+                .tapArea(6, .vertical)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(section): \(isOn ? "включён" : "исключён") в смету")

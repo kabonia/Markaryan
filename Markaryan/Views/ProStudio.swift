@@ -460,6 +460,16 @@ extension ProStudioView {
             if studio.mode == .outside { outsideTools }
             if studio.brush { brushCapsule }
             Spacer(minLength: 0)
+            if studio.mode == .inside, !studio.rooms.isEmpty, studio.selection == nil || geo.size.width >= 1000 {
+                StudioNavControls(rig: studio.cameraRig, showsTop: false)   // «Сверху» уже есть в колонке ракурсов слева
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .transition(.opacity)
+            }
+            if studio.mode == .outside, let rig = studio.twin?.cameraRig {
+                StudioNavControls(rig: rig)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .transition(.opacity)
+            }
             bottomCards(geo)
         }
         .frame(maxWidth: .infinity)
@@ -529,6 +539,7 @@ extension ProStudioView {
                 Label("Прогулка", systemImage: "figure.walk").font(.system(size: 15.5, weight: .heavy)).foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: true)
+                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .buttonStyle(.pressScale)
             renderButton
@@ -623,6 +634,7 @@ extension ProStudioView {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(enabled ? Theme.ink : Color(red: 0.725, green: 0.737, blue: 0.765))
                 .frame(width: 34, height: 34)
+                .tapArea(5)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -1328,6 +1340,7 @@ extension ProStudioView {
                     Spacer()
                     Image(systemName: outsideOpen ? "chevron.down" : "chevron.up").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
                 }
+                .tapArea(8, .vertical)
             }
             .buttonStyle(.plain)
             if outsideOpen {
