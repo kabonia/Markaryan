@@ -90,8 +90,9 @@ enum ScreenshotRoute {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
         } else if route == "renderwalk", let demo = DemoRenders.apartment {
             RenderWalkView(frames: demo.frames, map: demo.map, title: "Демо")
-        } else if route == "liveactivity" {
-            LiveActivityPreviewRoute()
+        } else if route.hasPrefix("liveactivity") {
+            // «liveactivity», «liveactivity:1» … «liveactivity:5» — страницы снимка Live Activity.
+            LiveActivityPreviewRoute(page: Int(route.split(separator: ":").last ?? "") ?? 0)
         } else if route == "pano-intro" {
             PanoramaCaptureView(demo: false) { _ in }
         } else if route == "pano-shoot" {
@@ -475,50 +476,181 @@ struct HomeProgressDemoRoute: View {
 
 
 /// Снимок видов Live Activity (Dynamic Island и экран блокировки) в приложении: в симуляторе сам остров не снять.
+/// Те же области, что у настоящего острова. Страницы: «liveactivity» (смета, рендер), «liveactivity:1» (дизайн, дом 360°),
+/// «:2» (фотореализм, кино‑прогулка), «:3» (живой 360°, улица 360°), «:4» (все свёрнутые, готово и ошибка),
+/// «:5» (готово у каждой функции).
 struct LiveActivityPreviewRoute: View {
+    let page: Int
     private let now = Date()
 
+    init(page: Int = 0) {
+        self.page = page
+    }
+
     var body: some View {
-        let smeta = ProcessActivityAttributes(id: "demo-smeta", kind: "smeta", title: "Смета: Цокольный этаж", symbol: "doc.text.magnifyingglass")
-        let running = ProcessActivityAttributes.ContentState(stage: "Рыночные цены по 5 сайтам", progress: 0.56, step: 3, steps: DocEstimateCenter.liveSteps,
-                                                            startedAt: now.addingTimeInterval(-240), estimatedEnd: now.addingTimeInterval(190), finished: false, failed: false, action: "Открыть смету".tr,
-                                                            began: now.addingTimeInterval(-240), remaining: LiveProgress.remainingText(190))
-        let walk = ProcessActivityAttributes(id: "demo-walk", kind: "walk", title: "Прогулка по рендеру".tr, symbol: "sparkles")
-        let walking = ProcessActivityAttributes.ContentState(stage: String(format: "Кадр %lld из %lld".tr, 4, 6) + " · Спальня", progress: 0.5, step: 3,
-                                                            steps: ["Гостиная", "Гостиная", "Кухня", "Спальня", "Спальня", "Ванная"],
-                                                            startedAt: now.addingTimeInterval(-90), estimatedEnd: now.addingTimeInterval(90), finished: false, failed: false, action: "Гулять".tr,
-                                                            began: now.addingTimeInterval(-90), remaining: LiveProgress.remainingText(90))
-        var done = running
-        done.finished = true
-        done.stage = "Смета готова".tr
-        return ScrollView {
-            VStack(spacing: 18) {
-                Text("DYNAMIC ISLAND").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(.white.opacity(0.6))
-                HStack {
-                    ProcessGlyph(symbol: smeta.symbol, state: running)
-                    Spacer()
-                    ProcessCompactValue(state: running)
-                }
-                .padding(.horizontal, 16).frame(width: 250, height: 37).background(.black, in: Capsule())
-                VStack(spacing: 10) {
-                    HStack(alignment: .center) {
-                        ProcessBadge(symbol: smeta.symbol, state: running, size: 42)
-                        Spacer()
-                        Text(smeta.title.tr).font(.system(.headline, design: .default).weight(.bold)).foregroundStyle(.white).lineLimit(1)
-                        Spacer()
-                        ProcessTimeLabel(state: running)
-                    }
-                    ProcessDetails(attributes: smeta, state: running)
-                }
-                .padding(18).frame(width: 370).background(.black, in: RoundedRectangle(cornerRadius: 46, style: .continuous))
-                Text("ЭКРАН БЛОКИРОВКИ").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(.white.opacity(0.6)).padding(.top, 8)
-                ProcessLockScreenView(attributes: walk, state: walking)
-                    .background(ProcessPalette.emerald, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                ProcessLockScreenView(attributes: smeta, state: done)
-                    .background(ProcessPalette.emerald, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        ScrollView {
+            VStack(spacing: 14) {
+                content
             }
-            .padding(16)
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
         }
         .background(Theme.background.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
+        .environment(\.processStaticGhost, true)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case 1:
+            block(.design)
+            block(.house360)
+        case 2:
+            block(.housephotos)
+            block(.walk)
+        case 3:
+            block(.live360)
+            block(.street360)
+        case 4:
+            VStack(spacing: 8) {
+                ForEach(ProcessFunction.allCases, id: \.self) { function in
+                    compact(Demo.process(function, .running, now: now))
+                }
+            }
+            expanded(Demo.process(.smeta, .finished, now: now))
+            lock(Demo.process(.walk, .failed, now: now))
+        case 5:
+            VStack(spacing: 8) {
+                compact(Demo.process(.render, .finished, now: now))
+                compact(Demo.process(.live360, .failed, now: now))
+            }
+            expanded(Demo.process(.street360, .finished, now: now))
+            lock(Demo.process(.live360, .finished, now: now))
+            lock(Demo.process(.render, .finished, now: now))
+        default:
+            block(.smeta)
+            block(.render)
+        }
+    }
+
+    private typealias Demo = LiveActivityDemo
+    private typealias Pair = (attributes: ProcessActivityAttributes, state: ProcessActivityAttributes.ContentState)
+
+    private func block(_ function: ProcessFunction, _ phase: LiveActivityDemo.Phase = .running) -> some View {
+        let pair = Demo.process(function, phase, now: now)
+        return VStack(spacing: 10) {
+            compact(pair)
+            expanded(pair)
+            lock(pair)
+        }
+    }
+
+    /// Свёрнутый остров и самый маленький вид рядом.
+    private func compact(_ pair: Pair) -> some View {
+        HStack(spacing: 10) {
+            HStack {
+                ProcessCompactLeading(attributes: pair.attributes, state: pair.state)
+                Spacer(minLength: 0)
+                ProcessCompactTrailing(attributes: pair.attributes, state: pair.state)
+            }
+            .padding(.horizontal, 11)
+            .frame(width: 250, height: 37)
+            .background(.black, in: Capsule())
+            ProcessMinimalView(attributes: pair.attributes, state: pair.state)
+                .frame(width: 37, height: 37)
+                .background(.black, in: Circle())
+        }
+    }
+
+    /// Развёрнутый остров: слева эмблема, в центре название и шаг, справа × и время, внизу — этап, шкала, итог.
+    private func expanded(_ pair: Pair) -> some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .top) {
+                ProcessExpandedLeading(attributes: pair.attributes, state: pair.state)
+                Spacer(minLength: 4)
+                ProcessExpandedCenter(attributes: pair.attributes, state: pair.state)
+                Spacer(minLength: 4)
+                ProcessExpandedTrailing(attributes: pair.attributes, state: pair.state)
+            }
+            ProcessIslandBottom(attributes: pair.attributes, state: pair.state)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: 370)
+        .background(.black, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
+    }
+
+    /// Экран блокировки на графитовой подложке (как activityBackgroundTint).
+    private func lock(_ pair: Pair) -> some View {
+        ProcessLockScreenView(attributes: pair.attributes, state: pair.state)
+            .frame(maxWidth: 370)
+            .background(ProcessPalette.emerald, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// Образцы процессов для снимка: номер «<функция>-demo», чтобы облик выбирался тем же кодом, что у настоящих.
+@MainActor enum LiveActivityDemo {
+    enum Phase { case running, finished, failed }
+
+    static func process(_ function: ProcessFunction, _ phase: Phase, now: Date)
+        -> (attributes: ProcessActivityAttributes, state: ProcessActivityAttributes.ContentState) {
+        typealias Row = (kind: String, symbol: String, title: String, stage: String, progress: Double, step: Int, steps: [String],
+                         elapsed: TimeInterval, left: TimeInterval, done: String, action: String)
+        let rooms = ["Гостиная", "Гостиная", "Кухня", "Спальня", "Спальня", "Ванная"]
+        let row: Row
+        switch function {
+        case .smeta:
+            row = ("smeta", "doc.text.magnifyingglass", "Смета: Цокольный этаж", "Рыночные цены по 5 сайтам", 0.56, 3, DocEstimateCenter.liveSteps,
+                   240, 190, "Смета готова".tr, "Открыть смету".tr)
+        case .render:
+            row = ("render", "wand.and.stars", "Рендер комнаты".tr, "Рисуем фото комнаты…".tr, 0.38, 0, [], 18, 29, "Рендер готов".tr, "Смотреть".tr)
+        case .design:
+            row = ("render", "wand.and.stars", "Дизайн‑презентация".tr, String(format: "Готово фото: %lld из %lld".tr, 2, 5), 0.4, 2,
+                   ["Гостиная", "Кухня", "Спальня", "Детская", "Ванная"], 60, 90, "Презентация готова".tr, "Смотреть".tr)
+        case .house360:
+            row = ("walk", "house.fill", "Дом в 360°".tr, String(format: "Готово ракурсов: %lld из %lld".tr, 3, 8), 0.375, 3,
+                   ["Фасад", "Терраса", "Двор", "Вход", "Сад", "Гараж", "Крыльцо", "Беседка"], 50, 80,
+                   "Дом в 360° готов — крутите со всех сторон".tr, "Открыть".tr)
+        case .housephotos:
+            row = ("walk", "photo.fill", "Фотореализм дома".tr, String(format: "Готово кадров: %lld из %lld".tr, 2, 6), 0.33, 0, [], 30, 60,
+                   "Кадры дома готовы".tr, "Открыть".tr)
+        case .walk:
+            row = ("walk", "sparkles", "Кино‑прогулка".tr, String(format: "Готово кадров: %lld из %lld".tr, 4, 6) + " · Спальня", 0.66, 4, rooms, 120, 60,
+                   "Кадры готовы — снимаем видео".tr, "Открыть".tr)
+        case .live360:
+            row = ("walk", "sparkles", "Живой рендер 360°".tr, String(format: "Готово комнат: %lld из %lld".tr, 3, 5) + " · Кухня", 0.6, 3,
+                   ["Гостиная", "Кухня", "Спальня", "Детская", "Ванная"], 90, 60, "Рендер 360° готов — гуляйте".tr, "Гулять".tr)
+        case .street360:
+            row = ("walk", "house.fill", "Улица в 360°".tr, String(format: "Готово ракурсов: %lld из %lld".tr, 2, 4), 0.5, 2,
+                   ["Фасад", "Терраса", "Двор", "Вход"], 45, 45, "Улица в 360° готова — гуляйте".tr, "Гулять".tr)
+        }
+        let attributes = ProcessActivityAttributes(id: "\(function.rawValue)-demo", kind: row.kind, title: row.title, symbol: row.symbol)
+        // Как в LiveProgress.update: «прогноз» сейчас стоит ровно на настоящем ходе и ползёт дальше сам.
+        let total = row.left / max(0.02, 1 - row.progress)
+        var state = ProcessActivityAttributes.ContentState(stage: row.stage, progress: row.progress, step: row.step, steps: row.steps,
+                                                           startedAt: now.addingTimeInterval(-row.progress * total), estimatedEnd: now.addingTimeInterval(row.left),
+                                                           finished: false, failed: false, action: row.action, hide: "Скрыть".tr,
+                                                           began: now.addingTimeInterval(-row.elapsed), remaining: LiveProgress.remainingText(row.left))
+        switch phase {
+        case .running:
+            break
+        case .finished:
+            state.finished = true
+            state.progress = 1
+            state.step = max(0, row.steps.count - 1)
+            state.stage = row.done
+            state.estimatedEnd = nil
+            state.remaining = nil
+        case .failed:
+            state.finished = true
+            state.failed = true
+            state.progress = 0.5
+            state.stage = "Не получилось нарисовать кадры.".tr
+            state.action = "Открыть".tr
+            state.estimatedEnd = nil
+            state.remaining = nil
+        }
+        return (attributes, state)
     }
 }
