@@ -417,7 +417,7 @@
 		AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LayoutEngine.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanFlow.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanEditor.swift; sourceTree = "<group>"; };
-		C2D2BBF616AE4FFE4FA337FF /* Markaryan/Core/DataDeletion+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DataDeletion+App.swift; sourceTree = "<group>"; };
+		C2D2BBF616AE4FFE4FA337FF /* Markaryan/Core/DataDeletion+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/DataDeletion+App.swift"; sourceTree = "<group>"; };
 		C27F9522F6BE381CE37C4194 /* Markaryan/Core/DataDeletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DataDeletion.swift; sourceTree = "<group>"; };
 		C29CAAD964A8DA24EAAE5C1E /* Markaryan/Core/HouseStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/HouseStack.swift; sourceTree = "<group>"; };
 		C2B11A0C8C43946238B84A99 /* Markaryan/Core/RenderPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RenderPolicy.swift; sourceTree = "<group>"; };
