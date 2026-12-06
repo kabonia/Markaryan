@@ -752,13 +752,18 @@ struct HouseTwinView: View {
         }
         var failure: String?
         var pending = jobs[...]
+        // «Осталось» — по настоящей скорости этого запуска (готовые из кэша в скорость не входят).
+        let started = Date()
+        let cachedCount = results.count
         await withTaskGroup(of: (Int, Live360Result?, String?).self) { group in
             for _ in 0..<3 { if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } } }
             for await (id, result, error) in group {
                 if let result { results[id] = result; Live360Store.save(result, key: key, spot: id) } else if failure == nil { failure = error }
                 live360Progress = (results.count, spots.count)
+                let fresh = Double(results.count - cachedCount) / Double(max(1, jobs.count))
                 LiveProgress.shared.update(liveID, stage: String(format: "Готово ракурсов: %lld из %lld".tr, results.count, spots.count),
-                                           progress: Double(results.count) / Double(max(1, spots.count)), remaining: nil)
+                                           progress: Double(results.count) / Double(max(1, spots.count)), step: results.count,
+                                           remaining: LiveProgress.remaining(startedAt: started, progress: fresh, fallback: 90))
                 if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } }
             }
         }
@@ -809,6 +814,7 @@ struct HouseTwinView: View {
         let liveID = "housephotos-\(key)"
         LiveProgress.shared.start(liveID, kind: "walk", title: "Фотореализм дома".tr, symbol: "photo.fill",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, 0, bases.count), expected: 60, open: reopen)
+        let started = Date()
         await withTaskGroup(of: (Int, UIImage?, String?).self) { group in
             for (index, base) in bases.enumerated() {
                 group.addTask { @MainActor in
@@ -825,8 +831,10 @@ struct HouseTwinView: View {
                 if image == nil, failure == nil { failure = error }
                 houseProgress = (images.compactMap { $0 }.count, angles.count)
                 let done = images.compactMap { $0 }.count
+                let progress = Double(done) / Double(max(1, angles.count))
                 LiveProgress.shared.update(liveID, stage: String(format: "Готово кадров: %lld из %lld".tr, done, angles.count),
-                                           progress: Double(done) / Double(max(1, angles.count)), remaining: nil)
+                                           progress: progress, step: done,
+                                           remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: 60))
             }
         }
         let frames = images.compactMap { $0.map { PhotoTourFrame(image: $0) } }

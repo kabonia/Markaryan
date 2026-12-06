@@ -1697,13 +1697,18 @@ struct WalkthroughView: View {
         }
         var failure: String?
         var pending = jobs[...]
+        // «Осталось» — по настоящей скорости этого запуска (готовые из кэша в скорость не входят).
+        let started = Date()
+        let cachedCount = results.count
         await withTaskGroup(of: (Int, Live360Result?, String?).self) { group in
             for _ in 0..<3 { if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } } }
             for await (id, result, error) in group {
                 if let result { results[id] = result; Live360Store.save(result, key: key, spot: id) } else if failure == nil { failure = error }
                 streetProgress = (results.count, spots.count)
+                let fresh = Double(results.count - cachedCount) / Double(max(1, jobs.count))
                 LiveProgress.shared.update(liveID, stage: String(format: "Готово ракурсов: %lld из %lld".tr, results.count, spots.count),
-                                           progress: Double(results.count) / Double(max(1, spots.count)), remaining: nil)
+                                           progress: Double(results.count) / Double(max(1, spots.count)), step: results.count,
+                                           remaining: LiveProgress.remaining(startedAt: started, progress: fresh, fallback: 90))
                 if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } }
             }
         }

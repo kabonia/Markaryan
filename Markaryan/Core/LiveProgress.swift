@@ -25,11 +25,20 @@ final class LiveProgress {
         TaskCenter.shared.setRemaining(id, Self.remainingText(expected))
         stagePushed[id] = nil
         guard enabled else { return }
-        if activity(id) != nil { update(id, stage: stage, progress: 0, step: 0, remaining: expected); return }
         let now = Date()
         let state = ProcessActivityAttributes.ContentState(stage: stage, progress: 0, step: 0, steps: steps, startedAt: now,
                                                           estimatedEnd: now.addingTimeInterval(expected), finished: false, failed: false, action: "Открыть".tr,
                                                           hide: "Скрыть".tr, began: now, remaining: Self.remainingText(expected))
+        if let current = activity(id) {
+            if current.content.state.finished {
+                // Карточка ещё показывает финал (её закрытие ждёт после праздника) — запуск заново: с чистого листа.
+                let content = ActivityContent(state: state, staleDate: now.addingTimeInterval(max(expected * 3, 1800)))
+                Task { await current.update(content) }
+            } else {
+                update(id, stage: stage, progress: 0, step: 0, remaining: expected)
+            }
+            return
+        }
         _ = try? Activity.request(attributes: ProcessActivityAttributes(id: id, kind: kind, title: title, symbol: symbol),
                                   content: ActivityContent(state: state, staleDate: now.addingTimeInterval(max(expected * 3, 1800))))
     }
@@ -82,6 +91,9 @@ final class LiveProgress {
     }
 
     /// Готово (или ошибка): золотая печать и кнопка `action`; карточка остаётся 15 минут.
+    /// Сначала финал уходит обычным обновлением — его показывает и Dynamic Island (печать, вспышка, галочка; при успехе
+    /// остров на миг раскрывается с кнопкой), — и только через несколько секунд карточка завершается: завершённая
+    /// уходит из острова сразу и остаётся лишь на экране блокировки.
     func finish(_ id: String, stage: String, failed: Bool = false, action: String? = nil) {
         TaskCenter.shared.finish(id, stage: stage, failed: failed, action: action)
         stagePushed[id] = nil
@@ -94,7 +106,17 @@ final class LiveProgress {
         state.estimatedEnd = nil
         state.remaining = nil
         if let action { state.action = action }
-        Task { await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(15 * 60))) }
+        let content = ActivityContent(state: state, staleDate: nil)
+        let alert: AlertConfiguration? = failed ? nil
+            : AlertConfiguration(title: LocalizedStringResource(stringLiteral: activity.attributes.title),
+                                 body: LocalizedStringResource(stringLiteral: stage), sound: .default)
+        Task {
+            await activity.update(content, alertConfiguration: alert)
+            try? await Task.sleep(for: .seconds(4))
+            // Пока ждали, процесс могли запустить заново (та же карточка снова идёт) — тогда её не закрываем.
+            guard activity.content.state.finished else { return }
+            await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(15 * 60)))
+        }
     }
 
     /// Убрать сразу (процесс отменили).

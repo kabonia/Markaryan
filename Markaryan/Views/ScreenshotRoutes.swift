@@ -91,7 +91,7 @@ enum ScreenshotRoute {
         } else if route == "renderwalk", let demo = DemoRenders.apartment {
             RenderWalkView(frames: demo.frames, map: demo.map, title: "Демо")
         } else if route.hasPrefix("liveactivity") {
-            // «liveactivity», «liveactivity:1» … «liveactivity:5» — страницы снимка Live Activity.
+            // «liveactivity», «liveactivity:1» … «liveactivity:9» — страницы снимка Live Activity.
             LiveActivityPreviewRoute(page: Int(route.split(separator: ":").last ?? "") ?? 0)
         } else if route == "pano-intro" {
             PanoramaCaptureView(demo: false) { _ in }
@@ -478,7 +478,8 @@ struct HomeProgressDemoRoute: View {
 /// Снимок видов Live Activity (Dynamic Island и экран блокировки) в приложении: в симуляторе сам остров не снять.
 /// Те же области, что у настоящего острова. Страницы: «liveactivity» (смета, рендер), «liveactivity:1» (дизайн, дом 360°),
 /// «:2» (фотореализм, кино‑прогулка), «:3» (живой 360°, улица 360°), «:4» (все свёрнутые, готово и ошибка),
-/// «:5» (готово у каждой функции).
+/// «:5» и «:6» (готово у каждой функции), «:7» (процесс старой версии и незнакомая функция),
+/// «:8» и «:9» (бюджет: спокойно, близко к пределу, перерасход, без бюджета).
 struct LiveActivityPreviewRoute: View {
     let page: Int
     private let now = Date()
@@ -521,12 +522,37 @@ struct LiveActivityPreviewRoute: View {
             lock(Demo.process(.walk, .failed, now: now))
         case 5:
             VStack(spacing: 8) {
-                compact(Demo.process(.render, .finished, now: now))
-                compact(Demo.process(.live360, .failed, now: now))
+                ForEach(ProcessFunction.allCases, id: \.self) { function in
+                    compact(Demo.process(function, .finished, now: now))
+                }
             }
+            expanded(Demo.process(.design, .finished, now: now))
+            expanded(Demo.process(.house360, .finished, now: now))
+        case 6:
+            expanded(Demo.process(.housephotos, .finished, now: now))
+            expanded(Demo.process(.walk, .finished, now: now))
             expanded(Demo.process(.street360, .finished, now: now))
             lock(Demo.process(.live360, .finished, now: now))
-            lock(Demo.process(.render, .finished, now: now))
+        case 7:
+            // Старый процесс (без настоящего начала): главное — шкала по времени и «≈» обратный отсчёт.
+            compact(Demo.legacy(now: now))
+            expanded(Demo.legacy(now: now))
+            lock(Demo.legacy(now: now))
+            // Незнакомая функция: облик по виду процесса, значок — свой из attributes.symbol.
+            compact(Demo.unknown(now: now))
+            expanded(Demo.unknown(now: now))
+        case 8:
+            VStack(spacing: 8) {
+                ForEach(BudgetDemo.Tone.allCases, id: \.self) { tone in
+                    budgetCompact(BudgetDemo.state(tone))
+                }
+            }
+            budgetExpanded(BudgetDemo.state(.calm))
+            budgetLock(BudgetDemo.state(.near))
+        case 9:
+            budgetExpanded(BudgetDemo.state(.over))
+            budgetLock(BudgetDemo.state(.over))
+            budgetLock(BudgetDemo.state(.noCap))
         default:
             block(.smeta)
             block(.render)
@@ -587,11 +613,104 @@ struct LiveActivityPreviewRoute: View {
             .background(ProcessPalette.emerald, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
+
+    // MARK: Бюджет — те же виды, что у карточки BudgetLiveActivity
+
+    private func budgetCompact(_ state: BudgetActivityAttributes.ContentState) -> some View {
+        HStack(spacing: 10) {
+            HStack {
+                BudgetCompactLeading(state: state)
+                Spacer(minLength: 0)
+                BudgetCompactTrailing(state: state)
+            }
+            .padding(.horizontal, 11)
+            .frame(width: 250, height: 37)
+            .background(.black, in: Capsule())
+            BudgetMinimalView(state: state)
+                .frame(width: 37, height: 37)
+                .background(.black, in: Circle())
+        }
+    }
+
+    private func budgetExpanded(_ state: BudgetActivityAttributes.ContentState) -> some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .top) {
+                BudgetExpandedLeading(state: state)
+                Spacer(minLength: 4)
+                BudgetTitle(attributes: BudgetDemo.attributes, state: state)
+                Spacer(minLength: 4)
+                BudgetExpandedTrailing(state: state)
+            }
+            BudgetIslandBottom(state: state)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: 370)
+        .background(.black, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
+    }
+
+    private func budgetLock(_ state: BudgetActivityAttributes.ContentState) -> some View {
+        BudgetLockScreenView(attributes: BudgetDemo.attributes, state: state)
+            .frame(maxWidth: 370)
+            .background(BudgetPalette.graphite, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// Образцы карточки бюджета для снимка: подписи — те же переводы, что у BudgetActivityCenter.
+@MainActor enum BudgetDemo {
+    enum Tone: CaseIterable { case calm, near, over, noCap }
+
+    static let attributes = BudgetActivityAttributes(projectID: "demo", name: "Дом в соснах")
+
+    static func state(_ tone: Tone) -> BudgetActivityAttributes.ContentState {
+        let labels = BudgetActivityAttributes.Labels(spent: "Потрачено".tr, over: "Перерасход".tr, left: "Осталось".tr,
+                                                     noBudget: "Бюджет не указан".tr, tasks: "Задачи".tr, today: "Сегодня".tr,
+                                                     noTasks: "Открытых задач нет".tr)
+        let cap: Double = tone == .noCap ? 0 : 2_000_000
+        let spent: Double
+        switch tone {
+        case .calm: spent = 1_212_500
+        case .near: spent = 1_810_000
+        case .over: spent = 2_245_000
+        case .noCap: spent = 640_000
+        }
+        let rest: String
+        if cap <= 0 { rest = labels.noBudget }
+        else if spent > cap { rest = labels.over + " " + CalculationEngine.money(spent - cap) }
+        else { rest = labels.left + " " + CalculationEngine.money(cap - spent) }
+        let tasks = tone == .noCap ? 0 : 5
+        return BudgetActivityAttributes.ContentState(
+            spent: spent, cap: cap,
+            spentText: CalculationEngine.money(spent),
+            capText: cap > 0 ? CalculationEngine.money(cap) : "",
+            restText: rest,
+            stage: "Отделка",
+            openTasks: tasks, todayTasks: tone == .over ? 3 : (tasks > 0 ? 1 : 0),
+            nextTask: tasks > 0 ? "Купить плиточный клей" : "",
+            nextDue: tasks > 0 ? Calendar.current.date(byAdding: .day, value: tone == .over ? -1 : 2, to: Date()) : nil,
+            labels: labels)
+    }
 }
 
 /// Образцы процессов для снимка: номер «<функция>-demo», чтобы облик выбирался тем же кодом, что у настоящих.
 @MainActor enum LiveActivityDemo {
     enum Phase { case running, finished, failed }
+
+    /// Процесс старой версии: без настоящего начала и «≈ ещё N мин» — шкала по расчётному времени главная.
+    static func legacy(now: Date) -> (attributes: ProcessActivityAttributes, state: ProcessActivityAttributes.ContentState) {
+        var pair = process(.smeta, .running, now: now)
+        pair.state.began = nil
+        pair.state.remaining = nil
+        return pair
+    }
+
+    /// Незнакомый номер («foo-…»): облик по виду процесса (walk), значок — из attributes.symbol.
+    static func unknown(now: Date) -> (attributes: ProcessActivityAttributes, state: ProcessActivityAttributes.ContentState) {
+        let pair = process(.walk, .running, now: now)
+        let attributes = ProcessActivityAttributes(id: "foo-demo", kind: "walk", title: pair.attributes.title, symbol: "cube.fill")
+        return (attributes, pair.state)
+    }
 
     static func process(_ function: ProcessFunction, _ phase: Phase, now: Date)
         -> (attributes: ProcessActivityAttributes, state: ProcessActivityAttributes.ContentState) {
@@ -626,10 +745,10 @@ struct LiveActivityPreviewRoute: View {
                    ["Фасад", "Терраса", "Двор", "Вход"], 45, 45, "Улица в 360° готова — гуляйте".tr, "Гулять".tr)
         }
         let attributes = ProcessActivityAttributes(id: "\(function.rawValue)-demo", kind: row.kind, title: row.title, symbol: row.symbol)
-        // Как в LiveProgress.update: «прогноз» сейчас стоит ровно на настоящем ходе и ползёт дальше сам.
+        // Как в LiveProgress.update, но снимок — чуть позже обновления: «прогноз» успел уйти на 8 % вперёд настоящего хода.
         let total = row.left / max(0.02, 1 - row.progress)
         var state = ProcessActivityAttributes.ContentState(stage: row.stage, progress: row.progress, step: row.step, steps: row.steps,
-                                                           startedAt: now.addingTimeInterval(-row.progress * total), estimatedEnd: now.addingTimeInterval(row.left),
+                                                           startedAt: now.addingTimeInterval(-(row.progress + 0.08) * total), estimatedEnd: now.addingTimeInterval(row.left),
                                                            finished: false, failed: false, action: row.action, hide: "Скрыть".tr,
                                                            began: now.addingTimeInterval(-row.elapsed), remaining: LiveProgress.remainingText(row.left))
         switch phase {

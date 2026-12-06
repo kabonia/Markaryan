@@ -58,6 +58,9 @@ enum ProcessPalette {
     static let goldDeep = Color(red: 0.8, green: 0.6, blue: 0.28)
     static let danger = Color(red: 1, green: 0.47, blue: 0.4)
     static let goldGradient = LinearGradient(colors: [gold, goldDeep], startPoint: .leading, endPoint: .trailing)
+    /// Кольцо готового процесса: золото с белым бликом — ярче и светлее любого акцента в работе (в том числе золотой сметы).
+    static let goldShine = LinearGradient(colors: [Color(red: 1, green: 0.97, blue: 0.86), gold, goldDeep],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
 // MARK: - Облик функции: свой акцентный градиент и свой знак у каждой из восьми функций, общий графит и золото
@@ -69,15 +72,18 @@ enum ProcessFunction: String, CaseIterable {
     case smeta, render, design, house360, housephotos, walk, live360, street360
 
     init(_ attributes: ProcessActivityAttributes) {
+        self = Self.resolve(attributes).function
+    }
+
+    /// Функция и узнана ли она по номеру. Незнакомый номер (новая функция, старые «demo-…») — облик по виду процесса,
+    /// а значок — свой, из `attributes.symbol`.
+    static func resolve(_ attributes: ProcessActivityAttributes) -> (function: ProcessFunction, known: Bool) {
         let prefix = attributes.id.split(separator: "-", maxSplits: 1).first.map(String.init) ?? ""
-        if let function = ProcessFunction(rawValue: prefix) {
-            self = function
-            return
-        }
+        if let function = ProcessFunction(rawValue: prefix) { return (function, true) }
         switch attributes.kind {
-        case "render": self = .render
-        case "walk": self = .walk
-        default: self = .smeta
+        case "render": return (.render, false)
+        case "walk": return (.walk, false)
+        default: return (.smeta, false)
         }
     }
 
@@ -136,7 +142,8 @@ enum ProcessFunction: String, CaseIterable {
     static func glyph(_ attributes: ProcessActivityAttributes, _ state: ProcessState) -> String {
         if state.failed { return "exclamationmark.triangle.fill" }
         if state.finished { return "checkmark.seal.fill" }
-        let function = ProcessFunction(attributes)
+        let (function, known) = resolve(attributes)
+        if !known, !attributes.symbol.isEmpty { return attributes.symbol }
         if function == .smeta, state.steps.count == smetaSteps.count {
             return smetaSteps[min(smetaSteps.count - 1, max(0, state.step))]
         }
@@ -181,8 +188,14 @@ extension ProcessActivityAttributes.ContentState {
     func lit(_ units: Int) -> Int {
         guard units > 0 else { return 0 }
         if isDone { return units }
-        let byStep = steps.count == units ? min(units, max(0, step)) : 0
+        let byStep = steps.count == units ? min(units, shownStep) : 0
         return min(units, max(byStep, Int(shown * Double(units) + 1e-6)))
+    }
+    /// Текущий шаг для показа: не отстаёт от настоящего хода, даже если приложение шаг не прислало.
+    var shownStep: Int {
+        guard !steps.isEmpty else { return 0 }
+        let byProgress = min(steps.count - 1, Int(shown * Double(steps.count) + 1e-6))
+        return min(steps.count - 1, max(0, max(step, byProgress)))
     }
     func units(_ function: ProcessFunction) -> Int { (2...12).contains(steps.count) ? steps.count : function.defaultUnits }
     /// Цвет состояния: ошибка — красный, готово — золото, иначе — акцент функции.
@@ -373,6 +386,28 @@ struct ProcessGhost: View {
                 .progressViewStyle(.linear)
                 .tint(tint)
                 .scaleEffect(x: 1, y: barHeight / 4, anchor: .center)
+        }
+    }
+}
+
+/// Прогноз вокруг кольца. У старых процессов это главная шкала — на месте кольца. У новых — внешняя орбита-ореол
+/// снаружи настоящего хода: системный круглый ProgressView по времени рисует свою толщину и занимает всю рамку,
+/// поэтому на одной дорожке с кометой он не совпадёт — а снаружи читается как прогноз, который бежит впереди.
+struct ProcessOrbitGhost: View {
+    let interval: ClosedRange<Date>
+    let legacy: Bool
+    let tint: Color
+    let size: CGFloat
+    let line: CGFloat
+
+    var body: some View {
+        if legacy {
+            ProcessGhost(interval: interval, circular: true, tint: tint, lineWidth: line)
+                .frame(width: size, height: size)
+        } else {
+            ProcessGhost(interval: interval, circular: true, tint: tint, lineWidth: line * 0.6)
+                .frame(width: size + 2 * line, height: size + 2 * line)
+                .opacity(0.45)
         }
     }
 }
@@ -795,19 +830,24 @@ struct ProcessEmblem: View {
             }
             Circle().stroke(Color.white.opacity(0.1), lineWidth: line).padding(line / 2)
             if let ghost = state.ghost, !dim || state.isLegacy {
-                ProcessGhost(interval: ghost, circular: true, tint: look.hi, lineWidth: line)
-                    .opacity(state.isLegacy ? 1 : 0.38)
+                ProcessOrbitGhost(interval: ghost, legacy: state.isLegacy, tint: look.hi, size: size, line: line)
+            }
+            // В конце знак не гаснет: у каждой функции свой финал (плей у плёнки, лучи солнца, свет в двери…).
+            ProcessMotif(function: function, state: state, side: size * 0.58)
+                .grayscale(state.failed ? 1 : 0)
+                .opacity(state.failed ? 0.45 : 1)
+            // Значок функции — на ободе, под кольцом: голова кометы проходит поверх него.
+            if !state.isDone {
+                chip(tone: tone)
+                    .transition(.opacity)
             }
             if state.showsReal {
                 ProcessCometRing(look: look, state: state, size: size, line: line, dim: dim)
             }
-            ProcessMotif(function: function, state: state, side: size * 0.58)
-                .grayscale(state.failed ? 1 : 0)
-                .opacity(state.failed ? 0.45 : (state.isDone ? 0.25 : 1))
+            // Золотая печать — общий знак готового, на месте значка функции.
             if state.isDone {
                 seal.transition(ProcessMotion.celebrate(calm))
             }
-            chip(tone: tone)
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
@@ -821,10 +861,11 @@ struct ProcessEmblem: View {
                 .fill(ProcessPalette.goldGradient)
                 .shadow(color: dim ? .clear : ProcessPalette.gold.opacity(0.8), radius: dim ? 0 : 4)
             Image(systemName: "checkmark")
-                .font(.system(size: size * 0.24, weight: .heavy))
+                .font(.system(size: size * 0.17, weight: .heavy))
                 .foregroundStyle(ProcessPalette.emerald)
         }
-        .frame(width: size * 0.6, height: size * 0.6)
+        .frame(width: size * 0.42, height: size * 0.42)
+        .offset(x: size * 0.4, y: size * 0.4)
     }
 
     private func chip(tone: Color) -> some View {
@@ -833,12 +874,12 @@ struct ProcessEmblem: View {
             .overlay(Circle().stroke(tone, lineWidth: 1.2))
             .overlay(
                 Image(systemName: ProcessFunction.glyph(attributes, state))
-                    .font(.system(size: size * 0.18, weight: .bold))
+                    .font(.system(size: size * 0.16, weight: .bold))
                     .foregroundStyle(tone)
                     .contentTransition(.symbolEffect(.replace))
             )
-            .frame(width: size * 0.38, height: size * 0.38)
-            .offset(x: size * 0.36, y: size * 0.36)
+            .frame(width: size * 0.32, height: size * 0.32)
+            .offset(x: size * 0.44, y: size * 0.44)
     }
 }
 
@@ -852,7 +893,7 @@ private struct ProcessCometRing: View {
 
     var body: some View {
         let style: AnyShapeStyle = state.failed ? AnyShapeStyle(ProcessPalette.danger.opacity(0.85))
-            : (state.isDone ? AnyShapeStyle(ProcessPalette.goldGradient) : AnyShapeStyle(look.ring(state.shown)))
+            : (state.isDone ? AnyShapeStyle(ProcessPalette.goldShine) : AnyShapeStyle(look.ring(state.shown)))
         ZStack {
             Circle().trim(from: 0, to: CGFloat(max(0.03, state.shown)))
                 .stroke(style, style: StrokeStyle(lineWidth: line, lineCap: .round))
@@ -887,7 +928,7 @@ private struct ProcessCelebration: View {
             ProcessStar(points: 4, inner: 0.28).fill(look.hi)
                 .frame(width: size * 0.12, height: size * 0.12).offset(x: -size * 0.5, y: -size * 0.2)
             ProcessStar(points: 4, inner: 0.28).fill(look.hi)
-                .frame(width: size * 0.1, height: size * 0.1).offset(x: size * 0.42, y: size * 0.5)
+                .frame(width: size * 0.1, height: size * 0.1).offset(x: -size * 0.44, y: size * 0.44)
         }
         .accessibilityHidden(true)
     }
@@ -907,8 +948,7 @@ struct ProcessMiniEmblem: View {
             if !state.finished {
                 Circle().stroke(Color.white.opacity(0.16), lineWidth: line).padding(line / 2)
                 if let ghost = state.ghost {
-                    ProcessGhost(interval: ghost, circular: true, tint: look.hi, lineWidth: line)
-                        .opacity(state.isLegacy ? 1 : 0.4)
+                    ProcessOrbitGhost(interval: ghost, legacy: state.isLegacy, tint: look.hi, size: size, line: line)
                 }
                 if state.showsReal {
                     Circle().trim(from: 0, to: CGFloat(max(0.04, state.shown)))
@@ -930,7 +970,7 @@ struct ProcessMiniEmblem: View {
             } else {
                 Image(systemName: ProcessFunction.glyph(attributes, state))
                     .font(.system(size: size * (state.failed ? 0.62 : 0.42), weight: .bold))
-                    .foregroundStyle(state.failed ? ProcessPalette.danger : look.hi)
+                    .foregroundStyle(state.failed ? ProcessPalette.danger : look.mid)
                     .contentTransition(.symbolEffect(.replace))
             }
         }
@@ -1081,14 +1121,14 @@ struct ProcessStepDots: View {
     var body: some View {
         HStack(spacing: 5) {
             ForEach(0..<state.steps.count, id: \.self) { index in
-                let done = state.finished || index < state.step
-                let current = !state.finished && index == state.step
+                let done = state.finished || index < state.shownStep
+                let current = !state.finished && index == state.shownStep
                 Capsule()
                     .fill(current ? AnyShapeStyle(look.fill) : AnyShapeStyle(done ? look.mid.opacity(0.75) : Color.white.opacity(0.22)))
                     .frame(width: current ? 22 : 7, height: 7)
             }
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.75), value: state.step)
+        .animation(.spring(response: 0.45, dampingFraction: 0.75), value: state.shownStep)
         .accessibilityHidden(true)
     }
 }
@@ -1100,7 +1140,7 @@ struct ProcessStepCaption: View {
 
     var body: some View {
         if !state.steps.isEmpty, !state.finished {
-            let index = min(max(0, state.step), state.steps.count - 1)
+            let index = state.shownStep
             Text(verbatim: "\(index + 1)/\(state.steps.count) · \(state.steps[index])")
                 .font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(look.hi)
                 .lineLimit(1)
@@ -1118,6 +1158,9 @@ struct ProcessStageTicker: View {
     /// Ошибку показываем в две строки — её надо прочитать.
     var lines: Int = 1
     @Environment(\.accessibilityReduceMotion) var calm
+
+    /// Ошибка — мельче (две строки должны уместиться вместе с кнопкой), остальное — обычным шрифтом.
+    static func font(_ state: ProcessState) -> Font { state.failed ? .footnote.weight(.semibold) : .subheadline.weight(.semibold) }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -1194,7 +1237,7 @@ struct ProcessFinishCTA: View {
     var body: some View {
         Link(destination: ProcessActivityAttributes.url(attributes.kind)) {
             if state.failed {
-                Label(state.action, systemImage: "arrow.clockwise")
+                Label(state.action, systemImage: "arrow.up.forward.app")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(ProcessPalette.danger)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity).frame(height: 34)
@@ -1265,11 +1308,11 @@ struct ProcessCompactTrailing: View {
                 .transition(ProcessMotion.push(calm))
         } else if let began = state.began {
             Text(began, style: .timer)
-                .font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(look.hi)
+                .font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(look.mid)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 46, alignment: .trailing)
         } else if let ghost = state.ghost {
-            ProcessGhost(interval: ghost, circular: true, tint: look.hi, lineWidth: 2.5)
+            ProcessGhost(interval: ghost, circular: true, tint: look.mid, lineWidth: 2.5)
                 .frame(width: 20, height: 20)
         } else {
             ProcessPercent(state: state, look: look)
@@ -1327,8 +1370,13 @@ struct ProcessIslandBottom: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            ProcessStageTicker(text: state.stage, lines: state.failed ? 2 : 1)
-            ProcessTrack(attributes: attributes, state: state, height: 12)
+            ProcessStageTicker(text: state.stage, font: ProcessStageTicker.font(state), lines: state.failed ? 2 : 1)
+            // В конце шкалу заменяет кнопка (ход виден на кольце эмблемы) — карточка ошибки с текстом в две строки
+            // так остаётся в пределах 160 pt.
+            if !state.finished {
+                ProcessTrack(attributes: attributes, state: state, height: 12)
+                    .transition(.opacity)
+            }
             ProcessFooter(attributes: attributes, state: state)
         }
         .padding(.horizontal, 4)
@@ -1422,10 +1470,15 @@ struct ProcessLockScreenView: View {
                     ProcessCloseButton(id: attributes.id, label: state.hide)
                 }
                 HStack(alignment: .center, spacing: 6) {
-                    ProcessStageTicker(text: state.stage, color: .white.opacity(0.85), height: 18, lines: state.failed ? 2 : 1)
+                    ProcessStageTicker(text: state.stage, font: ProcessStageTicker.font(state), color: .white.opacity(0.85), height: 18,
+                                       lines: state.failed ? 2 : 1)
                     ProcessStepCaption(state: state, look: look)
                 }
-                ProcessTrack(attributes: attributes, state: state, height: 15)
+                // В конце шкалу заменяет кнопка: ошибка в две строки + кнопка укладываются в 160 pt.
+                if !state.finished {
+                    ProcessTrack(attributes: attributes, state: state, height: 15)
+                        .transition(.opacity)
+                }
                 ProcessFooter(attributes: attributes, state: state)
             }
         }
