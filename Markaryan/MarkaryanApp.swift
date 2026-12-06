@@ -329,7 +329,7 @@ struct RootView: View {
         .toolbarBackground(.regularMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .toolbarColorScheme(.light, for: .tabBar)
-        .overlay(alignment: .bottom) { floatingBar }
+        .overlay { floatingBar }
         .overlay(alignment: .bottomTrailing) { regularOrb }
         .onChange(of: store.tab) { old, tab in tabChanged(from: old, to: tab) }
         .deepLinkRouting()
@@ -408,8 +408,13 @@ struct RootView: View {
     /// Плавающая панель вкладок с шаром — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
     @ViewBuilder private var floatingBar: some View {
         if compact {
-            FloatingTabBar(selection: tabSelection, allowsHint: helper.tourStep == nil)
-                .ignoresSafeArea([.container, .keyboard], edges: .bottom)
+            // Гибкий контейнер во весь экран: только он реально растягивается в нижнюю безопасную зону, и панель
+            // встаёт вплотную к краю экрана (сама панель фиксированной высоты в зону не «выходит» — был зазор 34 pt).
+            VStack(spacing: 0) {
+                Spacer(minLength: 0).allowsHitTesting(false)
+                FloatingTabBar(selection: tabSelection, allowsHint: helper.tourStep == nil)
+            }
+            .ignoresSafeArea([.container, .keyboard], edges: .bottom)
         }
     }
 

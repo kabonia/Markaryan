@@ -200,12 +200,10 @@ struct HomeView: View {
                 Text(Brand.name).font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                 Button { Haptics.tap(); store.showRegionPicker = true } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "mappin.and.ellipse").font(.caption.weight(.semibold))
-                        Text(store.projectCity).font(.footnote.weight(.semibold)).lineLimit(1)
-                        Text("·").font(.footnote)
-                        Text(greeting.tr.lowercased()).font(.footnote).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                    // Не влезает «Город · приветствие» — остаётся только город, без многоточий в обоих словах.
+                    ViewThatFits(in: .horizontal) {
+                        cityLine(greeting: true)
+                        cityLine(greeting: false)
                     }
                     .foregroundStyle(Theme.muted)
                 }
@@ -217,6 +215,19 @@ struct HomeView: View {
                 .buttonStyle(PremiumPressStyle())
             ProfileAvatarButton(size: 44)
         }
+    }
+
+    private func cityLine(greeting withGreeting: Bool) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "mappin.and.ellipse").font(.caption.weight(.semibold))
+            Text(store.projectCity).font(.footnote.weight(.semibold)).lineLimit(1)
+            if withGreeting {
+                Text("·").font(.footnote)
+                Text(greeting.tr.lowercased()).font(.footnote).lineLimit(1).fixedSize()
+            }
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+        }
+        .fixedSize(horizontal: withGreeting, vertical: false)
     }
 
     /// Поиск по приложению и объект, к которому всё сохраняется.
