@@ -131,6 +131,22 @@ export function verifyAppleJWS(jws, { rootFingerprint = APPLE_ROOT_G3_SHA256 } =
   return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
 }
 
+/**
+ * Доказательство сборки TestFlight для подарка разработчикам: AppTransaction из StoreKit 2 (заголовок X-App-Transaction),
+ * подписанная Apple (цепочка до Apple Root CA G3), нашего приложения, среда Sandbox (TestFlight). Сборки App Store
+ * получают среду Production, Xcode — подпись не от Apple. Возвращает {channel, id} — id одной покупки приложения на
+ * Apple ID тестировщика, чтобы одна AppTransaction не дала подарок многим установкам; иначе null.
+ */
+export function testflightProof(jws, options) {
+  try {
+    if (!jws || String(jws).length > 16_384) return null;
+    const tx = verifyAppleJWS(jws, options);
+    if (tx.bundleId !== bundleId() || (tx.receiptType ?? tx.environment) !== 'Sandbox') return null;
+    const id = tx.appTransactionId || tx.originalPurchaseDate;
+    return id ? { channel: 'testflight', id: `at:${id}` } : null;
+  } catch { return null; }
+}
+
 /** Бесплатный пробный период подписки (вводное предложение FREE_TRIAL): денег нет — кредиты только на пробу. */
 export const isFreeTrial = (tx) => tx?.offerDiscountType === 'FREE_TRIAL' || (Number(tx?.offerType) === 1 && Number(tx?.price) === 0);
 
