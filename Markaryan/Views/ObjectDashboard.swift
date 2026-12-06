@@ -43,6 +43,8 @@ struct ObjectDashboard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             ObjectKindAskChip()
+            // Несколько сканов комнат дома — собрать из них весь дом (у квартиры и помещения не предлагаем).
+            if store.objectKind.hasExterior { HouseFromRoomsNudge() }
             moneyCard
             BudgetLiveActivityToggle()
             stepsCard

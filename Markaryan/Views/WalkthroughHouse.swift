@@ -65,7 +65,8 @@ struct WalkHouse {
     }
 
     /// Другой этаж в сцене прогулки: комнаты с мебелью и потолками, без света; каждая — одной геометрией.
-    @MainActor func shell(_ floor: Floor, offset: Double) -> SCNNode {
+    /// Без главного потока: строится и в фоне (`WalkthroughStage.prebuild`).
+    func shell(_ floor: Floor, offset: Double) -> SCNNode {
         let node = SCNNode()
         node.name = "walkFloor-\(floor.level)"
         for (index, room) in floor.map.rooms.enumerated() {
