@@ -165184,6 +165184,29 @@
           }
         }
       }
+    },
+    "Подарок разработчикам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer gift"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regalo para desarrolladores"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开发者礼物"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -413,7 +413,13 @@ async function handle(req, res) {
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const ip = clientIP(req);
   // Запрос подлинного приложения (сессия App Attest) — только таким установкам подарочные кредиты.
-  const attested = attest.mode() === 'off' || attest.validSession(installId, req.headers['x-app-session']);
+  const verified = attest.validSession(installId, req.headers['x-app-session']);
+  const attested = attest.mode() === 'off' || verified;
+  // Подарок разработчикам сборке TestFlight (DEV_GIFT=on): подписанная Apple AppTransaction среды Sandbox и настоящая
+  // сессия App Attest, даже при ATTEST_MODE=off. Заголовку X-App-Channel не верим — его переписывает любой прокси.
+  const devGiftOptions = () => ({
+    devProof: verified && billing.devGiftMode() === 'on' ? payments.testflightProof(req.headers['x-app-transaction']) : null,
+  });
 
   // Подлинность приложения (App Attest): вызов, аттестация ключа, подтверждение подписью → сессия на 7 дней.
   if (req.method === 'POST' && url.pathname === '/v1/ai/attest/challenge') return send(res, 200, attest.challenge(installId));
@@ -427,10 +433,10 @@ async function handle(req, res) {
 
   // Balance, plan and purchases of this installation.
   if (req.method === 'GET' && url.pathname === '/v1/billing/me') {
-    const me = billing.me(installId, { ip, attested });
+    const me = billing.me(installId, { ip, attested, ...devGiftOptions() });
     return send(res, 200, pricingV2(req) ? { ...me, pricing: pricingTable() } : me);
   }
-  if (req.method === 'POST' && url.pathname === '/v1/billing/apple') return send(res, 200, { ...payments.appleSync(installId, await readBody(req, 1024 * 1024)), me: billing.me(installId, { ip, attested }) });
+  if (req.method === 'POST' && url.pathname === '/v1/billing/apple') return send(res, 200, { ...payments.appleSync(installId, await readBody(req, 1024 * 1024)), me: billing.me(installId, { ip, attested, ...devGiftOptions() }) });
   if (req.method === 'POST' && url.pathname === '/v1/billing/autopay') { billing.setAutopay(installId, (await readBody(req, 4096)).on); return send(res, 200, billing.me(installId)); }
   // «История кредитов»: на что ушли кредиты, что получено, что ещё идёт и где был возврат.
   if (req.method === 'GET' && url.pathname === '/v1/billing/history') {

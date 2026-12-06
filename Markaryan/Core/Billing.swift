@@ -82,7 +82,10 @@ final class BillingCenter: ObservableObject {
 
     func refresh() async {
         guard let base = AIServerConfig.marketURL else { return }
-        if let answer = try? await URLSession.shared.data(for: request(base, "v1/billing/me")), (answer.1 as? HTTPURLResponse)?.statusCode == 200 {
+        var meRequest = request(base, "v1/billing/me")
+        // Сборка TestFlight: подписанная Apple AppTransaction — по ней сервер дарит кредиты тестировщикам.
+        if let transaction = AppChannel.testflightTransaction { meRequest.setValue(transaction, forHTTPHeaderField: "X-App-Transaction") }
+        if let answer = try? await URLSession.shared.data(for: meRequest), (answer.1 as? HTTPURLResponse)?.statusCode == 200 {
             me = try? JSONDecoder().decode(BillingMe.self, from: answer.0)
         }
         // Покупки — через App Store во всех странах, в том числе в России: экран предлагает только их.

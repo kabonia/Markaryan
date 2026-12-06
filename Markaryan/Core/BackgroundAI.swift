@@ -107,6 +107,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         UNUserNotificationCenter.current().delegate = self
         BackgroundAI.shared.reconnect()
         UIWindow.appearance().overrideUserInterfaceStyle = .light
+        // Откуда сборка (Xcode / TestFlight / App Store) — точно по StoreKit, один раз за запуск; до ответа — по признакам сборки.
+        Task { @MainActor in
+            await AppChannel.resolve()
+            // TestFlight: AppTransaction пришла после первого запроса баланса — спросить ещё раз (подарок тестировщикам).
+            if AppChannel.testflightTransaction != nil { await BillingCenter.shared.refresh() }
+        }
         Task { @MainActor in await BillingCenter.shared.start() }
         // The design is light: keep every window, sheet and alert light even when the iPhone is in dark mode.
         NotificationCenter.default.addObserver(forName: UIWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in

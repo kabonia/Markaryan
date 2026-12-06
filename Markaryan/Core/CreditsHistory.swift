@@ -20,7 +20,7 @@ struct CreditOperation: Decodable, Identifiable, Hashable {
     var at: String
     /// spend — списание за функцию, topup — пополнение или возврат покупки.
     var type: String
-    /// Вид функции (imageEdit, smeta, walk, helper…) или пополнения (purchase, welcome, trial, monthly, support, revoke, prorate).
+    /// Вид функции (imageEdit, smeta, walk, helper…) или пополнения (purchase, welcome, trial, monthly, support, dev, revoke, prorate).
     var kind: String
     /// Название от сервера (русское) — запасное, приложение показывает своё по виду.
     var title: String
@@ -136,6 +136,7 @@ enum CreditHistory {
             case "trial": return "Пробный период"
             case "monthly": return "Кредиты подписки за месяц"
             case "support": return "Компенсация от поддержки"
+            case "dev": return "Подарок разработчикам"
             case "revoke": return "Возврат покупки"
             case "prorate": return "Возврат части подписки"
             default: return op.title
@@ -174,7 +175,7 @@ enum CreditHistory {
         if !op.isSpend {
             switch op.kind {
             case "purchase": return op.product?.hasPrefix("pack_") == true ? "shippingbox.fill" : "creditcard.fill"
-            case "welcome", "trial": return "gift.fill"
+            case "welcome", "trial", "dev": return "gift.fill"
             case "monthly": return "crown.fill"
             case "support": return "bubble.left.and.bubble.right.fill"
             default: return "arrow.uturn.backward.circle.fill"
@@ -210,7 +211,7 @@ enum CreditHistory {
         if !op.isSpend {
             switch op.kind {
             case "revoke", "prorate": return "slate"
-            case "welcome", "trial", "monthly": return "amber"
+            case "welcome", "trial", "monthly", "dev": return "amber"
             default: return "green"
             }
         }

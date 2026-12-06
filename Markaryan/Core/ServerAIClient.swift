@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import StoreKit
 
 /// Common interface of the AI the app talks to: the app's AI server (release) or Claude directly (owner's debug builds).
 protocol AIEngine {
@@ -76,9 +77,56 @@ enum AIServerConfig {
         if !appToken.isEmpty { request.setValue(appToken, forHTTPHeaderField: "X-App-Token") }
         // Подлинность приложения (App Attest): сессия от сервера после подтверждения Apple.
         if let session = AppIntegrity.session { request.setValue(session, forHTTPHeaderField: "X-App-Session") }
+        // Откуда сборка (Xcode, TestFlight, App Store) — для журнала сервера; подарок тестировщикам — по X-App-Transaction.
+        request.setValue(AppChannel.current, forHTTPHeaderField: "X-App-Channel")
         if let contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
         if let accept { request.setValue(accept, forHTTPHeaderField: "Accept") }
         return request
+    }
+}
+
+/// Откуда установлена сборка: xcode — из Xcode, testflight — TestFlight, appstore — App Store. Уходит заголовком
+/// X-App-Channel с каждым запросом к серверу приложения. Сразу — по признакам сборки (без ожидания), после
+/// `resolve()` — точно по StoreKit 2 (AppTransaction, один раз за запуск).
+enum AppChannel {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var resolved: String?
+    nonisolated(unsafe) private static var sandboxJWS: String?
+
+    static var current: String {
+        lock.lock(); defer { lock.unlock() }
+        return resolved ?? fallback
+    }
+
+    /// Подписанная Apple AppTransaction сборки TestFlight (среда Sandbox): сервер сам проверяет подпись и среду —
+    /// это и есть доказательство для подарка тестировщикам (заголовок X-App-Transaction в запросе баланса).
+    static var testflightTransaction: String? {
+        lock.lock(); defer { lock.unlock() }
+        return sandboxJWS
+    }
+
+    /// По признакам сборки: отладочная — из Xcode; квитанция песочницы — TestFlight; иначе App Store.
+    private static let fallback: String = {
+        #if DEBUG
+        return "xcode"
+        #else
+        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" ? "testflight" : "appstore"
+        #endif
+    }()
+
+    /// Уточнить по AppTransaction (среда App Store). Не вышло — остаётся ответ по признакам сборки.
+    static func resolve() async {
+        let done = lock.withLock { resolved != nil }
+        guard !done, let result = try? await AppTransaction.shared else { return }
+        let value: String
+        switch result.unsafePayloadValue.environment {
+        case .xcode: value = "xcode"
+        case .sandbox: value = "testflight"
+        case .production: value = "appstore"
+        default: return
+        }
+        let jws = value == "testflight" ? result.jwsRepresentation : nil
+        lock.withLock { resolved = value; if let jws { sandboxJWS = jws } }
     }
 }
 

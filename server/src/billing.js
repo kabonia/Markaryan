@@ -163,7 +163,7 @@ let state = null;
 function load() {
   if (state) return state;
   try { state = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { state = { accounts: {}, refs: {}, welcome: {} }; }
-  state.accounts ||= {}; state.refs ||= {}; state.welcome ||= {}; state.revenue ||= {};
+  state.accounts ||= {}; state.refs ||= {}; state.welcome ||= {}; state.revenue ||= {}; state.devGift ||= {};
   return state;
 }
 function save() {
@@ -176,7 +176,7 @@ function log(entry) {
   fs.appendFileSync(ledgerFile(), `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
 }
 /** For tests. */
-export function reset() { state = { accounts: {}, refs: {}, welcome: {}, revenue: {} }; }
+export function reset() { state = { accounts: {}, refs: {}, welcome: {}, revenue: {}, devGift: {} }; }
 
 /** Account number the person types on the payment page: SP‑XXXX‑XXXX (no personal data). */
 export function codeFor(installId) {
@@ -612,7 +612,7 @@ export const subjectOf = (ref) => {
 const RUNNING_MS = { smeta: 40 * 60_000, photo3d: 60 * 60_000, walk: 30 * 60_000, enhance: 15 * 60_000, finish: 15 * 60_000, houseScan: 90 * 60_000 };
 export const runningMs = (kind) => RUNNING_MS[kind] ?? 10 * 60_000;
 const SPEND_TYPES = new Set(['charge', 'pack', 'free']);
-const TOPUP_TYPES = new Set(['welcome', 'grant', 'trial', 'monthly', 'support', 'revoke', 'prorate']);
+const TOPUP_TYPES = new Set(['welcome', 'grant', 'trial', 'monthly', 'support', 'dev', 'revoke', 'prorate']);
 const HISTORY_MAX_BYTES = Number(process.env.BILLING_HISTORY_MAX_BYTES || 16 * 1024 * 1024);
 const HISTORY_CHUNK = 256 * 1024;
 
@@ -641,11 +641,12 @@ function* ledgerBackward(needle, maxBytes = HISTORY_MAX_BYTES) {
 
 function topupRow(e) {
   const p = e.product ? product(e.product) : null;
-  const titles = { welcome: 'Подарок за установку', trial: 'Пробный период', monthly: 'Кредиты подписки за месяц', support: 'Компенсация от поддержки', revoke: 'Возврат покупки', prorate: 'Возврат части подписки' };
+  const titles = { welcome: 'Подарок за установку', trial: 'Пробный период', monthly: 'Кредиты подписки за месяц', support: 'Компенсация от поддержки', dev: 'Подарок разработчикам', revoke: 'Возврат покупки', prorate: 'Возврат части подписки' };
   return {
     id: `${e.type}-${e.ref || e.at}`, at: e.at, type: 'topup', kind: e.type === 'grant' ? 'purchase' : e.type,
     title: e.type === 'grant' ? (p?.title || 'Покупка') : (e.type === 'trial' && p ? `${titles.trial}: ${p.title}` : titles[e.type]),
     ...(p ? { product: p.id, ...(p.titleEn ? { titleEn: p.titleEn } : {}) } : {}),
+    ...(e.type === 'dev' ? { titleEn: 'Developer gift' } : {}),
     ...(p?.grants && e.type === 'grant' ? { packGrants: p.grants } : {}),
     credits: Number(e.credits) || 0, refunded: 0, net: Number(e.credits) || 0,
     status: e.type === 'revoke' || e.type === 'prorate' ? 'refunded' : 'done',
@@ -779,13 +780,69 @@ export function compensate(installId, credits, ref) {
   return n;
 }
 
+// ---------- подарок разработчикам ----------
+/**
+ * Разовый подарок разработчикам и тестировщикам: DEV_GIFT_CREDITS кредитов (500) один раз на установку за каждую раздачу
+ * DEV_GIFT_REF («dev-500-1»; новая метка — новая раздача). Учёт как у компенсации поддержки (баланс + freeRub),
+ * в журнале — тип 'dev'. Проверка и запись — синхронно, в одном такте: два одновременных запроса не дадут дважды.
+ * Кому:
+ * - номер установки или номер аккаунта (SP‑XXXX‑XXXX, виден в приложении) из DEV_INSTALL_IDS — всегда, без лимитов;
+ * - при DEV_GIFT=on ещё и сборке TestFlight с доказательством (`proof`), которое проверил сервер: подписанная Apple
+ *   AppTransaction среды Sandbox нашего приложения (payments.testflightProof) у запроса с сессией App Attest.
+ *   Заголовку X-App-Channel не верим: его переписывает любой прокси. Одна AppTransaction (proof.id — Apple ID
+ *   тестировщика) — один подарок за раздачу, сколько бы установок её ни прислали; не больше DEV_GIFT_PER_IP (5)
+ *   с одного адреса и DEV_GIFT_MAX (50) на раздачу.
+ * DEV_GIFT: off — выключено; list (по умолчанию) — только по списку; on — список и TestFlight.
+ */
+export const devGiftMode = () => {
+  const mode = String(process.env.DEV_GIFT || '').trim().toLowerCase();
+  // По умолчанию — список и TestFlight (по подписанной Apple AppTransaction, с лимитами): «всем разработчикам» без ручной работы.
+  return mode === 'off' || mode === 'list' ? mode : 'on';
+};
+const devList = () => new Set(String(process.env.DEV_INSTALL_IDS || '').split(',').map((id) => id.trim().toUpperCase()).filter(Boolean));
+const envInt = (name, fallback, max) => Math.max(0, Math.min(max, Math.floor(Number(process.env[name] ?? fallback) || 0)));
+export function devGift(installId, { proof = null, ip = '' } = {}) {
+  const mode = devGiftMode();
+  if (mode === 'off' || !installId) return 0;
+  const n = envInt('DEV_GIFT_CREDITS', 500, 5000);
+  const ref = String(process.env.DEV_GIFT_REF || 'dev-500-1').trim() || 'dev-500-1';
+  if (!n) return 0;
+  const s = load();
+  const acc = account(installId);
+  if ((acc.devGifts || []).includes(ref)) return 0;
+  const list = devList();
+  const listed = list.has(String(installId).toUpperCase()) || list.has(acc.code);
+  const tester = !listed && mode === 'on' && proof?.channel === 'testflight' && proof.id ? proof : null;
+  if (!listed && !tester) return 0;
+  s.devGift ||= {};
+  const round = (s.devGift[ref] ||= { count: 0, ips: {}, ids: {} });
+  if (tester) {
+    if (round.ids[tester.id]) return 0; // эта AppTransaction уже получила подарок — другой установкой
+    if (round.count >= envInt('DEV_GIFT_MAX', 50, 100_000)) return 0;
+    if (ip && (round.ips[ip] || 0) >= envInt('DEV_GIFT_PER_IP', 5, 1000)) return 0;
+    round.ids[tester.id] = installId;
+    round.count += 1;
+    if (ip) round.ips[ip] = (round.ips[ip] || 0) + 1;
+  }
+  (acc.devGifts ||= []).push(ref);
+  acc.credits += n;
+  acc.freeRub = round2((acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + n * CREDIT_FLOOR_RUB);
+  log({ installId, type: 'dev', credits: n, ref, channel: listed ? 'list' : 'testflight', ...(tester ? { proof: tester.id, ip } : {}), balance: acc.credits });
+  save();
+  return n;
+}
+
 export function allAccounts() { return Object.entries(load().accounts); }
 export function persist() { save(); }
 
-/** What the app shows: balance, plan, prices of functions and products. */
-export function me(installId, { ip = '', attested = false } = {}) {
+/**
+ * What the app shows: balance, plan, prices of functions and products. Приложение спрашивает это первым при запуске —
+ * здесь же разовый подарок разработчикам (`devProof` — проверенное сервером доказательство сборки TestFlight).
+ */
+export function me(installId, { ip = '', attested = false, devProof = null } = {}) {
   monthlyTopUp(installId);
   const acc = account(installId, ip, { attested });
+  const gift = devGift(installId, { proof: devProof, ip });
   const active = acc.plan && Date.parse(acc.plan.until) > Date.now() ? acc.plan : null;
   return {
     enabled: enabled(), code: acc.code, credits: acc.credits, plan: active,
@@ -796,5 +853,6 @@ export function me(installId, { ip = '', attested = false } = {}) {
     trial: TRIAL_CREDITS > 0 ? { days: TRIAL_DAYS, credits: TRIAL_CREDITS } : null,
     products: PRODUCTS.filter((p) => !HIDDEN_PRODUCTS.has(p.id)).map(({ id, title, titleEn, plan, credits, rub, usd, apple, days, grants, includes }) => ({ id, title, titleEn, plan: plan || null, credits, rub, usd, apple, days: days || null, grants: grants || null, includes: includes || null })),
     payUrl: process.env.PAY_PAGE_URL || null,
+    ...(gift ? { devGift: gift } : {}),
   };
 }

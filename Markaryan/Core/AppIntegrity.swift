@@ -40,8 +40,13 @@ enum AppIntegrity {
         refreshing = true
         defer { refreshing = false }
         do {
-            if let key = KeychainStore.read(keyAccount), try await prove(key, base: base) { return }
+            if let key = KeychainStore.read(keyAccount), try await prove(key, base: base) {
+                // С новой сессией сервер может подарить кредиты (за установку, разработчикам) — обновить баланс.
+                await BillingCenter.shared.refresh()
+                return
+            }
             try await attestNewKey(base: base)
+            await BillingCenter.shared.refresh()
         } catch {
             // Тихо: следующая попытка — при следующем открытии приложения.
         }
