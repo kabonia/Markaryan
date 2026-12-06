@@ -94,3 +94,6 @@ swiftc -swift-version 5 -O \
   Markaryan/Core/Calculator.swift Markaryan/Core/TileLayout.swift Markaryan/Core/StudioPriceBook.swift Markaryan/Core/DemoVilla.swift \
   Markaryan/Core/HouseStack.swift Tests/HouseStack/main.swift -o "$OUT/markaryan-housestack-tests"
 "$OUT/markaryan-housestack-tests"
+# Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
+swiftc -swift-version 5 -O "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
+"$OUT/markaryan-data-deletion-tests"

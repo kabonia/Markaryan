@@ -1,0 +1,241 @@
+import SwiftUI
+
+// MARK: - Удаление в приложении: объект целиком и любой элемент из списка. Правила — Core/DataDeletion.swift
+// (что чьё, где лежит, что оплачено). Здесь — сбор «следа» объекта из AppStore, связей и журнала, списки в памяти
+// (расчёты, сметы, связи) и сигнал экранам: главная, «Недавние», «Мои файлы» перечитываются сразу.
+
+/// Что удалить из списка.
+enum DeletableItem: Equatable {
+    case plan(UUID)
+    case walk(key: String, title: String)
+    case myFile(URL)
+    case live360(key: String)
+    case panorama(UUID)
+    case photoDesign(UUID)
+    case photoScan(UUID)
+    case docEstimate(id: String, title: String)
+    /// Скан дома на сервере: оплаченный макет (3D‑модель и размеры) — в архив, в списках скрывается.
+    case houseScan(id: String, result: HouseResult?)
+    case calculation(UUID)
+}
+
+/// Удаление объекта, подготовленное для листа подтверждения.
+struct ProjectDeletionPreview: Identifiable {
+    let id: UUID
+    let summary: DeletionSummary
+}
+
+@MainActor enum DataDeletionCenter {
+
+    // MARK: Объект целиком
+
+    /// Что удалится вместе с объектом (для листа подтверждения).
+    static func preview(_ id: UUID, store: AppStore) -> ProjectDeletionPreview? {
+        guard let workspace = store.workspaceSnapshot(id) else { return nil }
+        let footprint = footprint(workspace)
+        return ProjectDeletionPreview(id: id, summary: DataDeletion.summary(footprint, targets: DataDeletion.targets(footprint)))
+    }
+
+    /// Удалить объект целиком: всё его — с диска и из списков; оплаченное — в «Оплаченные». Ничего от него не остаётся
+    /// ни на главной, ни в «Недавних», ни в виджете на экране блокировки.
+    static func deleteProject(_ id: UUID, store: AppStore) {
+        store.deleteObject(id)
+    }
+
+    /// Каскад объекта (зовёт AppStore.deleteObject до того, как убрать рабочее место).
+    static func purge(_ workspace: ProjectWorkspace, store: AppStore) {
+        let footprint = footprint(workspace)
+        let targets = DataDeletion.targets(footprint)
+        let name = footprint.name
+
+        // Списки в памяти — сразу. Сметы — маленькие JSON: в архив здесь же, потом из списка смет.
+        let estimates = targets.filter { $0.kind == .docEstimate }
+        DataDeletion.execute(estimates, projectName: name)
+        for target in estimates { DocEstimateCenter.shared.delete(target.key) }
+        let calculations = Set(footprint.links.filter { $0.kind == ObjectLinks.Kind.calculation.rawValue }.map(\.id))
+        if !calculations.isEmpty { store.calculations.removeAll { calculations.contains($0.id.uuidString) } }
+        ObjectLinks.shared.removeAll(object: workspace.id)
+
+        // Настройки объекта и его комнат, закупки, фото приёмки.
+        removeAcceptancePhotos(workspace.id)
+        for key in DataDeletion.defaultsKeys(project: workspace.id) { UserDefaults.standard.removeObject(forKey: key) }
+        for plan in workspace.floorPlans {
+            for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        ShoppingListStore().delete(workspace.id.uuidString)
+
+        // Обмеры дома живут на сервере: из списков — сразу, макет (размеры и 3D‑модель) — в «Оплаченные».
+        archiveAndHideHouseScans(targets.filter { $0.kind == .houseScan }, projectName: name)
+
+        // Файлы: оплаченное переносится в архив (на том же диске — мгновенно), остальное стирается.
+        let files = targets.filter { $0.kind != .docEstimate && $0.kind != .houseScan }
+        let projectID = workspace.id
+        announce()
+        Task.detached(priority: .userInitiated) {
+            DataDeletion.execute(files, projectName: name)
+            DataLedger.forget(project: projectID)
+            await MainActor.run { announce() }
+        }
+    }
+
+    /// След объекта: комнаты, концепции, фото, связи «В объект», журнал и ключи прогулок/360° по его комнатам.
+    static func footprint(_ workspace: ProjectWorkspace) -> ProjectFootprint {
+        let plans = workspace.floorPlans
+        let name = workspace.passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var f = ProjectFootprint(id: workspace.id, name: name.isEmpty ? "Мой объект" : name)
+        f.planIDs = plans.map(\.id)
+        f.proposalIDs = plans.flatMap { $0.proposals.map(\.id) }
+        f.roomScanFiles = plans.compactMap(\.modelFilename)
+        f.photoFiles = workspace.projectPhotos.map(\.filename)
+        let keys = derivedKeys(plans)
+        f.walkKeys = keys.walks
+        f.live360Keys = keys.live360
+        f.links = ObjectLinks.shared.links.filter { $0.object == workspace.id }
+            .map { ProjectFootprint.Link(kind: $0.kind, id: $0.itemID, title: $0.title) }
+        f.ledger = DataLedger.entries(project: workspace.id)
+        f.tasks = workspace.tasks.count
+        f.diary = workspace.diary.count
+        f.budget = workspace.budgetItems.filter { $0.actual > 0 }.count
+        f.calculations = f.links.filter { $0.kind == ObjectLinks.Kind.calculation.rawValue }.count
+        return f
+    }
+
+    /// Ключи прогулок и 360° по комнатам: каждая комната, каждая квартира (и её этажи), весь объект — как их строит прогулка.
+    /// Нужны для данных, сделанных до журнала; новые находятся по журналу.
+    static func derivedKeys(_ plans: [FloorPlan]) -> (walks: [String], live360: [String]) {
+        guard !plans.isEmpty else { return ([], []) }
+        var layouts: [ApartmentLayout] = plans.map { Apartment(id: $0.id, name: $0.name, rooms: [$0]).layout }
+        for apartment in Apartment.group(plans) {
+            layouts.append(apartment.layout)
+            if apartment.levels.count > 1 {
+                for level in apartment.levels {
+                    layouts.append(ApartmentLayout(apartment, level: level))
+                    layouts.append(apartment.onLevel(level).layout)
+                }
+            }
+        }
+        if plans.count > 1 { layouts.append(Apartment(id: UUID(), name: "", rooms: plans).layout) }
+        var walks: [String] = [], live: [String] = []
+        for layout in layouts where !layout.rooms.isEmpty {
+            walks.append(PhotoTourStore.key(WalkMap(layout: layout)))
+            live.append(Live360Store.key(rooms: layout.rooms.map(\.plan)))
+        }
+        return (walks, live)
+    }
+
+    // MARK: Комната
+
+    /// Всё оплаченное и сохранённое по комнате: рендеры студии, презентации, примерка отделки, её прогулки и 360°,
+    /// 3D‑модель скана. Зовёт AppStore.deletePlan.
+    static func purge(plan: FloorPlan, projectName: String?) {
+        var targets = [DeletionTarget(kind: .roomLook, key: plan.id.uuidString, title: "Отделка · " + plan.name)]
+        for proposal in plan.proposals {
+            targets.append(DeletionTarget(kind: .studioRender, key: proposal.id.uuidString, title: "Рендеры · " + plan.name))
+            targets.append(DeletionTarget(kind: .presentation, key: proposal.id.uuidString, title: "Презентация · " + plan.name))
+        }
+        if let file = plan.modelFilename { targets.append(DeletionTarget(kind: .roomScan, key: file, title: plan.name)) }
+        let keys = derivedKeys([plan])
+        targets += keys.walks.map { DeletionTarget(kind: .walk, key: $0, title: "Прогулка · " + plan.name) }
+        targets += keys.live360.map { DeletionTarget(kind: .live360, key: $0, title: "Рендер 360° · " + plan.name) }
+        for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
+        let existing = targets.filter(\.exists)
+        guard !existing.isEmpty else { return }
+        Task.detached(priority: .userInitiated) {
+            DataDeletion.execute(existing, projectName: projectName)
+            await MainActor.run { announce() }
+        }
+    }
+
+    // MARK: Элемент из списка
+
+    /// Удалить один элемент: оплаченное — в «Оплаченные», остальное стирается; списки обновляются сразу.
+    static func delete(_ item: DeletableItem, store: AppStore) {
+        switch item {
+        case .plan(let id):
+            if let plan = store.floorPlans.first(where: { $0.id == id }) { store.deletePlan(plan) }
+        case .walk(let key, let title):
+            DataDeletion.remove(.walk, key: key, title: title)
+        case .myFile(let url):
+            DataDeletion.remove(.myFile, key: MyFileKey.from(url), title: url.deletingPathExtension().lastPathComponent)
+        case .live360(let key):
+            DataDeletion.remove(.live360, key: key, title: "Рендер 360°")
+        case .panorama(let id):
+            DataDeletion.remove(.panorama, key: id.uuidString, title: "Панорама")
+        case .photoDesign(let id):
+            DataDeletion.remove(.photoDesign, key: id.uuidString, title: "Дизайн по фото")
+        case .photoScan(let id):
+            DataDeletion.remove(.photoScan, key: id.uuidString, title: "Фото‑3D модель")
+            ObjectLinks.shared.unlink(.photoScan, id: id.uuidString)
+        case .docEstimate(let id, _):
+            DocEstimateCenter.shared.delete(id)
+        case .houseScan(let id, let result):
+            archiveHouseScan(id: id, result: result, title: "3D‑обмер дома", projectName: nil)
+            for path in UserDataPaths.paths(.houseScan, key: id) { try? FileManager.default.removeItem(at: path) }
+            DataLedger.hide(.houseScan, key: id)
+            ObjectLinks.shared.unlink(.houseScan, id: id)
+        case .calculation(let id):
+            store.calculations.removeAll { $0.id == id }
+            ObjectLinks.shared.unlink(.calculation, id: id.uuidString)
+        }
+        announce()
+    }
+
+    /// Оплачен ли элемент (подтверждение говорит, что он останется в «Оплаченных»).
+    static func isPaid(_ item: DeletableItem) -> Bool {
+        switch item {
+        case .plan, .walk, .live360, .photoDesign, .photoScan, .docEstimate, .houseScan: return true
+        case .myFile(let url): return UserDataKind.myFile.archiveKind(key: MyFileKey.from(url)) != nil
+        case .panorama, .calculation: return false
+        }
+    }
+
+    /// Оплаченный обмер дома — в «Оплаченные» перед удалением с сервера: 3D‑модель (если скачана) и размеры (JSON).
+    /// Уже в архиве (повторная попытка после ошибки сети) — второй раз не кладётся.
+    static func archiveHouseScan(id: String, result: HouseResult?, title: String = "3D‑обмер дома", projectName: String? = nil) {
+        guard !PaidArchive.list().contains(where: { $0.kind == "houseScan" && $0.ref == id }) else { return }
+        var files = UserDataPaths.paidFiles(.houseScan, key: id)
+        var temporary: URL?
+        if let result, let data = try? JSONEncoder().encode(result) {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("house-\(id).json")
+            if (try? data.write(to: url, options: .atomic)) != nil { files.append(url); temporary = url }
+        }
+        PaidArchive.keep(kind: "houseScan", title: title, ref: id, files: files, projectName: projectName)
+        if let temporary { try? FileManager.default.removeItem(at: temporary) }
+    }
+
+    /// Обмеры дома удалённого объекта: сразу скрыть из списков, затем забрать с сервера макет (размеры и 3D‑модель)
+    /// в «Оплаченные» и убрать скачанную модель с iPhone. Без сети — в архив уходит то, что уже скачано.
+    private static func archiveAndHideHouseScans(_ scans: [DeletionTarget], projectName: String) {
+        guard !scans.isEmpty else { return }
+        for scan in scans { DataLedger.hide(.houseScan, key: scan.key) }
+        Task {
+            let uploader = HouseScanUploader()
+            for scan in scans {
+                var result: HouseResult?
+                if let uploader, let remote = try? await uploader.status(scan.key) {
+                    result = remote.result
+                    if remote.hasModel { _ = try? await uploader.model(scan.key) }
+                }
+                archiveHouseScan(id: scan.key, result: result, title: scan.title, projectName: projectName)
+                for path in scan.paths { try? FileManager.default.removeItem(at: path) }
+                DataLedger.forget(.houseScan, key: scan.key)
+            }
+            announce()
+        }
+    }
+
+    /// Экранам — перечитать (главная, «Недавние», «Мои файлы», «Оплаченные»).
+    static func announce() {
+        NotificationCenter.default.post(name: DataDeletion.changed, object: nil)
+        NotificationCenter.default.post(name: MyFiles.changed, object: nil)
+    }
+
+    // MARK: Внутреннее
+
+    private static func removeAcceptancePhotos(_ object: UUID) {
+        guard let data = UserDefaults.standard.data(forKey: "acceptance.\(object.uuidString)"),
+              let checks = try? JSONDecoder().decode([AcceptanceCheck].self, from: data) else { return }
+        let folder = UserDataPaths.base.appendingPathComponent("Acceptance", isDirectory: true)
+        for file in checks.compactMap(\.imageFile) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
+    }
+}

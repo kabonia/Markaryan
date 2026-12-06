@@ -160239,6 +160239,765 @@
           }
         }
       }
+    },
+    "Студия 3D": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D Studio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estudio 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 工作室"
+          }
+        }
+      }
+    },
+    "Обойдите дом с iPhone — 3D‑модель с размерами стен и крыши, площади фасадов и кровли для сметы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk around the house with your iPhone — get a 3D model with wall and roof dimensions, plus facade and roof areas for the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rodee la casa con el iPhone: obtendrá un modelo 3D con medidas de muros y tejado, y áreas de fachadas y cubierta para el presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拿着 iPhone 绕房子走一圈——得到带墙体和屋顶尺寸的 3D 模型，以及用于预算的外立面和屋面面积。"
+          }
+        }
+      }
+    },
+    "Загрузите чертежи, ТЗ или Excel — ИИ‑сметчики посчитают объёмы, материалы и цены вашего города.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload drawings, a brief or Excel — AI estimators calculate quantities, materials and prices for your city."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suba planos, pliego de condiciones o Excel: los presupuestadores IA calcularán volúmenes, materiales y precios de su ciudad."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传图纸、任务书或 Excel——AI 造价师会按您所在城市计算工程量、材料和价格。"
+          }
+        }
+      }
+    },
+    "Снимите кучу песка или мусора — посчитаем кубатуру и стоимость вывоза. Замеры — пальцем по 3D.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shoot a pile of sand or debris — we'll calculate its volume and the removal cost. Measure with a finger on the 3D model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografíe un montón de arena o escombros: calcularemos el volumen y el coste de retirada. Mida con el dedo sobre el 3D."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍下一堆沙子或垃圾——我们会算出体积和清运费用。在 3D 模型上用手指即可测量。"
+          }
+        }
+      }
+    },
+    "Сфотографируйте комнату — покажем её в новом стиле. Стены и окна остаются на своих местах.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo of a room — we'll show it in a new style. Walls and windows stay where they are."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haga una foto de la habitación y se la mostraremos con un estilo nuevo. Paredes y ventanas se quedan en su sitio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给房间拍张照片——我们会展示它的新风格。墙和窗户保持原位。"
+          }
+        }
+      }
+    },
+    "Обход · 5–10 мин": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walkaround · 5–10 min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido · 5–10 min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绕行 · 5–10 分钟"
+          }
+        }
+      }
+    },
+    "3 шага · 5–15 мин": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 steps · 5–15 min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 pasos · 5–15 min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 步 · 5–15 分钟"
+          }
+        }
+      }
+    },
+    "3 шага · 2 мин": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 steps · 2 min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 pasos · 2 min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 步 · 2 分钟"
+          }
+        }
+      }
+    },
+    "3 шага · 1 мин": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 steps · 1 min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 pasos · 1 min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 步 · 1 分钟"
+          }
+        }
+      }
+    },
+    "Обмерить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始测量"
+          }
+        }
+      }
+    },
+    "Загрузить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传"
+          }
+        }
+      }
+    },
+    "Снять 3D": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture 3D"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturar 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄 3D"
+          }
+        }
+      }
+    },
+    "Выбрать фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择照片"
+          }
+        }
+      }
+    },
+    "≈ 4,2 м³": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 4.2 m³"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 4,2 m³"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 4.2 m³"
+          }
+        }
+      }
+    },
+    "объём кучи": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pile volume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "volumen del montón"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "堆体积"
+          }
+        }
+      }
+    },
+    "Удалить «%@»?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar «%@»?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除“%@”？"
+          }
+        }
+      }
+    },
+    "Объект пропадёт отовсюду: с главной, из «Недавних», списков и экрана блокировки. Вернуть его будет нельзя.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project will disappear everywhere: Home, Recent, all lists and the Lock Screen. It can’t be restored."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El proyecto desaparecerá de todas partes: Inicio, Recientes, las listas y la pantalla de bloqueo. No se podrá recuperar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该项目将从所有位置消失：首页、“最近”、各列表和锁定屏幕。删除后无法恢复。"
+          }
+        }
+      }
+    },
+    "Удалится": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will be deleted"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se eliminará"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将被删除"
+          }
+        }
+      }
+    },
+    "Оплаченное не пропадёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid results are kept"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo pagado no se pierde"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已付费的结果会保留"
+          }
+        }
+      }
+    },
+    "Оплаченные результаты (%lld) перейдут в «Профиль → История кредитов → Оплаченные». Открыть, сохранить или удалить навсегда — там.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid results (%lld) will move to Profile → Credit history → Paid. Open, save or delete them for good there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los resultados pagados (%lld) pasarán a Perfil → Historial de créditos → Pagados. Allí podrás abrirlos, guardarlos o eliminarlos para siempre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已付费的结果（%lld）将移至“个人资料 → 积分记录 → 已付费”。可在那里打开、保存或永久删除。"
+          }
+        }
+      }
+    },
+    "Всё оплаченное — рендеры, 360°, прогулки, сметы — после удаления хранится в «Профиль → История кредитов → Оплаченные».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything you paid for (renders, 360°, walkthroughs, estimates) is kept after deletion in Profile → Credit history → Paid."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo pagado (renders, 360°, recorridos, presupuestos) se conserva tras eliminarlo en Perfil → Historial de créditos → Pagados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有付费内容（渲染图、360°、漫游、预算）删除后都保存在“个人资料 → 积分记录 → 已付费”中。"
+          }
+        }
+      }
+    },
+    "Оплаченное останется в «Профиль → История кредитов → Оплаченные».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid results stay in Profile → Credit history → Paid."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo pagado se queda en Perfil → Historial de créditos → Pagados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已付费的内容会保留在“个人资料 → 积分记录 → 已付费”中。"
+          }
+        }
+      }
+    },
+    "Оплаченный макет останется в «Профиль → История кредитов → Оплаченные».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The paid model stays in Profile → Credit history → Paid."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo pagado se queda en Perfil → Historial de créditos → Pagados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已付费的模型会保留在“个人资料 → 积分记录 → 已付费”中。"
+          }
+        }
+      }
+    },
+    "«%@» удалено": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” deleted"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» eliminado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除“%@”"
+          }
+        }
+      }
+    },
+    "Комнаты и планы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rooms and plans"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitaciones y planos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间和平面图"
+          }
+        }
+      }
+    },
+    "Рендеры и дизайны": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renders and designs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renders y diseños"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染图和设计"
+          }
+        }
+      }
+    },
+    "Прогулки, кадры и видео": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walkthroughs, frames and videos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorridos, fotogramas y vídeos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游、画面和视频"
+          }
+        }
+      }
+    },
+    "Панорамы 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° panoramas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panoramas 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 全景"
+          }
+        }
+      }
+    },
+    "Сметы и расчёты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimates and calculations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuestos y cálculos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算和计算"
+          }
+        }
+      }
+    },
+    "3D‑обмеры и сканы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D surveys and scans"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mediciones 3D y escaneos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 测量和扫描"
+          }
+        }
+      }
+    },
+    "Фото объекта": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos del proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目照片"
+          }
+        }
+      }
+    },
+    "Задачи, бюджет и дневник": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks, budget and diary"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tareas, presupuesto y diario"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务、预算和日志"
+          }
+        }
+      }
+    },
+    "Всё оплаченное и снятое — кадры, рендеры, видео и фото 4K — сохраняется здесь само, даже если вы не нажали «Сохранить». Отсюда можно сохранить в «Фото», отправить или удалить — удалённое оплаченное остаётся в «Профиль → История кредитов → Оплаченные».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything you paid for or captured — frames, renders, videos and 4K photos — is saved here automatically, even if you didn't tap “Save”. From here you can save to Photos, send or delete — deleted paid items stay in Profile → Credit history → Paid."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo que pagaste o capturaste —fotogramas, renders, vídeos y fotos 4K— se guarda aquí solo, aunque no pulsaras «Guardar». Desde aquí puedes guardarlo en Fotos, enviarlo o eliminarlo; lo pagado que elimines se queda en Perfil → Historial de créditos → Pagados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你付费或拍摄的一切——画面、渲染、视频和 4K 照片——都会自动保存在这里，即使你没有点“保存”。可以从这里保存到“照片”、发送或删除——删除的付费内容会保留在“个人资料 → 积分记录 → 已付费”中。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

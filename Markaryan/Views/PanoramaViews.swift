@@ -499,6 +499,7 @@ struct PanoramaScreen: View {
 /// «Панорама 360°» в разделе фото‑3D: снять и список своих.
 struct PanoramaSection: View {
     @State private var items: [PanoramaItem] = []
+    @StateObject private var undo = UndoDeleteQueue()
     @State private var capturing = false
     @State private var opened: PanoramaItem?
 
@@ -513,7 +514,7 @@ struct PanoramaSection: View {
                 Text("МОИ ПАНОРАМЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
-                        ForEach(items) { item in
+                        ForEach(items.filter { !undo.hidden.contains($0.id.uuidString) }) { item in
                             Button { opened = item } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Group {
@@ -532,6 +533,15 @@ struct PanoramaSection: View {
                             }
                             .buttonStyle(.pressScale)
                             .appearStagger(index: items.firstIndex(where: { $0.id == item.id }) ?? 0)
+                            .contextMenu {
+                                ShareLink(item: PanoramaStore.image(item.id)) { Label("Отправить", systemImage: "square.and.arrow.up") }
+                                Button(role: .destructive) {
+                                    undo.delete(id: item.id.uuidString, title: item.title.tr) {
+                                        PanoramaStore.delete(item.id)
+                                        items = PanoramaStore.list()
+                                    }
+                                } label: { Label("Удалить", systemImage: "trash") }
+                            }
                         }
                     }
                 }
@@ -539,6 +549,8 @@ struct PanoramaSection: View {
             }
         }
         .onAppear { items = PanoramaStore.list() }
+        .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in items = PanoramaStore.list() }
+        .undoDeleteToast(undo)
         .fullScreenCover(isPresented: $capturing) {
             PanoramaCaptureView { item in items = PanoramaStore.list(); opened = item }
         }

@@ -360,7 +360,10 @@ struct HouseScansInline: View {
     }
 
     private func refresh() async {
-        guard let uploader = HouseScanUploader(), let fresh = try? await uploader.list() else { loaded = true; return }
+        guard let uploader = HouseScanUploader(), let all = try? await uploader.list() else { loaded = true; return }
+        // Удалённые человеком (вместе с объектом или с главной) — не показываем.
+        let hidden = DataLedger.hiddenKeys(.houseScan)
+        let fresh = all.filter { !hidden.contains($0.id) }
         let wasBusy = Set(scans.filter { $0.status == "queued" || $0.status == "processing" }.map(\.id))
         withAnimation { scans = fresh }
         if let ready = fresh.first(where: { wasBusy.contains($0.id) && $0.status == "ready" && $0.result != nil }) {

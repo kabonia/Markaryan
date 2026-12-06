@@ -70,14 +70,8 @@ struct ProjectsTabView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { ProfileAvatarButton(size: 36) }
         }
-        .confirmationDialog("Удалить объект «\(objectToDelete?.passport.name ?? "")»? Удалятся его планы комнат, бюджет, фото и задачи. Обмеры дома, сметы и расчёты останутся — без объекта.",
-                            isPresented: Binding(get: { objectToDelete != nil }, set: { if !$0 { objectToDelete = nil } }), titleVisibility: .visible) {
-            Button("Удалить объект", role: .destructive) {
-                if let id = objectToDelete?.id { withAnimation { store.deleteObject(id) }; Haptics.success() }
-                objectToDelete = nil
-            }
-            Button("Отмена", role: .cancel) { objectToDelete = nil }
-        }
+        // Лист «Удалить объект?»: что удалится и что оплаченное останется в «Оплаченных» (каскад — DataDeletionCenter).
+        .deleteProjectSheet(item: $objectToDelete)
         .sheet(isPresented: $showNewProject) {
             NewProjectSheet { name, address in
                 store.createProject(name: name, address: address)

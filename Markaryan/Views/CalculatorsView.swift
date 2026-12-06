@@ -53,12 +53,16 @@ struct CalculatorsView: View {
 
     /// «Смета дома» — большой герой с рендером примера «Дом в соснах».
     private var houseHero: some View {
-        HeroImageCard(image: Image("DemoPinesHero"), title: "Смета дома",
+        HeroImageCard(image: WowAssets.clear, title: "Смета дома",
                       subtitle: "Фундамент, коробка, кровля, инженерия и отделка — по ценам вашего города",
                       tag: "Пример: Дом в соснах", height: 286, actions: {
             HeroButton("Рассчитать", icon: "sparkles", primary: true) { openHouse = true }
             HeroButton("Пример", icon: "doc.text.image") { pinesExample = true }
         })
+        .background {
+            PinesShowcaseCarousel(captionPadding: EdgeInsets(top: 54, leading: 14, bottom: 0, trailing: 14))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+        }
     }
 
     /// «Смета квартиры» — ремонт по дизайн‑проекту комнат.
@@ -886,7 +890,10 @@ struct CalculationHistoryView: View {
                         }
                     }.padding(.vertical, 4)
                 }
-            }.onDelete { store.calculations.remove(atOffsets: $0) }
+            }.onDelete { offsets in
+                for index in offsets { ObjectLinks.shared.unlink(.calculation, id: store.calculations[index].id.uuidString) }
+                store.calculations.remove(atOffsets: offsets)
+            }
         }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Мои расчёты").helperScreen("Мои расчёты").toolbar { if !store.calculations.isEmpty { EditButton() } }
     }
 }

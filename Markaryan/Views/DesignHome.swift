@@ -26,6 +26,8 @@ struct FloorPlansView: View {
         .confirmationDialog("Удалить комнату со всеми дизайнами и чертежами?", isPresented: Binding(get: { planToDelete != nil }, set: { if !$0 { planToDelete = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { if let plan = planToDelete { withAnimation { store.deletePlan(plan) } }; planToDelete = nil }
             Button("Отмена", role: .cancel) { planToDelete = nil }
+        } message: {
+            Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
         }
         .navigationTitle("Дизайн").helperScreen("Дизайн").featureIntro(.design)
         .navigationBarTitleDisplayMode(.large)
@@ -368,13 +370,17 @@ struct DesignStudioHero: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HeroImageCard(image: Image("DemoPinesHero"), title: "Любое помещение — в новом стиле",
+            HeroImageCard(image: WowAssets.clear, title: "Любое помещение — в новом стиле",
                           subtitle: "Скан → обмеры → стиль → фотореалистичный рендер по точной геометрии и PDF.",
                           tag: "Дом в соснах", height: 360) {
                 HeroButton("Студия на примере", icon: "cube.transparent", primary: true) { openDemo() }
                 if let openExample {
                     HeroButton("Пример с дизайном", icon: "sparkles") { openExample() }
                 }
+            }
+            .background {
+                PinesShowcaseCarousel(captionPadding: EdgeInsets(top: 54, leading: 14, bottom: 0, trailing: 14))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
             }
         }
     }

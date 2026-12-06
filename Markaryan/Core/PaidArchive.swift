@@ -95,6 +95,8 @@ enum PaidArchive {
     static func find(kind: String, ref: String?, near date: Date, window: TimeInterval, in items: [PaidArchiveItem]? = nil) -> PaidArchiveItem? {
         let all = items ?? list()
         if let ref, let hit = all.first(where: { $0.ref == ref }) { return hit }
+        // Целая прогулка или 360° в архиве («walk:<ключ>») — для каждого её кадра в истории («walk:<ключ>:3»).
+        if let ref, let hit = all.first(where: { item in item.ref.map { ref.hasPrefix($0 + ":") } ?? false }) { return hit }
         return all
             .filter { $0.kind == kind && $0.createdAt.timeIntervalSince(date) >= -60 && $0.createdAt.timeIntervalSince(date) <= window }
             .min { abs($0.createdAt.timeIntervalSince(date)) < abs($1.createdAt.timeIntervalSince(date)) }

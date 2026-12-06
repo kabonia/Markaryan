@@ -50,9 +50,11 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
     static func item(_ id: String) -> PhotoScanItem? { list().first { $0.id.uuidString == id } }
     static func save(_ item: PhotoScanItem) {
         if let data = try? JSONEncoder().encode(item) { try? data.write(to: folder(item.id).appendingPathComponent("meta.json")) }
+        if DataLedger.project(of: .photoScan, key: item.id.uuidString) == nil { DataLedger.record(.photoScan, key: item.id.uuidString) }
     }
+    /// Удалить модель: оплаченная 3D‑модель уходит в «Оплаченные» (Профиль → История кредитов).
     static func delete(_ id: UUID) {
-        try? FileManager.default.removeItem(at: root.appendingPathComponent(id.uuidString))
+        DataDeletion.remove(.photoScan, key: id.uuidString, title: item(id.uuidString)?.title ?? "Фото‑3D модель")
         ObjectLinks.shared.unlink(.photoScan, id: id.uuidString)
     }
 
@@ -849,6 +851,8 @@ struct PhotoModelView: View {
         }
         .confirmationDialog("Удалить 3D‑модель?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { PhotoScanStore.delete(item.id); onChange(); dismiss() }
+        } message: {
+            Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
         }
         .confirmationDialog("Вернуть модель, какой она была до правки?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Вернуть исходную") { restoreOriginal() }

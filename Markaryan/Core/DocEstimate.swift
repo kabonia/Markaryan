@@ -253,7 +253,10 @@ final class DocEstimateCenter: ObservableObject {
         return try? JSONDecoder().decode(DocEstimateResult.self, from: data)
     }
 
+    /// Удалить смету: готовый (оплаченный) результат уходит в «Оплаченные», из списков — сразу.
     func delete(_ id: String) {
+        let title = saved.first { $0.id == id }?.title ?? running.first { $0.id == id }?.title ?? "Смета"
+        DataDeletion.remove(.docEstimate, key: id, title: title)
         saved.removeAll { $0.id == id }
         running.removeAll { $0.id == id }
         try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent("\(id).json"))
@@ -274,6 +277,7 @@ final class DocEstimateCenter: ObservableObject {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = try Self.decode(data, response)
         running.insert(Running(id: status.id, title: title.isEmpty ? "Смета" : title, startedAt: Date()), at: 0)
+        DataLedger.record(.docEstimate, key: status.id)
         persist()
         // Dynamic Island и экран блокировки: шаги сметы, «живая» рулетка до расчётного окончания.
         LiveProgress.shared.start("smeta-\(status.id)", kind: "smeta", title: title.isEmpty ? "Смета".tr : title, symbol: "doc.text.magnifyingglass",

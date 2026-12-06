@@ -480,6 +480,7 @@ enum Live360Store {
         if let depth = result.depth { try? depth.withUnsafeBytes { Data($0) }.write(to: dir.appendingPathComponent("\(spot)-depth.bin")) }
         let meta = Meta(rect: result.floorRect.map { [$0.x, $0.y, $0.z, $0.w] })
         try? JSONEncoder().encode(meta).write(to: dir.appendingPathComponent("\(spot)-meta.json"))
+        DataLedger.record(.live360, key: key)
     }
 
     static func load(key: String, spot: Int) -> Live360Result? {

@@ -60,7 +60,8 @@ struct HomeView: View {
     private func loadLastHouse() async {
         guard let uploader = HouseScanUploader() else { return }
         guard let scans = try? await uploader.list() else { return }
-        lastHouse = scans.first { $0.status == "ready" && $0.result != nil }
+        let hidden = DataLedger.hiddenKeys(.houseScan)
+        lastHouse = scans.first { $0.status == "ready" && $0.result != nil && !hidden.contains($0.id) }
     }
 
     /// Обложка героя — по факту: рендер этой комнаты/объекта → кадр сохранённой прогулки → 3D‑модель комнаты
@@ -182,6 +183,11 @@ struct HomeView: View {
             savedWalks = PhotoTourStore.saved()
         }
         .onDisappear { visible = false }
+        // Удалили объект, прогулку, обмер или файл — «Недавние» и герой перечитываются сразу.
+        .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in
+            savedWalks = PhotoTourStore.saved()
+            Task { await loadLastHouse(); await loadHeroImage() }
+        }
     }
 
     // MARK: Шапка: логотип, город и приветствие, баланс, профиль
@@ -300,7 +306,7 @@ struct HomeView: View {
 
     private var pinesHeroPhoto: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
-        return WowKenBurns(image: Image("DemoPinesHero"))
+        return PinesShowcaseCarousel(paused: !visible, captionPadding: EdgeInsets(top: 54, leading: 14, bottom: 0, trailing: 14))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipShape(shape)
             .background(shape.fill(Theme.panelRaised).shadow(color: Theme.raisedShadow, radius: 16, y: 14))
@@ -391,6 +397,7 @@ struct HomeView: View {
                             NavigationLink { recentDestination(item) } label: { recentCard(item) }
                                 .buttonStyle(PremiumCardPressStyle())
                                 .appearStagger(index: index)
+                                .deleteMenu(deletable(item), title: recentTitle(item))
                         }
                     }
                     .padding(.vertical, 8)
@@ -410,6 +417,25 @@ struct HomeView: View {
         if let walk = savedWalks.first { out.append(.walk(walk)) }
         if let house = lastHouse { out.append(.house(house)) }
         return out
+    }
+
+    /// Что удалить по карточке «Недавних» (долгое нажатие → «Удалить»): оплаченное уходит в «Оплаченные».
+    private func deletable(_ item: HomeRecent) -> DeletableItem? {
+        switch item {
+        case .smeta: return smeta.running.first.map { .docEstimate(id: $0.id, title: $0.title) }
+        case .plan(let plan): return .plan(plan.id)
+        case .walk(let walk): return .walk(key: walk.key, title: walk.title)
+        case .house(let house): return .houseScan(id: house.id, result: house.result)
+        }
+    }
+
+    private func recentTitle(_ item: HomeRecent) -> String {
+        switch item {
+        case .smeta(let title): return title
+        case .plan(let plan): return plan.name
+        case .walk(let walk): return walk.title
+        case .house: return "Обмер дома".tr
+        }
     }
 
     @ViewBuilder private func recentDestination(_ item: HomeRecent) -> some View {
@@ -460,8 +486,10 @@ struct HomeView: View {
     private var toolsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader("Инструменты")
-            Button { store.showHouseScan = true } label: { HouseScanHomeCard(paused: !visible) }
-                .buttonStyle(PremiumCardPressStyle())
+            // Карусель инструментов: 3D‑обмер дома, смета по документам, фото‑3D скан, дизайн по фото.
+            ToolsCarousel(paused: !visible) { slide in
+                launch = ShowcaseItem.all.first { $0.id == slide.featureID }
+            }
             // Один список вместо сетки высоких карточек: объёмный значок, название, одна строка пользы.
             VStack(spacing: 0) {
                 NavigationLink { PhotoScanHubView() } label: {

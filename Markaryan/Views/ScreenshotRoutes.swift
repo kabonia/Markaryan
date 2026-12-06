@@ -303,6 +303,12 @@ enum ScreenshotRoute {
             ProjectHeroDemoRoute(state: "model")
         } else if route == "project-hero-empty" {
             ProjectHeroDemoRoute(state: "empty")
+        } else if route == "home-carousel" {
+            HomeCarouselsDemo()
+        } else if route == "tools-carousel" {
+            HomeCarouselsDemo(tools: true)
+        } else if route == "delete-confirm" {
+            DeleteConfirmDemoRoute()
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {
