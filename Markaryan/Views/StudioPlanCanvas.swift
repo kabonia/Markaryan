@@ -781,6 +781,20 @@ final class StudioPlanModel: ObservableObject {
     @Published private var panValue = CGSize.zero
     @Published private(set) var transformToken = 0
     private var animation: Task<Void, Never>?
+    /// Жесты вида: щипок к точке, сдвиг двумя пальцами, инерция, «резинка» (StudioCanvasGestures.swift).
+    lazy var navigator = StudioCanvasNavigator(
+        read: { [unowned self] in (self.zoomValue, self.panValue) },
+        write: { [unowned self] zoom, pan in
+            self.animation?.cancel()
+            self.zoomValue = zoom; self.panValue = pan; self.transformToken &+= 1
+        },
+        geometry: { [unowned self] in
+            let free = self.freeRect, fit = self.fitScale
+            return StudioCanvasNavigator.Geometry(
+                base: CGPoint(x: free.midX, y: free.midY), free: free.size,
+                content: CGSize(width: CGFloat(max(0.5, self.bounds.maxX - self.bounds.minX)) * fit,
+                                height: CGFloat(max(0.5, self.bounds.maxY - self.bounds.minY)) * fit))
+        })
 
     // Живые правки
     @Published var drag = StudioPlanDrag.none
@@ -929,6 +943,7 @@ final class StudioPlanModel: ObservableObject {
 
     private func set(zoom: CGFloat, pan: CGSize, animated: Bool) {
         animation?.cancel()
+        navigator.stop()
         guard animated, !UIAccessibility.isReduceMotionEnabled else {
             zoomValue = zoom; panValue = pan; transformToken &+= 1
             return
@@ -953,9 +968,9 @@ final class StudioPlanModel: ObservableObject {
     private var panStart = CGSize.zero
     var pinching: Bool { pinchStart != nil }
 
-    func beginPan() { animation?.cancel(); panStart = panValue }
+    func beginPan() { animation?.cancel(); panStart = navigator.beginOneFinger() }
     func pan(by translation: CGPoint) {
-        panValue = CGSize(width: panStart.width + translation.x, height: panStart.height + translation.y)
+        panValue = navigator.oneFinger(CGSize(width: panStart.width + translation.x, height: panStart.height + translation.y))
         transformToken &+= 1
     }
 
@@ -1272,7 +1287,12 @@ final class StudioPlanModel: ObservableObject {
             host.actions.select(hit.room, hit.item)
             frame(display(source[hit.room].furniture[hit.item], room: hit.room))
         } else {
-            zoom(by: 2, around: screen, animated: true)
+            // Вписан — приблизить в 2,5 раза к точке; уже приближен — снова весь план.
+            if let target = CameraRigMath.canvasDoubleTapZoom(current: Double(zoomValue)) {
+                zoom(by: CGFloat(target) / zoomValue, around: screen, animated: true)
+            } else {
+                fit(animated: true)
+            }
         }
     }
 
@@ -1288,6 +1308,7 @@ final class StudioPlanModel: ObservableObject {
     func beginDrag(at screen: CGPoint, longPress: Bool = false) {
         guard let host else { return }
         warnedAlong = false
+        navigator.stop()   // новое касание останавливает инерцию вида: предмет, стена, рулетка ведутся по неподвижному плану
         snapEngaged = false
         switch host.tool {
         case .select:
@@ -1459,6 +1480,7 @@ final class StudioPlanModel: ObservableObject {
 
     func endDrag(cancelled: Bool = false) {
         let finished = drag
+        if case .panView = finished { navigator.endOneFinger(cancelled: cancelled) }
         drag = .none
         guides = []; gapLines = []; angle = nil; invalid = false
         var committed = false
@@ -1937,6 +1959,7 @@ struct StudioPlanTouchView: UIViewRepresentable {
             view.addGestureRecognizer(recognizer)
         }
         c.twoFinger = [pan2, pinch, rotation]
+        c.onePan = pan
         return view
     }
 
@@ -1948,6 +1971,7 @@ struct StudioPlanTouchView: UIViewRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let model: StudioPlanModel
         var twoFinger: [UIGestureRecognizer] = []
+        weak var onePan: UIPanGestureRecognizer?
         private var pressStart = CGPoint.zero
 
         init(model: StudioPlanModel) { self.model = model }
@@ -1970,17 +1994,16 @@ struct StudioPlanTouchView: UIViewRepresentable {
             }
         }
 
-        @objc func pan2(_ g: UIPanGestureRecognizer) {
-            guard !model.pinching else { return }
-            switch g.state {
-            case .began: model.beginPan()
-            case .changed: model.pan(by: g.translation(in: g.view))
-            default: break
-            }
-        }
+        // Щипок и сдвиг двумя пальцами — один жест: к точке между пальцами, с инерцией (StudioCanvasGestures.swift).
+        @objc func pan2(_ g: UIPanGestureRecognizer) { takeOverViewPan(g); model.navigator.twoFinger(g) }
 
-        @objc func pinch(_ g: UIPinchGestureRecognizer) {
-            model.pinch(g.state, scale: g.scale, at: g.location(in: g.view))
+        @objc func pinch(_ g: UIPinchGestureRecognizer) { takeOverViewPan(g); model.navigator.twoFinger(g) }
+
+        /// Вид двигали одним пальцем и опустили второй — вид переходит к двум пальцам без отрыва.
+        private func takeOverViewPan(_ g: UIGestureRecognizer) {
+            guard g.state == .began, case .panView = model.drag, let pan = onePan else { return }
+            pan.isEnabled = false
+            pan.isEnabled = true
         }
 
         @objc func rotation(_ g: UIRotationGestureRecognizer) {
@@ -2002,7 +2025,12 @@ struct StudioPlanTouchView: UIViewRepresentable {
         }
 
         nonisolated func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            MainActor.assumeIsolated { twoFinger.contains(g) && twoFinger.contains(other) }
+            MainActor.assumeIsolated { () -> Bool in
+                if twoFinger.contains(g) && twoFinger.contains(other) { return true }
+                // Один палец двигал вид — второй палец сразу включает щипок и сдвиг.
+                guard let onePan, case .panView = model.drag else { return false }
+                return (g === onePan && twoFinger.contains(other)) || (other === onePan && twoFinger.contains(g))
+            }
         }
     }
 }

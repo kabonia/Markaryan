@@ -213,6 +213,10 @@ struct ShowcaseItem: Identifiable, Hashable {
                      why: "Общий план с площадями и чертежи на всю квартиру", visual: .photo("apartment-plan"), filter: .repair,
                      tryTitle: "Мои планы", howto: "v-scan-room",
                      steps: ["Сканируйте комнаты по очереди", "Они встанут на свои места", "План PDF и DXF на всю квартиру"]),
+        ShowcaseItem(id: "houseRooms", step: .measure, name: "Дом из комнат", title: "Сканы комнат — в один дом",
+                     why: "Комнаты встают по стенам и дверям, этажи — друг над другом, снаружи — фасад и крыша", visual: .pines, filter: .house,
+                     tryTitle: "Собрать дом", howto: "v-house-walk",
+                     steps: ["Отсканируйте комнаты", "Соберите дом — автоматически или пальцем", "Фасад и крыша — в студии весь дом"]),
         // 2. Дизайн
         ShowcaseItem(id: "design", step: .design, name: "Дизайн по фото", title: "Комната в новом стиле — за минуту",
                      why: "Увидеть ремонт до начала работ и выбрать отделку без ошибок", visual: .beforeAfter, filter: .repair,
@@ -1255,6 +1259,7 @@ extension ShowcaseItem {
         case "photoScan": return "rotate.3d"
         case "parcel": return "map.fill"
         case "apartment": return "square.split.2x2"
+        case "houseRooms": return "square.on.square.dashed"
         case "design": return "photo.artframe"
         case "roomDesign": return "wand.and.stars"
         case "studio": return "cube.fill"

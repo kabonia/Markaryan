@@ -93,6 +93,7 @@ struct DeleteProjectSheet: View {
             Button { Haptics.tap(); dismiss() } label: {
                 Text("Отмена").font(.headline).foregroundStyle(Theme.inkSecondary)
                     .frame(maxWidth: .infinity).frame(minHeight: 50)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }

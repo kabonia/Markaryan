@@ -312,6 +312,14 @@ enum ScreenshotRoute {
         } else if route == "tiles-wow" {
             let _ = (TileFX.debugGloss = 0.42)
             TilesWowShowcase()
+        } else if route == "house-rooms-1" {
+            NavigationStack { HouseFromRoomsView(demo: true, startStep: 1) }
+        } else if route == "house-rooms-2" {
+            NavigationStack { HouseFromRoomsView(demo: true, startStep: 2) }
+        } else if route == "house-rooms-3" {
+            NavigationStack { HouseFromRoomsView(demo: true, startStep: 3) }
+        } else if route == "house-rooms-4" {
+            NavigationStack { HouseFromRoomsView(demo: true, startStep: 4) }
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

@@ -693,6 +693,8 @@ private enum AssistantRules {
     }
 
     static let featuresA: [(String, [[String]])] = [
+        ("houseRooms", [["собер", "дом"], ["собра", "дом"], ["дом", "из", "комнат"], ["объедин", "комнат"], ["сосканир", "комнат", "дом"],
+                        ["house", "from", "rooms"], ["assemble", "house"], ["merge", "rooms"]]),
         ("docs", [["чертеж"], ["смет", "документ"], ["смет", "pdf"], ["blueprint"], ["drawing"], ["estimate", "document"]]),
         ("houseEstimate", [["смет", "дом"], ["дом", "под", "ключ"], ["house", "estimate"], ["estimate", "house"], ["turnkey"]]),
         ("fullEstimate", [["типов", "смет"], ["смет", "площад"], ["примерн", "смет"], ["rough", "estimate"], ["estimate", "area"]]),
@@ -1251,6 +1253,7 @@ private enum AssistantTitles {
     static let featureNames: [String: (String, String)] = [
         "scan": ("Скан комнаты", "Room scan"), "photoRoom": ("Размеры по фото", "Size from photos"), "house": ("3D‑обмер дома", "3D house survey"),
         "ar": ("AR‑рулетка", "AR tape"), "photoScan": ("Фото‑3D скан", "Photo 3D scan"), "parcel": ("Участок по ЕГРН", "Land plot check"),
+        "houseRooms": ("Дом из комнат", "House from rooms"),
         "apartment": ("Квартира целиком", "Whole apartment"), "design": ("Дизайн по фото", "Design from photo"), "roomDesign": ("Дизайн по скану", "Design from scan"),
         "studio": ("3D‑студия", "3D studio"), "live360": ("Живой рендер 360°", "Live 360° render"), "walk": ("Кино‑прогулка", "Cinematic walk"),
         "finish": ("Примерка отделки", "Try on finishes"), "facade": ("Фасад и участок", "Facade and plot"), "materials": ("Свои материалы", "My materials"),

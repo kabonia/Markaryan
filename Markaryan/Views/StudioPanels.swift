@@ -373,9 +373,9 @@ struct StudioInspector: View {
         return VStack(spacing: 3) {
             Text(title.tr + ", " + "см".tr).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted)
             HStack(spacing: 2) {
-                Button { Haptics.selection(); set(clamp(value - 0.05)) } label: { Image(systemName: "minus").font(.system(size: 11, weight: .bold)).frame(width: 22, height: 26) }
+                Button { Haptics.selection(); set(clamp(value - 0.05)) } label: { Image(systemName: "minus").font(.system(size: 11, weight: .bold)).frame(width: 22, height: 26).tapArea(9, .vertical) }
                 Text(String(Int((value * 100).rounded()))).font(.system(size: 13, weight: .bold)).monospacedDigit().frame(minWidth: 30)
-                Button { Haptics.selection(); set(clamp(value + 0.05)) } label: { Image(systemName: "plus").font(.system(size: 11, weight: .bold)).frame(width: 22, height: 26) }
+                Button { Haptics.selection(); set(clamp(value + 0.05)) } label: { Image(systemName: "plus").font(.system(size: 11, weight: .bold)).frame(width: 22, height: 26).tapArea(9, .vertical) }
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.ink)
@@ -912,6 +912,7 @@ struct StudioEstimatePanel: View {
                     Button { Haptics.tap(); market() } label: {
                         Label("Точная смета по ценам магазинов", systemImage: "cart").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
                             .frame(maxWidth: .infinity)
+                            .tapArea(12, .vertical)
                     }
                     .buttonStyle(.plain)
                 }

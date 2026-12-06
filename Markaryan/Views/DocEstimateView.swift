@@ -725,6 +725,7 @@ struct DocWorkRow: View {
                     Spacer(minLength: 6)
                     Text(CalculationEngine.money(work.sum ?? 0)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if open {

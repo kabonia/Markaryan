@@ -305,6 +305,8 @@ struct FeatureIntroSheet: View {
                 Color.clear.contentShape(Rectangle()).onTapGesture { jump(min(slides.count - 1, index + 1)) }
             }
             .padding(.top, 70)
+            // Готово — низ с кнопкой «Повторить» не накрываем (иначе касание уходило в «назад»).
+            .padding(.bottom, finished ? 72 : 0)
             .onLongPressGesture(minimumDuration: 0.25, pressing: { down in playing = !down; if down { voice.pause() } else { voice.resume() } }, perform: {})
         }
         .frame(height: 440)
@@ -352,6 +354,7 @@ struct FeatureIntroSheet: View {
             PrimaryButton(title: "Понятно, начнём", icon: "arrow.right") { voice.stop(); dismiss() }
             Button { intro.hideForever(); voice.stop(); dismiss() } label: {
                 Text("Больше не показывать").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .contentShape(Rectangle())
             }
             .foregroundStyle(Theme.muted)
         }
@@ -486,6 +489,7 @@ struct FeatureGuideCard: View {
                     Button { showVideo = true } label: {
                         Label("Показать на примере", systemImage: "play.circle.fill").font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.orange).padding(.leading, 46).padding(.top, 14)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

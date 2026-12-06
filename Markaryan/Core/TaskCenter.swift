@@ -192,8 +192,10 @@ struct TaskPill: View {
                             .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentGradient, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    // Крестик — с полем 44 pt: промах мимо значка не открывает задачу (под ним касание плашки).
                     Button { center.dismiss(item.id) } label: {
                         Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 28, height: 28)
+                            .tapArea(8)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Скрыть")
@@ -204,6 +206,7 @@ struct TaskPill: View {
                         Button { Haptics.tap(); confirmStop = item } label: {
                             Image(systemName: "stop.fill").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.inkSecondary)
                                 .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
+                                .tapArea(9)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Остановить")

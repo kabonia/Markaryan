@@ -407,6 +407,7 @@ struct HelpGuide: Identifiable, Hashable {
     static let all: [HelpGuide] = [
         HelpGuide(id: "room", icon: "viewfinder", palette: .blue, title: "Как снять комнату", featureID: "scan"),
         HelpGuide(id: "house", icon: "house.lodge.fill", palette: .green, title: "Как снять дом", featureID: "house"),
+        HelpGuide(id: "houseRooms", icon: "square.on.square.dashed", palette: .violet, title: "Как собрать дом из комнат", featureID: "houseRooms"),
         HelpGuide(id: "design", icon: "sparkles", palette: .violet, title: "Как сделать дизайн", featureID: "roomDesign"),
         HelpGuide(id: "estimate", icon: "rublesign", palette: .orange, title: "Как посчитать смету", featureID: "docs"),
         HelpGuide(id: "walk", icon: "figure.walk", palette: .teal, title: "Как пройтись по проекту", featureID: "live360"),

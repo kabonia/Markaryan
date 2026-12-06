@@ -308,6 +308,7 @@ struct HelperButton: View {
         Button { Haptics.tap(); helper.isOpen = true } label: {
             VoiceOrb(size: 54)
                 .frame(width: 60, height: 60)
+                .contentShape(Circle())
         }
         .buttonStyle(.pressScale)
         .accessibilityLabel("ИИ‑помощник")

@@ -850,6 +850,12 @@ struct Room3DView: View {
     /// Подсказка о видах и жестах — один раз, при первом открытии 3D‑просмотра.
     @AppStorage("coach.room3d") private var coachSeen = false
     @State private var coachShown = false
+    /// Файл модели готовится (не на главном потоке): кнопка показывает «Готовим…», второе нажатие не нужно.
+    @State private var exporting = false
+    /// Сцена вида перестраивается (не на главном потоке): чип выбранного вида подсвечивается сразу, сцена — следом.
+    @State private var rebuild: Task<Void, Never>?
+    /// Вид сцены, что сейчас на экране (nil — первая сцена ещё строится).
+    @State private var sceneMode: Room3DViewMode?
 
     private var modeTabs: [StudioTab<Room3DViewMode>] {
         Room3DViewMode.allCases.map { StudioTab($0, $0.title, $0.icon) }
@@ -889,14 +895,19 @@ struct Room3DView: View {
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(item: $linkFile) { link in ActivityShareSheet(items: [link.url]) }
         .task {
-            if scene == nil {
-                if mode != initialMode { mode = initialMode }
-                scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: initialMode)
-                store.track("room_3d_open")
-                if !coachSeen { withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { coachShown = true } }
-            }
+            // Первая сцена — не на главном потоке: экран выезжает сразу (с заставкой), анимация перехода не замирает.
+            guard scene == nil else { return }
+            if mode != initialMode { mode = initialMode }
+            let built = await Self.buildScene(plan: plan, proposal: proposal, mode: initialMode)
+            guard !Task.isCancelled, scene == nil else { return }
+            scene = built
+            sceneMode = initialMode
+            store.track("room_3d_open")
+            // Пока строилось, выбрали другой вид — строим его.
+            if mode != initialMode { rebuildScene(mode) }
+            if !coachSeen { withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { coachShown = true } }
         }
-        .onChange(of: mode) { _, newMode in scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: newMode) }
+        .onChange(of: mode) { _, newMode in if newMode != sceneMode { rebuildScene(newMode) } }
         .onChange(of: coachShown) { _, visible in if !visible { coachSeen = true } }
     }
 
@@ -916,9 +927,7 @@ struct Room3DView: View {
     /// Низ экрана: два коротких действия с видом и главное — выгрузка модели.
     private var bottomBar: some View {
         HStack(spacing: 10) {
-            glassButton("arrow.counterclockwise", "Сброс", hint: "Сбросить вид") {
-                scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: mode)
-            }
+            glassButton("arrow.counterclockwise", "Сброс", hint: "Сбросить вид") { rebuildScene(mode) }
             glassButton("camera", "Кадр", hint: "Отправить этот вид картинкой") { share() }
             // Модель комнаты для архитектора: USDZ (Blender, 3ds Max, AR), OBJ (SketchUp, ArchiCAD), STL.
             Menu {
@@ -927,7 +936,8 @@ struct Room3DView: View {
                 Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
                 Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
                 Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
-            } label: { SecondaryActionLabel(title: "3D‑модель", icon: "square.and.arrow.up") }
+            } label: { SecondaryActionLabel(title: exporting ? "Готовим…" : "3D‑модель", icon: exporting ? "hourglass" : "square.and.arrow.up") }
+            .disabled(exporting)
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -946,6 +956,7 @@ struct Room3DView: View {
             .foregroundStyle(Theme.ink)
             .frame(width: 64, height: 54)
             .glassSurface(in: shape, interactive: true)
+            .contentShape(shape)
         }
         .buttonStyle(.pressScale)
         .accessibilityLabel(Text(hint.tr))
@@ -965,9 +976,11 @@ struct Room3DView: View {
 
     /// Ссылка на модель комнаты: заказчик откроет её в AR на своём iPhone.
     private func shareModelLink() async {
-        let model = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: .top)
+        guard !exporting else { return }
+        exporting = true
+        defer { exporting = false }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("room-\(UUID().uuidString).usdz")
-        guard model.write(to: file, options: nil, delegate: nil, progressHandler: nil) else { return }
+        guard await Self.writeModel(plan: plan, proposal: proposal, ext: "usdz", to: file) else { return }
         defer { try? FileManager.default.removeItem(at: file) }
         if let url = try? await ModelShare.upload(model: file, title: proposal?.title ?? plan.name, poster: controller.snapshot()) {
             Haptics.success()
@@ -977,28 +990,71 @@ struct Room3DView: View {
     }
 
     /// Выгрузить модель комнаты с мебелью (вид «сверху», без потолка) в файл для других программ.
+    /// Сцена и файл собираются не на главном потоке: меню закрывается сразу, кнопка показывает «Готовим…».
     private func exportModel(_ ext: String) {
-        let model = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: .top)
+        guard !exporting else { return }
+        exporting = true
         let safe = (proposal?.title ?? plan.name).replacingOccurrences(of: "/", with: "-")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe).\(ext)")
-        try? FileManager.default.removeItem(at: url)
-        if ext == "usdz" {
-            guard model.write(to: url, options: nil, delegate: nil, progressHandler: nil) else { return }
-        } else if ext == "glb" {
-            guard let data = try? GLBExport.data(scene: model), (try? data.write(to: url, options: .atomic)) != nil else { return }
-        } else {
-            guard MDLAsset.canExportFileExtension(ext) else { return }
-            do { try MDLAsset(scnScene: model).export(to: url) } catch { return }
+        Task {
+            defer { exporting = false }
+            guard await Self.writeModel(plan: plan, proposal: proposal, ext: ext, to: url) else { return }
+            Haptics.success()
+            shareFile = SharedFile(url: url)
+            store.track("room_model_export_\(ext)")
         }
-        Haptics.success()
-        shareFile = SharedFile(url: url)
-        store.track("room_model_export_\(ext)")
     }
 
+    /// Модель комнаты с мебелью (вид «сверху», без потолка) в файл: USDZ, GLB или формат Model I/O.
+    nonisolated private static func writeModel(plan: FloorPlan, proposal: DesignProposal?, ext: String, to url: URL) async -> Bool {
+        let input = HouseBuildBox(value: (plan, proposal))
+        return await Task.detached(priority: .userInitiated) { () -> Bool in
+            let model = Room3DBuilder.scene(plan: input.value.0, proposal: input.value.1, mode: .top)
+            try? FileManager.default.removeItem(at: url)
+            if ext == "usdz" { return model.write(to: url, options: nil, delegate: nil, progressHandler: nil) }
+            if ext == "glb" {
+                guard let data = try? GLBExport.data(scene: model) else { return false }
+                return (try? data.write(to: url, options: .atomic)) != nil
+            }
+            guard MDLAsset.canExportFileExtension(ext) else { return false }
+            return (try? MDLAsset(scnScene: model).export(to: url)) != nil
+        }.value
+    }
+
+    /// Новая сцена вида строится не на главном потоке: чип и кнопка откликаются сразу, жесты по 3D не замирают;
+    /// быстрое переключение видов — ставится только последний.
+    private func rebuildScene(_ newMode: Room3DViewMode) {
+        // Первая сцена ещё строится — `.task` сам поставит выбранный вид.
+        guard scene != nil else { return }
+        rebuild?.cancel()
+        rebuild = Task {
+            let built = await Self.buildScene(plan: plan, proposal: proposal, mode: newMode)
+            guard !Task.isCancelled, newMode == mode else { return }
+            scene = built
+            sceneMode = newMode
+        }
+    }
+
+    /// Та же сцена, что `Room3DBuilder.scene`, — собирается в фоне (как дом в студии) и ставится на главном одним шагом.
+    nonisolated private static func buildScene(plan: FloorPlan, proposal: DesignProposal?, mode: Room3DViewMode) async -> SCNScene {
+        let input = HouseBuildBox(value: (plan, proposal, mode))
+        return await Task.detached(priority: .userInitiated) {
+            HouseBuildBox(value: Room3DBuilder.scene(plan: input.value.0, proposal: input.value.1, mode: input.value.2))
+        }.value.value
+    }
+
+    /// Кадр снимается сразу (с экрана), подпись и сжатие — не на главном потоке.
     private func share() {
-        guard let image = controller.snapshot(), let data = BrandGraphics.watermarked(image).jpegData(compressionQuality: 0.9) else { return }
+        guard let image = controller.snapshot() else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("3D-\(plan.name)-\(Int(Date().timeIntervalSince1970)).jpg")
-        if (try? data.write(to: url, options: .atomic)) != nil { shareFile = SharedFile(url: url) }
+        let box = HouseBuildBox(value: image)
+        Task {
+            let saved = await Task.detached(priority: .userInitiated) { () -> Bool in
+                guard let data = BrandGraphics.watermarked(box.value).jpegData(compressionQuality: 0.9) else { return false }
+                return (try? data.write(to: url, options: .atomic)) != nil
+            }.value
+            if saved { shareFile = SharedFile(url: url) }
+        }
     }
 }
 

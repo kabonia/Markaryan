@@ -70,6 +70,8 @@ struct FurnitureEditorView: View {
     @State private var renderBusy = false
     @State private var renderMark: CGPoint?
     @State private var renderEdit = false
+    /// «По вашему фото» из листа правки: выбор фото открывается, когда лист уже закрылся (иначе iOS его не покажет).
+    @State private var photoAfterEdit = false
     @State private var renderUndo: [UIImage] = []
     @State private var editText = ""
     @State private var editReference: PhotoItem?
@@ -186,7 +188,9 @@ struct FurnitureEditorView: View {
         }
         .sheet(item: $found) { item in NavigationStack { foundSheet(item) }.presentationDetents([.medium, .large]) }
         .sheet(isPresented: $showFinishes) { NavigationStack { DesignFinishPicker(planID: planID, proposalID: proposalID) } }
-        .sheet(isPresented: $renderEdit) { NavigationStack { renderEditSheet }.presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $renderEdit, onDismiss: {
+            if photoAfterEdit { photoAfterEdit = false; choosingPhoto = true }
+        }) { NavigationStack { renderEditSheet }.presentationDetents([.medium, .large]) }
     }
 
     private var catalog: [FurnitureCatalog.Entry] {
@@ -857,7 +861,7 @@ struct FurnitureEditorView: View {
                             .accessibilityLabel("Убрать фото")
                     }
                 } else {
-                    Button { renderEdit = false; photoForRender = true; choosingPhoto = true } label: {
+                    Button { photoForRender = true; photoAfterEdit = true; renderEdit = false } label: {
                         SecondaryActionLabel(title: "По вашему фото: стул, раковина, обои…", icon: "camera.viewfinder")
                     }
                     .buttonStyle(PremiumPressStyle())
@@ -1131,6 +1135,7 @@ struct FurnitureEditorView: View {
                     Label("Свой", systemImage: "plus").font(.caption2.weight(.semibold)).foregroundStyle(Theme.orange)
                         .padding(.horizontal, 10).padding(.vertical, 7)
                         .overlay(Capsule().strokeBorder(Theme.orange.opacity(0.5), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])))
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .sheet(isPresented: $addingMaterial) {
