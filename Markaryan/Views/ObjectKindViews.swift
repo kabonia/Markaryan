@@ -284,10 +284,10 @@ struct ObjectKindAskChip: View {
         }
         let done = kind.hasExterior ? "Готово — в прогулке улица, фасад и участок" : "Готово — в прогулке вид из окна"
         store.kindNotice = done
-        let store = store
+        let appStore = store
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(4))
-            if store.kindNotice == done { withAnimation { store.kindNotice = nil } }
+            if appStore.kindNotice == done { withAnimation { appStore.kindNotice = nil } }
         }
     }
 
