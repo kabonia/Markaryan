@@ -121,7 +121,9 @@ struct GlassSurfaceModifier<S: Shape>: ViewModifier {
         case .dark: base = Glass.regular.tint(Color.black.opacity(0.35))
         case .photo: base = Glass.regular.tint(Color.black.opacity(0.16))
         }
-        return interactive ? base.interactive() : base
+        // `.interactive()` не включаем: на iOS 26 такое стекло само забирает касание, и кнопка под ним срабатывала
+        // не с первого раза. Отклик на нажатие даёт стиль кнопки (утопление), так что вид не меняется.
+        return base
     }
 
     /// iOS 17–25: материал + лёгкая заливка тона + обводка + тень (тень — от формы, не от текста).
