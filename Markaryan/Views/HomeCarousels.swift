@@ -497,26 +497,11 @@ struct ToolsCarousel: View {
         case .documents:
             CarouselPhoto(name: "carousel-docs", maxPixel: 1200, motion: active, focus: UnitPoint(x: 0.6, y: 0.62), zoom: 1.12)
         case .photoScan:
+            // Объём, вывоз и размеры уже впечатаны в сам кадр (carousel-pile.jpg) — отдельный чип не нужен.
             CarouselPhoto(name: "carousel-pile", maxPixel: 1200, motion: active, focus: UnitPoint(x: 0.4, y: 0.62))
-                .overlay(alignment: .bottomTrailing) { VolumeChip().padding(12) }
         case .photoDesign:
             ToolBeforeAfter(before: "carousel-design-before", after: "carousel-design-after", paused: !active)
         }
-    }
-}
-
-/// Объём кучи на фото‑3D скане: «≈ 4,2 м³» на тёмном стекле.
-private struct VolumeChip: View {
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "cube.transparent").font(.subheadline.weight(.bold)).foregroundStyle(Theme.mint)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("≈ 4,2 м³").font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Color.white)
-                Text("объём кучи").font(.caption2.weight(.semibold)).foregroundStyle(Color.white.opacity(0.8))
-            }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous), tone: .dark)
     }
 }
 
