@@ -138,14 +138,14 @@ struct FloorPlansView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader("Новый проект")
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                Button { Haptics.tap(); store.showRoomScan = true } label: { createTile("Скан", symbol: "viewfinder", palette: .blue) }
-                    .buttonStyle(PressScaleStyle())
+                Button { store.showRoomScan = true } label: { createTile("Скан", symbol: "viewfinder", palette: .blue) }
+                    .buttonStyle(TiltPressStyle(haptic: true))
                 NavigationLink { ManualRoomView() } label: { createTile("Нарисовать", symbol: "pencil.and.ruler", palette: .orange) }
-                    .buttonStyle(PressScaleStyle())
+                    .buttonStyle(TiltPressStyle(haptic: true))
                 NavigationLink { RoomTemplatesView() } label: { createTile("Шаблон", symbol: "square.grid.2x2.fill", palette: .green) }
-                    .buttonStyle(PressScaleStyle())
+                    .buttonStyle(TiltPressStyle(haptic: true))
                 NavigationLink { PhotoDesignView() } label: { createTile("По фото", symbol: "photo.fill", palette: .violet) }
-                    .buttonStyle(PressScaleStyle())
+                    .buttonStyle(TiltPressStyle(haptic: true))
             }
         }
     }
@@ -162,6 +162,7 @@ struct FloorPlansView: View {
         .padding(.top, 13).padding(.bottom, 11).padding(.horizontal, 4)
         .frame(maxWidth: .infinity)
         .softCard()
+        .tileScope("design")
     }
 
     /// Все способы взять комнату: пять способов, у каждого одна строка «что это».
@@ -191,8 +192,9 @@ struct FloorPlansView: View {
                     startRow(icon: "square.grid.2x2.fill", palette: .green, title: "Готовая комната", lead: "16 планировок", subtitle: "с мебелью и отделкой")
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TiltPressStyle(scale: 0.98, maxTilt: 2))
             .softCard()
+            .tileScope("design")
         }
     }
 
@@ -228,6 +230,8 @@ struct FloorPlansView: View {
                     DesignTile(icon: "photo.on.rectangle.angled", title: "Мои материалы", subtitle: "своя плитка, обои и ламинат", badge: nil, palette: .amber, lead: "По фото")
                 }
             }
+            .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 5))
+            .tileScope("design")
             NavigationLink { FinishTryOnView() } label: { FinishTryOnPromo() }
                 .accessibilityLabel("Примерка отделки: краска, пол и потолок на фото вашей комнаты")
             NavigationLink { IdeasGalleryView() } label: { SecondaryActionLabel(title: "Галерея идей: примеры и стили", icon: "sparkles.rectangle.stack") }
@@ -497,10 +501,10 @@ struct DesignTile: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 GradientIconTile(icon, palette: palette, size: 48)
+                    .tileFeatured(badge == "НОВОЕ")
                 Spacer()
                 if let badge {
-                    Text(badge.tr).font(.caption2.weight(.heavy)).tracking(0.8).foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.accentTint, in: Capsule())
+                    TileBadge(badge, size: 10)
                 }
             }
             Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)

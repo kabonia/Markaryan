@@ -309,6 +309,9 @@ enum ScreenshotRoute {
             HomeCarouselsDemo(tools: true)
         } else if route == "delete-confirm" {
             DeleteConfirmDemoRoute()
+        } else if route == "tiles-wow" {
+            let _ = (TileFX.debugGloss = 0.42)
+            TilesWowShowcase()
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

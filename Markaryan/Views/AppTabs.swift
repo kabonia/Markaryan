@@ -184,11 +184,12 @@ private struct ProjectHeroSection: View {
             hero
             PrimaryButton(title: "Открыть в редакторе", icon: "pencil") { openEditor() }
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                IconTileButton("Прогулка", symbol: "figure.walk", palette: .blue, lead: "360°", caption: "внутри и снаружи") { onFeature("live360") }
+                IconTileButton("Прогулка", symbol: "figure.walk", palette: .blue, lead: "360°", caption: "внутри и снаружи", featured: true) { onFeature("live360") }
                 IconTileButton("Дизайн", symbol: "sparkles", palette: .violet, lead: "ИИ", caption: "стиль за минуту") { onFeature("roomDesign") }
                 IconTileButton("Отделка", symbol: "paintbrush.pointed.fill", palette: .orange, lead: "Примерка", caption: "пол и стены") { onFeature("finish") }
                 IconTileButton("Смета", symbol: "rublesign", palette: .green, lead: "Цены", caption: "вашего города") { onFeature("fullEstimate") }
             }
+            .tileScope("project")
         }
         .task(id: refreshKey) { await refresh() }
     }

@@ -185,8 +185,9 @@ struct PrimaryButton: View {
                 }
                 .saturation(isEnabled ? 1 : 0)
                 .opacity(isEnabled ? 1 : 0.55)
+                .tilePressGloss(RoundedRectangle(cornerRadius: 18, style: .continuous), intensity: 0.4)
         }
-        .buttonStyle(PremiumPressStyle())
+        .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 3))
     }
 }
 /// Второе действие той же геометрии, что PrimaryButton: изумрудный текст на мятной подложке.
@@ -204,6 +205,7 @@ struct SecondaryActionLabel: View {
 struct PremiumPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .environment(\.tilePressed, configuration.isPressed)
             .scaleEffect(configuration.isPressed ? 0.965 : 1)
             .opacity(configuration.isPressed ? 0.92 : 1)
             .animation(.spring(response: 0.26, dampingFraction: 0.68), value: configuration.isPressed)
@@ -213,6 +215,7 @@ struct PremiumPressStyle: ButtonStyle {
 struct PremiumCardPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .environment(\.tilePressed, configuration.isPressed)
             .scaleEffect(configuration.isPressed ? 0.975 : 1)
             .brightness(configuration.isPressed ? -0.015 : 0)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)

@@ -256,27 +256,37 @@ struct GradientIconTile: View {
         self.selected = selected
     }
 
+    @Environment(\.tilePressed) private var pressed
+    @Environment(\.tileFeatured) private var featured
+    @Environment(\.tileScope) private var scope
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Появление пружинкой уже было (или не нужно).
+    @State private var popDone = false
+    /// Счётчик прохода блика: появление, нажатие, «вздох».
+    @State private var gloss = 0
+    /// Счётчик «вздоха» значка (общие часы `TileIdleHighlight`).
+    @State private var breath = 0
+
+    private var popKey: String { scope + "|" + symbol + "|" + palette.rawValue }
+
     var body: some View {
         let radius = size * 17 / 52
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        // Появление — только в сетках функций с `.tileScope(…)`; остальные ~200 плиток приложения сразу на месте.
+        let hidden = !popDone && !reduceMotion && !scope.isEmpty && TilePopRegistry.wouldPop(popKey)
         ZStack {
-            shape.fill(palette.gradient
-                .shadow(.inner(color: Color.white.opacity(0.5), radius: 0, x: 0, y: 1))
-                .shadow(.inner(color: Color.black.opacity(0.10), radius: 4, x: 0, y: -3)))
-            shape.fill(LinearGradient(
-                stops: [
-                    Gradient.Stop(color: Color.white.opacity(0.38), location: 0),
-                    Gradient.Stop(color: Color.white.opacity(0), location: 0.55)
-                ],
-                startPoint: .top, endPoint: .bottom
-            ))
-            Image(systemName: symbol)
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .shadow(color: Color.black.opacity(0.18), radius: 0.5, x: 0, y: 1)
+            base(shape)
+            glyph
         }
         .frame(width: size, height: size)
-        .shadow(color: palette.deep.opacity(0.42), radius: size * 0.14, x: 0, y: size * 0.14)
+        .modifier(TileGlossSweep(shape: shape, trigger: gloss))
+        .scaleEffect(hidden ? TileFX.popScale : 1)
+        .opacity(hidden ? 0 : 1)
+        .modifier(TileIdleBeatModifier(tile: true, active: featured) { breathe() })
+        .onAppear(perform: appear)
+        .onChange(of: pressed) { _, now in
+            if now && !reduceMotion { gloss += 1 }
+        }
         .background {
             if selected {
                 ZStack {
@@ -288,6 +298,63 @@ struct GradientIconTile: View {
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: selected)
         .accessibilityHidden(true)
     }
+
+    /// Объём: градиент 150°, светлая кромка сверху и глубина снизу (внутренние тени), блик‑пятно слева сверху,
+    /// глянец на верхней половине, волосяная кромка; цветная тень — в два слоя и только от формы (без лишних проходов).
+    private func base(_ shape: RoundedRectangle) -> some View {
+        ZStack {
+            shape.fill(palette.gradient
+                .shadow(.inner(color: Color.white.opacity(0.55), radius: 0, x: 0, y: 1))
+                .shadow(.inner(color: palette.deep.opacity(0.35), radius: size * 0.09, x: 0, y: -size * 0.06)))
+                .shadow(color: palette.deep.opacity(0.26), radius: size * 0.04, x: 0, y: size * 0.03)
+                .shadow(color: palette.deep.opacity(0.34), radius: size * 0.16, x: 0, y: size * 0.15)
+            shape.fill(RadialGradient(colors: [Color.white.opacity(0.42), Color.white.opacity(0)],
+                                      center: UnitPoint(x: 0.28, y: 0.1), startRadius: 0, endRadius: size * 0.62))
+            shape.fill(LinearGradient(
+                stops: [
+                    Gradient.Stop(color: Color.white.opacity(0.30), location: 0),
+                    Gradient.Stop(color: Color.white.opacity(0.08), location: 0.46),
+                    Gradient.Stop(color: Color.white.opacity(0), location: 0.56)
+                ],
+                startPoint: .top, endPoint: .bottom
+            ))
+            shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.6), Color.white.opacity(0.06), palette.deep.opacity(0.3)],
+                                              startPoint: .top, endPoint: .bottom),
+                               lineWidth: max(0.5, size / 70))
+        }
+    }
+
+    /// Белый значок с цветной тенью; «вздох» — эффект символа (iOS 18 — покачивание, iOS 17 — подскок).
+    @ViewBuilder private var glyph: some View {
+        let image = Image(systemName: symbol)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .shadow(color: palette.deep.opacity(0.45), radius: 1, x: 0, y: 1)
+        if #available(iOS 18.0, *) {
+            image.symbolEffect(.wiggle, value: breath)
+        } else {
+            image.symbolEffect(.bounce, value: breath)
+        }
+    }
+
+    private func appear() {
+        guard !popDone else { return }
+        guard !reduceMotion, !scope.isEmpty, let delay = TilePopRegistry.claim(popKey) else {
+            popDone = true
+            return
+        }
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.66).delay(delay)) { popDone = true }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64((delay + 0.14) * 1_000_000_000))
+            gloss += 1
+        }
+    }
+
+    private func breathe() {
+        guard !reduceMotion else { return }
+        breath += 1
+        gloss += 1
+    }
 }
 
 /// Плитка‑кнопка сетки («Новый проект», функции): белая карточка 22, объёмная иконка 52 и подпись до двух строк.
@@ -298,23 +365,30 @@ struct IconTileButton: View {
     var palette: IconPalette = .green
     var lead: String? = nil
     var caption: String? = nil
+    /// Выделенная плитка (рекомендованный шаг): раз в 6–8 с «вздыхает» (одна на экране за раз).
+    var featured = false
+    /// Метка в углу: «НОВОЕ», «ИИ» — с мягким бликом; плитка с меткой тоже выделенная.
+    var badge: String? = nil
     let action: () -> Void
 
     init(_ title: String, symbol: String, palette: IconPalette = .green, lead: String? = nil, caption: String? = nil,
-         action: @escaping () -> Void) {
+         featured: Bool = false, badge: String? = nil, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.palette = palette
         self.lead = lead
         self.caption = caption
+        self.featured = featured
+        self.badge = badge
         self.action = action
     }
 
     var body: some View {
         Button { Haptics.tap(); action() } label: {
-            IconTileLabel(title: title, symbol: symbol, palette: palette, lead: lead, caption: caption)
+            IconTileLabel(title: title, symbol: symbol, palette: palette, lead: lead, caption: caption,
+                          featured: featured, badge: badge)
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(TiltPressStyle())
     }
 }
 
@@ -325,12 +399,16 @@ struct IconTileLabel: View {
     var palette: IconPalette = .green
     var lead: String? = nil
     var caption: String? = nil
+    var featured = false
+    var badge: String? = nil
 
     private var hasCaption: Bool { !(caption ?? "").isEmpty || !(lead ?? "").isEmpty }
 
     var body: some View {
         VStack(spacing: hasCaption ? 7 : 9) {
             GradientIconTile(symbol, palette: palette)
+                .background { halo }
+                .tileFeatured(featured || badge != nil)
             Text(title.tr)
                 .font(.caption.weight(.bold)).tracking(-0.15)
                 .multilineTextAlignment(.center)
@@ -343,9 +421,27 @@ struct IconTileLabel: View {
         }
         .padding(.top, 13).padding(.bottom, 11).padding(.horizontal, 5)
         .frame(maxWidth: .infinity, minHeight: hasCaption ? 146 : nil, alignment: .top)
+        .background { wash }
+        .overlay(alignment: .topTrailing) {
+            if let badge { TileBadge(badge, size: 8).padding(7).allowsHitTesting(false) }
+        }
         .softCard()
         .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+
+    /// Мягкое цветное сияние палитры под плиткой (радиальный градиент — без размытия, дёшево в прокрутке).
+    private var halo: some View {
+        RadialGradient(colors: [palette.light.opacity(0.32), palette.light.opacity(0)], center: .center, startRadius: 8, endRadius: 40)
+            .frame(width: 80, height: 80)
+            .allowsHitTesting(false)
+    }
+
+    /// Едва заметный оттенок палитры сверху карточки — у каждой плитки свой «характер», белая карточка остаётся белой.
+    private var wash: some View {
+        RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+            .fill(LinearGradient(colors: [palette.light.opacity(0.12), palette.light.opacity(0)], startPoint: .top, endPoint: .center))
+            .allowsHitTesting(false)
     }
 }
 
@@ -919,9 +1015,10 @@ struct HeroButton: View {
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background { buttonBackground }
+            .tilePressGloss(RoundedRectangle(cornerRadius: 16, style: .continuous), color: primary ? Theme.mint : .white, intensity: primary ? 0.3 : 0.45)
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .buttonStyle(TiltPressStyle(scale: 0.96, maxTilt: 5))
     }
 
     @ViewBuilder private var buttonBackground: some View {
@@ -1091,6 +1188,7 @@ struct PressScaleStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .environment(\.tilePressed, configuration.isPressed)
             .scaleEffect(configuration.isPressed ? scale : 1)
             .brightness(configuration.isPressed ? -0.015 : 0)
             .animation(.spring(response: 0.28, dampingFraction: 0.7), value: configuration.isPressed)

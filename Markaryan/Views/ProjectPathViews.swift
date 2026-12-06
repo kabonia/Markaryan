@@ -274,6 +274,7 @@ struct ProjectStartSheet: View {
         Button { Haptics.tap(); onPick(id) } label: {
             HStack(alignment: .top, spacing: 14) {
                 GradientIconTile(icon, palette: palette, size: 52)
+                    .tileScope("start")
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
                     TileCaption(text, lead: lead, tint: palette.ink, style: .row)
@@ -291,7 +292,7 @@ struct ProjectStartSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .softCard()
         }
-        .buttonStyle(PremiumCardPressStyle())
+        .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 4))
     }
 }
 
@@ -577,9 +578,7 @@ struct AllFeaturesView: View {
                         HStack(spacing: 6) {
                             Text(item.name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                             if let tag = item.tag {
-                                Text(tag.tr.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.5).foregroundStyle(Theme.orange)
-                                    .padding(.horizontal, 6).padding(.vertical, 3).background(Theme.accentTint, in: Capsule())
-                                    .fixedSize()
+                                TileBadge(tag.tr.uppercased())
                             }
                         }
                         TileCaption(item.why, tint: IconPalette.cycle(item.step.number).ink, style: .row)
@@ -588,7 +587,7 @@ struct AllFeaturesView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TiltPressStyle(scale: 0.98, maxTilt: 3))
             Button {
                 Haptics.tap()
                 if let onWatch { onWatch(item) } else { watch = ShowcaseStart(item: item.id, step: item.step) }

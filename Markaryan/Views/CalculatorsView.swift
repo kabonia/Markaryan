@@ -135,7 +135,7 @@ struct CalculatorsView: View {
                             NavigationLink { CalculatorView(kind: kind) } label: {
                                 CalculatorTile(kind: kind, used: store.lastInputs[kind.rawValue] != nil)
                             }
-                            .buttonStyle(PremiumCardPressStyle())
+                            .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 5, haptic: true))
                             .appearStagger(index: index, step: 0.03)
                         }
                     }
@@ -187,6 +187,7 @@ struct CalculatorTile: View {
         .frame(maxWidth: .infinity, minHeight: 138, alignment: .topLeading)
         .padding(14)
         .softCard(radius: 20)
+        .tileScope("calc")
     }
 }
 
@@ -299,7 +300,7 @@ struct ApartmentEstimateHubView: View {
                             NavigationLink { CalculatorView(kind: kind) } label: {
                                 CalculatorTile(kind: kind, used: store.lastInputs[kind.rawValue] != nil)
                             }
-                            .buttonStyle(PremiumCardPressStyle())
+                            .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 5, haptic: true))
                         }
                     }
                 }

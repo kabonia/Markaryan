@@ -547,8 +547,8 @@ struct BalanceChip: View {
     @ObservedObject private var billing = BillingCenter.shared
 
     var body: some View {
-        HStack(spacing: 9) {
-            CreditCoin(size: 28)
+        HStack(spacing: 7) {
+            CreditCoin(size: 24)
             VStack(alignment: .leading, spacing: -1) {
                 Text(billing.me.map { "\($0.credits)" } ?? "—").font(.system(.headline, design: .rounded, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
                     .contentTransition(.numericText()).animation(.snappy, value: billing.me?.credits)

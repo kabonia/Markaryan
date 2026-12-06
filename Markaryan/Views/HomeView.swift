@@ -158,6 +158,7 @@ struct HomeView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8 - Self.screenshotShift)
             .padding(.bottom, 24)
+            .tileScope("home")
             .readableWidth()
         }
         .screenBackground()
@@ -197,6 +198,7 @@ struct HomeView: View {
             AppMark(size: 46)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Brand.name).font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                 Button { Haptics.tap(); store.showRegionPicker = true } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "mappin.and.ellipse").font(.caption.weight(.semibold))
@@ -356,14 +358,14 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader("Новый проект", actionTitle: "Все способы") { Haptics.tap(); showStart = true }
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                IconTileButton("Скан лидаром", symbol: "viewfinder", palette: .blue, lead: "2 мин", caption: "точный план") { store.showRoomScan = true }
+                IconTileButton("Скан лидаром", symbol: "viewfinder", palette: .blue, lead: "2 мин", caption: "точный план", featured: true) { store.showRoomScan = true }
                     .appearStagger(index: 0)
                 IconTileButton("Нарисовать план", symbol: "pencil.and.ruler", palette: .orange, lead: "Пальцем", caption: "стены и окна") { store.tab = 2 }
                     .appearStagger(index: 1)
                 NavigationLink { PhotoDesignView() } label: {
                     IconTileLabel(title: "Дизайн по фото", symbol: "photo.artframe", palette: .violet, lead: "1 фото", caption: "новый стиль")
                 }
-                .buttonStyle(.pressScale)
+                .buttonStyle(TiltPressStyle(haptic: true))
                 .appearStagger(index: 2)
                 IconTileButton("Готовый шаблон", symbol: "square.grid.2x2.fill", palette: .green, lead: "Смета", caption: "по площади") { open("fullEstimate") }
                     .appearStagger(index: 3)
@@ -373,12 +375,12 @@ struct HomeView: View {
                 NavigationLink { DocEstimateHubView() } label: {
                     IconTileLabel(title: "Смета по документам", symbol: "doc.text.magnifyingglass", palette: .teal, lead: "PDF, DWG", caption: "объёмы и цены")
                 }
-                .buttonStyle(.pressScale)
+                .buttonStyle(TiltPressStyle(haptic: true))
                 IconTileButton("3D‑обмер дома", symbol: "house.lodge.fill", palette: .amber, lead: "Обход", caption: "стены и крыша") { store.showHouseScan = true }
                 NavigationLink { PhotoRoomView() } label: {
                     IconTileLabel(title: "Размеры по фото", symbol: "camera.aperture", palette: .pink, lead: "Без лидара", caption: "любой iPhone")
                 }
-                .buttonStyle(.pressScale)
+                .buttonStyle(TiltPressStyle(haptic: true))
                 IconTileButton("AR‑рулетка", symbol: "ruler", palette: .slate, lead: "Камерой", caption: "длина и площадь") { store.showAR = true }
             }
         }
@@ -728,6 +730,7 @@ struct HomeToolRow: View {
         HStack(alignment: .center, spacing: 14) {
             if let palette {
                 GradientIconTile(icon, palette: palette, size: 44)
+                    .tileFeatured(badge != nil)
             } else {
                 Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 44, height: 44)
@@ -737,8 +740,7 @@ struct HomeToolRow: View {
                 HStack(spacing: 6) {
                     Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
                     if let badge {
-                        Text(badge.tr).font(.system(size: 9, weight: .bold)).tracking(0.5).padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.accent).fixedSize()
+                        TileBadge(badge)
                     }
                 }
                 Text(text.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
@@ -759,7 +761,9 @@ struct HomeToolRow: View {
 /// Нажатие на строку списка: лёгкая подсветка, как в системных списках.
 struct HomeRowPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background(configuration.isPressed ? Theme.panelRaised.opacity(0.6) : Color.clear)
+        configuration.label
+            .environment(\.tilePressed, configuration.isPressed)
+            .background(configuration.isPressed ? Theme.panelRaised.opacity(0.6) : Color.clear)
     }
 }
 
@@ -1300,8 +1304,7 @@ struct HouseScanHomeCard: View {
             ZStack(alignment: .topLeading) {
                 PinesHeroVisual(paused: paused, focus: UnitPoint(x: 0.5, y: 0.45)).frame(height: 200)
                 HouseScanSweep(paused: paused)
-                Text("НОВОЕ").font(.caption2.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.accentGradient, in: Capsule())
+                TileBadge("НОВОЕ", size: 11)
                     .padding(14)
             }
             .frame(height: 200)
@@ -1309,6 +1312,7 @@ struct HouseScanHomeCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
                     GradientIconTile("house.lodge.fill", palette: .green, size: 40)
+                        .tileFeatured()
                     Text("3D‑обмер дома").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
                     Spacer()
                     Image(systemName: "arrow.right").font(.subheadline.weight(.bold)).foregroundStyle(.white)
