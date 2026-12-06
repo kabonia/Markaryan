@@ -643,7 +643,7 @@ async function runJob(job, input, meter) {
     update(job, { status: 'done', stage: 'done', stageTitle: 'Готово', progress: 1, result, timings });
     // Смета вышла дороже цены (много листов, сложные чертежи) — доплата из запаса, о котором известно до запуска.
     // По размеру задачи (новые сборки) — итог по факту с наценкой +100 %: дешевле оценки — разница возвращается.
-    billing.settle(job.installId, 'smeta', job.units, meter.total, job.extraCredits || 0, { credits: job.credits || 0, pack: Boolean(job.pack), unmetered: Boolean(meter.unmetered) });
+    billing.settle(job.installId, 'smeta', job.units, meter.total, job.extraCredits || 0, { credits: job.credits || 0, pack: Boolean(job.pack), unmetered: Boolean(meter.unmetered), op: job.op, ref: job.id });
   } catch (error) {
     lap(); current = null;
     job.timings = timings;
@@ -655,15 +655,15 @@ async function runJob(job, input, meter) {
       : error instanceof ApiError ? publicMessage(error) : 'Не удалось посчитать смету. Попробуйте ещё раз.' });
     // Смету не сделать — кредиты (или единица пакета) возвращаются за вычетом того, что ИИ уже потратил (без наценки).
     // Кончился наш баланс ИИ — всё целиком: посчитанное сохранено, повторный запуск продолжит с того же места.
-    billing.refund(job.installId, 'smeta', job.credits || 0, { costUsd: broke ? 0 : meter.total });
+    billing.refund(job.installId, 'smeta', job.credits || 0, { costUsd: broke ? 0 : meter.total, op: job.op, ref: job.id });
     if (!(error instanceof ApiError)) console.error('[smeta]', error);
   }
 }
 
-export function create(body, installId, { credits = 0, budgetUsd = Infinity, extraCredits = 0, units, pack = false } = {}) {
+export function create(body, installId, { credits = 0, budgetUsd = Infinity, extraCredits = 0, units, pack = false, op } = {}) {
   const input = cleanInput(body);
   const job = { id: crypto.randomUUID(), installId, status: 'running', stage: 'queued', stageTitle: 'В очереди', progress: 0, createdAt: new Date().toISOString(), credits, title: input.title, pages: input.docs.reduce((t, d) => t + d.pages.length, 0),
-    budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : undefined, extraCredits, units, pack };
+    budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : undefined, extraCredits, units, pack, op };
   jobs.set(job.id, job);
   run(job, input);
   return view(job);

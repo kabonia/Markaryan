@@ -105,8 +105,8 @@ function failure(name, status, body) {
   return new ApiError(502, `${name}: ${message || `ошибка ${status}`}`);
 }
 
-async function download(url, name) {
-  const file = await request(url, {}, 60_000);
+async function download(url, name, signal) {
+  const file = await request(url, { signal }, 60_000);
   if (!file.ok) throw new ApiError(502, `${name}: не удалось скачать картинку.`, { retryable: true });
   return Buffer.from(await file.arrayBuffer()).toString('base64');
 }
@@ -127,7 +127,7 @@ export function engineCost(engine, resolution) {
   return IMAGE_PRICE_USD[`black-forest-labs/${engine.model}`] ?? 0.1;
 }
 
-async function openrouterImage(model, { image, prompt, aspectRatio, references = [], resolution }) {
+async function openrouterImage(model, { image, prompt, aspectRatio, references = [], resolution }, signal) {
   const vendor = model.split('/')[0];
   const body = { model, prompt: String(prompt).slice(0, 30_000), n: 1, aspect_ratio: aspectRatio };
   if (vendor === 'openai') body.quality = 'high';
@@ -137,7 +137,7 @@ async function openrouterImage(model, { image, prompt, aspectRatio, references =
   if (inputs.length) body.input_references = inputs.map((b64) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64}` } }));
   if (config.openrouter.dataCollection === 'deny') body.provider = { data_collection: 'deny' };
   const response = await request(`${config.openrouter.base}/images`, {
-    method: 'POST', headers: { Authorization: `Bearer ${config.openrouter.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers: { Authorization: `Bearer ${config.openrouter.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
   }, 300_000);
   const result = await readJSON(response);
   if (!response.ok) throw failure(title(model), response.status, result);
@@ -146,13 +146,13 @@ async function openrouterImage(model, { image, prompt, aspectRatio, references =
   else addCost({ cost: IMAGE_PRICE_USD[model] ?? 0.15 }, { estimated: true });
   const first = result?.data?.[0];
   if (first?.b64_json) return first.b64_json;
-  if (first?.url) return download(first.url, title(model));
+  if (first?.url) return download(first.url, title(model), signal);
   throw new ApiError(502, `${title(model)} не вернул картинку.`, { retryable: true });
 }
 
 // MARK: OpenAI Images API (edits with the reference, generations without it)
 
-async function openaiImage(model, { image, prompt, size, references = [] }) {
+async function openaiImage(model, { image, prompt, size, references = [] }, signal) {
   const name = title(model);
   const headers = { Authorization: `Bearer ${config.openai.apiKey}` };
   let response;
@@ -166,11 +166,11 @@ async function openaiImage(model, { image, prompt, size, references = [] }) {
     form.append('n', '1');
     form.append('image[]', new Blob([Buffer.from(image, 'base64')], { type: 'image/jpeg' }), 'render.jpg');
     references.forEach((ref, i) => form.append('image[]', new Blob([Buffer.from(ref, 'base64')], { type: 'image/jpeg' }), `material-${i + 1}.jpg`));
-    response = await request(`${config.openai.base}/images/edits`, { method: 'POST', headers, body: form }, 300_000);
+    response = await request(`${config.openai.base}/images/edits`, { method: 'POST', headers, body: form, signal }, 300_000);
   } else {
     response = await request(`${config.openai.base}/images/generations`, {
       method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, prompt: String(prompt).slice(0, 30_000), size: size || '1536x1024', quality: 'high', output_format: 'jpeg', n: 1 }),
+      body: JSON.stringify({ model, prompt: String(prompt).slice(0, 30_000), size: size || '1536x1024', quality: 'high', output_format: 'jpeg', n: 1 }), signal,
     }, 300_000);
   }
   const result = await readJSON(response);
@@ -182,26 +182,27 @@ async function openaiImage(model, { image, prompt, size, references = [] }) {
 
 // MARK: Black Forest Labs (FLUX 3 Image; FLUX.1 Kontext for older keys)
 
-async function bflImage(model, { image, prompt, aspectRatio, references = [] }) {
+async function bflImage(model, { image, prompt, aspectRatio, references = [] }, signal) {
   const name = title(model);
   const body = /kontext/i.test(model)
     ? { prompt: String(prompt).slice(0, 2500), ...(image ? { input_image: image } : {}), output_format: 'jpeg', safety_tolerance: 2, prompt_upsampling: false }
     : { prompt: String(prompt).slice(0, 10_000), ...(image ? { images: [image, ...references], resolution: 'match_input' } : { aspect_ratio: aspectRatio, resolution: config.images.resolution.toLowerCase() }), safety_tolerance: 2, grounding: false };
   const start = await request(`${config.bfl.base}/${model}`, {
-    method: 'POST', headers: { 'x-key': config.bfl.apiKey, 'Content-Type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'x-key': config.bfl.apiKey, 'Content-Type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal,
   }, 60_000);
   const created = await readJSON(start);
   if (!start.ok || !created.polling_url) throw failure(name, start.status, created);
   const deadline = Date.now() + 240_000;
   while (Date.now() < deadline) {
     await sleep(config.bfl.pollMs);
-    const poll = await request(created.polling_url, { headers: { 'x-key': config.bfl.apiKey, accept: 'application/json' } }, 30_000);
+    if (signal?.aborted) throw Object.assign(new ApiError(499, `${name}: остановлен.`), { aborted: true });
+    const poll = await request(created.polling_url, { headers: { 'x-key': config.bfl.apiKey, accept: 'application/json' }, signal }, 30_000);
     const state = await readJSON(poll);
     if (!poll.ok) throw failure(name, poll.status, state);
     if (state.status === 'Ready') {
       const sample = state.result?.sample;
       if (!sample) throw new ApiError(502, `${name} не вернул картинку.`, { retryable: true });
-      return download(sample, name); // signed link, valid for minutes: download right away
+      return download(sample, name, signal); // signed link, valid for minutes: download right away
     }
     if (['Request Moderated', 'Content Moderated'].includes(state.status)) throw new ApiError(422, `${name} отклонил запрос модерацией.`);
     if (['Error', 'Failed', 'Task not found'].includes(state.status)) throw new ApiError(502, `${name} не смог создать изображение (${state.status}).`, { retryable: true });
@@ -209,28 +210,134 @@ async function bflImage(model, { image, prompt, aspectRatio, references = [] }) 
   throw new ApiError(504, `${name} не успел за 4 минуты.`, { retryable: true });
 }
 
-/** One engine: edit when `image` (base64 JPEG) is given, otherwise a picture by description. Returns base64. */
-export function render(engine, params) {
-  if (engine.vendor === 'openrouter') return openrouterImage(engine.model, params);
-  if (engine.vendor === 'openai') return openaiImage(engine.model, params);
-  return bflImage(engine.model, params);
+/** One engine: edit when `image` (base64 JPEG) is given, otherwise a picture by description. Returns base64.
+ *  `signal` — отмена (кадр уже готов у другого движка или вышел общий срок). */
+export function render(engine, params, signal) {
+  if (engine.vendor === 'openrouter') return openrouterImage(engine.model, params, signal);
+  if (engine.vendor === 'openai') return openaiImage(engine.model, params, signal);
+  return bflImage(engine.model, params, signal);
 }
 
-/** Tries the engines in order: a failure or a refusal moves on to the next one. */
-export async function renderWithFallback(engines, params) {
-  let last;
+// MARK: Здоровье движков: кто сейчас падает или тормозит — в конец очереди (быстрый движок первым, качество — по порядку)
+
+const health = new Map(); // engine.id → { fails, until, ms }
+
+/** Состояние движков (для журнала и проверок). */
+export function engineHealth() { return Object.fromEntries(health); }
+export function resetEngineHealth() { health.clear(); }
+
+function noteSuccess(engine, ms) {
+  const was = health.get(engine.id);
+  health.set(engine.id, { fails: 0, until: 0, ms: was?.ms ? Math.round(was.ms * 0.6 + ms * 0.4) : ms });
+}
+function noteFailure(engine, error, { slow = false } = {}) {
+  // Отказ по смыслу запроса (модерация, формат, ключ) — движок здоров; сбой, перегрузка, молчание — нет.
+  if (!slow && !error?.retryable) return;
+  const was = health.get(engine.id) || { fails: 0, until: 0, ms: 0 };
+  const fails = was.fails + 1;
+  health.set(engine.id, { ...was, fails, until: fails >= 2 || slow ? Date.now() + config.images.cooldownMs : was.until });
+}
+
+/**
+ * Порядок на этот кадр: сначала движки в порядке настройки (лучшее качество первым), но без тех, кто сейчас
+ * в «остывании» (подряд падал) или в среднем рисует дольше порога подстраховки, — те в конце, в том же порядке.
+ */
+export function orderedEngines(engines, hedgeMs = config.images.hedgeMs, now = Date.now()) {
+  const ready = [], slow = [], cooling = [];
   for (const engine of engines) {
-    // Кадр этого движка не помещается в остаток бюджета вызова — пробуем следующий (обычно дешевле), но не тратим сверх.
-    if (engineCost(engine, params.resolution || (engine.vendor === 'openai' ? undefined : config.images.resolution)) > budgetLeft()) {
-      last = Object.assign(new ApiError(413, 'Этот кадр получился бы дороже своей цены — попробуйте ещё раз чуть позже.'), { budget: true });
-      continue;
-    }
-    try {
-      return { image: await render(engine, params), engine };
-    } catch (error) {
-      last = error;
-      console.warn(`[images] ${engine.id} failed: ${error.message}`);
-    }
+    const h = health.get(engine.id);
+    if (h && h.until > now) cooling.push(engine);
+    else if (h && h.ms > hedgeMs) slow.push(engine);
+    else ready.push(engine);
   }
-  throw last ?? new ApiError(400, 'Этот генератор не подключён на сервере.');
+  return [...ready, ...slow, ...cooling];
+}
+
+const costOf = (engine, params) => engineCost(engine, params.resolution || (engine.vendor === 'openai' ? undefined : config.images.resolution));
+
+/**
+ * Кадр любым движком, быстро и без вечного ожидания:
+ * — движки по очереди (`orderedEngines`); ошибка — сразу следующий;
+ * — первый молчит дольше `hedgeMs` — параллельно запускается следующий (если оба кадра помещаются в бюджет вызова),
+ *   берётся первый готовый, остальные отменяются;
+ * — общий срок `deadlineMs`: дольше — ошибка 504 «Повторить» (кредиты вернутся, готовое по ключу задачи не теряется).
+ * `onStage({ engine, hedged })` — какой движок сейчас рисует (для журнала и статуса).
+ */
+export async function renderWithFallback(engines, params, { deadlineMs = config.images.deadlineMs, hedgeMs, onStage } = {}) {
+  const hedge = hedgeMs ?? (params.resolution === '4K' ? config.images.hedgeMs4K : config.images.hedgeMs);
+  const queue = orderedEngines(engines, hedge);
+  const started = Date.now();
+  const running = new Map();
+  let last;
+  let reserved = 0;
+  return new Promise((resolve, reject) => {
+    let done = false;
+    let hedgeTimer = null;
+    const stop = (settle) => {
+      if (done) return;
+      done = true;
+      clearTimeout(hedgeTimer);
+      clearTimeout(deadlineTimer);
+      for (const run of running.values()) run.controller.abort();
+      running.clear();
+      settle();
+    };
+    const fail = () => stop(() => reject(last ?? new ApiError(400, 'Этот генератор не подключён на сервере.')));
+    // Следующий движок из очереди; false — запускать больше нечего (или не помещается в бюджет).
+    const launch = () => {
+      while (queue.length > 0 && !done) {
+        const engine = queue.shift();
+        const cost = costOf(engine, params);
+        // Кадр этого движка не помещается в остаток бюджета вызова (с учётом уже рисующих) — следующий, но не сверх цены.
+        if (cost + reserved > budgetLeft()) {
+          if (running.size === 0) last = Object.assign(new ApiError(413, 'Этот кадр получился бы дороже своей цены — попробуйте ещё раз чуть позже.'), { budget: true });
+          continue;
+        }
+        reserved += cost;
+        const controller = new AbortController();
+        const run = { engine, controller, cost, at: Date.now() };
+        running.set(engine.id, run);
+        onStage?.({ engine, hedged: running.size > 1 });
+        render(engine, params, controller.signal).then((image) => {
+          if (done) return;
+          noteSuccess(engine, Date.now() - run.at);
+          running.delete(engine.id);
+          for (const other of running.values()) console.warn(`[images] ${other.engine.id} cancelled: ${engine.id} was faster`);
+          stop(() => resolve({ image, engine }));
+        }, (error) => {
+          running.delete(engine.id);
+          reserved -= cost;
+          if (done || error?.aborted) return;
+          last = error;
+          noteFailure(engine, error);
+          console.warn(`[images] ${engine.id} failed: ${error.message}`);
+          // Никто больше не рисует — сразу следующий движок; рисует подстраховка — ждём её (таймер подстраховки идёт).
+          if (running.size === 0 && !launch()) fail();
+        });
+        armHedge();
+        return true;
+      }
+      return false;
+    };
+    // Подстраховка: самый свежий из рисующих молчит дольше порога — запускаем следующий движок параллельно.
+    function armHedge() {
+      clearTimeout(hedgeTimer);
+      if (queue.length === 0) return;
+      hedgeTimer = setTimeout(() => {
+        if (done) return;
+        for (const run of running.values()) if (Date.now() - run.at >= hedge) noteFailure(run.engine, null, { slow: true });
+        launch();
+      }, hedge);
+      hedgeTimer.unref?.();
+    }
+    const deadlineTimer = setTimeout(() => {
+      for (const run of running.values()) noteFailure(run.engine, null, { slow: true });
+      const minutes = Math.max(1, Math.round(deadlineMs / 60_000));
+      last = new ApiError(504, `ИИ рисовал дольше ${minutes} мин — остановили. Нажмите ещё раз: готовые кадры сохранены.`, { retryable: true });
+      console.warn(`[images] deadline ${Date.now() - started} ms: ${[...running.keys()].join(', ') || 'nothing running'}`);
+      fail();
+    }, deadlineMs);
+    deadlineTimer.unref?.();
+    if (!launch()) fail();
+  });
 }

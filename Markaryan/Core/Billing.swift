@@ -149,6 +149,64 @@ final class BillingCenter: ObservableObject {
     private func request(_ base: URL, _ path: String) -> URLRequest {
         AIServerConfig.request(base, path, timeout: 30)
     }
+
+    // MARK: «История кредитов»
+
+    enum HistoryLoad: Equatable { case idle, loading, loaded, failed(String) }
+    /// Операции новыми первыми (все загруженные страницы).
+    @Published private(set) var history: [CreditOperation] = []
+    @Published private(set) var historyMonth: CreditHistoryPage.Month?
+    @Published private(set) var historyLoad: HistoryLoad = .idle
+    @Published private(set) var historyLoadingMore = false
+    /// Время последней строки для следующей страницы; nil — всё загружено.
+    @Published private(set) var historyNext: String?
+    static let historyPageSize = 30
+
+    /// Первая страница заново (открытие экрана, «потянуть вниз», «Повторить»). Пока грузится — старые строки остаются.
+    func loadHistory() async {
+        if history.isEmpty { historyLoad = .loading }
+        do {
+            let page = try await fetchHistory(before: nil)
+            history = page.operations
+            historyMonth = page.month
+            historyNext = page.next
+            if let balance = page.balance, me?.credits != balance { await refresh() }
+            historyLoad = .loaded
+        } catch {
+            historyLoad = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Следующая страница (дошли до конца списка).
+    func loadMoreHistory() async {
+        guard let next = historyNext, !historyLoadingMore, historyLoad == .loaded else { return }
+        historyLoadingMore = true
+        defer { historyLoadingMore = false }
+        guard let page = try? await fetchHistory(before: next) else { return }
+        history = CreditHistory.merge(history, page.operations)
+        historyNext = page.next
+    }
+
+    /// Для снимков экрана: готовые строки без сервера.
+    func showDemoHistory(_ operations: [CreditOperation], month: CreditHistoryPage.Month?) {
+        history = operations
+        historyMonth = month
+        historyNext = nil
+        historyLoad = .loaded
+    }
+
+    private func fetchHistory(before: String?) async throws -> CreditHistoryPage {
+        guard let base = AIServerConfig.marketURL else { throw ClaudeError.api("Нет связи с сервером приложения.".tr) }
+        var req = request(base, "v1/billing/history")
+        if let url = req.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            parts.queryItems = [URLQueryItem(name: "limit", value: String(Self.historyPageSize))] + (before.map { [URLQueryItem(name: "before", value: $0)] } ?? [])
+            req.url = parts.url
+        }
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(code) else { throw ClaudeError.api(AIErrorText.server(data, status: code)) }
+        return try JSONDecoder().decode(CreditHistoryPage.self, from: data)
+    }
 }
 
 // MARK: - «Тарифы и баланс»
@@ -194,6 +252,11 @@ struct BillingView: View {
                     if let message = billing.message { Text(message.tr).font(.footnote).foregroundStyle(Theme.muted) }
                     pricesCard
                 }
+                NavigationLink { CreditsHistoryView() } label: {
+                    AppTabRow(icon: "clock.arrow.circlepath", title: "На что ушли кредиты",
+                              subtitle: "Что получили, что ещё идёт и где был возврат", palette: .teal)
+                }
+                .buttonStyle(PremiumCardPressStyle())
                 NavigationLink { SupportView(presetTopic: "paid") } label: {
                     AppTabRow(icon: "bubble.left.and.exclamationmark.bubble.right.fill", title: "Списались кредиты, а результата нет?",
                               subtitle: "Напишите в поддержку — проверим и вернём кредиты")

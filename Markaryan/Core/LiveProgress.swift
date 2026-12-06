@@ -16,9 +16,13 @@ final class LiveProgress {
 
     /// Начать (или продолжить, если уже идёт): `expected` — сколько секунд займёт весь процесс, примерно.
     /// `open` — как вернуться к результату с плашки задач внутри приложения (экран, откуда запустили).
+    /// `stop` — как остановить процесс с плашки (рендеры с ключом задачи останавливаются и без него);
+    /// `retry` — «Повторить» на плашке, если не вышло (повтор продолжает с того же места по ключу задачи).
     func start(_ id: String, kind: String, title: String, symbol: String, stage: String, steps: [String] = [], expected: TimeInterval,
-               open: (@MainActor () -> Void)? = nil) {
-        TaskCenter.shared.start(id, kind: kind, title: title, symbol: symbol, stage: stage, open: open)
+               open: (@MainActor () -> Void)? = nil, stop: (@MainActor () -> Void)? = nil, retry: (@MainActor () -> Void)? = nil) {
+        TaskCenter.shared.start(id, kind: kind, title: title, symbol: symbol, stage: stage, total: steps.isEmpty ? nil : steps.count,
+                                open: open, stop: stop, retry: retry)
+        stagePushed[id] = nil
         guard enabled else { return }
         if activity(id) != nil { update(id, stage: stage, progress: 0, step: 0, remaining: expected); return }
         let now = Date()
@@ -51,9 +55,26 @@ final class LiveProgress {
         Task { await activity.update(content) }
     }
 
+    /// Когда этап кадра последний раз уходил в Dynamic Island (iOS ограничивает частоту обновлений).
+    private var stagePushed: [String: Date] = [:]
+
+    /// Этап одного кадра рендера (по ключу задачи): на плашке — сразу, в Dynamic Island — не чаще раза в 10 секунд.
+    func renderStage(job: String, item: String, title: String, step: RenderStep?) {
+        guard let task = TaskCenter.shared.renderStage(job: job, item: item, title: title, step: step), let activity = activity(task.id) else { return }
+        let now = Date()
+        if let last = stagePushed[task.id], now.timeIntervalSince(last) < 10 { return }
+        stagePushed[task.id] = now
+        var state = activity.content.state
+        state.stage = task.detail ?? task.stage
+        state.progress = min(0.98, max(state.progress, task.progress))
+        let content = ActivityContent(state: state, staleDate: activity.content.staleDate)
+        Task { await activity.update(content) }
+    }
+
     /// Готово (или ошибка): золотая печать и кнопка `action`; карточка остаётся 15 минут.
     func finish(_ id: String, stage: String, failed: Bool = false, action: String? = nil) {
         TaskCenter.shared.finish(id, stage: stage, failed: failed, action: action)
+        stagePushed[id] = nil
         guard let activity = activity(id) else { return }
         var state = activity.content.state
         state.stage = stage
@@ -68,6 +89,7 @@ final class LiveProgress {
     /// Убрать сразу (процесс отменили).
     func cancel(_ id: String) {
         TaskCenter.shared.cancel(id)
+        stagePushed[id] = nil
         guard let activity = activity(id) else { return }
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
     }

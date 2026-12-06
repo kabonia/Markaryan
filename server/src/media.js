@@ -193,8 +193,9 @@ async function pump() {
     }
     await transport.run(id, kind.command);
     let state = { stage: 'queued', progress: 0 };
-    const polls = Math.ceil(kind.timeoutMin * 60_000 / pollMs);
-    for (let t = 0; t < polls && state.stage !== 'done'; t++) {
+    // Срок — по часам, а не по числу опросов: медленный ответ видеокарты не растягивает его.
+    const deadline = Date.now() + kind.timeoutMin * 60_000;
+    while (Date.now() < deadline && state.stage !== 'done') {
       await new Promise((r) => setTimeout(r, pollMs));
       state = await transport.status(id);
       if (state.stage === 'failed') throw new Error(state.error || 'failed');

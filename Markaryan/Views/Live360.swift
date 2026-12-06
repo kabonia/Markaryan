@@ -465,7 +465,14 @@ enum Live360Store {
     private static func folder(_ key: String) -> URL { root.appendingPathComponent(key.replacingOccurrences(of: "/", with: "-"), isDirectory: true) }
     private struct Meta: Codable { var rect: [Float]? }
 
+    /// Запись на диск — по очереди и не на главном потоке (JPEG 4K‑панорамы — заметная пауза); чтение ждёт записи.
+    private static let queue = DispatchQueue(label: "smetapro.live360-store", qos: .utility)
+
     static func save(_ result: Live360Result, key: String, spot: Int) {
+        queue.async { write(result, key: key, spot: spot) }
+    }
+
+    private static func write(_ result: Live360Result, key: String, spot: Int) {
         let dir = folder(key)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try? result.pano.jpegData(compressionQuality: 0.9)?.write(to: dir.appendingPathComponent("\(spot)-pano.jpg"))
@@ -476,6 +483,10 @@ enum Live360Store {
     }
 
     static func load(key: String, spot: Int) -> Live360Result? {
+        queue.sync { read(key: key, spot: spot) }
+    }
+
+    private static func read(key: String, spot: Int) -> Live360Result? {
         let dir = folder(key)
         guard let pano = UIImage(contentsOfFile: dir.appendingPathComponent("\(spot)-pano.jpg").path) else { return nil }
         let floor = UIImage(contentsOfFile: dir.appendingPathComponent("\(spot)-floor.jpg").path)
@@ -516,7 +527,9 @@ enum Live360Store {
         return String(hash, radix: 36)
     }
 
-    static func exists(key: String, spots: Int) -> Bool { spots > 0 && (0..<spots).allSatisfy { FileManager.default.fileExists(atPath: folder(key).appendingPathComponent("\($0)-pano.jpg").path) } }
+    static func exists(key: String, spots: Int) -> Bool {
+        queue.sync { spots > 0 && (0..<spots).allSatisfy { FileManager.default.fileExists(atPath: folder(key).appendingPathComponent("\($0)-pano.jpg").path) } }
+    }
 }
 
 // MARK: - Сборка рендера точки и наложение на сцену
@@ -534,29 +547,66 @@ enum Live360Store {
     }
 
     /// Эскиз → ИИ‑панорама → пол сверху с дорисовкой невидимого.
-    /// `key` — ключ рендера (Live360Store.key): по нему сервер помнит готовую панораму, повтор после обрыва — бесплатно.
+    /// `key` — ключ рендера (Live360Store.key): по нему сервер помнит готовую панораму, повтор после обрыва — бесплатно;
+    /// по нему же этапы точки видны на плашке задачи («Кухня · ИИ рисует фотореализм · 1:24»), а «Остановить» её останавливает.
+    /// У панорамы — общий срок 5 минут активного времени, у пола — 2,5 (пол необязателен: без него — 3D‑материал).
+    /// Тяжёлый счёт (склейка эскиза, пол сверху) — не на главном потоке: прогулка не замирает.
     static func finish(_ capture: Capture, spot: Live360Spot, store: AppStore, key: String? = nil) async throws -> Live360Result {
+        let item = "\(spot.id)", title = spot.title
+        let report = { (step: RenderStep?) in
+            if let key { LiveProgress.shared.renderStage(job: key, item: item, title: title, step: step) }
+        }
+        if RenderJobs.isStopped(key) { throw RenderStop.cancelled }
+        report(.snapshot)
+        do {
+            let result = try await render(capture, spot: spot, store: store, key: key, item: item, report: report)
+            report(.done)
+            return result
+        } catch {
+            report(nil)
+            throw error
+        }
+    }
+
+    private static func render(_ capture: Capture, spot: Live360Spot, store: AppStore, key: String?, item: String,
+                               report: @escaping (RenderStep?) -> Void) async throws -> Live360Result {
         let faces = capture.faces, size = Live360.faceSize
         let rgba: [UInt8]? = await Task.detached(priority: .userInitiated) { Live360.equirectPixels(faces, size: size) }.value
         guard let rgba, let guideCG = Live360.image(rgba: rgba, width: Live360.width, height: Live360.height) else {
             throw ClaudeError.api("Не удалось снять 3D для рендера.".tr)
         }
         let guide = UIImage(cgImage: guideCG)
-        let pano = try await RenderRetry.run {
-            try await store.panoramaRender(guide, prompt: spot.exterior ? Live360.exteriorPrompt : Live360.interiorPrompt,
-                                           references: spot.references, requestKey: key.map { "live360:\($0):\(spot.id):pano" })
+        let prompt = spot.exterior ? Live360.exteriorPrompt : Live360.interiorPrompt, references = spot.references
+        report(.drawing)
+        let pano = try await RenderRetry.run(job: key, item: item, title: spot.title, track: false) {
+            try await store.panoramaRender(guide, prompt: prompt, references: references, requestKey: key.map { "live360:\($0):\(spot.id):pano" })
         }
+        guard let rect = spot.floorRect, let inside = spot.inside, let panoCG = pano.cgImage else {
+            return Live360Result(pano: pano, depth: capture.depth, floor: nil, floorRect: spot.floorRect)
+        }
+        report(.floor)
+        let depth = capture.depth, eye = spot.eye
+        let latBottom = spot.exterior ? Live360.latBottomOutside : Live360.latBottomInside
+        let made = await Task.detached(priority: .userInitiated) {
+            Live360.floorTexture(pano: panoCG, depth: depth, eye: eye, rect: rect, inside: inside, latBottom: latBottom)
+        }.value
         var floor: UIImage?
-        if let rect = spot.floorRect, let inside = spot.inside, let panoCG = pano.cgImage,
-           let made = Live360.floorTexture(pano: panoCG, depth: capture.depth, eye: spot.eye, rect: rect, inside: inside,
-                                           latBottom: spot.exterior ? Live360.latBottomOutside : Live360.latBottomInside) {
-            if made.holes < 0.002 { floor = UIImage(cgImage: made.0) }
-            else if let filled = try? await RenderRetry.run({ try await store.textureFill(UIImage(cgImage: made.0), prompt: Live360.floorPrompt, requestKey: key.map { "live360:\($0):\(spot.id):floor" }) }),
-                    let fcg = filled.cgImage,
-                    let merged = Live360.composite(holes: made.0, filled: fcg) {
-                floor = UIImage(cgImage: merged)
+        if let made {
+            if made.holes < 0.002 {
+                floor = UIImage(cgImage: made.0)
+            } else if !RenderJobs.isStopped(key) {
+                // Пол под мебелью дорисовывает ИИ — недолго и без лишних повторов: не вышло — пол берётся из 3D.
+                let holes = made.0
+                let filled = try? await RenderRetry.run(attempts: 2, limit: RenderPolicy.floorLimit, job: key, item: item, title: spot.title, track: false) {
+                    try await store.textureFill(UIImage(cgImage: holes), prompt: Live360.floorPrompt, requestKey: key.map { "live360:\($0):\(spot.id):floor" })
+                }
+                if let fcg = filled?.cgImage {
+                    let merged = await Task.detached(priority: .userInitiated) { Live360.composite(holes: holes, filled: fcg) }.value
+                    floor = merged.map { UIImage(cgImage: $0) }
+                }
             }
         }
+        report(.saving)
         return Live360Result(pano: pano, depth: capture.depth, floor: floor, floorRect: spot.floorRect)
     }
 

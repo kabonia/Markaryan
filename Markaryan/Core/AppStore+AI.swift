@@ -97,6 +97,7 @@ extension AppStore {
     /// `library` — раздел «Мои файлы», куда кадр ляжет сам (оплаченное не теряется, даже если его не сохранили).
     func photorealRender(_ image: UIImage, prompt: String, engine: String? = nil, references: [MaterialReference] = [],
                          library: MyFiles.Section = .renders, requestKey: String? = nil) async throws -> RenderedImage {
+        try Self.beginKeyedRender(requestKey)
         if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
             // A server before 1.3 knows only "flux" and "gpt".
             let chosen = engine ?? (aiCapabilities.imageEngines.isEmpty && aiCapabilities.renderModels.isEmpty ? aiCapabilities.imageEdit.first ?? "auto" : "auto")
@@ -132,35 +133,34 @@ extension AppStore {
         throw ClaudeError.api("Картинки ИИ не подключены: впишите OPENROUTER_API_KEY в AIServer.plist.")
     }
 
-    private static let sharpenContext = CIContext()
-    static func sharpened(_ image: UIImage, amount: Double = 0.55) -> UIImage {
-        guard let cg = image.cgImage else { return image }
-        let input = CIImage(cgImage: cg)
-        guard let output = CIFilter(name: "CISharpenLuminance", parameters: [kCIInputImageKey: input, kCIInputSharpnessKey: amount])?.outputImage,
-              let result = sharpenContext.createCGImage(output, from: input.extent) else { return image }
-        return UIImage(cgImage: result)
+    /// Кадр с ключом задачи внутри `RenderRetry`: сообщить сторожу задачу и кадр (для «Остановить» и этапов на плашке),
+    /// остановленную задачу не начинать.
+    static func beginKeyedRender(_ requestKey: String?, step: RenderStep = .drawing) throws {
+        guard let requestKey, let context = RenderContext.current else { return }
+        context.adopt(requestKey: requestKey)
+        if RenderJobs.isStopped(context.job) { throw RenderStop.cancelled }
+        RenderJobs.report(context, step)
     }
 
     /// «Живой рендер 360°»: фотореалистичная панорама по точному эскизу 21:9 — только через сервер приложения.
     /// Возвращается уменьшенной до 4096 px по ширине (чётко и без лишней памяти на iPhone).
     func panoramaRender(_ guide: UIImage, prompt: String, references: [MaterialReference] = [], requestKey: String? = nil) async throws -> UIImage {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Рендер 360° делает сервер приложения — проверьте интернет и попробуйте ещё раз.") }
+        try Self.beginKeyedRender(requestKey)
         let result = try await ServerAIClient(base: base).editPanorama(guide, prompt: prompt, references: references, requestKey: requestKey)
         track("live360_pano")
         registerMeaningfulAction()
-        // Лёгкая резкость по яркости: панорама растянута на всю комнату, без неё предметы вблизи выглядят мягкими.
-        let picture = Self.sharpened(result.image), title = "Рендер 360°".tr
+        let raw = result.image, title = "Рендер 360°".tr
+        // Резкость и уменьшение 4K‑панорамы — не на главном потоке (раньше прогулка на это время замирала).
+        let (picture, fitted) = await Task.detached(priority: .userInitiated) { RenderImages.panoramaFinish(raw) }.value
         Task.detached(priority: .utility) { MyFiles.add(picture, to: .walks, title: title) }
-        let width = picture.size.width * picture.scale
-        guard width > 4096 else { return picture }
-        let size = CGSize(width: 4096, height: (picture.size.height * picture.scale * 4096 / width).rounded())
-        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in picture.draw(in: CGRect(origin: .zero, size: size)) }
+        return fitted
     }
 
     /// Дорисовка невидимого на текстуре (пол «сверху»): ИИ закрашивает только пурпурные места.
     func textureFill(_ image: UIImage, prompt: String, requestKey: String? = nil) async throws -> UIImage {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Нужен сервер приложения.") }
+        try Self.beginKeyedRender(requestKey, step: .floor)
         return try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: "auto", requestKey: requestKey).image
     }
 
@@ -259,5 +259,29 @@ extension AppStore {
         let normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         guard let data = normalized.jpegData(compressionQuality: quality), data.count <= limit else { throw failure }
         return data
+    }
+}
+
+/// Обработка готовых рендеров вне главного потока (без привязки к AppStore).
+enum RenderImages {
+    private static let sharpenContext = CIContext()
+
+    static func sharpened(_ image: UIImage, amount: Double = 0.55) -> UIImage {
+        guard let cg = image.cgImage else { return image }
+        let input = CIImage(cgImage: cg)
+        guard let output = CIFilter(name: "CISharpenLuminance", parameters: [kCIInputImageKey: input, kCIInputSharpnessKey: amount])?.outputImage,
+              let result = sharpenContext.createCGImage(output, from: input.extent) else { return image }
+        return UIImage(cgImage: result)
+    }
+
+    /// Лёгкая резкость по яркости (панорама растянута на всю комнату — без неё предметы вблизи мягкие) и уменьшение
+    /// до 4096 px по ширине: чётко и без лишней памяти на iPhone. Возвращает (для «Моих файлов», для прогулки).
+    static func panoramaFinish(_ image: UIImage) -> (UIImage, UIImage) {
+        let picture = sharpened(image)
+        let width = picture.size.width * picture.scale
+        guard width > 4096 else { return (picture, picture) }
+        let size = CGSize(width: 4096, height: (picture.size.height * picture.scale * 4096 / width).rounded())
+        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
+        return (picture, UIGraphicsImageRenderer(size: size, format: format).image { _ in picture.draw(in: CGRect(origin: .zero, size: size)) })
     }
 }

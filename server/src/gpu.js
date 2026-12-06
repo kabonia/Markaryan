@@ -43,19 +43,38 @@ if (configured() && process.env.NODE_ENV !== 'test') {
   setInterval(check, 60_000).unref();
 }
 
-/** Одна команда привратника. input — файл на вход, output — файл для ответа, collect — вернуть ответ текстом. */
-export function ssh(command, { input, output, collect } = {}) {
+/** Сколько ждать команду привратника: файлы — до 10 минут, остальное — 2 минуты (зависшая команда не держит очередь). */
+export const sshTimeoutMs = ({ input, output } = {}) => (input || output ? 10 * 60_000 : 2 * 60_000);
+
+/**
+ * Одна команда привратника. input — файл на вход, output — файл для ответа, collect — вернуть ответ текстом.
+ * `timeoutMs` — общий срок команды: дольше — ssh завершается и команда падает с «timeout» (раньше зависшая команда
+ * останавливала всю очередь видеокарты навсегда).
+ */
+export function ssh(command, { input, output, collect, timeoutMs } = {}) {
   return new Promise((resolve, reject) => {
     const args = ['-i', process.env.GPU_KEY, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=20',
-      '-o', 'ServerAliveInterval=30', process.env.GPU_HOST, command];
+      '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=3', process.env.GPU_HOST, command];
     const child = spawn('ssh', args, { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    let timedOut = false;
+    // Срок вышел — ответ сразу, не дожидаясь, пока закроются потоки (их может держать дочерний процесс ssh).
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      reject(new Error(`gpu ${command.split(' ')[0]}: timeout`));
+    }, timeoutMs ?? sshTimeoutMs({ input, output }));
+    timer.unref?.();
     let text = '', error = '';
     if (input) fs.createReadStream(input).on('error', reject).pipe(child.stdin);
     if (output) child.stdout.pipe(fs.createWriteStream(output));
     else child.stdout.on('data', (d) => { if (collect) text += d; });
     child.stderr.on('data', (d) => { error += d; });
-    child.on('error', reject);
+    child.on('error', (failure) => { clearTimeout(timer); reject(failure); });
     child.on('close', (code) => {
+      clearTimeout(timer);
+      if (timedOut) return undefined;
       if (code === 0) { online = true; checkedAt = Date.now(); return resolve(text); }
       if (code === 255) { online = false; checkedAt = Date.now(); }   // ssh: нет связи с видеокартой
       reject(new Error(`gpu ${command.split(' ')[0]}: ${code} ${error.slice(0, 200)}`));
@@ -65,5 +84,5 @@ export function ssh(command, { input, output, collect } = {}) {
 
 /** Статус задания на видеокарте; не ответила — «неизвестно» (опрос повторится). */
 export async function status(id) {
-  try { return JSON.parse(await ssh(`status ${id}`, { collect: true })); } catch { return { stage: 'unknown', progress: 0 }; }
+  try { return JSON.parse(await ssh(`status ${id}`, { collect: true, timeoutMs: 60_000 })); } catch { return { stage: 'unknown', progress: 0 }; }
 }

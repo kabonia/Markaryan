@@ -1,0 +1,107 @@
+import Foundation
+
+// «История кредитов» и архив «Оплаченные»: разбор ответа сервера, статусы, фильтры, дни, итоги, «Открыть» → файл или архив.
+var failures = 0
+func check(_ c: Bool, _ m: String) { if !c { failures += 1; print("FAIL:", m) } }
+var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+
+let json = """
+{"operations":[
+ {"id":"a1","at":"2026-12-06T10:05:00.000Z","type":"spend","kind":"imageEdit","title":"Рендер 360°","credits":9,"refunded":0,"net":9,"status":"done","ref":"live360:k:1:pano","subject":"live360","units":{"resolution":"4K"}},
+ {"id":"a2","at":"2026-12-06T10:00:00.000Z","type":"spend","kind":"imageEdit","title":"Фото‑рендер","credits":4,"refunded":4,"net":0,"status":"failed"},
+ {"id":"a3","at":"2026-12-06T09:00:00.000Z","type":"spend","kind":"smeta","title":"Квартира на Ленина","credits":26,"refunded":10,"net":16,"status":"partly_refunded","ref":"job-1"},
+ {"id":"a4","at":"2026-12-05T20:00:00.000Z","type":"spend","kind":"smeta","title":"Смета по документам","credits":0,"refunded":0,"net":0,"status":"running","ref":"job-2","pack":{"smeta":1}},
+ {"id":"helper-2026-12-05","at":"2026-12-05T08:00:00.000Z","type":"spend","kind":"helper","title":"Помощник","credits":0,"refunded":0,"net":0,"status":"done","free":true,"count":7},
+ {"id":"a6","at":"2026-12-04T12:00:00Z","type":"spend","kind":"json","title":"Дизайн‑концепция","credits":7,"refunded":2,"net":5,"status":"done"},
+ {"id":"grant-tx","at":"2026-12-01T00:10:00.000Z","type":"topup","kind":"purchase","title":"100 кредитов","product":"credits_100","credits":100,"refunded":0,"net":100,"status":"done"},
+ {"id":"revoke-tx","at":"2026-11-20T00:10:00.000Z","type":"topup","kind":"revoke","title":"Возврат покупки","credits":-100,"refunded":0,"net":-100,"status":"refunded"}
+],"next":"2026-11-20T00:10:00.000Z","month":{"from":"2026-12-01T00:00:00.000Z","spent":30,"returned":16,"added":100},"balance":64}
+"""
+let page = try! JSONDecoder().decode(CreditHistoryPage.self, from: Data(json.utf8))
+let ops = page.operations
+check(ops.count == 8 && page.balance == 64 && page.month?.returned == 16 && page.next != nil, "decode page")
+check(ops[0].date == Date(timeIntervalSince1970: 1_796_551_500), "date with fraction \(ops[0].date.timeIntervalSince1970)")
+check(ops[5].date != .distantPast, "date without fraction")
+check(ops[0].units?.resolution == "4K", "units")
+
+// Названия, значки, палитры.
+check(CreditHistory.title(ops[0]) == "Рендер 360°", "title 360")
+check(CreditHistory.title(ops[1]) == "Фото‑рендер", "title render")
+check(CreditHistory.title(ops[2]) == "Квартира на Ленина", "own smeta title")
+check(CreditHistory.title(ops[3]) == "Смета по документам", "default smeta title")
+check(CreditHistory.title(ops[6]) == "100 кредитов", "purchase title")
+check(CreditHistory.symbol(ops[0]) == "pano.fill" && CreditHistory.palette(ops[0]) == "teal", "360 tile")
+let palettes: Set<String> = ["blue", "orange", "violet", "green", "pink", "teal", "amber", "slate"]
+check(ops.allSatisfy { palettes.contains(CreditHistory.palette($0)) }, "palette names")
+
+// Статусы и суммы.
+check(CreditHistory.badge(ops[0]) == .done, "badge done")
+check(CreditHistory.badge(ops[1]) == .failed(returned: 4), "badge failed")
+check(CreditHistory.badge(ops[2]) == .partly(returned: 10), "badge partly")
+check(CreditHistory.badge(ops[3]) == .running, "badge running")
+check(CreditHistory.badge(ops[5]) == .cheaper(returned: 2), "badge cheaper")
+check(CreditHistory.badge(ops[7]) == .purchaseRefunded, "badge revoke")
+check(CreditHistory.amount(ops[0]) == .spent(9), "amount spent")
+check(CreditHistory.amount(ops[3]) == .pack(extra: 0), "amount pack")
+check(CreditHistory.amount(ops[4]) == .free(count: 7), "amount free")
+check(CreditHistory.amount(ops[6]) == .added(100), "amount added")
+
+// Фильтры.
+check(ops.filter { CreditFilter.running.matches($0) }.map(\.id) == ["a4"], "filter running")
+check(ops.filter { CreditFilter.refunds.matches($0) }.map(\.id) == ["a2", "a3", "a6", "revoke-tx"], "filter refunds")
+check(ops.filter { CreditFilter.purchases.matches($0) }.map(\.id) == ["grant-tx", "revoke-tx"], "filter purchases")
+check(ops.filter { CreditFilter.all.matches($0) }.count == 8, "filter all")
+
+// Дни и итоги.
+let days = CreditHistory.byDay(ops, calendar: cal)
+check(days.count == 5 && days[0].operations.map(\.id) == ["a1", "a2", "a3"], "by day")
+let now = CreditHistory.date("2026-12-06T12:00:00Z")!
+let totals = CreditHistory.monthTotals(ops, now: now, calendar: cal)
+check(totals.spent == 30 && totals.returned == 16, "month totals \(totals)")
+let more = try! JSONDecoder().decode(CreditHistoryPage.self, from: Data("""
+{"operations":[{"id":"a6","at":"2026-12-04T12:00:00Z","type":"spend","kind":"json","title":"x","credits":7,"refunded":2,"net":5,"status":"done"},
+{"id":"b1","at":"2026-11-01T12:00:00Z","type":"spend","kind":"chat","title":"x","credits":2,"refunded":0,"net":2,"status":"done"}],"next":null}
+""".utf8))
+let merged = CreditHistory.merge(ops, more.operations)
+check(merged.count == 9 && merged.last?.id == "b1" && more.next == nil && more.month == nil, "merge pages")
+
+// «Открыть»: куда и какой файл.
+check(CreditHistory.target(ops[0]) == .file(section: "walks", window: 1200), "target 360")
+check(CreditHistory.target(ops[1]) == .none, "failed has no result")
+check(CreditHistory.target(ops[2]) == .smeta(id: "job-1"), "target smeta")
+check(CreditHistory.target(ops[4]) == .helper, "target helper")
+check(CreditHistory.target(ops[5]) == .tab(2), "target design")
+check(CreditHistory.target(ops[6]) == .none, "purchase no target")
+let t0 = ops[0].date
+let files = [CreditLocalFile(id: "early", section: "walks", date: t0 - 600),
+             CreditLocalFile(id: "pano", section: "walks", date: t0 + 70),
+             CreditLocalFile(id: "late", section: "walks", date: t0 + 5000),
+             CreditLocalFile(id: "render", section: "renders", date: t0 + 30)]
+check(CreditHistory.match(ops[0], in: files)?.id == "pano", "match nearest after")
+check(CreditHistory.match(ops[0], in: files, taken: ["pano"]) == nil, "taken")
+var two = ops[0]; two.id = "a0"; two.at = "2026-12-06T10:04:00.000Z"
+let all = CreditHistory.matchAll([ops[0], two], files: files + [CreditLocalFile(id: "pano0", section: "walks", date: t0 - 30)])
+check(all["a0"]?.id == "pano0" && all["a1"]?.id == "pano", "match all distinct \(all)")
+
+// Архив «Оплаченные».
+let dir = FileManager.default.temporaryDirectory.appendingPathComponent("paid-archive-\(UUID().uuidString)")
+PaidArchive.rootOverride = dir
+let src = FileManager.default.temporaryDirectory.appendingPathComponent("pano-\(UUID().uuidString).jpg")
+try! Data("jpeg".utf8).write(to: src)
+let kept = PaidArchive.keep(kind: "live360", title: "Рендер 360°", ref: "live360:k:1:pano", files: [src], projectName: "Дом", createdAt: t0 + 70)
+check(kept != nil && FileManager.default.fileExists(atPath: src.path), "keep copies")
+let again = PaidArchive.keep(kind: "live360", title: "Рендер 360°", ref: "live360:k:1:pano", files: [src])
+check(again?.id == kept?.id && again?.files.count == 2, "same ref → same item")
+check(PaidArchive.list().count == 1 && PaidArchive.files(PaidArchive.list()[0]).count == 2, "list + files")
+check(PaidArchive.find(kind: PaidArchive.kind(for: ops[0]), ref: ops[0].ref, near: t0, window: 1200)?.id == kept?.id, "find by ref")
+let moved = PaidArchive.keep(kind: "imageEdit", title: "Фото‑рендер", files: [src], createdAt: t0 + 100, move: true)
+check(moved != nil && !FileManager.default.fileExists(atPath: src.path), "move")
+var render = ops[0]; render.subject = nil; render.ref = nil
+check(PaidArchive.find(kind: PaidArchive.kind(for: render), ref: nil, near: t0, window: 1200)?.id == moved?.id, "find by time")
+check(PaidArchive.find(kind: "imageEdit", ref: nil, near: t0 + 3600, window: 1200) == nil, "outside window")
+check(PaidArchive.keep(kind: "x", title: "x", files: [src]) == nil, "nothing to keep")
+PaidArchive.delete(kept!.id)
+check(PaidArchive.list().map(\.id) == [moved!.id] && !FileManager.default.fileExists(atPath: PaidArchive.folder(kept!.id).path), "delete")
+try? FileManager.default.removeItem(at: dir)
+
+print(failures == 0 ? "credits history tests OK" : "FAILED \(failures)"); exit(failures == 0 ? 0 : 1)

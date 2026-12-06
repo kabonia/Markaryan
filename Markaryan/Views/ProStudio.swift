@@ -185,6 +185,9 @@ struct ProStudioView: View {
         let id = UUID()
         var plan: FloorPlan?
         var apartment: Apartment?
+        /// Дом в несколько этажей: прогулка по всему дому, начиная с этажа `level`.
+        var house: WalkHouse? = nil
+        var level: Int = 0
     }
     private struct OpeningsTarget: Identifiable { let id: FloorPlan.ID }
     private struct StudioShareItem: Identifiable { let id = UUID(); let items: [Any] }
@@ -464,7 +467,7 @@ extension ProStudioView {
 
     private var inside3DTools: some View {
         HStack(alignment: .top) {
-            StudioPresetColumn(studio: studio)
+            if studio.wholeHouse { StudioHouseColumn(studio: studio) } else { StudioPresetColumn(studio: studio) }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 8) {
                 StudioLightCard(hour: $studio.daylightHour, range: 6...23)
@@ -659,6 +662,8 @@ extension ProStudioView {
     private func fitView() {
         if studio.mode == .plan {
             fitToken += 1
+        } else if studio.mode == .inside, studio.wholeHouse {
+            studio.enterHouse(studio.housePreset)
         } else if studio.mode == .inside {
             studio.applyCamera(studio.cameraPreset ?? .corner)
         } else if let twin = studio.twin {
@@ -682,7 +687,9 @@ extension ProStudioView {
         let area = studio.rooms.reduce(0) { $0 + $1.plan.area }
         let rooms = Self.rooms(studio.rooms.count) + " · " + String(format: "%@ м²", ProStudioController.metres(area, digits: 0))
         guard studio.levels.count > 1, let index = studio.levels.firstIndex(of: studio.level) else { return rooms }
-        return String(format: "Этаж %lld".tr, index + 1) + " · " + rooms
+        let floor = String(format: "Этаж %lld".tr, index + 1)
+        if studio.wholeHouse, studio.mode == .inside { return "Весь дом".tr + " · " + floor + " · " + rooms }
+        return floor + " · " + rooms
     }
 
     // MARK: Строка режимов: слои и этажи, 2D | 3D | Снаружи, прогулка
@@ -714,6 +721,10 @@ extension ProStudioView {
     private var modeBinding: Binding<ProStudioController.Mode> {
         Binding(get: { studio.mode }, set: { mode in
             Haptics.selection()
+            // «Весь дом» — в 3D; план правится по этажам: подсказываем, какой этаж открыт.
+            if mode == .plan, studio.wholeHouse, let index = studio.levels.firstIndex(of: studio.level) {
+                studio.toast = String(format: "План этажа %lld — правка по этажам. Весь дом — в 3D".tr, index + 1)
+            }
             withAnimation(modeAnimation) { studio.mode = mode }
         })
     }
@@ -730,7 +741,8 @@ extension ProStudioView {
     private var layersMenu: some View {
         Menu {
             if studio.levels.count > 1 {
-                Picker(selection: Binding(get: { studio.level }, set: { setLevel($0) })) {
+                Picker(selection: Binding(get: { studio.wholeHouse ? Self.wholeHouseTag : studio.level }, set: { pickLevel($0) })) {
+                    Label("Весь дом", systemImage: "house.fill").tag(Self.wholeHouseTag)
                     ForEach(Array(studio.levels.enumerated()), id: \.element) { index, level in
                         Text(String(format: "Этаж %lld".tr, index + 1)).tag(level)
                     }
@@ -750,7 +762,7 @@ extension ProStudioView {
             Button { fitView() } label: { Label("Вписать план", systemImage: "scope") }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "square.3.layers.3d").font(.system(size: 14, weight: .semibold))
+                Image(systemName: studio.wholeHouse ? "house.fill" : "square.3.layers.3d").font(.system(size: 14, weight: .semibold))
                 if wideLayout || studio.levels.count > 1 {
                     Text(layersTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
@@ -765,7 +777,26 @@ extension ProStudioView {
 
     private var layersTitle: String {
         guard studio.levels.count > 1, let index = studio.levels.firstIndex(of: studio.level) else { return "Слои".tr }
+        if studio.wholeHouse, studio.mode == .inside { return "Весь дом".tr }
         return String(format: "Этаж %lld".tr, index + 1)
+    }
+
+    /// Метка «Весь дом» в выборе этажа (этажи — 0, 1, 2…; подвал — −1).
+    private static let wholeHouseTag = Int.min
+
+    /// Выбор в «Этаж»: весь дом — в 3D со всеми этажами; этаж — правка этажа (и выход из «Весь дом»).
+    private func pickLevel(_ value: Int) {
+        if value == Self.wholeHouseTag {
+            Haptics.selection()
+            if studio.mode == .plan { studio.toast = "Весь дом — в 3D. План правится по этажам".tr }
+            withAnimation(modeAnimation) { studio.enterHouse(.outside) }
+            return
+        }
+        if studio.wholeHouse {
+            studio.exitHouse()
+            if value == studio.level { Haptics.selection(); return }
+        }
+        setLevel(value)
     }
 
     private func setLevel(_ level: Int) {
@@ -991,6 +1022,16 @@ extension ProStudioView {
             if let proposal = room.proposal { plan.proposals = [proposal] }
             return plan
         }
+        // Дом в несколько этажей: прогулка по всему дому — с этажа, который открыт; между этажами — по лестнице.
+        if studio.levels.count > 1, let first = studio.plans.first {
+            var all = studio.plans
+            for plan in plans { if let i = all.firstIndex(where: { $0.id == plan.id }) { all[i] = plan } }
+            let apartment = Apartment(id: first.apartmentID ?? first.id, name: studio.title, rooms: all)
+            if let house = WalkHouse(apartment: apartment) {
+                walk = StudioWalkTarget(plan: nil, apartment: apartment, house: house, level: studio.level)
+                return
+            }
+        }
         if plans.count > 1 {
             let id = plans[0].apartmentID ?? plans[0].id
             walk = StudioWalkTarget(plan: nil, apartment: Apartment(id: id, name: studio.title, rooms: plans))
@@ -1001,7 +1042,9 @@ extension ProStudioView {
     }
 
     @ViewBuilder private func walkView(_ target: StudioWalkTarget) -> some View {
-        if let apartment = target.apartment {
+        if let house = target.house {
+            WalkHouseView(house: house, title: target.apartment?.name ?? studio.title, level: target.level)
+        } else if let apartment = target.apartment {
             WalkthroughView(apartment: apartment)
         } else if let plan = target.plan {
             WalkthroughView(plan: plan)
@@ -1668,10 +1711,14 @@ extension ProStudioView {
         }
         guard let base else { studio.toast = "Не удалось снять 3D для рендера.".tr; return }
         renderBusy = true
+        // Ключ задачи на каждое нажатие: связь оборвалась или приложение свернули — повтор отдаёт готовый кадр с сервера.
+        let key = "render:studio-\(UUID().uuidString.prefix(8)):0"
         Task {
             defer { renderBusy = false }
             do {
-                let result = try await store.photorealRender(base, prompt: prompt, references: references)
+                let result = try await RenderRetry.run {
+                    try await store.photorealRender(base, prompt: prompt, references: references, requestKey: key)
+                }
                 withAnimation(.easeInOut(duration: 0.35)) { render = result.image }
                 Haptics.success()
             } catch {

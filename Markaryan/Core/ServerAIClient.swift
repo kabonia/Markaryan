@@ -141,8 +141,8 @@ struct ServerAIClient: AIEngine {
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
-        configuration.timeoutIntervalForRequest = 300 // each request sets its own wait; renders may need up to 5 minutes
-        configuration.timeoutIntervalForResource = 330
+        configuration.timeoutIntervalForRequest = 300 // each request sets its own wait; a render answers within 4–5 minutes
+        configuration.timeoutIntervalForResource = 300
         return URLSession(configuration: configuration)
     }()
 
@@ -300,7 +300,8 @@ struct ServerAIClient: AIEngine {
         let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
         let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        guard let jpeg = resized.jpegData(compressionQuality: 0.92) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        // 0,88: эскиз 3D — ровные заливки, на глаз без разницы с 0,92, а файл на четверть меньше (быстрее по мобильной сети).
+        guard let jpeg = resized.jpegData(compressionQuality: 0.88) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
         let shape = Self.shape(of: image)
         var body: [String: Any] = ["image": jpeg.base64EncodedString(), "prompt": prompt + MaterialReference.prompt(references), "engine": engine, "size": shape.size, "aspectRatio": shape.ratio]
         // The client's own materials and products go as extra reference pictures after the scene.
@@ -309,8 +310,8 @@ struct ServerAIClient: AIEngine {
         if let prefer { body["prefer"] = prefer }
         // Ключ задачи (кадр прогулки, ракурс дома): ответ потерялся — повтор сервер отдаёт готовым и бесплатно.
         if let requestKey { body["requestKey"] = requestKey }
-        // Seedream takes about two minutes for a frame, a fallback after it a bit more.
-        let json = try await post("v1/ai/image-edit", body, timeout: 300)
+        // Сервер укладывает кадр со всеми запасными движками в 4 минуты — ждём чуть дольше, чтобы его ответ дошёл.
+        let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? engine
         return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
@@ -323,13 +324,13 @@ struct ServerAIClient: AIEngine {
         let size = CGSize(width: max(1, (image.size.width * image.scale * scale).rounded()), height: max(1, (image.size.height * image.scale * scale).rounded()))
         let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        guard let jpeg = resized.jpegData(compressionQuality: 0.9) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        guard let jpeg = resized.jpegData(compressionQuality: 0.86) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
         var body: [String: Any] = ["image": jpeg.base64EncodedString(), "prompt": prompt + MaterialReference.prompt(references), "engine": "auto",
                                    "size": "3072x1317", "aspectRatio": "21:9", "resolution": "4K"]
         let samples = references.filter(\.ready).compactMap { $0.jpeg?.base64EncodedString() }
         if !samples.isEmpty { body["references"] = samples }
         if let requestKey { body["requestKey"] = requestKey }
-        let json = try await post("v1/ai/image-edit", body, timeout: 300)
+        let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? "auto"
         return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
@@ -355,21 +356,151 @@ struct ServerAIClient: AIEngine {
     }
 }
 
-/// Кадр с повтором: связь оборвалась (приложение свернули, пропала сеть) — дождаться возврата в приложение и повторить
-/// с тем же ключом задачи: готовый кадр сервер отдаёт из кэша сразу и бесплатно.
+// MARK: - Кадр рендера: срок, остановка, повтор, возврат из фона, этапы на плашке задачи
+
+/// Почему кадр остановлен — понятный текст и что делать.
+enum RenderStop: LocalizedError, Equatable {
+    case cancelled, timedOut, lostInBackground
+    var errorDescription: String? {
+        switch self {
+        case .cancelled: return "Рендер остановлен. Готовое сохранено — запустите ещё раз, продолжим с того же места.".tr
+        case .timedOut: return "ИИ рисует дольше 5 минут — остановили. Нажмите ещё раз: готовое сохранено, продолжим с того же места.".tr
+        case .lostInBackground: return "Связь прервалась, пока приложение было свёрнуто.".tr
+        }
+    }
+}
+
+/// Текущий кадр для сторожа и плашки: ключ задачи, кадр и его название. Запрос с ключом задачи
+/// (`AppStore.photorealRender(requestKey:)`) сам сообщает их, если экран не сказал заранее.
+final class RenderContext: @unchecked Sendable {
+    @TaskLocal static var current: RenderContext?
+    var job: String?
+    var item: String?
+    var title: String
+
+    init(job: String?, item: String?, title: String) {
+        self.job = job
+        self.item = item
+        self.title = title
+    }
+
+    /// Запрос с ключом задачи: запомнить задачу и кадр («Кадр 3»), если их ещё не знали.
+    func adopt(requestKey: String?) {
+        guard let requestKey else { return }
+        if job == nil { job = RenderJobKey.job(requestKey: requestKey) }
+        if item == nil { item = RenderJobKey.item(requestKey: requestKey) }
+        if title.isEmpty, let item, let index = Int(item) { title = String(format: "Кадр %lld".tr, index + 1) }
+    }
+}
+
+/// Остановленные с плашки задачи и этапы кадров на плашке.
+@MainActor enum RenderJobs {
+    private static var stopped: Set<String> = []
+
+    static func stop(_ job: String) { stopped.insert(job) }
+    /// Задачу запустили снова — её кадры больше не остановлены.
+    static func clear(_ job: String) { stopped.remove(job) }
+    static func isStopped(_ job: String?) -> Bool { job.map(stopped.contains) ?? false }
+
+    /// Этап кадра на плашку его задачи; nil — кадр больше не рисуется.
+    static func report(_ context: RenderContext?, _ step: RenderStep?) {
+        guard let context, let job = context.job, let item = context.item else { return }
+        LiveProgress.shared.renderStage(job: job, item: item, title: context.title, step: step)
+    }
+}
+
+private final class RenderBox<T> { var result: Result<T, Error>? }
+@MainActor private final class RenderWatch {
+    var clock: RenderClock
+    var stop: RenderStop?
+    init(limit: TimeInterval) { clock = RenderClock(limit: limit) }
+}
+
+/// Кадр с повтором и сроком (правила — `RenderPolicy`, проверены тестами):
+/// — общий срок `limit` активного времени (в фоне не идёт): вышел — понятная ошибка, а не вечное ожидание;
+/// — «Остановить» на плашке задачи — запрос в пути отменяется сразу;
+/// — связь оборвалась — пауза и повтор; приложение свернули — дождаться возврата и повторить сразу;
+/// повтор идёт с тем же ключом задачи: готовый кадр сервер отдаёт из кэша бесплатно, рисующийся — ждёт тот же рендер.
+/// `job`/`item`/`title` — задача и кадр, если экран знает их заранее (иначе их сообщит запрос с ключом);
+/// `track` — показывать «готово»/ошибку кадра на плашке (экран, который сам ведёт этапы кадра, ставит false).
 enum RenderRetry {
-    @MainActor static func run<T>(attempts: Int = 3, _ make: () async throws -> T) async throws -> T {
-        var last: Error?
-        for attempt in 0..<attempts {
-            do { return try await make() } catch {
-                last = error
-                guard error is URLError, attempt < attempts - 1, !Task.isCancelled else { break }
-                while UIApplication.shared.applicationState != .active, !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+    @MainActor static func run<T>(attempts: Int = RenderPolicy.attempts, limit: TimeInterval = RenderPolicy.jobLimit,
+                                  job: String? = nil, item: String? = nil, title: String = "", track: Bool = true,
+                                  _ make: @escaping @MainActor () async throws -> T) async throws -> T {
+        let context = RenderContext(job: job, item: item, title: title)
+        let watch = RenderWatch(limit: limit)
+        var failed = 0
+        while true {
+            if RenderJobs.isStopped(context.job) {
+                if track { RenderJobs.report(context, nil) }
+                throw RenderStop.cancelled
+            }
+            let box = RenderBox<T>()
+            watch.stop = nil
+            let worker = Task { @MainActor in
+                await RenderContext.$current.withValue(context) {
+                    do { box.result = .success(try await make()) } catch { box.result = .failure(error) }
                 }
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+            let dog = Task { @MainActor in await RenderRetry.watchdog(watch, context: context, worker: worker) }
+            await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+            dog.cancel()
+            if case .success(let value)? = box.result {
+                if track { RenderJobs.report(context, .done) }
+                return value
+            }
+            var error: Error = CancellationError()
+            if case .failure(let thrown)? = box.result { error = thrown }
+            if Task.isCancelled {
+                if track { RenderJobs.report(context, nil) }
+                throw CancellationError()
+            }
+            let failure = classify(error, stop: watch.stop)
+            guard case .retry(let pause) = RenderPolicy.decide(failure, attempt: failed, attempts: attempts, active: watch.clock.active, limit: limit) else {
+                if track { RenderJobs.report(context, nil) }
+                if failure == .lostInBackground { throw RenderStop.timedOut }
+                if let stop = watch.stop { throw stop }
+                throw error
+            }
+            if failure == .transport { failed += 1 }
+            // Свернули приложение — ждём возвращения (срок в фоне не идёт), потом повтор с тем же ключом.
+            if UIApplication.shared.applicationState != .active { RenderJobs.report(context, .waiting) }
+            while UIApplication.shared.applicationState != .active, !Task.isCancelled, !RenderJobs.isStopped(context.job) {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            RenderJobs.report(context, .retrying)
+            if pause > 0 { try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000)) }
+        }
+    }
+
+    /// Сторож попытки: раз в секунду — не остановили ли задачу, не вышел ли срок, не вернулись ли из долгого фона.
+    @MainActor private static func watchdog(_ watch: RenderWatch, context: RenderContext, worker: Task<Void, Never>) async {
+        var last = Date()
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if Task.isCancelled { return }
+            let now = Date()
+            let dt = now.timeIntervalSince(last)
+            last = now
+            if RenderJobs.isStopped(context.job) { watch.stop = .cancelled; worker.cancel(); return }
+            switch watch.clock.tick(dt, appActive: UIApplication.shared.applicationState == .active) {
+            case .expired: watch.stop = .timedOut; worker.cancel(); return
+            case .resumed: watch.stop = .lostInBackground; worker.cancel(); return
+            case .running: continue
             }
         }
-        throw last ?? CancellationError()
+    }
+
+    @MainActor private static func classify(_ error: Error, stop: RenderStop?) -> RenderPolicy.Failure {
+        switch stop {
+        case .cancelled?: return .cancelled
+        case .timedOut?: return .timedOut
+        case .lostInBackground?: return .lostInBackground
+        case nil: break
+        }
+        if let stop = error as? RenderStop { return stop == .cancelled ? .cancelled : stop == .timedOut ? .timedOut : .lostInBackground }
+        guard let url = error as? URLError, url.code != .cancelled else { return error is CancellationError ? .cancelled : .server }
+        // Обрыв, пока приложение свёрнуто, — не неудачная попытка: вернёмся и повторим.
+        return UIApplication.shared.applicationState == .active ? .transport : .lostInBackground
     }
 }

@@ -12,8 +12,17 @@ import SceneKit
         let glow: [SCNMaterial]
         /// Свет у входа и на террасе — включается вечером.
         let lamps: SCNNode
-        /// Высота карниза (низ кровли), м.
+        /// Высота карниза (низ кровли), м; у дома в несколько этажей — верх фасада первого этажа.
         let eave: Double
+        /// Фасады этажей по порядку (первый, затем верхние): каждый — на отметке пола своего этажа.
+        var floors: [SCNNode] = []
+    }
+
+    /// Этаж над первым: его комнаты и стены в общих координатах дома и отметка пола, м.
+    struct Level {
+        let map: WalkMap
+        let bodies: [WallBody]?
+        let base: Double
     }
 
     // MARK: Простые детали
@@ -156,7 +165,7 @@ import SceneKit
 
     // MARK: Сборка
 
-    static func build(map: WalkMap, bodies: [WallBody]?, site: WalkSite) -> Built {
+    static func build(map: WalkMap, bodies: [WallBody]?, site: WalkSite, upper: [Level] = []) -> Built {
         let root = SCNNode()
         root.name = "walkExterior"
         func add(_ node: SCNNode?) { if let node { root.addChildNode(node) } }
@@ -187,13 +196,17 @@ import SceneKit
 
         let thickness = WalkSite.wallThickness
         let heights = map.rooms.map { max(2.2, min($0.plan.ceilingHeight, 8)) }
-        let eave = (heights.max() ?? 2.7) + 0.3
-
-        // 1. Фасад: «рубашка» по наружной грани стен — штукатурка, у входа — деревянные рейки, внизу — цоколь.
-        func outside(_ a: PlanPoint, _ b: PlanPoint, _ outward: PlanPoint) -> Bool {
-            let middle = (a + b) * 0.5
-            return map.room(at: middle + outward * 0.45) == nil && map.room(at: middle + outward * 0.9) == nil
+        // Дом в несколько этажей: фасад первого этажа — до пола второго, над каждым этажом — плоская кровля
+        // (где над ним нет комнат), вокруг — тот же участок. Один этаж — как раньше, двускатная кровля.
+        let stacked = !upper.isEmpty
+        let flatRoof = material(0.46, 0.46, 0.45, roughness: 0.95)
+        let eave = stacked ? (upper.first?.base ?? (heights.max() ?? 2.7) + 0.3) : (heights.max() ?? 2.7) + 0.3
+        var houseBox = site.house
+        for level in upper {
+            let b = level.map.bounds
+            houseBox = (min(houseBox.minX, b.minX), min(houseBox.minY, b.minY), max(houseBox.maxX, b.maxX), max(houseBox.maxY, b.maxY))
         }
+
         func atEntrance(_ a: PlanPoint, _ b: PlanPoint, _ outward: PlanPoint) -> Bool {
             guard outward.dot(site.out) > 0.9 else { return false }
             let middle = (a + b) * 0.5
@@ -201,120 +214,186 @@ import SceneKit
             let sideways = (middle - site.terraceCenter).dot(site.along)
             return abs(forward - thickness) < 0.45 && abs(sideways) < site.terraceWidth / 2 + 0.3
         }
-        func skin(_ a: PlanPoint, _ b: PlanPoint, _ outward: PlanPoint, from bottom: Double, to top: Double, wood entrance: Bool, extend: Double = 0.035) {
-            let length = a.distance(to: b)
-            guard length > 0.02, top - bottom > 0.01 else { return }
-            let unit = (b - a) * (1 / length)
-            let start = a - unit * extend, end = b + unit * extend
-            let shell = quad(start, end, outward, 0, 0.035)
-            add(Room3DBuilder.meterPrism(shell, from: CGFloat(bottom), to: CGFloat(top), material: entrance ? cladding : plaster))
-            if bottom < 0.1 {
-                add(prism(quad(start, end, outward, 0, 0.06), from: -0.06, to: min(top, 0.42), plinth))
-            }
-        }
         var bushSpots: [(point: PlanPoint, outward: PlanPoint)] = []
-        for (index, room) in map.rooms.enumerated() {
-            let body = bodies.flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? WallBody(plan: room.plan)
-            let wallHeight = heights[index]
-            for piece in body.pieces where !piece.shared {
-                let a = piece.outerStart, b = piece.outerEnd
-                guard outside(a, b, piece.outward) else { continue }
-                let entrance = atEntrance(a, b, piece.outward)
-                skin(a, b, piece.outward, from: -0.06, to: eave, wood: entrance)
-                // Кусты вдоль глухих стен — через каждые ~2 м.
+        var floorNodes: [SCNNode] = []
+
+        /// 1. Фасад этажа: «рубашка» по наружной грани стен — штукатурка, у входа — деревянные рейки, внизу — цоколь.
+        /// Всё — в своём узле на отметке пола этажа (`base`), высоты — от пола этажа; `top` — верх фасада этажа.
+        func facade(_ floorMap: WalkMap, _ floorBodies: [WallBody]?, base: Double, top eaveTop: Double, above: WalkMap?, roofed: Bool) {
+            let ground = base == 0
+            let node = SCNNode()
+            node.name = "walkFacade-\(floorNodes.count)"
+            node.position.y = Float(base)
+            root.addChildNode(node)
+            floorNodes.append(node)
+            func put(_ child: SCNNode?) { if let child { node.addChildNode(child) } }
+            let floorHeights = floorMap.rooms.map { max(2.2, min($0.plan.ceilingHeight, 8)) }
+            let bottomEdge = ground ? -0.06 : -HouseStack.slab
+            func outside(_ a: PlanPoint, _ b: PlanPoint, _ outward: PlanPoint) -> Bool {
+                let middle = (a + b) * 0.5
+                return floorMap.room(at: middle + outward * 0.45) == nil && floorMap.room(at: middle + outward * 0.9) == nil
+            }
+            /// Над стеной нет комнаты следующего этажа: по верху фасада — тёмный отлив парапета.
+            func exposed(_ a: PlanPoint, _ b: PlanPoint, _ outward: PlanPoint) -> Bool {
+                guard let above else { return true }
+                return above.room(at: (a + b) * 0.5 - outward * 0.3) == nil
+            }
+            func skin(_ a: PlanPoint, _ b: PlanPoint, _ outward: PlanPoint, from bottom: Double, to top: Double, wood entrance: Bool, extend: Double = 0.035) {
                 let length = a.distance(to: b)
-                if length > 1.6, !entrance {
-                    let count = max(1, Int(length / 2.1))
-                    for k in 0..<count {
-                        let t = (Double(k) + 0.5) / Double(count)
-                        let onWall: PlanPoint = a + (b - a) * t
-                        bushSpots.append((onWall + piece.outward * 0.5, piece.outward))
-                    }
+                guard length > 0.02, top - bottom > 0.01 else { return }
+                let unit = (b - a) * (1 / length)
+                let start = a - unit * extend, end = b + unit * extend
+                let shell = quad(start, end, outward, 0, 0.035)
+                put(Room3DBuilder.meterPrism(shell, from: CGFloat(bottom), to: CGFloat(top), material: entrance ? cladding : plaster))
+                if ground, bottom < 0.1 {
+                    put(prism(quad(start, end, outward, 0, 0.06), from: -0.06, to: min(top, 0.42), plinth))
                 }
             }
-            for gap in body.gaps {
-                let s = gap.outerStart, e = gap.outerEnd
-                let width = s.distance(to: e)
-                guard width > 0.2, outside(s, e, gap.outward) else { continue }
-                let unit = (e - s) * (1 / width)
-                let o = gap.outward
-                let opening = gap.opening
-                let entrance = atEntrance(s, e, o)
-                var sill = 0.0
-                var top = 2.05
-                switch opening.kind {
-                case .window:
-                    sill = min(max(0, opening.elevation ?? 0.85), wallHeight - 0.15)
-                    top = min(opening.height > 0.3 ? sill + opening.height : 2.2, wallHeight - 0.1)
-                case .door:
-                    top = min(opening.height > 1.5 ? opening.height : 2.05, wallHeight - 0.05)
-                case .opening:
-                    top = min(opening.height > 1.5 ? opening.height : 2.1, wallHeight - 0.05)
-                case .wall:
-                    continue
+            for (index, room) in floorMap.rooms.enumerated() {
+                let body = floorBodies.flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? WallBody(plan: room.plan)
+                let wallHeight = floorHeights[index]
+                for piece in body.pieces where !piece.shared {
+                    let a = piece.outerStart, b = piece.outerEnd
+                    guard outside(a, b, piece.outward) else { continue }
+                    let entrance = ground && atEntrance(a, b, piece.outward)
+                    skin(a, b, piece.outward, from: bottomEdge, to: eaveTop, wood: entrance)
+                    if stacked, exposed(a, b, piece.outward) {
+                        let reach: PlanPoint = (b - a) * (0.04 / max(0.05, a.distance(to: b)))
+                        let band = quad(a - reach, b + reach, piece.outward, -0.02, 0.07)
+                        put(prism(band, from: eaveTop - 0.02, to: eaveTop + 0.1, fascia))
+                    }
+                    // Кусты вдоль глухих стен первого этажа — через каждые ~2 м.
+                    let length = a.distance(to: b)
+                    if ground, length > 1.6, !entrance {
+                        let count = max(1, Int(length / 2.1))
+                        for k in 0..<count {
+                            let t = (Double(k) + 0.5) / Double(count)
+                            let onWall: PlanPoint = a + (b - a) * t
+                            bushSpots.append((onWall + piece.outward * 0.5, piece.outward))
+                        }
+                    }
                 }
-                if sill > 0.02 { skin(s, e, o, from: -0.06, to: sill, wood: entrance, extend: 0) }
-                skin(s, e, o, from: top, to: eave, wood: entrance, extend: 0)
-                // Наличники: стойки, перемычка, отлив под окном, импост у широкого окна.
-                let jamb: PlanPoint = unit * 0.07
-                add(prism(quad(s, s + jamb, o, 0, 0.06), from: sill, to: top, trim))
-                add(prism(quad(e - jamb, e, o, 0, 0.06), from: sill, to: top, trim))
-                add(prism(quad(s, e, o, 0, 0.06), from: top - 0.07, to: top, trim))
-                if opening.kind == .window {
-                    if sill > 0.1 {
-                        let lip: PlanPoint = unit * 0.05
-                        add(prism(quad(s - lip, e + lip, o, 0, 0.11), from: sill - 0.05, to: sill, trim))
+                for gap in body.gaps {
+                    let s = gap.outerStart, e = gap.outerEnd
+                    let width = s.distance(to: e)
+                    guard width > 0.2, outside(s, e, gap.outward) else { continue }
+                    let unit = (e - s) * (1 / width)
+                    let o = gap.outward
+                    let opening = gap.opening
+                    let entrance = ground && atEntrance(s, e, o)
+                    var sill = 0.0
+                    var top = 2.05
+                    switch opening.kind {
+                    case .window:
+                        sill = min(max(0, opening.elevation ?? 0.85), wallHeight - 0.15)
+                        top = min(opening.height > 0.3 ? sill + opening.height : 2.2, wallHeight - 0.1)
+                    case .door:
+                        top = min(opening.height > 1.5 ? opening.height : 2.05, wallHeight - 0.05)
+                    case .opening:
+                        top = min(opening.height > 1.5 ? opening.height : 2.1, wallHeight - 0.05)
+                    case .wall:
+                        continue
                     }
-                    if width > 1.15 {
-                        let m: PlanPoint = (s + e) * 0.5
-                        let half: PlanPoint = unit * 0.025
-                        add(prism(quad(m - half, m + half, o, -0.06, 0.02), from: sill, to: top, trim))
+                    if sill > 0.02 || !ground { skin(s, e, o, from: bottomEdge, to: max(sill, 0.001), wood: entrance, extend: 0) }
+                    skin(s, e, o, from: top, to: eaveTop, wood: entrance, extend: 0)
+                    if stacked, exposed(s, e, o) {
+                        put(prism(quad(s, e, o, -0.02, 0.07), from: eaveTop - 0.02, to: eaveTop + 0.1, fascia))
                     }
-                } else if opening.kind == .door {
-                    // Дверь распахнута наружу: через неё и выходим.
-                    let swing = 1.85
-                    let swingAlong: PlanPoint = unit * cos(swing)
-                    let swingOut: PlanPoint = o * sin(swing)
-                    let direction: PlanPoint = swingAlong + swingOut
-                    let pivot = SCNNode()
-                    let hinge = s + o * 0.04
-                    pivot.position = SCNVector3(Float(hinge.x), 0, Float(hinge.y))
-                    pivot.eulerAngles.y = Float(atan2(-direction.y, direction.x))
-                    pivot.addChildNode(box(width - 0.04, top - 0.02, 0.045, leaf, x: (width - 0.04) / 2, y: (top - 0.02) / 2, z: 0, chamfer: 0.006))
-                    pivot.addChildNode(box(0.03, 0.14, 0.11, trim, x: width - 0.14, y: 1.02, z: 0, chamfer: 0.01))
-                    root.addChildNode(pivot)
-                    // Порог.
-                    add(prism(quad(s, e, o, 0, 0.22), from: -0.06, to: -0.002, stone))
+                    // Наличники: стойки, перемычка, отлив под окном, импост у широкого окна.
+                    let jamb: PlanPoint = unit * 0.07
+                    put(prism(quad(s, s + jamb, o, 0, 0.06), from: sill, to: top, trim))
+                    put(prism(quad(e - jamb, e, o, 0, 0.06), from: sill, to: top, trim))
+                    put(prism(quad(s, e, o, 0, 0.06), from: top - 0.07, to: top, trim))
+                    if opening.kind == .window {
+                        if sill > 0.1 {
+                            let lip: PlanPoint = unit * 0.05
+                            put(prism(quad(s - lip, e + lip, o, 0, 0.11), from: sill - 0.05, to: sill, trim))
+                        }
+                        if width > 1.15 {
+                            let m: PlanPoint = (s + e) * 0.5
+                            let half: PlanPoint = unit * 0.025
+                            put(prism(quad(m - half, m + half, o, -0.06, 0.02), from: sill, to: top, trim))
+                        }
+                    } else if opening.kind == .door, ground {
+                        // Дверь распахнута наружу: через неё и выходим.
+                        let swing = 1.85
+                        let swingAlong: PlanPoint = unit * cos(swing)
+                        let swingOut: PlanPoint = o * sin(swing)
+                        let direction: PlanPoint = swingAlong + swingOut
+                        let pivot = SCNNode()
+                        let hinge = s + o * 0.04
+                        pivot.position = SCNVector3(Float(hinge.x), 0, Float(hinge.y))
+                        pivot.eulerAngles.y = Float(atan2(-direction.y, direction.x))
+                        pivot.addChildNode(box(width - 0.04, top - 0.02, 0.045, leaf, x: (width - 0.04) / 2, y: (top - 0.02) / 2, z: 0, chamfer: 0.006))
+                        pivot.addChildNode(box(0.03, 0.14, 0.11, trim, x: width - 0.14, y: 1.02, z: 0, chamfer: 0.01))
+                        node.addChildNode(pivot)
+                        // Порог.
+                        put(prism(quad(s, e, o, 0, 0.22), from: -0.06, to: -0.002, stone))
+                    }
+                }
+                // Плоская кровля этажа: перекрытие над комнатой и стенами (под комнатами этажа выше — его пол).
+                if stacked {
+                    let topLimit = roofed ? eaveTop + 0.04 : eaveTop - 0.03
+                    // Над потолком комнаты (он на 2 см выше стен): изнутри виден потолок, а не кровля.
+                    let from = min(wallHeight + 0.05, topLimit - 0.02)
+                    let cap = flatRoof
+                    put(prism(room.plan.outline, from: from, to: topLimit, cap))
+                    for piece in body.pieces { put(prism(piece.polygon, from: from, to: topLimit, cap)) }
+                    for gap in body.gaps { put(prism(gap.polygon, from: from, to: topLimit, cap)) }
+                    // Низ перекрытия верхнего этажа (над крыльцом, над консолью): штукатурка, выше потолков этажа ниже.
+                    if !ground {
+                        put(prism(room.plan.outline, from: -0.22, to: -0.03, plaster))
+                        for piece in body.pieces { put(prism(piece.polygon, from: -0.22, to: -0.03, plaster)) }
+                    }
                 }
             }
         }
 
-        // 2. Кровля: двускатная по габариту дома со свесами, подшивка карниза, труба.
-        let overhang = 0.55
-        let minX = site.house.minX - thickness - overhang, maxX = site.house.maxX + thickness + overhang
-        let minZ = site.house.minY - thickness - overhang, maxZ = site.house.maxY + thickness + overhang
-        let spanX = maxX - minX, spanZ = maxZ - minZ
-        let centerX = (minX + maxX) / 2, centerZ = (minZ + maxZ) / 2
-        let ridgeAlongX = spanX >= spanZ
-        let across = ridgeAlongX ? spanZ : spanX
-        let ridge = ridgeAlongX ? spanX : spanZ
-        let rise = min(3.4, max(1.3, across * 0.3))
-        let profile = UIBezierPath()
-        profile.move(to: CGPoint(x: -across / 2, y: 0))
-        profile.addLine(to: CGPoint(x: across / 2, y: 0))
-        profile.addLine(to: CGPoint(x: 0, y: rise))
-        profile.close()
-        let roofShape = SCNShape(path: profile, extrusionDepth: CGFloat(ridge))
-        roofShape.materials = [plaster, plaster, roofing]
-        let roof = SCNNode(geometry: roofShape)
-        roof.position = SCNVector3(Float(centerX), Float(eave + 0.1), Float(centerZ))
-        if ridgeAlongX { roof.eulerAngles.y = .pi / 2 }
-        root.addChildNode(roof)
-        add(box(spanX, 0.1, spanZ, fascia, x: centerX, y: eave + 0.05, z: centerZ, chamfer: 0.01))
-        let chimneyX = ridgeAlongX ? centerX + ridge * 0.22 : centerX + across * 0.16
-        let chimneyZ = ridgeAlongX ? centerZ + across * 0.16 : centerZ + ridge * 0.22
-        add(box(0.55, rise + 0.7, 0.55, plinth, x: chimneyX, y: eave + (rise + 0.7) / 2, z: chimneyZ, chamfer: 0.01))
-        add(box(0.68, 0.07, 0.68, fascia, x: chimneyX, y: eave + rise + 0.72, z: chimneyZ, chamfer: 0.01))
+        facade(map, bodies, base: 0, top: eave, above: upper.first?.map, roofed: false)
+        for (k, level) in upper.enumerated() {
+            let floorHeight = level.map.rooms.map { max(2.2, min($0.plan.ceilingHeight, 8)) }.max() ?? 2.7
+            let next = upper.indices.contains(k + 1) ? upper[k + 1] : nil
+            let top = next.map { $0.base - level.base } ?? floorHeight + 0.3
+            facade(level.map, level.bodies, base: level.base, top: top, above: next?.map, roofed: next == nil)
+        }
+        // Сотни кусков фасада и кровли этажа — одной геометрией на этаж: 60 кадров в секунду и на большом доме.
+        if stacked {
+            for (k, node) in floorNodes.enumerated() {
+                let flat = node.flattenedClone()
+                flat.name = node.name
+                root.replaceChildNode(node, with: flat)
+                floorNodes[k] = flat
+            }
+        }
+
+        // 2. Кровля одноэтажного дома: двускатная по габариту дома со свесами, подшивка карниза, труба.
+        if !stacked {
+            let overhang = 0.55
+            let minX = site.house.minX - thickness - overhang, maxX = site.house.maxX + thickness + overhang
+            let minZ = site.house.minY - thickness - overhang, maxZ = site.house.maxY + thickness + overhang
+            let spanX = maxX - minX, spanZ = maxZ - minZ
+            let centerX = (minX + maxX) / 2, centerZ = (minZ + maxZ) / 2
+            let ridgeAlongX = spanX >= spanZ
+            let across = ridgeAlongX ? spanZ : spanX
+            let ridge = ridgeAlongX ? spanX : spanZ
+            let rise = min(3.4, max(1.3, across * 0.3))
+            let profile = UIBezierPath()
+            profile.move(to: CGPoint(x: -across / 2, y: 0))
+            profile.addLine(to: CGPoint(x: across / 2, y: 0))
+            profile.addLine(to: CGPoint(x: 0, y: rise))
+            profile.close()
+            let roofShape = SCNShape(path: profile, extrusionDepth: CGFloat(ridge))
+            roofShape.materials = [plaster, plaster, roofing]
+            let roof = SCNNode(geometry: roofShape)
+            roof.position = SCNVector3(Float(centerX), Float(eave + 0.1), Float(centerZ))
+            if ridgeAlongX { roof.eulerAngles.y = .pi / 2 }
+            root.addChildNode(roof)
+            add(box(spanX, 0.1, spanZ, fascia, x: centerX, y: eave + 0.05, z: centerZ, chamfer: 0.01))
+            let chimneyX = ridgeAlongX ? centerX + ridge * 0.22 : centerX + across * 0.16
+            let chimneyZ = ridgeAlongX ? centerZ + across * 0.16 : centerZ + ridge * 0.22
+            add(box(0.55, rise + 0.7, 0.55, plinth, x: chimneyX, y: eave + (rise + 0.7) / 2, z: chimneyZ, chamfer: 0.01))
+            add(box(0.68, 0.07, 0.68, fascia, x: chimneyX, y: eave + rise + 0.72, z: chimneyZ, chamfer: 0.01))
+        }
 
         // 3. Газон участка.
         let plot = site.plot
@@ -479,7 +558,7 @@ import SceneKit
 
         // 6. Деревья по краям участка и кусты у стен.
         func clearOfHouse(_ p: PlanPoint, margin: Double) -> Bool {
-            let insideHouse = p.x > site.house.minX - margin && p.x < site.house.maxX + margin && p.y > site.house.minY - margin && p.y < site.house.maxY + margin
+            let insideHouse = p.x > houseBox.minX - margin && p.x < houseBox.maxX + margin && p.y > houseBox.minY - margin && p.y < houseBox.maxY + margin
             let forward = (p - site.center).dot(site.out), sideways = (p - site.center).dot(site.along)
             let onPath = forward > 0 && abs(sideways - shift) < deckWidth / 2 + 1.2 && forward < far + 1
             let onWalk = forward > 0 && abs(sideways) < 1.8
@@ -549,6 +628,6 @@ import SceneKit
         lamp(0, 1.1, far + 3.2, intensity: 260, reach: 8)
         frame.addChildNode(lamps)
 
-        return Built(root: root, glow: [glowWarm], lamps: lamps, eave: eave)
+        return Built(root: root, glow: [glowWarm], lamps: lamps, eave: eave, floors: floorNodes)
     }
 }

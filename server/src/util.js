@@ -9,13 +9,20 @@ export class ApiError extends Error {
   }
 }
 
-/** fetch with a timeout; network failures become retryable ApiErrors. */
+/**
+ * fetch with a timeout; network failures become retryable ApiErrors. `options.signal` — ещё и внешняя отмена
+ * (кадр уже нарисовал другой движок, вышел общий срок рендера): тогда ошибка помечена `aborted`.
+ */
 export async function request(url, options = {}, timeoutMs = 170_000) {
+  const outer = options.signal;
+  const signal = outer ? AbortSignal.any([outer, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+    return await fetch(url, { ...options, signal });
   } catch (error) {
     const reason = error?.cause?.code || error?.name || error?.message || 'network';
-    throw new ApiError(502, `Сервис ИИ недоступен (${reason}).`, { retryable: true });
+    const failure = new ApiError(502, `Сервис ИИ недоступен (${reason}).`, { retryable: true });
+    if (outer?.aborted) failure.aborted = true;
+    throw failure;
   }
 }
 
