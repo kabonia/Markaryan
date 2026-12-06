@@ -176,11 +176,13 @@ struct PinesShowcaseCarousel: View {
         var focus: UnitPoint = .center
         /// Длинная сторона раскодированной картинки: герой 360 pt на 3x с наездом 1,08 — без растягивания пикселей.
         var maxPixel = 1600
+        /// «Живое фото»: ролик поверх кадра, пока слайд текущий (нет файла — только кадр).
+        var clip: String? = nil
     }
 
     static let slides: [Slide] = [
         Slide(image: "asset:DemoPinesHero", chip: "Рендер", icon: "sparkles", focus: UnitPoint(x: 0.56, y: 0.52), maxPixel: 2048),
-        Slide(image: "demo-apt-4", chip: "Дизайн", icon: "paintbrush.pointed.fill", focus: UnitPoint(x: 0.6, y: 0.5)),
+        Slide(image: "demo-apt-4", chip: "Дизайн", icon: "paintbrush.pointed.fill", focus: UnitPoint(x: 0.6, y: 0.5), clip: "clip-studio"),
         Slide(image: "carousel-ui-studio", chip: "Студия 3D", icon: "cube.fill", focus: UnitPoint(x: 0.5, y: 0.2)),
         Slide(image: "demo-house-2", chip: "Рендер", icon: "sparkles", focus: UnitPoint(x: 0.45, y: 0.6)),
         Slide(image: "carousel-ui-estimate", chip: "Смета", icon: "rublesign.circle.fill", focus: UnitPoint(x: 0.5, y: 0.2)),
@@ -247,7 +249,12 @@ struct PinesShowcaseCarousel: View {
 
     private func page(_ i: Int) -> some View {
         let slide = Self.slides[i]
-        return CarouselPhoto(name: slide.image, maxPixel: slide.maxPixel, motion: running && i == index, focus: slide.focus)
+        let current = running && i == index
+        // Ролик играет только у текущего слайда; наплыв следующего идёт поверх, как и с обычным кадром.
+        // Под роликом кадр не «наезжает»: у ролика своё движение, а постер совпадает с его первым кадром.
+        return LiveClipView(slide.clip, active: current) {
+            CarouselPhoto(name: slide.image, maxPixel: slide.maxPixel, motion: current && !LiveClips.exists(slide.clip), focus: slide.focus)
+        }
     }
 
     private var caption: some View {
@@ -490,17 +497,23 @@ struct ToolsCarousel: View {
         switch slide {
         case .houseScan:
             ZStack {
-                // Рендер раскодирован в фоне под размер карточки (не 2400 px на главном потоке).
-                CarouselPhoto(name: "asset:DemoPinesHero", maxPixel: 1200, motion: active, focus: UnitPoint(x: 0.5, y: 0.45), zoom: 1.1, duration: 12)
+                // Рендер раскодирован в фоне под размер карточки (не 2400 px на главном потоке); поверх — «живое фото».
+                LiveClipView("clip-house", active: active) {
+                    CarouselPhoto(name: "asset:DemoPinesHero", maxPixel: 1200, motion: active && !LiveClips.exists("clip-house"), focus: UnitPoint(x: 0.5, y: 0.45), zoom: 1.1, duration: 12)
+                }
                 ToolScanSweep(paused: !active)
             }
         case .documents:
-            CarouselPhoto(name: "carousel-docs", maxPixel: 1200, motion: active, focus: UnitPoint(x: 0.6, y: 0.62), zoom: 1.12)
+            LiveClipView("clip-docs", active: active) {
+                CarouselPhoto(name: "carousel-docs", maxPixel: 1200, motion: active && !LiveClips.exists("clip-docs"), focus: UnitPoint(x: 0.6, y: 0.62), zoom: 1.12)
+            }
         case .photoScan:
             // Объём, вывоз и размеры уже впечатаны в сам кадр (carousel-pile.jpg) — отдельный чип не нужен.
-            CarouselPhoto(name: "carousel-pile", maxPixel: 1200, motion: active, focus: UnitPoint(x: 0.4, y: 0.62))
+            LiveClipView("clip-pile", active: active) {
+                CarouselPhoto(name: "carousel-pile", maxPixel: 1200, motion: active && !LiveClips.exists("clip-pile"), focus: UnitPoint(x: 0.4, y: 0.62))
+            }
         case .photoDesign:
-            ToolBeforeAfter(before: "carousel-design-before", after: "carousel-design-after", paused: !active)
+            ToolBeforeAfter(before: "carousel-design-before", after: "carousel-design-after", afterClip: "clip-design", paused: !active)
         }
     }
 }
@@ -553,6 +566,8 @@ private struct ToolScanSweep: View {
 private struct ToolBeforeAfter: View {
     let before: String
     let after: String
+    /// Ролик стороны «Стало» (нет файла — только кадр).
+    var afterClip: String? = nil
     var paused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var split: CGFloat = 0.5
@@ -562,7 +577,7 @@ private struct ToolBeforeAfter: View {
         GeometryReader { geo in
             let x = geo.size.width * split
             ZStack(alignment: .leading) {
-                CarouselPhoto(name: after, maxPixel: 1200)
+                LiveClipView(afterClip, active: !paused) { CarouselPhoto(name: after, maxPixel: 1200) }
                 CarouselPhoto(name: before, maxPixel: 1200)
                     .mask(alignment: .leading) { Rectangle().frame(width: x) }
                 Rectangle().fill(Color.white).frame(width: 2)

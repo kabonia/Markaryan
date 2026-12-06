@@ -377,6 +377,8 @@ struct HomeView: View {
                     IconTileLabel(title: "Дизайн по фото", symbol: "photo.artframe", palette: .violet, lead: "1 фото", caption: "новый стиль")
                 }
                 .buttonStyle(TiltPressStyle(haptic: true))
+                // Долгое нажатие — «живое фото» функции.
+                .livePeek(clip: "clip-design", title: "Дизайн по фото")
                 .appearStagger(index: 2)
                 IconTileButton("Готовый шаблон", symbol: "square.grid.2x2.fill", palette: .green, lead: "Смета", caption: "по площади") { open("fullEstimate") }
                     .appearStagger(index: 3)
@@ -387,7 +389,9 @@ struct HomeView: View {
                     IconTileLabel(title: "Смета по документам", symbol: "doc.text.magnifyingglass", palette: .teal, lead: "PDF, DWG", caption: "объёмы и цены")
                 }
                 .buttonStyle(TiltPressStyle(haptic: true))
+                .livePeek(clip: "clip-docs", title: "Смета по документам")
                 IconTileButton("3D‑обмер дома", symbol: "house.lodge.fill", palette: .amber, lead: "Обход", caption: "стены и крыша") { store.showHouseScan = true }
+                    .livePeek(clip: "clip-house", title: "3D‑обмер дома") { store.showHouseScan = true }
                 NavigationLink { PhotoRoomView() } label: {
                     IconTileLabel(title: "Размеры по фото", symbol: "camera.aperture", palette: .pink, lead: "Без лидара", caption: "любой iPhone")
                 }

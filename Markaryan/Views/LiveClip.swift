@@ -1,0 +1,379 @@
+import SwiftUI
+import AVFoundation
+import UIKit
+
+// MARK: - «Живые фото»: короткие ролики без звука поверх кадров каруселей и в «подглядывании» плиток.
+// Ролик (DemoRenders/*.mp4) играет по кругу только у видимой карточки, пока приложение активно, нет «Уменьшения
+// движения» и режима энергосбережения; иначе — пауза и прежний кадр‑постер. Звук приложения не трогаем:
+// аудиосессию не активируем, ролики без звука и с выключенным звуком плеера — музыка пользователя не прерывается.
+// Плееров одновременно не больше двух; ушла карточка с экрана — плеер освобождается.
+
+/// Ролики «живых фото» в ресурсах приложения. Нет файла — показываем только постер.
+enum LiveClips {
+    static func url(_ name: String) -> URL? {
+        Bundle.main.url(forResource: name, withExtension: "mp4")
+    }
+
+    static func exists(_ name: String?) -> Bool {
+        guard let name else { return false }
+        return url(name) != nil
+    }
+
+    /// Кадр‑постер ролика — тот же снимок, что в каруселях.
+    static func poster(for clip: String) -> String {
+        switch clip {
+        case "clip-house": return "asset:DemoPinesHero"
+        case "clip-docs": return "carousel-docs"
+        case "clip-pile": return "carousel-pile"
+        case "clip-design": return "carousel-design-after"
+        case "clip-studio": return "demo-apt-4"
+        default: return "asset:DemoPinesHero"
+        }
+    }
+
+    /// Ширина к высоте у ролика (как у его кадра‑постера): карточка превью не обрезает чип и подписи в кадре.
+    static func aspect(for clip: String) -> CGFloat {
+        switch clip {
+        case "clip-house": return 16.0 / 9.0
+        case "clip-pile": return 2
+        case "clip-studio": return 4.0 / 3.0
+        default: return 3.0 / 2.0   // clip-docs, clip-design
+        }
+    }
+}
+
+/// Ролик поверх постера: постер виден, пока первый кадр не готов и всегда, когда видео выключено.
+struct LiveClipView<Poster: View>: View {
+    let name: String?
+    let active: Bool
+    let poster: Poster
+
+    init(_ name: String?, active: Bool, @ViewBuilder poster: () -> Poster) {
+        self.name = name
+        self.active = active
+        self.poster = poster()
+    }
+
+    var body: some View {
+        ZStack {
+            poster
+            if let name, LiveClips.exists(name) {
+                LiveClipLayer(name: name, active: active)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// Слой ролика (UIKit). Условия показа (приложение активно, энергосбережение, «Уменьшение движения», окно) —
+/// внутри вида: так они работают и в превью контекстного меню, где окружение сцены SwiftUI может не дойти.
+private struct LiveClipLayer: UIViewRepresentable {
+    let name: String
+    let active: Bool
+
+    func makeUIView(context: Context) -> LiveClipHostView { LiveClipHostView() }
+
+    func updateUIView(_ view: LiveClipHostView, context: Context) {
+        view.update(name: name, requested: active)
+    }
+
+    static func dismantleUIView(_ view: LiveClipHostView, coordinator: ()) {
+        view.teardown()
+    }
+}
+
+/// Вид с `AVPlayerLayer`: проявляется, когда первый кадр готов, гаснет и отдаёт плеер, когда видео не нужно.
+final class LiveClipHostView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    private var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+
+    private var name: String?
+    /// Карточка просит видео (текущий слайд, превью и т. п.).
+    private var requested = false
+    /// Плеер забрал более новый ролик: ждём свободного места, не отбирая его обратно.
+    private var evicted = false
+    private var readyObservation: NSKeyValueObservation?
+    private var fadeGeneration = 0
+
+    init() {
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        // AVPlayerLayer с заполнением рисует за своими границами — в страничной карусели ролик залез бы на соседний слайд.
+        clipsToBounds = true
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        alpha = 0
+        playerLayer.videoGravity = .resizeAspectFill
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(conditionsChanged), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(conditionsChanged), name: UIApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(conditionsChanged), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(conditionsChanged), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        // Энергосбережение сообщается не на главном потоке — переходим на него.
+        center.addObserver(self, selector: #selector(powerStateChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Можно ли сейчас играть: карточка просит, вид в окне, приложение активно, без энергосбережения и «Уменьшения движения».
+    private var shouldPlay: Bool {
+        requested && !evicted && window != nil
+            && UIApplication.shared.applicationState == .active
+            && !UIAccessibility.isReduceMotionEnabled
+            && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
+    func update(name: String, requested: Bool) {
+        if name != self.name {
+            release()
+            self.name = name
+            evicted = false
+        }
+        if requested != self.requested {
+            self.requested = requested
+            // Новый запрос после вытеснения — снова на равных с остальными.
+            if requested { evicted = false }
+        }
+        refresh()
+    }
+
+    func teardown() {
+        requested = false
+        release()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        refresh()
+    }
+
+    @objc private func conditionsChanged() { refresh() }
+
+    @objc private nonisolated func powerStateChanged() {
+        Task { @MainActor [weak self] in self?.refresh() }
+    }
+
+    /// Плеер вытеснен более новым роликом: сразу постер, ждём, пока место освободится.
+    func evict() {
+        evicted = true
+        detachPlayer()
+        alpha = 0
+    }
+
+    /// Место в пуле освободилось: снова пробуем играть, если всё ещё нужно.
+    func retryAfterEviction() {
+        guard evicted else { return }
+        evicted = false
+        refresh()
+    }
+
+    private func refresh() {
+        if shouldPlay {
+            start()
+        } else if playerLayer.player != nil {
+            fadeOutAndRelease()
+        }
+    }
+
+    private func start() {
+        guard let name else { return }
+        fadeGeneration += 1
+        guard let player = LiveClipPool.shared.acquire(name, host: self) else { return }
+        if playerLayer.player !== player {
+            playerLayer.player = player
+            // KVO может прийти не на главном потоке: замыкание не привязано к MainActor, на него переходим явно.
+            readyObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { @Sendable [weak self] layer, _ in
+                let ready = layer.isReadyForDisplay
+                Task { @MainActor [weak self] in self?.readyChanged(ready) }
+            }
+        } else if playerLayer.isReadyForDisplay {
+            readyChanged(true)
+        }
+    }
+
+    /// Первый кадр готов — плавно проявляем видео поверх постера.
+    private func readyChanged(_ ready: Bool) {
+        guard ready, shouldPlay, playerLayer.player != nil, alpha < 1 else { return }
+        UIView.animate(withDuration: 0.45, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
+            self.alpha = 1
+        }
+    }
+
+    /// Видео больше не нужно: гасим до постера, затем отдаём плеер (память!).
+    private func fadeOutAndRelease() {
+        fadeGeneration += 1
+        let generation = fadeGeneration
+        guard alpha > 0, window != nil else {
+            release()
+            return
+        }
+        UIView.animate(withDuration: 0.35, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut]) {
+            self.alpha = 0
+        } completion: { [weak self] _ in
+            guard let self, generation == self.fadeGeneration, !self.shouldPlay else { return }
+            self.release()
+        }
+    }
+
+    private func detachPlayer() {
+        readyObservation?.invalidate()
+        readyObservation = nil
+        playerLayer.player = nil
+    }
+
+    private func release() {
+        layer.removeAllAnimations()
+        alpha = 0
+        let hadPlayer = playerLayer.player != nil
+        detachPlayer()
+        if hadPlayer, let name { LiveClipPool.shared.release(name, host: self) }
+        LiveClipPool.shared.forget(self)
+    }
+}
+
+/// Общий пул плееров роликов: не больше двух одновременно. Один ролик на нескольких видах — один плеер.
+@MainActor final class LiveClipPool {
+    static let shared = LiveClipPool()
+    private static let limit = 2
+
+    private final class Entry {
+        let name: String
+        let player: AVQueuePlayer
+        let looper: AVPlayerLooper
+        let hosts = NSHashTable<LiveClipHostView>.weakObjects()
+        var stamp: Int
+
+        init(name: String, player: AVQueuePlayer, looper: AVPlayerLooper, stamp: Int) {
+            self.name = name
+            self.player = player
+            self.looper = looper
+            self.stamp = stamp
+        }
+    }
+
+    private var entries: [Entry] = []
+    /// Виды, у которых плеер забрали: ждут свободного места.
+    private let waiting = NSHashTable<LiveClipHostView>.weakObjects()
+    private var clock = 0
+
+    private init() {}
+
+    /// Плеер ролика для вида: общий, если ролик уже играет; иначе новый (старейший при нехватке места вытесняется).
+    func acquire(_ name: String, host: LiveClipHostView) -> AVQueuePlayer? {
+        clock += 1
+        waiting.remove(host)
+        if let entry = entries.first(where: { $0.name == name }) {
+            entry.hosts.add(host)
+            entry.stamp = clock
+            if entry.player.timeControlStatus != .playing { entry.player.play() }
+            return entry.player
+        }
+        guard let url = LiveClips.url(name) else { return nil }
+        while entries.count >= Self.limit, let oldest = entries.min(by: { $0.stamp < $1.stamp }) {
+            let hosts = oldest.hosts.allObjects
+            destroy(oldest)
+            for other in hosts {
+                waiting.add(other)
+                other.evict()
+            }
+        }
+        let item = AVPlayerItem(url: url)
+        item.preferredForwardBufferDuration = 2
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        player.allowsExternalPlayback = false
+        player.automaticallyWaitsToMinimizeStalling = false
+        let looper = AVPlayerLooper(player: player, templateItem: item)
+        let entry = Entry(name: name, player: player, looper: looper, stamp: clock)
+        entry.hosts.add(host)
+        entries.append(entry)
+        player.play()
+        return player
+    }
+
+    /// Вид отпустил ролик; больше никто не смотрит — плеер уничтожается и место отдаётся ждущим.
+    func release(_ name: String, host: LiveClipHostView) {
+        guard let entry = entries.first(where: { $0.name == name }) else { return }
+        entry.hosts.remove(host)
+        guard entry.hosts.allObjects.isEmpty else { return }
+        destroy(entry)
+        for other in waiting.allObjects where entries.count < Self.limit {
+            waiting.remove(other)
+            other.retryAfterEviction()
+        }
+    }
+
+    func forget(_ host: LiveClipHostView) {
+        waiting.remove(host)
+    }
+
+    private func destroy(_ entry: Entry) {
+        entry.looper.disableLooping()
+        entry.player.pause()
+        entry.player.removeAllItems()
+        entries.removeAll { $0 === entry }
+    }
+}
+
+// MARK: - «Подглядывание» плитки: долгое нажатие показывает ролик функции
+
+extension View {
+    /// Долгое нажатие на плитку — карточка с роликом функции и её названием (контекстное меню с превью).
+    /// Обычное нажатие и прокрутка не меняются. Нет ролика в сборке — модификатор ничего не делает.
+    func livePeek(clip: String?, title: String, open: (() -> Void)? = nil) -> some View {
+        modifier(LivePeekModifier(clip: clip, title: title, open: open))
+    }
+}
+
+private struct LivePeekModifier: ViewModifier {
+    let clip: String?
+    let title: String
+    let open: (() -> Void)?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let clip, LiveClips.exists(clip) {
+            content.contextMenu {
+                if let open {
+                    Button { open() } label: { Label("Открыть", systemImage: "arrow.up.right") }
+                } else {
+                    Text(title.tr)
+                }
+            } preview: {
+                LivePeekCard(clip: clip, title: title)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// Карточка превью: ролик по кругу и название функции под ним.
+private struct LivePeekCard: View {
+    let clip: String
+    let title: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LiveClipView(clip, active: true) {
+                CarouselPhoto(name: LiveClips.poster(for: clip), maxPixel: 1200)
+            }
+            .frame(width: 320, height: (320 / LiveClips.aspect(for: clip)).rounded())
+            .clipped()
+            HStack(spacing: 8) {
+                Image(systemName: "play.circle.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                Text(title.tr).font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 14)
+        }
+        .frame(width: 320)
+        .background(Theme.panel)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title.tr))
+    }
+}
