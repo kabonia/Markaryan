@@ -1015,6 +1015,8 @@ struct WalkthroughView: View {
     /// Есть ли готовые кадры фотореалистичной прогулки и сколько ракурсов — для подписи на кнопке.
     @State private var tourInfo: (ready: Bool, count: Int)?
     @State private var live360Progress: (done: Int, total: Int)?
+    /// Номер задачи «Живой рендер 360°» — её ход крупно внизу прогулки.
+    @State private var live360TaskID: String?
     @State private var confirmLive360 = false
     /// Рендер улицы 360°: фасад, терраса и двор.
     @State private var streetProgress: (done: Int, total: Int)?
@@ -1075,7 +1077,6 @@ struct WalkthroughView: View {
             if model.stage != nil { hud }
             if let exporting { exportOverlay(exporting) }
             if let photoProgress { photoTourOverlay(photoProgress) }
-            if let live360Progress { live360Overlay(live360Progress) }
             if let streetProgress { streetOverlay(streetProgress) }
             if let progress = cine.progress {
                 CineWalkProgressOverlay(progress: progress, stage: cine.stage, onCancel: { cancelCine() })
@@ -1370,6 +1371,10 @@ struct WalkthroughView: View {
                 SavedNoticeBar(notice: saved, onShare: { video = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
                     .padding(.bottom, 8)
             }
+            if live360Progress != nil, let live360TaskID {
+                // Ход рендера — крупно внизу: проценты, сколько идёт и сколько осталось; гулять можно, пока рисуется.
+                TaskProgressBar(id: live360TaskID).padding(.horizontal, 16).padding(.bottom, 8)
+            }
             HStack(alignment: .bottom) {
                 WalkJoystick { model.stick = $0 }
                 Spacer()
@@ -1524,6 +1529,7 @@ struct WalkthroughView: View {
         live360Progress = (0, rooms.count)
         defer { live360Progress = nil }
         let liveID = "live360-\(key)"
+        live360TaskID = liveID
         let name = { (room: Int) -> String in model.map.rooms.indices.contains(room) ? model.map.rooms[room].name : "" }
         let parallel = 6
         LiveProgress.shared.start(liveID, kind: "walk", title: "Живой рендер 360°".tr, symbol: "sparkles",
@@ -1721,39 +1727,6 @@ struct WalkthroughView: View {
             ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
             Text(String(format: "Рисуем улицу 360°: %lld из %lld ракурсов".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
             Text("iPhone снимает дом с участком в 360° по 3D‑модели, ИИ рисует фасад, террасу и двор фотореалистично — около минуты. Можно свернуть приложение: прогресс — в Dynamic Island.")
-                .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
-            MinimizeTaskButton { dismiss() }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.6).ignoresSafeArea())
-    }
-
-    @ViewBuilder private func live360Overlay(_ p: (done: Int, total: Int)) -> some View {
-        if p.done > 0 {
-            // Первые комнаты готовы — гуляем по ним: вместо затемнения — плашка сверху, прогулка не перекрыта.
-            VStack {
-                HStack(spacing: 10) {
-                    ProgressView().tint(.white)
-                    Text(String(format: "Рендер 360°: готово %lld из %lld — гуляйте, остальные дорисуются".tr, p.done, p.total))
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.white).monospacedDigit().lineLimit(2)
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Color.black.opacity(0.55), in: Capsule())
-                .padding(.top, 150)
-                Spacer()
-            }
-            .allowsHitTesting(false)
-            .transition(.opacity)
-        } else {
-            live360Waiting(p)
-        }
-    }
-
-    private func live360Waiting(_ p: (done: Int, total: Int)) -> some View {
-        VStack(spacing: 14) {
-            ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
-            Text(String(format: "Рисуем рендер 360°: %lld из %lld комнат".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text("iPhone снимает каждую комнату в 360° по 3D‑модели, ИИ рисует её фотореалистично — по 6 комнат одновременно. Готовые комнаты появляются сразу — можно гулять по ним. Свернули приложение — прогресс в Dynamic Island.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
             MinimizeTaskButton { dismiss() }
         }

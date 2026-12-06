@@ -481,11 +481,13 @@ struct LiveActivityPreviewRoute: View {
     var body: some View {
         let smeta = ProcessActivityAttributes(id: "demo-smeta", kind: "smeta", title: "Смета: Цокольный этаж", symbol: "doc.text.magnifyingglass")
         let running = ProcessActivityAttributes.ContentState(stage: "Рыночные цены по 5 сайтам", progress: 0.56, step: 3, steps: DocEstimateCenter.liveSteps,
-                                                            startedAt: now.addingTimeInterval(-240), estimatedEnd: now.addingTimeInterval(190), finished: false, failed: false, action: "Открыть смету".tr)
+                                                            startedAt: now.addingTimeInterval(-240), estimatedEnd: now.addingTimeInterval(190), finished: false, failed: false, action: "Открыть смету".tr,
+                                                            began: now.addingTimeInterval(-240), remaining: LiveProgress.remainingText(190))
         let walk = ProcessActivityAttributes(id: "demo-walk", kind: "walk", title: "Прогулка по рендеру".tr, symbol: "sparkles")
         let walking = ProcessActivityAttributes.ContentState(stage: String(format: "Кадр %lld из %lld".tr, 4, 6) + " · Спальня", progress: 0.5, step: 3,
                                                             steps: ["Гостиная", "Гостиная", "Кухня", "Спальня", "Спальня", "Ванная"],
-                                                            startedAt: now.addingTimeInterval(-90), estimatedEnd: now.addingTimeInterval(90), finished: false, failed: false, action: "Гулять".tr)
+                                                            startedAt: now.addingTimeInterval(-90), estimatedEnd: now.addingTimeInterval(90), finished: false, failed: false, action: "Гулять".tr,
+                                                            began: now.addingTimeInterval(-90), remaining: LiveProgress.remainingText(90))
         var done = running
         done.finished = true
         done.stage = "Смета готова".tr

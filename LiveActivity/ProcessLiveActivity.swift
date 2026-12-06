@@ -40,7 +40,7 @@ struct ProcessLiveActivity: Widget {
                     ProcessDetails(attributes: context.attributes, state: context.state).padding(.horizontal, 4).padding(.top, 2)
                 }
             } compactLeading: {
-                ProcessGlyph(symbol: context.attributes.symbol, state: context.state)
+                ProcessRing(symbol: context.attributes.symbol, state: context.state)
             } compactTrailing: {
                 ProcessCompactValue(state: context.state)
             } minimal: {

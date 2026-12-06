@@ -23,6 +23,8 @@ final class TaskCenter: ObservableObject {
         var detail: String?
         /// Когда задачу запустили — на плашке идёт время, видно, что она жива.
         var startedAt = Date()
+        /// «≈ ещё 4 мин» — по настоящей скорости задачи; nil — пока неизвестно.
+        var remaining: String?
         /// Можно остановить с плашки.
         var stoppable = false
         /// Не вышло, а экран дал «Повторить» (повтор продолжает с того же места по ключу задачи).
@@ -70,6 +72,11 @@ final class TaskCenter: ObservableObject {
         withAnimation(.snappy) {
             if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }
         }
+    }
+
+    func setRemaining(_ id: String, _ text: String?) {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].remaining != text else { return }
+        items[index].remaining = text
     }
 
     func update(_ id: String, stage: String, progress: Double) {
@@ -286,10 +293,60 @@ struct TaskStageLine: View {
             if !item.finished {
                 Text(verbatim: "·")
                 Text(item.startedAt, style: .timer).monospacedDigit().fixedSize()
+                if let remaining = item.remaining {
+                    Text(verbatim: "·")
+                    Text(remaining).lineLimit(1).fixedSize()
+                }
             }
         }
         .font(.caption)
         .foregroundStyle(Theme.muted)
+    }
+}
+
+/// Ход задачи внизу экрана, крупно: что делается, настоящая шкала и проценты, сколько идёт (тикает само) и сколько
+/// осталось по настоящей скорости. Для экранов во весь экран (прогулка), где плашки приложения не видно.
+struct TaskProgressBar: View {
+    let id: String
+    @ObservedObject private var center = TaskCenter.shared
+
+    var body: some View {
+        if let item = center.items.first(where: { $0.id == id }), !item.finished {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 8) {
+                    Image(systemName: item.symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                    Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Spacer(minLength: 6)
+                    Text("\(Int((item.progress * 100).rounded())) %").font(.subheadline.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.accent)
+                        .contentTransition(.numericText(value: item.progress))
+                }
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.accent.opacity(0.15))
+                        Capsule().fill(Theme.accentGradient)
+                            .frame(width: max(8, geo.size.width * CGFloat(min(1, max(0, item.progress)))))
+                            .animation(.easeOut(duration: 0.5), value: item.progress)
+                    }
+                }
+                .frame(height: 8)
+                HStack(spacing: 4) {
+                    Text(item.detail ?? item.stage).lineLimit(1)
+                    Spacer(minLength: 6)
+                    Image(systemName: "clock").imageScale(.small)
+                    Text(item.startedAt, style: .timer).monospacedDigit().fixedSize()
+                    if let remaining = item.remaining {
+                        Text(verbatim: "·")
+                        Text(remaining).lineLimit(1).fixedSize()
+                    }
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.inkSecondary)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .glassCard(radius: 18)
+            .accessibilityElement(children: .combine)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 }
 
