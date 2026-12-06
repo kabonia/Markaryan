@@ -8,6 +8,21 @@ struct ObjectPassport: Codable {
     var stage = "Планирование"
     var area = ""
     var notes = ""
+    // Тип объекта (Core/ProjectKind.swift). Всё Optional: старые сохранения и совместный доступ читаются как раньше.
+    /// nil — ещё не определяли (до миграции).
+    var kind: ProjectKind? = nil
+    var kindSource: ProjectKindSource? = nil
+    /// Уверенность последнего распознавания 0…1.
+    var kindConfidence: Double? = nil
+    /// Чип «Это квартира или дом?» отвечен или закрыт — больше не спрашиваем.
+    var kindAsked: Bool? = nil
+    /// Сколько раз чип показали без ответа.
+    var kindAskShown: Int? = nil
+    /// Этаж квартиры/помещения: 1, 2, … (0 — цоколь).
+    var floor: Int? = nil
+    var floorsInBuilding: Int? = nil
+    /// Вид из окон; nil — «Авто» по этажу и городу.
+    var outlook: WindowOutlook? = nil
 }
 
 enum ProjectTaskStatus: String, Codable, CaseIterable, Identifiable {
@@ -138,6 +153,14 @@ struct ProjectMilestone: Codable, Identifiable {
         ProjectMilestone(id: "work", title: "Работы и фотоотчёты", subtitle: "Контролировать ход работ"),
         ProjectMilestone(id: "acceptance", title: "Приёмка", subtitle: "Проверить результат и документы")
     ]
+    /// Вехи по типу объекта: у квартиры вместо «Выезд на объект — участок» — «Замер и согласования».
+    static func defaults(for kind: ProjectKind) -> [ProjectMilestone] {
+        defaults.map { milestone in
+            guard milestone.id == "site" else { return milestone }
+            let site = kind.siteMilestone
+            return ProjectMilestone(id: milestone.id, title: site.title, subtitle: site.subtitle, completed: milestone.completed)
+        }
+    }
 }
 struct ProjectBudgetItem: Codable, Identifiable {
     let id: String
@@ -146,6 +169,10 @@ struct ProjectBudgetItem: Codable, Identifiable {
     var actual: Double = 0
     var included: Bool = true
     static let defaults = ["Подготовка", "Фундамент", "Коробка", "Кровля", "Инженерия", "Фасад", "Отделка", "Доставка и техника"].enumerated().map { ProjectBudgetItem(id: "budget-\($0.offset)", title: $0.element) }
+    /// Статьи по типу объекта (старые `defaults` — дом).
+    static func defaults(for kind: ProjectKind) -> [ProjectBudgetItem] {
+        kind.budgetTitles.enumerated().map { ProjectBudgetItem(id: "budget-\($0.offset)", title: $0.element) }
+    }
 }
 struct ProjectPhoto: Codable, Identifiable {
     let id: UUID

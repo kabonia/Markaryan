@@ -391,7 +391,9 @@ struct RoomScanView: View {
     private func finishRoom(next: Bool) {
         if next && apartmentID == nil {
             apartmentID = UUID()
-            apartmentName = "Квартира \(store.apartments.count + 1)"
+            // «Квартира 2» / «Помещение 1» / у дома — «Дом», следующий скан — «Этаж 2».
+            let number = store.apartments.count + 1
+            apartmentName = store.objectKind.groupName(number, levels: number)
         }
         continuing = next
         command = ScanCommand(action: .stop(keepSession: next), token: command.token + 1)

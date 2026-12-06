@@ -73,8 +73,8 @@ struct ProjectsTabView: View {
         // Лист «Удалить объект?»: что удалится и что оплаченное останется в «Оплаченных» (каскад — DataDeletionCenter).
         .deleteProjectSheet(item: $objectToDelete)
         .sheet(isPresented: $showNewProject) {
-            NewProjectSheet { name, address in
-                store.createProject(name: name, address: address)
+            NewProjectSheet { name, address, kind, floor in
+                store.createProject(name: name, address: address, kind: kind, floor: floor)
             }
         }
         .modifier(FeatureLauncher(open: $open, watch: $watch))
@@ -358,11 +358,14 @@ private struct ProjectWorkspaceSelectionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                GradientIconTile(isActive ? "building.2.fill" : "building.2", palette: isActive ? .green : .slate, size: 40)
+                GradientIconTile(isActive ? workspace.kind.symbolFill : workspace.kind.symbol, palette: isActive ? workspace.kind.palette : .slate, size: 40)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(isActive ? "АКТИВНЫЙ ОБЪЕКТ" : "ОБЪЕКТ")
-                        .font(.caption2.weight(.heavy)).tracking(0.8)
-                        .foregroundStyle(isActive ? Theme.accent : Theme.muted)
+                    HStack(spacing: 6) {
+                        Text(isActive ? "АКТИВНЫЙ ОБЪЕКТ" : "ОБЪЕКТ")
+                            .font(.caption2.weight(.heavy)).tracking(0.8)
+                            .foregroundStyle(isActive ? Theme.accent : Theme.muted)
+                        ObjectKindBadge(kind: workspace.kind)
+                    }
                     Text(workspace.displayName).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(1)
                     Text(workspace.passport.address.isEmpty ? "Адрес не указан" : workspace.passport.address)
                         .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
@@ -401,15 +404,18 @@ private struct NewProjectSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var address = ""
-    let onCreate: (String, String) -> Void
+    @State private var kind: ProjectKind?
+    @State private var floor = 0
+    let onCreate: (String, String, ProjectKind?, Int?) -> Void
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Новый объект") {
-                    TextField("Название, например: Дом в Хосте", text: $name)
+                    TextField("Например: Квартира на Ленина", text: $name)
                     TextField("Адрес или район", text: $address)
                 }
+                ObjectKindFormSection(kind: $kind, floor: $floor, hint: ProjectKindDetector.textHint(name + " " + address))
                 Section {
                     HStack(alignment: .top, spacing: 12) {
                         GradientIconTile("building.2.fill", palette: .green, size: 36)
@@ -428,14 +434,14 @@ private struct NewProjectSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Добавить") {
-                        onCreate(name, address)
+                        onCreate(name, address, kind, floor > 0 && kind?.hasExterior != true ? floor : nil)
                         Haptics.success()
                         dismiss()
                     }
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
         .presentationCornerRadius(Theme.Radius.sheet)
     }
 }

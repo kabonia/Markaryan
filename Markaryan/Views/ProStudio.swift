@@ -111,28 +111,35 @@ struct ProStudioView: View {
 
     @MainActor init(plans: [FloorPlan], focus: (FloorPlan.ID, UUID?)?, title: String, house: HouseResult?, startOutside: Bool, persist: Bool,
                     startMode: ProStudioController.Mode? = nil, startPanel: StudioPanel? = nil, startPlanTool: StudioPlanTool? = nil,
-                    isDemo: Bool = false, configure: ((ProStudioController) -> Void)? = nil) {
+                    isDemo: Bool = false, setting: ObjectSetting? = nil, configure: ((ProStudioController) -> Void)? = nil) {
         self.persist = persist
         self.isDemo = isDemo
         self.startPanel = startPanel
         self.configure = configure
         // Внутри автозамыкания: студия и сцена дома строятся один раз, а не при каждой перерисовке родителя.
+        // Тип объекта: пример «Дом в соснах» — дом; иначе — активный объект (квартира — без дома снаружи).
+        let setting: ObjectSetting = setting ?? (isDemo ? .demoHouse : .forRooms(plans))
         _studio = StateObject(wrappedValue: Self.makeStudio(plans: plans, focus: focus, title: title, house: house, startOutside: startOutside,
-                                                            startMode: startMode, startPlanTool: startPlanTool))
+                                                            startMode: startMode, startPlanTool: startPlanTool, setting: setting))
         _planMounted = State(initialValue: startMode == .plan || startPlanTool != nil)
     }
 
     @MainActor private static func makeStudio(plans: [FloorPlan], focus: (FloorPlan.ID, UUID?)?, title: String, house: HouseResult?,
-                                               startOutside: Bool, startMode: ProStudioController.Mode?, startPlanTool: StudioPlanTool?) -> ProStudioController {
+                                               startOutside: Bool, startMode: ProStudioController.Mode?, startPlanTool: StudioPlanTool?,
+                                               setting: ObjectSetting = .demoHouse) -> ProStudioController {
         let rooms = StudioRoom.rooms(plans, focus: focus.map { (room: $0.0, proposal: $0.1) })
-        let result = house ?? DemoContent.house()
-        let twin = HouseTwin.from(result).map(TwinEdits.applied).map { twin in
-            TwinSceneController(twin: twin, look: HouseTwinEntry.look(result), stateKey: house == nil ? "studio-sample" : "")
+        // Квартира и помещение: чужой образец дома снаружи не ставим (нет «Снаружи»); свой обмер дома — показываем.
+        let sample = house == nil && setting.kind.inBuilding && !rooms.isEmpty ? nil : (house ?? DemoContent.house())
+        let twin = sample.flatMap { result in
+            HouseTwin.from(result).map(TwinEdits.applied).map { twin in
+                TwinSceneController(twin: twin, look: HouseTwinEntry.look(result), stateKey: house == nil ? "studio-sample" : "")
+            }
         }
-        let controller = ProStudioController(rooms: rooms, title: title, twin: twin, twinIsSample: house == nil, startOutside: startOutside, plans: plans)
+        let controller = ProStudioController(rooms: rooms, title: title, twin: twin, twinIsSample: house == nil, startOutside: startOutside && twin != nil,
+                                             plans: plans, setting: setting)
         if let focus, let index = rooms.firstIndex(where: { $0.id == focus.0 }) { controller.focus = index }
         // Режим запроса важнее «снаружи»; без комнат — только дом.
-        if let startMode, startMode == .outside || !rooms.isEmpty { controller.mode = startMode }
+        if let startMode, (startMode == .outside && twin != nil) || (startMode != .outside && !rooms.isEmpty) { controller.mode = startMode }
         if let startPlanTool, !rooms.isEmpty {
             controller.mode = .plan
             controller.planTool = startPlanTool
@@ -188,6 +195,8 @@ struct ProStudioView: View {
         /// Дом в несколько этажей: прогулка по всему дому, начиная с этажа `level`.
         var house: WalkHouse? = nil
         var level: Int = 0
+        /// Квартира: открыть сразу у окна («Вид из окна»).
+        var atWindow = false
     }
     private struct OpeningsTarget: Identifiable { let id: FloorPlan.ID }
     private struct StudioShareItem: Identifiable { let id = UUID(); let items: [Any] }
@@ -661,6 +670,10 @@ extension ProStudioView {
             if studio.twinIsSample, studio.mode != .outside, studio.twin != nil, !isDemo {
                 Button { withAnimation(modeAnimation) { studio.mode = .outside } } label: { Label("Дом снаружи (пример)", systemImage: "house") }
             }
+            // Квартира: вместо дома снаружи — прогулка сразу у окна (балкона), вид с этажа.
+            if studio.setting.kind.inBuilding, !studio.rooms.isEmpty {
+                Button { openWindowView() } label: { Label("Вид из окна", systemImage: "window.casement") }
+            }
             Button { fitView() } label: { Label("Вписать план", systemImage: "scope") }
             Button { studio.panel = nil; studio.coachStep = 0 } label: { Label("Как пользоваться", systemImage: "questionmark.circle") }
         } label: {
@@ -700,7 +713,7 @@ extension ProStudioView {
         let rooms = Self.rooms(studio.rooms.count) + " · " + String(format: "%@ м²", ProStudioController.metres(area, digits: 0))
         guard studio.levels.count > 1, let index = studio.levels.firstIndex(of: studio.level) else { return rooms }
         let floor = String(format: "Этаж %lld".tr, index + 1)
-        if studio.wholeHouse, studio.mode == .inside { return "Весь дом".tr + " · " + floor + " · " + rooms }
+        if studio.wholeHouse, studio.mode == .inside { return wholeTitle + " · " + floor + " · " + rooms }
         return floor + " · " + rooms
     }
 
@@ -735,7 +748,8 @@ extension ProStudioView {
             Haptics.selection()
             // «Весь дом» — в 3D; план правится по этажам: подсказываем, какой этаж открыт.
             if mode == .plan, studio.wholeHouse, let index = studio.levels.firstIndex(of: studio.level) {
-                studio.toast = String(format: "План этажа %lld — правка по этажам. Весь дом — в 3D".tr, index + 1)
+                studio.toast = studio.setting.kind.hasExterior ? String(format: "План этажа %lld — правка по этажам. Весь дом — в 3D".tr, index + 1)
+                    : String(format: "План уровня %lld — правка по уровням. %@ — в 3D".tr, index + 1, wholeTitle)
             }
             withAnimation(modeAnimation) { studio.mode = mode }
         })
@@ -754,7 +768,7 @@ extension ProStudioView {
         Menu {
             if studio.levels.count > 1 {
                 Picker(selection: Binding(get: { studio.wholeHouse ? Self.wholeHouseTag : studio.level }, set: { pickLevel($0) })) {
-                    Label("Весь дом", systemImage: "house.fill").tag(Self.wholeHouseTag)
+                    Label(wholeTitle, systemImage: studio.setting.kind.symbolFill).tag(Self.wholeHouseTag)
                     ForEach(Array(studio.levels.enumerated()), id: \.element) { index, level in
                         Text(String(format: "Этаж %lld".tr, index + 1)).tag(level)
                     }
@@ -767,14 +781,14 @@ extension ProStudioView {
             Toggle(isOn: $studio.layers.dimensions) { Label("Размеры", systemImage: "ruler") }
             Toggle(isOn: $studio.layers.labels) { Label("Подписи", systemImage: "textformat") }
             Toggle(isOn: $studio.layers.furniture) { Label("Мебель", systemImage: "sofa") }
-            Toggle(isOn: $studio.layers.ceiling) { Label("Потолок и крыша", systemImage: "light.panel") }
+            Toggle(isOn: $studio.layers.ceiling) { Label(LocalizedStringKey(studio.setting.kind.hasExterior ? "Потолок и крыша" : "Потолок"), systemImage: "light.panel") }
             Toggle(isOn: $studio.layers.grid) { Label("Сетка", systemImage: "grid") }
             Toggle(isOn: $studio.layers.snap) { Label("Привязка", systemImage: "magnet") }
             Divider()
             Button { fitView() } label: { Label("Вписать план", systemImage: "scope") }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: studio.wholeHouse ? "house.fill" : "square.3.layers.3d").font(.system(size: 14, weight: .semibold))
+                Image(systemName: studio.wholeHouse ? studio.setting.kind.symbolFill : "square.3.layers.3d").font(.system(size: 14, weight: .semibold))
                 if wideLayout || studio.levels.count > 1 {
                     Text(layersTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
@@ -789,9 +803,12 @@ extension ProStudioView {
 
     private var layersTitle: String {
         guard studio.levels.count > 1, let index = studio.levels.firstIndex(of: studio.level) else { return "Слои".tr }
-        if studio.wholeHouse, studio.mode == .inside { return "Весь дом".tr }
+        if studio.wholeHouse, studio.mode == .inside { return wholeTitle }
         return String(format: "Этаж %lld".tr, index + 1)
     }
+
+    /// «Весь дом» / «Вся квартира» / «Всё помещение».
+    private var wholeTitle: String { studio.setting.kind.wholeTitle.tr }
 
     /// Метка «Весь дом» в выборе этажа (этажи — 0, 1, 2…; подвал — −1).
     private static let wholeHouseTag = Int.min
@@ -800,7 +817,10 @@ extension ProStudioView {
     private func pickLevel(_ value: Int) {
         if value == Self.wholeHouseTag {
             Haptics.selection()
-            if studio.mode == .plan { studio.toast = "Весь дом — в 3D. План правится по этажам".tr }
+            if studio.mode == .plan {
+                studio.toast = studio.setting.kind.hasExterior ? "Весь дом — в 3D. План правится по этажам".tr
+                    : String(format: "%@ — в 3D. План правится по уровням".tr, wholeTitle)
+            }
             withAnimation(modeAnimation) { studio.enterHouse(.outside) }
             return
         }
@@ -1055,12 +1075,26 @@ extension ProStudioView {
 
     @ViewBuilder private func walkView(_ target: StudioWalkTarget) -> some View {
         if let house = target.house {
-            WalkHouseView(house: house, title: target.apartment?.name ?? studio.title, level: target.level)
+            WalkHouseView(house: house, title: target.apartment?.name ?? studio.title, level: target.level, setting: studio.setting)
         } else if let apartment = target.apartment {
-            WalkthroughView(apartment: apartment)
+            WalkthroughView(apartment: apartment, setting: studio.setting, startAtWindow: target.atWindow)
         } else if let plan = target.plan {
-            WalkthroughView(plan: plan)
+            WalkthroughView(plan: plan, setting: studio.setting, startAtWindow: target.atWindow)
         }
+    }
+
+    /// «Вид из окна»: прогулка по открытому этажу квартиры сразу у окна (балкона), если окна есть.
+    private func openWindowView() {
+        guard !studio.rooms.isEmpty else { return }
+        let plans: [FloorPlan] = studio.rooms.map { room in
+            var plan = room.plan
+            if let proposal = room.proposal { plan.proposals = [proposal] }
+            return plan
+        }
+        guard plans.contains(where: { !$0.windows.isEmpty }) else { studio.toast = "В комнатах нет окон — отметьте их на плане".tr; return }
+        Haptics.tap()
+        let id = plans[0].apartmentID ?? plans[0].id
+        walk = StudioWalkTarget(plan: nil, apartment: Apartment(id: id, name: studio.title, rooms: plans), atWindow: true)
     }
 
     // MARK: Поделиться: чертежи, DXF, 3D, картинка, смета — всё на устройстве
@@ -1720,6 +1754,19 @@ extension ProStudioView {
         } else {
             base = studio.snapshot()
             references = FurniturePhotos.references(for: studio.rooms.flatMap(\.furniture))
+            // Тип объекта: у дома — этаж частного дома, у квартиры — квартира в многоэтажке (без сада за окнами).
+            // Разрез стоит на сером фоне — вида из окна в нём нет: только тип объекта и запрет дорисовывать сад вокруг.
+            if studio.setting.kind.hasExterior {
+                let what = studio.wholeHouse ? "this private house" : "this floor of a private house"
+                prompt = prompt.replacingOccurrences(of: "this apartment", with: what)
+                    .replacingOccurrences(of: "around the apartment", with: "around the house")
+            } else {
+                if studio.setting.kind == .premises {
+                    prompt = prompt.replacingOccurrences(of: "this apartment", with: "these commercial premises")
+                        .replacingOccurrences(of: "around the apartment", with: "around the premises")
+                }
+                prompt += " " + studio.setting.promptContextEnglish + " Never add a garden, lawn, plot, terrace or street around it."
+            }
             if studio.evening { prompt += " Evening: warm interior lamps are on, dark blue dusk outside." }
         }
         guard let base else { studio.toast = "Не удалось снять 3D для рендера.".tr; return }

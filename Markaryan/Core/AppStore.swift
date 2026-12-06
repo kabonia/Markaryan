@@ -9,7 +9,7 @@ import UIKit
     @Published var calculations: [SavedCalculation] = [] { didSet { scheduleSave(calculations, key: "calculations") } }
     @Published private(set) var projectWorkspaces: [ProjectWorkspace] = []
     @Published private(set) var activeProjectID: UUID?
-    @Published var passport = ObjectPassport() { didSet { scheduleSave(passport, key: "passport"); persistActiveWorkspace() } }
+    @Published var passport = ObjectPassport() { didSet { scheduleSave(passport, key: "passport"); persistActiveWorkspace(); kindDataChanged() } }
     @Published var checklistDone: Set<String> = [] { didSet { scheduleSave(checklistDone, key: "checklistDone"); persistActiveWorkspace() } }
     @Published var diary: [DiaryEntry] = [] { didSet { scheduleSave(diary, key: "diary"); persistActiveWorkspace() } }
     @Published var milestones: [ProjectMilestone] = ProjectMilestone.defaults { didSet { scheduleSave(milestones, key: "milestones"); persistActiveWorkspace() } }
@@ -17,7 +17,7 @@ import UIKit
     @Published var projectPhotos: [ProjectPhoto] = [] { didSet { scheduleSave(projectPhotos, key: "projectPhotos"); persistActiveWorkspace() } }
     @Published var projectTasks: [ProjectTask] = [] { didSet { scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace(); TaskReminders.sync(projectTasks) } }
     @Published var lastInputs: [String: [String: String]] = [:] { didSet { scheduleSave(lastInputs, key: "lastInputs") } }
-    @Published var floorPlans: [FloorPlan] = [] { didSet { scheduleSave(floorPlans, key: "floorPlans"); persistActiveWorkspace() } }
+    @Published var floorPlans: [FloorPlan] = [] { didSet { scheduleSave(floorPlans, key: "floorPlans"); persistActiveWorkspace(); kindDataChanged() } }
     /// Plan to open right after a scan or AR contour is saved.
     @Published var planToOpen: FloorPlan.ID?
     /// An apartment to show after a multi-room scan.
@@ -42,7 +42,7 @@ import UIKit
     @Published var showAR = false
     @Published var lastPriceSync: Date? { didSet { UserDefaults.standard.set(lastPriceSync, forKey: "lastPriceSync") } }
     /// City for market prices and partner contractors.
-    @Published var userRegion: UserRegion? { didSet { scheduleSave(userRegion, key: "userRegion") } }
+    @Published var userRegion: UserRegion? { didSet { scheduleSave(userRegion, key: "userRegion"); publishObjectSetting() } }
     @Published var showRegionPicker = false
     @Published private(set) var regionDetecting = false
     @Published private(set) var locationDenied = false
@@ -52,6 +52,10 @@ import UIKit
     private var pendingSaves: [String: () -> Void] = [:]
     private var saveTask: Task<Void, Never>?
     private var isRestoringWorkspace = false
+    /// Тип объекта распознался заново (данные изменились): «Похоже, это дом — …». Показывает ObjectKindAskChip.
+    @Published var kindNotice: String?
+    private var kindRefreshTask: Task<Void, Never>?
+    private var publishedSetting: ObjectSetting?
 
     /// Short timeouts: the app must never hang on a slow mobile network.
     private let session: URLSession = {
@@ -116,6 +120,7 @@ import UIKit
                 UserDefaults.standard.set(data, forKey: "projectWorkspaces")
             }
         }
+        migrateProjectKinds()
         Task { [weak self] in await self?.refreshAICapabilities() }
     }
 
@@ -197,11 +202,18 @@ import UIKit
 
     @discardableResult
     func createProject(name: String, address: String) -> UUID {
+        createProject(name: name, address: address, kind: nil, floor: nil)
+    }
+
+    /// Новый объект с типом: выбран человеком (`kind`) или распознан по названию и адресу.
+    @discardableResult
+    func createProject(name: String, address: String, kind: ProjectKind?, floor: Int?) -> UUID {
         persistActiveWorkspace()
         var passport = ObjectPassport()
         passport.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Новый объект" : name.trimmingCharacters(in: .whitespacesAndNewlines)
         passport.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        let workspace = ProjectWorkspace(passport: passport)
+        passport.floor = floor
+        let workspace = Self.typedWorkspace(passport, kind: kind)
         projectWorkspaces.append(workspace)
         activeProjectID = workspace.id
         UserDefaults.standard.set(workspace.id.uuidString, forKey: "activeProjectID")
@@ -220,6 +232,22 @@ import UIKit
 
     /// Объект пришёл с сервера (правки другого человека): заменить и, если он открыт, показать.
     func replaceWorkspace(_ workspace: ProjectWorkspace) {
+        var workspace = workspace
+        if workspace.passport.kind == nil {
+            if let local = projectWorkspaces.first(where: { $0.id == workspace.id })?.passport, local.kind != nil {
+                // Соавтор на старой версии не знает типа и теряет его при сохранении — оставляем наш тип и этаж.
+                workspace.passport.kind = local.kind
+                workspace.passport.kindSource = local.kindSource
+                workspace.passport.kindConfidence = local.kindConfidence
+                workspace.passport.kindAsked = local.kindAsked
+                workspace.passport.kindAskShown = local.kindAskShown
+                workspace.passport.floor = local.floor
+                workspace.passport.floorsInBuilding = local.floorsInBuilding
+                workspace.passport.outlook = local.outlook
+            } else {
+                workspace.passport = detectedPassport(workspace)
+            }
+        }
         if let index = projectWorkspaces.firstIndex(where: { $0.id == workspace.id }) {
             projectWorkspaces[index] = workspace
         } else {
@@ -251,12 +279,12 @@ import UIKit
 
     /// Новый объект без переключения на него (для «Сохранить в новый объект»).
     @discardableResult
-    func addObject(name: String) -> UUID {
+    func addObject(name: String, kind: ProjectKind? = nil) -> UUID {
         persistActiveWorkspace()
         var passport = ObjectPassport()
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         passport.name = clean.isEmpty ? "Новый объект" : clean
-        let workspace = ProjectWorkspace(passport: passport)
+        let workspace = Self.typedWorkspace(passport, kind: kind)
         projectWorkspaces.append(workspace)
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         return workspace.id
@@ -305,6 +333,9 @@ import UIKit
         floorPlans = workspace.floorPlans
         projectTasks = workspace.tasks
         isRestoringWorkspace = false
+        kindNotice = nil
+        publishObjectSetting()
+        scheduleKindRefresh()
     }
 
     private func persistActiveWorkspace() {
@@ -322,6 +353,185 @@ import UIKit
             tasks: projectTasks
         )
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+    }
+
+    // MARK: Тип объекта: квартира, дом, помещение (Core/ProjectKind.swift)
+
+    /// Тип активного объекта: выбранный или распознанный.
+    var objectKind: ProjectKind { passport.kind ?? kindGuess.kind }
+
+    /// Распознавание по данным активного объекта (выбор человека — сразу с уверенностью 1).
+    /// Неуверенно — дом (как было до типов), чтобы не спрятать участок и фасад; чип спросит.
+    var kindGuess: ProjectKindGuess {
+        ProjectKindDetector.detectKeepingHouse(kindSignals(passport: passport, plans: floorPlans, budget: budgetItems, id: activeProjectID))
+    }
+
+    /// Признаки типа любого объекта.
+    func kindSignals(_ workspace: ProjectWorkspace) -> ProjectKindSignals {
+        kindSignals(passport: workspace.passport, plans: workspace.floorPlans, budget: workspace.budgetItems, id: workspace.id)
+    }
+
+    private func kindSignals(passport: ObjectPassport, plans: [FloorPlan], budget: [ProjectBudgetItem], id: UUID?) -> ProjectKindSignals {
+        let explicit = passport.kindSource?.isChoice == true ? passport.kind : nil
+        let scans = id.map { ObjectLinks.shared.items(in: $0, kind: .houseScan).count } ?? 0
+        let houseBudget = budget.contains { ProjectKindSignals.isHouseBudgetLine($0.title) && ($0.planned > 0 || $0.actual > 0) }
+        return ProjectKindSignals(plans: plans, explicit: explicit, name: passport.name, address: passport.address, notes: passport.notes,
+                                  passportArea: passport.area, floor: passport.floor, houseScans: scans, houseBudget: houseBudget,
+                                  onboarding: Self.onboardingKind)
+    }
+
+    /// Цель при первом запуске («Ремонт квартиры» / «Строю дом») — слабая подсказка.
+    static var onboardingKind: ProjectKind? {
+        switch OnboardingGoal.saved {
+        case .some(.apartment): return .apartment
+        case .some(.house): return .house
+        default: return nil
+        }
+    }
+
+    /// Новый объект: тип, этапы и бюджет по типу.
+    private static func typedWorkspace(_ passport: ObjectPassport, kind: ProjectKind?) -> ProjectWorkspace {
+        var passport = passport
+        let guess = ProjectKindDetector.detectKeepingHouse(ProjectKindSignals(explicit: kind, name: passport.name, address: passport.address,
+                                                                              floor: passport.floor, onboarding: onboardingKind))
+        passport.kind = guess.kind
+        passport.kindSource = kind == nil ? .detected : .user
+        passport.kindConfidence = guess.confidence
+        if kind != nil { passport.kindAsked = true }
+        return ProjectWorkspace(passport: passport, milestones: ProjectMilestone.defaults(for: guess.kind),
+                                budgetItems: ProjectBudgetItem.defaults(for: guess.kind))
+    }
+
+    /// Паспорт с распознанным типом (миграция, объект с сервера без типа).
+    private func detectedPassport(_ workspace: ProjectWorkspace) -> ObjectPassport {
+        var passport = workspace.passport
+        let guess = ProjectKindDetector.detectKeepingHouse(kindSignals(workspace))
+        passport.kind = guess.kind
+        passport.kindSource = passport.kindSource ?? .detected
+        passport.kindConfidence = guess.confidence
+        return passport
+    }
+
+    /// Один раз после обновления (и для каждого объекта без типа): распознать тип, ничего не спрашивая.
+    private func migrateProjectKinds() {
+        var changed = false
+        for index in projectWorkspaces.indices where projectWorkspaces[index].passport.kind == nil {
+            projectWorkspaces[index].passport = detectedPassport(projectWorkspaces[index])
+            changed = true
+        }
+        UserDefaults.standard.set(true, forKey: "projectKind.migrated.v1")
+        if changed {
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+            if let active = activeWorkspace { restoreWorkspace(active) }
+        }
+        publishObjectSetting()
+    }
+
+    /// Человек (или голос, или онбординг) выбрал тип: больше не спрашиваем и не перезаписываем автоматикой.
+    func setObjectKind(_ kind: ProjectKind, source: ProjectKindSource = .user, floor: Int? = nil) {
+        let old = objectKind
+        var next = passport
+        next.kind = kind
+        next.kindSource = source
+        next.kindConfidence = 1
+        next.kindAsked = true
+        if let floor { next.floor = floor }
+        passport = next
+        kindNotice = nil
+        if old != kind { applyKindDefaults(kind) }
+        publishObjectSetting()
+    }
+
+    /// Сменили тип: бюджет по умолчанию — только если в нём ещё нет ни одной суммы; веха «site» — по типу.
+    private func applyKindDefaults(_ kind: ProjectKind) {
+        guard inObject else { return }
+        if !budgetItems.isEmpty, !budgetItems.contains(where: { $0.planned > 0 || $0.actual > 0 }) {
+            budgetItems = ProjectBudgetItem.defaults(for: kind)
+        }
+        if let index = milestones.firstIndex(where: { $0.id == "site" }) {
+            let site = kind.siteMilestone
+            milestones[index] = ProjectMilestone(id: "site", title: site.title, subtitle: site.subtitle, completed: milestones[index].completed)
+        }
+    }
+
+    /// Чип «Это квартира или дом?»: только в объекте, тип распознан неуверенно, ещё не отвечали.
+    var shouldAskKind: Bool {
+        inObject && passport.kindSource == .detected && passport.kindAsked != true && (passport.kindAskShown ?? 0) < 2
+            && (passport.kindConfidence ?? 0) < ProjectKindDetector.sureThreshold
+    }
+
+    /// Чип ушёл с экрана без ответа (засчитываем при уходе, чтобы второй показ не исчезал сразу):
+    /// после двух таких показов больше не спрашиваем.
+    func noteKindAskShown() {
+        guard shouldAskKind else { return }
+        var next = passport
+        let shown = (next.kindAskShown ?? 0) + 1
+        next.kindAskShown = shown
+        if shown >= 2 { next.kindAsked = true }
+        passport = next
+    }
+
+    /// Крестик на чипе — больше никогда.
+    func dismissKindAsk() {
+        var next = passport
+        next.kindAsked = true
+        passport = next
+        kindNotice = nil
+    }
+
+    /// Данные объекта изменились: снимок для 3D сразу, распознанный тип — чуть позже (не на каждую букву).
+    private func kindDataChanged() {
+        guard !isRestoringWorkspace else { return }
+        publishObjectSetting()
+        scheduleKindRefresh()
+    }
+
+    /// Пересчитать распознанный тип чуть позже (обмер дома привязали, объект открыли, данные изменились).
+    func scheduleKindRefresh() {
+        guard passport.kindSource?.isChoice != true else { return }
+        kindRefreshTask?.cancel()
+        kindRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            self?.refreshDetectedKind()
+        }
+    }
+
+    /// Пересчёт распознанного типа: новый тип — если уверенность ≥ 0.75; в дом (он показывает больше: участок,
+    /// фасад) — и по прямому признаку дома, например привязали 3D‑обмер. Выбор человека не трогаем.
+    func refreshDetectedKind() {
+        guard passport.kindSource?.isChoice != true else { return }
+        let guess = kindGuess
+        let old = passport.kind
+        let reveal = guess.kind == .house && old != .house
+        if old == nil || (guess.kind != old && (guess.isSure || reveal)) {
+            var next = passport
+            next.kind = guess.kind
+            next.kindSource = .detected
+            next.kindConfidence = guess.confidence
+            passport = next
+            if let old, old != guess.kind, inObject {
+                applyKindDefaults(guess.kind)
+                kindNotice = guess.kind.changeNotice
+            }
+        } else if guess.kind == old, abs((passport.kindConfidence ?? 0) - guess.confidence) > 0.001 {
+            passport.kindConfidence = guess.confidence
+        }
+    }
+
+    /// Снимок для прогулки, студии и промптов.
+    var objectSetting: ObjectSetting {
+        let city = userRegion?.city ?? ""
+        let big = city.isEmpty || UserRegion.cities.contains { $0.city == city }
+        return ObjectSetting(kind: objectKind, floor: passport.floor, floors: passport.floorsInBuilding, outlook: passport.outlook,
+                             city: city, bigCity: big, latitude: userRegion?.latitude, longitude: userRegion?.longitude)
+    }
+
+    private func publishObjectSetting() {
+        let setting = objectSetting
+        guard setting != publishedSetting else { return }
+        publishedSetting = setting
+        ObjectSetting.publish(setting)
     }
 
     func addProjectTask(title: String, assignee: String, dueDate: Date?, notes: String) {

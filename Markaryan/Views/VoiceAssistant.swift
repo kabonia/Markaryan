@@ -381,6 +381,8 @@ enum VoiceStepState: Equatable { case waiting, running, done, failed }
             return apply(.task(text))
         case .note(let text):
             return apply(.note(text))
+        case .objectKind(let kind, let floor):
+            return apply(.kind(ProjectKind(rawValue: kind) ?? .house, floor: floor))
         case .help(let topic):
             if let topic, !topic.isEmpty {
                 await ask(topic)

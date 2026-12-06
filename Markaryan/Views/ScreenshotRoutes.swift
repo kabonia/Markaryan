@@ -72,6 +72,12 @@ enum ScreenshotRoute {
                 PhotoModelView(item: PhotoScanStore.sample(), initialTool: route.contains("volume") ? .volume : route.contains("measure") ? .measure : .look,
                                demoTap: route.contains("volume") ? P3(x: 0.4, y: 1.5, z: -0.3) : nil)
             }
+        } else if route.hasPrefix("walk-apartment") {
+            let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
+            // «walk-apartment» — 12 этаж, вид на город; «-window» — сразу у окна; «-sea» — 9 этаж в Сочи у окна; «-low» — 2 этаж, двор.
+            let setting: ObjectSetting = route.contains("sea") ? ObjectSetting.sampleSeaside
+                : route.contains("low") ? ObjectSetting(kind: .apartment, floor: 2, floors: 9, city: "Казань") : ObjectSetting.sampleApartment
+            WalkthroughView(apartment: Self.sampleApartment(), setting: setting, startAtWindow: route.contains("window") || route.contains("sea"))
         } else if route == "walk-house" {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
             WalkHouseView.any(DemoContent.villa())
@@ -264,6 +270,10 @@ enum ScreenshotRoute {
             NavigationStack { ShoppingListView(demo: ShoppingList(projectKey: "demo-empty", title: "")) }
         } else if route == "barcode" {
             BarcodeScannerView { _ in }
+        } else if route == "studio-apartment" {
+            StudioDemoRoute(state: "apartment")
+        } else if route == "studio-apartment-whole" {
+            StudioDemoRoute(state: "apartment-whole")
         } else if route == "studio-house" {
             StudioDemoRoute(state: "house")
         } else if route == "studio-house-cut" {
@@ -320,6 +330,8 @@ enum ScreenshotRoute {
             NavigationStack { HouseFromRoomsView(demo: true, startStep: 3) }
         } else if route == "house-rooms-4" {
             NavigationStack { HouseFromRoomsView(demo: true, startStep: 4) }
+        } else if route.hasPrefix("kind:") {
+            ProjectKindDemoRoute(state: String(route.dropFirst(5)))
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

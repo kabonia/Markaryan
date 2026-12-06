@@ -111,6 +111,7 @@ enum ObjectModelSnapshot {
 
 /// Герой нового объекта: ещё нечего показать — светлая карточка с иллюстрацией и быстрым стартом.
 struct ObjectHeroEmptyCard: View {
+    @EnvironmentObject private var store: AppStore
     let title: String
     var subtitle: String? = nil
     var onScan: () -> Void
@@ -123,11 +124,14 @@ struct ObjectHeroEmptyCard: View {
                 .frame(height: 168)
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .topLeading) { StatusTag(ObjectHeroKind.empty.tag, kind: .accent, icon: "sparkles").padding(14) }
+                .overlay(alignment: .topTrailing) { if store.inObject { ObjectKindBadge(kind: store.objectKind).padding(14) } }
             VStack(alignment: .leading, spacing: 6) {
                 Text(title.tr).font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink).lineLimit(2)
                 if let subtitle { Text(subtitle.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.captionInk).lineLimit(1) }
-                TileCaption("здесь появится ваша 3D‑модель, а после рендера — фото будущего интерьера",
-                            lead: "Отсканируйте комнату или нарисуйте план", tint: Theme.accent, style: .card, lines: 3)
+                TileCaption(store.objectKind.inBuilding ? "здесь появится ваша 3D‑модель с видом из окна, а после рендера — фото будущего интерьера"
+                                : "здесь появится ваша 3D‑модель, а после рендера — фото будущего интерьера",
+                            lead: store.objectKind.hasExterior ? "Отсканируйте комнату, дом или нарисуйте план" : "Отсканируйте комнату или нарисуйте план",
+                            tint: Theme.accent, style: .card, lines: 3)
                     .padding(.top, 2)
             }
             .padding(.horizontal, 18).padding(.top, 14)

@@ -670,5 +670,14 @@ expect("поставь диван в спальне и в гостиной", [st
 calc("плита фундамента 10 на 8 толщина 0,25", "slab", ["length": 10, "width": 8, "thickness": 250])
 isAsk("и сколько стоит паркет")
 
+// Тип объекта голосом.
+expect("это квартира на седьмом этаже", [.objectKind(kind: "apartment", floor: 7)])
+expect("у меня дом", [.objectKind(kind: "house", floor: nil)])
+expect("это офис", [.objectKind(kind: "premises", floor: nil)])
+expect("this is an apartment on the 7th floor", [.objectKind(kind: "apartment", floor: 7)], english)
+expect("квартира на 12 этаже", [.objectKind(kind: "apartment", floor: 12)])
+check(!cmds("у меня в квартире течёт кран").contains { if case .objectKind = $0 { return true }; return false }, "кран — не тип")
+check(!cmds("мой дом в 3d").contains { if case .objectKind = $0 { return true }; return false }, "мой дом в 3d — не тип")
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

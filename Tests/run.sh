@@ -103,3 +103,11 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$
 # Управление видом студии: орбита, щипок к точке, «резинка», пол и стены, инерция, кадр, 2D‑холст (CameraRigMath).
 swiftc -swift-version 5 -O "$CORE/CameraRigMath.swift" Tests/CameraRig/main.swift -o "$OUT/markaryan-camerarig-tests"
 "$OUT/markaryan-camerarig-tests"
+# Квартира или дом: распознавание типа объекта, вид из окна по этажу, чтение старых сохранений (ProjectKind).
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" Tests/ProjectKind/main.swift -o "$OUT/markaryan-projectkind-tests"
+"$OUT/markaryan-projectkind-tests"
+# Вид из окна квартиры: точки у окон, балкон и лоджия, панорама по этажу, солнце и поворот фона (WindowView).
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/Walkthrough.swift" "$CORE/ProjectKind.swift" "$CORE/WindowView.swift" Tests/Window/main.swift -o "$OUT/markaryan-window-tests"
+"$OUT/markaryan-window-tests"

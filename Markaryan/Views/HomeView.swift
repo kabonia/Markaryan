@@ -994,7 +994,7 @@ struct HomeMetric: View {
 
 struct ObjectPassportView: View {
     @EnvironmentObject private var store: AppStore
-    private let stages = ["Планирование", "Подготовка", "Фундамент", "Коробка", "Кровля", "Отделка", "Сдан"]
+    private var stages: [String] { store.objectKind.stages(keeping: store.passport.stage) }
     var body: some View {
         Form {
             Section("Объект") {
@@ -1003,6 +1003,7 @@ struct ObjectPassportView: View {
                 TextField("Площадь, м²", text: $store.passport.area).keyboardType(.decimalPad)
                 Picker("Текущий этап", selection: $store.passport.stage) { ForEach(stages, id: \.self) { Text($0) } }
             }
+            ObjectKindPassportSection()
             Section("Заметка") { TextEditor(text: $store.passport.notes).frame(minHeight: 110) }
             Section("Рабочие инструменты") {
                 NavigationLink { ChecklistView() } label: { Label("Чек-лист контроля", systemImage: "checklist") }

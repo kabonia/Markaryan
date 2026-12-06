@@ -143,9 +143,13 @@ struct WalkFloorPanel: View {
     private var models: [Int: WalkthroughModel] = [:]
     private var switching = false
 
-    init(house: WalkHouse, title: String, level: Int?) {
+    /// Тип объекта и этаж (nil — по комнатам: пример «Дом в соснах» — дом, иначе активный объект).
+    private let setting: ObjectSetting?
+
+    init(house: WalkHouse, title: String, level: Int?, setting: ObjectSetting? = nil) {
         self.house = house
         self.title = title
+        self.setting = setting
         let wanted = level.flatMap { house.floor($0)?.level }
         self.level = wanted ?? house.floors[0].level
     }
@@ -154,7 +158,7 @@ struct WalkFloorPanel: View {
     func model(for level: Int) -> WalkthroughModel {
         if let cached = models[level] { return cached }
         let floor = house.floor(level) ?? house.floors[0]
-        let model = WalkthroughModel(map: floor.map, bodies: floor.bodies, house: house, level: floor.level)
+        let model = WalkthroughModel(map: floor.map, bodies: floor.bodies, house: house, level: floor.level, setting: setting)
         // Авто‑прогулка — только на первом этаже, с которого начали; на другие этажи приходят сами.
         model.autoTour = models.isEmpty
         model.onFloor = { [weak self] target, pose in self?.go(to: target, pose: pose) }
@@ -196,8 +200,8 @@ struct WalkFloorPanel: View {
 struct WalkHouseView: View {
     @StateObject private var session: WalkHouseSession
 
-    init(house: WalkHouse, title: String, level: Int? = nil) {
-        _session = StateObject(wrappedValue: WalkHouseSession(house: house, title: title, level: level))
+    init(house: WalkHouse, title: String, level: Int? = nil, setting: ObjectSetting? = nil) {
+        _session = StateObject(wrappedValue: WalkHouseSession(house: house, title: title, level: level, setting: setting))
     }
 
     var body: some View {
