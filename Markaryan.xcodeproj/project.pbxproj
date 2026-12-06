@@ -22,6 +22,7 @@
 		C1634090363232862531A217 /* Markaryan/Views/TileEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2634090363232862531A217 /* Markaryan/Views/TileEffects.swift */; };
 		C1798E78C203951B32AD95B7 /* Markaryan/Views/DataDeletionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2798E78C203951B32AD95B7 /* Markaryan/Views/DataDeletionViews.swift */; };
 		C161D5EAFC5B4B6FC16C3FBD /* Markaryan/Views/HomeCarousels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C261D5EAFC5B4B6FC16C3FBD /* Markaryan/Views/HomeCarousels.swift */; };
+		C15E6846725CFF79F7903056 /* Markaryan/Views/Icon3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25E6846725CFF79F7903056 /* Markaryan/Views/Icon3D.swift */; };
 		C1A3F8C9A532B135190CB7F2 /* Markaryan/Views/ObjectHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A3F8C9A532B135190CB7F2 /* Markaryan/Views/ObjectHero.swift */; };
 		C11CB021114E7A58667A2707 /* Markaryan/Views/WalkthroughHouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21CB021114E7A58667A2707 /* Markaryan/Views/WalkthroughHouse.swift */; };
 		C16311FF3B020D871B2A2243 /* Markaryan/Views/ProStudioHouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26311FF3B020D871B2A2243 /* Markaryan/Views/ProStudioHouse.swift */; };
@@ -269,6 +270,7 @@
 		C2634090363232862531A217 /* Markaryan/Views/TileEffects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/TileEffects.swift; sourceTree = "<group>"; };
 		C2798E78C203951B32AD95B7 /* Markaryan/Views/DataDeletionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DataDeletionViews.swift; sourceTree = "<group>"; };
 		C261D5EAFC5B4B6FC16C3FBD /* Markaryan/Views/HomeCarousels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeCarousels.swift; sourceTree = "<group>"; };
+		C25E6846725CFF79F7903056 /* Markaryan/Views/Icon3D.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/Icon3D.swift; sourceTree = "<group>"; };
 		C2A3F8C9A532B135190CB7F2 /* Markaryan/Views/ObjectHero.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ObjectHero.swift; sourceTree = "<group>"; };
 		C21CB021114E7A58667A2707 /* Markaryan/Views/WalkthroughHouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WalkthroughHouse.swift; sourceTree = "<group>"; };
 		C26311FF3B020D871B2A2243 /* Markaryan/Views/ProStudioHouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ProStudioHouse.swift; sourceTree = "<group>"; };
@@ -691,6 +693,7 @@
 				C2634090363232862531A217 /* Markaryan/Views/TileEffects.swift */,
 				C2798E78C203951B32AD95B7 /* Markaryan/Views/DataDeletionViews.swift */,
 				C261D5EAFC5B4B6FC16C3FBD /* Markaryan/Views/HomeCarousels.swift */,
+				C25E6846725CFF79F7903056 /* Markaryan/Views/Icon3D.swift */,
 				C2A3F8C9A532B135190CB7F2 /* Markaryan/Views/ObjectHero.swift */,
 				C21CB021114E7A58667A2707 /* Markaryan/Views/WalkthroughHouse.swift */,
 				C26311FF3B020D871B2A2243 /* Markaryan/Views/ProStudioHouse.swift */,
@@ -997,6 +1000,7 @@
 				C1634090363232862531A217 /* Markaryan/Views/TileEffects.swift in Sources */,
 				C1798E78C203951B32AD95B7 /* Markaryan/Views/DataDeletionViews.swift in Sources */,
 				C161D5EAFC5B4B6FC16C3FBD /* Markaryan/Views/HomeCarousels.swift in Sources */,
+				C15E6846725CFF79F7903056 /* Markaryan/Views/Icon3D.swift in Sources */,
 				C1A3F8C9A532B135190CB7F2 /* Markaryan/Views/ObjectHero.swift in Sources */,
 				C11CB021114E7A58667A2707 /* Markaryan/Views/WalkthroughHouse.swift in Sources */,
 				C16311FF3B020D871B2A2243 /* Markaryan/Views/ProStudioHouse.swift in Sources */,

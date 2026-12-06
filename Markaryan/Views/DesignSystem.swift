@@ -324,16 +324,21 @@ struct GradientIconTile: View {
         }
     }
 
-    /// Белый значок с цветной тенью; «вздох» — эффект символа (iOS 18 — покачивание, iOS 17 — подскок).
+    /// 3D‑объект набора `Icon3D`, если картинка есть и плитка ≥ 34 pt; иначе белый SF Symbol с цветной тенью.
+    /// «Вздох»: у 3D — покачивание с подскоком (`Icon3DGlyph`), у символа — эффект символа (iOS 18 — покачивание, iOS 17 — подскок).
     @ViewBuilder private var glyph: some View {
-        let image = Image(systemName: symbol)
-            .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(Color.white)
-            .shadow(color: palette.deep.opacity(0.45), radius: 1, x: 0, y: 1)
-        if #available(iOS 18.0, *) {
-            image.symbolEffect(.wiggle, value: breath)
+        if let asset = Icon3D.asset(for: symbol, size: size) {
+            Icon3DGlyph(asset: asset, palette: palette, size: size, breath: breath)
         } else {
-            image.symbolEffect(.bounce, value: breath)
+            let image = Image(systemName: symbol)
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .shadow(color: palette.deep.opacity(0.45), radius: 1, x: 0, y: 1)
+            if #available(iOS 18.0, *) {
+                image.symbolEffect(.wiggle, value: breath)
+            } else {
+                image.symbolEffect(.bounce, value: breath)
+            }
         }
     }
 
