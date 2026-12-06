@@ -1510,65 +1510,97 @@ struct WalkthroughView: View {
         model.live360On = model.live360Ready
     }
 
-    /// Каждая комната: снимок 360° на iPhone (сразу, со светом этой комнаты) → ИИ‑панорама и пол — по 3 комнаты параллельно.
-    /// Готовое сохраняется по комнатам: сбой — при повторе рисуются только недостающие, оплаченные второй раз не платятся.
+    /// Каждая комната: снимок 360° на iPhone (сразу, со светом этой комнаты) → ИИ‑панорама — по 6 комнат параллельно.
+    /// Быстрее, чем раньше: сначала комната, где стоим, потом ближние; каждая готовая сразу видна на прогулке (не ждём
+    /// весь дом); пол под мебелью дорисовывается потом и не держит показ. Готовое сохраняется по комнатам:
+    /// сбой — при повторе рисуются только недостающие, оплаченные второй раз не платятся.
     private func makeLive360() async {
         guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice() else { return }
         model.stopTour()
-        let key = live360Key, rooms = Array(model.map.rooms.indices)
+        let key = live360Key
+        let here = model.room ?? model.map.room(at: model.poseState.pose.point)
+        let rooms = Self.live360Order(model.map.rooms.map(\.label), from: here)
         guard !rooms.isEmpty else { return }
         live360Progress = (0, rooms.count)
         defer { live360Progress = nil }
         let liveID = "live360-\(key)"
         let name = { (room: Int) -> String in model.map.rooms.indices.contains(room) ? model.map.rooms[room].name : "" }
+        let parallel = 6
         LiveProgress.shared.start(liveID, kind: "walk", title: "Живой рендер 360°".tr, symbol: "sparkles",
                                   stage: String(format: "Готово комнат: %lld из %lld".tr, 0, rooms.count), steps: rooms.map(name),
-                                  expected: Double((rooms.count + 2) / 3) * 70, open: reopen)
+                                  expected: Double((rooms.count + parallel - 1) / parallel) * 150, open: reopen)
         // Снимаем всегда дизайн и днём; вечер — потом тоном. После — всё как было.
         let wasAfter = model.after, wasEvening = model.evening, previous = model.room
         if !wasAfter { model.after = true }
         if wasEvening { model.evening = false }
         let camera = stage.camera.camera
-        let finish: @MainActor (Int, Live360Maker.Capture, Live360Spot) async -> (Int, Live360Result?, String?) = { room, capture, spot in
-            do { return (room, try await Live360Maker.finish(capture, spot: spot, store: store, key: live360Key), nil) }
-            catch { return (room, nil, error.localizedDescription) }
+        enum Done { case pano(Int, Live360Result?, String?), floor(Int, Live360Result?) }
+        let finish: @MainActor (Int, Live360Maker.Capture, Live360Spot) async -> Done = { room, capture, spot in
+            do { return .pano(room, try await Live360Maker.finish(capture, spot: spot, store: store, key: key, fillFloor: false), nil) }
+            catch { return .pano(room, nil, error.localizedDescription) }
         }
         var results: [Int: Live360Result] = [:]
+        var dressed: [Int: [SCNMaterial]] = [:]
         var failure: String?
         let started = Date()
         var pending = rooms[...]
-        // Следующая комната: готовая — из сохранённого, новая — снимок 360° сейчас (со светом этой комнаты).
+        // Готовую комнату — сразу на прогулку: гуляем по ней, пока рисуются остальные.
+        func show(_ room: Int, _ result: Live360Result) {
+            guard let spot = stage.live360Spot(room) else { return }
+            dressed[room] = Live360Maker.apply(result, to: spot, device: device, mix: 1)
+            model.live360Materials = rooms.flatMap { dressed[$0] ?? [] }
+            if !model.live360On { model.live360On = true } else { model.applyLive360() }
+        }
+        // Следующая комната: готовая — из сохранённого, новая — снимок 360° сейчас (со светом этой комнаты, по 3D:
+        // уже одетые рендером соседи на время снимка — снова 3D, чтобы ИИ видел чистый эскиз).
         func next() -> (room: Int, capture: Live360Maker.Capture, spot: Live360Spot)? {
             while let room = pending.popFirst() {
                 guard let spot = stage.live360Spot(room) else { continue }
-                if let cached = Live360Store.load(key: key, spot: room) { results[room] = cached; continue }
+                if let cached = Live360Store.load(key: key, spot: room) { results[room] = cached; show(room, cached); continue }
                 stage.activate(room: room)
-                guard let capture = stage.withoutBeacon({ Live360Maker.capture(spot, scene: stage.scene, camera: camera, device: device) }) else { continue }
+                let shown = model.live360On
+                if shown { model.live360On = false }
+                let capture = stage.withoutBeacon({ Live360Maker.capture(spot, scene: stage.scene, camera: camera, device: device) })
+                if shown { model.live360On = true }
+                guard let capture else { continue }
                 return (room, capture, spot)
             }
             return nil
         }
-        await withTaskGroup(of: (Int, Live360Result?, String?).self) { group in
-            for _ in 0..<3 { if let item = next() { group.addTask { await finish(item.room, item.capture, item.spot) } } }
-            for await (room, result, error) in group {
-                if let result {
-                    results[room] = result
-                    Live360Store.save(result, key: key, spot: room)
-                } else if failure == nil { failure = error }
-                live360Progress = (results.count, rooms.count)
-                let progress = Double(results.count) / Double(rooms.count)
-                LiveProgress.shared.update(liveID, stage: String(format: "Готово комнат: %lld из %lld".tr, results.count, rooms.count) + " · " + name(room),
-                                           progress: progress, step: results.count, remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: 70))
-                if let item = next() { group.addTask { await finish(item.room, item.capture, item.spot) } }
+        await withTaskGroup(of: Done.self) { group in
+            for _ in 0..<parallel { if let item = next() { group.addTask { await finish(item.room, item.capture, item.spot) } } }
+            for await done in group {
+                switch done {
+                case .floor(let room, let result):
+                    // Пол под мебелью дорисован — обновить комнату и сохранённое.
+                    if let result {
+                        results[room] = result
+                        Live360Store.save(result, key: key, spot: room)
+                        show(room, result)
+                    }
+                case .pano(let room, let result, let error):
+                    if let result {
+                        results[room] = result
+                        Live360Store.save(result, key: key, spot: room)
+                        show(room, result)
+                        if result.floor == nil, let spot = stage.live360Spot(room) {
+                            group.addTask {
+                                let floor = await Live360Maker.fillFloor(result, spot: spot, store: store, key: key)
+                                return Done.floor(room, floor)
+                            }
+                        }
+                    } else if failure == nil { failure = error }
+                    live360Progress = (results.count, rooms.count)
+                    let progress = Double(results.count) / Double(rooms.count)
+                    LiveProgress.shared.update(liveID, stage: String(format: "Готово комнат: %lld из %lld".tr, results.count, rooms.count) + " · " + name(room),
+                                               progress: progress, step: results.count, remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: 150))
+                    if let item = next() { group.addTask { await finish(item.room, item.capture, item.spot) } }
+                }
             }
         }
         if !wasAfter { model.after = false }
         if wasEvening { model.evening = true }
         stage.activate(room: previous ?? model.map.room(at: model.poseState.pose.point))
-        for room in rooms {
-            guard let result = results[room], let spot = stage.live360Spot(room) else { continue }
-            model.live360Materials += Live360Maker.apply(result, to: spot, device: device, mix: 1)
-        }
         guard !model.live360Materials.isEmpty else {
             note = failure ?? "Не получилось нарисовать рендер 360°.".tr
             LiveProgress.shared.finish(liveID, stage: note ?? "", failed: true)
@@ -1576,6 +1608,7 @@ struct WalkthroughView: View {
         }
         model.live360Ready = true
         model.live360On = true
+        model.applyLive360()
         Haptics.success()
         if results.count == rooms.count {
             LiveProgress.shared.finish(liveID, stage: "Рендер 360° готов — гуляйте".tr, action: "Гулять".tr)
@@ -1585,6 +1618,16 @@ struct WalkthroughView: View {
             note = text + (failure.map { " " + $0 } ?? "")
             LiveProgress.shared.finish(liveID, stage: text, failed: true, action: "Открыть".tr)
             model.live360Ready = false // кнопка останется: дорисовать недостающие
+        }
+    }
+
+    /// Порядок комнат рендера: сначала та, где стоим, потом ближние — первая готовая видна там, где смотрят.
+    static func live360Order(_ labels: [PlanPoint], from here: Int?) -> [Int] {
+        guard let here, labels.indices.contains(here) else { return Array(labels.indices) }
+        let origin = labels[here]
+        return labels.indices.sorted { a, b in
+            let da = hypot(labels[a].x - origin.x, labels[a].y - origin.y), db = hypot(labels[b].x - origin.x, labels[b].y - origin.y)
+            return da == db ? a < b : da < db
         }
     }
 
@@ -1685,11 +1728,32 @@ struct WalkthroughView: View {
         .background(Color.black.opacity(0.6).ignoresSafeArea())
     }
 
-    private func live360Overlay(_ p: (done: Int, total: Int)) -> some View {
+    @ViewBuilder private func live360Overlay(_ p: (done: Int, total: Int)) -> some View {
+        if p.done > 0 {
+            // Первые комнаты готовы — гуляем по ним: вместо затемнения — плашка сверху, прогулка не перекрыта.
+            VStack {
+                HStack(spacing: 10) {
+                    ProgressView().tint(.white)
+                    Text(String(format: "Рендер 360°: готово %lld из %lld — гуляйте, остальные дорисуются".tr, p.done, p.total))
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.white).monospacedDigit().lineLimit(2)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Color.black.opacity(0.55), in: Capsule())
+                .padding(.top, 150)
+                Spacer()
+            }
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        } else {
+            live360Waiting(p)
+        }
+    }
+
+    private func live360Waiting(_ p: (done: Int, total: Int)) -> some View {
         VStack(spacing: 14) {
             ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
             Text(String(format: "Рисуем рендер 360°: %lld из %lld комнат".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text("iPhone снимает каждую комнату в 360° по 3D‑модели, ИИ рисует её фотореалистично — по 3 комнаты одновременно, около минуты. Можно свернуть приложение: прогресс — в Dynamic Island.")
+            Text("iPhone снимает каждую комнату в 360° по 3D‑модели, ИИ рисует её фотореалистично — по 6 комнат одновременно. Готовые комнаты появляются сразу — можно гулять по ним. Свернули приложение — прогресс в Dynamic Island.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
             MinimizeTaskButton { dismiss() }
         }

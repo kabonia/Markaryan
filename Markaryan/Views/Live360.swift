@@ -554,7 +554,8 @@ enum Live360Store {
     /// по нему же этапы точки видны на плашке задачи («Кухня · ИИ рисует фотореализм · 1:24»), а «Остановить» её останавливает.
     /// У панорамы — общий срок 10 минут активного времени, у пола — 3 (пол необязателен: без него — 3D‑материал).
     /// Тяжёлый счёт (склейка эскиза, пол сверху) — не на главном потоке: прогулка не замирает.
-    static func finish(_ capture: Capture, spot: Live360Spot, store: AppStore, key: String? = nil) async throws -> Live360Result {
+    /// `fillFloor: false` — пол под мебелью не ждём: панорама показывается сразу, пол дорисует `fillFloor(_:spot:store:key:)` потом.
+    static func finish(_ capture: Capture, spot: Live360Spot, store: AppStore, key: String? = nil, fillFloor: Bool = true) async throws -> Live360Result {
         let item = "\(spot.id)", title = spot.title
         let report = { (step: RenderStep?) in
             if let key { LiveProgress.shared.renderStage(job: key, item: item, title: title, step: step) }
@@ -562,7 +563,7 @@ enum Live360Store {
         if RenderJobs.isStopped(key) { throw RenderStop.cancelled }
         report(.snapshot)
         do {
-            let result = try await render(capture, spot: spot, store: store, key: key, item: item, report: report)
+            let result = try await render(capture, spot: spot, store: store, key: key, item: item, fillFloor: fillFloor, report: report)
             report(.done)
             return result
         } catch {
@@ -571,7 +572,7 @@ enum Live360Store {
         }
     }
 
-    private static func render(_ capture: Capture, spot: Live360Spot, store: AppStore, key: String?, item: String,
+    private static func render(_ capture: Capture, spot: Live360Spot, store: AppStore, key: String?, item: String, fillFloor: Bool,
                                report: @escaping (RenderStep?) -> Void) async throws -> Live360Result {
         let faces = capture.faces, size = Live360.faceSize
         let rgba: [UInt8]? = await Task.detached(priority: .userInitiated) { Live360.equirectPixels(faces, size: size) }.value
@@ -585,33 +586,48 @@ enum Live360Store {
         let pano = try await RenderRetry.run(job: key, item: item, title: spot.title, track: false) {
             try await store.panoramaRender(guide, prompt: prompt, references: references, requestKey: key.map { "live360:\($0):\(spot.id):pano" })
         }
-        guard let rect = spot.floorRect, let inside = spot.inside, let panoCG = pano.cgImage else {
-            return Live360Result(pano: pano, depth: capture.depth, floor: nil, floorRect: spot.floorRect)
-        }
+        let plain = Live360Result(pano: pano, depth: capture.depth, floor: nil, floorRect: spot.floorRect)
+        guard spot.floorRect != nil, spot.inside != nil else { return plain }
         report(.floor)
-        let depth = capture.depth, eye = spot.eye
+        let made = await floorProjection(plain, spot: spot)
+        if let made, made.holes < 0.002 {
+            report(.saving)
+            return Live360Result(pano: pano, depth: capture.depth, floor: UIImage(cgImage: made.image), floorRect: spot.floorRect)
+        }
+        guard fillFloor, let made else { report(.saving); return plain }
+        let floor = await fillHoles(made.image, spot: spot, store: store, key: key, item: item)
+        report(.saving)
+        return Live360Result(pano: pano, depth: capture.depth, floor: floor, floorRect: spot.floorRect)
+    }
+
+    /// Пол сверху, спроецированный с панорамы (не на главном потоке); `holes` — доля невидимого (под мебелью).
+    private static func floorProjection(_ result: Live360Result, spot: Live360Spot) async -> (image: CGImage, holes: Double)? {
+        guard let rect = spot.floorRect, let inside = spot.inside, let panoCG = result.pano.cgImage else { return nil }
+        let depth = result.depth, eye = spot.eye
         let latBottom = spot.exterior ? Live360.latBottomOutside : Live360.latBottomInside
         let made = await Task.detached(priority: .userInitiated) {
             Live360.floorTexture(pano: panoCG, depth: depth, eye: eye, rect: rect, inside: inside, latBottom: latBottom)
         }.value
-        var floor: UIImage?
-        if let made {
-            if made.holes < 0.002 {
-                floor = UIImage(cgImage: made.0)
-            } else if !RenderJobs.isStopped(key) {
-                // Пол под мебелью дорисовывает ИИ — недолго и без лишних повторов: не вышло — пол берётся из 3D.
-                let holes = made.0
-                let filled = try? await RenderRetry.run(attempts: 2, limit: RenderPolicy.floorLimit, job: key, item: item, title: spot.title, track: false) {
-                    try await store.textureFill(UIImage(cgImage: holes), prompt: Live360.floorPrompt, requestKey: key.map { "live360:\($0):\(spot.id):floor" })
-                }
-                if let fcg = filled?.cgImage {
-                    let merged = await Task.detached(priority: .userInitiated) { Live360.composite(holes: holes, filled: fcg) }.value
-                    floor = merged.map { UIImage(cgImage: $0) }
-                }
-            }
+        return made.map { (image: $0.0, holes: Double($0.holes)) }
+    }
+
+    /// Пол под мебелью дорисовывает ИИ — недолго и без лишних повторов: не вышло — nil (пол берётся из 3D).
+    private static func fillHoles(_ holes: CGImage, spot: Live360Spot, store: AppStore, key: String?, item: String) async -> UIImage? {
+        guard !RenderJobs.isStopped(key) else { return nil }
+        let filled = try? await RenderRetry.run(attempts: 2, limit: RenderPolicy.floorLimit, job: key, item: item, title: spot.title, track: false) {
+            try await store.textureFill(UIImage(cgImage: holes), prompt: Live360.floorPrompt, requestKey: key.map { "live360:\($0):\(spot.id):floor" })
         }
-        report(.saving)
-        return Live360Result(pano: pano, depth: capture.depth, floor: floor, floorRect: spot.floorRect)
+        guard let fcg = filled?.cgImage else { return nil }
+        let merged = await Task.detached(priority: .userInitiated) { Live360.composite(holes: holes, filled: fcg) }.value
+        return merged.map { UIImage(cgImage: $0) }
+    }
+
+    /// Пол комнаты, показанной без него (`finish(fillFloor: false)`): дорисовать под мебелью. nil — дорисовывать нечего
+    /// или не вышло (остаётся пол из 3D).
+    static func fillFloor(_ result: Live360Result, spot: Live360Spot, store: AppStore, key: String?) async -> Live360Result? {
+        guard result.floor == nil, let made = await floorProjection(result, spot: spot), made.holes >= 0.002,
+              let floor = await fillHoles(made.image, spot: spot, store: store, key: key, item: "\(spot.id)") else { return nil }
+        return Live360Result(pano: result.pano, depth: result.depth, floor: floor, floorRect: result.floorRect)
     }
 
     /// Одеть узлы точки в её рендер. Материалы копируются (у каждой комнаты свои), исходные стёкла запоминаются.

@@ -165092,6 +165092,52 @@
           }
         }
       }
+    },
+    "iPhone снимает каждую комнату в 360° по 3D‑модели, ИИ рисует её фотореалистично — по 6 комнат одновременно. Готовые комнаты появляются сразу — можно гулять по ним. Свернули приложение — прогресс в Dynamic Island.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone captures each room in 360° from the 3D model and the AI paints it photorealistically, 6 rooms at a time. Finished rooms appear right away, so you can walk through them. If you minimise the app, progress is in the Dynamic Island."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone captura cada habitación en 360° a partir del modelo 3D y la IA la pinta de forma fotorrealista, 6 habitaciones a la vez. Las habitaciones terminadas aparecen enseguida y puedes recorrerlas. Si minimizas la app, el progreso está en la Dynamic Island."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 根据 3D 模型对每个房间进行 360° 拍摄，AI 以照片级效果绘制，每次 6 个房间。完成的房间会立即显示，可以直接在其中漫游。最小化应用后，可在灵动岛查看进度。"
+          }
+        }
+      }
+    },
+    "Рендер 360°: готово %lld из %lld — гуляйте, остальные дорисуются": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° render: %lld of %lld ready — walk around, the rest will follow"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render 360°: %lld de %lld listas — pasea, el resto se completará"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 渲染：已完成 %lld / %lld — 先四处走走，其余稍后完成"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
