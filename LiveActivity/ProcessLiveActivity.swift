@@ -17,37 +17,35 @@ struct SmetaProWidgets: WidgetBundle {
 struct ProcessLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ProcessActivityAttributes.self) { context in
+            // Графитовая подложка читается и в StandBy, и в тонированном режиме.
             ProcessLockScreenView(attributes: context.attributes, state: context.state)
                 .activityBackgroundTint(ProcessPalette.emerald)
-                .activitySystemActionForegroundColor(ProcessPalette.gold)
+                .activitySystemActionForegroundColor(ProcessFunction(context.attributes).look.hi)
                 .widgetURL(ProcessActivityAttributes.url(context.attributes.kind))
         } dynamicIsland: { context in
+            // Те же области показывает снимок в приложении (LiveActivityPreviewRoute).
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    ProcessBadge(symbol: context.attributes.symbol, state: context.state, size: 42).padding(.leading, 4)
+                    ProcessExpandedLeading(attributes: context.attributes, state: context.state)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    VStack(alignment: .trailing, spacing: 6) {
-                        ProcessCloseButton(id: context.attributes.id, label: context.state.hide)
-                        ProcessTimeLabel(state: context.state)
-                    }
-                    .padding(.trailing, 4)
+                    ProcessExpandedTrailing(attributes: context.attributes, state: context.state)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.attributes.title).font(.system(.headline, design: .serif).weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                    ProcessExpandedCenter(attributes: context.attributes, state: context.state)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    ProcessDetails(attributes: context.attributes, state: context.state).padding(.horizontal, 4).padding(.top, 2)
+                    ProcessIslandBottom(attributes: context.attributes, state: context.state)
                 }
             } compactLeading: {
-                ProcessRing(symbol: context.attributes.symbol, state: context.state)
+                ProcessCompactLeading(attributes: context.attributes, state: context.state)
             } compactTrailing: {
-                ProcessCompactValue(state: context.state)
+                ProcessCompactTrailing(attributes: context.attributes, state: context.state)
             } minimal: {
-                ProcessMinimal(symbol: context.attributes.symbol, state: context.state)
+                ProcessMinimalView(attributes: context.attributes, state: context.state)
             }
             .widgetURL(ProcessActivityAttributes.url(context.attributes.kind))
-            .keylineTint(ProcessPalette.gold)
+            .keylineTint(ProcessFunction(context.attributes).look.mid)
         }
     }
 }
