@@ -30,6 +30,10 @@ struct ProcessActivityAttributes: ActivityAttributes {
         var action: String
         /// Подпись «×» для VoiceOver — переведённая приложением (у расширения своих строк нет).
         var hide: String = "Скрыть"
+        /// Настоящее начало процесса (не сдвигается): прошедшее время тикает само — «идёт 3:12».
+        var began: Date? = nil
+        /// «≈ ещё 4 мин» — по настоящей скорости (готовое за прошедшее время), переведено приложением.
+        var remaining: String? = nil
     }
 
     /// Свой номер процесса (чтобы найти его и после перезапуска приложения).
@@ -71,13 +75,14 @@ struct ProcessRuler: View {
     @ViewBuilder private var fill: some View {
         if state.finished {
             Capsule().fill(state.failed ? AnyShapeStyle(ProcessPalette.danger.opacity(0.7)) : AnyShapeStyle(ProcessPalette.goldGradient))
-        } else if let end = state.estimatedEnd, end > state.startedAt {
-            // Системная шкала по времени: iOS двигает её сама, без обновлений от приложения.
+        } else if state.began == nil, let end = state.estimatedEnd, end > state.startedAt {
+            // Процесс старой версии: шкала по расчётному времени.
             ProgressView(timerInterval: state.startedAt...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                 .progressViewStyle(.linear)
                 .tint(ProcessPalette.gold)
                 .scaleEffect(x: 1, y: height / 4, anchor: .center)
         } else {
+            // Настоящий ход: сколько готово на самом деле (комнаты, кадры, этапы), а не «ползёт по часам».
             GeometryReader { geo in
                 Capsule().fill(ProcessPalette.goldGradient).frame(width: max(height, geo.size.width * CGFloat(min(1, max(0, state.progress)))))
             }
@@ -174,6 +179,19 @@ struct ProcessTimeLabel: View {
     var body: some View {
         if state.finished {
             Image(systemName: state.failed ? "xmark" : "checkmark").font(.headline).foregroundStyle(state.failed ? ProcessPalette.danger : ProcessPalette.gold)
+        } else if let began = state.began {
+            // Настоящее время: сколько идёт (тикает само) и сколько осталось по настоящей скорости.
+            VStack(alignment: .trailing, spacing: 1) {
+                HStack(spacing: 3) {
+                    Image(systemName: "clock").font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.6))
+                    Text(began, style: .timer)
+                        .font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit().foregroundStyle(ProcessPalette.gold)
+                        .multilineTextAlignment(.trailing).frame(width: 64, alignment: .trailing)
+                }
+                if let remaining = state.remaining {
+                    Text(remaining).font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                }
+            }
         } else if let end = state.estimatedEnd, end > Date() {
             VStack(alignment: .trailing, spacing: 0) {
                 Text("≈").font(.caption2).foregroundStyle(.white.opacity(0.6))
@@ -196,6 +214,10 @@ struct ProcessCompactValue: View {
     var body: some View {
         if state.finished {
             Image(systemName: state.failed ? "exclamationmark" : "checkmark").foregroundStyle(state.failed ? ProcessPalette.danger : ProcessPalette.gold)
+        } else if let began = state.began {
+            // Сколько идёт — тикает само; ход — кольцо слева.
+            Text(began, style: .timer).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(ProcessPalette.gold)
+                .multilineTextAlignment(.trailing).frame(width: 44, alignment: .trailing)
         } else if let end = state.estimatedEnd, end > state.startedAt {
             ProgressView(timerInterval: state.startedAt...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                 .progressViewStyle(.circular).tint(ProcessPalette.gold).frame(width: 20, height: 20)
@@ -212,13 +234,36 @@ struct ProcessMinimal: View {
     let state: ProcessActivityAttributes.ContentState
 
     var body: some View {
-        if !state.finished, let end = state.estimatedEnd, end > state.startedAt {
+        if !state.finished, state.began != nil {
+            ProcessRing(symbol: symbol, state: state)
+        } else if !state.finished, let end = state.estimatedEnd, end > state.startedAt {
             ProgressView(timerInterval: state.startedAt...end, countsDown: false) { EmptyView() } currentValueLabel: {
                 Image(systemName: symbol).font(.system(size: 9, weight: .bold)).foregroundStyle(ProcessPalette.gold)
             }
             .progressViewStyle(.circular).tint(ProcessPalette.gold)
         } else {
             ProcessGlyph(symbol: symbol, state: state)
+        }
+    }
+}
+
+/// Слева в свёрнутом острове: кольцо настоящего хода (готово на самом деле) со значком процесса.
+struct ProcessRing: View {
+    let symbol: String
+    let state: ProcessActivityAttributes.ContentState
+
+    var body: some View {
+        if state.finished || state.began == nil {
+            ProcessGlyph(symbol: symbol, state: state)
+        } else {
+            ZStack {
+                Circle().stroke(.white.opacity(0.18), lineWidth: 2.5)
+                Circle().trim(from: 0, to: CGFloat(min(1, max(0.04, state.progress))))
+                    .stroke(ProcessPalette.gold, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: symbol).font(.system(size: 9, weight: .bold)).foregroundStyle(ProcessPalette.gold)
+            }
+            .frame(width: 22, height: 22)
         }
     }
 }
@@ -238,6 +283,17 @@ struct ProcessDetails: View {
                 ProcessStepCaption(state: state)
             }
             ProcessRuler(state: state)
+            if !state.finished, state.began != nil {
+                // Под шкалой — сколько готово и сколько осталось (по настоящей скорости).
+                HStack {
+                    Text("\(Int((state.progress * 100).rounded())) %").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(ProcessPalette.gold)
+                        .contentTransition(.numericText(value: state.progress))
+                    Spacer(minLength: 6)
+                    if let remaining = state.remaining {
+                        Text(remaining).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    }
+                }
+            }
             if !state.steps.isEmpty, !state.finished { ProcessStepDots(state: state) }
             if state.finished, !state.failed {
                 Link(destination: ProcessActivityAttributes.url(attributes.kind)) {

@@ -22,13 +22,14 @@ final class LiveProgress {
                open: (@MainActor () -> Void)? = nil, stop: (@MainActor () -> Void)? = nil, retry: (@MainActor () -> Void)? = nil) {
         TaskCenter.shared.start(id, kind: kind, title: title, symbol: symbol, stage: stage, total: steps.isEmpty ? nil : steps.count,
                                 open: open, stop: stop, retry: retry)
+        TaskCenter.shared.setRemaining(id, Self.remainingText(expected))
         stagePushed[id] = nil
         guard enabled else { return }
         if activity(id) != nil { update(id, stage: stage, progress: 0, step: 0, remaining: expected); return }
         let now = Date()
         let state = ProcessActivityAttributes.ContentState(stage: stage, progress: 0, step: 0, steps: steps, startedAt: now,
                                                           estimatedEnd: now.addingTimeInterval(expected), finished: false, failed: false, action: "Открыть".tr,
-                                                          hide: "Скрыть".tr)
+                                                          hide: "Скрыть".tr, began: now, remaining: Self.remainingText(expected))
         _ = try? Activity.request(attributes: ProcessActivityAttributes(id: id, kind: kind, title: title, symbol: symbol),
                                   content: ActivityContent(state: state, staleDate: now.addingTimeInterval(max(expected * 3, 1800))))
     }
@@ -37,6 +38,8 @@ final class LiveProgress {
     /// `progress` и дойти до конца к расчётному времени.
     func update(_ id: String, stage: String, progress: Double, step: Int? = nil, remaining: TimeInterval?) {
         TaskCenter.shared.update(id, stage: stage, progress: progress)
+        let left = remaining.flatMap { $0 > 1 ? Self.remainingText($0) : nil }
+        TaskCenter.shared.setRemaining(id, left)
         guard let activity = activity(id) else { return }
         var state = activity.content.state
         let now = Date()
@@ -44,6 +47,8 @@ final class LiveProgress {
         state.stage = stage
         state.progress = p
         if let step { state.step = step }
+        if state.began == nil { state.began = now }
+        state.remaining = left
         if let remaining, remaining > 1 {
             let total = remaining / max(0.02, 1 - p)
             state.startedAt = now.addingTimeInterval(-p * total)
@@ -60,13 +65,18 @@ final class LiveProgress {
 
     /// Этап одного кадра рендера (по ключу задачи): на плашке — сразу, в Dynamic Island — не чаще раза в 10 секунд.
     func renderStage(job: String, item: String, title: String, step: RenderStep?) {
-        guard let task = TaskCenter.shared.renderStage(job: job, item: item, title: title, step: step), let activity = activity(task.id) else { return }
+        guard let task = TaskCenter.shared.renderStage(job: job, item: item, title: title, step: step) else { return }
+        // «Осталось» — по настоящей скорости: сколько готово (с этапами рисующихся кадров) за прошедшее время.
+        let left = task.progress > 0.05 ? Self.remainingText(Self.remaining(startedAt: task.startedAt, progress: task.progress, fallback: 0)) : nil
+        if let left { TaskCenter.shared.setRemaining(task.id, left) }
+        guard let activity = activity(task.id) else { return }
         let now = Date()
         if let last = stagePushed[task.id], now.timeIntervalSince(last) < 10 { return }
         stagePushed[task.id] = now
         var state = activity.content.state
         state.stage = task.detail ?? task.stage
         state.progress = min(0.98, max(state.progress, task.progress))
+        if let left { state.remaining = left }
         let content = ActivityContent(state: state, staleDate: activity.content.staleDate)
         Task { await activity.update(content) }
     }
@@ -82,6 +92,7 @@ final class LiveProgress {
         state.failed = failed
         if !failed { state.progress = 1; state.step = max(0, state.steps.count - 1) }
         state.estimatedEnd = nil
+        state.remaining = nil
         if let action { state.action = action }
         Task { await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(15 * 60))) }
     }
@@ -92,6 +103,12 @@ final class LiveProgress {
         stagePushed[id] = nil
         guard let activity = activity(id) else { return }
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    /// «≈ ещё 4 мин» / «≈ ещё меньше минуты» — подпись под шкалой (в Dynamic Island и в приложении).
+    static func remainingText(_ seconds: TimeInterval) -> String {
+        guard seconds >= 60 else { return "≈ ещё меньше минуты".tr }
+        return String(format: "≈ ещё %lld мин".tr, Int((seconds / 60).rounded()))
     }
 
     /// Сколько ещё ждать по уже прошедшему времени и прогрессу (не больше 30 минут).
