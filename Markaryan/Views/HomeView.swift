@@ -44,7 +44,7 @@ struct HomeView: View {
                 await Task.detached(priority: .background) { HouseScanStore.cleanupUploaded() }.value
                 await loadLastHouse()
             }
-            .task(id: latestPlan?.id) { await loadHeroImage() }
+            .task(id: latestPlan.map(ObjectModelSnapshot.key)) { await loadHeroImage() }
             .sheet(isPresented: $showStart) {
                 ProjectStartSheet { id in startPath(id) }
             }
@@ -63,17 +63,26 @@ struct HomeView: View {
         lastHouse = scans.first { $0.status == "ready" && $0.result != nil }
     }
 
-    /// Обложка героя: кадр сохранённой прогулки, иначе — иллюстрация комнаты в палитре её дизайна.
+    /// Обложка героя — по факту: рендер этой комнаты/объекта → кадр сохранённой прогулки → 3D‑модель комнаты
+    /// (снимок рисуется вне главного потока; пока рисуется — её план).
     private func loadHeroImage() async {
         guard let plan = latestPlan else { heroImage = nil; return }
+        if let render = ObjectVisuals.latestRender(object: store.activeProjectID, plans: [plan]) {
+            withAnimation(.easeOut(duration: 0.35)) { heroImage = render }
+            return
+        }
         if let walk = PhotoTourStore.saved().first, let cover = await PhotoTourStore.cover(walk) {
             withAnimation(.easeOut(duration: 0.35)) { heroImage = cover }
             return
         }
-        let palette = plan.proposals.first?.palette ?? ["#EFE7DA", "#B8875A", "#2F6F6A", "#C8A15A"]
-        let renderer = ImageRenderer(content: StyleRoomIllustration(palette: palette).frame(width: 420, height: 330))
-        renderer.scale = 3
-        withAnimation(.easeOut(duration: 0.35)) { heroImage = renderer.uiImage }
+        if let cached = ObjectModelSnapshot.cached(plan) {
+            withAnimation(.easeOut(duration: 0.35)) { heroImage = cached }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.35)) { heroImage = ObjectVisuals.planDrawing(plan, size: CGSize(width: 380, height: 322)) }
+        let model = await Task.detached(priority: .utility) { ObjectModelSnapshot.make(plan) }.value
+        guard !Task.isCancelled, let model else { return }
+        withAnimation(.easeOut(duration: 0.45)) { heroImage = model }
     }
 
     /// Путь из листа «С чего начнём?»: закрываем лист и открываем функцию тем же пультом, что и витрина.
@@ -341,40 +350,32 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader("Новый проект", actionTitle: "Все способы") { Haptics.tap(); showStart = true }
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                IconTileButton("Скан лидаром", symbol: "viewfinder", palette: .blue) { store.showRoomScan = true }
+                IconTileButton("Скан лидаром", symbol: "viewfinder", palette: .blue, lead: "2 мин", caption: "точный план") { store.showRoomScan = true }
                     .appearStagger(index: 0)
-                IconTileButton("Нарисовать план", symbol: "pencil.and.ruler", palette: .orange) { store.tab = 2 }
+                IconTileButton("Нарисовать план", symbol: "pencil.and.ruler", palette: .orange, lead: "Пальцем", caption: "стены и окна") { store.tab = 2 }
                     .appearStagger(index: 1)
-                NavigationLink { PhotoDesignView() } label: { tileLabel("Дизайн по фото", "photo.artframe", .violet) }
-                    .buttonStyle(.pressScale)
-                    .appearStagger(index: 2)
-                IconTileButton("Готовый шаблон", symbol: "square.grid.2x2.fill", palette: .green) { open("fullEstimate") }
+                NavigationLink { PhotoDesignView() } label: {
+                    IconTileLabel(title: "Дизайн по фото", symbol: "photo.artframe", palette: .violet, lead: "1 фото", caption: "новый стиль")
+                }
+                .buttonStyle(.pressScale)
+                .appearStagger(index: 2)
+                IconTileButton("Готовый шаблон", symbol: "square.grid.2x2.fill", palette: .green, lead: "Смета", caption: "по площади") { open("fullEstimate") }
                     .appearStagger(index: 3)
             }
             // Частые действия, которые были здесь раньше: смета по документам, обмер дома, размеры по фото, AR‑рулетка.
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                NavigationLink { DocEstimateHubView() } label: { tileLabel("Смета по документам", "doc.text.magnifyingglass", .teal) }
-                    .buttonStyle(.pressScale)
-                IconTileButton("3D‑обмер дома", symbol: "house.lodge.fill", palette: .amber) { store.showHouseScan = true }
-                NavigationLink { PhotoRoomView() } label: { tileLabel("Размеры по фото", "camera.aperture", .pink) }
-                    .buttonStyle(.pressScale)
-                IconTileButton("AR‑рулетка", symbol: "ruler", palette: .slate) { store.showAR = true }
+                NavigationLink { DocEstimateHubView() } label: {
+                    IconTileLabel(title: "Смета по документам", symbol: "doc.text.magnifyingglass", palette: .teal, lead: "PDF, DWG", caption: "объёмы и цены")
+                }
+                .buttonStyle(.pressScale)
+                IconTileButton("3D‑обмер дома", symbol: "house.lodge.fill", palette: .amber, lead: "Обход", caption: "стены и крыша") { store.showHouseScan = true }
+                NavigationLink { PhotoRoomView() } label: {
+                    IconTileLabel(title: "Размеры по фото", symbol: "camera.aperture", palette: .pink, lead: "Без лидара", caption: "любой iPhone")
+                }
+                .buttonStyle(.pressScale)
+                IconTileButton("AR‑рулетка", symbol: "ruler", palette: .slate, lead: "Камерой", caption: "длина и площадь") { store.showAR = true }
             }
         }
-    }
-
-    /// Та же плитка, что у IconTileButton, — для переходов NavigationLink.
-    private func tileLabel(_ title: String, _ symbol: String, _ palette: IconPalette) -> some View {
-        VStack(spacing: 9) {
-            GradientIconTile(symbol, palette: palette, size: 52)
-            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, minHeight: 112)
-        .padding(.vertical, 12).padding(.horizontal, 4)
-        .softCard(radius: 22)
-        .contentShape(Rectangle())
     }
 
     // MARK: Недавние — то, что человек начал: возврат одним нажатием
@@ -426,11 +427,11 @@ struct HomeView: View {
             HomeRecentCard(title: title, subtitle: "Смета считается — посмотреть ход", symbol: "doc.text.magnifyingglass", palette: .teal)
         case .plan(let plan):
             HomeRecentCard(title: plan.name, subtitle: plan.proposals.isEmpty ? "Комната без дизайна — создать дизайн" : "Дизайн, 3D и прогулка",
-                           symbol: "cube.transparent", palette: .orange, roomPalette: plan.proposals.first?.palette ?? ["#F4F2EE", "#D8C3A5", "#7B8C83", "#C9714A"])
+                           symbol: "cube.transparent", palette: .orange, plan: plan)
         case .walk(let walk):
             HomeRecentCard(title: walk.title, subtitle: "Прогулка сохранена — гулять бесплатно", symbol: "figure.walk", palette: .violet, walk: walk)
         case .house:
-            HomeRecentCard(title: "Обмер дома", subtitle: "3D‑модель и размеры готовы — открыть", symbol: "house.lodge.fill", palette: .green, pines: true)
+            HomeRecentCard(title: "Обмер дома", subtitle: "3D‑модель и размеры готовы — открыть", symbol: "house.lodge.fill", palette: .green)
         }
     }
 
@@ -530,7 +531,10 @@ struct HomeRecentCard: View {
     var roomPalette: [String]? = nil
     var walk: PhotoTourStore.SavedWalk? = nil
     var pines = false
+    /// Комната: на обложке её рендер, а если его ещё нет — её же план (не пример).
+    var plan: FloorPlan? = nil
     @State private var cover: UIImage?
+    @State private var render: UIImage?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -549,11 +553,20 @@ struct HomeRecentCard: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .softCard()
         .task { if let walk, cover == nil { cover = await PhotoTourStore.cover(walk) } }
+        .task(id: plan.map(ObjectModelSnapshot.key)) {
+            if let plan { render = ObjectVisuals.latestRender(object: nil, plans: [plan]) ?? ObjectModelSnapshot.cached(plan) }
+        }
     }
 
     @ViewBuilder private var media: some View {
         if let cover {
             Image(uiImage: cover).resizable().scaledToFill()
+        } else if let render {
+            Image(uiImage: render).resizable().scaledToFill()
+        } else if let plan {
+            FloorPlanCanvas(plan: plan, proposal: plan.proposals.last, showDimensions: false, compact: true)
+                .padding(.top, 34).padding(.horizontal, 10).padding(.bottom, 8)
+                .background(Color(red: 0.984, green: 0.984, blue: 0.988))
         } else if pines {
             Image("DemoPinesHero").resizable().scaledToFill()
         } else if let roomPalette {

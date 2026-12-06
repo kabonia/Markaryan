@@ -178,7 +178,7 @@ struct CalculatorTile: View {
                 }
             }
             Text(kind.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).lineLimit(2)
-            Text(kind.summary.tr).font(.captionSmall).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).lineLimit(2)
+            TileCaption(kind.summary, tint: kind.category.palette.ink, style: .card)
         }
         .frame(maxWidth: .infinity, minHeight: 138, alignment: .topLeading)
         .padding(14)
@@ -194,7 +194,7 @@ struct CalculatorRow: View {
             GradientIconTile(kind.icon, palette: kind.category.palette, size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 Text(kind.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                Text(kind.summary.tr).font(.caption).foregroundStyle(Theme.muted)
+                TileCaption(kind.summary, tint: kind.category.palette.ink, style: .row)
             }
             Spacer(minLength: 0)
             if used { Image(systemName: "clock.arrow.circlepath").font(.caption).foregroundStyle(Theme.muted).accessibilityLabel("Есть сохранённые размеры") }

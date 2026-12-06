@@ -299,6 +299,10 @@ enum ScreenshotRoute {
         } else if route == "wow-studio" { WowStudioDemo()
         } else if route == "credits-history" {
             NavigationStack { CreditsHistoryView(demo: CreditOperation.demo()) }
+        } else if route == "project-hero-model" {
+            ProjectHeroDemoRoute(state: "model")
+        } else if route == "project-hero-empty" {
+            ProjectHeroDemoRoute(state: "empty")
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

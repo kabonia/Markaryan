@@ -170,23 +170,23 @@ struct FloorPlansView: View {
                      hint: "выберите, откуда взять комнату: скан, камера, размеры, картинка плана или готовая.")
             VStack(spacing: 0) {
                 Button { store.showRoomScan = true } label: {
-                    startRow(icon: "cube.transparent", palette: .blue, title: "Сканировать", subtitle: "iPhone Pro с лидаром: стены, окна, двери и мебель за минуту")
+                    startRow(icon: "cube.transparent", palette: .blue, title: "Сканировать", lead: "За минуту", subtitle: "стены, окна, двери и мебель · iPhone Pro")
                 }
                 Divider().padding(.leading, 76)
                 Button { store.showAR = true } label: {
-                    startRow(icon: "point.topleft.down.to.point.bottomright.curvepath", palette: .teal, title: "Обвести камерой", subtitle: "Любой iPhone: отметьте углы пола")
+                    startRow(icon: "point.topleft.down.to.point.bottomright.curvepath", palette: .teal, title: "Обвести камерой", lead: "Любой iPhone", subtitle: "отметьте углы пола")
                 }
                 Divider().padding(.leading, 76)
                 NavigationLink { ManualRoomView() } label: {
-                    startRow(icon: "square.dashed", palette: .orange, title: "Ввести размеры", subtitle: "Ширина, длина и потолок — рулеткой или из плана")
+                    startRow(icon: "square.dashed", palette: .orange, title: "Ввести размеры", lead: "3 числа", subtitle: "ширина, длина и высота потолка")
                 }
                 Divider().padding(.leading, 76)
                 NavigationLink { PlanFromImageView() } label: {
-                    startRow(icon: "doc.viewfinder", palette: .violet, title: "По картинке плана", subtitle: "Фото или скриншот плана квартиры — ИИ прочитает комнаты")
+                    startRow(icon: "doc.viewfinder", palette: .violet, title: "По картинке плана", lead: "ИИ", subtitle: "прочитает комнаты с фото или скриншота плана")
                 }
                 Divider().padding(.leading, 76)
                 NavigationLink { RoomTemplatesView() } label: {
-                    startRow(icon: "square.grid.2x2.fill", palette: .green, title: "Готовая комната", subtitle: "16 планировок с мебелью и отделкой")
+                    startRow(icon: "square.grid.2x2.fill", palette: .green, title: "Готовая комната", lead: "16 планировок", subtitle: "с мебелью и отделкой")
                 }
             }
             .buttonStyle(.plain)
@@ -194,13 +194,12 @@ struct FloorPlansView: View {
         }
     }
 
-    private func startRow(icon: String, palette: IconPalette, title: String, subtitle: String) -> some View {
+    private func startRow(icon: String, palette: IconPalette, title: String, lead: String, subtitle: String) -> some View {
         HStack(spacing: 14) {
             GradientIconTile(icon, palette: palette, size: 46)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                TileCaption(subtitle, lead: lead, tint: palette.ink, style: .row)
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -215,16 +214,16 @@ struct FloorPlansView: View {
             SectionHeader("Другие инструменты")
             LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                 NavigationLink { PhotoDesignView() } label: {
-                    DesignTile(icon: "camera.aperture", title: "Дизайн по фото", subtitle: "Новый стиль комнаты за минуту", badge: "ИИ", palette: .violet)
+                    DesignTile(icon: "camera.aperture", title: "Дизайн по фото", subtitle: "комната в новом стиле за минуту", badge: "ИИ", palette: .violet, lead: "1 фото")
                 }
                 Button { store.showHouseScan = true } label: {
-                    DesignTile(icon: "house.lodge.fill", title: "3D‑обмер дома", subtitle: "Размеры дома, окон и крыши, площади", badge: "НОВОЕ", palette: .blue)
+                    DesignTile(icon: "house.lodge.fill", title: "3D‑обмер дома", subtitle: "стены, окна, крыша и площади", badge: "НОВОЕ", palette: .blue, lead: "Обход")
                 }
                 NavigationLink { AIVisionStudioView(initialStyle: .object) } label: {
-                    DesignTile(icon: "house.and.flag.fill", title: "Фасад и участок", subtitle: "Визуализация дома снаружи, крыши, забора", badge: nil, palette: .green)
+                    DesignTile(icon: "house.and.flag.fill", title: "Фасад и участок", subtitle: "дом, крыша и забор в новом виде", badge: nil, palette: .green, lead: "Снаружи")
                 }
                 NavigationLink { UserMaterialsView() } label: {
-                    DesignTile(icon: "photo.on.rectangle.angled", title: "Мои материалы", subtitle: "Своя плитка, обои, ламинат — по фото", badge: nil, palette: .amber)
+                    DesignTile(icon: "photo.on.rectangle.angled", title: "Мои материалы", subtitle: "своя плитка, обои и ламинат", badge: nil, palette: .amber, lead: "По фото")
                 }
             }
             NavigationLink { FinishTryOnView() } label: { FinishTryOnPromo() }
@@ -485,6 +484,8 @@ struct DesignTile: View {
     let subtitle: String
     let badge: String?
     var palette: IconPalette = .green
+    /// Цветное «ведущее» слово описания: «1 фото · комната в новом стиле».
+    var lead: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -498,8 +499,7 @@ struct DesignTile: View {
             }
             Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                 .lineLimit(2).minimumScaleFactor(0.85)
-            Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+            TileCaption(subtitle, lead: lead, tint: palette.ink, style: .card, lines: 3)
             Spacer(minLength: 0)
         }
         .padding(14)

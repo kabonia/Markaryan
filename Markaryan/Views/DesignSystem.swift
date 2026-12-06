@@ -291,35 +291,143 @@ struct GradientIconTile: View {
 }
 
 /// Плитка‑кнопка сетки («Новый проект», функции): белая карточка 22, объёмная иконка 52 и подпись до двух строк.
+/// `lead` + `caption` — короткая польза под названием (`TileCaption`): «2 мин · точный план».
 struct IconTileButton: View {
     let title: String
     let symbol: String
     var palette: IconPalette = .green
+    var lead: String? = nil
+    var caption: String? = nil
     let action: () -> Void
 
-    init(_ title: String, symbol: String, palette: IconPalette = .green, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String, palette: IconPalette = .green, lead: String? = nil, caption: String? = nil,
+         action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.palette = palette
+        self.lead = lead
+        self.caption = caption
         self.action = action
     }
 
     var body: some View {
         Button { Haptics.tap(); action() } label: {
-            VStack(spacing: 9) {
-                GradientIconTile(symbol, palette: palette)
-                Text(title.tr)
-                    .font(.caption.weight(.bold)).tracking(-0.15)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(2).minimumScaleFactor(0.85)
-                    .frame(maxWidth: .infinity)
-            }
-            .padding(.top, 13).padding(.bottom, 11).padding(.horizontal, 4)
-            .frame(maxWidth: .infinity)
-            .softCard()
+            IconTileLabel(title: title, symbol: symbol, palette: palette, lead: lead, caption: caption)
         }
         .buttonStyle(PressScaleStyle())
+    }
+}
+
+/// Содержимое плитки `IconTileButton` — и для переходов `NavigationLink`, чтобы все плитки сетки были одинаковыми.
+struct IconTileLabel: View {
+    let title: String
+    let symbol: String
+    var palette: IconPalette = .green
+    var lead: String? = nil
+    var caption: String? = nil
+
+    private var hasCaption: Bool { !(caption ?? "").isEmpty || !(lead ?? "").isEmpty }
+
+    var body: some View {
+        VStack(spacing: hasCaption ? 7 : 9) {
+            GradientIconTile(symbol, palette: palette)
+            Text(title.tr)
+                .font(.caption.weight(.bold)).tracking(-0.15)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2).minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity)
+            if hasCaption {
+                TileCaption(caption ?? "", lead: lead, tint: palette.ink, style: .tile)
+            }
+        }
+        .padding(.top, 13).padding(.bottom, 11).padding(.horizontal, 5)
+        .frame(maxWidth: .infinity, minHeight: hasCaption ? 146 : nil, alignment: .top)
+        .softCard()
+        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Подписи под плашками
+
+extension Theme {
+    /// Текст подписей под плашками: темнее `muted` (контраст ≈ 7:1 на белом), но тише `ink` и `inkSecondary`.
+    static let captionInk = Color(red: 0.322, green: 0.337, blue: 0.373)   // #52565F
+}
+
+extension IconPalette {
+    /// Цвет палитры для текста на белом (ведущее слово подписи): насыщенный, но читаемый.
+    var ink: Color {
+        switch self {
+        case .blue: return Color(red: 0.137, green: 0.357, blue: 0.890)    // #235BE3
+        case .orange: return Color(red: 0.820, green: 0.322, blue: 0.055)  // #D1520E
+        case .violet: return Color(red: 0.400, green: 0.220, blue: 0.890)  // #6638E3
+        case .green: return Color(red: 0.039, green: 0.490, blue: 0.373)   // #0A7D5F
+        case .pink: return Color(red: 0.812, green: 0.180, blue: 0.431)    // #CF2E6E
+        case .teal: return Color(red: 0.035, green: 0.494, blue: 0.573)    // #097E92
+        case .amber: return Color(red: 0.690, green: 0.400, blue: 0.000)   // #B06600
+        case .slate: return Color(red: 0.302, green: 0.353, blue: 0.439)   // #4D5A70
+        }
+    }
+}
+
+/// Описание под плашкой: цветное «ведущее» слово (сколько/как быстро/что получите) + коротко польза.
+/// «**2 мин** · точный план». Не длиннее двух строк, растёт с Dynamic Type.
+/// `style`: `.tile` — по центру, мелко (сетки плиток); `.card` — слева, с цветной точкой (карточки, строки);
+/// `.row` — слева без точки (строки списков с картинкой).
+struct TileCaption: View {
+    enum Style { case tile, card, row }
+
+    let text: String
+    var lead: String? = nil
+    var tint: Color = Theme.accent
+    var style: Style = .card
+    var lines: Int = 2
+
+    init(_ text: String, lead: String? = nil, tint: Color = Theme.accent, style: Style = .card, lines: Int = 2) {
+        self.text = text
+        self.lead = lead
+        self.tint = tint
+        self.style = style
+        self.lines = lines
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if style == .card {
+                Circle().fill(tint)
+                    .frame(width: 5, height: 5)
+                    .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + 2 }
+            }
+            Text(styled)
+                .font(font)
+                .multilineTextAlignment(style == .tile ? .center : .leading)
+                .lineLimit(style == .tile ? max(lines, 3) : lines)
+                .minimumScaleFactor(style == .tile ? 0.9 : 1)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: style == .tile ? .center : .leading)
+    }
+
+    private var font: Font {
+        style == .tile ? Font.caption2.weight(.medium) : Font.caption.weight(.medium)
+    }
+
+    /// «Ведущее» слово — жирное, цвета палитры; разделитель — тихая точка; остальное — `Theme.captionInk`.
+    private var styled: AttributedString {
+        let bodyColor: Color = Theme.captionInk
+        var rest = AttributedString(text.tr)
+        rest.foregroundColor = bodyColor
+        guard let lead, !lead.isEmpty else { return rest }
+        var head = AttributedString(lead.tr)
+        head.foregroundColor = tint
+        head.inlinePresentationIntent = .stronglyEmphasized
+        guard !text.isEmpty else { return head }
+        var separator = AttributedString(style == .tile ? "\n" : " · ")
+        let faint: Color = Theme.faint
+        separator.foregroundColor = faint
+        return head + separator + rest
     }
 }
 
