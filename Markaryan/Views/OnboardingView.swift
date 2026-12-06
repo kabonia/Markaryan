@@ -505,6 +505,12 @@ struct OnboardingView: View {
         let name = objectName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { store.passport.name = name }
         if let goal { UserDefaults.standard.set(goal.rawValue, forKey: OnboardingGoal.key) }
+        // «Ремонт квартиры» / «Строю дом» — тип первого объекта (в прогулке: вид из окна или улица и фасад).
+        // Объект, где тип уже выбрал человек, не трогаем.
+        if store.inObject, store.passport.kindSource?.isChoice != true {
+            if goal == .apartment { store.setObjectKind(.apartment, source: .onboarding) }
+            if goal == .house { store.setObjectKind(.house, source: .onboarding) }
+        }
         store.track("onboarding_done_\(goal?.rawValue ?? "skip")")
         Haptics.success()
         let target = start ? goal : nil

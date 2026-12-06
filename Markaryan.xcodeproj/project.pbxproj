@@ -22,6 +22,11 @@
 		C1634090363232862531A217 /* Markaryan/Views/TileEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2634090363232862531A217 /* Markaryan/Views/TileEffects.swift */; };
 		C1798E78C203951B32AD95B7 /* Markaryan/Views/DataDeletionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2798E78C203951B32AD95B7 /* Markaryan/Views/DataDeletionViews.swift */; };
 		C161D5EAFC5B4B6FC16C3FBD /* Markaryan/Views/HomeCarousels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C261D5EAFC5B4B6FC16C3FBD /* Markaryan/Views/HomeCarousels.swift */; };
+		C1759D6753C4007D56875B53 /* Markaryan/Views/WalkWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2759D6753C4007D56875B53 /* Markaryan/Views/WalkWindows.swift */; };
+		C1A90750078426782D37D527 /* Markaryan/Views/WindowBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A90750078426782D37D527 /* Markaryan/Views/WindowBackdrop.swift */; };
+		C1353C755509BBBA21F5B8B4 /* Markaryan/Views/ObjectKindViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2353C755509BBBA21F5B8B4 /* Markaryan/Views/ObjectKindViews.swift */; };
+		C13D330093B3FCC29C56CD37 /* Markaryan/Core/WindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23D330093B3FCC29C56CD37 /* Markaryan/Core/WindowView.swift */; };
+		C1068175F0393E86DA13587B /* Markaryan/Core/ProjectKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2068175F0393E86DA13587B /* Markaryan/Core/ProjectKind.swift */; };
 		C1EEB46218BD07813FD11ED9 /* Markaryan/Views/StudioCanvasGestures.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2EEB46218BD07813FD11ED9 /* Markaryan/Views/StudioCanvasGestures.swift */; };
 		C1984ED12CD862E622A4F6BA /* Markaryan/Views/StudioCameraRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2984ED12CD862E622A4F6BA /* Markaryan/Views/StudioCameraRig.swift */; };
 		C145022C97F55D892BE4C859 /* Markaryan/Views/HouseFromRoomsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C245022C97F55D892BE4C859 /* Markaryan/Views/HouseFromRoomsView.swift */; };
@@ -281,6 +286,11 @@
 		C2634090363232862531A217 /* Markaryan/Views/TileEffects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/TileEffects.swift; sourceTree = "<group>"; };
 		C2798E78C203951B32AD95B7 /* Markaryan/Views/DataDeletionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DataDeletionViews.swift; sourceTree = "<group>"; };
 		C261D5EAFC5B4B6FC16C3FBD /* Markaryan/Views/HomeCarousels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeCarousels.swift; sourceTree = "<group>"; };
+		C2759D6753C4007D56875B53 /* Markaryan/Views/WalkWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WalkWindows.swift; sourceTree = "<group>"; };
+		C2A90750078426782D37D527 /* Markaryan/Views/WindowBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WindowBackdrop.swift; sourceTree = "<group>"; };
+		C2353C755509BBBA21F5B8B4 /* Markaryan/Views/ObjectKindViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ObjectKindViews.swift; sourceTree = "<group>"; };
+		C23D330093B3FCC29C56CD37 /* Markaryan/Core/WindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WindowView.swift; sourceTree = "<group>"; };
+		C2068175F0393E86DA13587B /* Markaryan/Core/ProjectKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ProjectKind.swift; sourceTree = "<group>"; };
 		C2EEB46218BD07813FD11ED9 /* Markaryan/Views/StudioCanvasGestures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioCanvasGestures.swift; sourceTree = "<group>"; };
 		C2984ED12CD862E622A4F6BA /* Markaryan/Views/StudioCameraRig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioCameraRig.swift; sourceTree = "<group>"; };
 		C245022C97F55D892BE4C859 /* Markaryan/Views/HouseFromRoomsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HouseFromRoomsView.swift; sourceTree = "<group>"; };
@@ -715,6 +725,11 @@
 				C2634090363232862531A217 /* Markaryan/Views/TileEffects.swift */,
 				C2798E78C203951B32AD95B7 /* Markaryan/Views/DataDeletionViews.swift */,
 				C261D5EAFC5B4B6FC16C3FBD /* Markaryan/Views/HomeCarousels.swift */,
+				C2759D6753C4007D56875B53 /* Markaryan/Views/WalkWindows.swift */,
+				C2A90750078426782D37D527 /* Markaryan/Views/WindowBackdrop.swift */,
+				C2353C755509BBBA21F5B8B4 /* Markaryan/Views/ObjectKindViews.swift */,
+				C23D330093B3FCC29C56CD37 /* Markaryan/Core/WindowView.swift */,
+				C2068175F0393E86DA13587B /* Markaryan/Core/ProjectKind.swift */,
 				C2EEB46218BD07813FD11ED9 /* Markaryan/Views/StudioCanvasGestures.swift */,
 				C2984ED12CD862E622A4F6BA /* Markaryan/Views/StudioCameraRig.swift */,
 				C245022C97F55D892BE4C859 /* Markaryan/Views/HouseFromRoomsView.swift */,
@@ -1038,6 +1053,11 @@
 				C1634090363232862531A217 /* Markaryan/Views/TileEffects.swift in Sources */,
 				C1798E78C203951B32AD95B7 /* Markaryan/Views/DataDeletionViews.swift in Sources */,
 				C161D5EAFC5B4B6FC16C3FBD /* Markaryan/Views/HomeCarousels.swift in Sources */,
+				C1759D6753C4007D56875B53 /* Markaryan/Views/WalkWindows.swift in Sources */,
+				C1A90750078426782D37D527 /* Markaryan/Views/WindowBackdrop.swift in Sources */,
+				C1353C755509BBBA21F5B8B4 /* Markaryan/Views/ObjectKindViews.swift in Sources */,
+				C13D330093B3FCC29C56CD37 /* Markaryan/Core/WindowView.swift in Sources */,
+				C1068175F0393E86DA13587B /* Markaryan/Core/ProjectKind.swift in Sources */,
 				C1EEB46218BD07813FD11ED9 /* Markaryan/Views/StudioCanvasGestures.swift in Sources */,
 				C1984ED12CD862E622A4F6BA /* Markaryan/Views/StudioCameraRig.swift in Sources */,
 				C145022C97F55D892BE4C859 /* Markaryan/Views/HouseFromRoomsView.swift in Sources */,

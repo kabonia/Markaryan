@@ -13,6 +13,14 @@ extension WalkMap {
 
 // MARK: Сцена
 
+/// Тяжёлая часть сцены прогулки — комнаты (с дизайном и «как сейчас») и коробки других этажей. Собирается не на
+/// главном потоке (`WalkthroughStage.prebuild`); сцена из готового ставится на главном за один шаг.
+struct WalkPrebuilt {
+    let design: [SCNScene]
+    let asIs: [SCNScene?]
+    let shells: [SCNNode]?
+}
+
 /// Все комнаты в одной сцене: в каждой — свой дизайн (или как снято), свой свет; небо и земля за окнами.
 @MainActor final class WalkthroughStage {
     let map: WalkMap
@@ -35,25 +43,52 @@ extension WalkMap {
     private var isOutside = false
     /// Золотая метка цели маршрута.
     private let beacon = SCNNode()
+    /// Тип объекта: у квартиры и помещения нет улицы, за окнами — вид с этажа (`WindowBackdrop`).
+    let setting: ObjectSetting
+    /// Фон за окнами квартиры; nil — дом (небо с холмами и газон).
+    let backdrop: BackdropPlan?
+
+    /// Комнаты и коробки других этажей — без главного потока (те же сцены, что строит `init`).
+    nonisolated static func prebuild(map: WalkMap, bodies: [WallBody]?, house: WalkHouse?, level: Int) -> WalkPrebuilt {
+        let hasDesign = map.rooms.contains { !$0.plan.proposals.isEmpty }
+        var design: [SCNScene] = [], asIs: [SCNScene?] = []
+        for (index, room) in map.rooms.enumerated() {
+            let body = bodies.flatMap { $0.indices.contains(index) ? $0[index] : nil }
+            design.append(Room3DBuilder.scene(plan: room.plan, proposal: room.plan.proposals.last, mode: .interior, walk: true, body: body))
+            asIs.append(hasDesign ? Room3DBuilder.scene(plan: room.plan, proposal: nil, mode: .interior, walk: true, body: body) : nil)
+        }
+        let shells = house.map { house in
+            house.floors.filter { $0.level != level }.map { house.shell($0, offset: house.stack.offset($0.level, from: level)) }
+        }
+        return WalkPrebuilt(design: design, asIs: asIs, shells: shells)
+    }
 
     /// `house` — дом в несколько этажей: этаж `level` строится на нуле, остальные этажи — коробками на своей высоте,
     /// фасад и участок — всего дома (вышли на улицу — видно весь дом, из окна второго этажа — двор внизу).
-    init(map: WalkMap, bodies: [WallBody]?, scannedVariant: Bool = true, house: WalkHouse? = nil, level: Int = 0) {
+    /// `prebuilt` — комнаты, собранные заранее не на главном потоке (`prebuild`).
+    init(map: WalkMap, bodies: [WallBody]?, scannedVariant: Bool = true, house: WalkHouse? = nil, level: Int = 0,
+         setting: ObjectSetting = .demoHouse, prebuilt: WalkPrebuilt? = nil) {
         self.map = map
+        self.setting = setting
         hasDesign = map.rooms.contains { !$0.plan.proposals.isEmpty }
-        // На улицу выходят только с первого этажа (через входную дверь).
-        let street = house.map { $0.isGround(level) } ?? true
+        // На улицу выходят только с первого этажа (через входную дверь); у квартиры улицы нет вовсе.
+        let street = setting.kind.hasExterior && (house.map { $0.isGround(level) } ?? true)
         site = street ? WalkSite(map: map) : nil
+        backdrop = setting.kind.inBuilding ? BackdropPlan.make(setting: setting, map: map, levelIndex: house.map { $0.number(level) - 1 } ?? 0) : nil
         let lift = house?.stack.elevation(level) ?? 0
         for (index, room) in map.rooms.enumerated() {
             let body = bodies.flatMap { $0.indices.contains(index) ? $0[index] : nil }
-            let (group, light) = Self.group(Room3DBuilder.scene(plan: room.plan, proposal: room.plan.proposals.last, mode: .interior, walk: true, body: body), keepLights: true)
+            let designScene = prebuilt.flatMap { $0.design.indices.contains(index) ? $0.design[index] : nil }
+                ?? Room3DBuilder.scene(plan: room.plan, proposal: room.plan.proposals.last, mode: .interior, walk: true, body: body)
+            let (group, light) = Self.group(designScene, keepLights: true)
             design.append(group); lights.append(light)
             scene.rootNode.addChildNode(group)
             scene.rootNode.addChildNode(light)
             light.isHidden = true
             if hasDesign && scannedVariant {
-                let (asIs, _) = Self.group(Room3DBuilder.scene(plan: room.plan, proposal: nil, mode: .interior, walk: true, body: body), keepLights: false)
+                let asIsScene = prebuilt.flatMap { $0.asIs.indices.contains(index) ? $0.asIs[index] : nil }
+                    ?? Room3DBuilder.scene(plan: room.plan, proposal: nil, mode: .interior, walk: true, body: body)
+                let (asIs, _) = Self.group(asIsScene, keepLights: false)
                 asIs.isHidden = true
                 scanned.append(asIs)
                 scene.rootNode.addChildNode(asIs)
@@ -72,11 +107,10 @@ extension WalkMap {
         // Улица: фасад, кровля, терраса, двор — тот же дом снаружи.
         if let house {
             // Весь дом: другие этажи — коробками (без света, одной геометрией на комнату), фасад и участок — по первому этажу.
-            for floor in house.floors where floor.level != level {
-                let shell = house.shell(floor, offset: house.stack.offset(floor.level, from: level))
-                scene.rootNode.addChildNode(shell)
-            }
-            if let built = house.exterior() {
+            let shells = prebuilt?.shells
+                ?? house.floors.filter { $0.level != level }.map { house.shell($0, offset: house.stack.offset($0.level, from: level)) }
+            for shell in shells { scene.rootNode.addChildNode(shell) }
+            if setting.kind.hasExterior, let built = house.exterior() {
                 built.root.position.y = Float(-lift)
                 scene.rootNode.addChildNode(built.root)
                 exterior = built
@@ -86,15 +120,21 @@ extension WalkMap {
             scene.rootNode.addChildNode(built.root)
             exterior = built
         }
+        if let backdrop {
+            // Квартира: под окнами первого этажа — двор на 1,2 м ниже пола; выше — только вид с высоты (фон).
+            if backdrop.groundPlane { scene.rootNode.addChildNode(WalkWindowDressing.courtyard(map: map, drop: 1.2 + lift)) }
+            for node in WalkWindowDressing.parapets(map: map) { scene.rootNode.addChildNode(node) }
+        } else {
+            // Земля вокруг дома — её видно в окна.
+            let ground = SCNFloor()
+            ground.reflectivity = 0
+            let grass = SCNMaterial(); grass.lightingModel = .physicallyBased
+            grass.diffuse.contents = UIColor(red: 0.42, green: 0.47, blue: 0.33, alpha: 1); grass.roughness.contents = 1
+            ground.materials = [grass]
+            let groundNode = SCNNode(geometry: ground); groundNode.position.y = Float(-0.06 - lift)
+            scene.rootNode.addChildNode(groundNode)
+        }
         Self.sharpen(scene.rootNode)
-        // Земля вокруг дома — её видно в окна.
-        let ground = SCNFloor()
-        ground.reflectivity = 0
-        let grass = SCNMaterial(); grass.lightingModel = .physicallyBased
-        grass.diffuse.contents = UIColor(red: 0.42, green: 0.47, blue: 0.33, alpha: 1); grass.roughness.contents = 1
-        ground.materials = [grass]
-        let groundNode = SCNNode(geometry: ground); groundNode.position.y = Float(-0.06 - lift)
-        scene.rootNode.addChildNode(groundNode)
 
         sun.light = SCNLight(); sun.light?.type = .directional; sun.light?.castsShadow = true
         sun.light?.shadowRadius = 6; sun.light?.shadowSampleCount = 8; sun.light?.shadowColor = UIColor.black.withAlphaComponent(0.35)
@@ -218,9 +258,14 @@ extension WalkMap {
 
     func setEvening(_ value: Bool) {
         evening = value
-        scene.background.contents = Self.sky(evening: value)
-        scene.lightingEnvironment.contents = Self.sky(evening: value)
-        scene.lightingEnvironment.intensity = value ? 0.06 : 0.42
+        if let backdrop {
+            // Квартира: вид с этажа за окнами, солнце — там же, где на панораме.
+            WindowBackdrop.apply(backdrop, evening: value, to: scene, sun: sun)
+        } else {
+            scene.background.contents = Self.sky(evening: value)
+            scene.lightingEnvironment.contents = Self.sky(evening: value)
+            scene.lightingEnvironment.intensity = value ? 0.06 : 0.42
+        }
         sun.light?.intensity = value ? 0 : 650
         sun.light?.color = UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
         ambient.light?.intensity = value ? 28 : 95
@@ -258,7 +303,16 @@ extension WalkMap {
                            nodes: [design[room]], occluders: design, exterior: false,
                            floorRect: SIMD4<Float>(Float(b.minX), Float(b.minY), Float(b.maxX), Float(b.maxY)),
                            inside: { x, z in plan.contains(PlanPoint(x: x, y: z)) },
-                           references: FurniturePhotos.references(for: plan.proposals.last?.furniture ?? []))
+                           references: FurniturePhotos.references(for: plan.proposals.last?.furniture ?? []),
+                           context: promptContext)
+    }
+
+    /// Для ИИ‑рендеров интерьера: квартира, этаж и вид за окнами (у дома — пусто, промпт как раньше).
+    var promptContext: String {
+        guard let backdrop else { return "" }
+        var lifted = setting
+        lifted.floor = backdrop.floor
+        return lifted.interiorContextEnglish
     }
 
     func place(_ pose: WalkPose, node: SCNNode) {
@@ -415,23 +469,69 @@ extension WalkMap {
     var onFloor: ((Int, WalkPose) -> Void)?
     /// Авто‑прогулка при первом входе (на другой этаж приходят пешком — без неё).
     var autoTour = true
+    /// Тип объекта (квартира, дом, помещение), этаж и вид из окна.
+    let setting: ObjectSetting
+    /// Квартира: точки у окон (балкон первым) — полоса «Окна» вместо остановок улицы.
+    let windowSpots: [WindowSpot]
+    /// Открыть сразу у окна (студия → «Вид из окна»): без авто‑прогулки.
+    var startAtWindow = false
 
-    init(map: WalkMap, bodies: [WallBody]?, house: WalkHouse? = nil, level: Int = 0) {
+    init(map: WalkMap, bodies: [WallBody]?, house: WalkHouse? = nil, level: Int = 0, setting: ObjectSetting? = nil) {
         self.map = map
         self.bodies = bodies
         self.house = house
         self.level = level
-        let street = house.map { $0.isGround(level) } ?? true
+        let setting = setting ?? .forMap(map)
+        self.setting = setting
+        let street = setting.kind.hasExterior && (house.map { $0.isGround(level) } ?? true)
         site = street ? WalkSite(map: map) : nil
+        windowSpots = setting.kind.inBuilding ? WindowViews.spots(map: map) : []
         shots = map.tour()
         if let first = shots.first { poseState.pose = first.from }
     }
 
+    /// Этаж этой прогулки: у второго уровня двухуровневой квартиры — на один выше.
+    var floorSetting: ObjectSetting {
+        var lifted = setting
+        lifted.floor = setting.floorNumber + (house.map { $0.number(level) - 1 } ?? 0)
+        return lifted
+    }
+    /// Квартира: «Квартира · 7 этаж · вид на двор»; дом — nil.
+    var windowCaption: String? { setting.kind.inBuilding ? floorSetting.subtitleLocalized : nil }
+    /// Первая комната прогулки квартиры подписывается типом, этажом и видом.
+    private var announced = false
+
+    /// Подойти к окну: путь свободен — пешком, иначе — переход с затемнением; взгляд наружу и чуть вниз.
+    func goToWindow(_ spot: WindowSpot) {
+        stopTour()
+        guideOn = false
+        let from = poseState.pose, target = spot.pose
+        let distance = from.point.distance(to: target.point)
+        guard distance > 0.15 || abs(remainder(target.yaw - from.yaw, 2 * .pi)) > 0.05 || abs(target.pitch - from.pitch) > 0.02 else { return }
+        let walkable = distance < 12 && map.clearPath(from.point, target.point)
+        windowGlide = target
+        glide = (from, target, 0, walkable ? max(0.8, distance / 1.6) : 0.9, !walkable)
+    }
+    /// Цель перехода к окну: в пути взгляд плавно опускается (у других переходов наклон остаётся, как был).
+    private var windowGlide: WalkPose?
+
     func build() async {
         // Этаж дома уже построен (вернулись по лестнице) — сразу идём дальше.
         guard stage == nil else { resume(); return }
-        await Task.yield()
-        let built = WalkthroughStage(map: map, bodies: bodies, house: house, level: level)
+        // Комнаты собираются не на главном потоке: экран прогулки выезжает сразу («Строим 3D…»), кнопка «Прогулка»
+        // срабатывает с первого касания, анимация открытия не замирает.
+        let input = HouseBuildBox(value: (map: map, bodies: bodies, house: house, level: level))
+        let prebuilt = await Task.detached(priority: .userInitiated) {
+            HouseBuildBox(value: WalkthroughStage.prebuild(map: input.value.map, bodies: input.value.bodies,
+                                                          house: input.value.house, level: input.value.level))
+        }.value.value
+        // Закрыли, пока строилось, или сцену уже поставил другой вызов.
+        guard stage == nil, !Task.isCancelled else { return }
+        let built = WalkthroughStage(map: map, bodies: bodies, house: house, level: level, setting: setting, prebuilt: prebuilt)
+        if startAtWindow, let spot = windowSpots.first {
+            poseState.pose = spot.pose
+            autoTour = false
+        }
         built.place(poseState.pose)
         built.activate(room: map.room(at: poseState.pose.point) ?? shots.first?.room)
         stage = built
@@ -439,6 +539,11 @@ extension WalkMap {
         updateBeacon()
         resume()
         if autoTour { startTour() }
+        if startAtWindow, let caption = windowCaption {
+            room = map.room(at: poseState.pose.point)
+            showCaption(caption)
+            announced = true
+        }
     }
 
     /// Встать на этаже в точку (пришли по лестнице или кнопкой «Этаж»): без тура и без разгона джойстика.
@@ -487,7 +592,8 @@ extension WalkMap {
                 pose = u < 0.5 ? g.from : g.to
             } else {
                 let turn = remainder(g.to.yaw - g.from.yaw, 2 * .pi)
-                pose = WalkPose(x: g.from.x + (g.to.x - g.from.x) * u, y: g.from.y + (g.to.y - g.from.y) * u, yaw: g.from.yaw + turn * u, pitch: pose.pitch)
+                let pitch = g.to == windowGlide ? g.from.pitch + (g.to.pitch - g.from.pitch) * u : pose.pitch
+                pose = WalkPose(x: g.from.x + (g.to.x - g.from.x) * u, y: g.from.y + (g.to.y - g.from.y) * u, yaw: g.from.yaw + turn * u, pitch: pitch)
             }
             glide = g.t >= g.duration ? nil : g
             if glide == nil { dark = 0 }
@@ -607,7 +713,15 @@ extension WalkMap {
         room = r
         stage?.activate(room: r)
         let item = map.rooms[r]
-        showCaption(item.name + " · " + Units.area(item.area))
+        if setting.kind.inBuilding, Balcony.isBalcony(item.plan) {
+            // «Лоджия · 7 этаж · вид на двор».
+            showCaption(item.name + " · " + floorSetting.windowViewLocalized)
+        } else if !announced, let caption = windowCaption {
+            showCaption(caption)
+        } else {
+            showCaption(item.name + " · " + Units.area(item.area))
+        }
+        announced = true
     }
 
     func showCaption(_ text: String) {
@@ -916,8 +1030,14 @@ struct WalkthroughView: View {
     /// Для «Открыть» с плашки задач: тот же экран прогулки (готовый тур и 360° подхватываются из сохранённого).
     private let reopenBodies: [WallBody]?
 
-    init(map: WalkMap, bodies: [WallBody]?, title: String) {
-        _model = StateObject(wrappedValue: WalkthroughModel(map: map, bodies: bodies))
+    /// `setting` — тип объекта и этаж (nil — пример «Дом в соснах» как дом, иначе активный объект);
+    /// `startAtWindow` — открыть сразу у окна (квартира, «Вид из окна» в студии).
+    init(map: WalkMap, bodies: [WallBody]?, title: String, setting: ObjectSetting? = nil, startAtWindow: Bool = false) {
+        _model = StateObject(wrappedValue: {
+            let model = WalkthroughModel(map: map, bodies: bodies, setting: setting)
+            model.startAtWindow = startAtWindow
+            return model
+        }())
         self.title = title
         reopenBodies = bodies
         floors = nil
@@ -936,7 +1056,7 @@ struct WalkthroughView: View {
 
     /// Вернуться к этой прогулке с плашки задач (экран свернули, задача дорисовалась).
     private var reopen: @MainActor () -> Void {
-        let map = model.map, bodies = reopenBodies, title = title
+        let map = model.map, bodies = model.bodies, title = title
         return { TaskCenter.shared.presented = .walk(map: map, bodies: bodies, title: title) }
     }
 
@@ -1113,13 +1233,15 @@ struct WalkthroughView: View {
                                   steps: poses.map { roomName($0.room) }, expected: max(30, waves * 75), open: reopen)
         // 3D‑кадры — на iPhone (быстро), фотореализм — на сервере, по 4 одновременно.
         var pending = missing.map { (index: $0, base: stage.photoFrame(poses[$0].pose, room: poses[$0].room, device: device)) }[...]
+        // Квартира: ИИ держит вид с этажа за окнами, а не дорисовывает сад.
+        let prompt = PhotoTourStore.roomPrompt(for: model.floorSetting)
         let render: @MainActor (Int, UIImage) async -> (Int, UIImage?, String?) = { index, base in
             let room = poses[index].room
             let samples = model.map.rooms.indices.contains(room) ? FurniturePhotos.references(for: model.map.rooms[room].plan.proposals.last?.furniture ?? []) : []
             // Ключ задачи — кадр этой прогулки: оборвалась связь (свернули приложение) — повтор после возврата, готовый кадр бесплатно.
             do {
                 let image = try await RenderRetry.run {
-                    try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt, references: samples, library: .walks, requestKey: "walk:\(key):\(index)").image
+                    try await store.photorealRender(base, prompt: prompt, references: samples, library: .walks, requestKey: "walk:\(key):\(index)").image
                 }
                 return (index, image, nil)
             } catch { return (index, nil, error.localizedDescription) }
@@ -1256,6 +1378,9 @@ struct WalkthroughView: View {
             .padding(.horizontal, 16).padding(.bottom, 10)
             if model.site != nil {
                 WalkStopsBar(model: model).padding(.bottom, 10)
+            } else if !model.windowSpots.isEmpty {
+                // Квартира: вместо «выйти на улицу» — к окнам и на балкон.
+                WindowStopsBar(model: model).padding(.bottom, 10)
             } else {
                 Text("Тяните по экрану — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.")
                     .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
@@ -1707,7 +1832,7 @@ struct WalkthroughView: View {
         defer { exporting = nil; model.resume() }
         do {
             let url = try await WalkthroughVideo.render(map: model.map, bodies: model.bodies, shots: model.shots, after: model.after, evening: model.evening,
-                                                        vertical: vertical, uhd: uhd, title: title) { exporting = $0 }
+                                                        vertical: vertical, uhd: uhd, title: title, setting: model.setting) { exporting = $0 }
             Haptics.success()
             store.track("walkthrough_video")
             store.registerMeaningfulAction()
@@ -1753,12 +1878,12 @@ enum WalkthroughVideo {
     /// Кадр за кадром: 3D, мини‑карта, подпись комнаты, знак приложения; переходы между комнатами — затемнением.
     /// `uhd` — 4K (3840 × 2160 или 2160 × 3840), иначе Full HD.
     @MainActor static func render(map: WalkMap, bodies: [WallBody]?, shots: [WalkShot], after: Bool, evening: Bool, vertical: Bool, uhd: Bool = true, title: String,
-                                  progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
+                                  setting: ObjectSetting = .demoHouse, progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.gpu }
         let long: CGFloat = uhd ? 3840 : 1920, short: CGFloat = uhd ? 2160 : 1080
         let size = vertical ? CGSize(width: short, height: long) : CGSize(width: long, height: short)
         let fps = 30
-        let stage = WalkthroughStage(map: map, bodies: bodies)
+        let stage = WalkthroughStage(map: map, bodies: bodies, setting: setting)
         stage.setAfter(after)
         stage.setEvening(evening)
         stage.camera.camera?.fieldOfView = vertical ? 64 : 80
@@ -1891,14 +2016,26 @@ enum WalkthroughVideo {
 
 extension WalkthroughView {
     /// Одна комната.
-    init(plan: FloorPlan) {
-        let layout = Apartment(id: plan.id, name: plan.name, rooms: [plan]).layout
-        self.init(map: WalkMap(layout: layout), bodies: layout.wallBodies(), title: plan.name)
+    init(plan: FloorPlan, setting: ObjectSetting? = nil, startAtWindow: Bool = false) {
+        self.init(apartment: Apartment(id: plan.id, name: plan.name, rooms: [plan]), title: plan.name, setting: setting, startAtWindow: startAtWindow)
     }
     /// Вся квартира: комнаты на своих местах, через двери.
-    init(apartment: Apartment) {
+    init(apartment: Apartment, setting: ObjectSetting? = nil, startAtWindow: Bool = false) {
+        self.init(apartment: apartment, title: apartment.name, setting: setting, startAtWindow: startAtWindow)
+    }
+    /// Раскладка, стены и маршрут — один раз, в автозамыкании @StateObject, а не при каждой перерисовке экрана,
+    /// который держит прогулку в fullScreenCover.
+    private init(apartment: Apartment, title: String, setting: ObjectSetting?, startAtWindow: Bool) {
+        _model = StateObject(wrappedValue: Self.makeModel(apartment, setting: setting, startAtWindow: startAtWindow))
+        self.title = title
+        reopenBodies = nil
+        floors = nil
+    }
+    private static func makeModel(_ apartment: Apartment, setting: ObjectSetting?, startAtWindow: Bool) -> WalkthroughModel {
         let layout = apartment.layout
-        self.init(map: WalkMap(layout: layout), bodies: layout.wallBodies(), title: apartment.name)
+        let model = WalkthroughModel(map: WalkMap(layout: layout), bodies: layout.wallBodies(), setting: setting)
+        model.startAtWindow = startAtWindow
+        return model
     }
 }
 

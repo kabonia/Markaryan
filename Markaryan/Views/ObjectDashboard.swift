@@ -42,6 +42,9 @@ struct ObjectDashboard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            ObjectKindAskChip()
+            // Несколько сканов комнат дома — собрать из них весь дом (у квартиры и помещения не предлагаем).
+            if store.objectKind.hasExterior { HouseFromRoomsNudge() }
             moneyCard
             BudgetLiveActivityToggle()
             stepsCard
@@ -198,10 +201,15 @@ struct ObjectDashboard: View {
         let purchase = ObjectPurchase.lines(store: store)
         let bought = Set(UserDefaults.standard.stringArray(forKey: "purchaseBought.\(object.uuidString)") ?? []).intersection(Set(purchase.map(\.id))).count
         let doneTasks = store.projectTasks.filter { $0.status == .done }.count
+        let inBuilding = store.objectKind.inBuilding
+        let measureDetail = measured ? (inBuilding && scans == 0 ? "Комнат: \(store.floorPlans.count)" : "Комнат: \(store.floorPlans.count) · домов: \(scans)")
+            : (inBuilding ? "Скан комнат или размеры вручную" : "Скан комнаты или 3D‑обмер дома")
+        let estimateHint = store.objectKind == .apartment ? "Смета квартиры, по документам или материалы → «В бюджет»"
+            : (store.objectKind == .premises ? "Смета помещения, по документам или материалы → «В бюджет»" : "Смета дома, по документам или материалы → «В бюджет»")
         return [
-            Step(id: "measure", title: "Обмер", detail: measured ? "Комнат: \(store.floorPlans.count) · домов: \(scans)" : "Скан комнаты или 3D‑обмер дома", done: measured, icon: "viewfinder"),
+            Step(id: "measure", title: "Обмер", detail: measureDetail, done: measured, icon: "viewfinder"),
             Step(id: "materials", title: "Материалы", detail: materials ? "Посчитаны по скану" : "Откройте комнату → «Материалы, цены и визуализация»", done: materials, icon: "shippingbox.fill"),
-            Step(id: "estimate", title: "Смета и бюджет", detail: planned > 0 ? "План \(CalculationEngine.money(planned))" + (estimates > 0 ? " · смет: \(estimates)" : "") : "Смета дома, по документам или материалы → «В бюджет»", done: planned > 0, icon: "rublesign.circle.fill"),
+            Step(id: "estimate", title: "Смета и бюджет", detail: planned > 0 ? "План \(CalculationEngine.money(planned))" + (estimates > 0 ? " · смет: \(estimates)" : "") : estimateHint, done: planned > 0, icon: "rublesign.circle.fill"),
             Step(id: "design", title: "Дизайн и визуализация", detail: pictures > 0 ? "Готово картинок и концепций: \(pictures)" : "Стиль комнаты или «Показать с этой отделкой»", done: pictures > 0, icon: "paintpalette.fill"),
             Step(id: "purchase", title: "Закупка", detail: ShoppingListStore().progress(object.uuidString).map { "Куплено \($0.bought) из \($0.total)" } ?? (purchase.isEmpty ? "Появится после расчёта материалов" : "Куплено \(bought) из \(purchase.count)"), done: ShoppingListStore().progress(object.uuidString).map { $0.total > 0 && $0.bought == $0.total } ?? (!purchase.isEmpty && bought == purchase.count), icon: "cart.fill"),
             Step(id: "acceptance", title: "Приёмка работ", detail: acceptanceDetail, done: acceptanceDone, icon: "checkmark.seal.fill"),
@@ -281,11 +289,26 @@ struct ObjectDashboard: View {
         .contentShape(Rectangle())
     }
 
+    /// Обмер: у квартиры и помещения — без «3D‑обмера дома» (он для дома снаружи).
+    @ViewBuilder private var measureMenu: some View {
+        Button("Скан комнаты", systemImage: "camera.metering.matrix") { store.showRoomScan = true }
+        if store.objectKind.hasExterior {
+            Button("3D‑обмер дома", systemImage: "house.lodge") { store.showHouseScan = true }
+        } else {
+            Button("Ввести размеры", systemImage: "ruler") { store.tab = 2 }
+        }
+    }
+
     @ViewBuilder private func stepLink<Label: View>(_ step: Step, @ViewBuilder label: () -> Label) -> some View {
         switch step.id {
-        case "measure": Menu { Button("Скан комнаты", systemImage: "camera.metering.matrix") { store.showRoomScan = true }; Button("3D‑обмер дома", systemImage: "house.lodge") { store.showHouseScan = true } } label: { label() }
+        case "measure": Menu { measureMenu } label: { label() }
         case "materials", "design": Button { if let plan = store.floorPlans.first { store.planToOpen = plan.id }; store.tab = 2 } label: { label() }.buttonStyle(.plain)
-        case "estimate": NavigationLink { FullEstimateHubView() } label: { label() }.buttonStyle(.plain)
+        case "estimate":
+            if store.objectKind.inBuilding {
+                NavigationLink { ApartmentEstimateHubView() } label: { label() }.buttonStyle(.plain)
+            } else {
+                NavigationLink { FullEstimateHubView() } label: { label() }.buttonStyle(.plain)
+            }
         case "purchase": NavigationLink { ShoppingListView() } label: { label() }.buttonStyle(.plain)
         case "acceptance": NavigationLink { AcceptanceView() } label: { label() }.buttonStyle(.plain)
         default: NavigationLink { ProjectTasksView() } label: { label() }.buttonStyle(.plain)
@@ -461,9 +484,12 @@ enum VoiceAction: Equatable {
     case spend(Double, item: String)
     case task(String)
     case note(String)
+    /// «Это квартира на 7 этаже» — тип объекта и этаж.
+    case kind(ProjectKind, floor: Int?)
 
     var title: String {
         switch self {
+        case .kind(let k, let floor): VoiceAction.kindTitle(k, floor: floor)
         case .budget(let v): "Бюджет объекта: \(CalculationEngine.money(v))"
         case .spend(let v, let item): "Трата \(CalculationEngine.money(v)) → «\(item)»"
         case .task(let t): "Задача: \(t)"
@@ -471,10 +497,20 @@ enum VoiceAction: Equatable {
         }
     }
 
+    /// «Запомнил: квартира, 7 этаж — в прогулке будет вид с 7 этажа».
+    static func kindTitle(_ kind: ProjectKind, floor: Int?) -> String {
+        switch kind {
+        case .apartment: floor.map { "Запомнил: квартира, \($0) этаж — в прогулке будет вид с \($0) этажа" } ?? "Запомнил: квартира — в прогулке вид из окна"
+        case .premises: floor.map { "Запомнил: помещение, \($0) этаж — в прогулке будет вид с \($0) этажа" } ?? "Запомнил: помещение — в прогулке вид из окна"
+        case .house: "Запомнил: дом — в прогулке улица, фасад и участок"
+        }
+    }
+
     @MainActor static func parse(_ text: String, store: AppStore) -> VoiceAction? {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return nil }
         let lower = clean.lowercased()
+        if let spoken = ProjectKindDetector.spoken(clean) { return .kind(spoken.kind, floor: spoken.kind.inBuilding ? spoken.floor : nil) }
         if lower.contains("бюджет") || lower.contains("budget"), let value = SpokenNumber.parse(lower) { return .budget(value) }
         if ["потратил", "потратила", "оплатил", "оплатила", "заплатил", "заплатила", "купил", "купила", "spent", "paid"].contains(where: { lower.contains($0) }),
            let value = SpokenNumber.parse(lower) {
@@ -504,6 +540,7 @@ enum VoiceAction: Equatable {
             else { var b = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: item); b.actual = v.rounded(); store.budgetItems.append(b) }
         case .task(let t): store.projectTasks.insert(ProjectTask(title: t), at: 0)
         case .note(let t): store.addDiary(t)
+        case .kind(let k, let floor): store.setObjectKind(k, source: .voice, floor: floor)
         }
     }
 }

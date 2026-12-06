@@ -777,7 +777,8 @@ extension Room3DBuilder {
     }
 
     /// Prompt that turns the exact 3D render of the room into a photo WITHOUT changing the layout.
-    static func photoPrompt(proposal: DesignProposal?, itemsEnglish: String, plan: FloorPlan? = nil) -> String {
+    /// `setting` — тип объекта (nil — по комнате: пример «Дом в соснах» — дом, иначе активный объект): у квартиры за окнами вид с этажа.
+    static func photoPrompt(proposal: DesignProposal?, itemsEnglish: String, plan: FloorPlan? = nil, setting: ObjectSetting? = nil) -> String {
         let furniture = proposal?.furniture ?? []
         let room = RoomKind.detect(plan: plan, proposal: proposal)
         let hasKitchen = furniture.contains { $0.model == "kitchen" }
@@ -790,6 +791,8 @@ extension Room3DBuilder {
                 parts.append("IMPORTANT: this room has NO windows. Do not add any window, glazing, balcony door, curtains or view outside. All walls without openings stay solid walls. Light comes only from ceiling spotlights, wall lights and LED strips.")
             } else {
                 parts.append("The room has exactly \(plan.windows.count) window(s), only where they are in the render; do not add more.")
+                let object = setting ?? ObjectSetting.forRooms([plan])
+                if object.kind.inBuilding { parts.append(object.interiorContextEnglish) }
             }
             parts.append("Exactly \(plan.doors.count) door opening(s) as shown; do not add doors. Ceiling height \(String(format: "%.2f", plan.ceilingHeight)) m.")
         }

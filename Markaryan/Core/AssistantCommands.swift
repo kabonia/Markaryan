@@ -64,6 +64,8 @@ enum AssistantCommand: Equatable, Sendable {
     case spend(Double, item: String?)
     case task(String)
     case note(String)
+    /// Тип объекта: kind — "apartment" / "house" / "premises", floor — этаж, если назван.
+    case objectKind(kind: String, floor: Int?)
     /// Справка: topic — о чём («скан», «смета»), nil — центр помощи.
     case help(String?)
     /// Вопрос, а не команда: ответит помощник (сервер), ответ читается вслух.
@@ -520,7 +522,47 @@ private enum AssistantRules {
         return object(raw, w).map { [$0] }
     }
 
+    /// «Это квартира на 7 этаже», «у меня дом», «это офис», «this is an apartment on the 7th floor» — тип объекта.
+    /// Тип строкой (apartment / house / premises): тест помощника собирает только этот файл.
+    static func objectKind(_ w: AssistantWords) -> AssistantCommand? {
+        let t = w.t
+        guard !t.isEmpty, t.count <= 10 else { return nil }
+        let names: [(String, Set<String>)] = [
+            ("apartment", ["квартира", "однушка", "двушка", "трешка", "студия", "apartment", "flat", "condo"]),
+            ("house", ["дом", "дача", "коттедж", "таунхаус", "дуплекс", "house", "cottage", "townhouse"]),
+            ("premises", ["офис", "магазин", "кафе", "помещение", "салон", "ресторан", "office", "shop", "store", "cafe", "premises"])
+        ]
+        guard let at = t.firstIndex(where: { token in names.contains { $0.1.contains(token) } }),
+              let kind = names.first(where: { $0.1.contains(t[at]) })?.0 else { return nil }
+        let ordinals: [(String, Int)] = [
+            ("одиннадцат", 11), ("двенадцат", 12), ("тринадцат", 13), ("четырнадцат", 14), ("пятнадцат", 15), ("шестнадцат", 16),
+            ("семнадцат", 17), ("восемнадцат", 18), ("девятнадцат", 19), ("двадцат", 20), ("перв", 1), ("втор", 2), ("трет", 3),
+            ("четверт", 4), ("пят", 5), ("шест", 6), ("седьм", 7), ("восьм", 8), ("девят", 9), ("десят", 10),
+            ("first", 1), ("second", 2), ("third", 3), ("fourth", 4), ("fifth", 5), ("sixth", 6), ("seventh", 7), ("eighth", 8),
+            ("ninth", 9), ("tenth", 10), ("ground", 1)
+        ]
+        var floor: Int? = nil
+        if let f = t.firstIndex(where: { $0.hasPrefix("этаж") || $0 == "floor" }) {
+            for back in 1...2 where f - back >= 0 && floor == nil {
+                let word = t[f - back]
+                if let n = Int(word), n >= 0, n < 200 { floor = n } else if let hit = ordinals.first(where: { word.hasPrefix($0.0) }) { floor = hit.1 }
+            }
+        }
+        let lead: Set<String> = ["это", "у", "объект", "мой", "моя", "мое", "наш", "наша", "тип", "this", "it", "it's", "its", "my", "our"]
+        guard (lead.contains(t[0]) && at <= 4) || (at == 0 && floor != nil) else { return nil }
+        // Вся фраза — про тип и этаж: «мой дом в 3d», «наш дом снаружи» — не тип.
+        let filler: Set<String> = lead.union(["меня", "is", "s", "a", "an", "on", "the", "на", "в", "этаж", "этаже", "этажа", "floor",
+                                              "th", "st", "nd", "rd", "м", "й", "ом", "доме", "здании", "building", "многоэтажке", "новостройке"])
+        for (index, token) in t.enumerated() where index != at {
+            guard filler.contains(token) || Int(token) != nil || ordinals.contains(where: { token.hasPrefix($0.0) }) else { return nil }
+        }
+        // «Дом 5» — номер здания.
+        if kind == "house", at + 1 < t.count, Int(t[at + 1]) != nil { return nil }
+        return .objectKind(kind: kind, floor: kind == "house" ? nil : floor)
+    }
+
     static func object(_ raw: String, _ w: AssistantWords) -> AssistantCommand? {
+        if let kind = objectKind(w) { return kind }
         let numbers = moneyAmounts(w)
         if w.has(["бюджет", "budget"]), !w.has(["потрат", "spent"]), let q = numbers.first { return .budget(q.value) }
         if w.has(spendVerbs), let q = numbers.first {
@@ -1339,6 +1381,11 @@ private enum AssistantTitles {
             return en ? "Recording a \(money) expense" : "Записываю трату \(money)"
         case .task(let t): return en ? "Adding a task: \(t)" : "Добавляю задачу: \(t)"
         case .note(let t): return en ? "Adding to the log: \(t)" : "Записываю в журнал: \(t)"
+        case .objectKind(let kind, let floor):
+            let ru = ["apartment": "квартира", "house": "дом", "premises": "помещение"][kind] ?? kind
+            let english = ["apartment": "an apartment", "house": "a house", "premises": "commercial premises"][kind] ?? kind
+            if let floor { return en ? "Got it: \(english), floor \(floor)" : "Запомнил: \(ru), \(floor) этаж" }
+            return en ? "Got it: \(english)" : "Запомнил: \(ru)"
         case .help(let topic):
             if let topic { return en ? "Opening help: \(topic)" : "Открываю инструкцию: \(topic)" }
             return en ? "Opening help" : "Открываю помощь"

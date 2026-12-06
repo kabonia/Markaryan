@@ -817,7 +817,7 @@ struct FurnitureEditorView: View {
             let references = FurniturePhotos.references(for: shown.furniture)
             do {
                 let result = try await RenderRetry.run {
-                    try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt, references: references, requestKey: requestKey)
+                    try await store.photorealRender(base, prompt: PhotoTourStore.roomPrompt(for: .forRooms([plan])), references: references, requestKey: requestKey)
                 }
                 renders.insert(result.image, at: 0)
                 renderIndex = 0

@@ -446,6 +446,8 @@ struct Live360Spot {
     let inside: ((Double, Double) -> Bool)?
     /// Фото товаров в этой комнате — образцы для ИИ (рисует именно их).
     var references: [MaterialReference] = []
+    /// Квартира: тип, этаж и вид за окнами для промпта (`ObjectSetting.interiorContextEnglish`); пусто — дом.
+    var context: String = ""
 }
 
 /// Готовый рендер точки: панорама, карта расстояний, дорисованный пол.
@@ -577,7 +579,8 @@ enum Live360Store {
             throw ClaudeError.api("Не удалось снять 3D для рендера.".tr)
         }
         let guide = UIImage(cgImage: guideCG)
-        let prompt = spot.exterior ? Live360.exteriorPrompt : Live360.interiorPrompt, references = spot.references
+        let interior = spot.context.isEmpty ? Live360.interiorPrompt : Live360.interiorPrompt + " " + spot.context
+        let prompt = spot.exterior ? Live360.exteriorPrompt : interior, references = spot.references
         report(.drawing)
         let pano = try await RenderRetry.run(job: key, item: item, title: spot.title, track: false) {
             try await store.panoramaRender(guide, prompt: prompt, references: references, requestKey: key.map { "live360:\($0):\(spot.id):pano" })

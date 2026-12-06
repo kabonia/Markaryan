@@ -226,6 +226,8 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Дом снаружи: свой обмер или пример.
     let twin: TwinSceneController?
     let twinIsSample: Bool
+    /// Тип объекта: у квартиры и помещения нет дома снаружи, «Вся квартира» без фасадов и кровли.
+    let setting: ObjectSetting
     var onSave: ((FloorPlan) -> Void)?
     weak var view: SCNView?
 
@@ -250,11 +252,12 @@ final class ProStudioController: NSObject, ObservableObject {
     private(set) var lastSkirting: String?
 
     init(rooms: [StudioRoom], title: String, twin: TwinSceneController?, twinIsSample: Bool, startOutside: Bool = false,
-         plans: [FloorPlan] = []) {
+         plans: [FloorPlan] = [], setting: ObjectSetting = .demoHouse) {
         self.rooms = rooms
         self.title = title
         self.twin = twin
         self.twinIsSample = twinIsSample
+        self.setting = setting
         self.plans = plans.isEmpty ? rooms.map(\.plan) : plans
         super.init()
         levels = Array(Set(self.plans.map { $0.level ?? 0 })).sorted()
@@ -264,7 +267,8 @@ final class ProStudioController: NSObject, ObservableObject {
         frameCamera(top: false)
         applySun()
         refreshDerived()
-        if startOutside || rooms.isEmpty { mode = .outside }
+        // «Снаружи» — только если есть дом снаружи (у квартиры его нет).
+        if (startOutside || rooms.isEmpty), twin != nil { mode = .outside }
     }
 
     // MARK: Сцена

@@ -27,8 +27,13 @@ struct CalculatorsView: View {
                     Text(String(format: "Цены: %@ · материалы, работы и техника".tr, store.projectCity))
                         .captionStyle()
                         .padding(.top, -14)
-                    houseHero.appearStagger(index: 0)
-                    apartmentHero.appearStagger(index: 1)
+                    if store.objectKind.inBuilding {
+                        apartmentHero.appearStagger(index: 0)
+                        houseHero.appearStagger(index: 1)
+                    } else {
+                        houseHero.appearStagger(index: 0)
+                        apartmentHero.appearStagger(index: 1)
+                    }
                     toolsGrid.appearStagger(index: 2)
                     recentSection
                 }

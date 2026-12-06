@@ -996,12 +996,26 @@ private struct HouseAssemblyCanvas: View {
             context.fill(Path(ellipseIn: CGRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10)), with: .color(Theme.success))
         }
         // Подписи.
+        // Подпись только если влезает в саму комнату: мелкие (санузел, кладовая) не налезают на соседей.
         for room in rooms {
             let center = fit.view(room.center)
+            let points = room.outline.map { fit.view($0) }
+            let xs = points.map(\.x), ys = points.map(\.y)
+            let roomWidth = (xs.max() ?? center.x) - (xs.min() ?? center.x) - 6
+            let roomHeight = (ys.max() ?? center.y) - (ys.min() ?? center.y) - 4
             let name = context.resolve(Text(room.name).font(.caption2.weight(.semibold)).foregroundColor(Theme.ink))
-            context.draw(name, at: CGPoint(x: center.x, y: center.y - 7))
             let area = context.resolve(Text(Units.area(room.area)).font(.caption2.monospacedDigit()).foregroundColor(Theme.muted))
-            context.draw(area, at: CGPoint(x: center.x, y: center.y + 8))
+            let nameSize = name.measure(in: CGSize(width: 1000, height: 100))
+            let areaSize = area.measure(in: CGSize(width: 1000, height: 100))
+            let nameFits = nameSize.width <= roomWidth && nameSize.height <= roomHeight
+            if nameFits && areaSize.width <= roomWidth && nameSize.height + areaSize.height + 2 <= roomHeight {
+                context.draw(name, at: CGPoint(x: center.x, y: center.y - 7))
+                context.draw(area, at: CGPoint(x: center.x, y: center.y + 8))
+            } else if nameFits {
+                context.draw(name, at: center)
+            } else if areaSize.width <= roomWidth && areaSize.height <= roomHeight {
+                context.draw(area, at: center)
+            }
         }
     }
 }

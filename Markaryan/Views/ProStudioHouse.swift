@@ -29,6 +29,9 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         case .top: return "square.dashed"
         }
     }
+    /// Квартира и помещение (без фасадов и кровли): «Снаружи» — это «Целиком».
+    func title(exterior: Bool) -> String { self == .outside && !exterior ? "Целиком" : title }
+    func icon(exterior: Bool) -> String { self == .outside && !exterior ? "cube" : icon }
 }
 
 /// Узлы «Весь дом»: этажи (комнаты целиком + фасад этажа), участок; строятся один раз, правленый этаж — заново.
@@ -48,6 +51,8 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     var wallsDirty = false
     /// «Снаружи» ещё раз — дом поворачивается на четверть.
     var turn = 0
+    /// Фасады, кровли и участок — только у дома; квартира — этажи коробками, как разрез.
+    var exterior = true
 
     init() {
         root.name = "studioHouse"
@@ -129,7 +134,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
 
     /// Фасады этажей, плоские кровли и участок — тем же построителем, что улица прогулки.
     private func buildExterior(_ layouts: [(level: Int, layout: ApartmentLayout)]) {
-        guard let ground = layouts.first else { return }
+        guard exterior, let ground = layouts.first else { return }
         let groundMap = WalkMap(layout: ground.layout)
         guard let walkSite = WalkSite(map: groundMap) else { return }
         let upper = layouts.dropFirst().map { entry in
@@ -260,8 +265,9 @@ extension ProStudioController {
     func enterHouse(_ preset: StudioHousePreset = .outside) {
         guard hasHouse else { return }
         if mode != .inside { mode = .inside }
+        houseStage.exterior = setting.kind.hasExterior
         if !houseStage.isBuilt {
-            toast = "Собираем весь дом…".tr
+            toast = setting.kind.hasExterior ? "Собираем весь дом…".tr : "Собираем всю квартиру…".tr
             Task { @MainActor [weak self] in
                 // Кадр с подсказкой успевает показаться до сборки.
                 try? await Task.sleep(nanoseconds: 60_000_000)
@@ -412,7 +418,8 @@ struct StudioHouseColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(StudioHousePreset.allCases) { preset in
-                chip(preset.title, preset.icon, on: studio.housePreset == preset && studio.tool != .measure) {
+                chip(preset.title(exterior: studio.setting.kind.hasExterior), preset.icon(exterior: studio.setting.kind.hasExterior),
+                     on: studio.housePreset == preset && studio.tool != .measure) {
                     if studio.tool == .measure { studio.tool = .select }
                     studio.setHousePreset(preset)
                 }

@@ -79,7 +79,9 @@ struct HelperMessage: Identifiable {
         ДЕЙСТВИЯ. Если человек просит что‑то сделать, а не спрашивает, — коротко скажи, что делаешь, и в КОНЦЕ ответа отдельной строкой добавь одну команду:
         ⟦open:<id функции из списка>⟧ — открыть функцию («открой студию», «хочу посчитать смету по чертежам»);
         ⟦spend:<сумма в рублях числом>:<статья бюджета>⟧ — записать трату («потратил 20 тысяч на плитку» → ⟦spend:20000:Отделка⟧);
-        ⟦budget:<сумма числом>⟧ — бюджет объекта; ⟦task:<текст>⟧ — задача или напоминание; ⟦note:<текст>⟧ — запись в журнал объекта.
+        ⟦budget:<сумма числом>⟧ — бюджет объекта; ⟦task:<текст>⟧ — задача или напоминание; ⟦note:<текст>⟧ — запись в журнал объекта;
+        ⟦kind:apartment|house|premises[:этаж числом]⟧ — тип объекта («это квартира на 7 этаже» → ⟦kind:apartment:7⟧, «у меня дача» → ⟦kind:house⟧, «это офис» → ⟦kind:premises⟧).
+        Тип объекта сейчас: \(store?.objectKind.title ?? "не задан")\(store?.passport.floor.map { ", \($0) этаж" } ?? ""). У квартиры и помещения в прогулке — вид из окна с этажа, без участка и фасада; у дома — улица, фасад, кровля.
         Статьи бюджета: \(store?.budgetItems.map(\.title).joined(separator: ", ") ?? "Отделка").
         КАК ПОНИМАТЬ. Сначала пойми, чего человек хочет: узнать (ответить), сделать в приложении (действие) или посчитать (дай расчёт с цифрами).
         Учитывай всю переписку и открытый экран: «а для ванной?», «а если 30 метров?», «давай» — продолжение прошлого вопроса.
@@ -122,6 +124,11 @@ struct HelperMessage: Identifiable {
         case "budget": if let number, number > 0 { done = .budget(number) }
         case "task": if !value.isEmpty { done = .task(value) }
         case "note": if !value.isEmpty { done = .note(value) }
+        case "kind":
+            if let kind = ProjectKind(rawValue: value.lowercased()) {
+                let floor = parts.count > 2 ? Int(parts[2].filter(\.isNumber)) : nil
+                done = .kind(kind, floor: kind.inBuilding ? floor : nil)
+            }
         default: break
         }
         if let done {

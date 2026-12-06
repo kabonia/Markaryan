@@ -197,7 +197,7 @@ struct StudioPresetColumn: View {
         VStack(alignment: .leading, spacing: 8) {
             // Дом в несколько этажей: весь дом целиком — снаружи и в разрезе.
             if studio.levels.count > 1 {
-                chip("Весь дом", "house.fill", on: false) { studio.enterHouse(.outside) }
+                chip(studio.setting.kind.wholeTitle, studio.setting.kind.symbolFill, on: false) { studio.enterHouse(.outside) }
             }
             ForEach(ProStudioController.CameraPreset.allCases) { preset in
                 chip(preset.title, preset.icon, on: studio.cameraPreset == preset && studio.tool != .measure) {
@@ -1269,8 +1269,11 @@ struct StudioDemoRoute: View {
         let first = demo.plans.first
         ProStudioView(plans: demo.plans, focus: first.map { ($0.id, nil) }, title: demo.title, house: demo.house,
                       startOutside: state == "outside", persist: false,
-                      startMode: Self.mode(state), startPanel: Self.panel(state), isDemo: true) { studio in
+                      startMode: Self.mode(state), startPanel: Self.panel(state), isDemo: true,
+                      setting: state.hasPrefix("apartment") ? ObjectSetting.sampleApartment : nil) { studio in
             switch state {
+            // Тот же пример как квартира на 12 этаже: без дома снаружи, «Вся квартира» без фасадов и кровли.
+            case "apartment-whole": studio.enterHouse(.outside)
             case "inspector", "2d": studio.selectLargest()
             case "2d-walls": studio.planTool = .walls
             case "2d-openings": studio.planTool = .openings

@@ -56,6 +56,7 @@ struct ApartmentCanvas: View {
 
 /// An apartment in the list of plans.
 struct ApartmentRow: View {
+    @EnvironmentObject private var store: AppStore
     let apartment: Apartment
 
     var body: some View {
@@ -67,7 +68,7 @@ struct ApartmentRow: View {
                 Text(apartment.name.tr).font(.headline).foregroundStyle(Theme.ink)
                 Text("\(apartment.rooms.count) \(ApartmentView.roomsWord(apartment.rooms.count)) · \(CalculationEngine.format((apartment.area * 10).rounded() / 10)) м²")
                     .font(.caption).foregroundStyle(Theme.muted)
-                StatusTag("Квартира целиком", kind: .accent, icon: "square.grid.2x2")
+                StatusTag(store.objectKind.wholeTitle, kind: .accent, icon: "square.grid.2x2")
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -122,7 +123,7 @@ struct ApartmentView: View {
             else { ContentUnavailableView("Квартира удалена", systemImage: "trash") }
         }
         .screenBackground(mesh: false)
-        .navigationTitle(apartment?.name ?? "Квартира").helperScreen(apartment?.name ?? "Квартира").featureIntro(.apartment)
+        .navigationTitle(apartment?.name ?? store.objectKind.title.tr).helperScreen(apartment?.name ?? store.objectKind.title).featureIntro(.apartment)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

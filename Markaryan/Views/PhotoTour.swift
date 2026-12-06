@@ -635,6 +635,13 @@ enum PhotoTourVideo {
 
 enum PhotoTourStore {
     static let interiorPrompt = "Transform this 3D render into a photorealistic high-end interior architectural visualization, like an Unreal Engine 5 or V-Ray archviz render: real materials (natural wood floor, matte plaster walls, soft fabrics, natural textures), soft natural daylight from the windows, warm recessed ceiling lights, realistic shadows and global illumination, a sunny landscape visible through the windows, tasteful decor (rugs, cushions, plants, art, lamps). Keep exactly the same camera angle, room geometry, walls, windows, doors, furniture placement and colors. Render rich fine detail: crisp material textures (wood grain, fabric weave, tile joints, stone veining), sharp edges, baseboards, door and window hardware, sockets and switches, realistic contact shadows; tack-sharp focus across the whole frame, no blur, no haze, no washed-out areas. Windows are clear transparent glass from sill to top with thin frames: never cover any part of a window with a panel, board, blind or wall-coloured block. No people, no text, no watermark."
+    /// Промпт интерьера по типу объекта: у дома — как раньше (сад за окнами), у квартиры и помещения — вид с этажа.
+    static func roomPrompt(for setting: ObjectSetting) -> String {
+        guard setting.kind.inBuilding else { return interiorPrompt }
+        let base = interiorPrompt.replacingOccurrences(of: "a sunny landscape visible through the windows",
+                                                       with: "through the windows the view from this floor described at the end (if the render shows it, keep it exactly)")
+        return base + " " + setting.interiorContextEnglish
+    }
     static let exteriorPrompt = "Transform this 3D render into a photorealistic architectural exterior visualization at golden hour, like an Unreal Engine 5 archviz render: real facade materials, the same roof covering and colors, glass windows with soft reflections, a landscaped lawn with trees and shrubs, a paved path, warm low sunlight with long soft shadows, blue sky with light clouds. Keep exactly the same house shape, proportions, roof, windows, door and camera angle. No people, no text, no watermark."
 
     private static var root: URL {

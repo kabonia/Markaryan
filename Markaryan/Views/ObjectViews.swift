@@ -6,16 +6,32 @@ struct ObjectPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
     var current: UUID? = nil
+    /// Что сохраняем: обмер дома подсказывает объект «Дом».
+    var linkKind: ObjectLinks.Kind? = nil
     let onPick: (UUID) -> Void
     @State private var newName = ""
 
     var body: some View {
         List {
+            if linkKind == .houseScan {
+                Section {
+                    HStack(spacing: 12) {
+                        GradientIconTile(ProjectKind.house.symbolFill, palette: ProjectKind.house.palette, size: 34)
+                        Text("Обмер дома — создать объект «Дом»?").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Spacer(minLength: 0)
+                        Button("Создать") {
+                            let id = store.addObject(name: "Дом", kind: .house)
+                            onPick(id); Haptics.success(); dismiss()
+                        }
+                        .font(.subheadline.weight(.bold))
+                    }
+                }
+            }
             Section {
                 HStack {
                     TextField("Новый объект, например «Дача»", text: $newName)
                     Button("Создать") {
-                        let id = store.addObject(name: newName)
+                        let id = store.addObject(name: newName, kind: linkKind == .houseScan ? .house : nil)
                         onPick(id); Haptics.success(); dismiss()
                     }
                     .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -28,10 +44,13 @@ struct ObjectPickerSheet: View {
                             onPick(object.id); Haptics.success(); dismiss()
                         } label: {
                             HStack(spacing: 12) {
-                                GradientIconTile("building.2.fill", palette: object.id == current ? .green : .slate, size: 34)
+                                GradientIconTile(object.kind.symbolFill, palette: object.id == current ? object.kind.palette : .slate, size: 34)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(object.passport.name.isEmpty ? "Мой объект" : object.passport.name).foregroundStyle(Theme.ink)
-                                    if !object.passport.address.isEmpty { Text(object.passport.address).font(.caption).foregroundStyle(Theme.muted) }
+                                    HStack(spacing: 6) {
+                                        ObjectKindBadge(kind: object.kind)
+                                        if !object.passport.address.isEmpty { Text(object.passport.address).font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
+                                    }
                                 }
                                 Spacer()
                                 if object.id == current { Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.accent) }
@@ -67,13 +86,18 @@ struct SaveToObjectButton: View {
         .buttonStyle(PremiumPressStyle())
         .sheet(isPresented: $picking) {
             NavigationStack {
-                ObjectPickerSheet(title: "В какой объект", current: current) { object in
+                ObjectPickerSheet(title: "В какой объект", current: current, linkKind: kind) { object in
                     links.link(kind, id: id, to: object, title: title, subtitle: subtitle)
+                    // Обмер дома в объекте с распознанным типом — пересчитать (выбор человека не трогаем).
+                    if object == store.activeProjectID { store.scheduleKindRefresh() }
                 }
             }
             .presentationDetents([.medium, .large])
         }
-        .onAppear { links.autoLink(kind, id: id, title: title, subtitle: subtitle, store: store) }
+        .onAppear {
+            links.autoLink(kind, id: id, title: title, subtitle: subtitle, store: store)
+            if kind == .houseScan { store.scheduleKindRefresh() }
+        }
     }
 }
 
