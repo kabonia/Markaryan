@@ -141,8 +141,10 @@ struct ServerAIClient: AIEngine {
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
-        configuration.timeoutIntervalForRequest = 300 // each request sets its own wait; a render answers within 4–5 minutes
-        configuration.timeoutIntervalForResource = 300
+        configuration.timeoutIntervalForRequest = 330 // each request sets its own wait; a render answers within 4–5 minutes
+        // Whole request incl. upload of the sketch and download of a 4K panorama over a mobile network: 300 s cut renders
+        // that the server finished in time (the request waits up to 330 s for the answer itself).
+        configuration.timeoutIntervalForResource = 900
         return URLSession(configuration: configuration)
     }()
 
@@ -364,7 +366,7 @@ enum RenderStop: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .cancelled: return "Рендер остановлен. Готовое сохранено — запустите ещё раз, продолжим с того же места.".tr
-        case .timedOut: return "ИИ рисует дольше 5 минут — остановили. Нажмите ещё раз: готовое сохранено, продолжим с того же места.".tr
+        case .timedOut: return "ИИ рисует дольше 10 минут — остановили. Нажмите ещё раз: готовое сохранено, продолжим с того же места.".tr
         case .lostInBackground: return "Связь прервалась, пока приложение было свёрнуто.".tr
         }
     }

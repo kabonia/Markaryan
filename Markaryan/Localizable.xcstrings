@@ -165069,6 +165069,29 @@
           }
         }
       }
+    },
+    "ИИ рисует дольше 10 минут — остановили. Нажмите ещё раз: готовое сохранено, продолжим с того же места.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI took longer than 10 minutes, so we stopped it. Tap again: finished parts are saved and it will continue where it left off."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA tardó más de 10 minutos y la detuvimos. Pulsa de nuevo: lo terminado está guardado y continuará donde se quedó."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 绘制超过 10 分钟，已停止。请再点一次：已完成的部分已保存，将从中断处继续。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
