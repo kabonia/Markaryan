@@ -55,14 +55,25 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     }
 
     /// Этажи в общих координатах проекта (как их раскладывает студия).
-    static func layouts(_ plans: [FloorPlan]) -> [(level: Int, layout: ApartmentLayout)] {
+    nonisolated static func layouts(_ plans: [FloorPlan]) -> [(level: Int, layout: ApartmentLayout)] {
         guard let first = plans.first else { return [] }
         let whole = Apartment(id: first.apartmentID ?? first.id, name: first.apartmentName ?? "", rooms: plans)
         return whole.levels.map { (level: $0, layout: ApartmentLayout(whole, level: $0)) }
     }
 
     /// Построить весь дом. `chosen` — концепция каждой комнаты (id плана → id концепции), иначе последняя.
-    func build(plans: [FloorPlan], chosen: [UUID: UUID]) {
+    /// Тяжёлая часть (комнаты всех этажей, склейка геометрии) — не на главном потоке: экран не замирает, пока дом
+    /// собирается; потом узлы ставятся в сцену одним шагом.
+    func buildInBackground(plans: [FloorPlan], chosen: [UUID: UUID]) async {
+        let input = HouseBuildBox(value: (plans, chosen))
+        let made = await Task.detached(priority: .userInitiated) { () -> HouseBuildBox<[(Int, SCNNode)]> in
+            let layouts = StudioHouseStage.layouts(input.value.0)
+            return HouseBuildBox(value: layouts.map { ($0.level, StudioHouseStage.floorNode($0.level, layout: $0.layout, chosen: input.value.1)) })
+        }.value
+        build(plans: plans, chosen: chosen, prebuilt: Dictionary(made.value, uniquingKeysWith: { a, _ in a }))
+    }
+
+    func build(plans: [FloorPlan], chosen: [UUID: UUID], prebuilt: [Int: SCNNode] = [:]) {
         floors.values.forEach { $0.removeFromParentNode() }
         facades.removeAll()
         floors.removeAll()
@@ -75,7 +86,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             let b = entry.layout.rooms.map(\.plan.bounds)
             box = (min(box.minX, b.map(\.minX).min() ?? box.minX), min(box.minY, b.map(\.minY).min() ?? box.minY),
                    max(box.maxX, b.map(\.maxX).max() ?? box.maxX), max(box.maxY, b.map(\.maxY).max() ?? box.maxY))
-            let node = Self.floorNode(entry.level, layout: entry.layout, chosen: chosen)
+            let node = prebuilt[entry.level] ?? Self.floorNode(entry.level, layout: entry.layout, chosen: chosen)
             node.position.y = Float(stack.elevation(entry.level))
             root.addChildNode(node)
             floors[entry.level] = node
@@ -141,7 +152,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
 
     /// Этаж целиком: каждая комната — оболочка одной геометрией (стены во всю высоту, потолок) и предметы отдельно
     /// (по ним касанием выбирают предмет на любом этаже); без света — дом освещает солнце студии.
-    private static func floorNode(_ level: Int, layout: ApartmentLayout, chosen: [UUID: UUID]) -> SCNNode {
+    nonisolated private static func floorNode(_ level: Int, layout: ApartmentLayout, chosen: [UUID: UUID]) -> SCNNode {
         let node = SCNNode()
         node.name = "hlevel-\(level)"
         let bodies = layout.wallBodies()
@@ -255,7 +266,7 @@ extension ProStudioController {
                 // Кадр с подсказкой успевает показаться до сборки.
                 try? await Task.sleep(nanoseconds: 60_000_000)
                 guard let self else { return }
-                self.houseStage.build(plans: self.plans, chosen: self.chosenProposals)
+                await self.houseStage.buildInBackground(plans: self.plans, chosen: self.chosenProposals)
                 self.toast = nil
                 self.showHouse(preset, animated: false)
             }
@@ -468,3 +479,6 @@ struct StudioHouseColumn: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
+
+/// Перенос узлов SceneKit и планов между потоками при сборке дома (узлы ещё не в сцене — ими владеет один поток).
+struct HouseBuildBox<T>: @unchecked Sendable { let value: T }

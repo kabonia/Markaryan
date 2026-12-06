@@ -23,7 +23,7 @@ struct CreditsHistoryView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                CreditsSummaryCard(balance: billing.me?.credits, month: monthTotals)
+                CreditsSummaryCard(balance: demo == nil ? billing.me?.credits : 240, month: monthTotals)
                     .appearStagger(index: 0)
                 filterChips
                 if showArchive { archiveSection } else { historySection }

@@ -554,6 +554,8 @@ struct BalanceChip: View {
                     .contentTransition(.numericText()).animation(.snappy, value: billing.me?.credits)
                 Text("баланс").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
             }
+            .lineLimit(1)
+            .fixedSize()
             Image(systemName: "plus").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.onAccent)
                 .frame(width: 30, height: 30).background(Theme.orange, in: Circle())
         }
