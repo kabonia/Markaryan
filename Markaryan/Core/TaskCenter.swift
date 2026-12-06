@@ -19,6 +19,14 @@ final class TaskCenter: ObservableObject {
         var failed = false
         var action: String?
         var updatedAt = Date()
+        /// Что делается сейчас внутри задачи («Кухня · ИИ рисует фотореализм · ещё 2 в работе»); nil — как в `stage`.
+        var detail: String?
+        /// Когда задачу запустили — на плашке идёт время, видно, что она жива.
+        var startedAt = Date()
+        /// Можно остановить с плашки.
+        var stoppable = false
+        /// Не вышло, а экран дал «Повторить» (повтор продолжает с того же места по ключу задачи).
+        var retryable = false
     }
 
     /// Экран, который открывает «Открыть» на плашке (поверх всего приложения).
@@ -37,14 +45,28 @@ final class TaskCenter: ObservableObject {
     @Published var presented: Screen?
     /// Как вернуться к результату задачи (экран, откуда её запустили); без него — вкладка по виду задачи.
     private var openers: [String: @MainActor () -> Void] = [:]
+    /// Как остановить задачу (экран передал сам); без него — рендеры с ключом задачи (`RenderJobKey`).
+    private var stoppers: [String: @MainActor () -> Void] = [:]
+    /// «Повторить» на плашке задачи, которая не удалась (экран передал сам).
+    private var retriers: [String: @MainActor () -> Void] = [:]
+    /// Этапы кадров, которые рисуются сейчас: ход задачи между готовыми кадрами.
+    private var batches: [String: RenderBatch] = [:]
     /// Задан приложением: открыть вкладку по виду задачи (смета → «Смета», рендеры → «Дизайн»).
     var openKind: (@MainActor (String) -> Void)?
 
     var running: [Item] { items.filter { !$0.finished } }
 
-    func start(_ id: String, kind: String, title: String, symbol: String, stage: String, open: (@MainActor () -> Void)?) {
+    /// `total` — сколько кадров в задаче (этапы рисующихся кадров двигают ход между готовыми); `stop` — как остановить.
+    func start(_ id: String, kind: String, title: String, symbol: String, stage: String, total: Int? = nil,
+               open: (@MainActor () -> Void)?, stop: (@MainActor () -> Void)? = nil, retry: (@MainActor () -> Void)? = nil) {
         if let open { openers[id] = open }
-        let item = Item(id: id, kind: kind, title: title, symbol: symbol, stage: stage)
+        stoppers[id] = stop
+        retriers[id] = retry
+        batches[id] = RenderBatch(total: total)
+        // Запустили снова — остановка прошлого раза снята; готовое продолжится по ключу задачи.
+        if let job = RenderJobKey.job(taskID: id), RenderJobKey.stoppable(taskID: id) { RenderJobs.clear(job) }
+        var item = Item(id: id, kind: kind, title: title, symbol: symbol, stage: stage)
+        item.stoppable = stop != nil || RenderJobKey.stoppable(taskID: id)
         withAnimation(.snappy) {
             if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }
         }
@@ -52,9 +74,36 @@ final class TaskCenter: ObservableObject {
 
     func update(_ id: String, stage: String, progress: Double) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        var batch = batches[id] ?? RenderBatch(total: nil)
+        batch.caller(progress: progress)
+        batches[id] = batch
         items[index].stage = stage
-        items[index].progress = min(1, max(0, progress))
+        items[index].progress = batch.fraction
+        items[index].detail = Self.detail(batch)
         items[index].updatedAt = Date()
+    }
+
+    /// Этап одного кадра задачи `job` (по ключу задачи): ход и «что делается сейчас» на плашке.
+    @discardableResult
+    func renderStage(job: String, item: String, title: String, step: RenderStep?) -> Item? {
+        guard let index = items.firstIndex(where: { !$0.finished && RenderJobKey.matches(taskID: $0.id, job: job) }) else { return nil }
+        let id = items[index].id
+        var batch = batches[id] ?? RenderBatch(total: nil)
+        batch.set(item, title: title, step: step)
+        batches[id] = batch
+        items[index].progress = max(0, batch.fraction)
+        items[index].detail = Self.detail(batch)
+        items[index].updatedAt = Date()
+        return items[index]
+    }
+
+    /// «Кухня · ИИ рисует фотореализм · ещё 2 в работе».
+    private static func detail(_ batch: RenderBatch) -> String? {
+        guard let latest = batch.latest else { return nil }
+        var text = latest.title.isEmpty ? latest.step.title.tr : latest.title + " · " + latest.step.title.tr
+        let more = batch.active.count - 1
+        if more > 0 { text += " · " + String(format: "ещё %lld в работе".tr, more) }
+        return text
     }
 
     func finish(_ id: String, stage: String, failed: Bool, action: String?) {
@@ -65,8 +114,11 @@ final class TaskCenter: ObservableObject {
             items[index].failed = failed
             if !failed { items[index].progress = 1 }
             items[index].action = action
+            items[index].retryable = failed && retriers[id] != nil
+            items[index].detail = nil
             items[index].updatedAt = Date()
         }
+        batches[id] = nil
         failed ? Haptics.warning() : Haptics.success()
         // Готовое висит 15 минут, если его не открыли и не закрыли.
         Task { [weak self] in
@@ -75,7 +127,18 @@ final class TaskCenter: ObservableObject {
         }
     }
 
-    func cancel(_ id: String) { dismiss(id) }
+    /// «Остановить»: запросы задачи в пути отменяются сразу, готовое остаётся (повтор продолжит с того же места).
+    func cancel(_ id: String) {
+        if let stop = stoppers[id] { stop() } else if RenderJobKey.stoppable(taskID: id), let job = RenderJobKey.job(taskID: id) { RenderJobs.stop(job) }
+        dismiss(id)
+    }
+
+    /// «Повторить»: задача запускается снова — готовое не рисуется второй раз (ключ задачи), продолжается с того же места.
+    func retry(_ id: String) {
+        let again = retriers[id]
+        dismiss(id)
+        again?()
+    }
 
     /// «Открыть»: экран, откуда задачу запустили (или вкладка по виду); готовая задача с плашки уходит.
     func open(_ id: String) {
@@ -87,6 +150,9 @@ final class TaskCenter: ObservableObject {
     func dismiss(_ id: String) {
         withAnimation(.snappy) { items.removeAll { $0.id == id } }
         openers[id] = nil
+        stoppers[id] = nil
+        retriers[id] = nil
+        batches[id] = nil
     }
 }
 
@@ -94,6 +160,7 @@ final class TaskCenter: ObservableObject {
 struct TaskPill: View {
     @ObservedObject private var center = TaskCenter.shared
     @State private var showList = false
+    @State private var confirmStop: TaskCenter.Item?
 
     var body: some View {
         if let item = center.items.last {
@@ -116,12 +183,12 @@ struct TaskPill: View {
                                 .padding(.horizontal, 6).padding(.vertical, 1).background(Theme.accentGradient, in: Capsule())
                         }
                     }
-                    Text(item.stage).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                    TaskStageLine(item: item)
                 }
                 Spacer(minLength: 4)
                 if item.finished {
-                    Button { Haptics.tap(); center.open(item.id) } label: {
-                        Text((item.action ?? "Открыть").tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    Button { Haptics.tap(); if item.retryable { center.retry(item.id) } else { center.open(item.id) } } label: {
+                        Text(item.retryable ? "Повторить".tr : (item.action ?? "Открыть").tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentGradient, in: Capsule())
                     }
                     .buttonStyle(.plain)
@@ -133,6 +200,14 @@ struct TaskPill: View {
                 } else {
                     Text("\(Int((item.progress * 100).rounded())) %").font(.footnote.weight(.bold).monospacedDigit()).foregroundStyle(Theme.accent)
                         .contentTransition(.numericText(value: item.progress))
+                    if item.stoppable {
+                        Button { Haptics.tap(); confirmStop = item } label: {
+                            Image(systemName: "stop.fill").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.inkSecondary)
+                                .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Остановить")
+                    }
                 }
             }
             .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 8)
@@ -145,7 +220,8 @@ struct TaskPill: View {
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .sheet(isPresented: $showList) { TaskListView().presentationDetents([.medium]) }
-            .accessibilityElement(children: .combine)
+            .modifier(StopTaskConfirmation(item: $confirmStop))
+            .accessibilityElement(children: .contain)
         }
     }
 }
@@ -154,6 +230,7 @@ struct TaskPill: View {
 struct TaskListView: View {
     @ObservedObject private var center = TaskCenter.shared
     @Environment(\.dismiss) private var dismiss
+    @State private var stopping: TaskCenter.Item?
 
     var body: some View {
         NavigationStack {
@@ -164,19 +241,64 @@ struct TaskListView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.title).font(.subheadline.weight(.semibold))
                         Text(item.stage).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                        if !item.finished, item.detail != nil { TaskStageLine(item: item) }
                         if !item.finished { ProgressView(value: item.progress).tint(Theme.gold) }
                     }
                     Spacer(minLength: 6)
-                    Button((item.finished ? (item.action ?? "Открыть") : "Открыть").tr) {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { center.open(item.id) }
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Button((item.finished ? (item.action ?? "Открыть") : "Открыть").tr) {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { center.open(item.id) }
+                        }
+                        .font(.footnote.weight(.bold))
+                        if item.retryable {
+                            Button("Повторить") {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { center.retry(item.id) }
+                            }
+                            .font(.footnote.weight(.bold))
+                        }
+                        if !item.finished, item.stoppable {
+                            Button("Остановить", role: .destructive) { Haptics.tap(); stopping = item }
+                                .font(.footnote.weight(.semibold))
+                        }
                     }
-                    .font(.footnote.weight(.bold))
+                    .buttonStyle(.borderless)
                 }
             }
             .navigationTitle("Задачи")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(StopTaskConfirmation(item: $stopping))
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+        }
+    }
+}
+
+/// Вторая строка плашки: что делается сейчас и сколько уже идёт («Кухня · ИИ рисует фотореализм · 1:24»).
+struct TaskStageLine: View {
+    let item: TaskCenter.Item
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(item.detail ?? item.stage).lineLimit(1)
+            if !item.finished {
+                Text(verbatim: "·")
+                Text(item.startedAt, style: .timer).monospacedDigit().fixedSize()
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.muted)
+    }
+}
+
+/// «Остановить рендер?» — готовое не теряется: повтор продолжит с того же места бесплатно.
+private struct StopTaskConfirmation: ViewModifier {
+    @Binding var item: TaskCenter.Item?
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Остановить задачу?", isPresented: Binding(get: { item != nil }, set: { if !$0 { item = nil } }), titleVisibility: .visible, presenting: item) { task in
+            Button("Остановить", role: .destructive) { LiveProgress.shared.cancel(task.id) }
+            Button("Продолжить", role: .cancel) {}
+        } message: { _ in
+            Text("Готовые кадры сохранены — запустите ещё раз, и рендер продолжится с того же места без повторной оплаты.")
         }
     }
 }

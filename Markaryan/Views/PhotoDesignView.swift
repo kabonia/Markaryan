@@ -88,6 +88,8 @@ struct PhotoDesignView: View {
                 }
                 confirmDelete = nil
             }
+        } message: {
+            Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
         }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Дизайн · \((room ?? .other).title)") } }
@@ -561,6 +563,7 @@ enum PhotoDesignLibrary {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         try encoder.encode(record).write(to: directory(record.id).appendingPathComponent("meta.json"), options: .atomic)
+        if DataLedger.project(of: .photoDesign, key: record.id.uuidString) == nil { DataLedger.record(.photoDesign, key: record.id.uuidString) }
     }
 
     static func write(_ image: UIImage, name: String, in id: UUID) throws {
@@ -582,8 +585,9 @@ enum PhotoDesignLibrary {
         UIImage(contentsOfFile: folder.appendingPathComponent(id.uuidString, isDirectory: true).appendingPathComponent(name).path)
     }
 
+    /// Удалить дизайн: оплаченные варианты уходят в «Оплаченные» (Профиль → История кредитов).
     static func delete(_ id: UUID) {
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent(id.uuidString, isDirectory: true))
+        DataDeletion.remove(.photoDesign, key: id.uuidString, title: "Дизайн по фото")
     }
 }
 

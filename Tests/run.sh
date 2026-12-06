@@ -80,3 +80,20 @@ swiftc -swift-version 5 -O "$CORE/WowMath.swift" Tests/Wow/main.swift -o "$OUT/m
 # Бюджет на экране блокировки: сравнение с бюджетом, задачи на сегодня и ближайшая, модель карточки.
 swiftc -swift-version 5 -O "$CORE/BudgetActivityAttributes.swift" Tests/BudgetActivity/main.swift -o "$OUT/markaryan-budget-activity-tests"
 "$OUT/markaryan-budget-activity-tests"
+# История кредитов и архив «Оплаченные»: ответ сервера, статусы, фильтры, дни, итоги, «Открыть» → файл или архив.
+swiftc -swift-version 5 -O "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
+"$OUT/markaryan-credits-history-tests"
+# Долгие рендеры ИИ: срок по активному времени, повторы и возврат из фона, ключ задачи ↔ плашка, ход по этапам (RenderPolicy).
+swiftc -swift-version 5 -O "$CORE/RenderPolicy.swift" Tests/Render/main.swift -o "$OUT/markaryan-render-tests"
+"$OUT/markaryan-render-tests"
+echo "== HouseStack (whole house: floors, stairs) =="
+swiftc -swift-version 5 -O \
+  Markaryan/Core/FloorPlan.swift Markaryan/Core/PlanGeometry.swift Markaryan/Core/DesignProposal.swift Markaryan/Core/RoomKind.swift \
+  Markaryan/Core/LayoutCheck.swift Markaryan/Core/PlanWalls.swift Markaryan/Core/Apartment.swift Markaryan/Core/FurnitureEditor.swift \
+  Markaryan/Core/WallBody.swift Markaryan/Core/PlanEditor.swift Markaryan/Core/Walkthrough.swift Markaryan/Core/RoomMaterials.swift \
+  Markaryan/Core/Calculator.swift Markaryan/Core/TileLayout.swift Markaryan/Core/StudioPriceBook.swift Markaryan/Core/DemoVilla.swift \
+  Markaryan/Core/HouseStack.swift Tests/HouseStack/main.swift -o "$OUT/markaryan-housestack-tests"
+"$OUT/markaryan-housestack-tests"
+# Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
+swiftc -swift-version 5 -O "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
+"$OUT/markaryan-data-deletion-tests"

@@ -262,18 +262,19 @@ import UIKit
         return workspace.id
     }
 
-    /// Удалить объект целиком: планы, бюджет, фото, задачи. Обмеры, сметы и расчёты остаются — только без объекта.
+    /// Удалить объект целиком — «удалил, значит удалил»: комнаты, рендеры, прогулки, 360°, дизайны, сметы, расчёты, сканы,
+    /// фото, бюджет и задачи; с главной, из «Недавних», списков и экрана блокировки. Оплаченное уходит в «Оплаченные»
+    /// (Профиль → История кредитов). Каскад — DataDeletionCenter.purge.
     func deleteObject(_ id: UUID) {
-        guard id != Self.looseWorkID, let target = projectWorkspaces.first(where: { $0.id == id }) else { return }
+        guard id != Self.looseWorkID, let target = workspaceSnapshot(id) else { return }
         if id == activeProjectID {
             if let next = objects.first(where: { $0.id != id }) { selectProject(next.id) } else { workWithoutObject() }
         }
-        for plan in target.floorPlans {
-            if let url = planModelURL(plan) { try? FileManager.default.removeItem(at: url) }
-        }
+        DataDeletionCenter.purge(target, store: self)
         projectWorkspaces.removeAll { $0.id == id }
-        ObjectLinks.shared.removeAll(object: id)
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        flush()
+        BudgetActivityCenter.shared.refresh()
     }
 
     func objectName(_ id: UUID?) -> String? {
@@ -674,12 +675,12 @@ import UIKit
         for plan in floorPlans.filter({ $0.apartmentID == id }) { deletePlan(plan) }
     }
 
+    /// Удалить комнату: скан, концепции, рендеры студии, презентации, примерку отделки, её прогулки и 360°.
+    /// Оплаченное — в «Оплаченные» (DataDeletionCenter.purge(plan:)).
     func deletePlan(_ plan: FloorPlan) {
-        if let url = planModelURL(plan) { try? FileManager.default.removeItem(at: url) }
-        if let folder = try? Self.presentationsFolder() {
-            for proposal in plan.proposals { try? FileManager.default.removeItem(at: folder.appendingPathComponent(proposal.id.uuidString, isDirectory: true)) }
-        }
+        DataDeletionCenter.purge(plan: plan, projectName: objectName(activeProjectID))
         floorPlans.removeAll { $0.id == plan.id }
+        DataDeletionCenter.announce()
     }
     static func planModelFolder() throws -> URL {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MarkaryanRoomScans", isDirectory: true)

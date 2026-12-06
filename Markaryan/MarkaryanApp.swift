@@ -185,8 +185,9 @@ struct PrimaryButton: View {
                 }
                 .saturation(isEnabled ? 1 : 0)
                 .opacity(isEnabled ? 1 : 0.55)
+                .tilePressGloss(RoundedRectangle(cornerRadius: 18, style: .continuous), intensity: 0.4)
         }
-        .buttonStyle(PremiumPressStyle())
+        .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 3))
     }
 }
 /// Второе действие той же геометрии, что PrimaryButton: изумрудный текст на мятной подложке.
@@ -204,6 +205,7 @@ struct SecondaryActionLabel: View {
 struct PremiumPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .environment(\.tilePressed, configuration.isPressed)
             .scaleEffect(configuration.isPressed ? 0.965 : 1)
             .opacity(configuration.isPressed ? 0.92 : 1)
             .animation(.spring(response: 0.26, dampingFraction: 0.68), value: configuration.isPressed)
@@ -213,6 +215,7 @@ struct PremiumPressStyle: ButtonStyle {
 struct PremiumCardPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .environment(\.tilePressed, configuration.isPressed)
             .scaleEffect(configuration.isPressed ? 0.975 : 1)
             .brightness(configuration.isPressed ? -0.015 : 0)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
@@ -326,7 +329,7 @@ struct RootView: View {
         .toolbarBackground(.regularMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .toolbarColorScheme(.light, for: .tabBar)
-        .overlay(alignment: .bottom) { floatingBar }
+        .overlay { floatingBar }
         .overlay(alignment: .bottomTrailing) { regularOrb }
         .onChange(of: store.tab) { old, tab in tabChanged(from: old, to: tab) }
         .deepLinkRouting()
@@ -405,8 +408,13 @@ struct RootView: View {
     /// Плавающая панель вкладок с шаром — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
     @ViewBuilder private var floatingBar: some View {
         if compact {
-            FloatingTabBar(selection: tabSelection, allowsHint: helper.tourStep == nil)
-                .ignoresSafeArea([.container, .keyboard], edges: .bottom)
+            // Гибкий контейнер во весь экран: только он реально растягивается в нижнюю безопасную зону, и панель
+            // встаёт вплотную к краю экрана (сама панель фиксированной высоты в зону не «выходит» — был зазор 34 pt).
+            VStack(spacing: 0) {
+                Spacer(minLength: 0).allowsHitTesting(false)
+                FloatingTabBar(selection: tabSelection, allowsHint: helper.tourStep == nil)
+            }
+            .ignoresSafeArea([.container, .keyboard], edges: .bottom)
         }
     }
 

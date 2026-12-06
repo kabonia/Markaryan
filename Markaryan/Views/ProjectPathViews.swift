@@ -246,13 +246,13 @@ struct ProjectStartSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 4)
                     path(id: "scan", icon: "camera.metering.matrix", palette: .blue, title: "Ремонт комнаты",
-                         text: "Обойдите комнату с iPhone — получите план, дизайн и смету.",
+                         lead: "Скан iPhone", text: "план, дизайн и смета комнаты",
                          steps: "Скан → дизайн → смета")
                     path(id: "house", icon: "house.lodge.fill", palette: .green, title: "Дом",
-                         text: "Обойдите дом снаружи — 3D‑модель с размерами стен, крыши и фасадов.",
+                         lead: "Обход снаружи", text: "3D‑модель с размерами стен, крыши и фасадов",
                          steps: "Обход → 3D‑модель → смета дома")
                     path(id: "docs", icon: "doc.text.magnifyingglass", palette: .orange, title: "Смета по документам",
-                         text: "Загрузите чертежи или задание — ИИ посчитает объёмы и цены вашего города.",
+                         lead: "Чертежи или ТЗ", text: "ИИ посчитает объёмы и цены вашего города",
                          steps: "Файлы → расчёт → предложение PDF")
                     InfoNote(text: "Нет iPhone Pro с лидаром? Комнату можно ввести по размерам на вкладке «Дизайн».")
                         .padding(.top, 4)
@@ -270,16 +270,19 @@ struct ProjectStartSheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    private func path(id: String, icon: String, palette: IconPalette, title: String, text: String, steps: String) -> some View {
+    private func path(id: String, icon: String, palette: IconPalette, title: String, lead: String, text: String, steps: String) -> some View {
         Button { Haptics.tap(); onPick(id) } label: {
             HStack(alignment: .top, spacing: 14) {
                 GradientIconTile(icon, palette: palette, size: 52)
+                    .tileScope("start")
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
-                    Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text(steps.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    TileCaption(text, lead: lead, tint: palette.ink, style: .row)
+                    Label(steps.tr, systemImage: "arrow.triangle.turn.up.right.circle.fill")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 9).padding(.vertical, 4)
+                        .background(Theme.accentTint, in: Capsule())
+                        .padding(.top, 2)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
@@ -289,7 +292,7 @@ struct ProjectStartSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .softCard()
         }
-        .buttonStyle(PremiumCardPressStyle())
+        .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 4))
     }
 }
 
@@ -439,7 +442,7 @@ struct HomePathProgress: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("МОЙ ПРОЕКТ").font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(Theme.muted)
                 Text(name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(status).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                Text(status).font(.caption.weight(.medium)).foregroundStyle(Theme.captionInk).lineLimit(2)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -575,19 +578,16 @@ struct AllFeaturesView: View {
                         HStack(spacing: 6) {
                             Text(item.name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                             if let tag = item.tag {
-                                Text(tag.tr.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.5).foregroundStyle(Theme.orange)
-                                    .padding(.horizontal, 6).padding(.vertical, 3).background(Theme.accentTint, in: Capsule())
-                                    .fixedSize()
+                                TileBadge(tag.tr.uppercased())
                             }
                         }
-                        Text(item.why.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
+                        TileCaption(item.why, tint: IconPalette.cycle(item.step.number).ink, style: .row)
                     }
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TiltPressStyle(scale: 0.98, maxTilt: 3))
             Button {
                 Haptics.tap()
                 if let onWatch { onWatch(item) } else { watch = ShowcaseStart(item: item.id, step: item.step) }

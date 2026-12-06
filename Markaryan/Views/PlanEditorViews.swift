@@ -807,8 +807,14 @@ struct FurnitureEditorView: View {
             }
             let liveID = "render-\(proposalID.uuidString)"
             LiveProgress.shared.start(liveID, kind: "render", title: "Рендер комнаты".tr, symbol: "wand.and.stars", stage: "Рисуем фото комнаты…".tr, expected: 45)
+            // Ключ задачи — этот рендер: свернули приложение или пропала связь — повтор отдаёт готовый кадр бесплатно,
+            // «Остановить» на плашке останавливает; новый рендер — новый ключ (новый вариант, а не прошлый из кэша).
+            let requestKey = "render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))"
+            let references = FurniturePhotos.references(for: shown.furniture)
             do {
-                let result = try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt, references: FurniturePhotos.references(for: shown.furniture))
+                let result = try await RenderRetry.run {
+                    try await store.photorealRender(base, prompt: PhotoTourStore.interiorPrompt, references: references, requestKey: requestKey)
+                }
                 renders.insert(result.image, at: 0)
                 renderIndex = 0
                 renderUndo.removeAll()
@@ -898,8 +904,12 @@ struct FurnitureEditorView: View {
                 + "Keep everything else exactly the same: camera, room geometry, walls, windows, lighting, colours and all other furniture." + MaterialReference.prompt(references)
             let liveID = "render-\(proposalID.uuidString)"
             LiveProgress.shared.start(liveID, kind: "render", title: "Правка рендера".tr, symbol: "wand.and.stars", stage: "Меняем отмеченное место…".tr, expected: 45)
+            let requestKey = "render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))"
+            let edits = references
             do {
-                let result = try await store.photorealRender(marked, prompt: prompt, references: references)
+                let result = try await RenderRetry.run {
+                    try await store.photorealRender(marked, prompt: prompt, references: edits, requestKey: requestKey)
+                }
                 renderUndo.append(current)
                 renders[renderIndex] = result.image
                 StudioRenders.save(result.image, proposal: proposalID)

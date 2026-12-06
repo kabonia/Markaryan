@@ -58,6 +58,8 @@ struct HouseScansView: View {
             .confirmationDialog("Удалить обмер? Макет и 3D‑модель удалятся с сервера.", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), titleVisibility: .visible) {
                 Button("Удалить", role: .destructive) { if let scan = toDelete { Task { await delete(scan) } } }
                 Button("Отмена", role: .cancel) { toDelete = nil }
+            } message: {
+                Text("Оплаченный макет останется в «Профиль → История кредитов → Оплаченные».")
             }
             .refreshable { await refresh() }
             .task {
@@ -75,12 +77,19 @@ struct HouseScansView: View {
     private func delete(_ scan: HouseScanUploader.Remote) async {
         toDelete = nil
         guard let uploader = HouseScanUploader() else { return }
+        withAnimation { scans.removeAll { $0.id == scan.id } }
+        // Оплаченный макет — в «Оплаченные»: 3D‑модель (скачается, если её ещё нет на iPhone) и размеры.
+        if scan.hasModel { _ = try? await uploader.model(scan.id) }
+        DataDeletionCenter.archiveHouseScan(id: scan.id, result: scan.result)
         do {
             try await uploader.delete(scan.id)
-            withAnimation { scans.removeAll { $0.id == scan.id } }
+            DataLedger.hide(.houseScan, key: scan.id)
+            ObjectLinks.shared.unlink(.houseScan, id: scan.id)
+            DataDeletionCenter.announce()
             Haptics.success()
         } catch {
             self.error = error.localizedDescription
+            await refresh()
         }
     }
 
@@ -93,7 +102,8 @@ struct HouseScansView: View {
                 BackgroundAI.notify(title: "Макет дома готов", body: "Откройте «Мои обмеры», чтобы посмотреть размеры и 3D‑модель.")
             }
             waiting = Set(fresh.filter { $0.status == "queued" || $0.status == "processing" }.map(\.id))
-            scans = fresh
+            let hidden = DataLedger.hiddenKeys(.houseScan)
+            scans = fresh.filter { !hidden.contains($0.id) }
             error = nil
         } catch {
             self.error = error.localizedDescription

@@ -254,9 +254,14 @@ export function findByCode(code) {
  * Возвращает {credits — списано кредитов, free, pack, budgetUsd — сколько можно потратить на ИИ в этом вызове,
  * extraCredits — сколько кредитов можно дописать после вызова, если ответ вышел дороже цены}.
  */
-export function chargeCall(installId, kind, units = {}, ip = '', { attested = false } = {}) {
+export function chargeCall(installId, kind, units = {}, ip = '', { attested = false, ref, title } = {}) {
   const base = Math.max(1, price(kind, units));
-  if (!enabled()) return { credits: 0, budgetUsd: (2 * base * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits: 0 };
+  // Номер операции (связывает списание с доплатой, возвратом и готовностью) и ссылка на результат (ключ задачи, номер задания).
+  const op = newOp();
+  ref = cleanRef(ref);
+  title = cleanTitle(title);
+  if (!enabled()) return { credits: 0, budgetUsd: (2 * base * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits: 0, op, ref };
+  const what = { op, ...(ref ? { ref } : {}), ...(title ? { title } : {}), ...ledgerUnits(units) };
   const s = load();
   const acc = account(installId, ip, { attested });
   if (overdrawn(acc)) {
@@ -271,9 +276,10 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     if ((acc.freeUsed[kind] || 0) < FREE_PER_DAY[kind] && day.freeCalls < FREE_CALLS_PER_DAY) {
       acc.freeUsed[kind] = (acc.freeUsed[kind] || 0) + 1;
       day.freeCalls += 1;
-      remember(acc, { kind, used: {}, free: true });
+      remember(acc, { kind, used: {}, free: true, op, ref });
+      log({ installId, type: 'free', kind, credits: 0, ...what });
       save();
-      return { credits: 0, free: true, budgetUsd: FREE_CALL_RUB / RUB_PER_USD_COST, extraCredits: 0 };
+      return { credits: 0, free: true, budgetUsd: FREE_CALL_RUB / RUB_PER_USD_COST, extraCredits: 0, op, ref };
     }
   }
   const fromPack = usePack(acc, kind, units);
@@ -282,16 +288,16 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     // Остаток (например, листы сметы сверх пакета) — кредитами; если их не хватает, единицы пакета не тратятся.
     if (acc.credits < amount) throw new ApiError(402, `Недостаточно кредитов: нужно ${amount} сверх пакета, на балансе ${acc.credits}.`);
     for (const [k, n] of Object.entries(fromPack.used)) acc.packs[k] -= n;
-    remember(acc, { kind, used: fromPack.used });
+    remember(acc, { kind, used: fromPack.used, op, ref });
     acc.credits -= amount;
-    log({ installId, type: 'pack', kind, used: fromPack.used, credits: -amount, balance: acc.credits });
+    log({ installId, type: 'pack', kind, used: fromPack.used, credits: -amount, balance: acc.credits, ...what });
   } else if (amount) {
     if (acc.credits < amount) {
       throw new ApiError(402, `Недостаточно кредитов: нужно ${amount}, на балансе ${acc.credits}. Пополните баланс в Профиле → «Тарифы и баланс».`);
     }
     acc.credits -= amount;
-    remember(acc, { kind, used: {} });
-    log({ installId, type: 'charge', kind, credits: -amount, balance: acc.credits });
+    remember(acc, { kind, used: {}, op, ref });
+    log({ installId, type: 'charge', kind, credits: -amount, balance: acc.credits, ...what });
   }
   save();
   const extraCredits = Math.min(Math.max(0, acc.credits), Math.ceil(base * (EXTRA_SHARE[kind] ?? 1)));
@@ -302,9 +308,40 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     // Смета — +100 % чистыми в любом канале: ИИ тратит не больше половины того, что её кредиты принесут в худшем канале
     // (запас на доплату — только у новых сборок, где итог сверяется по факту).
     const credits = budgetBase + (units?.v2 ? extraCredits : 0);
-    return { credits: amount, pack: Boolean(fromPack), budgetUsd: (credits * CREDIT_FLOOR_RUB) / (1 + pricing.markup('smeta')) / RUB_PER_USD_COST, extraCredits };
+    return { credits: amount, pack: Boolean(fromPack), budgetUsd: (credits * CREDIT_FLOOR_RUB) / (1 + pricing.markup('smeta')) / RUB_PER_USD_COST, extraCredits, op, ref };
   }
-  return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((budgetBase + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits };
+  return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((budgetBase + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits, op, ref };
+}
+
+/** Номер операции в журнале: короткий, без личных данных. */
+const newOp = () => crypto.randomBytes(6).toString('base64url');
+/** Ссылка на результат от приложения (ключ задачи, номер задания): строка до 300 знаков, без переводов строк. */
+const cleanRef = (ref) => (typeof ref === 'string' && ref && ref.length <= 300 && !/[\n\r]/.test(ref) ? ref : undefined);
+const cleanTitle = (title) => (typeof title === 'string' && title.trim() ? title.trim().replace(/\s+/g, ' ').slice(0, 80) : undefined);
+/** Что куплено — размер задачи для истории (листы, позиции, кадры, фото, разрешение), без лишнего. */
+function ledgerUnits(units) {
+  const picked = {};
+  for (const key of ['pages', 'textChars', 'items', 'frames', 'images', 'resolution']) {
+    const value = units?.[key];
+    if ((typeof value === 'number' && Number.isFinite(value) && value > 0) || (typeof value === 'string' && value.length <= 8)) picked[key] = value;
+  }
+  return Object.keys(picked).length ? { units: picked } : {};
+}
+/** Журнальные поля операции (номер и ссылка) из того, что вернул chargeCall. */
+const opFields = (paid) => ({ ...(paid?.op ? { op: paid.op } : {}), ...(paid?.ref ? { ref: paid.ref } : {}) });
+
+/**
+ * Результат появился позже списания (номер сметы, скана): связать операцию с ним — история откроет результат, возврат
+ * найдёт именно эту операцию.
+ */
+export function link(installId, op, ref, { title } = {}) {
+  ref = cleanRef(ref);
+  if (!enabled() || !op || !ref) return;
+  const acc = load().accounts[installId];
+  const use = acc?.packUses?.find((u) => u.op === op);
+  if (use) { use.ref = ref; save(); }
+  title = cleanTitle(title);
+  log({ installId, type: 'link', op, ref, ...(title ? { title } : {}) });
 }
 
 /** Takes the credits before the AI runs (см. chargeCall); returns the amount of credits. */
@@ -324,15 +361,22 @@ function remember(acc, use) {
  */
 export function settle(installId, kind, units, costUsd, extraCredits = 0, paid = null) {
   if (!enabled()) return 0;
+  const change = settleCredits(installId, kind, units, costUsd, extraCredits, paid);
+  // Готово: операция в истории — «Готово» (без этой отметки она «идёт», пока не выйдет её время).
+  if (paid?.op && (paid.credits > 0 || paid.pack)) log({ installId, type: 'done', kind, ...opFields(paid) });
+  return change;
+}
+
+function settleCredits(installId, kind, units, costUsd, extraCredits, paid) {
   // Цена по размеру задачи: итог — по факту, с постоянной наценкой (вышло дешевле оценки — разница назад).
-  if (units?.v2 && paid && !paid.free && !paid.pack && paid.credits > 0) return trueUp(installId, kind, costUsd, paid.credits, extraCredits, { refund: !paid.unmetered });
+  if (units?.v2 && paid && !paid.free && !paid.pack && paid.credits > 0) return trueUp(installId, kind, costUsd, paid.credits, extraCredits, { refund: !paid.unmetered, ...opFields(paid) });
   if (!(costUsd > 0) || !(extraCredits > 0)) return 0;
   const acc = load().accounts[installId];
   if (!acc) return 0;
   const extra = Math.min(Math.max(0, creditsFor(costUsd) - Math.max(1, price(kind, units))), extraCredits, Math.max(0, acc.credits));
   if (!extra) return 0;
   acc.credits -= extra;
-  log({ installId, type: 'extra', kind, credits: -extra, costRub: Math.round(costUsd * RUB_PER_USD_COST), balance: acc.credits });
+  log({ installId, type: 'extra', kind, credits: -extra, costRub: Math.round(costUsd * RUB_PER_USD_COST), balance: acc.credits, ...opFields(paid) });
   save();
   return extra;
 }
@@ -342,7 +386,8 @@ export function settle(installId, kind, units, costUsd, extraCredits = 0, paid =
  * наценка одна и та же при любом размере задачи. Оценка оказалась выше — лишние кредиты возвращаются; ниже — недостающие
  * дописываются из запаса (не больше разрешённого до вызова и не больше баланса). Возвращает изменение: + дописано, − возвращено.
  */
-function trueUp(installId, kind, costUsd, charged, extraCredits, { refund = true } = {}) {
+function trueUp(installId, kind, costUsd, charged, extraCredits, { refund = true, op, ref } = {}) {
+  const tag = opFields({ op, ref });
   const acc = load().accounts[installId];
   if (!acc || !Number.isFinite(Number(costUsd))) return 0;
   const target = pricing.creditsForUsd(kind, costUsd);
@@ -352,14 +397,14 @@ function trueUp(installId, kind, costUsd, charged, extraCredits, { refund = true
   if (target < charged) {
     const back = charged - target;
     acc.credits += back;
-    log({ installId, type: 'trueup', kind, credits: back, costRub, balance: acc.credits });
+    log({ installId, type: 'trueup', kind, credits: back, costRub, balance: acc.credits, ...tag });
     save();
     return -back;
   }
   const extra = Math.min(target - charged, extraCredits, Math.max(0, acc.credits));
   if (!(extra > 0)) return 0;
   acc.credits -= extra;
-  log({ installId, type: 'extra', kind, credits: -extra, costRub, balance: acc.credits });
+  log({ installId, type: 'extra', kind, credits: -extra, costRub, balance: acc.credits, ...tag });
   save();
   return extra;
 }
@@ -404,15 +449,19 @@ function usePack(acc, kind, units = {}) {
  * за вычетом того, что ИИ уже успел потратить (`costUsd`, по худшей цене кредита) — без наценки, только расход.
  * Возвращает, сколько кредитов вернулось.
  */
-export function refund(installId, kind, amount, { costUsd = 0 } = {}) {
+export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
   if (!enabled()) return 0;
   const acc = account(installId);
   const uses = acc.packUses || [];
-  const index = uses.map((u) => u.kind).lastIndexOf(kind);
+  // Именно та операция (по номеру или ссылке на результат); не нашлась — последняя такого вида, как раньше.
+  let index = op ? uses.findIndex((u) => u.op === op && u.kind === kind) : -1;
+  if (index < 0 && cleanRef(ref)) index = uses.findLastIndex((u) => u.ref === ref && u.kind === kind);
+  if (index < 0) index = uses.map((u) => u.kind).lastIndexOf(kind);
   const [last] = index >= 0 && Date.now() - uses[index].at < 3_600_000 ? uses.splice(index, 1) : [];
+  const tag = opFields({ op: op ?? last?.op, ref: cleanRef(ref) ?? last?.ref });
   if (last && Object.keys(last.used || {}).length) {
     for (const [k, n] of Object.entries(last.used)) acc.packs[k] = (acc.packs[k] || 0) + n;
-    log({ installId, type: 'pack-refund', kind, used: last.used, balance: acc.credits });
+    log({ installId, type: 'pack-refund', kind, used: last.used, balance: acc.credits, ...tag });
   }
   // Бесплатная попытка из дневной квоты не сгорает, если функция не сработала (её расход — наш, он ограничен).
   if (last?.free && acc.freeUsed?.[kind] > 0) acc.freeUsed[kind] -= 1;
@@ -421,7 +470,7 @@ export function refund(installId, kind, amount, { costUsd = 0 } = {}) {
   // Платили пакетом, а ИИ успел потратить больше, чем стоили кредиты вызова, — разница кредитами, если они есть.
   const more = keep > (amount || 0) ? Math.min(keep - (amount || 0), Math.max(0, acc.credits)) : 0;
   acc.credits += back - more;
-  if (back || more || amount) log({ installId, type: 'refund', kind, credits: back - more, kept: Math.min(amount || 0, keep) + more, balance: acc.credits });
+  if (back || more || amount || last?.free) log({ installId, type: 'refund', kind, credits: back - more, kept: Math.min(amount || 0, keep) + more, balance: acc.credits, ...tag });
   save();
   return back;
 }
@@ -542,6 +591,180 @@ export function history(installId, limit = 5) {
       try { const e = JSON.parse(line); return e.installId === installId ? [e] : []; } catch { return []; }
     }).slice(0, limit);
   } catch { return []; }
+}
+
+// ---------- история кредитов для приложения ----------
+
+/** Названия функций в истории (приложение показывает свои переводы по `kind`, это — запасной вариант). */
+export const KIND_TITLES = {
+  helper: 'Помощник', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
+  imageEdit: 'Фото‑рендер', image: 'Картинка по описанию', json: 'Дизайн‑концепция', smeta: 'Смета по документам',
+  houseRoof: 'Крыша по фото', houseScan: '3D‑обмер дома', photo3d: 'Фото‑3D скан', walk: 'Кино‑прогулка',
+  enhance: 'Улучшение до 4K', finish: 'Примерка отделки',
+};
+/** Кадр по ключу задачи приложения: «live360:…» — панорама 360°, «walk:…» — кадр прогулки, «house:…» — кадр дома. */
+const SUBJECT_TITLES = { live360: 'Рендер 360°', walk: 'Кадр прогулки', house: 'Кадр дома' };
+export const subjectOf = (ref) => {
+  const prefix = typeof ref === 'string' ? ref.split(':')[0] : '';
+  return SUBJECT_TITLES[prefix] ? prefix : undefined;
+};
+/** Сколько операция может идти: дольше без отметки «готово» и без возврата — считаем выполненной. */
+const RUNNING_MS = { smeta: 40 * 60_000, photo3d: 60 * 60_000, walk: 30 * 60_000, enhance: 15 * 60_000, finish: 15 * 60_000, houseScan: 90 * 60_000 };
+export const runningMs = (kind) => RUNNING_MS[kind] ?? 10 * 60_000;
+const SPEND_TYPES = new Set(['charge', 'pack', 'free']);
+const TOPUP_TYPES = new Set(['welcome', 'grant', 'trial', 'monthly', 'support', 'revoke', 'prorate']);
+const HISTORY_MAX_BYTES = Number(process.env.BILLING_HISTORY_MAX_BYTES || 16 * 1024 * 1024);
+const HISTORY_CHUNK = 256 * 1024;
+
+/**
+ * Строки журнала с `needle` (номер установки) с конца — новые первыми, не больше `maxBytes`; упёрлись в предел — в конце null.
+ * Куски режутся по байтам, поэтому режем на строки в latin1 (байт = знак, '\n' не бывает внутри русской буквы).
+ */
+function* ledgerBackward(needle, maxBytes = HISTORY_MAX_BYTES) {
+  let fd;
+  try { fd = fs.openSync(ledgerFile(), 'r'); } catch { return; }
+  try {
+    const size = fs.fstatSync(fd).size;
+    let position = size, read = 0, rest = '';
+    while (position > 0 && read < maxBytes) {
+      const length = Math.min(HISTORY_CHUNK, position);
+      position -= length; read += length;
+      const buffer = Buffer.alloc(length);
+      fs.readSync(fd, buffer, 0, length, position);
+      const lines = (buffer.toString('latin1') + rest).split('\n');
+      rest = position > 0 ? lines.shift() : '';
+      for (let i = lines.length - 1; i >= 0; i--) if (lines[i].includes(needle)) yield Buffer.from(lines[i], 'latin1').toString('utf8');
+    }
+    if (position > 0) yield null; // упёрлись в предел — дальше не читали
+  } finally { fs.closeSync(fd); }
+}
+
+function topupRow(e) {
+  const p = e.product ? product(e.product) : null;
+  const titles = { welcome: 'Подарок за установку', trial: 'Пробный период', monthly: 'Кредиты подписки за месяц', support: 'Компенсация от поддержки', revoke: 'Возврат покупки', prorate: 'Возврат части подписки' };
+  return {
+    id: `${e.type}-${e.ref || e.at}`, at: e.at, type: 'topup', kind: e.type === 'grant' ? 'purchase' : e.type,
+    title: e.type === 'grant' ? (p?.title || 'Покупка') : (e.type === 'trial' && p ? `${titles.trial}: ${p.title}` : titles[e.type]),
+    ...(p ? { product: p.id, ...(p.titleEn ? { titleEn: p.titleEn } : {}) } : {}),
+    ...(p?.grants && e.type === 'grant' ? { packGrants: p.grants } : {}),
+    credits: Number(e.credits) || 0, refunded: 0, net: Number(e.credits) || 0,
+    status: e.type === 'revoke' || e.type === 'prorate' ? 'refunded' : 'done',
+  };
+}
+
+/** Разбор журнальных записей одной установки (в порядке времени) в операции: списание + доплаты + возвраты + готовность. */
+export function groupOperations(entries, { now = Date.now() } = {}) {
+  const ops = new Map(), rows = [], legacy = {};
+  let seq = 0;
+  const target = (e) => {
+    if (e.op && ops.has(e.op)) return ops.get(e.op);
+    if (e.op) return null; // списание раньше прочитанного куска
+    // Старые записи без номера: последняя операция того же вида за последний час.
+    const last = legacy[e.kind];
+    return last && Date.parse(e.at) - Date.parse(last.at) < 3_600_000 ? last : null;
+  };
+  for (const e of entries) {
+    if (!e || typeof e.at !== 'string') continue;
+    if (SPEND_TYPES.has(e.type)) {
+      const op = {
+        id: e.op || `l${Date.parse(e.at)}-${seq++}`, at: e.at, type: 'spend', kind: e.kind, title: e.title || SUBJECT_TITLES[subjectOf(e.ref)] || KIND_TITLES[e.kind] || 'Функция ИИ',
+        credits: Math.max(0, -(Number(e.credits) || 0)), refunded: 0, ref: e.ref, subject: subjectOf(e.ref), units: e.units,
+        pack: e.type === 'pack' ? e.used : undefined, free: e.type === 'free' || undefined, done: false, failed: false, packBack: false,
+      };
+      if (e.op) ops.set(e.op, op);
+      legacy[e.kind] = e.op ? null : op;
+      rows.push(op);
+    } else if (TOPUP_TYPES.has(e.type)) {
+      if (e.type === 'welcome' && !(Number(e.credits) > 0)) continue;
+      rows.push(topupRow(e));
+    } else if (e.type === 'link') {
+      const op = e.op && ops.get(e.op);
+      if (op) { op.ref = e.ref; if (e.title) op.title = e.title; }
+    } else {
+      const op = target(e);
+      if (!op) continue;
+      const n = Number(e.credits) || 0;
+      if (e.type === 'extra') { op.credits += Math.max(0, -n); op.done = true; }
+      else if (e.type === 'trueup') { op.refunded += Math.max(0, n); op.done = true; }
+      else if (e.type === 'refund') { if (n >= 0) op.refunded += n; else op.credits -= n; op.failed = true; }
+      else if (e.type === 'pack-refund') { op.packBack = true; op.failed = true; }
+      else if (e.type === 'done') op.done = true;
+    }
+  }
+  for (const op of rows) {
+    if (op.type !== 'spend') continue;
+    op.refunded = Math.max(0, op.refunded);
+    if (op.failed) op.status = op.refunded >= op.credits ? 'failed' : 'partly_refunded';
+    else if (op.done) op.status = 'done';
+    else op.status = now - Date.parse(op.at) < runningMs(op.kind) ? 'running' : 'done';
+    op.net = op.credits - op.refunded;
+    delete op.done; delete op.failed; delete op.packBack;
+    for (const key of Object.keys(op)) if (op[key] === undefined) delete op[key];
+  }
+  return rows;
+}
+
+/** Помощник — одной строкой за день (десятки вопросов не прячут рендеры и сметы). */
+function mergeHelper(rows) {
+  const out = [], days = new Map();
+  for (const row of rows) {
+    if (row.type !== 'spend' || row.kind !== 'helper' || row.status === 'running') { out.push(row); continue; }
+    const day = row.at.slice(0, 10);
+    const merged = days.get(day);
+    if (!merged) {
+      const first = { ...row, id: `helper-${day}`, count: 1, lastAt: row.at };
+      days.set(day, first); out.push(first);
+      continue;
+    }
+    // Строки идут от новых к старым: время строки дня — самый ранний вопрос (так страницы не делят день на две строки).
+    merged.count += 1; merged.at = row.at; merged.credits += row.credits; merged.refunded += row.refunded; merged.net += row.net;
+    if (!(merged.free && row.free)) delete merged.free;
+    if (row.status === 'done') merged.status = 'done';
+  }
+  return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+}
+
+/**
+ * История кредитов для приложения: операции новыми первыми, по `limit` за раз; `before` — время (ISO) последней строки
+ * прошлой страницы. На первой странице — итоги текущего месяца (UTC): потрачено и возвращено.
+ */
+export function operations(installId, { limit = 30, before, now = Date.now() } = {}) {
+  limit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 30)));
+  const cut = typeof before === 'string' && Number.isFinite(Date.parse(before)) ? before : null;
+  const monthStart = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1)).toISOString();
+  const entries = [];
+  let starts = 0, stopDay = null, truncated = false, complete = true;
+  for (const line of ledgerBackward(installId)) {
+    if (line === null) { truncated = true; break; }
+    let e;
+    try { e = JSON.parse(line); } catch { continue; }
+    if (e.installId !== installId || typeof e.at !== 'string') continue;
+    const older = !cut || e.at < cut;
+    if (stopDay && e.at.slice(0, 10) < stopDay && (cut || e.at < monthStart)) { complete = false; break; }
+    entries.push(e);
+    if (older && (SPEND_TYPES.has(e.type) || TOPUP_TYPES.has(e.type))) {
+      starts += 1;
+      if (starts > limit && !stopDay) stopDay = e.at.slice(0, 10);
+    }
+  }
+  entries.reverse();
+  const all = mergeHelper(groupOperations(entries, { now }).reverse());
+  const rows = all.filter((r) => !cut || r.at < cut);
+  const page = rows.slice(0, limit);
+  const more = rows.length > limit || !complete || truncated;
+  const result = { operations: page, next: more && page.length ? page[page.length - 1].at : null };
+  if (!cut) {
+    const month = all.filter((r) => r.at >= monthStart);
+    result.month = {
+      from: monthStart,
+      spent: month.reduce((t, r) => t + (r.type === 'spend' ? r.net : 0), 0),
+      returned: month.reduce((t, r) => t + (r.type === 'spend' ? r.refunded : 0), 0),
+      added: month.reduce((t, r) => t + (r.type === 'topup' && r.credits > 0 ? r.credits : 0), 0),
+    };
+    const acc = load().accounts[installId];
+    if (acc) result.balance = acc.credits;
+  }
+  return result;
 }
 
 /** Компенсация от поддержки: кредиты на баланс (работает и при выключенной оплате). */

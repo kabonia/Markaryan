@@ -684,7 +684,14 @@ enum PhotoTourStore {
         if let data = try? JSONEncoder().encode(info) { try? data.write(to: folder(walk.key).appendingPathComponent("info.json")) }
     }
 
-    static func delete(_ walk: SavedWalk) { try? FileManager.default.removeItem(at: folder(walk.key)) }
+    /// Удалить прогулку: кадры и кино‑прогулка уходят в «Оплаченные» (Профиль → История кредитов), из списков — сразу.
+    static func delete(_ walk: SavedWalk) {
+        DataDeletion.remove(.walk, key: walk.key, title: walk.title)
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: MyFiles.changed, object: nil)
+            NotificationCenter.default.post(name: DataDeletion.changed, object: nil)
+        }
+    }
 
     static func load(_ key: String) -> [PhotoTourFrame]? {
         let dir = folder(key)
@@ -738,15 +745,13 @@ enum PhotoTourStore {
         if let data = try? JSONEncoder().encode(meta) { try? data.write(to: dir.appendingPathComponent("meta.json")) }
         let info = Info(title: title.isEmpty ? "Прогулка".tr : title, createdAt: Date(), rooms: rooms)
         if let data = try? JSONEncoder().encode(info) { try? data.write(to: dir.appendingPathComponent("info.json")) }
+        DataLedger.record(.walk, key: key)
         DispatchQueue.main.async { NotificationCenter.default.post(name: MyFiles.changed, object: nil) }
     }
 
     /// Ключ кэша: комнаты и их последние дизайны — новый дизайн, новый фото‑тур.
     static func key(_ map: WalkMap) -> String {
-        let text = map.rooms.map { "\($0.id.uuidString):\($0.plan.proposals.last?.id.uuidString ?? "-"):\(Int(($0.plan.editedAt ?? $0.plan.createdAt).timeIntervalSince1970))" }.joined(separator: "|")
-        var hash: UInt64 = 1469598103934665603
-        for byte in text.utf8 { hash = (hash ^ UInt64(byte)) &* 1099511628211 }
-        return String(hash, radix: 36)
+        DataDeletion.walkKey(map.rooms.map { (id: $0.id, proposal: $0.plan.proposals.last?.id, edited: $0.plan.editedAt ?? $0.plan.createdAt) })
     }
 
     /// Ракурсы: по два на комнату (до 4 комнат), дальше — по одному, всего не больше 8.
@@ -867,6 +872,7 @@ enum MyFiles {
     static func add(_ image: UIImage, to section: Section, title: String) -> URL? {
         let url = folder(section).appendingPathComponent(fileName(title, ext: "jpg"))
         guard let data = image.jpegData(compressionQuality: 0.92), (try? data.write(to: url, options: .atomic)) != nil else { return nil }
+        DataLedger.record(.myFile, key: MyFileKey.from(url))
         announce()
         return url
     }
@@ -876,6 +882,7 @@ enum MyFiles {
     static func add(file source: URL, to section: Section, title: String) -> URL? {
         let url = folder(section).appendingPathComponent(fileName(title, ext: source.pathExtension.isEmpty ? "mp4" : source.pathExtension))
         guard (try? FileManager.default.copyItem(at: source, to: url)) != nil else { return nil }
+        DataLedger.record(.myFile, key: MyFileKey.from(url))
         announce()
         return url
     }
@@ -892,9 +899,11 @@ enum MyFiles {
         .sorted { $0.date > $1.date }
     }
 
+    /// Удалить файл: оплаченный (рендер, кадр, видео прогулки) уходит в «Оплаченные», из списков — сразу.
     static func delete(_ item: Item) {
-        try? FileManager.default.removeItem(at: item.url)
+        DataDeletion.remove(.myFile, key: MyFileKey.from(item.url), title: item.section.title)
         announce()
+        DispatchQueue.main.async { NotificationCenter.default.post(name: DataDeletion.changed, object: nil) }
     }
 
     static func thumbnail(_ item: Item) async -> UIImage? {
@@ -917,8 +926,10 @@ struct MyFilesView: View {
     @State private var walks: [PhotoTourStore.SavedWalk] = []
     @State private var openWalk: OpenWalk?
     @State private var renaming: PhotoTourStore.SavedWalk?
-    @State private var deleting: PhotoTourStore.SavedWalk?
     @State private var newTitle = ""
+    /// «Удалено · Вернуть»: файл или прогулка пропадает сразу, удаляется через 4 с (оплаченное — в «Оплаченные»).
+    @StateObject private var undo = UndoDeleteQueue()
+    private var visibleWalks: [PhotoTourStore.SavedWalk] { walks.filter { !undo.hidden.contains($0.key) } }
 
     struct OpenWalk: Identifiable {
         let id = UUID()
@@ -932,24 +943,26 @@ struct MyFilesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Всё оплаченное и снятое — кадры, рендеры, видео и фото 4K — сохраняется здесь само, даже если вы не нажали «Сохранить». Отсюда можно сохранить в «Фото», отправить или удалить.")
+                Text("Всё оплаченное и снятое — кадры, рендеры, видео и фото 4K — сохраняется здесь само, даже если вы не нажали «Сохранить». Отсюда можно сохранить в «Фото», отправить или удалить — удалённое оплаченное остаётся в «Профиль → История кредитов → Оплаченные».")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                if !walks.isEmpty {
+                if !visibleWalks.isEmpty {
                     HStack(spacing: 10) {
                         GradientIconTile("figure.walk", palette: .green, size: 34)
-                        Text("Прогулки".tr + " · \(walks.count)").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
+                        Text("Прогулки".tr + " · \(visibleWalks.count)").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
                             .contentTransition(.numericText())
                     }
                     Text("Оплачены один раз — смотреть, выгружать видео 4K и кадры можно бесплатно.")
                         .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
-                            ForEach(walks) { walk in
+                            ForEach(visibleWalks) { walk in
                                 Button { openSaved(walk) } label: { SavedWalkCard(walk: walk) }
                                     .buttonStyle(PremiumCardPressStyle())
                                     .contextMenu {
                                         Button { newTitle = walk.title; renaming = walk } label: { Label("Переименовать", systemImage: "pencil") }
-                                        Button(role: .destructive) { deleting = walk } label: { Label("Удалить", systemImage: "trash") }
+                                        Button(role: .destructive) {
+                                            undo.delete(id: walk.key, title: walk.title) { PhotoTourStore.delete(walk) }
+                                        } label: { Label("Удалить", systemImage: "trash") }
                                     }
                             }
                         }
@@ -957,7 +970,7 @@ struct MyFilesView: View {
                     }
                     .scrollClipDisabled()
                 }
-                if items.isEmpty && walks.isEmpty {
+                if items.isEmpty && visibleWalks.isEmpty {
                     ContentUnavailableView {
                         Label("Пока пусто", systemImage: "folder")
                     } description: {
@@ -974,7 +987,7 @@ struct MyFilesView: View {
                     }
                 }
                 ForEach(MyFiles.Section.allCases) { section in
-                    let list = items.filter { $0.section == section }
+                    let list = items.filter { $0.section == section && !undo.hidden.contains($0.url.path) }
                     if !list.isEmpty {
                         Text(section.title + " · \(list.count)").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
                             .padding(.top, 6)
@@ -982,6 +995,12 @@ struct MyFilesView: View {
                             ForEach(list) { item in
                                 Button { open = item } label: { MyFileThumb(item: item) }
                                     .buttonStyle(.plain)
+                                    .contextMenu {
+                                        ShareLink(item: item.url) { Label("Отправить", systemImage: "square.and.arrow.up") }
+                                        Button(role: .destructive) {
+                                            undo.delete(id: item.url.path, title: item.section.title) { MyFiles.delete(item) }
+                                        } label: { Label("Удалить", systemImage: "trash") }
+                                    }
                             }
                         }
                     }
@@ -993,6 +1012,7 @@ struct MyFilesView: View {
         .navigationTitle("Мои файлы")
         .onAppear { reload() }
         .onReceive(NotificationCenter.default.publisher(for: MyFiles.changed)) { _ in reload() }
+        .undoDeleteToast(undo)
         .fullScreenCover(item: $open) { item in MyFileViewer(item: item) }
         .fullScreenCover(item: $openWalk) { item in
             savedWalkScreen(item).environmentObject(store)
@@ -1001,10 +1021,6 @@ struct MyFilesView: View {
             TextField("Название", text: $newTitle)
             Button("Сохранить") { if let walk = renaming { PhotoTourStore.rename(walk, to: newTitle) }; reload() }
             Button("Отмена", role: .cancel) {}
-        }
-        .confirmationDialog("Удалить прогулку? Вернуть её можно будет только новой оплатой.",
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { if let walk = deleting { PhotoTourStore.delete(walk) }; reload() }
         }
     }
 
@@ -1097,6 +1113,8 @@ struct MyFileViewer: View {
         .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
         .confirmationDialog("Удалить файл из «Мои файлы»?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { MyFiles.delete(item); dismiss() }
+        } message: {
+            if item.section != .photos { Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».") }
         }
     }
 

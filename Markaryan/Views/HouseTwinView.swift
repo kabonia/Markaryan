@@ -744,7 +744,8 @@ struct HouseTwinView: View {
         // Ход — на плашке задач и в Dynamic Island: экран можно свернуть, «Открыть» вернёт к дому.
         let liveID = "house360-\(key)"
         LiveProgress.shared.start(liveID, kind: "walk", title: "Дом в 360°".tr, symbol: "house.fill",
-                                  stage: String(format: "Готово ракурсов: %lld из %lld".tr, results.count, spots.count), expected: 90, open: reopen)
+                                  stage: String(format: "Готово ракурсов: %lld из %lld".tr, results.count, spots.count),
+                                  steps: spots.map(\.title), expected: 90, open: reopen)
         let finish: @MainActor (Live360Spot, Live360Maker.Capture) async -> (Int, Live360Result?, String?) = { spot, capture in
             do { return (spot.id, try await Live360Maker.finish(capture, spot: spot, store: store, key: live360Key), nil) }
             catch { return (spot.id, nil, error.localizedDescription) }

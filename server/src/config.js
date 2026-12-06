@@ -44,6 +44,17 @@ export const config = {
     order: (env.IMAGE_ENGINES || 'openrouter,openai,bfl').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
     /** 1K, 2K or 4K for models that take a resolution (Nano Banana: the same price for 1K and 2K). */
     resolution: (env.IMAGE_RESOLUTION || '2K').toUpperCase(),
+    /**
+     * Общий срок одного кадра на сервере (все движки вместе): дольше — честная ошибка «Повторить», а не вечное ожидание.
+     * Меньше ожидания приложения (285 с), поэтому ответ всегда успевает дойти до iPhone.
+     */
+    deadlineMs: Number(env.IMAGE_DEADLINE_MS || 240_000),
+    /** Первый движок молчит дольше этого — параллельно запускается следующий (если кадр помещается в бюджет), берём первый готовый. */
+    hedgeMs: Number(env.IMAGE_HEDGE_MS || 95_000),
+    /** У панорамы 360° (4K) — чуть дольше: она и рисуется дольше. */
+    hedgeMs4K: Number(env.IMAGE_HEDGE_MS_4K || 125_000),
+    /** Движок, который подряд не ответил или ответил ошибкой, на это время уходит в конец очереди. */
+    cooldownMs: Number(env.IMAGE_COOLDOWN_MS || 5 * 60_000),
   },
 
   /** Hermes agent: встроенный помощник СметаПро (профиль artstroy, OpenAI-API на этом же хосте). */

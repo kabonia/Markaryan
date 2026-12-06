@@ -102,7 +102,8 @@ struct FloatingTabBar: View {
 
     static let height: CGFloat = 66
     static let cornerRadius: CGFloat = 26
-    static let sideMargin: CGFloat = 12
+    /// Панель пристыкована к низу экрана во всю ширину (без зазора), скруглён только верх.
+    static let sideMargin: CGFloat = 0
     static let orbSize: CGFloat = 64
     /// На сколько шар выступает над верхом панели.
     static let orbLift: CGFloat = 34
@@ -113,11 +114,11 @@ struct FloatingTabBar: View {
         return (windows.first { $0.isKeyWindow } ?? windows.first)?.safeAreaInsets.bottom ?? 0
     }
 
-    /// Отступ панели от низа экрана: с полоской «домой» — на 10 pt ниже границы её зоны (24 pt на большинстве
-    /// iPhone), без неё — 12.
+    /// Высота подложки под кнопками до низа экрана: кнопки стоят над полоской «домой», а сама панель
+    /// (стекло) доходит до края экрана — без зазора.
     static var bottomPadding: CGFloat {
         let safe = windowSafeBottom
-        return safe > 0 ? max(safe - 10, 12) : 12
+        return safe > 0 ? max(safe - 8, 4) : 4
     }
 
     /// Сколько добавить к нижней безопасной зоне корневых прокруток, чтобы последний блок не уходил под панель.
@@ -147,13 +148,15 @@ struct FloatingTabBar: View {
             tab(2, "Дизайн", "paintbrush.pointed.fill")
             tab(3, "Проект", "folder.fill")
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 10)
         .frame(height: Self.height)
-        .glassSurface(in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .padding(.bottom, Self.bottomPadding)
+        .glassSurface(in: UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, bottomLeadingRadius: 0,
+                                                 bottomTrailingRadius: 0, topTrailingRadius: Self.cornerRadius,
+                                                 style: .continuous))
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: selection)
         .overlay(alignment: .top) { orbStack }
         .padding(.horizontal, Self.sideMargin)
-        .padding(.bottom, Self.bottomPadding)
         .offset(y: visible ? 0 : Self.height + Self.orbLift + Self.bottomPadding + 24)
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)

@@ -204,10 +204,11 @@ enum PanoramaStore {
             if let small = ctx.makeImage() { _ = writeJPEG(small, to: thumb(item.id), panorama: false) }
         }
         if let data = try? JSONEncoder().encode(item) { try? data.write(to: folder(item.id).appendingPathComponent("meta.json")) }
+        DataLedger.record(.panorama, key: item.id.uuidString)
         return item
     }
 
-    static func delete(_ id: UUID) { try? FileManager.default.removeItem(at: folder(id)) }
+    static func delete(_ id: UUID) { DataDeletion.remove(.panorama, key: id.uuidString, title: "Панорама") }
 
     static func writeJPEG(_ image: CGImage, to url: URL, panorama: Bool) -> Bool {
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return false }

@@ -238,40 +238,42 @@ function answering(model, { helper = false } = {}) {
 
 // Daily limits + credits (when billing is on): credits are taken before the AI runs; when it fails they come back
 // minus what the AI already spent. Returns billing.chargeCall: {credits, free, budgetUsd, extraCredits}.
-function consume(kind, installId, ip, units, billingKind, attested = false) {
+// `ref` — ссылка на результат для «Истории кредитов» (ключ задачи приложения, номер задания).
+function consume(kind, installId, ip, units, billingKind, attested = false, ref = undefined) {
   const bk = billingKind ?? kind;
-  const paid = billing.chargeCall(installId, bk, units, ip, { attested });
+  const paid = billing.chargeCall(installId, bk, units, ip, { attested, ref });
   // Оплачено кредитами или пакетом — без дневных лимитов (сколько хочет, столько и делает; каждый вызов не дороже
   // своей цены). Дневные лимиты — только на бесплатное: квота дня, бесплатные функции, оплата выключена.
   const free = !(paid.credits > 0 || paid.pack);
   try {
     if (free) limitConsume(kind, installId, ip); else limitConsumePaid(installId);
   } catch (error) {
-    billing.refund(installId, bk, paid.credits, { costUsd: 0 });
+    billing.refund(installId, bk, paid.credits, { costUsd: 0, op: paid.op });
     throw error;
   }
   return paid;
 }
-function refund(kind, installId, ip, amount, costUsd = 0, billingKind) {
+// `which` — {op, ref} операции из consume: возвращается именно она.
+function refund(kind, installId, ip, amount, costUsd = 0, billingKind, which = {}) {
   // Дневной лимит считается только у бесплатных вызовов — и возвращается только им.
   if (!(amount > 0)) limitRefund(kind, installId, ip);
-  return billing.refund(installId, billingKind ?? kind, amount, { costUsd });
+  return billing.refund(installId, billingKind ?? kind, amount, { costUsd, op: which.op, ref: which.ref });
 }
 /**
  * Платный вызов ИИ «никогда в минус»: списание до вызова; расход ограничен бюджетом (сколько чистыми принесли кредиты
  * вызова); ответ вышел дороже цены — доплата из запаса на балансе (не больше разрешённого); сбой — возврат за вычетом
  * уже потраченного.
  */
-async function paidCall({ kind, billingKind, installId, ip, units, attested }, fn) {
+async function paidCall({ kind, billingKind, installId, ip, units, attested, ref }, fn) {
   const bk = billingKind ?? kind;
-  const paid = consume(kind, installId, ip, units, bk, attested);
+  const paid = consume(kind, installId, ip, units, bk, attested, ref);
   const track = {};
   try {
     const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
     billing.settle(installId, bk, units, track.usd, paid.extraCredits, { ...paid, unmetered: track.unmetered });
     return result;
   } catch (error) {
-    refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk);
+    refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk, paid);
     markRefunded(error, paid);
     throw error;
   }
@@ -430,6 +432,10 @@ async function handle(req, res) {
   }
   if (req.method === 'POST' && url.pathname === '/v1/billing/apple') return send(res, 200, { ...payments.appleSync(installId, await readBody(req, 1024 * 1024)), me: billing.me(installId, { ip, attested }) });
   if (req.method === 'POST' && url.pathname === '/v1/billing/autopay') { billing.setAutopay(installId, (await readBody(req, 4096)).on); return send(res, 200, billing.me(installId)); }
+  // «История кредитов»: на что ушли кредиты, что получено, что ещё идёт и где был возврат.
+  if (req.method === 'GET' && url.pathname === '/v1/billing/history') {
+    return send(res, 200, billing.operations(installId, { limit: url.searchParams.get('limit'), before: url.searchParams.get('before') || undefined }));
+  }
   if (url.pathname.startsWith('/v1/billing/')) return send(res, 404, { error: 'Не найдено' });
 
   // Поддержка: обращения к менеджеру (ответы приходят из Telegram).
@@ -468,8 +474,9 @@ async function handle(req, res) {
     const body = await readBody(req, 4096);
     if (!photo3d.readyToStart(installId, p3[1])) return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo));
     // Фото‑3D — по числу фото у всех сборок: время видеокарты растёт с числом фото (старая цена на 400 фото была в минус).
-    const paid = consume('photo3d', installId, ip, sized(req, 'photo3d', { images: photo3d.imagesOf(installId, p3[1]) }, {}, { always: true }), undefined, attested).credits;
-    try { return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo, { paid, ip })); } catch (error) { refund('photo3d', installId, ip, paid); markRefunded(error, { credits: paid }); throw error; }
+    const charged = consume('photo3d', installId, ip, sized(req, 'photo3d', { images: photo3d.imagesOf(installId, p3[1]) }, {}, { always: true }), undefined, attested, p3[1]);
+    const paid = charged.credits;
+    try { return send(res, 200, photo3d.start(installId, p3[1], body.scaleTo, { paid, ip })); } catch (error) { refund('photo3d', installId, ip, paid, 0, undefined, charged); markRefunded(error, { credits: paid }); throw error; }
   }
   if (p3 && req.method === 'GET' && !p3[3]) return send(res, 200, photo3d.status(installId, p3[1]));
   if (p3 && req.method === 'GET' && p3[3] === 'model') {
@@ -490,8 +497,9 @@ async function handle(req, res) {
     if (!media.readyToStart(installId, md[1])) return send(res, 200, media.start(installId, md[1]));
     const kind = media.kindOf(installId, md[1]);
     const frames = kind === 'walk' ? media.framesOf(installId, md[1]) : 0;
-    const paid = consume(kind, installId, ip, kind === 'walk' ? sized(req, 'walk', { frames }, { frames }) : undefined, undefined, attested).credits;
-    try { return send(res, 200, media.start(installId, md[1], { paid, ip })); } catch (error) { refund(kind, installId, ip, paid); markRefunded(error, { credits: paid }); throw error; }
+    const charged = consume(kind, installId, ip, kind === 'walk' ? sized(req, 'walk', { frames }, { frames }) : undefined, undefined, attested, md[1]);
+    const paid = charged.credits;
+    try { return send(res, 200, media.start(installId, md[1], { paid, ip })); } catch (error) { refund(kind, installId, ip, paid, 0, undefined, charged); markRefunded(error, { credits: paid }); throw error; }
   }
   if (md && req.method === 'GET' && md[4]) return sendFile(req, res, media.file(installId, md[1], md[4]));
   if (md && req.method === 'GET' && md[2] === undefined && !md[3]) return send(res, 200, media.status(installId, md[1]));
@@ -522,9 +530,13 @@ async function handle(req, res) {
       // По размеру задачи: оценка — по листам (как раньше), итог — по факту с наценкой +100 % (billing.settle в smeta.js).
       const units = pricingV2(req) ? { pages, textChars, v2: true, credits: billing.price('smeta', { pages, textChars }) } : { pages, textChars };
       const paid = consume('smeta', installId, ip, units, undefined, attested);
+      let job;
       try {
-        return send(res, 200, smeta.create(input, installId, { credits: paid.credits, budgetUsd: paid.budgetUsd, extraCredits: paid.extraCredits, units, pack: paid.pack }));
-      } catch (error) { refund('smeta', installId, ip, paid.credits); markRefunded(error, paid); throw error; }
+        job = smeta.create(input, installId, { credits: paid.credits, budgetUsd: paid.budgetUsd, extraCredits: paid.extraCredits, units, pack: paid.pack, op: paid.op });
+      } catch (error) { refund('smeta', installId, ip, paid.credits, 0, undefined, paid); markRefunded(error, paid); throw error; }
+      // История кредитов: операция ведёт на эту смету (номер задания = номер сохранённой сметы в приложении).
+      billing.link(installId, paid.op, job.id, { title: typeof input?.title === 'string' ? input.title : undefined });
+      return send(res, 200, job);
     }
     if (req.method === 'GET' && smetaPath[1] && !smetaPath[2]) return send(res, 200, smeta.status(smetaPath[1], installId));
     if (smetaPath[1] && smetaPath[2]) return send(res, 200, await smeta.wait(smetaPath[1], installId));
@@ -539,7 +551,10 @@ async function handle(req, res) {
       const input = await readBody(req, 256 * 1024);
       const charged = consume('json', installId, ip, undefined, 'houseScan', attested);
       const credits = charged.credits;
-      try { return send(res, 200, houseScans.create(input, installId, { credits, paid: credits > 0 || Boolean(charged.pack) })); } catch (error) { refund('json', installId, ip, credits, 0, 'houseScan'); markRefunded(error, { credits }); throw error; }
+      let scan;
+      try { scan = houseScans.create(input, installId, { credits, paid: credits > 0 || Boolean(charged.pack) }); } catch (error) { refund('json', installId, ip, credits, 0, 'houseScan', charged); markRefunded(error, { credits }); throw error; }
+      billing.link(installId, charged.op, scan.id);
+      return send(res, 200, scan);
     }
     if (req.method === 'PUT' && id && part !== undefined) return send(res, 200, await houseScans.putPart(req, id, Number(part), installId));
     if (req.method === 'POST' && id && action === 'complete') return send(res, 200, await houseScans.complete(id, installId));
@@ -575,9 +590,9 @@ async function handle(req, res) {
     };
     // Цена по размеру: модель, длина переписки, фото, длина ответа.
     const units = sized(req, billingKind, { ...answering(undefined, { helper }), ...textSize(params.system, messages), maxTokens: params.maxTokens });
-    if (!body.stream) return send(res, 200, { text: await paidCall({ kind, billingKind, installId, ip, units, attested }, () => ai.chat(params)) });
+    if (!body.stream) return send(res, 200, { text: await paidCall({ kind, billingKind, installId, ip, units, attested, ref: body.requestKey }, () => ai.chat(params)) });
     // Server‑sent events: data: {"delta":"…"} … data: {"done":true}
-    const paid = consume(kind, installId, ip, units, billingKind, attested);
+    const paid = consume(kind, installId, ip, units, billingKind, attested, body.requestKey);
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     const heartbeat = setInterval(() => res.write(': ping\n\n'), 15_000);
     let started = false;
@@ -588,7 +603,7 @@ async function handle(req, res) {
       billing.settle(installId, billingKind, units, track.usd, paid.extraCredits, { ...paid, unmetered: track.unmetered });
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     } catch (error) {
-      if (!started) { refund(kind, installId, ip, paid.credits, error?.costUsd || 0, billingKind); markRefunded(error, paid); }
+      if (!started) { refund(kind, installId, ip, paid.credits, error?.costUsd || 0, billingKind, paid); markRefunded(error, paid); }
       logHidden(error);
       res.write(`data: ${JSON.stringify(errorBody(error))}\n\n`);
     } finally {
@@ -602,7 +617,7 @@ async function handle(req, res) {
     const items = Math.min(40, Array.isArray(body.items) ? body.items.length : 0);
     // По размеру: ищутся только позиции без свежей цены в кэше; готовые — бесплатно.
     const units = sized(req, 'priceEstimate', { missing: estimate.missingCount(body) }, { items });
-    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested }, () => estimate.priceEstimate(body)));
+    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested, ref: body.requestKey }, () => estimate.priceEstimate(body)));
   }
 
   if (url.pathname === '/v1/ai/json') {
@@ -618,7 +633,7 @@ async function handle(req, res) {
     const effort = DESIGN_TOOLS.has(name) ? 'medium' : undefined;
     const maxTokens = Math.min(16_000, Number(body.maxTokens) || 8000);
     const units = sized(req, kind, { ...answering(model), ...textSize(body.system, messages, JSON.stringify(body.schema).length), maxTokens });
-    const result = await paidCall({ kind, installId, ip, units, attested }, () => ai.json({
+    const result = await paidCall({ kind, installId, ip, units, attested, ref: body.requestKey }, () => ai.json({
       system: String(body.system || '').slice(0, 60_000), messages, schema: body.schema, name, description: String(body.description || '').slice(0, 2_000),
       maxTokens, model, meta, ...(effort ? { effort } : {}),
     }));
@@ -628,7 +643,7 @@ async function handle(req, res) {
   if (url.pathname === '/v1/ai/material-identify') {
     if (typeof body.image !== 'string' || body.image.length < 1000) throw new ApiError(400, 'Нет изображения.');
     const units = sized(req, 'material', { model: 'anthropic/claude-sonnet-5.5', price: modelPrice('anthropic/claude-sonnet-5.5'), chars: 2_500 + String(body.text || '').slice(0, 4000).length, images: 1, maxTokens: 3_000 });
-    return send(res, 200, await paidCall({ kind: 'vision', billingKind: 'material', installId, ip, units, attested }, () => materials.identify(body)));
+    return send(res, 200, await paidCall({ kind: 'vision', billingKind: 'material', installId, ip, units, attested, ref: body.requestKey }, () => materials.identify(body)));
   }
 
   // «Дом снаружи», этап 0: крыша по 3–5 фото (тип, детали, уклон, конёк, метки достоверности).
@@ -649,7 +664,7 @@ async function handle(req, res) {
     // По размеру: движок, который рисует первым, разрешение (4K — у панорамы 360°), длина инструкции и образцы.
     const units = sized(req, 'imageEdit', { model: engines[0].model, resolution: params.resolution || config.images.resolution, promptChars: params.prompt.length, references: references.length });
     const answer = await keyedRender(installId, body.requestKey, async () => {
-      const { image, engine } = await paidCall({ kind: 'imageEdit', installId, ip, units, attested }, () => renderWithFallback(engines, params));
+      const { image, engine } = await paidCall({ kind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey }, () => renderWithFallback(engines, params));
       return { image, engine: engine.id, title: engine.title };
     });
     return send(res, 200, answer);
@@ -659,7 +674,7 @@ async function handle(req, res) {
     const prompt = String(body.prompt || '').slice(0, 3000);
     const first = preferredEngines(body.prefer)[0];
     const units = sized(req, 'image', { model: first?.model || 'unknown', resolution: config.images.resolution, promptChars: prompt.length, references: -1 });
-    const answer = await paidCall({ kind: 'image', installId, ip, units, attested }, async () => {
+    const answer = await paidCall({ kind: 'image', installId, ip, units, attested, ref: body.requestKey }, async () => {
       // The photoreal engines draw best (the one picked in the app first); Kandinsky or Alice AI ART when none is set up or all fail.
       const engines = preferredEngines(body.prefer);
       if (engines.length > 0) {
@@ -867,9 +882,9 @@ server.listen(config.port, config.host, () => console.log(`АртСтрой serv
 houseScans.resume();
 support.startPolling();
 // Сборки на видеокарте: после перезапуска — продолжить; при сбое — вернуть кредиты.
-photo3d.onFailure((job) => refund('photo3d', job.installId, job.ip || '', job.paid || 0));
+photo3d.onFailure((job) => refund('photo3d', job.installId, job.ip || '', job.paid || 0, 0, undefined, { ref: job.id }));
 photo3d.resume();
-media.onFailure((job) => refund(job.kind, job.installId, job.ip || '', job.paid || 0));
+media.onFailure((job) => refund(job.kind, job.installId, job.ip || '', job.paid || 0, 0, undefined, { ref: job.id }));
 media.resume();
 setInterval(() => media.sweep(), 3_600_000).unref();
 setInterval(() => houseScans.cleanup(), 6 * 3600_000).unref();

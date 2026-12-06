@@ -70,14 +70,8 @@ struct ProjectsTabView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { ProfileAvatarButton(size: 36) }
         }
-        .confirmationDialog("Удалить объект «\(objectToDelete?.passport.name ?? "")»? Удалятся его планы комнат, бюджет, фото и задачи. Обмеры дома, сметы и расчёты останутся — без объекта.",
-                            isPresented: Binding(get: { objectToDelete != nil }, set: { if !$0 { objectToDelete = nil } }), titleVisibility: .visible) {
-            Button("Удалить объект", role: .destructive) {
-                if let id = objectToDelete?.id { withAnimation { store.deleteObject(id) }; Haptics.success() }
-                objectToDelete = nil
-            }
-            Button("Отмена", role: .cancel) { objectToDelete = nil }
-        }
+        // Лист «Удалить объект?»: что удалится и что оплаченное останется в «Оплаченных» (каскад — DataDeletionCenter).
+        .deleteProjectSheet(item: $objectToDelete)
         .sheet(isPresented: $showNewProject) {
             NewProjectSheet { name, address in
                 store.createProject(name: name, address: address)
@@ -159,12 +153,12 @@ struct ProjectsTabView: View {
     }
 }
 
-/// Герой объекта: большая картинка (визуализация объекта или пример «Дом в соснах»), цифры на стекле,
-/// «Открыть в редакторе» (студия) и быстрые функции.
+/// Герой объекта — то, что человек реально сделал: последний рендер → 3D‑модель его плана → чертёж плана →
+/// пустой объект с быстрым стартом. Цифры на стекле, «Открыть в редакторе» (студия) и быстрые функции.
 private struct ProjectHeroSection: View {
     @EnvironmentObject private var store: AppStore
     var onFeature: (String) -> Void
-    @State private var picture: UIImage?
+    @State private var visual: ObjectHeroVisual?
 
     private var latestPlan: FloorPlan? {
         store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
@@ -179,22 +173,49 @@ private struct ProjectHeroSection: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// Меняется — герой перерисовывается: другой объект, новая комната, правка плана или новая концепция.
+    private var refreshKey: String {
+        let object = store.activeProjectID?.uuidString ?? "-"
+        return object + "|" + store.floorPlans.map(ObjectModelSnapshot.key).joined(separator: ",")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HeroImageCard(image: picture.map { Image(uiImage: $0) } ?? Image("DemoPinesHero"),
-                          title: store.projectDisplayName, subtitle: subtitle,
-                          tag: picture == nil ? "Пример визуализации" : "Ваш объект", height: 340,
-                          accessory: { ProgressRing(progress: store.projectProgress, size: 56, caption: "готово", onPhoto: true) },
-                          actions: { stats })
+            hero
             PrimaryButton(title: "Открыть в редакторе", icon: "pencil") { openEditor() }
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                IconTileButton("Прогулка", symbol: "figure.walk", palette: .blue) { onFeature("live360") }
-                IconTileButton("Дизайн", symbol: "sparkles", palette: .violet) { onFeature("roomDesign") }
-                IconTileButton("Отделка", symbol: "paintbrush.pointed.fill", palette: .orange) { onFeature("finish") }
-                IconTileButton("Смета", symbol: "rublesign", palette: .green) { onFeature("fullEstimate") }
+                IconTileButton("Прогулка", symbol: "figure.walk", palette: .blue, lead: "360°", caption: "внутри и снаружи", featured: true) { onFeature("live360") }
+                IconTileButton("Дизайн", symbol: "sparkles", palette: .violet, lead: "ИИ", caption: "стиль за минуту") { onFeature("roomDesign") }
+                IconTileButton("Отделка", symbol: "paintbrush.pointed.fill", palette: .orange, lead: "Примерка", caption: "пол и стены") { onFeature("finish") }
+                IconTileButton("Смета", symbol: "rublesign", palette: .green, lead: "Цены", caption: "вашего города") { onFeature("fullEstimate") }
             }
+            .tileScope("project")
         }
-        .task(id: store.activeProjectID) { picture = loadPicture() }
+        .task(id: refreshKey) { await refresh() }
+    }
+
+    @ViewBuilder private var hero: some View {
+        if let visual, visual.kind != .empty, let image = visual.image {
+            HeroImageCard(image: Image(uiImage: image),
+                          title: store.projectDisplayName, subtitle: subtitle,
+                          tag: visual.kind.tag, height: 340,
+                          accessory: { ProgressRing(progress: store.projectProgress, size: 56, caption: "готово", onPhoto: true) },
+                          actions: { stats })
+                .id(visual.kind)
+                .transition(.opacity)
+        } else if visual?.kind == .empty {
+            ObjectHeroEmptyCard(title: store.projectDisplayName, subtitle: subtitle,
+                                onScan: { store.showRoomScan = true },
+                                onDraw: { store.tab = 2 },
+                                onTemplate: { onFeature("fullEstimate") })
+                .transition(.opacity)
+        } else {
+            // Первый кадр, пока ищем картинку (доли секунды): светлая заглушка того же размера.
+            RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
+                .fill(Theme.panelRaised)
+                .frame(height: 340)
+                .shimmer()
+        }
     }
 
     private var stats: some View {
@@ -244,18 +265,26 @@ private struct ProjectHeroSection: View {
         AssistantBus.shared.openStudio(planID: plan?.id, apartmentID: plan?.apartmentID)
     }
 
-    /// Картинка объекта: визуализация, сохранённая в объект, или «вид комнаты»; иначе — пример.
-    private func loadPicture() -> UIImage? {
-        if let object = store.activeProjectID {
-            for link in ObjectLinks.shared.items(in: object, kind: .picture).reversed() {
-                if let image = ObjectPictures.load(link.itemID) { return image }
-            }
+    /// Лучшее, что есть у объекта: рендер → 3D‑модель последней комнаты (снимок в кэше или рисуем вне главного
+    /// потока, а пока — чертёж плана) → пусто.
+    private func refresh() async {
+        if let render = ObjectVisuals.latestRender(object: store.activeProjectID, plans: store.floorPlans) {
+            withAnimation(.easeInOut(duration: 0.3)) { visual = ObjectHeroVisual(image: render, kind: .render) }
+            return
         }
-        let plans = store.floorPlans.sorted { ($0.editedAt ?? $0.createdAt) > ($1.editedAt ?? $1.createdAt) }
-        for plan in plans {
-            if let look = RoomLookStore.load(plan.id) { return look }
+        guard let plan = latestPlan else {
+            withAnimation(.easeInOut(duration: 0.3)) { visual = ObjectHeroVisual(image: nil, kind: .empty) }
+            return
         }
-        return nil
+        if let cached = ObjectModelSnapshot.cached(plan) {
+            visual = ObjectHeroVisual(image: cached, kind: .model)
+            return
+        }
+        // Сразу — чертёж этой комнаты, через секунду‑две — её 3D (снимок рисуется вне главного потока).
+        visual = ObjectHeroVisual(image: ObjectVisuals.planDrawing(plan), kind: .plan)
+        let model = await Task.detached(priority: .utility) { ObjectModelSnapshot.make(plan) }.value
+        guard !Task.isCancelled, let model else { return }
+        withAnimation(.easeInOut(duration: 0.45)) { visual = ObjectHeroVisual(image: model, kind: .model) }
     }
 }
 
@@ -598,9 +627,10 @@ struct ProfileTabView: View {
             VStack(alignment: .leading, spacing: 16) {
                 profileCard.appearStagger(index: 0)
                 planCard.appearStagger(index: 1)
-                settingsGroup.appearStagger(index: 2)
-                togglesGroup.appearStagger(index: 3)
-                helpGroup.appearStagger(index: 4)
+                CreditsHistoryCard().appearStagger(index: 2)
+                settingsGroup.appearStagger(index: 3)
+                togglesGroup.appearStagger(index: 4)
+                helpGroup.appearStagger(index: 5)
                 SectionHeader("Приложение").padding(.top, 6)
                 appGroup
                 if developerTools {

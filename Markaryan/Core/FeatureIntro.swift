@@ -211,7 +211,12 @@ struct FeatureIntroSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(intro.title.tr).font(.system(size: 28, weight: .heavy, design: .default)).tracking(-0.8).foregroundStyle(Theme.ink)
-                    Text(intro.summary.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(intro.summary.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.captionInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        StatusTag(String(format: "Шагов: %lld".tr, intro.steps.count), kind: .accent, icon: "list.number")
+                        if intro.tip != nil { StatusTag("Есть совет", kind: .info, icon: "lightbulb.fill") }
+                    }
                     DisclosureGroup(isExpanded: $showText) {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(intro.steps.enumerated()), id: \.offset) { i, step in

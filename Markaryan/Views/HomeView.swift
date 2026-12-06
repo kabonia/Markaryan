@@ -44,7 +44,7 @@ struct HomeView: View {
                 await Task.detached(priority: .background) { HouseScanStore.cleanupUploaded() }.value
                 await loadLastHouse()
             }
-            .task(id: latestPlan?.id) { await loadHeroImage() }
+            .task(id: latestPlan.map(ObjectModelSnapshot.key)) { await loadHeroImage() }
             .sheet(isPresented: $showStart) {
                 ProjectStartSheet { id in startPath(id) }
             }
@@ -60,20 +60,30 @@ struct HomeView: View {
     private func loadLastHouse() async {
         guard let uploader = HouseScanUploader() else { return }
         guard let scans = try? await uploader.list() else { return }
-        lastHouse = scans.first { $0.status == "ready" && $0.result != nil }
+        let hidden = DataLedger.hiddenKeys(.houseScan)
+        lastHouse = scans.first { $0.status == "ready" && $0.result != nil && !hidden.contains($0.id) }
     }
 
-    /// Обложка героя: кадр сохранённой прогулки, иначе — иллюстрация комнаты в палитре её дизайна.
+    /// Обложка героя — по факту: рендер этой комнаты/объекта → кадр сохранённой прогулки → 3D‑модель комнаты
+    /// (снимок рисуется вне главного потока; пока рисуется — её план).
     private func loadHeroImage() async {
         guard let plan = latestPlan else { heroImage = nil; return }
+        if let render = ObjectVisuals.latestRender(object: store.activeProjectID, plans: [plan]) {
+            withAnimation(.easeOut(duration: 0.35)) { heroImage = render }
+            return
+        }
         if let walk = PhotoTourStore.saved().first, let cover = await PhotoTourStore.cover(walk) {
             withAnimation(.easeOut(duration: 0.35)) { heroImage = cover }
             return
         }
-        let palette = plan.proposals.first?.palette ?? ["#EFE7DA", "#B8875A", "#2F6F6A", "#C8A15A"]
-        let renderer = ImageRenderer(content: StyleRoomIllustration(palette: palette).frame(width: 420, height: 330))
-        renderer.scale = 3
-        withAnimation(.easeOut(duration: 0.35)) { heroImage = renderer.uiImage }
+        if let cached = ObjectModelSnapshot.cached(plan) {
+            withAnimation(.easeOut(duration: 0.35)) { heroImage = cached }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.35)) { heroImage = ObjectVisuals.planDrawing(plan, size: CGSize(width: 380, height: 322)) }
+        let model = await Task.detached(priority: .utility) { ObjectModelSnapshot.make(plan) }.value
+        guard !Task.isCancelled, let model else { return }
+        withAnimation(.easeOut(duration: 0.45)) { heroImage = model }
     }
 
     /// Путь из листа «С чего начнём?»: закрываем лист и открываем функцию тем же пультом, что и витрина.
@@ -148,6 +158,7 @@ struct HomeView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8 - Self.screenshotShift)
             .padding(.bottom, 24)
+            .tileScope("home")
             .readableWidth()
         }
         .screenBackground()
@@ -173,6 +184,11 @@ struct HomeView: View {
             savedWalks = PhotoTourStore.saved()
         }
         .onDisappear { visible = false }
+        // Удалили объект, прогулку, обмер или файл — «Недавние» и герой перечитываются сразу.
+        .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in
+            savedWalks = PhotoTourStore.saved()
+            Task { await loadLastHouse(); await loadHeroImage() }
+        }
     }
 
     // MARK: Шапка: логотип, город и приветствие, баланс, профиль
@@ -182,13 +198,12 @@ struct HomeView: View {
             AppMark(size: 46)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Brand.name).font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                 Button { Haptics.tap(); store.showRegionPicker = true } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "mappin.and.ellipse").font(.caption.weight(.semibold))
-                        Text(store.projectCity).font(.footnote.weight(.semibold)).lineLimit(1)
-                        Text("·").font(.footnote)
-                        Text(greeting.tr.lowercased()).font(.footnote).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                    // Не влезает «Город · приветствие» — остаётся только город, без многоточий в обоих словах.
+                    ViewThatFits(in: .horizontal) {
+                        cityLine(greeting: true)
+                        cityLine(greeting: false)
                     }
                     .foregroundStyle(Theme.muted)
                 }
@@ -200,6 +215,19 @@ struct HomeView: View {
                 .buttonStyle(PremiumPressStyle())
             ProfileAvatarButton(size: 44)
         }
+    }
+
+    private func cityLine(greeting withGreeting: Bool) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "mappin.and.ellipse").font(.caption.weight(.semibold))
+            Text(store.projectCity).font(.footnote.weight(.semibold)).lineLimit(1)
+            if withGreeting {
+                Text("·").font(.footnote)
+                Text(greeting.tr.lowercased()).font(.footnote).lineLimit(1).fixedSize()
+            }
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+        }
+        .fixedSize(horizontal: withGreeting, vertical: false)
     }
 
     /// Поиск по приложению и объект, к которому всё сохраняется.
@@ -291,7 +319,7 @@ struct HomeView: View {
 
     private var pinesHeroPhoto: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
-        return WowKenBurns(image: Image("DemoPinesHero"))
+        return PinesShowcaseCarousel(paused: !visible, captionPadding: EdgeInsets(top: 54, leading: 14, bottom: 0, trailing: 14))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipShape(shape)
             .background(shape.fill(Theme.panelRaised).shadow(color: Theme.raisedShadow, radius: 16, y: 14))
@@ -341,40 +369,36 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader("Новый проект", actionTitle: "Все способы") { Haptics.tap(); showStart = true }
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                IconTileButton("Скан лидаром", symbol: "viewfinder", palette: .blue) { store.showRoomScan = true }
+                IconTileButton("Скан лидаром", symbol: "viewfinder", palette: .blue, lead: "2 мин", caption: "точный план", featured: true) { store.showRoomScan = true }
                     .appearStagger(index: 0)
-                IconTileButton("Нарисовать план", symbol: "pencil.and.ruler", palette: .orange) { store.tab = 2 }
+                IconTileButton("Нарисовать план", symbol: "pencil.and.ruler", palette: .orange, lead: "Пальцем", caption: "стены и окна") { store.tab = 2 }
                     .appearStagger(index: 1)
-                NavigationLink { PhotoDesignView() } label: { tileLabel("Дизайн по фото", "photo.artframe", .violet) }
-                    .buttonStyle(.pressScale)
-                    .appearStagger(index: 2)
-                IconTileButton("Готовый шаблон", symbol: "square.grid.2x2.fill", palette: .green) { open("fullEstimate") }
+                NavigationLink { PhotoDesignView() } label: {
+                    IconTileLabel(title: "Дизайн по фото", symbol: "photo.artframe", palette: .violet, lead: "1 фото", caption: "новый стиль")
+                }
+                .buttonStyle(TiltPressStyle(haptic: true))
+                // Долгое нажатие — «живое фото» функции.
+                .livePeek(clip: "clip-design", title: "Дизайн по фото")
+                .appearStagger(index: 2)
+                IconTileButton("Готовый шаблон", symbol: "square.grid.2x2.fill", palette: .green, lead: "Смета", caption: "по площади") { open("fullEstimate") }
                     .appearStagger(index: 3)
             }
             // Частые действия, которые были здесь раньше: смета по документам, обмер дома, размеры по фото, AR‑рулетка.
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                NavigationLink { DocEstimateHubView() } label: { tileLabel("Смета по документам", "doc.text.magnifyingglass", .teal) }
-                    .buttonStyle(.pressScale)
-                IconTileButton("3D‑обмер дома", symbol: "house.lodge.fill", palette: .amber) { store.showHouseScan = true }
-                NavigationLink { PhotoRoomView() } label: { tileLabel("Размеры по фото", "camera.aperture", .pink) }
-                    .buttonStyle(.pressScale)
-                IconTileButton("AR‑рулетка", symbol: "ruler", palette: .slate) { store.showAR = true }
+                NavigationLink { DocEstimateHubView() } label: {
+                    IconTileLabel(title: "Смета по документам", symbol: "doc.text.magnifyingglass", palette: .teal, lead: "PDF, DWG", caption: "объёмы и цены")
+                }
+                .buttonStyle(TiltPressStyle(haptic: true))
+                .livePeek(clip: "clip-docs", title: "Смета по документам")
+                IconTileButton("3D‑обмер дома", symbol: "house.lodge.fill", palette: .amber, lead: "Обход", caption: "стены и крыша") { store.showHouseScan = true }
+                    .livePeek(clip: "clip-house", title: "3D‑обмер дома") { store.showHouseScan = true }
+                NavigationLink { PhotoRoomView() } label: {
+                    IconTileLabel(title: "Размеры по фото", symbol: "camera.aperture", palette: .pink, lead: "Без лидара", caption: "любой iPhone")
+                }
+                .buttonStyle(TiltPressStyle(haptic: true))
+                IconTileButton("AR‑рулетка", symbol: "ruler", palette: .slate, lead: "Камерой", caption: "длина и площадь") { store.showAR = true }
             }
         }
-    }
-
-    /// Та же плитка, что у IconTileButton, — для переходов NavigationLink.
-    private func tileLabel(_ title: String, _ symbol: String, _ palette: IconPalette) -> some View {
-        VStack(spacing: 9) {
-            GradientIconTile(symbol, palette: palette, size: 52)
-            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, minHeight: 112)
-        .padding(.vertical, 12).padding(.horizontal, 4)
-        .softCard(radius: 22)
-        .contentShape(Rectangle())
     }
 
     // MARK: Недавние — то, что человек начал: возврат одним нажатием
@@ -390,6 +414,7 @@ struct HomeView: View {
                             NavigationLink { recentDestination(item) } label: { recentCard(item) }
                                 .buttonStyle(PremiumCardPressStyle())
                                 .appearStagger(index: index)
+                                .deleteMenu(deletable(item), title: recentTitle(item))
                         }
                     }
                     .padding(.vertical, 8)
@@ -411,6 +436,25 @@ struct HomeView: View {
         return out
     }
 
+    /// Что удалить по карточке «Недавних» (долгое нажатие → «Удалить»): оплаченное уходит в «Оплаченные».
+    private func deletable(_ item: HomeRecent) -> DeletableItem? {
+        switch item {
+        case .smeta: return smeta.running.first.map { .docEstimate(id: $0.id, title: $0.title) }
+        case .plan(let plan): return .plan(plan.id)
+        case .walk(let walk): return .walk(key: walk.key, title: walk.title)
+        case .house(let house): return .houseScan(id: house.id, result: house.result)
+        }
+    }
+
+    private func recentTitle(_ item: HomeRecent) -> String {
+        switch item {
+        case .smeta(let title): return title
+        case .plan(let plan): return plan.name
+        case .walk(let walk): return walk.title
+        case .house: return "Обмер дома".tr
+        }
+    }
+
     @ViewBuilder private func recentDestination(_ item: HomeRecent) -> some View {
         switch item {
         case .smeta: DocEstimateHubView()
@@ -426,11 +470,11 @@ struct HomeView: View {
             HomeRecentCard(title: title, subtitle: "Смета считается — посмотреть ход", symbol: "doc.text.magnifyingglass", palette: .teal)
         case .plan(let plan):
             HomeRecentCard(title: plan.name, subtitle: plan.proposals.isEmpty ? "Комната без дизайна — создать дизайн" : "Дизайн, 3D и прогулка",
-                           symbol: "cube.transparent", palette: .orange, roomPalette: plan.proposals.first?.palette ?? ["#F4F2EE", "#D8C3A5", "#7B8C83", "#C9714A"])
+                           symbol: "cube.transparent", palette: .orange, plan: plan)
         case .walk(let walk):
             HomeRecentCard(title: walk.title, subtitle: "Прогулка сохранена — гулять бесплатно", symbol: "figure.walk", palette: .violet, walk: walk)
         case .house:
-            HomeRecentCard(title: "Обмер дома", subtitle: "3D‑модель и размеры готовы — открыть", symbol: "house.lodge.fill", palette: .green, pines: true)
+            HomeRecentCard(title: "Обмер дома", subtitle: "3D‑модель и размеры готовы — открыть", symbol: "house.lodge.fill", palette: .green)
         }
     }
 
@@ -459,8 +503,10 @@ struct HomeView: View {
     private var toolsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader("Инструменты")
-            Button { store.showHouseScan = true } label: { HouseScanHomeCard(paused: !visible) }
-                .buttonStyle(PremiumCardPressStyle())
+            // Карусель инструментов: 3D‑обмер дома, смета по документам, фото‑3D скан, дизайн по фото.
+            ToolsCarousel(paused: !visible) { slide in
+                launch = ShowcaseItem.all.first { $0.id == slide.featureID }
+            }
             // Один список вместо сетки высоких карточек: объёмный значок, название, одна строка пользы.
             VStack(spacing: 0) {
                 NavigationLink { PhotoScanHubView() } label: {
@@ -530,7 +576,10 @@ struct HomeRecentCard: View {
     var roomPalette: [String]? = nil
     var walk: PhotoTourStore.SavedWalk? = nil
     var pines = false
+    /// Комната: на обложке её рендер, а если его ещё нет — её же план (не пример).
+    var plan: FloorPlan? = nil
     @State private var cover: UIImage?
+    @State private var render: UIImage?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -549,11 +598,20 @@ struct HomeRecentCard: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .softCard()
         .task { if let walk, cover == nil { cover = await PhotoTourStore.cover(walk) } }
+        .task(id: plan.map(ObjectModelSnapshot.key)) {
+            if let plan { render = ObjectVisuals.latestRender(object: nil, plans: [plan]) ?? ObjectModelSnapshot.cached(plan) }
+        }
     }
 
     @ViewBuilder private var media: some View {
         if let cover {
             Image(uiImage: cover).resizable().scaledToFill()
+        } else if let render {
+            Image(uiImage: render).resizable().scaledToFill()
+        } else if let plan {
+            FloorPlanCanvas(plan: plan, proposal: plan.proposals.last, showDimensions: false, compact: true)
+                .padding(.top, 34).padding(.horizontal, 10).padding(.bottom, 8)
+                .background(Color(red: 0.984, green: 0.984, blue: 0.988))
         } else if pines {
             Image("DemoPinesHero").resizable().scaledToFill()
         } else if let roomPalette {
@@ -687,6 +745,7 @@ struct HomeToolRow: View {
         HStack(alignment: .center, spacing: 14) {
             if let palette {
                 GradientIconTile(icon, palette: palette, size: 44)
+                    .tileFeatured(badge != nil)
             } else {
                 Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 44, height: 44)
@@ -696,8 +755,7 @@ struct HomeToolRow: View {
                 HStack(spacing: 6) {
                     Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
                     if let badge {
-                        Text(badge.tr).font(.system(size: 9, weight: .bold)).tracking(0.5).padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.accent).fixedSize()
+                        TileBadge(badge)
                     }
                 }
                 Text(text.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
@@ -718,7 +776,9 @@ struct HomeToolRow: View {
 /// Нажатие на строку списка: лёгкая подсветка, как в системных списках.
 struct HomeRowPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background(configuration.isPressed ? Theme.panelRaised.opacity(0.6) : Color.clear)
+        configuration.label
+            .environment(\.tilePressed, configuration.isPressed)
+            .background(configuration.isPressed ? Theme.panelRaised.opacity(0.6) : Color.clear)
     }
 }
 
@@ -1259,8 +1319,7 @@ struct HouseScanHomeCard: View {
             ZStack(alignment: .topLeading) {
                 PinesHeroVisual(paused: paused, focus: UnitPoint(x: 0.5, y: 0.45)).frame(height: 200)
                 HouseScanSweep(paused: paused)
-                Text("НОВОЕ").font(.caption2.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.accentGradient, in: Capsule())
+                TileBadge("НОВОЕ", size: 11)
                     .padding(14)
             }
             .frame(height: 200)
@@ -1268,6 +1327,7 @@ struct HouseScanHomeCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
                     GradientIconTile("house.lodge.fill", palette: .green, size: 40)
+                        .tileFeatured()
                     Text("3D‑обмер дома").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
                     Spacer()
                     Image(systemName: "arrow.right").font(.subheadline.weight(.bold)).foregroundStyle(.white)

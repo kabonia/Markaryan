@@ -195,6 +195,10 @@ struct StudioPresetColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // Дом в несколько этажей: весь дом целиком — снаружи и в разрезе.
+            if studio.levels.count > 1 {
+                chip("Весь дом", "house.fill", on: false) { studio.enterHouse(.outside) }
+            }
             ForEach(ProStudioController.CameraPreset.allCases) { preset in
                 chip(preset.title, preset.icon, on: studio.cameraPreset == preset && studio.tool != .measure) {
                     if studio.tool == .measure { studio.tool = .select }
@@ -1272,6 +1276,8 @@ struct StudioDemoRoute: View {
             case "2d-measure": studio.planTool = .measure
             case "2d-columns": studio.planTool = StudioPlanCanvas.supportsColumns ? .columns : .select
             case "2d-level2": if let upper = studio.levels.dropFirst().first { studio.setLevel(upper) }
+            case "house": studio.enterHouse(.outside)
+            case "house-cut": studio.enterHouse(.inside)
             case "finish": studio.finishSurface = .floor
             default: break
             }

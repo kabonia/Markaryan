@@ -72,6 +72,9 @@ enum ScreenshotRoute {
                 PhotoModelView(item: PhotoScanStore.sample(), initialTool: route.contains("volume") ? .volume : route.contains("measure") ? .measure : .look,
                                demoTap: route.contains("volume") ? P3(x: 0.4, y: 1.5, z: -0.3) : nil)
             }
+        } else if route == "walk-house" {
+            let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
+            WalkHouseView.any(DemoContent.villa())
         } else if route.hasPrefix("walk") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
             // «walk-facade», «walk-terrace», «walk-yard», «walk-door», «walk-porch» — сразу на остановке маршрута.
@@ -261,6 +264,10 @@ enum ScreenshotRoute {
             NavigationStack { ShoppingListView(demo: ShoppingList(projectKey: "demo-empty", title: "")) }
         } else if route == "barcode" {
             BarcodeScannerView { _ in }
+        } else if route == "studio-house" {
+            StudioDemoRoute(state: "house")
+        } else if route == "studio-house-cut" {
+            StudioDemoRoute(state: "house-cut")
         } else if route == "studio-2d" {
             StudioDemoRoute(state: "2d")
         } else if route == "studio-2d-walls" {
@@ -290,6 +297,21 @@ enum ScreenshotRoute {
         } else if route == "wow-scan" { ScanReviewDemoView()
         } else if route == "wow-scan-mid" { let _ = (WowScanReveal.debugFreeze = 0.45); ScanReviewDemoView()
         } else if route == "wow-studio" { WowStudioDemo()
+        } else if route == "credits-history" {
+            NavigationStack { CreditsHistoryView(demo: CreditOperation.demo()) }
+        } else if route == "project-hero-model" {
+            ProjectHeroDemoRoute(state: "model")
+        } else if route == "project-hero-empty" {
+            ProjectHeroDemoRoute(state: "empty")
+        } else if route == "home-carousel" {
+            HomeCarouselsDemo()
+        } else if route == "tools-carousel" {
+            HomeCarouselsDemo(tools: true)
+        } else if route == "delete-confirm" {
+            DeleteConfirmDemoRoute()
+        } else if route == "tiles-wow" {
+            let _ = (TileFX.debugGloss = 0.42)
+            TilesWowShowcase()
         } else if route == "billing" {
             BillingView()
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {

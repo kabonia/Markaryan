@@ -187,7 +187,7 @@ final class ProStudioController: NSObject, ObservableObject {
     var canvasSize: CGSize = .zero { didSet { if canvasSize != oldValue { needsFraming = true; frameIfNeeded() } } }
     private var needsFraming = true
     /// Точка, вокруг которой крутится камера (середина кадра).
-    private var pivot = SCNVector3(0, 0, 0)
+    var pivot = SCNVector3(0, 0, 0)
     @Published private(set) var canUndo = false
     @Published private(set) var canRedo = false
 
@@ -212,6 +212,12 @@ final class ProStudioController: NSObject, ObservableObject {
     private(set) var levels: [Int] = []
     var flagged: [Int: Set<Int>] { issues.mapValues { Set($0.flatMap(\.items)) } }
 
+    // MARK: Весь дом (ProStudioHouse.swift)
+    /// «Весь дом»: все этажи на своей высоте вокруг этажа `level` (он правится); остальные — коробками, фасады и участок.
+    @Published var wholeHouse = false
+    @Published var housePreset: StudioHousePreset = .outside
+    let houseStage = StudioHouseStage()
+
     @Published var title: String
     let scene = SCNScene()
     let camera = SCNNode()
@@ -221,8 +227,8 @@ final class ProStudioController: NSObject, ObservableObject {
     var onSave: ((FloorPlan) -> Void)?
     weak var view: SCNView?
 
-    private let roomsNode = SCNNode()
-    private let marker = SCNNode()
+    let roomsNode = SCNNode()
+    let marker = SCNNode()
     private let ambient = SCNNode()
     private let sun = SCNNode()
     private let eveningLights = SCNNode()
@@ -370,7 +376,7 @@ final class ProStudioController: NSObject, ObservableObject {
         needsFraming = false
         let aspect = size.width / size.height
         switch mode {
-        case .inside: frameCamera(top: false, aspect: aspect)
+        case .inside: if wholeHouse { frameHouse(aspect: aspect) } else { frameCamera(top: false, aspect: aspect) }
         case .plan: frameCamera(top: true, aspect: aspect)
         case .outside: if let twin { twin.frameHouse(twin.cameraNode, angle: 0.75, elevation: 0.34, fill: 0.62, aspect: Double(aspect)) }
         }
@@ -386,7 +392,7 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Оси камеры «смотреть на точку, верх — вертикаль» (без вырождения look(at:)).
-    private func lookBasis(from eye: SIMD3<Float>, to target: SIMD3<Float>) -> (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>) {
+    func lookBasis(from eye: SIMD3<Float>, to target: SIMD3<Float>) -> (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>) {
         let forward = simd_normalize(target - eye)
         var right = simd_cross(forward, SIMD3<Float>(0, 1, 0))
         if simd_length(right) < 1e-4 { right = SIMD3<Float>(1, 0, 0) }
@@ -640,6 +646,7 @@ final class ProStudioController: NSObject, ObservableObject {
         }
         // «Потолок и крыша» снаружи — крыша дома.
         if let twin, twin.roofHidden == layers.ceiling { twin.setRoofHidden(!layers.ceiling) }
+        if wholeHouse { houseStage.setFurniture(layers.furniture) }
     }
 
     /// Копия комнат этажа для экспорта (USDZ, GLB) — без меток и камеры.
@@ -691,6 +698,8 @@ final class ProStudioController: NSObject, ObservableObject {
         guard mode != .outside else { return }
         if brush, paint(at: point) { return }
         if tool == .measure { measureTap(point); return }
+        // «Весь дом»: касание другого этажа — разрез по нему (и предмет на нём выбран).
+        if wholeHouse, houseTap(point) { return }
         if let hit = furniture(at: point), rooms.indices.contains(hit.room), rooms[hit.room].furniture.indices.contains(hit.item) {
             Haptics.tap()
             focus = hit.room
@@ -860,6 +869,7 @@ final class ProStudioController: NSObject, ObservableObject {
         rooms[room].plan = updated
         rooms[room].proposalID = chosen.flatMap { id in updated.proposals.contains { $0.id == id } ? id : nil } ?? updated.proposals.last?.id
         rooms[room].revision += 1
+        houseEdited(walls: true)
         commit(room)
     }
 
@@ -884,8 +894,12 @@ final class ProStudioController: NSObject, ObservableObject {
         revision += 1
         issues = [:]
         refreshDerived()
-        needsFraming = true
-        frameIfNeeded()
+        if wholeHouse {
+            houseLevelChanged()
+        } else {
+            needsFraming = true
+            frameIfNeeded()
+        }
     }
 
     /// Ракурс 3D: сверху, из угла (повторно — следующий угол), от двери (глазами человека).
@@ -1174,6 +1188,7 @@ final class ProStudioController: NSObject, ObservableObject {
         rebuildRoom(index)
         revision += 1
         refreshDerived(rooms: [index])
+        houseEdited(walls: true)
     }
 
     // MARK: Сохранение, «Отменить» и «Вернуть»
@@ -1204,6 +1219,7 @@ final class ProStudioController: NSObject, ObservableObject {
         onSave?(rooms[room].plan)
         revision += 1
         refreshDerived(rooms: [room])
+        houseEdited(walls: false)
     }
 
     /// Копия плана комнаты — в общий список планов проекта (этажи, экспорт).
@@ -1246,6 +1262,7 @@ final class ProStudioController: NSObject, ObservableObject {
         rooms = snapshot
         if let s = selection, !(rooms.indices.contains(s.room) && rooms[s.room].furniture.indices.contains(s.item)) { selection = nil }
         for index in changed { syncPlan(index); rebuildRoom(index); onSave?(rooms[index].plan) }
+        if !changed.isEmpty { houseEdited(walls: true) }
         revision += 1
         refreshDerived()
         Haptics.tap()
@@ -1463,8 +1480,10 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Кадр текущего вида без меток — основа для фотореализма.
     func snapshot() -> UIImage? {
         guard let view else { return nil }
+        // «Весь дом» снаружи метки спрятаны и после снимка.
+        let hidden = marker.isHidden
         marker.isHidden = true
-        defer { marker.isHidden = false }
+        defer { marker.isHidden = hidden }
         return view.snapshot()
     }
 }

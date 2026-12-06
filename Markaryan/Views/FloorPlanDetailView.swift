@@ -183,6 +183,8 @@ struct FloorPlanDetailView: View {
         }
         .confirmationDialog("Удалить план и все концепции?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { if let plan { store.deletePlan(plan) }; dismiss() }
+        } message: {
+            Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
         }
         .onAppear {
             if selectedProposal == nil { selectedProposal = plan?.proposals.last?.id }

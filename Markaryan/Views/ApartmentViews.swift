@@ -139,7 +139,8 @@ struct ApartmentView: View {
             if let apartment {
                 let levels = apartment.levels
                 let current = levels.contains(level) ? level : (levels.first ?? 0)
-                WalkthroughView(apartment: levels.count > 1 ? apartment.onLevel(current) : apartment)
+                // Дом в несколько этажей — прогулка по всему дому с этого этажа (между этажами — по лестнице).
+                WalkHouseView.any(apartment, level: levels.count > 1 ? current : nil)
             }
         }
         .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(apartmentID: apartmentID) }
@@ -155,6 +156,8 @@ struct ApartmentView: View {
         }
         .confirmationDialog("Удалить квартиру со всеми комнатами и концепциями?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { store.deleteApartment(apartmentID); dismiss() }
+        } message: {
+            Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
         }
     }
 

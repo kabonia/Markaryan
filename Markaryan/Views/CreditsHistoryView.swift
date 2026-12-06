@@ -1,0 +1,654 @@
+import SwiftUI
+import AVKit
+
+// MARK: - «История кредитов»: на что ушли кредиты, что за них получено (сразу открыть), что ещё идёт, где был возврат,
+// покупки и архив «Оплаченные» (удалённые со своих мест оплаченные результаты). Логика — Core/CreditsHistory.swift,
+// архив — Core/PaidArchive.swift, данные — BillingCenter.loadHistory() (GET /v1/billing/history).
+
+struct CreditsHistoryView: View {
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var tasks = TaskCenter.shared
+    @State private var filter: CreditFilter = .all
+    @State private var showArchive = false
+    @State private var files: [MyFiles.Item] = []
+    @State private var archive: [PaidArchiveItem] = []
+    @State private var openFile: MyFiles.Item?
+    @State private var openSmeta: String?
+    @State private var openArchived: PaidArchiveItem?
+    @State private var deleting: PaidArchiveItem?
+    /// Для снимков экрана: строки без сервера.
+    var demo: [CreditOperation]? = nil
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                CreditsSummaryCard(balance: demo == nil ? billing.me?.credits : 240, month: monthTotals)
+                    .appearStagger(index: 0)
+                filterChips
+                if showArchive { archiveSection } else { historySection }
+            }
+            .padding(20)
+            .readableWidth(720)
+        }
+        .screenBackground(mesh: false)
+        .navigationTitle("История кредитов")
+        .navigationBarTitleDisplayMode(.inline)
+        .helperScreen("История кредитов")
+        .task { await start() }
+        .refreshable { await reload() }
+        .onReceive(NotificationCenter.default.publisher(for: MyFiles.changed)) { _ in reloadLocal() }
+        .onReceive(NotificationCenter.default.publisher(for: PaidArchive.changed)) { _ in reloadLocal() }
+        .fullScreenCover(item: $openFile) { item in MyFileViewer(item: item) }
+        .fullScreenCover(item: $openArchived) { item in PaidArchiveViewer(item: item) }
+        .navigationDestination(item: $openSmeta) { id in DocEstimateResultLoader(id: id) }
+        .confirmationDialog("Удалить навсегда?", isPresented: deleteBinding, titleVisibility: .visible) {
+            Button("Удалить навсегда", role: .destructive) { deleteArchived() }
+        } message: {
+            Text("Файл удалится с устройства. Кредиты за него не вернутся.")
+        }
+    }
+
+    // MARK: Данные
+
+    private var monthTotals: (spent: Int, returned: Int) {
+        if let month = billing.historyMonth { return (month.spent, month.returned) }
+        return CreditHistory.monthTotals(billing.history)
+    }
+
+    private var localFiles: [CreditLocalFile] {
+        files.map { CreditLocalFile(id: $0.url.path, section: $0.section.rawValue, date: $0.date) }
+    }
+
+    private var matches: [String: CreditLocalFile] { CreditHistory.matchAll(billing.history, files: localFiles) }
+
+    private func start() async {
+        reloadLocal()
+        if let demo {
+            billing.showDemoHistory(demo, month: nil)
+            return
+        }
+        await billing.loadHistory()
+    }
+
+    private func reload() async {
+        reloadLocal()
+        guard demo == nil else { return }
+        await billing.loadHistory()
+    }
+
+    private func reloadLocal() {
+        files = MyFiles.items()
+        archive = PaidArchive.list()
+    }
+
+    // MARK: Фильтры
+
+    private var filterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(CreditFilter.allCases) { item in
+                    GlassChip(item.title, selected: !showArchive && filter == item) {
+                        withAnimation(.snappy) { showArchive = false; filter = item }
+                    }
+                }
+                GlassChip("Оплаченные", icon: "archivebox.fill", selected: showArchive) {
+                    withAnimation(.snappy) { showArchive = true }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .scrollClipDisabled()
+    }
+
+    // MARK: История
+
+    @ViewBuilder private var historySection: some View {
+        if filter == .all || filter == .running { runningNow }
+        switch billing.historyLoad {
+        case .idle, .loading where billing.history.isEmpty:
+            CreditsSkeleton()
+        case .failed(let message) where billing.history.isEmpty:
+            errorState(message)
+        default:
+            operationsList
+        }
+    }
+
+    /// Задачи на этом iPhone, которые идут прямо сейчас (TaskCenter): ход и «Открыть».
+    @ViewBuilder private var runningNow: some View {
+        let running = tasks.running
+        if !running.isEmpty {
+            SectionHeader("Идёт сейчас")
+            VStack(spacing: 10) {
+                ForEach(running) { item in
+                    RunningTaskRow(item: item) { tasks.open(item.id) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var operationsList: some View {
+        let shown = billing.history.filter { filter.matches($0) }
+        if shown.isEmpty {
+            emptyState
+        } else {
+            let days = CreditHistory.byDay(shown)
+            ForEach(days, id: \.day) { group in
+                SectionHeader(Self.dayTitle(group.day)).padding(.top, 4)
+                VStack(spacing: 0) {
+                    ForEach(Array(group.operations.enumerated()), id: \.element.id) { index, op in
+                        if index > 0 { Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 70) }
+                        CreditOperationRow(op: op, result: result(for: op)) { open(op) }
+                            .onAppear { if op.id == shown.last?.id { Task { await billing.loadMoreHistory() } } }
+                    }
+                }
+                .softCard()
+            }
+            if billing.historyLoadingMore {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label((filter == .all ? "Пока нет операций" : "Здесь пусто").tr, systemImage: "clock.arrow.circlepath")
+        } description: {
+            Text((filter == .all ? "Когда вы сделаете рендер, смету или прогулку, здесь будет видно, сколько это стоило и что получилось." : "В этом разделе пока ничего нет.").tr)
+        }
+        .padding(.vertical, 20)
+    }
+
+    private func errorState(_ message: String) -> some View {
+        ContentUnavailableView {
+            Label("Не удалось загрузить историю", systemImage: "wifi.exclamationmark")
+        } description: {
+            Text(message)
+        } actions: {
+            Button("Повторить") { Task { await billing.loadHistory() } }
+                .buttonStyle(.borderedProminent).tint(Theme.accent)
+        }
+        .padding(.vertical, 20)
+    }
+
+    // MARK: «Открыть»
+
+    /// Есть ли что открыть: результат на месте (файл, смета, архив), нечего (покупка, сбой) или результат удалён.
+    private func result(for op: CreditOperation) -> CreditOperationRow.Result {
+        guard op.isSpend, op.state != .failed, op.state != .running else { return .none }
+        switch CreditHistory.target(op) {
+        case .file:
+            if matches[op.id] != nil || archived(op) != nil { return .open }
+            return .missing
+        case .smeta(let id):
+            if DocEstimateCenter.shared.result(id) != nil || archived(op) != nil { return .open }
+            return .missing
+        case .helper, .tab:
+            return .open
+        case .none:
+            return archived(op) != nil ? .open : .none
+        }
+    }
+
+    private func archived(_ op: CreditOperation) -> PaidArchiveItem? {
+        PaidArchive.find(kind: PaidArchive.kind(for: op), ref: op.ref, near: op.date, window: 3600, in: archive)
+    }
+
+    private func open(_ op: CreditOperation) {
+        Haptics.tap()
+        switch CreditHistory.target(op) {
+        case .file:
+            if let match = matches[op.id], let item = files.first(where: { $0.url.path == match.id }) { openFile = item; return }
+        case .smeta(let id):
+            if DocEstimateCenter.shared.result(id) != nil { openSmeta = id; return }
+        case .helper:
+            store.tab = 0
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                HelperCenter.shared.open()
+            }
+            return
+        case .tab(let tab):
+            store.tab = tab
+            return
+        case .none:
+            break
+        }
+        if let item = archived(op) { openArchived = item }
+    }
+
+    // MARK: Архив «Оплаченные»
+
+    @ViewBuilder private var archiveSection: some View {
+        InfoNote(text: "Оплаченные результаты, которые вы удалили из проектов и списков, хранятся здесь. Удалить навсегда можно только отсюда.")
+        if archive.isEmpty {
+            ContentUnavailableView {
+                Label("Архив пуст", systemImage: "archivebox")
+            } description: {
+                Text("Когда вы удалите оплаченный рендер, прогулку или смету, они останутся здесь.")
+            }
+            .padding(.vertical, 20)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(Array(archive.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 70) }
+                    PaidArchiveRow(item: item, onOpen: { openArchived = item }, onDelete: { deleting = item })
+                }
+            }
+            .softCard()
+        }
+    }
+
+    private var deleteBinding: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+    }
+
+    private func deleteArchived() {
+        guard let item = deleting else { return }
+        PaidArchive.delete(item.id)
+        deleting = nil
+        Haptics.success()
+        reloadLocal()
+    }
+
+    // MARK: Подписи
+
+    static func dayTitle(_ day: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) { return "Сегодня".tr }
+        if calendar.isDateInYesterday(day) { return "Вчера".tr }
+        let sameYear = calendar.isDate(day, equalTo: Date(), toGranularity: .year)
+        return sameYear ? day.formatted(.dateTime.day().month(.wide)) : day.formatted(.dateTime.day().month(.wide).year())
+    }
+}
+
+// MARK: - Итоги сверху
+
+struct CreditsSummaryCard: View {
+    let balance: Int?
+    let month: (spent: Int, returned: Int)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(balance.map { "\($0)" } ?? "—")
+                    .font(.system(size: 40, weight: .heavy)).tracking(-1).monospacedDigit()
+                    .foregroundStyle(Color.white)
+                    .contentTransition(.numericText(value: Double(balance ?? 0)))
+                Text("кредитов на балансе").font(.subheadline.weight(.semibold)).foregroundStyle(Color.white.opacity(0.85))
+            }
+            HStack(spacing: 10) {
+                metric("Потрачено за месяц", value: month.spent, icon: "arrow.down.right")
+                metric("Вернули за месяц", value: month.returned, icon: "arrow.uturn.backward")
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack(alignment: .topTrailing) {
+                Theme.heroGradient
+                Circle().fill(Theme.mint.opacity(0.35)).frame(width: 200, height: 200).blur(radius: 55).offset(x: 60, y: -80)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+        .shadow(color: Theme.accent.opacity(0.25), radius: 20, y: 12)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func metric(_ title: String, value: Int, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title.tr, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.8)).lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(String(format: "%lld кр.".tr, value)).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Color.white)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+// MARK: - Строка операции
+
+struct CreditOperationRow: View {
+    enum Result { case open, missing, none }
+    let op: CreditOperation
+    var result: Result = .none
+    var compact = false
+    var onOpen: () -> Void = {}
+
+    private var palette: IconPalette { IconPalette(rawValue: CreditHistory.palette(op)) ?? .slate }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            GradientIconTile(CreditHistory.symbol(op), palette: palette, size: compact ? 38 : 44)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(CreditHistory.title(op).tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Spacer(minLength: 4)
+                    amountText
+                }
+                Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                if !compact { footer }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var footer: some View {
+        HStack(spacing: 8) {
+            statusTag
+            Spacer(minLength: 4)
+            if result == .open {
+                Button(action: onOpen) {
+                    Text("Открыть").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(Theme.accentGradient, in: Capsule())
+                }
+                .buttonStyle(.pressScale)
+            }
+        }
+        if result == .missing {
+            Label("Результат удалён с устройства", systemImage: "icloud.slash").font(.caption).foregroundStyle(Theme.faint)
+        }
+    }
+
+    private var subtitle: String {
+        var parts = [CreditHistory.date(op.at).map { $0.formatted(date: .omitted, time: .shortened) } ?? ""]
+        if let count = op.count, count > 1 { parts.append(String(format: "%lld вопросов".tr, count)) }
+        if let resolution = op.units?.resolution { parts.append(resolution) }
+        if let pages = op.units?.pages { parts.append(String(format: "%lld листов".tr, pages)) }
+        if let frames = op.units?.frames { parts.append(String(format: "%lld кадров".tr, frames)) }
+        if let images = op.units?.images { parts.append(String(format: "%lld фото".tr, images)) }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private var amountText: some View {
+        let (text, color) = amount
+        return Text(text).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(color).lineLimit(1).fixedSize()
+    }
+
+    private var amount: (String, Color) {
+        switch CreditHistory.amount(op) {
+        case .spent(let n): return (String(format: "−%lld кр.".tr, n), Theme.ink)
+        case .added(let n): return n >= 0 ? (String(format: "+%lld кр.".tr, n), Theme.success) : (String(format: "−%lld кр.".tr, -n), Theme.danger)
+        case .pack(let extra): return (extra > 0 ? String(format: "из пакета + %lld кр.".tr, extra) : "из пакета".tr, Theme.sky)
+        case .free: return ("бесплатно".tr, Theme.accent)
+        }
+    }
+
+    @ViewBuilder private var statusTag: some View {
+        switch CreditHistory.badge(op) {
+        case .done:
+            StatusTag("Готово", kind: .success, icon: "checkmark")
+        case .running:
+            StatusTag("Идёт…", kind: .info)
+        case .failed(let back):
+            StatusTag(failedText(back), kind: .warning, icon: "arrow.uturn.backward")
+        case .partly(let back):
+            StatusTag(String(format: "Частичный возврат %lld".tr, back), kind: .warning, icon: "arrow.uturn.backward")
+        case .cheaper(let back):
+            StatusTag(String(format: "Готово · вернули %lld".tr, back), kind: .success, icon: "checkmark")
+        case .purchaseRefunded:
+            StatusTag("Деньги возвращены", kind: .neutral)
+        }
+    }
+
+    private func failedText(_ back: Int) -> String {
+        if back > 0 { return String(format: "Не завершено — вернули %lld".tr, back) }
+        if op.paidByPack { return "Не завершено — вернули в пакет".tr }
+        return "Не завершено".tr
+    }
+}
+
+// MARK: - Идёт сейчас (TaskCenter)
+
+private struct RunningTaskRow: View {
+    let item: TaskCenter.Item
+    let onOpen: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            GradientIconTile(item.symbol, palette: .teal, size: 44)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    LiveDot()
+                    Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                }
+                Text(item.stage).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                ProgressView(value: item.progress).tint(Theme.accent)
+            }
+            Button(action: onOpen) {
+                Text("Открыть").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Theme.accentTint, in: Capsule())
+            }
+            .buttonStyle(.pressScale)
+        }
+        .padding(14)
+        .softCard()
+    }
+}
+
+// MARK: - Загрузка
+
+private struct CreditsSkeleton: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<5, id: \.self) { _ in
+                HStack(spacing: 12) {
+                    SkeletonBlock(height: 44, width: 44, radius: 14)
+                    VStack(alignment: .leading, spacing: 8) {
+                        SkeletonBlock(height: 14, width: 170)
+                        SkeletonBlock(height: 11, width: 110)
+                    }
+                    Spacer()
+                    SkeletonBlock(height: 14, width: 54)
+                }
+                .padding(14)
+            }
+        }
+        .softCard()
+        .accessibilityLabel(Text("Загрузка"))
+    }
+}
+
+// MARK: - Архив: строка и просмотр
+
+private struct PaidArchiveRow: View {
+    let item: PaidArchiveItem
+    let onOpen: () -> Void
+    let onDelete: () -> Void
+    @State private var thumb: UIImage?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            preview
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Menu {
+                Button(action: onOpen) { Label("Открыть", systemImage: "eye") }
+                ShareLink(items: PaidArchive.files(item)) { Label("Поделиться", systemImage: "square.and.arrow.up") }
+                Button(role: .destructive, action: onDelete) { Label("Удалить навсегда", systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis").font(.body.weight(.bold)).foregroundStyle(Theme.muted)
+                    .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+            }
+            .accessibilityLabel(Text("Действия"))
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
+        .task(id: item.id) { thumb = await Self.thumbnail(item) }
+    }
+
+    @ViewBuilder private var preview: some View {
+        if let thumb {
+            Image(uiImage: thumb).resizable().scaledToFill()
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        } else {
+            GradientIconTile("archivebox.fill", palette: .slate, size: 44)
+        }
+    }
+
+    private var subtitle: String {
+        var parts = [item.createdAt.formatted(date: .abbreviated, time: .shortened)]
+        if let project = item.projectName, !project.isEmpty { parts.append(project) }
+        if item.files.count > 1 { parts.append(String(format: "%lld файлов".tr, item.files.count)) }
+        return parts.joined(separator: " · ")
+    }
+
+    static func thumbnail(_ item: PaidArchiveItem) async -> UIImage? {
+        guard let url = PaidArchive.files(item).first(where: { ["jpg", "jpeg", "png", "heic"].contains($0.pathExtension.lowercased()) }) else { return nil }
+        return await UIImage(contentsOfFile: url.path)?.byPreparingThumbnail(ofSize: CGSize(width: 120, height: 120))
+    }
+}
+
+/// Просмотр элемента архива: картинки листаются, видео играет, смета открывается сметой; остальное — «Поделиться».
+struct PaidArchiveViewer: View {
+    let item: PaidArchiveItem
+    @Environment(\.dismiss) private var dismiss
+    @State private var player: AVPlayer?
+
+    private var urls: [URL] { PaidArchive.files(item) }
+
+    var body: some View {
+        NavigationStack {
+            content
+                .navigationTitle(item.title.tr)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
+                    ToolbarItem(placement: .primaryAction) {
+                        ShareLink(items: urls) { Image(systemName: "square.and.arrow.up") }
+                            .accessibilityLabel(Text("Поделиться"))
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let estimate = smeta {
+            DocEstimateResultView(result: estimate)
+        } else if let video = urls.first(where: { ["mp4", "mov"].contains($0.pathExtension.lowercased()) }) {
+            VideoPlayer(player: player)
+                .onAppear { player = AVPlayer(url: video); player?.play() }
+                .onDisappear { player?.pause() }
+        } else if !images.isEmpty {
+            TabView {
+                ForEach(images, id: \.self) { url in
+                    ArchiveImage(url: url)
+                }
+            }
+            .tabViewStyle(.page)
+            .background(Color.black)
+        } else {
+            ContentUnavailableView("Файл нельзя показать здесь", systemImage: "doc",
+                                   description: Text("Откройте его через «Поделиться»."))
+        }
+    }
+
+    private var images: [URL] { urls.filter { ["jpg", "jpeg", "png", "heic"].contains($0.pathExtension.lowercased()) } }
+
+    private var smeta: DocEstimateResult? {
+        guard let url = urls.first(where: { $0.pathExtension.lowercased() == "json" }), let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(DocEstimateResult.self, from: data)
+    }
+}
+
+private struct ArchiveImage: View {
+    let url: URL
+    var body: some View {
+        if let image = UIImage(contentsOfFile: url.path) {
+            Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            Color.black
+        }
+    }
+}
+
+// MARK: - Вход из профиля: «На что ушли кредиты» с двумя последними операциями
+
+struct CreditsHistoryCard: View {
+    @ObservedObject private var billing = BillingCenter.shared
+
+    var body: some View {
+        NavigationLink { CreditsHistoryView() } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    GradientIconTile("clock.arrow.circlepath", palette: .teal, size: 38)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("На что ушли кредиты").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("Что получили, что идёт, где был возврат").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
+                }
+                .padding(.horizontal, 14).padding(.top, 14)
+                preview
+            }
+            .padding(.bottom, 6)
+            .softCard()
+        }
+        .buttonStyle(.pressScale)
+        .task { if billing.historyLoad == .idle { await billing.loadHistory() } }
+    }
+
+    @ViewBuilder private var preview: some View {
+        let recent = Array(billing.history.prefix(2))
+        if recent.isEmpty {
+            Group {
+                if billing.historyLoad == .loading {
+                    SkeletonBlock(height: 12, width: 180)
+                } else {
+                    Text("Пока нет операций").font(.caption).foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(.horizontal, 14).padding(.bottom, 8)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(recent) { op in
+                    Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 64)
+                    CreditOperationRow(op: op, compact: true)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Пример для снимков экрана (маршрут «credits-history»)
+
+extension CreditOperation {
+    static func demo(now: Date = Date()) -> [CreditOperation] {
+        let iso = ISO8601DateFormatter()
+        func at(_ minutesAgo: Double) -> String { iso.string(from: now.addingTimeInterval(-minutesAgo * 60)) }
+        func spend(_ id: String, _ ago: Double, _ kind: String, _ credits: Int, refunded: Int = 0, status: String = "done",
+                   ref: String? = nil, subject: String? = nil, title: String = "") -> CreditOperation {
+            CreditOperation(id: id, at: at(ago), type: "spend", kind: kind, title: title, credits: credits, refunded: refunded,
+                            net: credits - refunded, status: status, ref: ref, subject: subject)
+        }
+        var helper = spend("helper", 300, "helper", 0)
+        helper.free = true; helper.count = 12
+        var pack = spend("pack", 26 * 60, "smeta", 0, ref: "demo-smeta", title: "Квартира на Ленина")
+        pack.pack = ["smeta": 1, "smetaPage": 2]
+        var pano = spend("pano", 3, "imageEdit", 9, status: "running", ref: "live360:demo:1:pano", subject: "live360")
+        pano.units = CreditOperation.Units(resolution: "4K")
+        let purchase = CreditOperation(id: "grant", at: at(3 * 24 * 60), type: "topup", kind: "purchase", title: "100 кредитов",
+                                       credits: 100, refunded: 0, net: 100, status: "done", product: "credits_100")
+        return [
+            pano,
+            spend("walk", 45, "imageEdit", 4, ref: "walk:demo:3", subject: "walk"),
+            spend("render", 80, "imageEdit", 4, refunded: 4, status: "failed"),
+            helper,
+            spend("design", 25 * 60, "json", 7, refunded: 2),
+            pack,
+            spend("smeta2", 27 * 60, "smeta", 26, refunded: 11, status: "partly_refunded", title: "Дом в соснах"),
+            purchase,
+        ]
+    }
+}

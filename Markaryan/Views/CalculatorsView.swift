@@ -53,12 +53,16 @@ struct CalculatorsView: View {
 
     /// «Смета дома» — большой герой с рендером примера «Дом в соснах».
     private var houseHero: some View {
-        HeroImageCard(image: Image("DemoPinesHero"), title: "Смета дома",
+        HeroImageCard(image: WowAssets.clear, title: "Смета дома",
                       subtitle: "Фундамент, коробка, кровля, инженерия и отделка — по ценам вашего города",
                       tag: "Пример: Дом в соснах", height: 286, actions: {
             HeroButton("Рассчитать", icon: "sparkles", primary: true) { openHouse = true }
             HeroButton("Пример", icon: "doc.text.image") { pinesExample = true }
         })
+        .background {
+            PinesShowcaseCarousel(captionPadding: EdgeInsets(top: 54, leading: 14, bottom: 0, trailing: 14))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+        }
     }
 
     /// «Смета квартиры» — ремонт по дизайн‑проекту комнат.
@@ -131,7 +135,7 @@ struct CalculatorsView: View {
                             NavigationLink { CalculatorView(kind: kind) } label: {
                                 CalculatorTile(kind: kind, used: store.lastInputs[kind.rawValue] != nil)
                             }
-                            .buttonStyle(PremiumCardPressStyle())
+                            .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 5, haptic: true))
                             .appearStagger(index: index, step: 0.03)
                         }
                     }
@@ -178,11 +182,12 @@ struct CalculatorTile: View {
                 }
             }
             Text(kind.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).lineLimit(2)
-            Text(kind.summary.tr).font(.captionSmall).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).lineLimit(2)
+            TileCaption(kind.summary, tint: kind.category.palette.ink, style: .card)
         }
         .frame(maxWidth: .infinity, minHeight: 138, alignment: .topLeading)
         .padding(14)
         .softCard(radius: 20)
+        .tileScope("calc")
     }
 }
 
@@ -194,7 +199,7 @@ struct CalculatorRow: View {
             GradientIconTile(kind.icon, palette: kind.category.palette, size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 Text(kind.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                Text(kind.summary.tr).font(.caption).foregroundStyle(Theme.muted)
+                TileCaption(kind.summary, tint: kind.category.palette.ink, style: .row)
             }
             Spacer(minLength: 0)
             if used { Image(systemName: "clock.arrow.circlepath").font(.caption).foregroundStyle(Theme.muted).accessibilityLabel("Есть сохранённые размеры") }
@@ -295,7 +300,7 @@ struct ApartmentEstimateHubView: View {
                             NavigationLink { CalculatorView(kind: kind) } label: {
                                 CalculatorTile(kind: kind, used: store.lastInputs[kind.rawValue] != nil)
                             }
-                            .buttonStyle(PremiumCardPressStyle())
+                            .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 5, haptic: true))
                         }
                     }
                 }
@@ -886,7 +891,10 @@ struct CalculationHistoryView: View {
                         }
                     }.padding(.vertical, 4)
                 }
-            }.onDelete { store.calculations.remove(atOffsets: $0) }
+            }.onDelete { offsets in
+                for index in offsets { ObjectLinks.shared.unlink(.calculation, id: store.calculations[index].id.uuidString) }
+                store.calculations.remove(atOffsets: offsets)
+            }
         }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Мои расчёты").helperScreen("Мои расчёты").toolbar { if !store.calculations.isEmpty { EditButton() } }
     }
 }
