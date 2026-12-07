@@ -77,11 +77,12 @@ enum WallFinishCatalog {
             case "wallpaper-leaves": SurfaceArt.leaves(ctx, size, base: color)
             case "tile-metro": SurfaceArt.tiles(ctx, size, base: color, columns: 2, rows: 4, offset: true, grout: 0.012)
             case "tile-square": SurfaceArt.tiles(ctx, size, base: color, columns: 2, rows: 2, offset: false, grout: 0.008)
-            case "tile-marble": SurfaceArt.slabs(ctx, size, photo: "marble", columns: 2, rows: 1)
+            case "tile-marble": SurfaceArt.slabs(ctx, size, photo: "marble", columns: 2, rows: 1, base: color)
             case "panel-oak": SurfaceArt.slats(ctx, size, photo: "oak")
             case "panel-walnut": SurfaceArt.slats(ctx, size, photo: "walnut")
             case "brick-red", "brick-white": SurfaceArt.bricks(ctx, size, base: color, painted: finish.id == "brick-white")
-            default: SurfaceArt.photo(ctx, size, name: finish.id)
+            // Мрамор, бетон, микроцемент — фото образца в цвете отделки (фото само по себе темнее и холоднее её).
+            default: SurfaceArt.photo(ctx, size, name: finish.id, base: color)
             }
         }
         cache.setObject(image, forKey: key)
@@ -249,6 +250,72 @@ enum SurfaceArt {
         UIGraphicsPopContext()
     }
 
+    /// Фото‑образец в цвете отделки: средний тон фото становится `base` (каждый канал), рисунок — прожилки, поры,
+    /// пятна — остаётся с контрастом ×`contrast`, светлое мягко прижато к `ceiling` (без пересвета под HDR).
+    /// Без фото — ровная заливка цветом `base`.
+    static func photo(_ ctx: CGContext, _ size: CGSize, name: String, base: UIColor, contrast: Double = 1, ceiling: Double = 0.93) {
+        UIGraphicsPushContext(ctx)
+        if let image = toned(name, base: base, contrast: contrast, ceiling: ceiling) {
+            image.draw(in: CGRect(origin: .zero, size: size))
+        } else {
+            base.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+        }
+        UIGraphicsPopContext()
+    }
+
+    /// Фото `texture-<name>`, приведённое к цвету `base` (см. `photo(_:_:name:base:contrast:ceiling:)`); nil — фото нет.
+    static func toned(_ name: String, base: UIColor, contrast: Double = 1, ceiling: Double = 0.93) -> UIImage? {
+        guard let source = photoImage(name)?.cgImage else { return nil }
+        let width = source.width, height = source.height
+        guard width > 0, height > 0 else { return nil }
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.noneSkipLast.rawValue
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let loaded: Bool = pixels.withUnsafeMutableBytes { raw in
+            guard let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: space, bitmapInfo: info) else { return false }
+            context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard loaded else { return nil }
+        var sum: (Double, Double, Double) = (0, 0, 0)
+        pixels.withUnsafeBufferPointer { buffer in
+            var i = 0
+            while i < buffer.count {
+                sum.0 += Double(buffer[i]); sum.1 += Double(buffer[i + 1]); sum.2 += Double(buffer[i + 2])
+                i += 4
+            }
+        }
+        let count = Double(width * height) * 255
+        let mean = [sum.0 / count, sum.1 / count, sum.2 / count]
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        base.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let target = [Double(r), Double(g), Double(b)].map { max(0, min(ceiling, $0)) }
+        // Мягкое плечо: выше `knee` тон плавно подходит к `ceiling`, не упираясь в него.
+        let knee = ceiling - 0.08, range = ceiling - knee
+        let curves: [[UInt8]] = (0..<3).map { channel -> [UInt8] in
+            (0..<256).map { value -> UInt8 in
+                var x = target[channel] + (Double(value) / 255 - mean[channel]) * contrast
+                if x > knee { x = knee + range * (1 - exp(-(x - knee) / range)) }
+                return UInt8(max(0, min(255, (x * 255).rounded())))
+            }
+        }
+        pixels.withUnsafeMutableBufferPointer { buffer in
+            var i = 0
+            while i < buffer.count {
+                buffer[i] = curves[0][Int(buffer[i])]
+                buffer[i + 1] = curves[1][Int(buffer[i + 1])]
+                buffer[i + 2] = curves[2][Int(buffer[i + 2])]
+                i += 4
+            }
+        }
+        let image: CGImage? = pixels.withUnsafeMutableBytes { raw in
+            CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                      space: space, bitmapInfo: info)?.makeImage()
+        }
+        return image.map { UIImage(cgImage: $0) }
+    }
+
     static func stripes(_ ctx: CGContext, _ size: CGSize, base: UIColor) {
         base.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
         let step = size.width / 8
@@ -315,9 +382,10 @@ enum SurfaceArt {
         }
     }
 
-    static func slabs(_ ctx: CGContext, _ size: CGSize, photo name: String, columns: Int, rows: Int) {
-        photo(ctx, size, name: name)
-        UIColor(white: 0.78, alpha: 1).setFill()
+    /// Плиты из фото‑образца со швами. `base` — цвет плит (фото приводится к нему), nil — как на фото.
+    static func slabs(_ ctx: CGContext, _ size: CGSize, photo name: String, columns: Int, rows: Int, base: UIColor? = nil) {
+        if let base { photo(ctx, size, name: name, base: base) } else { photo(ctx, size, name: name) }
+        (base.map { shade($0, -0.12) } ?? UIColor(white: 0.78, alpha: 1)).setFill()
         let line = max(2, size.width * 0.003)
         for c in 0..<columns { ctx.fill(CGRect(x: CGFloat(c) * size.width / CGFloat(columns), y: 0, width: line, height: size.height)) }
         for r in 0..<rows { ctx.fill(CGRect(x: 0, y: CGFloat(r) * size.height / CGFloat(rows), width: size.width, height: line)) }

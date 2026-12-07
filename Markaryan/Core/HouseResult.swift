@@ -61,7 +61,12 @@ struct HouseResult: Codable, Equatable {
         var frames: Int?
         var source: String?
         var center: [Double]?
-        var id: String { "\(kind ?? "")-\(center?.map { String(format: "%.2f", $0) }.joined(separator: ",") ?? UUID().uuidString)" }
+        /// Одинаковый при каждом обращении — списки SwiftUI не теряют строки. Без центра — по размерам и источнику.
+        var id: String {
+            if let center { return "\(kind ?? "")-\(center.map { String(format: "%.2f", $0) }.joined(separator: ","))" }
+            func number(_ value: Double?) -> String { value.map { String(format: "%.3f", $0) } ?? "-" }
+            return "\(kind ?? "")-\(number(width))x\(number(height))-\(number(sill))-\(number(area))-\(frames.map { String($0) } ?? "-")-\(source ?? "")"
+        }
         var title: String {
             switch kind {
             case "door": return "Дверь"

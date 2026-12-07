@@ -73,7 +73,10 @@ struct WalkHouse {
         return candidates[reaches.firstIndex(of: best) ?? 0]
     }
 
-    /// Другой этаж в сцене прогулки: комнаты с мебелью и потолками, без света; каждая — одной геометрией.
+    /// Другой этаж в сцене прогулки: комнаты с мебелью и потолками, без света. Архитектура комнаты (пол, плита, стены,
+    /// потолок, проёмы, стекло) — одной геометрией; каждый предмет (лестница с маршем и перилами, ковёр, банкетка),
+    /// ограждение проёма, вещи «обжитого дома» и светильники — отдельно, как в `ProStudioHouse.floorNode`. Сплющенная
+    /// целиком комната теряла мебель: в проём лестницы со второго этажа была видна пустая шахта без марша.
     /// Без главного потока: строится и в фоне (`WalkthroughStage.prebuild`).
     func shell(_ floor: Floor, offset: Double) -> SCNNode {
         let node = SCNNode()
@@ -83,16 +86,47 @@ struct WalkHouse {
             let body = floor.bodies.indices.contains(index) ? floor.bodies[index] : nil
             let built = Room3DBuilder.scene(plan: room.plan, proposal: room.plan.proposals.last, mode: .interior, walk: true, body: body,
                                             cuts: roomCuts[index] ?? RoomCuts(), livedIn: true)
-            let group = SCNNode()
-            for child in built.rootNode.childNodes where child.camera == nil && child.light == nil {
-                child.removeFromParentNode()
-                group.addChildNode(child)
-            }
-            group.enumerateHierarchy { child, _ in child.light = nil }
-            node.addChildNode(group.flattenedClone())
+            node.addChildNode(Self.shellRoom(built, name: "walkShell-\(floor.level)-\(index)"))
         }
         node.position.y = Float(offset)
         return node
+    }
+
+    /// Комната другого этажа: архитектура — одной геометрией, предметы — каждый своей (имена сохранены: по ним
+    /// находят марш и предметы в проверках), светильники комнаты — одной геометрией на комнату. Без света и камер.
+    static func shellRoom(_ built: SCNScene, name: String) -> SCNNode {
+        let room = SCNNode()
+        room.name = name
+        let architecture = SCNNode(), fixtures = SCNNode(), glass = SCNNode()
+        for child in built.rootNode.childNodes where child.camera == nil && child.light == nil {
+            child.removeFromParentNode()
+            child.enumerateHierarchy { item, _ in item.light = nil }
+            let childName = child.name ?? ""
+            if childName.hasPrefix("furniture-") || childName.hasPrefix("decor-") || childName == "stairRail" {
+                let flat = child.flattenedClone()
+                flat.name = childName
+                room.addChildNode(flat)
+            } else if childName == "lamp" {
+                fixtures.addChildNode(child)
+            } else if childName == "glass" {
+                glass.addChildNode(child)
+            } else {
+                architecture.addChildNode(child)
+            }
+        }
+        if !architecture.childNodes.isEmpty {
+            let flat = architecture.flattenedClone()
+            flat.name = "walkShellArchitecture"
+            room.addChildNode(flat)
+        }
+        // Светильники и стекло тени не отбрасывают: солнце входит в окна и ложится пятнами на пол.
+        for (group, groupName) in [(fixtures, "lamp"), (glass, "glass")] where !group.childNodes.isEmpty {
+            let flat = group.flattenedClone()
+            flat.name = groupName
+            flat.castsShadow = false
+            room.addChildNode(flat)
+        }
+        return room
     }
 
     /// Фасады всех этажей, плоские кровли и участок у входа первого этажа (nil — входа наружу нет).

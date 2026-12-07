@@ -1088,4 +1088,186 @@ check(colOld.columns.isEmpty && colOld.id == colSaved.id && colOld.walls.count =
 let colPartial = try JSONDecoder().decode(PlanColumn.self, from: Data(#"{"center":{"x":1,"y":2},"width":0.35}"#.utf8))
 check(colPartial.shape == .box && colPartial.depth == 0.35 && colPartial.rotation == 0 && !colPartial.attached && colPartial.source == .manual && !colPartial.needsCheck, "A column saved with only its size gets defaults")
 
+// MARK: Типы окон и дверей: правки их не стирают, старые планы читаются, цены и общие двери
+
+var tyWindowType = WindowSpec()
+tyWindowType.profile = .aluminiumWarm
+tyWindowType.glazing = .triple
+tyWindowType.colorOutside = "RAL 7016"
+var tyDoorType = DoorSpec()
+tyDoorType.material = .enamel
+tyDoorType.extensionCm = 9
+var tyTyped = PlanEditor.setType(bedroom, id: bedroomWindow.id, window: tyWindowType, door: nil)
+tyTyped = PlanEditor.setType(tyTyped, id: bedroomDoor.id, window: nil, door: tyDoorType)
+check(tyTyped.windows[0].window == tyWindowType && tyTyped.doors[0].door == tyDoorType, "Window and door types are set")
+check(tyTyped.editedAt != nil && bedroom.windows[0].window == nil, "Setting a type is an edit of a copy")
+check(PlanEditor.setType(bedroom, id: bedroomWindow.id, window: nil, door: tyDoorType).windows[0].door == nil, "A window takes no door type")
+check(PlanEditor.setType(tyTyped, id: bedroomWindow.id, window: nil, door: nil).windows[0].window == nil, "A type can be cleared")
+
+var tyWindowForm = PlanEditor.spec(of: bedroomWindow.id, in: tyTyped)!
+check(tyWindowForm.window == tyWindowType && tyWindowForm.door == nil, "The editor form carries the window type")
+tyWindowForm.width = 1.0
+tyWindowForm.window = nil   // форма, которая о типах не знает
+let tyResized = try PlanEditor.updateOpening(tyTyped, id: bedroomWindow.id, to: tyWindowForm)
+check(tyResized.windows[0].window == tyWindowType, "Resizing a window keeps its type")
+near(tyResized.windows[0].length, 1.0, "The typed window got narrower")
+var tyDoorForm = PlanEditor.spec(of: bedroomDoor.id, in: tyTyped)!
+check(tyDoorForm.door == tyDoorType, "The editor form carries the door type")
+tyDoorForm.hingeAtEnd.toggle()
+tyDoorForm.from = 0.5
+let tyFlipped = try PlanEditor.updateOpening(tyTyped, id: bedroomDoor.id, to: tyDoorForm)
+check(tyFlipped.doors[0].door == tyDoorType && tyFlipped.doors[0].id == bedroomDoor.id, "Moving and flipping a door keeps its type")
+var tyToOpening = PlanEditor.spec(of: bedroomDoor.id, in: tyTyped)!
+tyToOpening.kind = .opening
+let tyNoLeaf = try PlanEditor.updateOpening(tyTyped, id: bedroomDoor.id, to: tyToOpening)
+check(tyNoLeaf.doors[0].door == nil && tyNoLeaf.doorLeaves.isEmpty, "A door turned into an opening has no door type")
+var tyNewWindow = PlanEditor.OpeningSpec.window(wall: 2, from: 0.9)
+tyNewWindow.window = tyWindowType
+let tyAdded = try PlanEditor.addOpening(bedroom, tyNewWindow)
+check(tyAdded.plan.segments.first { $0.id == tyAdded.id }?.window == tyWindowType, "A new opening gets the type of its form")
+let tyLonger = try PlanEditor.setWallLength(tyTyped, wall: 3, to: 4.5)
+check(tyLonger.windows[0].window == tyWindowType && tyLonger.doors[0].door == tyDoorType, "A longer wall keeps the types")
+let tyLower = try PlanEditor.setCeilingHeight(tyTyped, to: 2.4)
+check(tyLower.windows[0].window == tyWindowType && tyLower.doors[0].door == tyDoorType, "A lower ceiling keeps the types")
+let tyCalibrated = try PlanEditor.calibrated(tyTyped, wall: 3, measured: 4.1)
+check(tyCalibrated.plan.windows[0].window == tyWindowType && tyCalibrated.plan.doors[0].door == tyDoorType, "Calibration keeps the types")
+check(FloorPlanBuilder.normalize(tyTyped).windows[0].window == tyWindowType, "Normalising keeps the types")
+var tySkewedWindow = segment(.window, 1, 0.0375, 2, 0.075, height: 1.4)
+tySkewedWindow.elevation = 0.9
+tySkewedWindow.window = tyWindowType
+let tySkewed = room("Кривая с окном", [(0, 0), (4, 0.15), (4.1, 3), (0, 3)], windows: [tySkewedWindow])
+let tyStraight = try PlanEditor.straightened(tySkewed)
+check(tyStraight.plan.windows.count == 1 && tyStraight.plan.windows[0].window == tyWindowType, "Straightening keeps the window type")
+let tyReloaded = try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(tyTyped))
+check(tyReloaded.windows[0].window == tyWindowType && tyReloaded.doors[0].door == tyDoorType, "Types survive saving")
+
+// Старые и испорченные сохранения: план не теряется, тип получает значения по умолчанию или пропадает.
+check(legacyPlan.segments.allSatisfy { $0.window == nil && $0.door == nil }, "Old segments load without types")
+let tyPartial = try JSONDecoder().decode(PlanSegment.self, from: Data(#"""
+{"id":"7A4F0B6E-6666-4C3B-9C49-3D2E1F0A5B6C","kind":"window","start":{"x":0,"y":0},"end":{"x":1.2,"y":0},"height":1.4,"elevation":0.9,
+ "window":{"profile":"wood","sashes":["tiltTurn","pivot"],"mosquitoNet":true}}
+"""#.utf8))
+let tyPartialSashes: [WindowSash] = tyPartial.window?.sashes ?? []
+check(tyPartial.window?.profile == .wood && tyPartial.window?.glazing == .double, "A partial window type gets defaults")
+check(tyPartialSashes == [.tiltTurn, .fixed], "An unknown sash is fixed")
+check(tyPartial.window?.sill == true && tyPartial.window?.slopes == true && tyPartial.window?.ebb == true && tyPartial.window?.mosquitoNet == true && tyPartial.window?.colorOutside == nil, "Window options read or default")
+let tyStrange = try JSONDecoder().decode(PlanSegment.self, from: Data(#"""
+{"id":"7A4F0B6E-7777-4C3B-9C49-3D2E1F0A5B6C","kind":"door","start":{"x":0,"y":0},"end":{"x":0.8,"y":0},"height":2.0,
+ "door":{"kind":"garage","material":7,"leaves":5,"extensionCm":"много"},"window":"нет"}
+"""#.utf8))
+check(tyStrange.door?.kind == .interior && tyStrange.door?.material == .ecoVeneer && tyStrange.door?.leaves == 2 && tyStrange.door?.extensionCm == nil, "A door type from a newer or broken save reads with defaults")
+check(tyStrange.window == nil && tyStrange.kind == .door && abs(tyStrange.length - 0.8) < 1e-9, "A type that does not read is dropped, the opening stays")
+var tyBrokenJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(tyTyped)) as? [String: Any] ?? [:]
+if var segments = tyBrokenJSON["segments"] as? [[String: Any]] {
+    for index in segments.indices where segments[index]["window"] != nil { segments[index]["window"] = [1, 2, 3] }
+    tyBrokenJSON["segments"] = segments
+}
+let tyBroken = try JSONDecoder().decode(FloorPlan.self, from: JSONSerialization.data(withJSONObject: tyBrokenJSON))
+check(tyBroken.windows.count == 1 && tyBroken.windows[0].window == nil && tyBroken.doors[0].door == tyDoorType && tyBroken.walls.count == 4, "A broken window type never drops the plan")
+
+// Подсказки и раскладки.
+check(WindowSpec().renderPhrase == "white PVC frames, double glazing, 2 sashes (fixed, tilt-turn)", "Render phrase of the default window: \(WindowSpec().renderPhrase)")
+check(tyWindowType.renderPhrase.hasPrefix("anthracite grey slim thermally broken aluminium frames, triple glazing"), "Render phrase reads the RAL colour: \(tyWindowType.renderPhrase)")
+check(DoorSpec().renderPhrase == "interior swing door, eco-veneer leaf, casings on both sides", "Render phrase of the default door: \(DoorSpec().renderPhrase)")
+near(WindowGlazing.requiredR(gsop: 4551), 0.52755, "Moscow needs R ≈ 0.53")
+check(WindowSpec(glazing: .triple).isWarmEnough(gsop: 4551) && !WindowSpec(glazing: .double).isWarmEnough(gsop: 4551), "Moscow: a two-chamber unit, not a one-chamber one")
+check(WindowSpec(glazing: .double).isWarmEnough(gsop: 1278), "Sochi: a one-chamber unit is enough")
+check(DoorSpec.suggestedLeafMM(openingMM: 870) == 800 && DoorSpec.suggestedLeafMM(openingMM: 700) == 600 && DoorSpec.suggestedLeafMM(openingMM: 1100) == nil, "Door leaf for an opening")
+check(DoorSpec.suggestedLeafMM(openingMM: 650) == nil && DoorSpec.suggestedLeafMM(openingMM: 670) == 600, "A 650 mm opening takes no standard leaf")
+check(DoorSpec.suggestedExtensionCm(wallThickness: 0.16) == 9 && DoorSpec.suggestedExtensionCm(wallThickness: 0.07) == nil, "Extensions for a 16 cm wall, none for a thin one")
+check(DoorSpec(extensionCm: 9).extensionPlanks == 3 && DoorSpec(extensionCm: 16).extensionPlanks == 6 && DoorSpec().extensionPlanks == 0, "Extension planks: three, six past 10 cm, none")
+check(WindowSpec.typicalSashes(width: 0.8) == [.tiltTurn] && WindowSpec.typicalSashes(width: 1.3) == [.fixed, .tiltTurn] && WindowSpec.typicalSashes(width: 2.4).count == 3, "Typical sashes by width")
+check(WindowSpec(sashes: [.tiltTurn]).hasHeavySash(windowWidth: 1.2) && !WindowSpec().hasHeavySash(windowWidth: 1.6), "A sash wider than 90 cm is heavy")
+
+// Подоконники, плинтус и счёт штук: окно в пол без подоконника, плинтус прерывается под ним, проём — не дверь.
+var tyFrench = segment(.window, 1, 0, 3, 0, height: 2.4)
+tyFrench.elevation = 0.02
+var tyHigh = segment(.window, 3.5, 4, 4.5, 4, height: 1.4)
+tyHigh.elevation = 0.9
+let tyLiving = rectangle("Гостиная", 5, 4, doors: [segment(.door, 0, 1.8, 0, 1.0, height: 2.1), segment(.opening, 5, 1, 5, 2.2, height: 2.1)], windows: [tyFrench, tyHigh])
+check(tyLiving.doors.count == 2 && tyLiving.doorLeaves.count == 1 && tyLiving.doorlessOpenings.count == 1, "Doors for geometry, door leaves for counting")
+check(tyLiving.windowsOnly.count == 2 && tyLiving.windowsOnly.filter(\.isFloorWindow).count == 1 && !tyHigh.isFloorWindow && !bedroomWindow.isFloorWindow, "A floor window is told apart")
+near(tyLiving.skirtingBreaks, 0.8 + 1.2 + 2.0, "Skirting breaks at the door, the opening and the floor window")
+let tyRows = PlanMeasurements.list(tyLiving)
+func tyValue(_ rows: [PlanMeasurement], _ title: String) -> Double? { rows.first { $0.title == title }?.value }
+near(tyValue(tyRows, "Подоконники, длина") ?? -1, 1.1, "Sills: only the raised window, 5 cm into each reveal")
+near(tyValue(tyRows, "Плинтус (без дверей)") ?? -1, 18 - 4.0, "Skirting skips doors, openings and the floor window")
+near(tyValue(tyRows, "Окна, шт") ?? -1, 2, "Windows counted")
+near(tyValue(tyRows, "Двери, шт") ?? -1, 1, "Doors counted without doorless openings")
+near(tyValue(tyRows, "Проёмы без дверей, шт") ?? -1, 1, "Doorless openings counted apart")
+check(tyValue(tyRows, "Доборы, шт") == nil && tyValue(PlanMeasurements.list(bedroom), "Проёмы без дверей, шт") == nil, "No rows for what is not there")
+let tyLivingTyped = PlanEditor.setType(tyLiving, id: tyLiving.doorLeaves[0].id, window: nil, door: DoorSpec(extensionCm: 16))
+near(tyValue(PlanMeasurements.list(tyLivingTyped), "Доборы, шт") ?? -1, 6, "Extension planks of typed doors are counted")
+let tyAllWindows = PlanEditor.applyWindowType(tyLiving, WindowSpec(sashes: [.fixed, .turn]), onlyUntyped: true)
+check(tyAllWindows.windows.allSatisfy { $0.window?.profile == .pvc }, "«Apply to all windows» types every window")
+check(tyAllWindows.windows.first { $0.isFloorWindow }?.window?.sill == false, "A floor window gets no sill board")
+let tyFloorSashes: [WindowSash] = tyAllWindows.windows.first(where: \.isFloorWindow)?.window?.sashes ?? []
+let tyHighSashes: [WindowSash] = tyAllWindows.windows.first(where: { !$0.isFloorWindow })?.window?.sashes ?? []
+check(tyFloorSashes == [.turn, .fixed, .turn] && tyHighSashes == [.fixed, .turn], "Sashes follow each window's width")
+check(PlanEditor.applyWindowType(tyAllWindows, tyWindowType, onlyUntyped: true).windows.allSatisfy { $0.window?.profile == .pvc }, "«Only untyped» leaves typed windows alone")
+check(PlanEditor.applyDoorType(tyLiving, DoorSpec(kind: .entrance), onlyUntyped: false).doorLeaves[0].door == nil, "An entrance type is never applied to all doors")
+check(PlanEditor.applyDoorType(tyLiving, DoorSpec(), onlyUntyped: true).doorLeaves[0].door == DoorSpec(), "Interior type goes to untyped doors")
+
+// Цены (ориентир 2026): окно 1300×1400 ПВХ, двухкамерный, Г + П/О, подоконник, откосы, отлив, сетка.
+var tyPvc = WindowSpec(glazing: .triple, sashes: [.fixed, .tiltTurn])
+tyPvc.mosquitoNet = true
+var tyPvcSegment = segment(.window, 0, 0, 1.3, 0, height: 1.4)
+tyPvcSegment.elevation = 0.85
+tyPvcSegment.window = tyPvc
+let tyPvcLines = OpeningCatalog.lines(for: tyPvcSegment, wallThickness: 0, factor: 1)
+check(tyPvcLines.first?.code == "win.pvc.triple" && tyPvcLines.allSatisfy { $0.group == "Окна" }, "The window product comes first: \(tyPvcLines.map(\.code))")
+check(Set(tyPvcLines.map(\.code)) == ["win.pvc.triple", "win.sash.tiltTurn.pvc", "win.install", "win.sill", "win.slopes", "win.ebb", "win.net"], "Window lines: \(tyPvcLines.map(\.code))")
+near(tyPvcLines.reduce(0) { $0 + $1.material }, 28_243, "Window materials ≈ 28 200 ₽", 1)
+near(tyPvcLines.reduce(0) { $0 + $1.labor }, 10_999, "Window work ≈ 11 000 ₽", 1)
+near(tyPvcLines.first { $0.code == "win.sill" }?.quantity ?? 0, 1.4, "The sill board is 10 cm longer than the window")
+near(OpeningCatalog.lines(for: tyPvcSegment, wallThickness: 0, factor: 1.25).reduce(0) { $0 + $1.total }, 1.25 * (28_243 + 10_999), "The region factor scales every rate", 1)
+check(OpeningCatalog.lines(for: tyPvcSegment, wallThickness: 0.5, factor: 1).contains { $0.code == "win.sill.deep" }, "A thick wall gets a deeper sill")
+var tyFloorTyped = tyFrench
+tyFloorTyped.window = tyPvc
+let tyFloorLines = OpeningCatalog.lines(for: tyFloorTyped, wallThickness: 0, factor: 1)
+check(!tyFloorLines.contains { $0.code.hasPrefix("win.sill") } && tyFloorLines.contains { $0.code == "win.install.heavy" }, "A floor window has no sill board; a big one is mounted as heavy")
+check(OpeningCatalog.lines(for: bedroomWindow, wallThickness: 0, factor: 1).isEmpty && OpeningCatalog.lines(for: tyLiving.doorlessOpenings[0], wallThickness: 0, factor: 1).isEmpty, "No price without a type, none for an opening")
+var tyInterior = segment(.door, 0, 0, 0.8, 0, height: 2.1)
+tyInterior.door = DoorSpec(extensionCm: 10)
+let tyInteriorLines = OpeningCatalog.lines(for: tyInterior, wallThickness: 0, factor: 1)
+check(tyInteriorLines.first?.code == "door.interior.ecoVeneer" && tyInteriorLines.contains { $0.code == "door.install.interior" } && tyInteriorLines.allSatisfy { $0.group == "Двери" }, "Interior door lines: \(tyInteriorLines.map(\.code))")
+near(tyInteriorLines.first { $0.code == "door.ext.ecoVeneer" }?.quantity ?? 0, 3, "Three extension planks")
+near(tyInteriorLines.reduce(0) { $0 + $1.material }, 20_000, "Eco-veneer door set ≈ 20 000 ₽", 1)
+near(tyInteriorLines.reduce(0) { $0 + $1.labor }, 5_700, "Door and extensions fitted ≈ 5 700 ₽", 1)
+var tyEntrance = segment(.door, 0, 0, 0.9, 0, height: 2.05)
+tyEntrance.door = DoorSpec(kind: .entrance, material: .steel)
+let tyEntranceLines = OpeningCatalog.lines(for: tyEntrance, wallThickness: 0, factor: 1)
+check(tyEntranceLines.contains { $0.code == "door.install.entrance" } && !tyEntranceLines.contains { $0.code == "door.install.interior" }, "An entrance door is fitted as an entrance door")
+near(tyEntranceLines.reduce(0) { $0 + $1.total }, 33_000 + 9_000, "Entrance door, class 2, with reveals ≈ 42 000 ₽", 1)
+var tyDouble = segment(.door, 0, 0, 1.4, 0, height: 2.1)
+tyDouble.door = DoorSpec(leaves: 2)
+let tyDoubleCodes = OpeningCatalog.lines(for: tyDouble, wallThickness: 0, factor: 1).map(\.code)
+check(tyDoubleCodes.contains("door.leaf2.interior.ecoVeneer") && tyDoubleCodes.contains("door.install.interior2"), "A double door: second leaf and its own fitting")
+var tyBalcony = segment(.door, 0, 0, 0.7, 0, height: 2.2)
+tyBalcony.door = DoorSpec(kind: .balcony, material: .pvc)
+check(OpeningCatalog.lines(for: tyBalcony, wallThickness: 0, factor: 1).map(\.code) == ["door.balcony.pvc", "door.balcony.fittings.pvc", "door.install.balcony"], "A balcony door is priced like a window")
+var tyTwoWindows = tyLiving
+tyTwoWindows.segments = tyTwoWindows.segments.map { var s = $0; if s.kind == .window { s.window = tyPvc; s.elevation = 0.9; s.height = 1.4; s.end = PlanPoint(x: s.start.x + 1.3, y: s.start.y) }; return s }
+let tyMerged = OpeningCatalog.lines(for: [tyTwoWindows], factor: 1)
+check(tyMerged.filter { $0.code == "win.pvc.triple" }.count == 1, "Equal lines are merged by code")
+near(tyMerged.first { $0.code == "win.pvc.triple" }?.quantity ?? 0, 2 * 1.3 * 1.4, "Merged quantity", 1e-9)
+check(!OpeningCatalog.priceNote.isEmpty && OpeningCatalog.priceNote.contains("2026"), "The guide prices say they are a guide")
+
+// Дверь между двумя комнатами квартиры: одна пара, толщина перегородки по скану, в смете — один раз.
+let tyPairs = OpeningTwins.pairs(in: [roomA, roomB, bedroom])
+check(tyPairs.count == 1 && tyPairs[0].0 == roomA.doors[0].id && tyPairs[0].1 == roomB.doors[0].id, "One door seen from two rooms is one pair")
+near(OpeningTwins.wallThickness(of: roomB.doors[0].id, in: [roomA, roomB]) ?? 0, 0.12, "Partition thickness from the scan", 1e-6)
+check(OpeningTwins.twin(of: roomA.doors[0].id, in: [roomA, roomB])?.segmentID == roomB.doors[0].id && OpeningTwins.twin(of: bedroomDoor.id, in: [roomA, roomB, bedroom]) == nil, "Twin lookup")
+check(OpeningTwins.pairs(in: [roomA]).isEmpty && OpeningTwins.entranceCandidates(in: [roomA, roomB]).isEmpty, "No pairs in one room; paired doors are not entrances")
+var tyLonely = roomB
+tyLonely.segments.removeAll { $0.kind == .door }
+check(OpeningTwins.entranceCandidates(in: [roomA, tyLonely]) == [roomA.doors[0].id] && OpeningTwins.entranceCandidates(in: [bedroom]).isEmpty, "A door without a second side in a flat looks like the entrance")
+let tyRoomA = PlanEditor.setType(roomA, id: roomA.doors[0].id, window: nil, door: DoorSpec())
+let tyRoomB = PlanEditor.setType(roomB, id: roomB.doors[0].id, window: nil, door: DoorSpec())
+for (name, plans) in [("typed on one side", [tyRoomA, roomB]), ("typed on the other side", [roomA, tyRoomB]), ("typed on both sides", [tyRoomA, tyRoomB])] {
+    let lines = OpeningCatalog.lines(for: plans, factor: 1)
+    near(lines.first { $0.code == "door.interior.ecoVeneer" }?.quantity ?? 0, 1, "A shared door is priced once, \(name)")
+}
+check(OpeningCatalog.lines(for: [roomA, roomB], factor: 1).isEmpty, "Untyped doors are not priced")
+
 print("PASS: \(passed) plan and design checks")

@@ -33,6 +33,9 @@ enum PlanEditor {
         var sill: Double
         /// Doors: the leaf hangs at the far end of the opening (the door opens the other way).
         var hingeAtEnd = false
+        /// Тип окна (только у окна) и тип двери (только у двери с полотном). nil при правке размеров — тип остаётся прежним.
+        var window: WindowSpec? = nil
+        var door: DoorSpec? = nil
 
         static func door(wall: Int, from: Double) -> OpeningSpec { OpeningSpec(kind: .door, wall: wall, from: from, width: 0.8, height: 2.1, sill: 0) }
         static func window(wall: Int, from: Double) -> OpeningSpec { OpeningSpec(kind: .window, wall: wall, from: from, width: 1.2, height: 1.5, sill: 0.85) }
@@ -129,7 +132,8 @@ enum PlanEditor {
             // Millimetres are enough for the editor.
             func mm(_ value: Double) -> Double { (value * 1000).rounded() / 1000 }
             return OpeningSpec(kind: segment.kind, wall: wall.number, from: mm(opening.from), width: mm(opening.to - opening.from),
-                               height: mm(segment.height), sill: segment.kind == .window ? mm(segment.elevation ?? 0.85) : 0, hingeAtEnd: hingeAtEnd)
+                               height: mm(segment.height), sill: segment.kind == .window ? mm(segment.elevation ?? 0.85) : 0, hingeAtEnd: hingeAtEnd,
+                               window: segment.kind == .window ? segment.window : nil, door: segment.kind == .door ? segment.door : nil)
         }
         return nil
     }
@@ -145,9 +149,65 @@ enum PlanEditor {
 
     static func updateOpening(_ plan: FloorPlan, id: UUID, to spec: OpeningSpec) throws -> FloorPlan {
         guard let index = plan.segments.firstIndex(where: { $0.id == id && $0.kind != .wall }) else { throw EditError.opening("Этого проёма уже нет на плане.") }
+        let old = plan.segments[index]
+        var segment = try opening(spec, id: id, in: plan, ignoring: id)
+        // Правка размеров или места не стирает тип: форма без типа оставляет тип прежнего окна или двери того же вида.
+        if segment.kind == .window, segment.window == nil, old.kind == .window { segment.window = old.window }
+        if segment.kind == .door, segment.door == nil, old.kind == .door { segment.door = old.door }
         var edited = plan
-        edited.segments[index] = try opening(spec, id: id, in: plan, ignoring: id)
+        edited.segments[index] = segment
         edited.editedAt = Date()
+        return edited
+    }
+
+    // MARK: Тип окна или двери
+
+    /// Тип проёма без проверок геометрии: окну — только тип окна, двери с полотном — только тип двери, проёму — ничего.
+    /// nil снимает тип. Проёма нет — план не меняется.
+    static func setType(_ plan: FloorPlan, id: UUID, window: WindowSpec?, door: DoorSpec?) -> FloorPlan {
+        guard let index = plan.segments.firstIndex(where: { $0.id == id && $0.kind != .wall }) else { return plan }
+        var edited = plan
+        let kind = plan.segments[index].kind
+        edited.segments[index].window = kind == .window ? window : nil
+        edited.segments[index].door = kind == .door ? door : nil
+        edited.editedAt = Date()
+        return edited
+    }
+
+    /// «Применить ко всем окнам»: тип окна всем окнам плана (`onlyUntyped` — только окнам без типа). Створки
+    /// раскладываются по ширине каждого окна (`WindowSpec.typicalSashes`) с тем же видом открывания, что в образце.
+    static func applyWindowType(_ plan: FloorPlan, _ spec: WindowSpec, onlyUntyped: Bool) -> FloorPlan {
+        let opener = spec.sashes.first(where: \.opens) ?? .tiltTurn
+        var edited = plan
+        var changed = false
+        for index in edited.segments.indices where edited.segments[index].kind == .window {
+            if onlyUntyped && edited.segments[index].window != nil { continue }
+            var typed = spec
+            typed.sashes = WindowSpec.typicalSashes(width: edited.segments[index].length, opener: opener)
+            if edited.segments[index].isFloorWindow { typed.sill = false }
+            edited.segments[index].window = typed
+            changed = true
+        }
+        if changed { edited.editedAt = Date() }
+        return edited
+    }
+
+    /// «Применить ко всем межкомнатным дверям»: только двери с полотном без типа или межкомнатного вида
+    /// (входную, балконную, раздвижную и пенал не трогает). Проём шире 1,3 м получает две створки.
+    /// Образец не межкомнатного вида ничего не меняет.
+    static func applyDoorType(_ plan: FloorPlan, _ spec: DoorSpec, onlyUntyped: Bool) -> FloorPlan {
+        guard spec.kind == .interior else { return plan }
+        var edited = plan
+        var changed = false
+        for index in edited.segments.indices where edited.segments[index].isDoorLeaf {
+            let current = edited.segments[index].door
+            if let current, onlyUntyped || current.kind != .interior { continue }
+            var typed = spec
+            typed.leaves = edited.segments[index].length > 1.3 ? 2 : 1
+            edited.segments[index].door = typed
+            changed = true
+        }
+        if changed { edited.editedAt = Date() }
         return edited
     }
 
@@ -204,7 +264,8 @@ enum PlanEditor {
         let a = wall.point(from), b = wall.point(to)
         let hingeAtEnd = spec.kind != .window && spec.hingeAtEnd
         return PlanSegment(id: id, kind: spec.kind, start: hingeAtEnd ? b : a, end: hingeAtEnd ? a : b, height: spec.height,
-                           elevation: spec.kind == .window ? spec.sill : 0)
+                           elevation: spec.kind == .window ? spec.sill : 0,
+                           window: spec.kind == .window ? spec.window : nil, door: spec.kind == .door ? spec.door : nil)
     }
 
     // MARK: Square corners

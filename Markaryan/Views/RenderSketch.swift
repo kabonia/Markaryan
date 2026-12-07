@@ -35,6 +35,10 @@ struct SketchPasses: @unchecked Sendable {
     /// и «Живого рендера 360°» берут глубину со сдвигом на четверть текселя именно поэтому — без согласования с ними
     /// уменьшение не менять. Стекло в этом проходе не участвует: расстояние — до того, что видно сквозь окно.
     var depth: GrayMap?
+    /// Те же расстояния во весь кадр W×H (тексель (i, j) — пиксель (i, j), центр — (i + 0,5)/W). Есть, только если
+    /// эскиз снимал `SketchRig` с `keepsFullDepth` (опорные кадры кино‑прогулки: силуэты полок, книг и косяков без
+    /// «ступенек» в 2 пикселя); иначе nil — памяти не тратит.
+    var fullDepth: GrayMap? = nil
     /// Маска «мир снаружи» во весь кадр (белое — за окном), только для вида изнутри.
     var outsideMask: UIImage?
     /// Доля кадра, занятая миром снаружи.
@@ -80,6 +84,8 @@ struct SketchSnapshot: @unchecked Sendable {
     let fov: Double
     /// Вид изнутри (тогда есть маска вида за окном).
     let interior: Bool
+    /// Сохранить и глубину во весь кадр (`SketchPasses.fullDepth`).
+    var keepsFullDepth: Bool = false
 }
 
 /// Разобранные проходы геометрии одного кадра (всё, кроме кадра сцены и его яркости) — передаются между потоками.
@@ -92,6 +98,8 @@ struct SketchGeometry: @unchecked Sendable {
     let depth: GrayMap
     let outsideMask: UIImage?
     let outsideShare: Double
+    /// Расстояния во весь кадр (`SketchPasses.fullDepth`), если их просили.
+    var fullDepth: GrayMap? = nil
 }
 
 /// Ящик для результата фоновой работы, которую главный поток ждёт синхронно (`SketchRig.capture`).
@@ -113,6 +121,9 @@ private final class SketchBox<Value>: @unchecked Sendable {
     private var glassNodes: [SCNNode] = []
     private var materials: [Int: SCNMaterial] = [:]
     private var builtCount = -1
+    /// Отдавать с каждым эскизом и глубину во весь кадр (`SketchPasses.fullDepth`): так снимает кино‑прогулка
+    /// опорные кадры для проектора видео. По умолчанию выключено — остальным эскизам хватает половины размера.
+    var keepsFullDepth = false
 
     /// Средняя яркость комнаты на кадре (без вида за окном), к которой ведёт автоэкспозиция.
     static let targetLuminance: Double = 0.45
@@ -356,7 +367,10 @@ private final class SketchBox<Value>: @unchecked Sendable {
         let queue = DispatchQueue.global(qos: .userInitiated)
         let group = DispatchGroup()
         let geometry = SketchBox<SketchGeometry>()
-        queue.async(group: group) { geometry.value = Self.geometry(depth: passes.depth, normals: passes.normals, interior: interior) }
+        let full = keepsFullDepth
+        queue.async(group: group) {
+            geometry.value = Self.geometry(depth: passes.depth, normals: passes.normals, interior: interior, fullDepth: full)
+        }
         guard let shot = finishShot(passes, pointOfView: pointOfView, exposure: exposure, hidden: hidden, interior: interior) else {
             group.wait()
             return nil
@@ -376,8 +390,10 @@ private final class SketchBox<Value>: @unchecked Sendable {
     /// начинается сразу после проходов, пока главный поток снимает кадр сцены.
     func captureAsync(pointOfView: SCNNode, size: CGSize, exposure: Float? = nil, hidden: [SCNNode] = [], interior: Bool = true) async -> SketchPasses? {
         guard let passes = passImages(pointOfView: pointOfView, size: size, hidden: hidden) else { return nil }
-        let depthImage = passes.depth, normalImage = passes.normals
-        let geometry = Task.detached(priority: .userInitiated) { Self.geometry(depth: depthImage, normals: normalImage, interior: interior) }
+        let depthImage = passes.depth, normalImage = passes.normals, full = keepsFullDepth
+        let geometry = Task.detached(priority: .userInitiated) {
+            Self.geometry(depth: depthImage, normals: normalImage, interior: interior, fullDepth: full)
+        }
         guard let shot = finishShot(passes, pointOfView: pointOfView, exposure: exposure, hidden: hidden, interior: interior) else {
             geometry.cancel()
             return nil
@@ -433,7 +449,8 @@ private final class SketchBox<Value>: @unchecked Sendable {
         guard let beauty = beautyImage(pointOfView: pointOfView, exposure: ev, width: width, height: height, antialias: true,
                                        hidden: hidden, seeThrough: interior) else { return nil }
         let fov = pointOfView.camera.map { RenderSketch.horizontalFOV($0, aspect: Double(width) / Double(height)) } ?? 60
-        return SketchSnapshot(depth: depthImage, normals: normalImage, beauty: beauty, exposure: ev, fov: fov, interior: interior)
+        return SketchSnapshot(depth: depthImage, normals: normalImage, beauty: beauty, exposure: ev, fov: fov, interior: interior,
+                              keepsFullDepth: keepsFullDepth)
     }
 
     /// Разбор снимков вне главного потока (`Task.detached`, высокий приоритет).
@@ -444,7 +461,8 @@ private final class SketchBox<Value>: @unchecked Sendable {
     /// Разбор снимков в проходы эскиза: рёбра геометрии, рисунок линий, классы, расстояния, маска вида за окном,
     /// яркость кадра на сетке проверки. Чистая работа с пикселями — на любом потоке.
     nonisolated static func analyze(_ shot: SketchSnapshot) -> SketchPasses? {
-        guard let geometry = Self.geometry(depth: shot.depth, normals: shot.normals, interior: shot.interior) else { return nil }
+        guard let geometry = Self.geometry(depth: shot.depth, normals: shot.normals, interior: shot.interior,
+                                           fullDepth: shot.keepsFullDepth) else { return nil }
         return Self.assemble(geometry, beauty: shot.beauty, gray: nil, exposure: shot.exposure, fov: shot.fov)
     }
 
@@ -452,13 +470,17 @@ private final class SketchBox<Value>: @unchecked Sendable {
     nonisolated static func assemble(_ geometry: SketchGeometry, beauty: UIImage, gray: GrayMap?, exposure: Float, fov: Double) -> SketchPasses? {
         guard let sketchGray = gray ?? RenderSketch.gray(beauty, width: geometry.reference.width, height: geometry.reference.height)
         else { return nil }
-        return SketchPasses(beauty: beauty, lines: geometry.lines, reference: geometry.reference, sketchGray: sketchGray,
-                            classes: geometry.classes, depth: geometry.depth, outsideMask: geometry.outsideMask,
-                            outsideShare: geometry.outsideShare, exposure: exposure, fov: fov)
+        var passes = SketchPasses(beauty: beauty, lines: geometry.lines, reference: geometry.reference, sketchGray: sketchGray,
+                                  classes: geometry.classes, depth: geometry.depth, outsideMask: geometry.outsideMask,
+                                  outsideShare: geometry.outsideShare, exposure: exposure, fov: fov)
+        passes.fullDepth = geometry.fullDepth
+        return passes
     }
 
     /// Разбор проходов глубины+классов и нормалей (без кадра сцены): рёбра, линии, классы, расстояния, маска вида за окном.
-    nonisolated static func geometry(depth depthImage: CGImage, normals normalImage: CGImage, interior: Bool) -> SketchGeometry? {
+    /// `fullDepth` — вернуть и расстояния во весь кадр (`SketchPasses.fullDepth`).
+    nonisolated static func geometry(depth depthImage: CGImage, normals normalImage: CGImage, interior: Bool,
+                                     fullDepth: Bool = false) -> SketchGeometry? {
         guard let decoded = Self.decodeRGB(depthImage), let normals = Self.decodeRGB(normalImage),
               decoded.width == normals.width, decoded.height == normals.height,
               let depth = Live360.depthFace(depthImage), depth.count == decoded.width * decoded.height else { return nil }
@@ -556,7 +578,8 @@ private final class SketchBox<Value>: @unchecked Sendable {
         for y in 0..<dh { for x in 0..<dw { half[y * dw + x] = depth[min(H - 1, y * 2) * W + min(W - 1, x * 2)] } }
 
         return SketchGeometry(lines: lines, reference: reference, classes: classes, depth: GrayMap(width: dw, height: dh, values: half),
-                              outsideMask: outsideMask, outsideShare: outsideShare)
+                              outsideMask: outsideMask, outsideShare: outsideShare,
+                              fullDepth: fullDepth ? GrayMap(width: W, height: H, values: depth) : nil)
     }
 
     // MARK: Разбор пикселей проходов

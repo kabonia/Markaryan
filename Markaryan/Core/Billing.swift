@@ -283,7 +283,7 @@ struct BillingView: View {
                 Text("\(billing.me?.credits ?? 0)").font(.system(size: 46, weight: .heavy)).tracking(-1.2).foregroundStyle(.white).monospacedDigit()
                     .contentTransition(.numericText(value: Double(billing.me?.credits ?? 0)))
                     .animation(.snappy, value: billing.me?.credits)
-                Text("кредитов").font(.headline).foregroundStyle(.white.opacity(0.85))
+                Text(CreditsText.word(billing.me?.credits ?? 0)).font(.headline).foregroundStyle(.white.opacity(0.85))
             }
             Text("1 кредит ≈ \(billing.money(1, exact: true)) · на балансе \(billing.money(billing.me?.credits ?? 0))")
                 .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
@@ -549,6 +549,13 @@ struct BillingView: View {
 struct BalanceChip: View {
     @ObservedObject private var billing = BillingCenter.shared
 
+    /// «Баланс: 21 кредит. Пополнить» — русские формы по числу; на других языках — ключ каталога.
+    private var balanceLabel: String {
+        let credits = billing.me?.credits ?? 0
+        if AppLanguage.isRussian { return "Баланс: " + CreditsText.count(credits) + ". Пополнить" }
+        return String(format: "Баланс: %lld кредитов. Пополнить".tr, credits)
+    }
+
     var body: some View {
         HStack(spacing: 7) {
             CreditCoin(size: 24)
@@ -566,7 +573,7 @@ struct BalanceChip: View {
         .background(Theme.panel, in: Capsule())
         .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Баланс: \(billing.me?.credits ?? 0) кредитов. Пополнить")
+        .accessibilityLabel(balanceLabel)
         .task { if billing.me == nil { await billing.refresh() } }
     }
 }
@@ -623,6 +630,20 @@ extension BillingCenter {
     func freePerDay(_ kind: String) -> Int? { me?.freePerDay?[kind] }
 }
 
+/// «1 кредит», «3 кредита», «5 кредитов» — русские формы по числу; на других языках — «%lld кредитов» из каталога.
+enum CreditsText {
+    static func count(_ n: Int) -> String {
+        if AppLanguage.isRussian { return "\(n) " + ShoppingText.plural(n, "кредит", "кредита", "кредитов") }
+        return n == 1 ? "1 " + "кредит".tr : String(format: "%lld кредитов".tr, n)
+    }
+
+    /// Только слово под числом баланса: «кредит», «кредита», «кредитов».
+    static func word(_ n: Int) -> String {
+        if AppLanguage.isRussian { return ShoppingText.plural(n, "кредит", "кредита", "кредитов") }
+        return (n == 1 ? "кредит" : "кредитов").tr
+    }
+}
+
 /// Значок цены: золотая монета, число кредитов и сумма в деньгах.
 struct CreditTag: View {
     @ObservedObject private var billing = BillingCenter.shared
@@ -640,7 +661,7 @@ struct CreditTag: View {
             if showMoney { Text(billing.money(credits)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(credits) кредитов, \(billing.money(credits))")
+        .accessibilityLabel(CreditsText.count(credits) + ", " + billing.money(credits))
     }
 }
 
@@ -667,9 +688,9 @@ struct ProductBadge: View {
             if item.grants != nil {
                 Label("ПАКЕТ · не сгорает", systemImage: "shippingbox.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.orange)
             } else if item.plan != nil {
-                Label("ПОДПИСКА · \(item.credits) кредитов в месяц", systemImage: "crown.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.gold)
+                Label(String(format: "ПОДПИСКА · %@ в месяц".tr, CreditsText.count(item.credits)), systemImage: "crown.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.gold)
             } else {
-                HStack(spacing: 4) { CreditCoin(size: 12, shine: false); Text("\(item.credits) КРЕДИТОВ").font(.caption2.weight(.bold)).foregroundStyle(Theme.gold) }
+                HStack(spacing: 4) { CreditCoin(size: 12, shine: false); Text(CreditsText.count(item.credits).uppercased()).font(.caption2.weight(.bold)).foregroundStyle(Theme.gold) }
             }
         }
     }
