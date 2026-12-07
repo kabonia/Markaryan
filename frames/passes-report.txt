@@ -1,0 +1,15 @@
+комната: Гостиная, проходы за 8.57 с, экспозиция -0.34 EV, угол 88.2°
+сетка проверки 256×192, рёбра геометрии 9.3%, мир снаружи 25.1%
+классы: стена 5.5%, пол 27.7%, потолок 28.0%, стекло 0.0%, дверь 2.1%, мебель 11.1%, свет 0.5%, снаружи 25.1%, небо 0.0%
+глубина 768×576: 2.38…11.18 м
+сам с собой: recall 1.000, выдумано 0.0000, блик 0.0000, вид 1.00, сдвиг 0/0, масштаб 1.000 → принят (ожидали принят) — PASS
+сдвиг на 12 px проверки: recall 0.689, выдумано 0.0000, блик 0.0015, вид 0.60, сдвиг 6/0, масштаб 1.000 → отклонён (ожидали отклонён) — PASS
+   подсказка: Edges moved or straight lines bent: every wall, corner, window, door and furniture edge must lie exactly on the lines of image 1 and stay perfectly straight. The framing shifted or zoomed: keep exactly the camera position, direction and framing of image 1.
+бочка k=0,08: recall 0.604, выдумано 0.0741, блик 0.0000, вид 0.30, сдвиг 0/0, масштаб 0.970 → отклонён (ожидали отклонён) — PASS
+   подсказка: Edges moved or straight lines bent: every wall, corner, window, door and furniture edge must lie exactly on the lines of image 1 and stay perfectly straight. New objects or openings appeared on plain walls or the ceiling: remove them, plain surfaces stay plain. The framing shifted or zoomed: keep exactly the camera position, direction and framing of image 1. The view outside the windows changed: keep exactly the outside shown in image 1.
+размытие + шум + 0,8: recall 0.974, выдумано 0.0000, блик 0.0000, вид 1.00, сдвиг 0/0, масштаб 1.000 → принят (ожидали принят) — PASS
+блик 3%: recall 0.937, выдумано 0.0046, блик 0.0207, вид 0.73, сдвиг 0/0, масштаб 1.000 → отклонён (ожидали отклонён) — PASS
+   подсказка: Blown-out white highlights appeared: remove all glare and bright blobs, keep every surface properly exposed and matte.
+тёмный прямоугольник на стене: recall 0.996, выдумано 0.0468, блик 0.0000, вид 1.00, сдвиг 0/0, масштаб 1.000 → отклонён (ожидали отклонён) — PASS
+   подсказка: New objects or openings appeared on plain walls or the ceiling: remove them, plain surfaces stay plain.
+итог: PASS
