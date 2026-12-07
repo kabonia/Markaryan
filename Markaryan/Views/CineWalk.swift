@@ -684,8 +684,10 @@ struct CineWalkProgressOverlay: View {
     /// Одна экспозиция на кадр тура — средняя автоэкспозиция по позам его опорных кадров: кадры одного прохода камеры
     /// одной яркости, видео не «дышит» и не даёт ступенек там, где пиксель берёт цвет то из A, то из B. Если в кадре тура
     /// уже есть нарисованные кадры со своей экспозицией — берётся она, чтобы перерисованные совпали с ними.
-    private static func shotExposures(stage: WalkthroughStage, rig: SketchRig, keys: [CineKeyframe], shots: [WalkShot],
-                                      wanted: Set<Int>, saved: [Int: KeyRecord]) -> [Int: Float] {
+    /// Пробные кадры — как сами опорные кадры: изнутри без стёкол, снаружи (кадр тура на улице) со стеклом фасада.
+    /// Та же функция даёт экспозиции проверке CI (frames:cine2).
+    static func shotExposures(stage: WalkthroughStage, rig: SketchRig, keys: [CineKeyframe], shots: [WalkShot],
+                              wanted: Set<Int>, saved: [Int: KeyRecord] = [:]) -> [Int: Float] {
         var out: [Int: Float] = [:]
         for s in wanted.sorted() where shots.indices.contains(s) {
             let own = keys.filter { $0.shot == s }
@@ -695,6 +697,7 @@ struct CineWalkProgressOverlay: View {
             }
             guard let first = own.first else { continue }
             let eye = SIMD3<Float>(Float(first.x), Float(WalkMap.eye), Float(first.y))
+            let interior = stage.map.room(at: first.pose.point) != nil
             out[s] = stage.withCaptureState(room: shots[s].room, eye: eye) { () -> Float in
                 let probes = own.map { k -> SCNNode in
                     let node = SCNNode()
@@ -706,7 +709,7 @@ struct CineWalkProgressOverlay: View {
                     return node
                 }
                 defer { probes.forEach { $0.removeFromParentNode() } }
-                return rig.autoExposure(pointsOfView: probes, size: CGSize(width: 320, height: 180))
+                return rig.autoExposure(pointsOfView: probes, size: CGSize(width: 320, height: 180), interior: interior)
             }
         }
         return out
@@ -716,17 +719,20 @@ struct CineWalkProgressOverlay: View {
     /// кадр нужен видео (не все сразу: память и главный поток), с той же экспозицией, что у кадра.
     private static func source(stage: WalkthroughStage, rig: SketchRig, key: String, keys: [CineKeyframe],
                                records: [Int: KeyRecord]) -> @MainActor (Int) async -> CineProjector.Source? {
-        { index in
+        // Глубина во весь кадр: силуэты полок, книг и косяков в видео без «ступенек» половинной глубины.
+        rig.keepsFullDepth = true
+        return { index in
             guard keys.indices.contains(index), let record = records[index],
                   let image = UIImage(contentsOfFile: Self.imageURL(key, index: index).path) else { return nil }
             let k = keys[index]
             // Снимки SceneKit — на главном потоке, разбор пикселей 2K — вне его (видео не подвисает на каждом кадре).
             guard let passes = await stage.sketchAsync(k.pose, room: k.room, fov: CinePath.keyFOV, size: Self.keySize, rig: rig,
                                                        exposure: record.exposure),
-                  let depth = passes.depth else { return nil }
+                  let depth = passes.fullDepth ?? passes.depth else { return nil }
             return CineProjector.Source(id: index, image: image, depth: depth, pose: k.pose, fov: passes.fov,
                                         exposure: record.exposure ?? passes.exposure,
-                                        sketchWidth: Int((passes.beauty.size.width * passes.beauty.scale).rounded()))
+                                        sketchWidth: Int((passes.beauty.size.width * passes.beauty.scale).rounded()),
+                                        interior: stage.map.room(at: k.pose.point) != nil)
         }
     }
 

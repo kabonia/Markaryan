@@ -119,15 +119,25 @@ enum PlanMeasurements {
         // Колонны и пилоны: пол и потолок под ними не отделываются, их стороны — как стены, плинтус и карниз идут вокруг них.
         let floor = plan.netFloorArea
         let around = plan.columnsPerimeter
-        let doorWidth = plan.doors.reduce(0) { $0 + $1.length }
         let windows = plan.windows
         let windowArea = windows.reduce(0) { $0 + $1.length * $1.height }
         let doorArea = plan.doors.reduce(0) { $0 + $1.length * $1.height }
         // Window reveals: both sides and the top of every window, 0.25 m deep by default.
         let revealDepth = 0.25
         let revealLength = windows.reduce(0) { $0 + 2 * $1.height + $1.length }
-        let sills = windows.reduce(0) { $0 + $1.length }
-        let plinth = max(0, plan.perimeter - doorWidth) + around
+        // Подоконник — только у окон выше пола (у окна в пол доски нет), на 10 см длиннее проёма: по 5 см заходит в откосы.
+        let sills = windows.filter { !$0.isFloorWindow }.reduce(0) { $0 + $1.length + 0.1 }
+        // Плинтус не идёт через двери, проёмы и окна в пол.
+        let plinth = max(0, plan.perimeter - plan.skirtingBreaks) + around
+        // Сколько штук: окна, двери с полотном, проёмы без дверей и доборы у дверей с выбранным типом.
+        let passages = plan.doorlessOpenings.count
+        let planks = plan.doorLeaves.reduce(0) { $0 + ($1.door?.extensionPlanks ?? 0) }
+        var counts: [PlanMeasurement] = [
+            PlanMeasurement(group: "Проёмы", title: "Окна, шт", value: Double(windows.count), unit: "шт"),
+            PlanMeasurement(group: "Проёмы", title: "Двери, шт", value: Double(plan.doorLeaves.count), unit: "шт"),
+        ]
+        if passages > 0 { counts.append(PlanMeasurement(group: "Проёмы", title: "Проёмы без дверей, шт", value: Double(passages), unit: "шт")) }
+        if planks > 0 { counts.append(PlanMeasurement(group: "Проёмы", title: "Доборы, шт", value: Double(planks), unit: "шт")) }
         var rows: [PlanMeasurement] = [
             PlanMeasurement(group: "Пол и потолок", title: "Площадь пола", value: floor, unit: "м²"),
             PlanMeasurement(group: "Пол и потолок", title: "Площадь потолка", value: floor, unit: "м²"),
@@ -138,6 +148,9 @@ enum PlanMeasurements {
             PlanMeasurement(group: "Стены", title: "Стены без проёмов (покраска, обои)", value: plan.netWallArea, unit: "м²"),
             PlanMeasurement(group: "Стены", title: "Плинтус (без дверей)", value: plinth, unit: "м"),
             PlanMeasurement(group: "Стены", title: "Потолочный молдинг / карниз", value: plan.perimeter + around, unit: "м"),
+        ]
+        rows += counts
+        rows += [
             PlanMeasurement(group: "Проёмы", title: "Окна, площадь", value: windowArea, unit: "м²"),
             PlanMeasurement(group: "Проёмы", title: "Двери, площадь", value: doorArea, unit: "м²"),
             PlanMeasurement(group: "Проёмы", title: "Откосы окон, длина", value: revealLength, unit: "м"),

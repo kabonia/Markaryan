@@ -32,8 +32,18 @@ struct FloorPlan: Codable, Identifiable {
     var columns: [PlanColumn] = []
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
+    /// Двери и проёмы без дверей вместе — для геометрии (проходы, плинтус, прогулка, чертежи).
+    /// Считать двери штуками — по `doorLeaves`.
     var doors: [PlanSegment] { segments.filter { $0.kind == .door || $0.kind == .opening } }
     var windows: [PlanSegment] { segments.filter { $0.kind == .window } }
+    /// Только двери с полотном: их считают штуками, ставят и оценивают.
+    var doorLeaves: [PlanSegment] { segments.filter(\.isDoorLeaf) }
+    /// Только окна (без дверей и проёмов), в том числе окна в пол.
+    var windowsOnly: [PlanSegment] { segments.filter { $0.kind == .window } }
+    /// Проёмы без дверей (арки, проходы).
+    var doorlessOpenings: [PlanSegment] { segments.filter { $0.kind == .opening } }
+    /// Где плинтус прерывается, м: двери, проёмы без дверей и окна в пол.
+    var skirtingBreaks: Double { segments.filter { $0.kind == .door || $0.kind == .opening || $0.isFloorWindow }.reduce(0) { $0 + $1.length } }
 
     var bounds: (minX: Double, minY: Double, maxX: Double, maxY: Double) {
         let points = segments.flatMap { [$0.start, $0.end] } + floorPolygon

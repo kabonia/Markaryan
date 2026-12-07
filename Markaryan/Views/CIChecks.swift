@@ -20,6 +20,19 @@ enum CICheck {
         try? Data().write(to: folder.appendingPathComponent("done-" + name))
     }
 
+    /// Отчёт проверки на экране: длинный текст не обрезается (прокрутка, мелкий моноширинный шрифт цифр).
+    struct ReportText: View {
+        let text: String
+        var body: some View {
+            ScrollView {
+                Text(text)
+                    .font(.footnote.monospacedDigit())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+            }
+        }
+    }
+
     /// Глубина как картинка: светлее — ближе.
     static func image(_ grid: VisionGrid) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
@@ -40,7 +53,7 @@ enum CICheck {
 struct CIFinishCheck: View {
     @State private var text = "Примерка: считаем…"
     var body: some View {
-        Text(text).padding().task { await run() }
+        CICheck.ReportText(text: text).task { await run() }
     }
 
     @MainActor private func run() async {
@@ -77,7 +90,7 @@ struct CIFinishCheck: View {
 struct CICineCheck: View {
     @State private var text = "Кино‑прогулка: считаем…"
     var body: some View {
-        Text(text).padding().task { await run() }
+        CICheck.ReportText(text: text).task { await run() }
     }
 
     @MainActor private func run() async {
@@ -116,7 +129,7 @@ struct CICineCheck: View {
 struct CICine2Check: View {
     @State private var text = "Кино‑прогулка по опорным кадрам: считаем…"
     var body: some View {
-        Text(text).padding().task { await run() }
+        CICheck.ReportText(text: text).task { await run() }
     }
 
     init() {}
@@ -126,7 +139,8 @@ struct CICine2Check: View {
         var report: [String] = []
         var passed = true
         func finish() {
-            report.insert(passed ? "PASS" : "FAIL", at: 0)
+            // Итог и время — первой строкой: на снимке экрана они видны, даже если весь отчёт не помещается.
+            report.insert(String(format: "%@ · время %.1f с", passed ? "PASS" : "FAIL", Date().timeIntervalSince(started)), at: 0)
             report.append(String(format: "время %.1f с", Date().timeIntervalSince(started)))
             text = report.joined(separator: "\n")
             CICheck.finish("cine2", report: text)
@@ -148,42 +162,52 @@ struct CICine2Check: View {
         report.append("тур: \(shots.count) кадров, \(String(format: "%.1f", WalkMap.duration(shots))) с; опорных кадров \(keys.count) (по кадрам тура \(perShot.map(String.init).joined(separator: " ")))")
         guard keys.count >= 2 else { passed = false; report.append("мало опорных кадров"); finish(); return }
 
-        // Эскизы — с одной экспозицией (как у видео одной прогулки), без метки маршрута.
+        // Эскизы — как у самой кино‑прогулки: экспозиция на кадр тура той же функцией (CineWalkPipeline.shotExposures,
+        // изнутри без стёкол, снаружи со стеклом фасада), глубина во весь кадр, без метки маршрута.
         let rig = stage.sketchRig(device: device)
+        rig.keepsFullDepth = true
         let keySize = CGSize(width: 1280, height: 720), videoSize = CGSize(width: 1280, height: 720)
-        let probes: [SCNNode] = keys.prefix(6).map { k in
-            let node = SCNNode()
-            node.camera = RenderSketch.sketchCamera(from: stage.camera.camera, fov: CinePath.keyFOV)
-            node.simdTransform = CineProjector.transform(k.pose)
-            stage.scene.rootNode.addChildNode(node)
-            return node
-        }
-        let exposure = rig.autoExposure(pointsOfView: probes, size: CGSize(width: 320, height: 180))
-        probes.forEach { $0.removeFromParentNode() }
+        let exposures = CineWalkPipeline.shotExposures(stage: stage, rig: rig, keys: keys, shots: shots, wanted: Set(keys.map(\.shot)))
+        func exposure(_ shot: Int) -> Float { exposures[shot] ?? exposures.values.first ?? 0 }
+        report.append("экспозиции кадров тура: " + shots.indices.map { s in exposures[s].map { String(format: "%.2f", $0) } ?? "—" }.joined(separator: " "))
         let shooter = SCNNode()
         stage.scene.rootNode.addChildNode(shooter)
-        func capture(_ pose: WalkPose, fov: Double, size: CGSize) -> SketchPasses? {
+        func inside(_ pose: WalkPose) -> Bool { ground.map.room(at: pose.point) != nil }
+        func aim(_ pose: WalkPose, fov: Double) {
             shooter.camera = RenderSketch.sketchCamera(from: stage.camera.camera, fov: fov)
             shooter.simdTransform = CineProjector.transform(pose)
-            return stage.withoutBeacon { rig.capture(pointOfView: shooter, size: size, exposure: exposure) }
+        }
+        func capture(_ pose: WalkPose, fov: Double, size: CGSize, exposure: Float) -> SketchPasses? {
+            aim(pose, fov: fov)
+            return stage.withoutBeacon { rig.capture(pointOfView: shooter, size: size, exposure: exposure, interior: inside(pose)) }
+        }
+        // Прямой 3D‑кадр для сравнения — только сам кадр сцены (без проходов глубины и их разбора).
+        func reference(_ pose: WalkPose, exposure: Float) -> UIImage? {
+            aim(pose, fov: CinePath.videoFOV)
+            return stage.withoutBeacon {
+                rig.beauty(pointOfView: shooter, size: videoSize, exposure: exposure, hidden: [], interior: inside(pose))
+            }
         }
         var sketches: [Int: SketchPasses] = [:]
         var poses: [Int: WalkPose] = [:]
-        for k in keys { poses[k.index] = k.pose }
+        var shotOf: [Int: Int] = [:]
+        for k in keys { poses[k.index] = k.pose; shotOf[k.index] = k.shot }
         func sketch(_ id: Int) -> SketchPasses? {
             if let hit = sketches[id] { return hit }
-            guard let pose = poses[id], let made = capture(pose, fov: CinePath.keyFOV, size: keySize) else { return nil }
+            guard let pose = poses[id],
+                  let made = capture(pose, fov: CinePath.keyFOV, size: keySize, exposure: exposure(shotOf[id] ?? 0)) else { return nil }
             sketches[id] = made
             return made
         }
         let source: @MainActor (Int) -> CineProjector.Source? = { id in
-            guard let passes = sketch(id), let depth = passes.depth, let pose = poses[id] else { return nil }
+            guard let passes = sketch(id), let depth = passes.fullDepth ?? passes.depth, let pose = poses[id] else { return nil }
             return CineProjector.Source(id: id, image: passes.beauty, depth: depth, pose: pose, fov: passes.fov, exposure: passes.exposure,
-                                        sketchWidth: Int((passes.beauty.size.width * passes.beauty.scale).rounded()))
+                                        sketchWidth: Int((passes.beauty.size.width * passes.beauty.scale).rounded()), interior: inside(pose))
         }
         let projectorStarted = Date()
         let projector = CineProjector(stage: stage, device: device)
-        report.append(String(format: "проектор: материалов %lld, сцена за %.1f с", projector.materialCount, Date().timeIntervalSince(projectorStarted)))
+        report.append(String(format: "проектор: материалов %lld, стёкол %lld, сцена за %.1f с", projector.materialCount, projector.glassCount,
+                             Date().timeIntervalSince(projectorStarted)))
 
         // Пары соседних опорных кадров — сначала из разных кадров тура.
         var pairs: [Int] = []
@@ -199,22 +223,37 @@ struct CICine2Check: View {
             stage.activate(room: shots[shot].room)
             let slots = CineProjector.slots(t, keys: keys, shot: shot)
             await projector.show(slots.ids, mix: slots.mix, source: source)
+            // Проекция без стекла — против 3D без стекла: чистая ошибка проекции. Стекло проверяется отдельно —
+            // по пропусканию вида наружу (кадр со стеклом против того же кадра без него).
+            projector.showsGlass = false
+            let clear = projector.picture(pose, size: videoSize, fov: CinePath.videoFOV)
+            projector.showsGlass = true
             let video = projector.picture(pose, size: videoSize, fov: CinePath.videoFOV)
-            guard let direct = capture(pose, fov: CinePath.videoFOV, size: videoSize)?.beauty else {
+            let ev = exposure(shot)
+            guard let direct = reference(pose, exposure: ev) else {
                 passed = false; report.append("\(name): прямой 3D‑кадр не снялся"); return
             }
             CICheck.save(video, "cine2-\(name)-video")
+            CICheck.save(clear, "cine2-\(name)-video-clear")
             CICheck.save(direct, "cine2-\(name)-3d")
-            let measured = await Task.detached(priority: .userInitiated) { Self.differences(video, direct) }.value
-            guard let value = measured else { passed = false; report.append("\(name): сравнение не получилось"); return }
+            let measured = await Task.detached(priority: .userInitiated) { () -> ((mean: Double, outliers: Double)?, (share: Double, ratio: Double)?) in
+                (Self.differences(clear, direct), Self.transmission(video, clear))
+            }.value
+            guard let value = measured.0, let glass = measured.1 else { passed = false; report.append("\(name): сравнение не получилось"); return }
             // Средняя разница не видит тонких ореолов по силуэтам — поэтому ещё и доля пикселей с большой разницей.
             let meanOK = value.mean < limit, outliersOK = value.outliers < outlierLimit
-            let ok = meanOK && outliersOK
+            // Стекло не темнит вид наружу (≥ 85 %) и не светлеет поверх него (≤ 112 %: нет пелены и бликов), как в walkgeo.
+            let hasGlass = glass.share >= 0.001
+            let glassOK = !hasGlass || (glass.ratio >= 0.85 && glass.ratio <= 1.12)
+            let ok = meanOK && outliersOK && glassOK
             if !ok { passed = false }
-            report.append(String(format: "%@: кадр тура %lld, t %.2f с, A %@ B %@ доля %.2f — разница с 3D %.4f (порог %.2f) %@, выбросы %.2f%% (порог %.2f%%) %@ — %@",
-                                 name, shot, t, slots.ids[0].map(String.init) ?? "—", slots.ids[1].map(String.init) ?? "—", slots.mix,
+            let glassLine = hasGlass
+                ? String(format: "стекло: %.1f%% кадра, пропускает %.0f%% (85–112%%) %@", glass.share * 100, glass.ratio * 100, glassOK ? "ok" : "нет")
+                : "стекла в кадре нет"
+            report.append(String(format: "%@: кадр тура %lld, t %.2f с, EV %.2f, A %@ B %@ доля %.2f — разница с 3D %.4f (порог %.2f) %@, выбросы %.2f%% (порог %.2f%%) %@; %@ — %@",
+                                 name, shot, t, ev, slots.ids[0].map(String.init) ?? "—", slots.ids[1].map(String.init) ?? "—", slots.mix,
                                  value.mean, limit, meanOK ? "ok" : "нет", value.outliers * 100, outlierLimit * 100, outliersOK ? "ok" : "нет",
-                                 ok ? "PASS" : "FAIL"))
+                                 glassLine, ok ? "PASS" : "FAIL"))
         }
 
         // Середины между опорными кадрами: проекция двух кадров против прямого 3D (средняя < 0,05, выбросов < 0,4 %).
@@ -227,6 +266,16 @@ struct CICine2Check: View {
             stage.activate(room: keys[i].room)
             await compare("key\(n + 1)", t: keys[i].time, shot: keys[i].shot, limit: 0.02, outlierLimit: 0.001)
         }
+        // Стык кадров тура: конец одного и начало следующего подряд — проектор меняет опорные кадры и экспозицию
+        // (у каждого кадра тура своя), и кадр нового обязан совпасть с 3D с его экспозицией, а не прошлой.
+        if let s = shots.indices.dropLast().first(where: { perShot[$0] >= 2 && perShot[$0 + 1] >= 2 }) {
+            let before = keys.filter { $0.shot == s }, after = keys.filter { $0.shot == s + 1 }
+            let a = before[before.count - 2], b = before[before.count - 1]
+            await compare("cut-a", t: a.time + (b.time - a.time) * 0.75, shot: s, limit: 0.05, outlierLimit: 0.004)
+            await compare("cut-b", t: after[0].time + (after[1].time - after[0].time) * 0.25, shot: s + 1, limit: 0.05, outlierLimit: 0.004)
+        } else {
+            report.append("стык кадров тура: нет двух соседних кадров тура с двумя опорными кадрами — не проверен")
+        }
         if let first = pairs.first, let a = sketch(keys[first].index) { CICheck.save(a.beauty, "cine2-keyframe-a") }
 
         // Видео 2 с, 1280 × 720 тем же проектором: короткий кадр тура со своими опорными кадрами (номера с 1000).
@@ -235,7 +284,8 @@ struct CICine2Check: View {
         let shortKeys = CinePath.keyframes(shots: [short]).map { k in
             CineKeyframe(index: 1000 + k.index, shot: k.shot, room: k.room, x: k.x, y: k.y, yaw: k.yaw, pitch: k.pitch, time: k.time)
         }
-        for k in shortKeys { poses[k.index] = k.pose }
+        // Короткий кадр тура — часть первого: его экспозиция.
+        for k in shortKeys { poses[k.index] = k.pose; shotOf[k.index] = 0 }
         stage.activate(room: short.room)
         let url = CICheck.folder.appendingPathComponent("cine2-check.mp4")
         let videoStarted = Date()
@@ -276,13 +326,30 @@ struct CICine2Check: View {
         }
         return (Double(sum) / Double(w * h * 3) / 255, Double(outliers) / Double(w * h))
     }
+
+    /// Пропускание стекла на 640 × 360: где кадр со стеклом отличается от того же кадра без стекла (хоть один канал больше
+    /// чем на 2/255), — доля таких пикселей и отношение их яркости со стеклом к яркости без него (1 — стекла не видно).
+    nonisolated static func transmission(_ glazed: UIImage, _ clear: UIImage) -> (share: Double, ratio: Double)? {
+        let w = 640, h = 360
+        guard let x = RenderSketch.rgba(glazed, width: w, height: h), let y = RenderSketch.rgba(clear, width: w, height: h),
+              x.count == y.count, x.count >= w * h * 4 else { return nil }
+        var glazedSum = 0.0, clearSum = 0.0, count = 0
+        for i in stride(from: 0, to: w * h * 4, by: 4) {
+            let dr = abs(Int(x[i]) - Int(y[i])), dg = abs(Int(x[i + 1]) - Int(y[i + 1])), db = abs(Int(x[i + 2]) - Int(y[i + 2]))
+            guard max(dr, max(dg, db)) > 2 else { continue }
+            glazedSum += 0.2126 * Double(x[i]) + 0.7152 * Double(x[i + 1]) + 0.0722 * Double(x[i + 2])
+            clearSum += 0.2126 * Double(y[i]) + 0.7152 * Double(y[i + 1]) + 0.0722 * Double(y[i + 2])
+            count += 1
+        }
+        return (Double(count) / Double(w * h), clearSum > 0.5 ? glazedSum / clearSum : 1)
+    }
 }
 
 /// frames:mesh — правка модели: стереть, замазать, срезать, убрать мусор, сохранить и открыть снова.
 struct CIMeshCheck: View {
     @State private var text = "Правка модели: считаем…"
     var body: some View {
-        Text(text).padding().task { run() }
+        CICheck.ReportText(text: text).task { run() }
     }
 
     @MainActor private func run() {
@@ -342,7 +409,7 @@ struct CIMeshCheck: View {
 /// с тех же точек, что и при съёмке, склеивается и сравнивается с исходником.
 struct CIPanoramaCheck: View {
     @State private var text = "Панорама: считаем…"
-    var body: some View { Text(text).padding().task { run() } }
+    var body: some View { CICheck.ReportText(text: text).task { run() } }
 
     @MainActor private func run() {
         guard let device = MTLCreateSystemDefaultDevice() else { CICheck.finish("pano", report: "нет Metal"); return }
@@ -429,7 +496,7 @@ struct CIPanoramaCheck: View {
 /// комната с мебелью и скан‑пример. Рядом — снимки SceneKit для сравнения с любым просмотрщиком glTF.
 struct CIGLBCheck: View {
     @State private var text = "GLB: выгружаем…"
-    var body: some View { Text(text).padding().task { run() } }
+    var body: some View { CICheck.ReportText(text: text).task { run() } }
 
     @MainActor private func run() {
         var report: [String] = []

@@ -32,6 +32,10 @@ struct WalkPrebuilt {
     private var lights: [SCNNode] = []
     private let sun = SCNNode()
     private let ambient = SCNNode()
+    /// Отражённый свет снизу на потолки (категория `ceilingBit`).
+    private let bounce = SCNNode()
+    /// Категория узлов потолка: их одних освещает `bounce` (бит 0 — общий свет — у них остаётся).
+    nonisolated static let ceilingBit = 1 << 4
     private var lit: Int?
     private var baseIntensity: [ObjectIdentifier: CGFloat] = [:]
     private(set) var evening = false
@@ -176,12 +180,32 @@ struct WalkPrebuilt {
         Self.sharpen(scene.rootNode)
 
         sun.light = SCNLight(); sun.light?.type = .directional; sun.light?.castsShadow = true
-        sun.light?.shadowRadius = 6; sun.light?.shadowSampleCount = 8; sun.light?.shadowColor = UIColor.black.withAlphaComponent(0.35)
+        // Тень солнца — полная (альфа 1): при 0,35 в тени оставалось 65 % солнца — ниши, свесы и комнаты под кровлей
+        // светились как открытая стена, а снаружи не было ни одной читаемой тени. Каскады — чёткие тени вблизи
+        // (столбики, перила, свес кровли) без «мыла» карты на 300 м.
+        sun.light?.shadowColor = UIColor.black
         sun.light?.shadowMapSize = CGSize(width: 2048, height: 2048)
+        sun.light?.maximumShadowDistance = 50
+        sun.light?.shadowCascadeCount = 3
+        sun.light?.shadowCascadeSplittingFactor = 0.35
         sun.eulerAngles = SCNVector3(-Float.pi / 3.2, Float.pi / 5, 0)
+        // Дом: солнце — по участку (косой свет на входной фасад: видны облицовка, откосы, цоколь), одно для всех этажей.
+        // У квартиры солнце ставит вид с этажа (`WindowBackdrop`).
+        if backdrop == nil, let lightSite = site ?? house.flatMap({ $0.floors.first.flatMap { WalkSite(map: $0.map) } }) {
+            Self.aimSun(sun, site: lightSite)
+        }
         scene.rootNode.addChildNode(sun)
         ambient.light = SCNLight(); ambient.light?.type = .ambient
         scene.rootNode.addChildNode(ambient)
+        // Отражённый от пола свет на потолок: споты светят только вниз, зонд снизу тёмный — белый потолок был серым
+        // (вдвое темнее стен). Слабый свет снизу вверх, только для потолков (своя категория), без теней.
+        bounce.light = SCNLight()
+        bounce.light?.type = .directional
+        bounce.light?.castsShadow = false
+        bounce.light?.categoryBitMask = Self.ceilingBit
+        bounce.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
+        scene.rootNode.addChildNode(bounce)
+        Self.markCeilings(scene.rootNode)
 
         let cam = SCNCamera()
         cam.zNear = 0.05; cam.zFar = 300
@@ -240,11 +264,112 @@ struct WalkPrebuilt {
         return body()
     }
 
-    /// Вышли на улицу или вернулись: вечерний свет у входа горит только снаружи.
+    /// Вышли на улицу или вернулись: вечерний свет у входа горит только снаружи; днём на улице — свой свет
+    /// (небо и яркое солнце с полными тенями), в доме — ровный свет интерьера.
     func setOutside(_ value: Bool) {
         isOutside = value
         exterior?.lamps.isHidden = !(evening && value)
+        applyLighting(outside: value)
     }
+
+    /// Объектив экрана по форме вида: в портрете — вертикальный угол 90° (≈ 49° по ширине, как основная камера
+    /// телефона), иначе горизонтальные 78°. Горизонтальные 78° в портрете давали ~121° по высоте: круглые споты
+    /// у края кадра — овалами, стены заваливались, пол у ног «раздувался».
+    func fitLens(to size: CGSize) {
+        guard size.width > 1, size.height > 1, let lens = camera.camera else { return }
+        Self.shapeLens(lens, portrait: size.height > size.width)
+    }
+
+    /// Тело — с объективом под кадр `portrait` (фото 4K любой ориентации), потом объектив как был.
+    func withLens<T>(portrait: Bool, _ body: () -> T) -> T {
+        guard let lens = camera.camera else { return body() }
+        let direction = lens.projectionDirection, angle = lens.fieldOfView
+        Self.shapeLens(lens, portrait: portrait)
+        defer { lens.projectionDirection = direction; lens.fieldOfView = angle }
+        return body()
+    }
+
+    private static func shapeLens(_ lens: SCNCamera, portrait: Bool) {
+        let direction: SCNCameraProjectionDirection = portrait ? .vertical : .horizontal
+        let angle: CGFloat = portrait ? 90 : 78
+        if lens.projectionDirection != direction { lens.projectionDirection = direction }
+        if lens.fieldOfView != angle { lens.fieldOfView = angle }
+    }
+
+    /// Солнце дома: с улицы со стороны входа, повёрнуто на 40° — входной фасад в косом свете (не в лоб), высота 38°.
+    private static func aimSun(_ sun: SCNNode, site: WalkSite) {
+        let turn = 40.0 * Double.pi / 180, elevation = 38.0 * Double.pi / 180
+        let x = site.out.x * cos(turn) - site.out.y * sin(turn)
+        let z = site.out.x * sin(turn) + site.out.y * cos(turn)
+        let length = max(1e-6, (x * x + z * z).squareRoot())
+        // К солнцу; свет идёт обратно.
+        let toSun = SIMD3<Float>(Float(x / length * cos(elevation)), Float(sin(elevation)), Float(z / length * cos(elevation)))
+        sun.simdPosition = .zero
+        sun.simdLook(at: -toSun, up: SIMD3<Float>(0, 1, 0), localFront: SIMD3<Float>(0, 0, -1))
+    }
+
+    /// Потолки (и облицовка проёма лестницы) — в категорию отражённого света, общий свет остаётся. Архитектура
+    /// других этажей (`walkShellArchitecture`, одна геометрия на комнату) — тоже: свет снизу ложится только на грани,
+    /// смотрящие вниз (потолок этажа выше в проёме лестницы), стены и пол он не трогает.
+    private static func markCeilings(_ root: SCNNode) {
+        root.enumerateHierarchy { node, _ in
+            guard let name = node.name, name == "ceiling" || name == "wellLiner" || name.hasPrefix("walkShellArchitecture") else { return }
+            node.enumerateHierarchy { child, _ in child.categoryBitMask |= ceilingBit }
+        }
+    }
+
+    /// Свет сцены: день или вечер (`evening`), улица или дом. Снаружи днём — дневное небо (зенит, светлый горизонт,
+    /// отсвет травы) и солнце ×3 с полными тенями: контраст солнца и тени ~6:1, как в жизни (было ~1,6:1 — пасмурно
+    /// и плоско под синим небом). В доме — ровный зонд интерьера, споты и отражённый свет на потолок.
+    private func applyLighting(outside: Bool) {
+        let value = evening
+        let street = outside && backdrop == nil && !value
+        let probe: UIImage = street ? Self.outdoorProbe : Room3DBuilder.interiorProbe(evening: value)
+        if (scene.lightingEnvironment.contents as? UIImage) !== probe { scene.lightingEnvironment.contents = probe }
+        scene.lightingEnvironment.intensity = street ? 0.45 : (value ? 0.2 : 0.9)
+        sun.light?.intensity = value ? 0 : (street ? 2200 : 650)
+        sun.light?.color = street ? UIColor(red: 1, green: 0.95, blue: 0.88, alpha: 1) : UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
+        sun.light?.shadowRadius = street ? 2.5 : 4
+        sun.light?.shadowSampleCount = street ? 16 : 8
+        ambient.light?.intensity = street ? 0 : (value ? 28 : 95)
+        ambient.light?.color = value ? UIColor(red: 0.75, green: 0.8, blue: 1, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
+        // Отражённый свет на потолок: днём — от светлого пола и стен, вечером — тёплый от ламп.
+        bounce.light?.intensity = value ? 110 : 420
+        bounce.light?.color = value ? UIColor(red: 1, green: 0.86, blue: 0.68, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
+        if let lens = camera.camera {
+            lens.exposureOffset = value ? 0.1 : (street ? -0.7 : -0.2)
+            lens.screenSpaceAmbientOcclusionIntensity = street ? 0.7 : 0.45
+            lens.screenSpaceAmbientOcclusionRadius = street ? 0.9 : 0.22
+        }
+    }
+
+    /// Дневное небо для света улицы (равнопромежуточная проекция): зенит синий, горизонт светлый, снизу — отсвет травы.
+    /// Солнечного пятна в зонде нет: ключевой свет — направленное солнце, второе пятно дало бы блик не с той стороны.
+    private static let outdoorProbe: UIImage = {
+        let width = 512, height = 256
+        let zenith = (0.30, 0.45, 0.75), horizon = (0.80, 0.85, 0.90), ground = (0.30, 0.33, 0.22)
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            // Высота над горизонтом: +π/2 — зенит (верх картинки), −π/2 — надир.
+            let elevation = (0.5 - (Double(row) + 0.5) / Double(height)) * .pi
+            let s = sin(elevation)
+            // Небо светлеет к горизонту плавно, земля — быстро (отсвет у самого горизонта).
+            let k = s >= 0 ? pow(s, 0.6) : min(1, -s * 3)
+            let to = s >= 0 ? zenith : ground
+            let rgb = [horizon.0 + (to.0 - horizon.0) * k, horizon.1 + (to.1 - horizon.1) * k, horizon.2 + (to.2 - horizon.2) * k]
+                .map { UInt8(max(0, min(255, ($0 * 255).rounded()))) }
+            for column in 0..<width {
+                let i = (row * width + column) * 4
+                pixels[i] = rgb[0]; pixels[i + 1] = rgb[1]; pixels[i + 2] = rgb[2]
+            }
+        }
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let image: CGImage? = pixels.withUnsafeMutableBytes { raw in
+            CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+        return image.map { UIImage(cgImage: $0) } ?? UIImage()
+    }()
 
     var streetRoots: [SCNNode] { exterior.map { [$0.root] } ?? [] }
 
@@ -298,13 +423,9 @@ struct WalkPrebuilt {
         } else {
             scene.background.contents = Self.sky(evening: value)
         }
-        // Свет в комнатах — ровный нейтральный «зонд» интерьера (не небо: оно красило стены в синий и давало блики).
-        scene.lightingEnvironment.contents = Room3DBuilder.interiorProbe(evening: value)
-        scene.lightingEnvironment.intensity = value ? 0.2 : 0.9
-        sun.light?.intensity = value ? 0 : 650
-        sun.light?.color = UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
-        ambient.light?.intensity = value ? 28 : 95
-        ambient.light?.color = value ? UIColor(red: 0.75, green: 0.8, blue: 1, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
+        // Свет в комнатах — ровный нейтральный «зонд» интерьера (не небо: оно красило стены в синий и давало блики);
+        // на улице днём — свой (`applyLighting`).
+        applyLighting(outside: isOutside)
         for group in lights {
             for lamp in group.childNodes {
                 let base = baseIntensity[ObjectIdentifier(lamp)] ?? 120
@@ -312,7 +433,6 @@ struct WalkPrebuilt {
                 lamp.light?.color = value ? UIColor(red: 1, green: 0.84, blue: 0.62, alpha: 1) : UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
             }
         }
-        camera.camera?.exposureOffset = value ? 0.1 : -0.2
         for glow in exterior?.glow ?? [] { glow.emission.intensity = value ? 1.0 : 0.15 }
         exterior?.lamps.isHidden = !(value && isOutside)
     }
@@ -348,6 +468,8 @@ struct WalkPrebuilt {
     func photoFrame(_ pose: WalkPose, room: Int, device: MTLDevice) -> UIImage {
         let shooter = SCNNode()
         shooter.camera = (camera.camera?.copy() as? SCNCamera) ?? SCNCamera()
+        // Кадр 4:3 — горизонтальный угол, как бы ни стоял объектив экрана (в портрете он вертикальный).
+        shooter.camera?.projectionDirection = .horizontal
         shooter.camera?.fieldOfView = 74
         scene.rootNode.addChildNode(shooter)
         defer { shooter.removeFromParentNode() }
@@ -473,6 +595,10 @@ extension WalkthroughStage {
             if wasEvening, !keepEvening { setEvening(false) }
             if let room { activate(room: room) }
             beacon.isHidden = true
+            // Свет — по месту снимка: из комнаты — интерьер, с улицы — дневное небо и солнце (где бы ни стоял зритель).
+            let shotOutside = eye.map { map.room(at: PlanPoint(x: Double($0.x), y: Double($0.z))) == nil } ?? isOutside
+            let relit = shotOutside != isOutside
+            if relit { applyLighting(outside: shotOutside) }
             var projection: Live360Projection?
             var background: Any?
             var swappedBackground = false
@@ -492,6 +618,7 @@ extension WalkthroughStage {
                 projection?.restore()
                 if swappedBackground { scene.background.contents = background }
                 beacon.isHidden = beaconHidden
+                if relit { applyLighting(outside: isOutside) }
                 if let previous { activate(room: previous) }
                 if wasEvening, !keepEvening { setEvening(true) }
                 if !wasAfter { setAfter(false) }
@@ -906,9 +1033,10 @@ extension WalkthroughStage {
         updateBeacon()
     }
 
-    /// Сразу встать на остановку (без перехода).
-    func jump(to stop: WalkStop) {
+    /// Сразу встать на остановку (без перехода); `advancingGuide` — и шаг маршрута сразу с этой остановки.
+    func jump(to stop: WalkStop, advancingGuide: Bool = false) {
         guard let site else { return }
+        if advancingGuide { skipGuide(to: stop) }
         if in360 { leave360() }
         stopTour()
         glide = nil
@@ -1668,13 +1796,21 @@ struct WalkSceneView: UIViewRepresentable {
     let model: WalkthroughModel
     let stage: WalkthroughStage
     var paused = false
+    /// Палец ведёт взгляд (true) или отпустил (false) — экран приглушает кнопки, пока смотрят вокруг.
+    var onLook: ((Bool) -> Void)? = nil
 
     @MainActor final class Coordinator: NSObject {
         let model: WalkthroughModel
+        var onLook: ((Bool) -> Void)?
         var last = CGPoint.zero
-        init(_ model: WalkthroughModel) { self.model = model }
+        init(_ model: WalkthroughModel, onLook: ((Bool) -> Void)? = nil) { self.model = model; self.onLook = onLook }
         @objc func pan(_ g: UIPanGestureRecognizer) {
             let t = g.translation(in: g.view)
+            switch g.state {
+            case .began: onLook?(true)
+            case .ended, .cancelled, .failed: onLook?(false)
+            default: break
+            }
             if g.state == .began { last = .zero }
             model.look(dx: Double(t.x - last.x), dy: Double(t.y - last.y))
             last = t
@@ -1699,9 +1835,10 @@ struct WalkSceneView: UIViewRepresentable {
             model.go(to: PlanPoint(x: Double(hit.worldCoordinates.x), y: Double(hit.worldCoordinates.z)))
         }
     }
-    func makeCoordinator() -> Coordinator { Coordinator(model) }
+    func makeCoordinator() -> Coordinator { Coordinator(model, onLook: onLook) }
     func makeUIView(context: Context) -> SCNView {
-        let view = SCNView()
+        let view = WalkSCNView()
+        view.stage = stage
         view.scene = stage.scene
         view.pointOfView = stage.camera
         view.antialiasingMode = .multisampling4X
@@ -1717,7 +1854,23 @@ struct WalkSceneView: UIViewRepresentable {
         view.addGestureRecognizer(single)
         return view
     }
-    func updateUIView(_ view: SCNView, context: Context) { view.isPlaying = !paused }
+    func updateUIView(_ view: SCNView, context: Context) {
+        view.isPlaying = !paused
+        context.coordinator.onLook = onLook
+    }
+}
+
+/// Вид прогулки, который подстраивает объектив сцены под свою форму (портрет / ландшафт, поворот экрана).
+final class WalkSCNView: SCNView {
+    weak var stage: WalkthroughStage?
+    private var fitted = CGSize.zero
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.size != fitted, bounds.width > 1, bounds.height > 1 else { return }
+        fitted = bounds.size
+        stage?.fitLens(to: bounds.size)
+    }
 }
 
 struct WalkJoystick: View {
@@ -1767,6 +1920,12 @@ struct WalkthroughView: View {
     @State private var aiBusy = false
     @State private var note: String?
     @State private var controlsHidden = false
+    /// Кнопки внизу приглушены до 25 %: смотрят вокруг (палец ведёт взгляд или джойстик), кнопок не касались 3 с —
+    /// окно, лестница и проём не закрыты треть экрана. Отпустили — через секунду кнопки снова яркие.
+    @State private var controlsDimmed = false
+    @State private var controlsTouched = Date.distantPast
+    @State private var lookingAround = false
+    @State private var dimTask: Task<Void, Never>?
     @State private var photoTour: PhotoTourCover?
     /// Ход кино‑прогулки (опорные кадры ИИ, затем видео на iPhone).
     @State private var cineStatus: CineWalkPipeline.Status?
@@ -1873,7 +2032,7 @@ struct WalkthroughView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let stage = model.stage {
-                WalkSceneView(model: model, stage: stage, paused: model.paused).ignoresSafeArea()
+                WalkSceneView(model: model, stage: stage, paused: model.paused, onLook: { lookChanged($0) }).ignoresSafeArea()
             } else {
                 VStack(spacing: 14) {
                     ProgressView().tint(.white)
@@ -1902,7 +2061,8 @@ struct WalkthroughView: View {
             refreshPrices()
             if let stop = Self.startStop {
                 Self.startStop = nil
-                model.jump(to: stop)
+                // Сразу на остановке — и маршрут с неё же (иначе карточка звала «к входной двери», стоя у фасада).
+                model.jump(to: stop, advancingGuide: true)
             }
             if Self.startCine {
                 Self.startCine = false
@@ -2222,35 +2382,76 @@ struct WalkthroughView: View {
                 TaskProgressBar(id: id).padding(.horizontal, 16).padding(.bottom, 8)
             }
             HStack(alignment: .bottom) {
-                WalkJoystick { model.stick = $0 }
+                WalkJoystick { vector in
+                    model.stick = vector
+                    lookChanged(vector != .zero)
+                }
                 Spacer()
                 viewControls
+                    .opacity(controlsDimmed ? 0.25 : 1)
+                    .simultaneousGesture(TapGesture().onEnded { controlsTouchedNow() })
             }
             .padding(.horizontal, 16).padding(.bottom, 10)
-            if model.in360 {
-                Text("Тяните по экрану — осмотреться. Золотые кольца на полу и джойстик вперёд — перейти к следующей точке.")
-                    .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 16).padding(.bottom, 6)
-            } else if model.site != nil {
-                WalkStopsBar(model: model).padding(.bottom, 10)
-            } else if !model.windowSpots.isEmpty {
-                // Квартира: вместо «выйти на улицу» — к окнам и на балкон.
-                WindowStopsBar(model: model).padding(.bottom, 10)
-            } else {
-                Text("Тяните по экрану — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.")
-                    .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 16).padding(.bottom, 6)
-            }
+            bottomBar
+                .opacity(controlsDimmed ? 0.25 : 1)
+                .simultaneousGesture(TapGesture().onEnded { controlsTouchedNow() })
         }
         .animation(.easeInOut(duration: 0.3), value: model.touring)
         .animation(.easeInOut(duration: 0.3), value: model.guideOn)
         .animation(.easeInOut(duration: 0.3), value: model.in360)
         .overlay {
             if bigMap { bigPlan }
+        }
+    }
+
+    /// Смотрят вокруг или отпустили: кнопки внизу приглушаются (если их не касались 3 с) и возвращаются.
+    private func lookChanged(_ active: Bool) {
+        guard active != lookingAround else { return }
+        lookingAround = active
+        dimTask?.cancel()
+        if active {
+            // Короткое касание не мигает кнопками; недавно нажимали кнопку — ждём, пока пройдут 3 с.
+            let wait = max(0.6, 3 - Date().timeIntervalSince(controlsTouched))
+            dimTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                guard !Task.isCancelled, lookingAround else { return }
+                withAnimation(.easeInOut(duration: 0.35)) { controlsDimmed = true }
+            }
+        } else {
+            dimTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                guard !Task.isCancelled, !lookingAround else { return }
+                withAnimation(.easeInOut(duration: 0.35)) { controlsDimmed = false }
+            }
+        }
+    }
+
+    /// Коснулись кнопок: снова яркие, и 3 с не приглушаются.
+    private func controlsTouchedNow() {
+        controlsTouched = Date()
+        dimTask?.cancel()
+        if controlsDimmed { withAnimation(.easeOut(duration: 0.2)) { controlsDimmed = false } }
+    }
+
+    /// Нижняя строка: подсказка 360°, быстрые переходы дома, окна квартиры или подсказка управления.
+    @ViewBuilder private var bottomBar: some View {
+        if model.in360 {
+            Text("Тяните по экрану — осмотреться. Золотые кольца на полу и джойстик вперёд — перейти к следующей точке.")
+                .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 16).padding(.bottom, 6)
+        } else if model.site != nil {
+            WalkStopsBar(model: model).padding(.bottom, 10)
+        } else if !model.windowSpots.isEmpty {
+            // Квартира: вместо «выйти на улицу» — к окнам и на балкон.
+            WindowStopsBar(model: model).padding(.bottom, 10)
+        } else {
+            Text("Тяните по экрану — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.")
+                .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 16).padding(.bottom, 6)
         }
     }
 
@@ -2367,10 +2568,12 @@ struct WalkthroughView: View {
     /// Цена недостающих точек: шесть кадров 2K на точку (готовые — бесплатно).
     private func price360(streetOnly: Bool) -> String {
         let points = count360(streetOnly: streetOnly)
+        // Русское число: 1 точка, 22 точки, 25 точек (и 21 кредит, 22 кредита); по‑английски — «360° points: 22».
+        let head = String(format: ShoppingText.plural(points, "ИИ · 360° · %lld точка", "ИИ · 360° · %lld точки", "ИИ · 360° · %lld точек").tr, points)
         guard let credits = Live360V2.price(points: points), BillingCenter.shared.me?.enabled == true else {
-            return String(format: "ИИ · %lld точек 360° · оплата один раз".tr, points)
+            return head + " · " + "оплата один раз".tr
         }
-        return String(format: "ИИ · %lld точек 360° · %lld кредитов".tr, points, credits)
+        return head + " · " + CreditsText.count(credits)
     }
 
     private var live360Price: String { prices.rooms }
@@ -2583,6 +2786,7 @@ struct WalkthroughView: View {
     private func segment(_ text: String, icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Label(text.tr, systemImage: icon).font(.caption.weight(.bold))
+                .lineLimit(1).minimumScaleFactor(0.85)
                 .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
                 .padding(.horizontal, 11).padding(.vertical, 8)
                 .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
@@ -2594,7 +2798,9 @@ struct WalkthroughView: View {
 
     private func pill(_ text: String, icon: String, filled: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
+            // Одной строкой: «Авто‑прогулка» переносилась как «Авто‑про‑ / гулка».
             Label(text.tr, systemImage: icon).font(.subheadline.weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(filled ? Theme.onAccent : Theme.ink)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
@@ -2657,7 +2863,10 @@ struct WalkthroughView: View {
         renderer.scene = stage.scene
         renderer.pointOfView = stage.camera
         let size = vertical ? CGSize(width: 2160, height: 3840) : CGSize(width: 3840, height: 2160)
-        let image = stage.withoutBeacon { renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X) }
+        // Объектив — под кадр, а не под экран: горизонтальное фото из портрета иначе вышло бы на 121° по ширине.
+        let image = stage.withLens(portrait: vertical) {
+            stage.withoutBeacon { renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X) }
+        }
         let safe = title.replacingOccurrences(of: "/", with: "-")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — 4K.jpg")
         guard let data = image.jpegData(compressionQuality: 0.93), (try? data.write(to: url)) != nil else { note = "Не получилось сохранить фото."; return }
@@ -2766,6 +2975,7 @@ enum WalkthroughVideo {
         let stage = WalkthroughStage(map: map, bodies: bodies, setting: setting)
         stage.setAfter(after)
         stage.setEvening(evening)
+        stage.camera.camera?.projectionDirection = .horizontal
         stage.camera.camera?.fieldOfView = vertical ? 64 : 80
         let renderer = SCNRenderer(device: device, options: nil)
         renderer.scene = stage.scene
