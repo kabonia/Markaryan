@@ -38,23 +38,47 @@ export function imageEngines() {
 // MARK: Точность рендера — как в «прогулке по рендеру»: геометрия основы сохраняется до пикселя.
 // Основа — точный 3D‑рендер (комната, дом, скан) или фото объекта. ИИ меняет только материалы, свет и то, о чём прямо просили;
 // стены, углы, окна, двери, проёмы и предметы остаются на своих местах, прямые — прямыми, ничего не дорисовывается.
-const EXACT_RULES = ' PRECISION RULES (most important): the input is an exact technical 3D render. Keep the camera, lens, perspective and framing exactly;'
+// Без бликов: ни белых пятен на потолке и стекле, ни пересвета, ни дымки (жалоба владельца на «блики» в рендерах).
+export const ANTI_GLARE_RULE = ' No glare, no bright white blobs, no blown-out highlights, no lens flare, no bloom, no haze; glass is clear and almost invisible, matte surfaces stay matte.';
+export const EXACT_RULES = ' PRECISION RULES (most important): the input is an exact technical 3D render. Keep the camera, lens, perspective and framing exactly;'
   + ' every wall edge, corner, ceiling and floor line, window, door, opening and every object must stay at exactly the same pixel position with the same outline and size;'
   + ' straight lines stay perfectly straight (no fisheye, no warping, no bending); do not add, remove, move, resize or reshape anything —'
   + ' no extra furniture, plants, lamps, pictures, rugs or decor that are not in the input; only make the existing surfaces, materials and light photorealistic.'
+  + ANTI_GLARE_RULE
   + ' No people, no text, no watermark.';
-const PHOTO_RULES = ' PRECISION RULES (most important): keep the camera, lens, perspective and framing exactly as in the input image;'
+export const PHOTO_RULES = ' PRECISION RULES (most important): keep the camera, lens, perspective and framing exactly as in the input image;'
   + ' walls, corners, ceiling and floor lines, windows, doors, openings, radiators and built-in elements stay at exactly the same pixel positions and sizes;'
   + ' straight lines stay perfectly straight (no fisheye, no warping, no bending); change only what the instructions ask (finishes, materials, furniture, decor).'
+  + ANTI_GLARE_RULE
   + ' No people, no text, no watermark.';
-/** Инструкция к правке картинки + правила точности по типу основы (3D‑рендер или фото); точечная правка «в кружке» — как есть. */
+/**
+ * Старые версии приложения (Живой рендер 360° v1) шлют развёртку 360°: в ней прямые по правилам проекции изогнуты,
+ * поэтому правило «прямые остаются прямыми» ей вредит (модель «выпрямляла» панораму в обычное фото и рисовала лишние окна).
+ */
+export const PANORAMA_RULES = ' This is a full 360° equirectangular panorama: keep exactly the equirectangular projection of image 1, lines curve exactly as in image 1;'
+  + ' do not convert it to a normal perspective photo; no extra windows; ceiling stays flat.';
+const PANORAMA = /equirectangular|360\s*°\s*panorama|360-degree panorama/i;
+/**
+ * Инструкция к правке картинки + правила точности по типу основы (3D‑рендер, фото или развёртка 360° старых версий);
+ * точечная правка «в кружке» — как есть. Новые версии присылают рецепт — тогда правила собирает render-rules.js.
+ */
 export function precisePrompt(prompt) {
   let p = String(prompt || '');
   if (!p || /red circle|magenta|PRECISION RULES/i.test(p)) return p;
   const exact = /3D (render|scan|model)|this exact house|right after renovation/i.test(p);
   if (exact) p = p.replace(/,?\s*tasteful decor \([^)]*\)/gi, '');
+  if (PANORAMA.test(p)) return p + PANORAMA_RULES + ANTI_GLARE_RULE;
   return p + (exact ? EXACT_RULES : PHOTO_RULES);
 }
+
+/** Модель принимает seed: IMAGE_SEED_MODELS (части названий), иначе встроенный список. Gemini и GPT Image — нет. */
+export const SEED_MODEL = /(seedream|qwen-image|flux\.2-|flux-3-image-klein)/i;
+export function seedCapable(model) {
+  const name = String(model || '').toLowerCase();
+  const list = config.images.seedModels || [];
+  return list.length ? list.some((part) => name.includes(part)) : SEED_MODEL.test(name);
+}
+const validSeed = (seed) => Number.isInteger(seed) && seed >= 0 && seed <= 2_147_483_647;
 
 const isFlux = (engine) => /flux/i.test(engine.model);
 const isGPT = (engine) => /gpt-image/i.test(engine.model);
@@ -127,11 +151,13 @@ export function engineCost(engine, resolution) {
   return IMAGE_PRICE_USD[`black-forest-labs/${engine.model}`] ?? 0.1;
 }
 
-async function openrouterImage(model, { image, prompt, aspectRatio, references = [], resolution }, signal) {
+async function openrouterImage(model, { image, prompt, aspectRatio, references = [], resolution, seed }, signal) {
   const vendor = model.split('/')[0];
   const body = { model, prompt: String(prompt).slice(0, 30_000), n: 1, aspect_ratio: aspectRatio };
   if (vendor === 'openai') body.quality = 'high';
   else if (['google', 'black-forest-labs', 'bytedance-seed'].includes(vendor)) body.resolution = resolution || config.images.resolution;
+  // Один seed на весь дом — одинаковый «почерк» кадров; только моделям, которые его принимают (иначе 400 у провайдера).
+  if (seed !== undefined && validSeed(seed) && seedCapable(model)) body.seed = seed;
   // The photo to edit first, then the client's own materials and products (tile, facade, toilet…) as extra references.
   const inputs = [image, ...references].filter(Boolean);
   if (inputs.length) body.input_references = inputs.map((b64) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64}` } }));
@@ -150,7 +176,7 @@ async function openrouterImage(model, { image, prompt, aspectRatio, references =
   throw new ApiError(502, `${title(model)} не вернул картинку.`, { retryable: true });
 }
 
-// MARK: OpenAI Images API (edits with the reference, generations without it)
+// MARK: OpenAI Images API (edits with the reference, generations without it; seed не принимает — не отправляется)
 
 async function openaiImage(model, { image, prompt, size, references = [] }, signal) {
   const name = title(model);
@@ -182,11 +208,13 @@ async function openaiImage(model, { image, prompt, size, references = [] }, sign
 
 // MARK: Black Forest Labs (FLUX 3 Image; FLUX.1 Kontext for older keys)
 
-async function bflImage(model, { image, prompt, aspectRatio, references = [] }, signal) {
+async function bflImage(model, { image, prompt, aspectRatio, references = [], seed }, signal) {
   const name = title(model);
   const body = /kontext/i.test(model)
     ? { prompt: String(prompt).slice(0, 2500), ...(image ? { input_image: image } : {}), output_format: 'jpeg', safety_tolerance: 2, prompt_upsampling: false }
     : { prompt: String(prompt).slice(0, 10_000), ...(image ? { images: [image, ...references], resolution: 'match_input' } : { aspect_ratio: aspectRatio, resolution: config.images.resolution.toLowerCase() }), safety_tolerance: 2, grounding: false };
+  // BFL принимает seed у всех своих моделей.
+  if (seed !== undefined && validSeed(seed)) body.seed = seed;
   const start = await request(`${config.bfl.base}/${model}`, {
     method: 'POST', headers: { 'x-key': config.bfl.apiKey, 'Content-Type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal,
   }, 60_000);

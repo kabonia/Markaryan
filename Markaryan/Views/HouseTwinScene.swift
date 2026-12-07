@@ -211,17 +211,32 @@ struct TwinObjectState: Codable, Equatable {
     @Published var showPanels = false { didSet { panelsNode.isHidden = !showPanels } }
     @Published private(set) var sun: (azimuth: Double, elevation: Double) = (180, 45)
 
-    // MARK: Живой рендер 360°
+    // MARK: Рендер 360° дома: кубы точных кадров, каждый — только из своей точки съёмки
 
-    /// Одетые рендером материалы дома, предметов, рельефа и земли; «Рендер» (true) или «3D» (false).
-    var live360Materials: [SCNMaterial] = []
-    @Published var live360Ready = false
-    @Published var live360On = false { didSet { Live360Maker.set(live360Materials, mix: live360On ? 1 : 0, evening: false) } }
+    /// Что заслоняет вид из точек съёмки и что прячет зритель 360° (дом, предметы, рельеф и земля).
+    var live360Roots: [SCNNode] { [houseNode, objectsNode] + scene.rootNode.childNodes.filter { $0.name == "terrain" || $0.name == "lawn" } }
 
-    /// Что одевает рендер — дом, предметы, рельеф и земля; оно же заслоняет вид из точек съёмки.
-    var live360Roots: [SCNNode] { [houseNode, objectsNode] + scene.rootNode.childNodes.filter { $0.name == "terrain" || $0.name == "floor" } }
+    /// Готовые кубы точек съёмки по id точки. Показываются только из своей точки — ничего не натягивается на модель.
+    @Published private(set) var live360Cubes: [String: Live360Cube] = [:]
+    /// Кубы собраны из старого рендера 360° (панорама 21:9 фоном в своей точке) — предлагаем обновить до точного.
+    @Published private(set) var live360Legacy = false
+    /// Точка, которую сейчас показывает зритель 360° (nil — обычное 3D вокруг дома).
+    @Published private(set) var live360Current: String?
+    /// Идёт переход между точками 360° (до 1,2 с): новая точка в это время не выбирается — два перехода на одном
+    /// зрителе дёргали бы камеру, а первый оборвал бы второй.
+    @Published private(set) var live360Hopping = false
+    var live360Ready: Bool { !live360Cubes.isEmpty }
+    private var viewerStore: Live360Viewer?
 
-    /// Пять точек съёмки: четыре вокруг дома на высоте глаз (из каждой видно по два фасада) и одна сверху сбоку — кровля.
+    /// Зритель 360°: прячет 3D и показывает куб из его точки; переход между точками — короткий по точной глубине.
+    var live360Viewer: Live360Viewer {
+        if let viewerStore { return viewerStore }
+        let viewer = Live360Viewer(scene: scene, camera: cameraNode, nodes: live360Roots + [compass, panelsNode])
+        viewerStore = viewer
+        return viewer
+    }
+
+    /// Пять точек съёмки (старый формат): четыре вокруг дома на высоте глаз (из каждой видно по два фасада) и одна сверху сбоку — кровля.
     func live360Spots() -> [Live360Spot] {
         let ground = Float(twin.terrainHeights.compactMap { $0 }.min() ?? 0)
         let radius = Float(max(7, twin.size * 0.8 + 3))
@@ -238,8 +253,115 @@ struct TwinObjectState: Codable, Equatable {
         return spots
     }
 
-    /// Отделку поменяли — прежний рендер уже не тот: снова 3D, рендер — заново.
-    func resetLive360() { live360On = false; live360Ready = false; live360Materials = [] }
+    /// Те же пять точек для рендера 360° по граням куба: «Ракурс 1…5», вид снаружи, факты дома для ИИ.
+    func live360Points() -> [Live360Point] {
+        let facts = houseFacts
+        return live360Spots().enumerated().map { index, spot in
+            Live360Point(id: "h\(index)", title: String(format: "Ракурс %lld".tr, index + 1), eye: spot.eye, view: .exterior, facts: facts)
+        }
+    }
+
+    /// Факты дома для ИИ (по‑английски, без правил и без слов о стиле): размеры, фасад, кровля, окна, участок.
+    var houseFacts: String {
+        let xs = twin.polygon.map(\.x), zs = twin.polygon.map(\.z)
+        let width = (xs.max() ?? 0) - (xs.min() ?? 0), depth = (zs.max() ?? 0) - (zs.min() ?? 0)
+        let facade: String
+        switch look.facade {
+        case .siding: facade = "horizontal vinyl siding"
+        case .plaster: facade = "smooth insulated render (plaster) facade"
+        case .brick: facade = "facing brick with thin mortar joints"
+        case .blockhouse: facade = "block-house timber cladding (log-profile boards)"
+        }
+        let covering: String
+        switch look.covering {
+        case .metaltile: covering = "metal roof tiles"
+        case .profroof: covering = "profiled metal sheet roofing"
+        case .seam: covering = "standing-seam metal roof"
+        case .softroof: covering = "flexible bitumen shingles"
+        }
+        let roofKind: String
+        switch twin.roofKind {
+        case .gable: roofKind = "gable roof"
+        case .hip: roofKind = "hip roof"
+        case .flat: roofKind = "flat roof with a parapet"
+        case .cross: roofKind = "cross-gable roof"
+        case .complex: roofKind = "multi-pitched roof"
+        }
+        let walls = ["white", "warm beige", "light grey", "graphite", "terracotta", "olive green"]
+        let roofs = ["graphite grey (RAL 7024)", "chocolate brown (RAL 8017)", "wine red (RAL 3005)", "moss green (RAL 6005)", "grey (RAL 7004)", "oxide red (RAL 3011)"]
+        let frames = ["white", "graphite", "golden oak"]
+        let windows = twin.openings.filter { !$0.isDoor }.count, doors = twin.openings.filter(\.isDoor).count
+        let storeys = twin.floors + (twin.attic ? 1 : 0)
+        var text = String(format: "A detached private house, footprint about %.1f x %.1f m, %lld storey%@, eave height %.1f m, ridge %.1f m, %@ pitched %.0f degrees. ",
+                          width, depth, storeys, storeys == 1 ? "" : "s", twin.eave, twin.ridge, roofKind, twin.pitchDeg)
+        text += "Facade: \(walls[min(look.wallColor, walls.count - 1)]) \(facade). Roof: \(roofs[min(look.roofColor, roofs.count - 1)]) \(covering). "
+        text += "\(windows) windows and \(doors) doors with \(frames[min(look.frameColor, frames.count - 1)]) frames, clear glass. "
+        text += "The house stands on its own plot: lawn, the measured terrain and the objects of the plot exactly as in the 3D model."
+        return text
+    }
+
+    /// Готовые кубы этого дома (новые или собранные из старого рендера).
+    func setLive360(_ cubes: [String: Live360Cube], legacy: Bool) {
+        live360Cubes = cubes
+        live360Legacy = legacy
+    }
+
+    /// Один готовый куб (пока рисуются остальные — его уже можно смотреть).
+    func addLive360(_ cube: Live360Cube) {
+        if live360Legacy { live360Cubes = [:]; live360Legacy = false }
+        live360Cubes[cube.id] = cube
+    }
+
+    /// Показать точку: в 360° уже стоим — короткий переход по точной глубине; старый рендер — сразу (его не проецируем).
+    func showLive360(_ id: String) async {
+        guard let cube = live360Cubes[id], live360Current != id, !live360Hopping, viewerStore?.isHopping != true else { return }
+        let viewer = live360Viewer
+        if viewer.isActive, live360Current != nil, !live360Legacy {
+            // Переход всегда заканчивается в `cube` (не вышло собрать копии — сразу показ точки), выход из 360° посреди
+            // перехода сам обнулит `live360Current`.
+            live360Current = id
+            live360Hopping = true
+            await viewer.hop(to: cube)
+            live360Hopping = false
+        } else {
+            viewer.show(cube)
+            live360Current = id
+        }
+    }
+
+    /// «Выйти из 360°» — обратно к 3D вокруг дома, камера там же, где была.
+    func exitLive360() {
+        viewerStore?.exit()
+        live360Current = nil
+    }
+
+    /// Взгляд из точки 360°: палец ведёт картинку (влево‑вправо — поворот, вверх‑вниз — наклон), стоим на месте.
+    func lookAround(dx: CGFloat, dy: CGFloat, viewHeight: CGFloat) {
+        guard live360Current != nil else { return }
+        let fov = Float((cameraNode.camera?.fieldOfView ?? 60) * .pi / 180)
+        let k = fov / Float(max(1, viewHeight))
+        let front = cameraNode.simdWorldFront
+        var yaw = atan2(-front.x, -front.z)
+        var pitch = asin(max(-1, min(1, front.y)))
+        yaw += Float(dx) * k
+        pitch = max(-1.45, min(1.45, pitch + Float(dy) * k))
+        cameraNode.simdWorldOrientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0)) * simd_quatf(angle: pitch, axis: SIMD3<Float>(1, 0, 0))
+    }
+
+    /// Отделку или участок поменяли — прежний рендер уже не тот: снова 3D, рендер — заново.
+    func resetLive360() {
+        // Не только спрятать: убрать оверлей зрителя из сцены и отпустить его текстуры (панорамы и глубину прошлого
+        // перехода) — следующий зритель добавит свой.
+        if let viewer = viewerStore {
+            viewer.dispose()
+            // Оверлей зрителя («live360Overlay») — только у зрителя этой сцены: снимаем его целиком, текстуры уходят с ним.
+            for node in scene.rootNode.childNodes where node.name == "live360Overlay" { node.removeFromParentNode() }
+        }
+        viewerStore = nil
+        live360Current = nil
+        live360Cubes = [:]
+        live360Legacy = false
+    }
 
     init(twin: HouseTwin, look: TwinLook, stateKey: String = "") {
         self.twin = twin
@@ -255,7 +377,7 @@ struct TwinObjectState: Codable, Equatable {
         grass.roughness.contents = 1.0
         floor.materials = [grass]
         let floorNode = SCNNode(geometry: floor)
-        floorNode.name = "floor"
+        floorNode.name = "lawn" // земля участка: для эскиза ИИ — «снаружи», не пол комнаты
         scene.rootNode.addChildNode(floorNode)
         if let terrain = terrainNode() {
             let lowest = twin.terrainHeights.compactMap { $0 }.min() ?? 0
@@ -436,6 +558,8 @@ struct TwinObjectState: Codable, Equatable {
     private func objectNode(_ o: TwinObject, kind: String) -> SCNNode {
         if let asset = o.asset, let model = ImportedModels.node(asset, width: max(0.05, o.length), depth: max(0.05, o.width), height: max(0.05, o.height)) {
             model.enumerateHierarchy { node, _ in node.castsShadow = true }
+            // Загруженная модель (дерево, машина…) — по той же договорённости эскиза, что и простая.
+            Self.nameParts(model, kind: kind)
             return model
         }
         let root = SCNNode()
@@ -534,8 +658,8 @@ struct TwinObjectState: Codable, Equatable {
                 root.addChildNode(slide)
             }
         case "greenhouse":
-            let glass = color(UIColor(red: 0.85, green: 0.95, blue: 0.95, alpha: 1), roughness: 0.05, metalness: 0.1)
-            glass.transparency = 0.35
+            // Теплица — чистое стекло без бликов (ClearGlass), чуть заметнее оконного.
+            let glass = ClearGlass.material(opacity: 0.3, tint: UIColor(red: 0.75, green: 0.86, blue: 0.85, alpha: 1), doubleSided: true)
             root.addChildNode(box(l, h * 0.7, w, h * 0.35, glass, chamfer: 0))
             let top = SCNCylinder(radius: CGFloat(w / 2), height: CGFloat(l)); top.materials = [glass]
             let tn = SCNNode(geometry: top); tn.eulerAngles.z = .pi / 2; tn.position = SCNVector3(0, Float(h * 0.7), 0)
@@ -550,7 +674,36 @@ struct TwinObjectState: Codable, Equatable {
         default:
             root.addChildNode(box(l, h, w, h / 2, color(UIColor(white: 0.6, alpha: 1), roughness: 0.8)))
         }
+        Self.nameParts(root, kind: kind)
         return root
+    }
+
+    /// Имена частей предмета по договорённости эскиза (`SketchNames`): корень остаётся «obj-<id>» (выбор и перенос),
+    /// а геометрия внутри названа по роли. Деревья, кусты, клумбы, забор, дорожки и бассейн — «природа и участок»:
+    /// ИИ должен заменить шары и конусы живыми деревьями, и их рёбра не считаются выдуманной геометрией дома.
+    /// Стёкла машины и теплицы — «стекло» (отражения в них — не блики); машина и человек — предметы, не стены.
+    static func nameParts(_ root: SCNNode, kind: String) {
+        let part: String?
+        switch kind {
+        case "tree", "bush", "flowerbed", "garden": part = "tree"
+        case "fence": part = "fence"
+        case "path", "parking": part = "path"
+        case "pool": part = "terrace"
+        case "car": part = "decor-car"
+        case "person": part = "decor-person"
+        default: part = nil
+        }
+        for child in root.childNodes where child.name == nil {
+            // Стекло — прозрачное или почти зеркально гладкое (у кузова шероховатость 0,25, у стёкол 0,05).
+            let glassy = (child.geometry?.firstMaterial).map { material in
+                material.transparency < 0.99 || ((material.roughness.contents as? NSNumber)?.doubleValue ?? 1) < 0.1
+            } ?? false
+            if (kind == "car" || kind == "greenhouse"), glassy {
+                child.name = "glass"
+            } else if let part {
+                child.name = part
+            }
+        }
     }
 
     // MARK: Ракурс для фото
@@ -781,6 +934,8 @@ struct TwinObjectState: Codable, Equatable {
                 let pane = SCNPlane(width: CGFloat(max(0.1, o.width - 0.14)), height: CGFloat(max(0.1, o.height - 0.14)))
                 pane.materials = [glass]
                 let paneNode = SCNNode(geometry: pane)
+                // Стекло фасада — по договорённости эскиза: отражения неба в окнах не считаются бликами ИИ.
+                paneNode.name = "facadeGlass"
                 paneNode.position = SCNVector3(0, 0, 0.032)
                 node.addChildNode(paneNode)
                 // Импост по центру у широких окон.
@@ -857,12 +1012,20 @@ struct TwinSceneView: UIViewRepresentable {
     final class Coordinator: NSObject {
         let controller: TwinSceneController
         weak var panRecognizer: UIPanGestureRecognizer?
+        weak var lookRecognizer: UIPanGestureRecognizer?
         init(_ controller: TwinSceneController) { self.controller = controller }
+        /// В точке 360° палец осматривает вокруг (камера стоит в точке съёмки — иначе кадр ИИ «поедет»).
+        @MainActor @objc func look(_ g: UIPanGestureRecognizer) {
+            guard let view = g.view else { return }
+            let t = g.translation(in: view)
+            g.setTranslation(.zero, in: view)
+            controller.lookAround(dx: t.x, dy: t.y, viewHeight: view.bounds.height)
+        }
         /// Ведём пальцем — выбранный предмет едет по земле (рельеф или ровная земля).
         @MainActor @objc func pan(_ g: UIPanGestureRecognizer) {
             guard let view = g.view as? SCNView, let id = controller.movingObject else { return }
             let hits = view.hitTest(g.location(in: view), options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
-            guard let hit = hits.first(where: { $0.node.name == "terrain" || $0.node.name == "floor" }) else { return }
+            guard let hit = hits.first(where: { $0.node.name == "terrain" || $0.node.name == "lawn" }) else { return }
             controller.move(id, to: P2(x: Double(hit.worldCoordinates.x), z: Double(hit.worldCoordinates.z)))
         }
     }
@@ -876,6 +1039,11 @@ struct TwinSceneView: UIViewRepresentable {
         pan.isEnabled = false
         view.addGestureRecognizer(pan)
         context.coordinator.panRecognizer = pan
+        let look = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.look(_:)))
+        look.maximumNumberOfTouches = 1
+        look.isEnabled = false
+        view.addGestureRecognizer(look)
+        context.coordinator.lookRecognizer = look
         view.scene = controller.scene
         view.pointOfView = controller.cameraNode
         view.allowsCameraControl = false
@@ -894,8 +1062,11 @@ struct TwinSceneView: UIViewRepresentable {
     }
     func updateUIView(_ view: SCNView, context: Context) {
         // Пока двигаем предмет — камера стоит, палец двигает предмет.
-        controller.cameraRig.isEnabled = controller.movingObject == nil
-        context.coordinator.panRecognizer?.isEnabled = controller.movingObject != nil
+        // В точке 360° вращения вокруг дома нет: только осмотреться на месте.
+        let inside360 = controller.live360Current != nil
+        controller.cameraRig.isEnabled = controller.movingObject == nil && !inside360
+        context.coordinator.panRecognizer?.isEnabled = controller.movingObject != nil && !inside360
+        context.coordinator.lookRecognizer?.isEnabled = inside360
     }
 }
 
@@ -905,5 +1076,75 @@ extension SCNNode {
     /// (`look(at:)` без `up` берёт нынешний «верх» узла, и при смене ракурса горизонт заваливается.)
     func aim(at target: SCNVector3) {
         look(at: target, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
+    }
+}
+
+// MARK: - Старый рендер 360° дома (панорама 21:9) → куб для зрителя
+
+/// Старый рендер 360° показывается только из своей точки — как фон, без натягивания на 3D (оно и давало растяжки).
+/// Панорама 21:9 пересчитывается в шесть граней 90° (порядок и оси — CubeStitch); выше и ниже её охвата — крайний ряд.
+/// Направления — как у старой панорамы: u = 0 смотрит вдоль −Z и идёт по кругу к +X, v — сверху вниз.
+enum TwinLegacy360 {
+    static func cube(_ pano: UIImage, id: String, eye: SIMD3<Float>, face size: Int = 768) -> Live360Cube? {
+        guard let cg = pano.cgImage, cg.width > 1, cg.height > 1, let source = rgba(cg) else { return nil }
+        let w = cg.width, h = cg.height
+        let vf = 2 * Double.pi * Double(h) / Double(w)
+        var faces: [RGBAImage] = []
+        for face in 0..<6 {
+            let basis = CubeStitch.basis(face)
+            var pixels = [UInt8](repeating: 255, count: size * size * 4)
+            for y in 0..<size {
+                let fy = 1 - 2 * (Double(y) + 0.5) / Double(size)
+                for x in 0..<size {
+                    let fx = 2 * (Double(x) + 0.5) / Double(size) - 1
+                    let d = simd_normalize(basis.forward + basis.right * fx + basis.up * fy)
+                    var u = atan2(d.x, -d.z) / (2 * Double.pi)
+                    u -= floor(u)
+                    let v = max(0, min(1, 0.5 - asin(max(-1, min(1, d.y))) / vf))
+                    let sx = u * Double(w) - 0.5, sy = min(Double(h) - 1, max(0, v * Double(h) - 0.5))
+                    let x0 = Int(floor(sx)), y0 = Int(floor(sy))
+                    let ax = sx - Double(x0), ay = sy - Double(y0)
+                    let xa = (x0 % w + w) % w, xb = (x0 + 1) % w
+                    let ya = y0, yb = min(h - 1, y0 + 1)
+                    let o = (y * size + x) * 4
+                    for c in 0..<3 {
+                        let p00 = Double(source[(ya * w + xa) * 4 + c]), p10 = Double(source[(ya * w + xb) * 4 + c])
+                        let p01 = Double(source[(yb * w + xa) * 4 + c]), p11 = Double(source[(yb * w + xb) * 4 + c])
+                        let top = p00 + (p10 - p00) * ax, bottom = p01 + (p11 - p01) * ax
+                        pixels[o + c] = UInt8(max(0, min(255, (top + (bottom - top) * ay).rounded())))
+                    }
+                }
+            }
+            faces.append(RGBAImage(width: size, height: size, pixels: pixels))
+        }
+        let images = faces.compactMap(image)
+        guard images.count == 6, let equirect = image(CubeStitch.equirect(faces, width: 2048)) else { return nil }
+        // Глубины у старого рендера нет: «далеко» (64 м, как Live360.maxDepth); переходы из этой точки — без проекции.
+        let depth = [Float](repeating: 64, count: 1024 * 512)
+        return Live360Cube(id: id, eye: eye, faces: images, pano: equirect, depth: depth, verified: false)
+    }
+
+    /// RGBA8 (sRGB, без премультипликации у непрозрачной панорамы) по строкам сверху вниз.
+    static func rgba(_ image: CGImage) -> [UInt8]? {
+        let w = image.width, h = image.height
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                          space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        return drawn ? pixels : nil
+    }
+
+    static func image(_ rgba: RGBAImage) -> UIImage? {
+        guard rgba.width > 0, rgba.height > 0, rgba.pixels.count >= rgba.width * rgba.height * 4,
+              let provider = CGDataProvider(data: Data(rgba.pixels) as CFData),
+              let cg = CGImage(width: rgba.width, height: rgba.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rgba.width * 4,
+                               space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+        return UIImage(cgImage: cg)
     }
 }

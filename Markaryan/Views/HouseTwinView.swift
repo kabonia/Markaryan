@@ -78,6 +78,9 @@ struct HouseTwinView: View {
     @Environment(\.dismiss) private var dismiss
     let twin: HouseTwin
     @StateObject private var scene: TwinSceneController
+    /// Платные задачи дома живут дольше экрана (свернули — рисуют дальше): по плашке задач видно, что рендер этого дома
+    /// уже идёт, и второй такой же не запускается.
+    @ObservedObject private var taskCenter = TaskCenter.shared
     @State private var tab: Tab = .model
     // Солнце.
     @State private var day = Calendar.current.startOfDay(for: Date())
@@ -110,6 +113,18 @@ struct HouseTwinView: View {
     /// Формулы теплотехники — под «Подробнее», чтобы не пугать цифрами.
     @State private var heatDetails = false
     struct HousePhotoCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
+    /// Точки 360° с этой отделкой, которые надо (до)рисовать: куба нет или в нём грань точного 3D (по ключу рендера).
+    @State private var live360Todo: (key: String, ids: [String])?
+    /// Кадры дома последнего запуска, где ИИ исказил геометрию (вместо них точный 3D): показаны, но не сохранены
+    /// как готовый результат — «Перерисовать» рисует заново только их.
+    @State private var houseDraft: HouseDraft?
+    struct HouseDraft {
+        let key: String
+        var images: [UIImage?]
+        var exact: [Bool]
+        /// Какие кадры рисовать заново: нет кадра или вместо него точный 3D.
+        var redraw: [Int] { images.indices.filter { images[$0] == nil || (exact.indices.contains($0) && exact[$0]) } }
+    }
 
     /// Окно или дверь убраны/возвращены — двойник пересобирается.
     var onEdited: () -> Void = {}
@@ -193,19 +208,32 @@ struct HouseTwinView: View {
         .quickLookPreview($arURL)
         .fullScreenCover(item: $housePhotos) { cover in PhotoTourScreen(frames: cover.frames, map: nil, title: "Дом".tr) }
         .confirmationDialog(housePhotosQuestion, isPresented: $confirmHousePhotos, titleVisibility: .visible) {
-            Button("Сделать фотореализм") { Task { await makeHousePhotos() } }
+            if let draft = currentDraft {
+                Button("Перерисовать неточные кадры") { Task { await makeHousePhotos() } }
+                let frames = draft.images.compactMap { $0.map { PhotoTourFrame(image: $0) } }
+                if !frames.isEmpty { Button("Смотреть как есть") { housePhotos = HousePhotoCover(frames: frames) } }
+            } else {
+                Button("Сделать фотореализм") { Task { await makeHousePhotos() } }
+            }
             Button("Отмена", role: .cancel) {}
         } message: { Text("ИИ превратит три ракурса вашего дома с выбранной отделкой в фотореалистичные кадры на закате.") }
         .confirmationDialog(live360Question, isPresented: $confirmLive360, titleVisibility: .visible) {
-            Button("Сделать живой рендер 360°") { Task { await makeLive360() } }
+            if live360Partial {
+                Button(String(format: "Дорисовать ракурсы: %lld".tr, live360TodoCount)) { Task { await makeLive360() } }
+                if let first = scene.live360Points().first(where: { scene.live360Cubes[$0.id] != nil }) {
+                    Button("Смотреть готовые ракурсы") { Task { await scene.showLive360(first.id) } }
+                }
+            } else {
+                Button("Сделать живой рендер 360°") { Task { await makeLive360() } }
+            }
             Button("Отмена", role: .cancel) {}
-        } message: { Text("ИИ нарисует ваш дом с этой отделкой фотореалистично с пяти точек — со всех сторон и сверху — строго по 3D‑модели обмера. Крутите и приближайте дом: он как на рендере, ничего не гнётся. Оплата один раз.") }
+        } message: { Text("ИИ нарисует ваш дом с этой отделкой фотореалистично из пяти точек — со всех сторон и сверху, на все 360° — строго по 3D‑модели обмера; iPhone проверяет каждый кадр по линиям модели. В каждой точке можно осмотреться вокруг: ничего не гнётся и не растягивается. Оплата один раз.") }
         .overlay {
             if let p = live360Progress {
                 VStack(spacing: 14) {
                     ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
                     Text(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
-                    Text("iPhone снимает дом в 360° с пяти точек по 3D‑модели, ИИ рисует каждую фотореалистично — около минуты.")
+                    Text("iPhone снимает точные кадры дома из пяти точек по 3D‑модели, ИИ рисует каждый, iPhone сверяет геометрию — несколько минут. Можно свернуть: готовые точки сохранятся.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
                     MinimizeTaskButton { dismiss() }
                 }
@@ -234,13 +262,62 @@ struct HouseTwinView: View {
             if TwinSun.position(date: Date(), latitude: latitude, longitude: longitude).elevation < 5 { hour = 13 }
             updateSun()
         }
+        // Рендер 360° этого дома, запущенный с прошлого открытия экрана, закончился — готовые точки сразу у модели.
+        .onChange(of: live360RunningElsewhere) { _, running in
+            if !running { Task { await reloadLive360() } }
+        }
     }
 
     // MARK: Шапка — модель всегда наверху
 
-    /// Переключатель поверх модели: обычное 3D или оплаченный живой рендер.
-    private var live360Tabs: [StudioTab<Bool>] {
-        [StudioTab(false, "3D", "cube"), StudioTab(true, "Рендер 360°", "sparkles")]
+    /// Над моделью: точки съёмки 360° («Ракурс 1…5») — касание показывает точку или переходит в неё;
+    /// «Выйти из 360°» — обратно к 3D вокруг дома. Старый рендер — с предложением обновить до точного.
+    private var live360Chips: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if scene.live360Legacy, !live360Busy {
+                Button { confirmLive360 = true } label: {
+                    Label("Старый рендер 360° — обновите до точного", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule(), interactive: true)
+                }
+                .buttonStyle(.plain)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if scene.live360Current != nil {
+                        Button { Haptics.tap(); withAnimation(.snappy) { scene.exitLive360() } } label: {
+                            Label("Выйти из 360°", systemImage: "cube").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                                .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.accentGradient, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if live360Partial, !live360Busy {
+                        Button { Haptics.tap(); confirmLive360 = true } label: {
+                            Label(String(format: "Дорисовать ракурсы: %lld".tr, live360TodoCount), systemImage: "wand.and.stars")
+                                .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .glassSurface(in: Capsule(), interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    ForEach(scene.live360Points().filter { scene.live360Cubes[$0.id] != nil }, id: \.id) { point in
+                        let on = scene.live360Current == point.id
+                        Button { Haptics.tap(); Task { await scene.showLive360(point.id) } } label: {
+                            Label(point.title, systemImage: on ? "dot.circle.viewfinder" : "camera.viewfinder")
+                                .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .glassSurface(in: Capsule(), interactive: true)
+                                .overlay(Capsule().strokeBorder(on ? Theme.gold : .clear, lineWidth: 1.5))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(scene.live360Hopping)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(2)
+            }
+            .disabled(live360Progress != nil)
+        }
     }
 
     private var hero: some View {
@@ -253,7 +330,7 @@ struct HouseTwinView: View {
             HStack(spacing: 6) {
                 Image(systemName: "hand.draw")
                 // Когда справа стоит переключатель «3D / Рендер 360°», подпись убираем — иначе они наезжают друг на друга.
-                if !scene.live360Ready { Text("Крутите и приближайте пальцами") }
+                if scene.live360Current != nil { Text("Ведите пальцем — осмотритесь вокруг") } else if !scene.live360Ready { Text("Крутите и приближайте пальцами") }
             }
             .font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule()).padding(12)
@@ -272,12 +349,8 @@ struct HouseTwinView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .overlay(alignment: .bottomTrailing) {
-            if scene.live360Ready {
-                PillSegmented(selection: $scene.live360On, segments: live360Tabs.map { PillSegment($0.title, value: $0.value, icon: $0.icon) })
-                    .fixedSize()
-                    .padding(12)
-            }
+        .overlay(alignment: .bottom) {
+            if scene.live360Ready { live360Chips.padding(.horizontal, 12).padding(.bottom, 52) }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: scene.movingObject != nil)
         .overlay(alignment: .topLeading) {
@@ -380,30 +453,50 @@ struct HouseTwinView: View {
 
     @ViewBuilder private var photorealCards: some View {
         let photosReady = PhotoTourStore.exists(houseKey)
-        let photosPrice: String = photosReady ? "Готово — смотреть бесплатно".tr : housePhotosPrice
-        let livePrice: String? = scene.live360Ready ? nil : live360Price
-        Button { openHousePhotos() } label: {
-            promoCard(icon: "sparkles", title: "Фотореалистичный дом",
-                      text: "Ваш дом с этой отделкой — как рендер архитектора, на закате. Кадры и видео 4K.", price: photosPrice)
+        let photosPrice: String = currentDraft != nil || !photosReady ? housePhotosPrice : "Готово — смотреть бесплатно".tr
+        // Цена видна, пока есть что (до)рисовать: только за недостающие и неточные ракурсы.
+        let livePrice: String? = scene.live360Ready && !scene.live360Legacy && !live360Partial ? nil : live360Price
+        // Кадры или 360° этого дома уже рисуются (экран сворачивали и открыли снова) — вместо кнопки ход задачи.
+        if houseProgress == nil, taskRunning(housePhotosTaskID) {
+            TaskProgressBar(id: housePhotosTaskID)
+        } else {
+            Button { openHousePhotos() } label: {
+                promoCard(icon: "sparkles", title: "Фотореалистичный дом",
+                          text: "Ваш дом с этой отделкой — как рендер архитектора, на закате. Кадры и видео 4K.", price: photosPrice)
+            }
+            .buttonStyle(PremiumCardPressStyle())
+            .disabled(houseProgress != nil)
         }
-        .buttonStyle(PremiumCardPressStyle())
-        Button { openLive360() } label: {
-            promoCard(icon: "cube.transparent", title: "Живой рендер 360° дома", text: live360Text, price: livePrice)
+        if live360Progress == nil, taskRunning(house360TaskID) {
+            TaskProgressBar(id: house360TaskID)
+        } else {
+            Button { openLive360() } label: {
+                promoCard(icon: "cube.transparent", title: "Живой рендер 360° дома", text: live360Text, price: livePrice)
+            }
+            .buttonStyle(PremiumCardPressStyle())
+            .disabled(live360Progress != nil)
         }
-        .buttonStyle(PremiumCardPressStyle())
-        .disabled(live360Progress != nil)
         if let houseNote { Text(houseNote.tr).font(.caption).foregroundStyle(Theme.danger) }
     }
 
     private var live360Text: String {
-        scene.live360Ready
-            ? "Готово — дом наверху как на рендере, крутите со всех сторон. «3D / Рендер 360°» — на модели."
-            : "Дом со всех сторон и сверху — фотореализм прямо на 3D‑модели. Крутите и приближайте: ничего не гнётся."
+        if live360Partial {
+            let total = scene.live360Points().count
+            return String(format: "Готово ракурсов: %lld из %lld. Нажмите — дорисуем недостающие и перерисуем неточные, готовые заново не оплачиваются.".tr,
+                          total - live360TodoCount, total)
+        }
+        return scene.live360Ready && !scene.live360Legacy
+            ? "Готово — выберите ракурс над моделью и осмотритесь вокруг: фотореализм из каждой точки, строго по 3D."
+            : "Дом со всех сторон и сверху: пять точек, из каждой — фотореализм на все 360° строго по 3D‑модели. Ничего не гнётся."
     }
 
     private func openLive360() {
         Haptics.tap()
-        if scene.live360Ready { withAnimation { scene.live360On = true } } else { confirmLive360 = true }
+        if scene.live360Ready, !scene.live360Legacy, !live360Partial, let first = scene.live360Points().first(where: { scene.live360Cubes[$0.id] != nil }) {
+            Task { await scene.showLive360(first.id) }
+        } else {
+            confirmLive360 = true
+        }
     }
 
     /// Карточка платного действия: что получится и сколько стоит — цена видна до нажатия.
@@ -672,21 +765,56 @@ struct HouseTwinView: View {
         return "house-\(Int(twin.size * 100))-\(Int(twin.eave * 100))-\(l.facade.rawValue)-\(l.wallColor)-\(l.covering.rawValue)-\(l.roofColor)-\(l.frameColor)"
     }
 
+    /// Задачи на плашке: кадры дома и рендер 360° с этой отделкой (те же id, что у `LiveProgress.start` ниже).
+    private var housePhotosTaskID: String { "housephotos-" + houseKey }
+    private var house360TaskID: String { "house360-" + live360Key }
+
+    private func taskRunning(_ id: String) -> Bool { taskCenter.running.contains { $0.id == id } }
+
+    /// Рендер 360° этого дома идёт: здесь или запущен с прошлого открытия экрана (его ход — на плашке задач).
+    private var live360Busy: Bool { live360Progress != nil || taskRunning(house360TaskID) }
+
+    /// Рендер 360° этого дома идёт не здесь, а с прошлого открытия экрана.
+    private var live360RunningElsewhere: Bool { live360Progress == nil && taskRunning(house360TaskID) }
+
+    /// Неточные кадры дома с этой отделкой (последний запуск), если они есть.
+    private var currentDraft: HouseDraft? {
+        guard let houseDraft, houseDraft.key == houseKey, !houseDraft.redraw.isEmpty else { return nil }
+        return houseDraft
+    }
+
+    /// Сколько кадров нарисует следующий запуск: все ракурсы или только неточные.
+    private var housePhotosCount: Int { currentDraft?.redraw.count ?? DemoContent.houseAngles.count }
+
+    /// Наибольшее, что спишут кадры дома: кадры и запас проверочных перерисовок конвейера.
+    private var housePhotosCredits: Int? {
+        guard BillingCenter.shared.me?.enabled == true else { return nil }
+        return GeometryLockedRender.credits(frames: housePhotosCount)
+    }
+
     /// Цена кадров дома — на карточке, до нажатия (как у живого рендера 360°).
     private var housePhotosPrice: String {
-        let count = DemoContent.houseAngles.count
-        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+        let count = housePhotosCount
+        if currentDraft != nil {
+            guard let credits = housePhotosCredits else { return String(format: "Перерисовать кадров: %lld".tr, count) }
+            return String(format: "Перерисовать кадров: %lld · %lld кредитов".tr, count, credits)
+        }
+        guard let credits = housePhotosCredits else {
             return String(format: "ИИ · %lld кадра · оплата один раз".tr, count)
         }
-        return String(format: "ИИ · %lld кадра · %lld кредитов".tr, count, count * credits)
+        return String(format: "ИИ · %lld кадра · %lld кредитов".tr, count, credits)
     }
 
     private var housePhotosQuestion: String {
-        let count = DemoContent.houseAngles.count
-        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+        let count = housePhotosCount
+        if currentDraft != nil {
+            guard let credits = housePhotosCredits else { return String(format: "Перерисовать кадров: %lld".tr, count) }
+            return String(format: "Перерисовать кадров: %lld · %lld кредитов".tr, count, credits)
+        }
+        guard let credits = housePhotosCredits else {
             return String(format: "Фотореализм: %lld кадра".tr, count)
         }
-        return String(format: "Фотореализм: %lld кадра — %lld кредитов".tr, count, count * credits)
+        return String(format: "Фотореализм: %lld кадра — %lld кредитов".tr, count, credits)
     }
 
     // MARK: Живой рендер 360° дома
@@ -700,150 +828,339 @@ struct HouseTwinView: View {
         return houseKey + "-360-" + Live360Store.digest(Data((objects + "|" + added).utf8))
     }
 
-    private var live360Price: String {
-        let spots = 5
-        // Каждый ракурс — панорама 4K: с ценой по размеру задачи она дороже обычного кадра.
-        guard let credits = BillingCenter.shared.frameCredits(resolution: "4K"), BillingCenter.shared.me?.enabled == true else {
-            return String(format: "ИИ · %lld ракурсов 360° · оплата один раз".tr, spots)
+    /// Точки 360°, которые надо (до)рисовать с этой отделкой: куба нет на диске или в нём грань точного 3D
+    /// (ИИ исказил геометрию — такой ракурс не считается готовым платным результатом и перерисовывается).
+    private func live360Redraw(key: String) -> [String] {
+        scene.live360Points().map(\.id).filter { id in
+            guard Live360Store.hasV2(id, key: key), let meta = Live360Store.metaV2(id, key: key) else { return true }
+            return meta.fallback.contains(true)
         }
-        return String(format: "ИИ · %lld ракурсов 360° · %lld кредитов".tr, spots, spots * credits)
+    }
+
+    private func refreshLive360Todo() {
+        let key = live360Key
+        live360Todo = (key, live360Redraw(key: key))
+    }
+
+    /// Сколько точек осталось (до)рисовать; ещё не проверяли с этой отделкой — все.
+    private var live360TodoCount: Int {
+        if let live360Todo, live360Todo.key == live360Key { return live360Todo.ids.count }
+        return scene.live360Points().count
+    }
+
+    /// Новый рендер 360° уже есть, но не весь: часть точек не нарисована или с гранями точного 3D.
+    private var live360Partial: Bool {
+        scene.live360Ready && !scene.live360Legacy && live360TodoCount > 0
+    }
+
+    private var live360Price: String {
+        let points = scene.live360Ready && !scene.live360Legacy ? live360TodoCount : scene.live360Points().count
+        // Каждая точка — 6 граней куба по 2K с запасом на проверочные повторы (цена — всё вместе, до нажатия).
+        guard let credits = Live360V2.price(points: points), BillingCenter.shared.me?.enabled == true else {
+            return String(format: "ИИ · %lld ракурсов 360° · оплата один раз".tr, points)
+        }
+        return String(format: "ИИ · %lld ракурсов 360° · %lld кредитов".tr, points, credits)
     }
 
     private var live360Question: String { "Живой рендер 360°".tr + " · " + live360Price }
 
-    /// Уже оплаченный рендер этого дома с этой отделкой — сразу на модели.
+    /// Уже оплаченный рендер 360° этого дома с этой отделкой — сразу у модели (точки «Ракурс 1…5»).
+    /// Старый рендер (панорамы 21:9) — фоном в своих точках, без натягивания на модель, с предложением обновить.
     private func loadLive360() {
-        guard !scene.live360Ready, let device = MTLCreateSystemDefaultDevice() else { return }
-        let spots = scene.live360Spots()
-        guard Live360Store.exists(key: live360Key, spots: spots.count) else { return }
-        let shots = spots.compactMap { spot in Live360Store.load(key: live360Key, spot: spot.id).map { (result: $0, spot: spot) } }
-        guard shots.count == spots.count else { return }
-        scene.live360Materials = Live360Maker.applyMulti(shots, to: scene.live360Roots, device: device, mix: 1)
-        scene.live360Ready = true
-        scene.live360On = true
+        guard !scene.live360Ready else { return }
+        let key = live360Key
+        let points = scene.live360Points()
+        Task {
+            // Кубы читаются с диска вне главного потока — экран не замирает на открытии.
+            var cubes: [String: Live360Cube] = [:]
+            for point in points {
+                if let cube = await Live360V2.loadAsync(point.id, key: key) { cubes[point.id] = cube }
+            }
+            guard key == live360Key, !scene.live360Ready else { return }
+            if !cubes.isEmpty {
+                scene.setLive360(cubes, legacy: false)
+                refreshLive360Todo()
+                return
+            }
+            let legacy = scene.live360Spots().compactMap { spot in
+                Live360Store.load(key: key, spot: spot.id).map { (id: "h\(spot.id)", eye: spot.eye, pano: $0.pano) }
+            }
+            guard !legacy.isEmpty else { return }
+            let built = await Task.detached(priority: .userInitiated) {
+                legacy.compactMap { TwinLegacy360.cube($0.pano, id: $0.id, eye: $0.eye) }
+            }.value
+            guard key == live360Key, !scene.live360Ready, !built.isEmpty else { return }
+            scene.setLive360(Dictionary(built.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }), legacy: true)
+        }
     }
 
-    /// Пять точек: снимки 360° на iPhone (в золотой час, как кадры дома) → ИИ‑панорамы по 3 одновременно → на модель.
-    private func makeLive360() async {
-        guard let device = MTLCreateSystemDefaultDevice() else { return }
-        houseNote = nil
-        let key = live360Key, spots = scene.live360Spots()
-        live360Progress = (0, spots.count)
-        defer { live360Progress = nil; updateSun() }
-        scene.setSun(DemoContent.goldenHour)
-        scene.compass.isHidden = true
-        defer { scene.compass.isHidden = false }
-        let camera = scene.cameraNode.camera
-        var results: [Int: Live360Result] = [:]
-        var jobs: [(Live360Spot, Live360Maker.Capture)] = []
-        for spot in spots {
-            if let cached = Live360Store.load(key: key, spot: spot.id) { results[spot.id] = cached; continue }
-            if let capture = Live360Maker.capture(spot, scene: scene.scene, camera: camera, device: device) { jobs.append((spot, capture)) }
+    /// Готовые точки рендера 360° с диска (их дорисовал запуск с прошлого открытия экрана) и что осталось дорисовать.
+    private func reloadLive360() async {
+        guard live360Progress == nil else { return }
+        let key = live360Key
+        var cubes: [String: Live360Cube] = [:]
+        for point in scene.live360Points() {
+            if let cube = await Live360V2.loadAsync(point.id, key: key) { cubes[point.id] = cube }
         }
-        live360Progress = (results.count, spots.count)
-        // Ход — на плашке задач и в Dynamic Island: экран можно свернуть, «Открыть» вернёт к дому.
-        let liveID = "house360-\(key)"
-        LiveProgress.shared.start(liveID, kind: "walk", title: "Дом в 360°".tr, symbol: "house.fill",
-                                  stage: String(format: "Готово ракурсов: %lld из %lld".tr, results.count, spots.count),
-                                  steps: spots.map(\.title), expected: 90, open: reopen)
-        let finish: @MainActor (Live360Spot, Live360Maker.Capture) async -> (Int, Live360Result?, String?) = { spot, capture in
-            do { return (spot.id, try await Live360Maker.finish(capture, spot: spot, store: store, key: live360Key), nil) }
-            catch { return (spot.id, nil, error.localizedDescription) }
-        }
-        var failure: String?
-        var pending = jobs[...]
-        // «Осталось» — по настоящей скорости этого запуска (готовые из кэша в скорость не входят).
-        let started = Date()
-        let cachedCount = results.count
-        await withTaskGroup(of: (Int, Live360Result?, String?).self) { group in
-            for _ in 0..<3 { if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } } }
-            for await (id, result, error) in group {
-                if let result { results[id] = result; Live360Store.save(result, key: key, spot: id) } else if failure == nil { failure = error }
-                live360Progress = (results.count, spots.count)
-                let fresh = Double(results.count - cachedCount) / Double(max(1, jobs.count))
-                LiveProgress.shared.update(liveID, stage: String(format: "Готово ракурсов: %lld из %lld".tr, results.count, spots.count),
-                                           progress: Double(results.count) / Double(max(1, spots.count)), step: results.count,
-                                           remaining: LiveProgress.remaining(startedAt: started, progress: fresh, fallback: 90))
-                if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } }
+        guard key == live360Key, live360Progress == nil else { return }
+        if !cubes.isEmpty { scene.setLive360(cubes, legacy: false) }
+        refreshLive360Todo()
+    }
+
+    /// Один движок, зерно и опорный кадр на дом: рендер 360°, кадры дома — в одних материалах и свете.
+    /// После перезапуска опора берётся из готового: строго проверенная грань рендера 360° (`key`), смотрящая на дом
+    /// (по описанию точки на диске — без чтения всех кубов в память), или сохранённый кадр дома.
+    private func houseJob(key: String?) -> RenderJobState {
+        let job = RenderJobState.shared("house-" + houseKey)
+        var anchor: UIImage?
+        // Движок дома — тот, что нарисовал опорную грань (иначе любой сохранённой точки); движок, которого на сервере
+        // больше нет, не закрепляется — тогда движки сервера по порядку.
+        let offered = Set(store.aiCapabilities.imageEngines.map(\.id))
+        let usable = { (engine: String?) -> String? in engine.flatMap { offered.contains($0) ? $0 : nil } }
+        var engine: String?
+        if let key {
+            for point in scene.live360Points() {
+                guard let meta = Live360Store.metaV2(point.id, key: key) else { continue }
+                if engine == nil { engine = usable(meta.engine) }
+                guard meta.verified.count == 6, meta.fallback.count == 6 else { continue }
+                // Грань, которая смотрит на дом (дом — в начале координат): из четырёх боковых ближайшая к направлению на центр.
+                let toHouse = simd_normalize(SIMD3<Double>(-Double(point.eye.x), 0, -Double(point.eye.z)) + SIMD3<Double>(0, 0, 1e-9))
+                let side = [0, 1, 4, 5].max { simd_dot(CubeStitch.basis($0).forward, toHouse) < simd_dot(CubeStitch.basis($1).forward, toHouse) } ?? 5
+                guard meta.verified[side], !meta.fallback[side], let face = Live360Store.faceV2(point.id, face: side, key: key) else { continue }
+                anchor = face
+                if let own = usable(meta.engine) { engine = own }
+                break
             }
         }
-        let shots = spots.compactMap { spot in results[spot.id].map { (result: $0, spot: spot) } }
-        guard shots.count == spots.count else {
-            houseNote = failure ?? String(format: "Готово %lld из %lld ракурсов — нажмите ещё раз, дорисуем недостающие.".tr, shots.count, spots.count)
-            LiveProgress.shared.finish(liveID, stage: houseNote ?? "", failed: true, action: "Открыть".tr)
+        if anchor == nil { anchor = PhotoTourStore.load(houseKey)?.first?.image }
+        let anchors: [RenderView: UIImage] = anchor.map { [RenderView.exterior: $0] } ?? [:]
+        job.restore(engine: engine, anchors: anchors)
+        return job
+    }
+
+    /// Рендер 360° дома: из каждой точки шесть точных граней куба (100°, 1:1) → ИИ по рецепту → проверка геометрии
+    /// на iPhone → склейка в куб без растяжений. Точки — по одной (шесть граней точки и так рисуются параллельно,
+    /// а проходы эскиза 2K шести граней двух точек сразу — сотни мегабайт); готовая точка видна сразу, сбой одной не мешает
+    /// другим. Рисуются только недостающие точки и точки с гранью точного 3D; готовый куб держится в памяти с диска (JPEG),
+    /// а не полными гранями склейки.
+    private func makeLive360() async {
+        guard let device = MTLCreateSystemDefaultDevice(), live360Progress == nil else { return }
+        let key = live360Key
+        let liveID = "house360-\(key)"
+        // Тот же рендер уже идёт (экран свернули и открыли снова): второй запуск рисовал бы и списывал те же точки дважды.
+        guard !taskRunning(liveID) else {
+            houseNote = "Рендер 360° дома уже идёт — ход на плашке задач."
             return
         }
-        LiveProgress.shared.finish(liveID, stage: "Дом в 360° готов — крутите со всех сторон".tr, action: "Открыть".tr)
-        scene.live360Materials = Live360Maker.applyMulti(shots, to: scene.live360Roots, device: device, mix: 1)
-        scene.live360Ready = true
-        scene.live360On = true
-        store.registerMeaningfulAction()
-        Haptics.success()
+        houseNote = nil
+        let points = scene.live360Points()
+        // Занято сразу, до первого ожидания (чтения готовых кубов): повторное нажатие в это время второй запуск не начнёт.
+        live360Progress = (0, points.count)
+        defer { live360Progress = nil; updateSun() }
+        var cubes: [String: Live360Cube] = [:]
+        for point in points {
+            if let cube = await Live360V2.loadAsync(point.id, key: key) { cubes[point.id] = cube }
+        }
+        let redraw = Set(live360Redraw(key: key))
+        let missing = points.filter { redraw.contains($0.id) }
+        // Пока снимаем грани, 3D должно быть на месте: выходим из точки 360° и прячем точки до конца.
+        scene.exitLive360()
+        if !cubes.isEmpty { scene.setLive360(cubes, legacy: false) }
+        var done = points.count - missing.count
+        live360Progress = (done, points.count)
+        var failure: String?
+        if !missing.isEmpty {
+            scene.setSun(DemoContent.goldenHour)
+            let job = houseJob(key: key)
+            // Свой запуск: перерисовки — из запаса ровно этой задачи (кадры дома, начатые рядом, его не подменят).
+            let run = job.begin(frames: 6 * missing.count)
+            // Метка запуска в ключах запросов: «Дорисовать ракурсы» не получит из кэша сервера прежние (отвергнутые)
+            // грани; повтор после обрыва внутри запуска — тот же ключ, без второй оплаты.
+            let nonce = String(UUID().uuidString.prefix(6))
+            let recipe: RenderRecipe = {
+                var own = RenderRecipe(feature: .house360, view: .exterior, fov: Live360V2.faceFOV, aspect: "1:1")
+                own.light = .golden
+                own.outside = .sketch
+                return own
+            }()
+            let rig = SketchRig(scene: scene.scene, device: device)
+            let compass = scene.compass
+            // Ход — на плашке задач и в Dynamic Island: экран можно свернуть, «Открыть» вернёт к дому.
+            LiveProgress.shared.start(liveID, kind: "walk", title: "Дом в 360°".tr, symbol: "house.fill",
+                                      stage: String(format: "Готово ракурсов: %lld из %lld".tr, done, points.count),
+                                      steps: points.map(\.title), expected: Double(90 * missing.count), open: reopen)
+            let started = Date()
+            var finished = 0
+            for point in missing {
+                do {
+                    let cube = try await Live360V2.make(point, scene: scene.scene, rig: rig, key: key, job: job, app: store, recipe: recipe,
+                                                        hidden: [compass], run: run, nonce: nonce, report: { _ in })
+                    // Куб уже сохранён (очередь хранилища последовательная): в памяти — копия с диска, а не полные грани склейки.
+                    // Чтение ждёт записи на очереди хранилища, но не на главном потоке.
+                    let stored = await Live360V2.loadAsync(point.id, key: key) ?? cube
+                    cubes[point.id] = stored
+                    scene.addLive360(stored)
+                    if !(Live360Store.metaV2(point.id, key: key)?.fallback.contains(true) ?? false) { done += 1 }
+                } catch {
+                    if failure == nil { failure = error.localizedDescription }
+                    // «Остановить» на плашке или уход с экрана — остальные точки не начинаем.
+                    if error is CancellationError || (error as? RenderStop) == .cancelled { break }
+                }
+                finished += 1
+                live360Progress = (done, points.count)
+                let fresh = Double(finished) / Double(max(1, missing.count))
+                LiveProgress.shared.update(liveID, stage: String(format: "Готово ракурсов: %lld из %lld".tr, done, points.count),
+                                           progress: Double(done) / Double(max(1, points.count)), step: done,
+                                           remaining: LiveProgress.remaining(startedAt: started, progress: fresh, fallback: 90))
+            }
+            refreshLive360Todo()
+            let left = live360TodoCount
+            // Точный 3D вместо грани — только там, где ИИ исказил геометрию (по описанию точки), а не где грань прошла
+            // проверку с допуском: те показываются как фото, но без пометки «строго проверено».
+            let metas = points.compactMap { Live360Store.metaV2($0.id, key: key) }
+            let exactPoints = metas.filter { $0.fallback.contains(true) }.count
+            let softPoints = metas.filter { !$0.fallback.contains(true) && $0.verified.contains(false) }.count
+            let saved = points.filter { Live360Store.hasV2($0.id, key: key) }.count
+            if saved == points.count {
+                if exactPoints > 0 {
+                    houseNote = GeometryLockedRender.fallbackNote.tr + " " +
+                        String(format: "Таких ракурсов: %lld — нажмите «Дорисовать ракурсы», перерисуем только их.".tr, exactPoints)
+                } else if softPoints > 0 {
+                    houseNote = String(format: "На %lld ракурсах ИИ совпал с моделью в пределах допуска, без строгой проверки.".tr, softPoints)
+                }
+                LiveProgress.shared.finish(liveID, stage: exactPoints > 0 ? GeometryLockedRender.fallbackNote.tr : "Дом в 360° готов — осмотритесь из каждой точки".tr,
+                                           action: "Открыть".tr)
+            } else {
+                houseNote = failure ?? String(format: "Готово %lld из %lld ракурсов — нажмите ещё раз, дорисуем недостающие.".tr, points.count - left, points.count)
+                LiveProgress.shared.finish(liveID, stage: houseNote ?? "", failed: true, action: "Открыть".tr)
+            }
+        } else {
+            refreshLive360Todo()
+        }
+        guard !cubes.isEmpty else { return }
+        live360Progress = nil
+        updateSun()
+        if let first = points.first(where: { cubes[$0.id] != nil }) { await scene.showLive360(first.id) }
+        if live360TodoCount == 0 {
+            store.registerMeaningfulAction()
+            Haptics.success()
+        }
     }
 
     private func openHousePhotos() {
-        if let cached = PhotoTourStore.load(houseKey) { housePhotos = HousePhotoCover(frames: cached) } else { confirmHousePhotos = true }
+        if currentDraft != nil {
+            confirmHousePhotos = true
+        } else if let cached = PhotoTourStore.load(houseKey) {
+            housePhotos = HousePhotoCover(frames: cached)
+        } else {
+            confirmHousePhotos = true
+        }
     }
 
-    /// Три ракурса в золотой час из 3D двойника → ИИ‑фотореализм. Кадры сохраняются — повторный просмотр бесплатный.
+    /// Три ракурса в золотой час из 3D двойника → точные проходы (кадр, линии, глубина, классы) → общий геометрически
+    /// точный конвейер: ИИ меняет только материалы и свет, iPhone сверяет линии, искажённый кадр перерисовывается,
+    /// не вышло — точный 3D‑кадр с пометкой. Опора и движок — общие с рендером 360° этого дома. Повторный просмотр бесплатный.
+    /// Готовым (бесплатный повторный просмотр) сохраняется только набор без точных 3D‑кадров; иначе кадры показываются,
+    /// а «Перерисовать» рисует заново только неточные — со свежим ключом запроса (не прошлый ответ из кэша сервера).
     private func makeHousePhotos() async {
-        guard let device = MTLCreateSystemDefaultDevice() else { return }
-        houseNote = nil
+        guard let device = MTLCreateSystemDefaultDevice(), houseProgress == nil else { return }
         let angles = DemoContent.houseAngles
-        houseProgress = (0, angles.count)
+        let key = houseKey
+        let liveID = "housephotos-\(key)"
+        // Те же кадры уже рисуются (экран свернули и открыли снова) — второй запуск списал бы их дважды.
+        guard !taskRunning(liveID) else {
+            houseNote = "Кадры дома уже рисуются — ход на плашке задач."
+            return
+        }
+        houseNote = nil
+        var images: [UIImage?] = Array(repeating: nil, count: angles.count)
+        var exactFrames = Array(repeating: false, count: angles.count)
+        var todo = Array(angles.indices)
+        if let draft = currentDraft, draft.images.count == angles.count {
+            images = draft.images
+            exactFrames = draft.exact.count == angles.count ? draft.exact : exactFrames
+            todo = draft.redraw
+        }
+        houseProgress = (0, todo.count)
         defer { houseProgress = nil; updateSun() }
+        scene.exitLive360()
         let shooter = SCNNode()
         shooter.camera = (scene.cameraNode.camera?.copy() as? SCNCamera) ?? SCNCamera()
         scene.scene.rootNode.addChildNode(shooter)
         defer { shooter.removeFromParentNode() }
-        let renderer = SCNRenderer(device: device, options: nil)
-        renderer.scene = scene.scene
-        renderer.pointOfView = shooter
-        scene.compass.isHidden = true
-        defer { scene.compass.isHidden = false }
+        let rig = SketchRig(scene: scene.scene, device: device)
         // Ракурсы снимаются по очереди (одна сцена), рисуются — все сразу: по одному было втрое дольше.
-        var bases: [UIImage] = []
-        for angle in angles {
+        var sketches: [(index: Int, sketch: SketchPasses)] = []
+        for index in todo {
             scene.setSun(DemoContent.goldenHour)
-            scene.frameHouse(shooter, angle: angle)
-            bases.append(renderer.snapshot(atTime: 0, with: CGSize(width: 1536, height: 1152), antialiasingMode: .multisampling4X))
+            scene.frameHouse(shooter, angle: angles[index])
+            // Кадры SceneKit снимаются до первого ожидания (солнце и камера — этого ракурса), разбор — вне главного потока.
+            if let passes = await LockedShots.captureAsync(rig: rig, scene: scene.scene, from: shooter, size: CGSize(width: 2048, height: 1536),
+                                                           interior: false, hidden: [scene.compass]) {
+                sketches.append((index, passes))
+            }
         }
-        let key = houseKey
-        var images = [UIImage?](repeating: nil, count: bases.count)
+        guard let firstSketch = sketches.first?.sketch else { houseNote = "Не удалось снять 3D для рендера."; return }
+        let facts = scene.houseFacts
+        let job = houseJob(key: scene.live360Legacy ? nil : live360Key)
+        // Свой запуск: рендер 360° дома, начатый рядом, не тратит и не подменяет запас перерисовок этих кадров.
+        let photosRun = job.begin(frames: sketches.count)
+        var recipe = RenderRecipe(feature: .housePhotos, view: .exterior, fov: firstSketch.fov, aspect: "4:3")
+        recipe.light = .golden
+        recipe.outside = .sketch
+        // Метка запуска: «Перерисовать» — новые кадры, а не прошлые (искажённые) из трёхчасового кэша сервера.
+        let run = String(UUID().uuidString.prefix(6))
         var failure: String?
-        let liveID = "housephotos-\(key)"
         LiveProgress.shared.start(liveID, kind: "walk", title: "Фотореализм дома".tr, symbol: "photo.fill",
-                                  stage: String(format: "Готово кадров: %lld из %lld".tr, 0, bases.count), expected: 60, open: reopen)
+                                  stage: String(format: "Готово кадров: %lld из %lld".tr, 0, sketches.count), expected: 60, open: reopen)
         let started = Date()
-        await withTaskGroup(of: (Int, UIImage?, String?).self) { group in
-            for (index, base) in bases.enumerated() {
+        var finished = 0
+        await withTaskGroup(of: (Int, UIImage?, Bool, String?).self) { group in
+            for (index, sketch) in sketches {
+                let asked: RenderRecipe = { var own = recipe; own.fov = sketch.fov; return own }()
                 group.addTask { @MainActor in
                     do {
-                        let image = try await RenderRetry.run {
-                            try await store.photorealRender(base, prompt: PhotoTourStore.exteriorPrompt, library: .walks, requestKey: "house:\(key):\(index)").image
-                        }
-                        return (index, image, nil)
-                    } catch { return (index, nil, error.localizedDescription) }
+                        let result = try await LockedShots.render(sketch, recipe: asked, facts: facts, requestKey: "house:\(key):\(index)-\(run)",
+                                                                  library: .walks, useAnchor: true, job: job, store: store, run: photosRun)
+                        return (index, result.image, result.fallback, nil)
+                    } catch { return (index, nil, false, error.localizedDescription) }
                 }
             }
-            for await (index, image, error) in group {
-                images[index] = image
-                if image == nil, failure == nil { failure = error }
-                houseProgress = (images.compactMap { $0 }.count, angles.count)
-                let done = images.compactMap { $0 }.count
-                let progress = Double(done) / Double(max(1, angles.count))
-                LiveProgress.shared.update(liveID, stage: String(format: "Готово кадров: %lld из %lld".tr, done, angles.count),
-                                           progress: progress, step: done,
+            for await (index, image, fallback, error) in group {
+                if let image {
+                    images[index] = image
+                    exactFrames[index] = fallback
+                } else if failure == nil {
+                    failure = error
+                }
+                finished += 1
+                houseProgress = (finished, sketches.count)
+                let progress = Double(finished) / Double(max(1, sketches.count))
+                LiveProgress.shared.update(liveID, stage: String(format: "Готово кадров: %lld из %lld".tr, finished, sketches.count),
+                                           progress: progress, step: finished,
                                            remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: 60))
             }
         }
         let frames = images.compactMap { $0.map { PhotoTourFrame(image: $0) } }
-        if let failure { houseNote = failure }
-        LiveProgress.shared.finish(liveID, stage: frames.isEmpty ? (failure ?? "Не получилось нарисовать кадры.".tr) : "Кадры дома готовы".tr,
-                                   failed: frames.count < angles.count, action: "Открыть".tr)
+        let exact = exactFrames.indices.filter { exactFrames[$0] && images[$0] != nil }.count
+        let complete = frames.count == angles.count && exact == 0
+        if complete {
+            // Все кадры — фото с проверенной геометрией: готовый результат, повторный просмотр бесплатный.
+            PhotoTourStore.save(frames, key: key)
+            houseDraft = nil
+        } else {
+            houseDraft = frames.isEmpty ? nil : HouseDraft(key: key, images: images, exact: exactFrames)
+        }
+        if let failure {
+            houseNote = failure
+        } else if exact > 0 {
+            houseNote = GeometryLockedRender.fallbackNote.tr + " " + "Нажмите «Фотореалистичный дом» — перерисуем только эти кадры.".tr
+        }
+        LiveProgress.shared.finish(liveID, stage: frames.isEmpty ? (failure ?? "Не получилось нарисовать кадры.".tr)
+                                       : (exact > 0 ? GeometryLockedRender.fallbackNote.tr : "Кадры дома готовы".tr),
+                                   failed: !complete, action: "Открыть".tr)
         if frames.isEmpty { return }
-        if frames.count == angles.count { PhotoTourStore.save(frames, key: houseKey) }
-        Haptics.success()
+        if complete { Haptics.success() } else { Haptics.warning() }
         housePhotos = HousePhotoCover(frames: frames)
     }
 

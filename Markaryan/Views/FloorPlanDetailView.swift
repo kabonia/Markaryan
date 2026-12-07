@@ -613,7 +613,7 @@ struct FloorPlanDetailView: View {
             }
             .buttonStyle(PremiumPressStyle())
             .disabled(blocked)
-            if paid { PresentationPriceNote() }
+            if paid { PresentationPriceNote(frames: min(4, Room3DBuilder.interiorShots(plan: plan, proposal: proposal).count)) }
             if busy {
                 Text("Не закрывайте экран — готовые кадры появятся здесь по одному.")
                     .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -847,14 +847,14 @@ struct FloorPlanDetailView: View {
 
         progressText = "Готовим сцену по скану…"
         await store.refreshAICapabilities()
-        // The exact model is only a reference for the AI: the person gets photorealistic pictures, never the model itself.
-        // Four views, as a design studio delivers: from the entrance and from the other corners.
+        // The exact model is the ground truth for the AI: four views, as a design studio delivers — from the entrance and
+        // from the other corners. Each is an exact sketch (picture, lines, depth, surface classes) of the scene with the
+        // lived-in decor built in 3D, so the AI only adds materials and light; the iPhone checks the lines of every answer.
         let shots = Array(Room3DBuilder.interiorShots(plan: plan, proposal: proposal).prefix(4))
-        // Exact interior renders with auto-exposure; burnt-out or black frames are thrown away.
-        var exact: [(title: String, image: UIImage)] = []
+        var exact: [(title: String, sketch: SketchPasses)] = []
         for shot in shots {
-            if let image = Room3DBuilder.snapshot(plan: plan, proposal: proposal, mode: .interior, shot: shot, size: CGSize(width: 2048, height: 1536)), RenderQuality.isUsable(image) {
-                exact.append((title: shot.title, image: image))
+            if let sketch = await LockedShots.roomAsync(plan: plan, proposal: proposal, shot: shot), RenderQuality.isUsable(sketch.beauty) {
+                exact.append((title: shot.title, sketch: sketch))
             }
         }
         // Названия мебели по‑английски — словарём на iPhone (без лишнего запроса к ИИ, минус 5–15 секунд);
@@ -864,39 +864,57 @@ struct FloorPlanDetailView: View {
             let names = proposal.furniture.filter { $0.model != "hiddenlight" }.map(\.name).joined(separator: ", ")
             if !names.isEmpty { items = await store.englishPrompt(names) }
         }
-        let references = exact.map { $0.image }
-        var photoPrompt = Room3DBuilder.photoPrompt(proposal: proposal, itemsEnglish: items, plan: plan)
-        if let style = DesignStyle.named(proposal.style) {
-            photoPrompt += " The whole room follows the chosen style down to the smallest detail — finishes, furniture design, fabrics, fittings, lighting and decor: \(style.english)."
-        }
+        let sceneFacts = Room3DBuilder.facts(plan: plan, proposal: proposal)
+        let facts = items.isEmpty ? sceneFacts : sceneFacts + " Furniture in the room: \(items)."
+        let recipe: RenderRecipe = {
+            var own = RenderRecipe(feature: .design, view: .interior, fov: exact.first?.sketch.fov ?? 74, aspect: "4:3")
+            own.light = .day
+            own.outside = .plain
+            own.style = LockedShots.style(proposal)
+            return own
+        }()
 
         progressText = exact.isEmpty ? "Собираем PDF‑презентацию…" : "ИИ делает фотореализм по точной модели… 1–2 мин"
         let samples = await materials.preparedForRender(store)
-        // Четыре фото одновременно; каждое готовое — сразу на экране и в Dynamic Island.
-        let prompt = photoPrompt
         let liveID = "design-\(original.id.uuidString)"
         livePhotos = []
         if !exact.isEmpty {
             LiveProgress.shared.start(liveID, kind: "render", title: "Дизайн‑презентация".tr, symbol: "wand.and.stars",
                                       stage: "ИИ рисует фото комнаты…".tr, steps: exact.map { $0.title }, expected: 90)
         }
-        var photos = Array(repeating: PhotoOutcome(), count: 4)
+        // Один движок, одно зерно и один опорный кадр на все четыре фото: одни и те же материалы с каждого ракурса.
+        // Первый кадр рисуется сам по себе (он задаёт движок и опору), остальные три — одновременно, уже по нему.
+        let job = RenderJobState.shared("design-" + original.id.uuidString)
+        // Своя метка у каждой сборки: «Обновить рендер» и сборка после правки отделки — новые кадры, а не прошлые
+        // (возможно, искажённые) из трёхчасового кэша сервера. Повторы внутри сборки идут с тем же ключом и суффиксом :aN.
+        let run = String(UUID().uuidString.prefix(6))
+        // Каждая сборка — заново: после правки отделки или мебели старый опорный кадр и движок тянули бы ИИ
+        // к прежним материалам. Опору этой презентации задаёт её же первый кадр.
+        job.reset()
+        job.begin(frames: exact.count)
+        var photos = Array(repeating: PhotoOutcome(), count: exact.count)
         let started = Date()
-        await withTaskGroup(of: (Int, PhotoOutcome).self) { group in
-            for index in 0..<4 {
-                let reference = references.count > index ? references[index] : nil
-                group.addTask { (index, await verifiedPhoto(reference, prompt: prompt, samples: samples)) }
-            }
-            for await (index, outcome) in group {
-                photos[index] = outcome
-                if let image = outcome.image { withAnimation(.snappy) { livePhotos.append(image) } }
-                let done = photos.filter { $0.image != nil }.count
-                if !exact.isEmpty {
-                    progressText = String(format: "Готово фото: %lld из %lld…".tr, done, exact.count)
-                    let progress = Double(done) / Double(exact.count)
-                    LiveProgress.shared.update(liveID, stage: String(format: "Готово фото: %lld из %lld".tr, done, exact.count), progress: progress, step: done,
-                                               remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: 60))
+        let id = original.id
+        let report: (Int, PhotoOutcome) -> Void = { index, outcome in
+            photos[index] = outcome
+            if let image = outcome.image { withAnimation(.snappy) { livePhotos.append(image) } }
+            let done = photos.filter { $0.image != nil }.count
+            progressText = String(format: "Готово фото: %lld из %lld…".tr, done, exact.count)
+            let progress = Double(done) / Double(max(1, exact.count))
+            LiveProgress.shared.update(liveID, stage: String(format: "Готово фото: %lld из %lld".tr, done, exact.count), progress: progress, step: done,
+                                       remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: 60))
+        }
+        if let first = exact.first {
+            report(0, await lockedPhoto(first.sketch, index: 0, recipe: recipe, facts: facts, samples: samples, id: id, run: run, job: job))
+        }
+        if exact.count > 1 {
+            await withTaskGroup(of: (Int, PhotoOutcome).self) { group in
+                for index in 1..<exact.count {
+                    let sketch = exact[index].sketch
+                    let asked: RenderRecipe = { var own = recipe; own.fov = sketch.fov; return own }()
+                    group.addTask { (index, await lockedPhoto(sketch, index: index, recipe: asked, facts: facts, samples: samples, id: id, run: run, job: job)) }
                 }
+                for await (index, outcome) in group { report(index, outcome) }
             }
         }
         if !exact.isEmpty {
@@ -906,12 +924,16 @@ struct FloorPlanDetailView: View {
 
         var interiors: [(title: String, image: UIImage)] = []
         for (index, item) in exact.enumerated() {
-            if let image = photos[index].image {
-                let note = photos[index].approximate ? ", пропорции ≈ скану" : ""
-                interiors.append((title: "\(item.title) · фотореализм (\(photos[index].title)\(note))", image: image))
+            guard let image = photos[index].image else { continue }
+            // Подписи собираются по ключам каталога: склеенная интерполяцией строка не нашлась бы при показе (`title.tr`).
+            if photos[index].exact {
+                interiors.append((title: String(format: "%@ · точный 3D‑кадр".tr, item.title.tr), image: image))
+            } else {
+                let note = photos[index].approximate ? ", пропорции ≈ скану".tr : ""
+                interiors.append((title: String(format: "%@ · фотореализм (%@%@)".tr, item.title.tr, photos[index].title, note), image: image))
             }
         }
-        let rejected = exact.indices.filter { photos[$0].image == nil && photos[$0].rejected }.count
+        let rejected = exact.indices.filter { photos[$0].rejected }.count
         let failures = exact.indices.compactMap { photos[$0].image == nil ? photos[$0].failure : nil }
 
         progressText = "Собираем PDF‑презентацию…"
@@ -935,16 +957,15 @@ struct FloorPlanDetailView: View {
             } else if let failure = failures.first, store.photorealAvailable {
                 error = "ИИ не нарисовал \(failures.count) из \(exact.count) фото: \(failure) Нажмите «Обновить», чтобы попробовать ещё раз."
             } else if rejected > 0 && store.photorealAvailable {
-                error = "ИИ исказил стены или окна на \(rejected) из \(exact.count) фото — эти кадры не вошли в презентацию. Нажмите «Обновить рендер» ещё раз или выберите другую модель рендера на шаге «Дизайн»."
+                error = String(format: "ИИ исказил геометрию на %lld из %lld фото — вместо них в презентации точные 3D‑кадры. Нажмите «Обновить рендер» ещё раз или выберите другую модель рендера на шаге «Дизайн».".tr, rejected, exact.count)
             }
             Haptics.success()
             modelURL = pdf
         } catch { self.error = "Не удалось собрать PDF: \(error.localizedDescription)" }
     }
 
-    /// Photoreal version of one exact render: the server's engine (the next one if it fails), checked against the render
-    /// (geometry and exposure). One more try if the check fails; nil — the exact 3D model goes into the presentation instead.
-    /// What happened to one AI frame: the photo (strict or close geometry) or why there is none.
+    /// What happened to one AI frame: the photo (strict or close geometry), the exact 3D frame instead of a distorted one,
+    /// or why there is none.
     struct PhotoOutcome {
         var image: UIImage?
         var title = ""
@@ -952,35 +973,35 @@ struct FloorPlanDetailView: View {
         var approximate = false
         /// The AI did not answer (the message of the last error).
         var failure: String?
-        /// The AI answered, but the geometry or the exposure did not pass.
+        /// The AI answered, but the geometry did not pass even after the fix retries.
         var rejected = false
+        /// `image` is the exact 3D frame (the pipeline's fallback), not a photo.
+        var exact = false
     }
 
-    private func verifiedPhoto(_ reference: UIImage?, prompt: String, samples: [MaterialReference] = []) async -> PhotoOutcome {
-        guard let reference, store.photorealAvailable else { return PhotoOutcome() }
-        var outcome = PhotoOutcome()
-        var best: (image: UIImage, title: String, score: Double)?
-        for _ in 0..<2 {
-            let rendered: RenderedImage
-            do { rendered = try await store.photorealRender(reference, prompt: prompt, references: samples) }
-            catch { outcome.failure = error.localizedDescription; continue }
-            outcome.failure = nil
-            guard RenderQuality.isUsable(rendered.image) else { outcome.rejected = true; continue }
-            let score = GeometryCheck.score(reference: reference, candidate: rendered.image)
-            if score >= GeometryCheck.threshold {
-                store.track("photo_accepted")
-                return PhotoOutcome(image: rendered.image, title: rendered.title)
+    /// One presentation photo through the shared geometry-locked pipeline: recipe on the server, the engine, seed and
+    /// anchor shared by the four shots, the lines checked on the iPhone, fix retries; the exact 3D frame if the AI distorts.
+    private func lockedPhoto(_ sketch: SketchPasses, index: Int, recipe: RenderRecipe, facts: String, samples: [MaterialReference],
+                             id: UUID, run: String, job: RenderJobState) async -> PhotoOutcome {
+        guard store.photorealAvailable else { return PhotoOutcome() }
+        do {
+            // parts[1] — задача (плашка и «Остановить»), кадр — номер с меткой сборки («2-a1b2c3»).
+            let result = try await LockedShots.render(sketch, recipe: recipe, facts: facts, products: samples, requestKey: "design:\(id.uuidString):\(index)-\(run)",
+                                                      library: .renders, useAnchor: true, job: job, store: store)
+            if result.fallback {
+                store.track("geometry_rejected")
+                return PhotoOutcome(image: result.image, title: "", approximate: false, failure: nil, rejected: true, exact: true)
             }
-            store.track("geometry_rejected")
-            outcome.rejected = true
-            if score > (best?.score ?? 0) { best = (rendered.image, rendered.title, score) }
+            store.track(result.verified ? "photo_accepted" : "photo_accepted_soft")
+            return PhotoOutcome(image: result.image, title: engineTitle(result.engine), approximate: !result.verified)
+        } catch {
+            return PhotoOutcome(failure: error.localizedDescription)
         }
-        // Close enough: better a photoreal frame with a note than none.
-        if let best, best.score >= GeometryCheck.softThreshold {
-            store.track("photo_accepted_soft")
-            return PhotoOutcome(image: best.image, title: best.title, approximate: true)
-        }
-        return outcome
+    }
+
+    private func engineTitle(_ id: String?) -> String {
+        guard let id else { return "" }
+        return store.imageEngines.first { $0.id == id }?.title ?? id
     }
 
     /// The presentation saved with the selected concept (PDF and pictures on the iPhone).
@@ -1005,30 +1026,56 @@ struct FloorPlanDetailView: View {
         await store.refreshAICapabilities()
         let proposal = original.placed(in: plan)
         guard let shot = Room3DBuilder.interiorShots(plan: plan, proposal: proposal).first,
-              let reference = Room3DBuilder.snapshot(plan: plan, proposal: proposal, mode: .interior, shot: shot, size: CGSize(width: 2048, height: 1536)) else {
+              let sketch = await LockedShots.roomAsync(plan: plan, proposal: proposal, shot: shot) else {
             error = "Не удалось построить кадр 3D‑модели для сравнения."
             return
         }
-        let prompt = Room3DBuilder.photoPrompt(proposal: proposal, itemsEnglish: OfflineDesigner.englishNames(proposal.furniture), plan: plan)
+        // The same recipe as the presentation; each engine answers alone (no hedge, no retries) and is scored by the
+        // same on-device verifier: line recall, invented structure and glare against the exact sketch.
+        let recipe: RenderRecipe = {
+            var own = RenderRecipe(feature: .design, view: .interior, fov: sketch.fov, aspect: "4:3")
+            own.light = .day
+            own.outside = .plain
+            own.style = LockedShots.style(proposal)
+            return own
+        }()
+        let facts = Room3DBuilder.facts(plan: plan, proposal: proposal)
         let engines = store.imageEngines
         let results = await withTaskGroup(of: EngineComparison.Result.self) { group -> [EngineComparison.Result] in
             for engine in engines {
-                group.addTask { await renderForComparison(engine, reference: reference, prompt: prompt) }
+                group.addTask { await renderForComparison(engine, sketch: sketch, recipe: recipe, facts: facts) }
             }
             var collected: [EngineComparison.Result] = []
             for await result in group { collected.append(result) }
             return collected
         }
         store.track("engine_comparison")
-        comparison = EngineComparison(reference: reference, results: engines.compactMap { engine in results.first { $0.id == engine.id } })
+        comparison = EngineComparison(reference: sketch.beauty, results: engines.compactMap { engine in results.first { $0.id == engine.id } })
     }
 
-    private func renderForComparison(_ engine: ImageEngine, reference: UIImage, prompt: String) async -> EngineComparison.Result {
+    /// One engine on the exact sketch. `score` is the share of the sketch's lines found in the answer (as a percentage
+    /// in the comparison sheet); below the presentation threshold when the verifier rejects the frame for any reason.
+    private func renderForComparison(_ engine: ImageEngine, sketch: SketchPasses, recipe: RenderRecipe, facts: String) async -> EngineComparison.Result {
         let started = Date()
         do {
-            let rendered = try await store.photorealRender(reference, prompt: prompt, engine: engine.id)
-            let score = GeometryCheck.score(reference: reference, candidate: rendered.image)
-            return EngineComparison.Result(id: engine.id, title: engine.title, image: rendered.image, score: score, seconds: Date().timeIntervalSince(started), error: nil)
+            let lines: [(role: RenderRole, image: UIImage)] = sketch.lines.map { [(role: RenderRole.lines, image: $0)] } ?? []
+            let rendered = try await store.recipeRender(sketch.beauty, recipe: recipe, facts: facts, references: lines, engine: engine.id)
+            let size = CGSize(width: sketch.beauty.size.width * sketch.beauty.scale, height: sketch.beauty.size.height * sketch.beauty.scale)
+            var title = engine.title
+            var score: Double?
+            // Перерисовка ответа в размер эскиза, серая карта и проверка — вне главного потока (по кадру на каждый движок).
+            let reference = sketch.reference, sketchGray = sketch.sketchGray, classes = sketch.classes, image = rendered.image
+            let measured = await Task.detached(priority: .userInitiated) { () -> RenderScore? in
+                RenderSketch.gray(LockedShots.filled(image, size: size)).map {
+                    RenderVerifier.score(reference: reference, sketch: sketchGray, candidate: $0, classes: classes, checkOutside: false)
+                }
+            }.value
+            if let check = measured {
+                let passed = RenderVerifier.passes(check)
+                score = passed ? max(check.recall, GeometryCheck.threshold) : min(check.recall, GeometryCheck.threshold - 0.01)
+                title += String(format: " · recall %.0f%% · invented %.1f%% · glare %.2f%%", check.recall * 100, check.invented * 100, check.glare * 100)
+            }
+            return EngineComparison.Result(id: engine.id, title: title, image: rendered.image, score: score, seconds: Date().timeIntervalSince(started), error: nil)
         } catch {
             return EngineComparison.Result(id: engine.id, title: engine.title, image: nil, score: nil, seconds: Date().timeIntervalSince(started), error: error.localizedDescription)
         }
@@ -1079,15 +1126,18 @@ struct FloorPlanDetailView: View {
 }
 
 /// Под «Создать 4 рендера и PDF»: сколько кадров и сколько это стоит — до нажатия.
+/// Цена — наибольшее, что может списать задача: кадры и запас проверочных перерисовок (больше не списывается).
 /// При выключенной оплате ничего не показывает (как `PaidNote`).
 private struct PresentationPriceNote: View {
+    /// Сколько кадров нарисует презентация (ракурсов комнаты, не больше 4).
+    let frames: Int
     @ObservedObject private var billing = BillingCenter.shared
 
     var body: some View {
-        if let frame = billing.frameCredits() {
+        if frames > 0, billing.frameCredits() != nil, let credits = GeometryLockedRender.credits(frames: frames) {
             HStack(spacing: 6) {
-                Text("4 кадра — около").font(.caption).foregroundStyle(Theme.muted)
-                CreditTag(credits: frame * 4)
+                Text(String(format: "Кадров: %lld — не больше".tr, frames)).font(.caption).foregroundStyle(Theme.muted)
+                CreditTag(credits: credits)
             }
         }
     }

@@ -170,3 +170,105 @@ struct HouseStack {
         return low + (high - low) * min(1, max(0, t)) + Self.eye
     }
 }
+
+// MARK: - Проём в перекрытии над лестницей, ограждение вокруг него, разрезы перекрытий комнаты.
+
+/// Разрезы перекрытий одной комнаты дома: дыры в потолке и в полу (проём над лестницей), высота этажа для марша и
+/// ограждение у проёма. Многоугольники — в координатах плана этажа (общих для всех этажей).
+struct RoomCuts: Equatable {
+    /// Дыры в потолке комнаты (лестница уходит вверх).
+    var ceilingHoles: [[PlanPoint]] = []
+    /// Дыры в полу комнаты (лестница пришла снизу).
+    var floorHoles: [[PlanPoint]] = []
+    /// Подъём «пол — пол следующего этажа» для лестницы в этой комнате, м.
+    var storey: Double? = nil
+    /// Ограждение у проёма на этом этаже: ломаные.
+    var rails: [[PlanPoint]] = []
+}
+
+extension HouseStack {
+    /// Высота подступенка, к которой подбирается число ступеней, м.
+    static let riser = 0.175
+    /// Проход под потолком над ступенью, м (норма — не ниже 2 м).
+    static let headroom = 2.05
+
+    /// Ступеней на подъём `rise`: подступенок около 17,5 см, верхняя проступь — вровень с полом этажа выше.
+    static func steps(rise: Double) -> Int { max(3, Int((max(0, rise) / riser).rounded())) }
+
+    /// Подъём марша — от пола этажа до пола следующего.
+    func storey(_ stair: Stair) -> Double {
+        let rise = elevation(stair.upper) - elevation(stair.lower)
+        return rise > 0.5 ? rise : (floor(stair.lower)?.height ?? 2.7) + Self.slab
+    }
+
+    /// С какого места марша (м от низа) над ним открыт проём: ниже — потолок, и над ступенью остаётся `headroom`.
+    static func wellStart(_ stair: Stair, ceiling: Double, storey: Double) -> Double {
+        guard storey > 0.1 else { return 0 }
+        return min(stair.length, max(0, stair.length * (ceiling - headroom) / storey - 0.15))
+    }
+
+    /// Проём над маршем: от `wellStart` до верхней ступени (+5 см), шире марша на 10 см, по его середине.
+    static func well(_ stair: Stair, ceiling: Double, storey: Double) -> [PlanPoint] {
+        let t0 = wellStart(stair, ceiling: ceiling, storey: storey), t1 = stair.length + 0.05
+        let half = (stair.width + 0.1) / 2
+        return [point(stair, t0, -half), point(stair, t1, -half), point(stair, t1, half), point(stair, t0, half)]
+    }
+
+    /// Ограждение проёма: обе длинные стороны и край над низом марша; сторона прихода сверху открыта.
+    static func rails(_ stair: Stair, ceiling: Double, storey: Double) -> [[PlanPoint]] {
+        let t0 = wellStart(stair, ceiling: ceiling, storey: storey), t1 = stair.length + 0.05
+        let half = (stair.width + 0.1) / 2
+        return [[point(stair, t0, -half), point(stair, t1, -half)],
+                [point(stair, t0, half), point(stair, t1, half)],
+                [point(stair, t0, -half), point(stair, t0, half)]]
+    }
+
+    /// Точка марша: `t` м от низа по подъёму, `s` м вбок от оси.
+    private static func point(_ stair: Stair, _ t: Double, _ s: Double) -> PlanPoint {
+        let side = PlanPoint(x: -stair.run.y, y: stair.run.x)
+        return stair.bottom + stair.run * t + side * s
+    }
+
+    func well(_ stair: Stair) -> [PlanPoint] {
+        Self.well(stair, ceiling: floor(stair.lower)?.height ?? 2.7, storey: storey(stair))
+    }
+
+    func rails(_ stair: Stair) -> [[PlanPoint]] {
+        Self.rails(stair, ceiling: floor(stair.lower)?.height ?? 2.7, storey: storey(stair))
+    }
+
+    /// Проёмы в потолке этажа: над лестницами, что с него поднимаются.
+    func wells(onCeilingOf level: Int) -> [[PlanPoint]] { stairs.filter { $0.lower == level }.map { well($0) } }
+
+    /// Проёмы в полу этажа: над лестницами, что на него приходят.
+    func wells(onFloorOf level: Int) -> [[PlanPoint]] { stairs.filter { $0.upper == level }.map { well($0) } }
+
+    /// Многоугольник `subject` (любой простой), обрезанный выпуклым `clip` (Сазерленд — Ходжмен). Пусто — не пересекаются.
+    static func clip(_ subject: [PlanPoint], to clip: [PlanPoint]) -> [PlanPoint] {
+        guard subject.count >= 3, clip.count >= 3 else { return [] }
+        let orientation: Double = PlanMath.signedArea2(clip) >= 0 ? 1 : -1
+        var output = subject
+        for i in clip.indices {
+            guard !output.isEmpty else { break }
+            let a = clip[i], b = clip[(i + 1) % clip.count]
+            func inside(_ p: PlanPoint) -> Bool { (b - a).cross(p - a) * orientation >= -1e-12 }
+            func crossing(_ p: PlanPoint, _ q: PlanPoint) -> PlanPoint {
+                let d1 = (b - a).cross(p - a), d2 = (b - a).cross(q - a)
+                let t = abs(d1 - d2) < 1e-15 ? 0 : d1 / (d1 - d2)
+                return p + (q - p) * t
+            }
+            let input = output
+            output = []
+            for k in input.indices {
+                let current = input[k], previous = input[(k + input.count - 1) % input.count]
+                if inside(current) {
+                    if !inside(previous) { output.append(crossing(previous, current)) }
+                    output.append(current)
+                } else if inside(previous) {
+                    output.append(crossing(previous, current))
+                }
+            }
+        }
+        return output.count >= 3 && abs(PlanMath.signedArea2(output)) > 1e-6 ? output : []
+    }
+}

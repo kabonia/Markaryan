@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import SceneKit
 import AVFoundation
 
@@ -47,20 +48,47 @@ struct WalkPrebuilt {
     let setting: ObjectSetting
     /// Фон за окнами квартиры; nil — дом (небо с холмами и газон).
     let backdrop: BackdropPlan?
+    /// Коробки других этажей, двор под окнами квартиры, парапеты балконов и земля вокруг дома — для эскизов и 360°.
+    private var shells: [SCNNode] = []
+    private var courtyard: SCNNode?
+    private var parapets: [SCNNode] = []
+    private var ground: SCNNode?
+    /// Квартира: фотореалистичный вид за окнами («плашка» 360°) стоит фоном сцены вместо нарисованного вида.
+    private(set) var plateApplied = false
+    private var plateBackground: UIImage?
+    /// Грани плашки окна — образец вида за окном для ИИ в комнатах.
+    private(set) var plateFaces: [UIImage]?
+    /// Дом: готовые кубы кольца улицы — на время снимка комнаты ложатся на фасад, двор и землю.
+    private(set) var streetCubes: [Live360Cube] = []
+    /// Небо из кубов улицы (фон на время снимка комнаты).
+    private var streetSky: UIImage?
+    /// Текстуры панорам улицы для снимков комнат — уходят вместе со сценой прогулки.
+    private let projectionCache = Live360Projection.Cache()
+    private let device = MTLCreateSystemDefaultDevice()
+    /// Зритель «Живого рендера 360°» этой сцены (создаётся при первом входе в 360°).
+    private var liveViewer: Live360Viewer?
 
     /// Комнаты и коробки других этажей — без главного потока (те же сцены, что строит `init`).
     nonisolated static func prebuild(map: WalkMap, bodies: [WallBody]?, house: WalkHouse?, level: Int) -> WalkPrebuilt {
         let hasDesign = map.rooms.contains { !$0.plan.proposals.isEmpty }
+        let cuts = house?.cuts(level: level) ?? [:]
         var design: [SCNScene] = [], asIs: [SCNScene?] = []
         for (index, room) in map.rooms.enumerated() {
             let body = bodies.flatMap { $0.indices.contains(index) ? $0[index] : nil }
-            design.append(Room3DBuilder.scene(plan: room.plan, proposal: room.plan.proposals.last, mode: .interior, walk: true, body: body))
-            asIs.append(hasDesign ? Room3DBuilder.scene(plan: room.plan, proposal: nil, mode: .interior, walk: true, body: body) : nil)
+            design.append(roomScene(room, body: body, cuts: cuts[index], design: true))
+            asIs.append(hasDesign ? roomScene(room, body: body, cuts: cuts[index], design: false) : nil)
         }
         let shells = house.map { house in
             house.floors.filter { $0.level != level }.map { house.shell($0, offset: house.stack.offset($0.level, from: level)) }
         }
         return WalkPrebuilt(design: design, asIs: asIs, shells: shells)
+    }
+
+    /// Комната прогулки: проёмы лестниц в полу и потолке этого этажа; с дизайном — обжитая (книги, пледы, посуда),
+    /// «как сейчас» — как снята.
+    nonisolated static func roomScene(_ room: WalkRoom, body: WallBody?, cuts: RoomCuts?, design: Bool) -> SCNScene {
+        Room3DBuilder.scene(plan: room.plan, proposal: design ? room.plan.proposals.last : nil, mode: .interior, walk: true, body: body,
+                            cuts: cuts, livedIn: design)
     }
 
     /// `house` — дом в несколько этажей: этаж `level` строится на нуле, остальные этажи — коробками на своей высоте,
@@ -76,19 +104,22 @@ struct WalkPrebuilt {
         site = street ? WalkSite(map: map) : nil
         backdrop = setting.kind.inBuilding ? BackdropPlan.make(setting: setting, map: map, levelIndex: house.map { $0.number(level) - 1 } ?? 0) : nil
         let lift = house?.stack.elevation(level) ?? 0
+        let cuts = house?.cuts(level: level) ?? [:]
         for (index, room) in map.rooms.enumerated() {
             let body = bodies.flatMap { $0.indices.contains(index) ? $0[index] : nil }
             let designScene = prebuilt.flatMap { $0.design.indices.contains(index) ? $0.design[index] : nil }
-                ?? Room3DBuilder.scene(plan: room.plan, proposal: room.plan.proposals.last, mode: .interior, walk: true, body: body)
+                ?? Self.roomScene(room, body: body, cuts: cuts[index], design: true)
             let (group, light) = Self.group(designScene, keepLights: true)
+            group.name = "room-\(index)"
             design.append(group); lights.append(light)
             scene.rootNode.addChildNode(group)
             scene.rootNode.addChildNode(light)
             light.isHidden = true
             if hasDesign && scannedVariant {
                 let asIsScene = prebuilt.flatMap { $0.asIs.indices.contains(index) ? $0.asIs[index] : nil }
-                    ?? Room3DBuilder.scene(plan: room.plan, proposal: nil, mode: .interior, walk: true, body: body)
+                    ?? Self.roomScene(room, body: body, cuts: cuts[index], design: false)
                 let (asIs, _) = Self.group(asIsScene, keepLights: false)
+                asIs.name = "room-\(index)-asis"
                 asIs.isHidden = true
                 scanned.append(asIs)
                 scene.rootNode.addChildNode(asIs)
@@ -97,11 +128,11 @@ struct WalkPrebuilt {
         for group in lights {
             for lamp in group.childNodes {
                 baseIntensity[ObjectIdentifier(lamp)] = lamp.light?.intensity ?? 120
-                // Широкое мягкое пятно вместо яркой точки на потолке и стенах.
-                lamp.light?.spotInnerAngle = 0
-                lamp.light?.spotOuterAngle = 125
-                lamp.light?.attenuationStartDistance = 0.2
-                lamp.light?.attenuationEndDistance = 4.5
+                // Мягкое пятно светильника: без яркой точки на потолке и без пересвета стен рядом.
+                lamp.light?.spotInnerAngle = 30
+                lamp.light?.spotOuterAngle = 80
+                lamp.light?.attenuationStartDistance = 0.3
+                lamp.light?.attenuationEndDistance = 5
             }
         }
         // Улица: фасад, кровля, терраса, двор — тот же дом снаружи.
@@ -110,6 +141,7 @@ struct WalkPrebuilt {
             let shells = prebuilt?.shells
                 ?? house.floors.filter { $0.level != level }.map { house.shell($0, offset: house.stack.offset($0.level, from: level)) }
             for shell in shells { scene.rootNode.addChildNode(shell) }
+            self.shells = shells
             if setting.kind.hasExterior, let built = house.exterior() {
                 built.root.position.y = Float(-lift)
                 scene.rootNode.addChildNode(built.root)
@@ -122,17 +154,24 @@ struct WalkPrebuilt {
         }
         if let backdrop {
             // Квартира: под окнами первого этажа — двор на 1,2 м ниже пола; выше — только вид с высоты (фон).
-            if backdrop.groundPlane { scene.rootNode.addChildNode(WalkWindowDressing.courtyard(map: map, drop: 1.2 + lift)) }
-            for node in WalkWindowDressing.parapets(map: map) { scene.rootNode.addChildNode(node) }
+            if backdrop.groundPlane {
+                let yard = WalkWindowDressing.courtyard(map: map, drop: 1.2 + lift)
+                scene.rootNode.addChildNode(yard)
+                courtyard = yard
+            }
+            parapets = WalkWindowDressing.parapets(map: map)
+            for node in parapets { scene.rootNode.addChildNode(node) }
         } else {
             // Земля вокруг дома — её видно в окна.
             let ground = SCNFloor()
             ground.reflectivity = 0
             let grass = SCNMaterial(); grass.lightingModel = .physicallyBased
-            grass.diffuse.contents = UIColor(red: 0.42, green: 0.47, blue: 0.33, alpha: 1); grass.roughness.contents = 1
+            grass.diffuse.contents = UIColor(red: 0.36, green: 0.42, blue: 0.28, alpha: 1); grass.roughness.contents = 1
             ground.materials = [grass]
-            let groundNode = SCNNode(geometry: ground); groundNode.position.y = Float(-0.06 - lift)
+            let groundNode = SCNNode(geometry: ground); groundNode.position.y = Float(-0.08 - lift)
+            groundNode.name = "walkGround"
             scene.rootNode.addChildNode(groundNode)
+            self.ground = groundNode
         }
         Self.sharpen(scene.rootNode)
 
@@ -150,9 +189,10 @@ struct WalkPrebuilt {
         cam.fieldOfView = 78
         cam.wantsHDR = true
         cam.wantsExposureAdaptation = false
-        cam.screenSpaceAmbientOcclusionIntensity = 0.55
-        cam.screenSpaceAmbientOcclusionRadius = 0.18
-        cam.vignettingIntensity = 0.2
+        cam.whitePoint = 1.6
+        cam.screenSpaceAmbientOcclusionIntensity = 0.45
+        cam.screenSpaceAmbientOcclusionRadius = 0.22
+        cam.vignettingIntensity = 0.12
         cam.bloomIntensity = 0
         camera.camera = cam
         scene.rootNode.addChildNode(camera)
@@ -206,16 +246,6 @@ struct WalkPrebuilt {
         exterior?.lamps.isHidden = !(evening && value)
     }
 
-    /// Точки съёмки улицы для «Живого рендера 360°»: фасад, терраса и двор одеваются одним рендером.
-    func streetSpots() -> [Live360Spot] {
-        guard let site, let exterior else { return [] }
-        let roots = [exterior.root]
-        return site.renderSpots(map: map).enumerated().map { index, point in
-            Live360Spot(id: index, title: "Улица", eye: SIMD3<Float>(Float(point.x), 1.6, Float(point.y)),
-                        nodes: roots, occluders: design + roots, exterior: true, floorRect: nil, inside: nil)
-        }
-    }
-
     var streetRoots: [SCNNode] { exterior.map { [$0.root] } ?? [] }
 
     /// Чёткие текстуры в 4K: мип‑уровни и анизотропная фильтрация — пол и стены не «мылятся» вдали и под углом.
@@ -254,18 +284,23 @@ struct WalkPrebuilt {
             node.isHidden = !after
             if scanned.indices.contains(index) { scanned[index].isHidden = after }
         }
+        // Копии 3D для переходов 360° — по тому, что сейчас показано.
+        liveViewer?.invalidate()
     }
 
     func setEvening(_ value: Bool) {
         evening = value
         if let backdrop {
-            // Квартира: вид с этажа за окнами, солнце — там же, где на панораме.
+            // Квартира: вид с этажа за окнами, солнце — там же, где на панораме; днём, если вид уже нарисован ИИ
+            // (плашка 360°), за окнами — он.
             WindowBackdrop.apply(backdrop, evening: value, to: scene, sun: sun)
+            if !value, plateApplied, let plateBackground { scene.background.contents = plateBackground }
         } else {
             scene.background.contents = Self.sky(evening: value)
-            scene.lightingEnvironment.contents = Self.sky(evening: value)
-            scene.lightingEnvironment.intensity = value ? 0.06 : 0.42
         }
+        // Свет в комнатах — ровный нейтральный «зонд» интерьера (не небо: оно красило стены в синий и давало блики).
+        scene.lightingEnvironment.contents = Room3DBuilder.interiorProbe(evening: value)
+        scene.lightingEnvironment.intensity = value ? 0.2 : 0.9
         sun.light?.intensity = value ? 0 : 650
         sun.light?.color = UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
         ambient.light?.intensity = value ? 28 : 95
@@ -291,21 +326,8 @@ struct WalkPrebuilt {
 
     func place(_ pose: WalkPose) { place(pose, node: camera) }
 
-    /// Комнаты (с дизайном или как сняты) — их одевает «Живой рендер 360°».
+    /// Комнаты с дизайном (по одной группе на комнату, «room-<номер>»).
     var designGroups: [SCNNode] { design }
-
-    /// Точка съёмки 360° комнаты: точка подписи (всегда внутри, даже у Г‑образной) на высоте глаз;
-    /// пол — прямоугольник плана и сам многоугольник; заслоняют вид все комнаты (видно и через проёмы).
-    func live360Spot(_ room: Int) -> Live360Spot? {
-        guard map.rooms.indices.contains(room), design.indices.contains(room) else { return nil }
-        let r = map.rooms[room], plan = r.plan, b = plan.bounds
-        return Live360Spot(id: room, title: r.name, eye: SIMD3<Float>(Float(r.label.x), 1.5, Float(r.label.y)),
-                           nodes: [design[room]], occluders: design, exterior: false,
-                           floorRect: SIMD4<Float>(Float(b.minX), Float(b.minY), Float(b.maxX), Float(b.maxY)),
-                           inside: { x, z in plan.contains(PlanPoint(x: x, y: z)) },
-                           references: FurniturePhotos.references(for: plan.proposals.last?.furniture ?? []),
-                           context: promptContext)
-    }
 
     /// Для ИИ‑рендеров интерьера: квартира, этаж и вид за окнами (у дома — пусто, промпт как раньше).
     var promptContext: String {
@@ -353,7 +375,7 @@ struct WalkPrebuilt {
         let top = evening ? UIColor(red: 0.04, green: 0.06, blue: 0.14, alpha: 1) : UIColor(red: 0.36, green: 0.58, blue: 0.86, alpha: 1)
         let horizon = evening ? UIColor(red: 0.16, green: 0.15, blue: 0.25, alpha: 1) : UIColor(red: 0.86, green: 0.91, blue: 0.95, alpha: 1)
         let hills = evening ? UIColor(red: 0.07, green: 0.08, blue: 0.11, alpha: 1) : UIColor(red: 0.55, green: 0.6, blue: 0.62, alpha: 1)
-        let ground = evening ? UIColor(red: 0.05, green: 0.06, blue: 0.05, alpha: 1) : UIColor(red: 0.42, green: 0.47, blue: 0.33, alpha: 1)
+        let ground = evening ? UIColor(red: 0.05, green: 0.06, blue: 0.05, alpha: 1) : UIColor(red: 0.34, green: 0.36, blue: 0.32, alpha: 1)
         func side(_ seed: Double) -> UIImage {
             UIGraphicsImageRenderer(size: size).image { ctx in
                 let cg = ctx.cgContext
@@ -380,6 +402,195 @@ struct WalkPrebuilt {
         let images = [side(0.3), side(1.7), flat(top), flat(ground), side(2.9), side(4.1)]
         skies[evening] = images
         return images
+    }
+}
+
+// MARK: Эскизы для ИИ и «Живой рендер 360°»
+
+extension WalkthroughStage {
+    /// Проходы эскиза этой сцены (кино‑прогулка, ИИ‑кадр, точки 360°): снимаются всегда с дизайном.
+    func sketchRig(device: MTLDevice) -> SketchRig {
+        withCaptureState(room: nil, eye: nil) { SketchRig(scene: scene, device: device) }
+    }
+
+    /// Эскиз кадра из позы `pose`: дизайн, днём, свет комнаты `room`, без метки маршрута и колец 360°;
+    /// за окнами — фотореалистичный вид, если он уже есть. После снимка всё как было. `exposure` — общая экспозиция
+    /// (кадры одного плана кино‑прогулки — с одной, без «дыхания» яркости); nil — автоэкспозиция кадра.
+    func sketch(_ pose: WalkPose, room: Int, fov: Double, size: CGSize, rig: SketchRig, exposure: Float? = nil) -> SketchPasses? {
+        sketch(pose, room: room, fov: fov, size: size, rig: rig, keepEvening: false, exposure: exposure)
+    }
+
+    /// То же; `keepEvening` — оставить вечер, если он включён (ИИ‑кадр текущего вида).
+    func sketch(_ pose: WalkPose, room: Int?, fov: Double, size: CGSize, rig: SketchRig, keepEvening: Bool, exposure: Float? = nil) -> SketchPasses? {
+        guard let shot = sketchSnapshot(pose, room: room, fov: fov, size: size, rig: rig, keepEvening: keepEvening, exposure: exposure) else { return nil }
+        return SketchRig.analyze(shot)
+    }
+
+    /// То же, но разбор пикселей (глубина, нормали, рёбра, классы, маски) — вне главного потока: на главном — только
+    /// снимки SceneKit в состоянии сцены для эскиза.
+    func sketchAsync(_ pose: WalkPose, room: Int?, fov: Double, size: CGSize, rig: SketchRig, keepEvening: Bool = false,
+                     exposure: Float? = nil) async -> SketchPasses? {
+        guard let shot = sketchSnapshot(pose, room: room, fov: fov, size: size, rig: rig, keepEvening: keepEvening, exposure: exposure) else { return nil }
+        return await SketchRig.analyzeDetached(shot)
+    }
+
+    /// Снимки SceneKit эскиза из позы `pose` (главный поток, синхронно, сцена — как для эскиза и обратно).
+    private func sketchSnapshot(_ pose: WalkPose, room: Int?, fov: Double, size: CGSize, rig: SketchRig, keepEvening: Bool,
+                                exposure: Float?) -> SketchSnapshot? {
+        let eye = SIMD3<Float>(Float(pose.x), Float(WalkMap.eye), Float(pose.y))
+        return withCaptureState(room: room, eye: eye, keepEvening: keepEvening) {
+            let shooter = SCNNode()
+            let lens = RenderSketch.sketchCamera(from: camera.camera, fov: fov)
+            lens.categoryBitMask = -1
+            shooter.camera = lens
+            scene.rootNode.addChildNode(shooter)
+            defer { shooter.removeFromParentNode() }
+            place(pose, node: shooter)
+            return rig.snapshot(pointOfView: shooter, size: size, exposure: exposure, interior: map.room(at: pose.point) != nil)
+        }
+    }
+
+    /// Всё, что видно на эскизе и в переходах 360°: комнаты (с дизайном и как сейчас), другие этажи, улица, двор,
+    /// парапеты и земля.
+    var sketchRoots: [SCNNode] {
+        var roots = design + scanned + shells
+        if let exterior { roots.append(exterior.root) }
+        if let courtyard { roots.append(courtyard) }
+        roots += parapets
+        if let ground { roots.append(ground) }
+        return roots
+    }
+
+    /// За окнами уже фотореалистичный мир: квартира — плашка вида из окна, дом — кольцо улицы 360°.
+    var outsideReady: Bool { plateApplied || !streetCubes.isEmpty }
+
+    /// Состояние сцены для снимка: дизайн, день (если не `keepEvening`), свет комнаты, без метки и зрителя 360°;
+    /// у дома из комнаты — улица из кубов кольца на фасаде и земле и небо из них. Всё синхронно и возвращается.
+    func withCaptureState<T>(room: Int?, eye: SIMD3<Float>?, keepEvening: Bool = false, _ body: () -> T) -> T {
+        Live360Viewer.liveScene(scene) {
+            let wasAfter = after, wasEvening = evening, previous = lit, beaconHidden = beacon.isHidden
+            if !wasAfter { setAfter(true) }
+            if wasEvening, !keepEvening { setEvening(false) }
+            if let room { activate(room: room) }
+            beacon.isHidden = true
+            var projection: Live360Projection?
+            var background: Any?
+            var swappedBackground = false
+            // Вечерний снимок (`keepEvening` при включённом вечере) — без дневной улицы из кубов: её неосвещённая
+            // проекция и дневное небо легли бы в сумеречный кадр.
+            if !(wasEvening && keepEvening), let eye, let device, !streetCubes.isEmpty,
+               map.room(at: PlanPoint(x: Double(eye.x), y: Double(eye.z))) != nil {
+                projection = Live360Projection.apply(streetCubes, near: eye, to: streetRoots + (ground.map { [$0] } ?? []), device: device,
+                                                     cache: projectionCache)
+                if !evening, let streetSky {
+                    background = scene.background.contents
+                    scene.background.contents = streetSky
+                    swappedBackground = true
+                }
+            }
+            defer {
+                projection?.restore()
+                if swappedBackground { scene.background.contents = background }
+                beacon.isHidden = beaconHidden
+                if let previous { activate(room: previous) }
+                if wasEvening, !keepEvening { setEvening(true) }
+                if !wasAfter { setAfter(false) }
+            }
+            return body()
+        }
+    }
+
+    /// Зритель 360° сцены (один на сцену): копии для переходов — из всего, что видно на эскизе.
+    var viewer: Live360Viewer {
+        if let liveViewer { return liveViewer }
+        let made = Live360Viewer(scene: scene, camera: camera, nodes: sketchRoots)
+        liveViewer = made
+        return made
+    }
+
+    /// Квартира: нарисованный ИИ вид за окнами (плашка) — фоном сцены днём; двор‑макет под окнами больше не нужен.
+    func applyPlate(_ cube: Live360Cube) async {
+        guard backdrop != nil, let image = await Live360Backdrop.background(cube.pano) else { return }
+        plateBackground = image
+        plateFaces = cube.faces
+        plateApplied = true
+        courtyard?.isHidden = true
+        liveViewer?.invalidate()
+        setEvening(evening)
+    }
+
+    /// Дом: готовые кубы кольца улицы (для снимков комнат) и небо из них.
+    func setStreet(_ cubes: [Live360Cube]) async {
+        streetCubes = cubes
+        // Прежние кубы улицы больше не нужны — и их текстуры тоже.
+        projectionCache.removeAll()
+        guard !cubes.isEmpty else { streetSky = nil; return }
+        let panos = cubes.map(\.pano), depths = cubes.map(\.depth)
+        let layout = Live360Backdrop.mapping(device: device)
+        let width = 1024
+        streetSky = await Task.detached(priority: .utility) { () -> UIImage? in
+            let rgba = panos.compactMap { pano -> RGBAImage? in
+                RenderSketch.rgba(pano, width: width, height: width / 2).map { RGBAImage(width: width, height: width / 2, pixels: $0) }
+            }
+            guard rgba.count == panos.count else { return nil }
+            let sky = Live360Backdrop.sky(panos: rgba, depths: depths, width: width)
+            return Live360V2.image(Live360Backdrop.remap(sky, mapping: layout, width: width))
+        }.value
+    }
+
+    /// Плашка вида из окна квартиры: шесть граней из глаза у окон, вся геометрия спрятана — только фон за окнами.
+    /// На главном потоке — только кадры SceneKit; эскиз из картинки (рёбра, яркость) — вне его.
+    func plateSketches(rig: SketchRig, size: Int) async -> Live360Sketches? {
+        guard backdrop != nil else { return nil }
+        let eye = plateEye
+        let shots: [UIImage]? = withCaptureState(room: nil, eye: nil) {
+            let template = camera.camera
+            let cameras = (0..<6).map { Live360V2.faceCamera(eye: eye, face: $0, fov: Live360V2.faceFOV, template: template) }
+            for node in cameras { scene.rootNode.addChildNode(node) }
+            defer { cameras.forEach { $0.removeFromParentNode() } }
+            let hidden = scene.rootNode.childNodes.filter { $0.camera == nil }
+            let square = CGSize(width: size, height: size)
+            let exposure = rig.autoExposure(pointsOfView: Live360V2.sideFaces.map { cameras[$0] }, size: CGSize(width: 256, height: 256), hidden: hidden)
+            var out: [UIImage] = []
+            // Нужен только кадр фона (эскиз — из картинки вне главного потока): без проходов глубины и нормалей.
+            for node in cameras {
+                guard let beauty = rig.beauty(pointOfView: node, size: square, exposure: exposure, hidden: hidden, interior: false) else { return nil }
+                out.append(beauty)
+            }
+            return out
+        }
+        guard let shots, shots.count == 6 else { return nil }
+        let fov = Live360V2.faceFOV
+        let passes = await Task.detached(priority: .userInitiated) { shots.map { SketchPasses(image: $0, fov: fov) } }.value
+        return await Live360Sketches.make(passes)
+    }
+
+    /// Глаз плашки: середина окон квартиры на высоте глаз.
+    var plateEye: SIMD3<Float> {
+        let windows = map.rooms.flatMap { $0.plan.windows }
+        guard !windows.isEmpty else {
+            let b = map.bounds
+            return SIMD3<Float>(Float((b.minX + b.maxX) / 2), Float(WalkMap.eye), Float((b.minY + b.maxY) / 2))
+        }
+        let x = windows.map { ($0.start.x + $0.end.x) / 2 }.reduce(0, +) / Double(windows.count)
+        let y = windows.map { ($0.start.y + $0.end.y) / 2 }.reduce(0, +) / Double(windows.count)
+        return SIMD3<Float>(Float(x), Float(WalkMap.eye), Float(y))
+    }
+
+    /// Высота пола под точкой 360° (для колец): в доме — пол, снаружи — земля.
+    func ringHeight(exterior: Bool) -> Float { exterior ? -0.05 : 0.015 }
+
+    /// Повернуть камеру по позе, не трогая её положения (взгляд в режиме 360°).
+    func orient(_ pose: WalkPose) {
+        let look = SIMD3<Float>(Float(cos(pose.yaw) * cos(pose.pitch)), Float(sin(pose.pitch)), Float(sin(pose.yaw) * cos(pose.pitch)))
+        let eye = camera.simdWorldPosition
+        camera.simdLook(at: eye + look, up: SIMD3<Float>(0, 1, 0), localFront: SIMD3<Float>(0, 0, -1))
+    }
+
+    /// Поза камеры в осях плана (поворот — от +x к +y плана, наклон — вверх).
+    var cameraPose: WalkPose {
+        let p = camera.simdWorldPosition, f = camera.simdWorldFront
+        return WalkPose(x: Double(p.x), y: Double(p.z), yaw: atan2(Double(f.z), Double(f.x)), pitch: asin(max(-1, min(1, Double(f.y)))))
     }
 }
 
@@ -420,14 +631,15 @@ struct WalkPrebuilt {
     @Published var room: Int?
     @Published var touring = false
     @Published var after = true { didSet { stage?.setAfter(after) } }
-    @Published var evening = false { didSet { stage?.setEvening(evening); applyLive360() } }
-    /// «Живой рендер 360°»: одетые рендером материалы комнат; «Рендер» (true) или «3D» (false).
-    var live360Materials: [SCNMaterial] = []
-    @Published var live360Ready = false
-    @Published var live360On = false { didSet { applyLive360() } }
-    /// Улица: рендер 360° фасада, террасы и двора (одевает всё снаружи).
-    var streetMaterials: [SCNMaterial] = []
-    @Published var streetReady = false
+    @Published var evening = false { didSet { stage?.setEvening(evening) } }
+    /// «Живой рендер 360°»: открыт ли рендер (стоим в точке съёмки) и какая точка графа.
+    @Published private(set) var in360 = false
+    @Published private(set) var current360: Int?
+    /// Готовые точки 360° (id) этого этажа; старый рендер v1 — показывается без переходов по глубине.
+    @Published private(set) var available360: Set<String> = []
+    @Published private(set) var legacy360 = false
+    /// Авто‑прогулка по точкам 360°.
+    @Published private(set) var tour360 = false
     /// Участок вокруг дома; nil — улицы нет.
     let site: WalkSite?
     /// Стоим на улице (вышли из дома).
@@ -440,23 +652,12 @@ struct WalkPrebuilt {
     private var turned = 0.0
     private var walked = 0.0
 
-    func applyLive360() {
-        let dressed = live360Materials + streetMaterials
-        guard !dressed.isEmpty else { return }
-        Live360Maker.set(dressed, mix: live360On ? 1 : 0, evening: evening)
-        // Рендер показываем как нарисован — без тонкомпрессии, затенения и затемнения краёв 3D‑камеры.
-        if let camera = stage?.camera.camera {
-            camera.wantsHDR = !live360On
-            camera.screenSpaceAmbientOcclusionIntensity = live360On ? 0 : 0.55
-            camera.vignettingIntensity = live360On ? 0 : 0.2
-        }
-    }
     @Published var dark = 0.0
     @Published var caption: String?
     /// Пока пишется видео, живое 3D не рисуется — вся мощность iPhone идёт на ролик.
     @Published var paused = false
     /// Джойстик: x — вбок, y — вперёд (−1…1).
-    var stick = CGVector.zero { didSet { if stick != .zero { stopTour(); glide = nil } } }
+    var stick = CGVector.zero { didSet { if stick != .zero { stopTour(); glide = nil; tour360 = false } } }
     private var ticker: FrameTicker?
     private var tourTime = 0.0
     private var glide: (from: WalkPose, to: WalkPose, t: Double, duration: Double, jump: Bool)?
@@ -503,6 +704,7 @@ struct WalkPrebuilt {
 
     /// Подойти к окну: путь свободен — пешком, иначе — переход с затемнением; взгляд наружу и чуть вниз.
     func goToWindow(_ spot: WindowSpot) {
+        if in360 { leave360() }
         stopTour()
         guideOn = false
         let from = poseState.pose, target = spot.pose
@@ -550,10 +752,13 @@ struct WalkPrebuilt {
     func enter(at pose: WalkPose, caption: String?) {
         halt()
         autoTour = false
+        if in360 { leave360() }
         poseState.pose = pose
         if let stage {
             stage.place(pose)
             arrive(pose)
+            // На этом этаже уже есть рендер 360° — сразу в ближайшую к приходу точку.
+            if !available360.isEmpty, !userLeft360 { enter360() }
         }
         if let caption { showCaption(caption) }
     }
@@ -562,6 +767,7 @@ struct WalkPrebuilt {
     func halt() {
         stick = .zero
         stopTour()
+        tour360 = false
         glide = nil
         dark = 0
     }
@@ -576,6 +782,7 @@ struct WalkPrebuilt {
 
     private func step(_ dt: Double) {
         guard let stage else { return }
+        if in360 { step360(dt); return }
         var pose = poseState.pose
         if touring, let frame = WalkMap.tourFrame(shots, at: tourTime) {
             tourTime += dt
@@ -677,6 +884,7 @@ struct WalkPrebuilt {
     /// Перейти к остановке: путь свободен — идём сами (в дверь — пешком), иначе — переход с затемнением.
     func travel(to stop: WalkStop) {
         guard let site else { return }
+        if in360 { leave360() }
         stopTour()
         let from = poseState.pose
         let target = site.pose(stop, map: map)
@@ -701,6 +909,7 @@ struct WalkPrebuilt {
     /// Сразу встать на остановку (без перехода).
     func jump(to stop: WalkStop) {
         guard let site else { return }
+        if in360 { leave360() }
         stopTour()
         glide = nil
         let target = site.pose(stop, map: map)
@@ -735,6 +944,7 @@ struct WalkPrebuilt {
     }
 
     func look(dx: Double, dy: Double) {
+        if in360 { look360(dx: dx, dy: dy); return }
         stopTour(); glide = nil
         var pose = poseState.pose
         pose.yaw += dx * 0.0055
@@ -748,6 +958,7 @@ struct WalkPrebuilt {
 
     /// Подойти к точке: по прямой, если путь свободен; иначе — переход с затемнением.
     func go(to target: PlanPoint) {
+        if in360 { go360(to: target); return }
         stopTour()
         let from = poseState.pose
         let street = map.room(at: target) == nil
@@ -769,6 +980,7 @@ struct WalkPrebuilt {
     }
 
     func startTour() {
+        if in360 { startTour360(); return }
         guard !shots.isEmpty else { return }
         glide = nil
         tourTime = 0
@@ -776,9 +988,538 @@ struct WalkPrebuilt {
     }
 
     func stopTour() {
+        tour360 = false
         guard touring else { return }
         touring = false
         dark = 0
+    }
+
+    // MARK: «Живой рендер 360°»: точки съёмки, кубы, переходы
+
+    /// Ключ облика этажа: общий у 360°, улицы, кино‑прогулки, фото‑тура и ИИ‑кадра. Карта не меняется — считается
+    /// один раз (кодирование всех комнат и хэш), экран спрашивает его на каждой перерисовке.
+    private(set) lazy var lookKey: String = Live360Store.key(rooms: map.rooms.map(\.plan))
+    /// Ключ кадров кино‑прогулки этой карты (номер её задачи — «walk-<ключ>»).
+    private(set) lazy var tourKey: String = PhotoTourStore.key(map)
+
+    /// Точки съёмки этажа и переходы между ними (комнаты; у первого этажа дома — и кольцо улицы).
+    var captureGraph: CaptureGraph {
+        if let graph = graphCache { return graph }
+        // Проёмы в полу этажа (лестница пришла снизу): над колодцем точек нет; ограждения — в преградах карты.
+        let holes = house.map { $0.cuts(level: level).values.flatMap(\.floorHoles) } ?? []
+        var points = CapturePoints.rooms(map: map, holes: holes)
+        if let site { points += CapturePoints.exterior(map: map, site: site) }
+        let graph = CapturePoints.graph(map: map, points: points)
+        graphCache = graph
+        return graph
+    }
+    private var graphCache: CaptureGraph?
+    /// Граф показа: v2 — точки съёмки, v1 — точки старых панорам (подпись комнаты и точки улицы).
+    private var shownGraph: CaptureGraph?
+    /// Последние открытые кубы (два — текущая точка и та, куда переходим): кубы с диска — JPEG, разжимаются по требованию.
+    private var cubeCache: [(id: String, cube: Live360Cube)] = []
+    /// «Сейчас»/«С дизайном» до входа в 360°: рендер 360° — всегда с дизайном (копии перехода — те же комнаты, что
+    /// на фото), при выходе — как было.
+    private var afterBefore360: Bool?
+    private var forwardLatch = false
+    private var dwell = 0.0
+    private var tourOrder: [Int] = []
+    private var tourStep = 0
+    private var hopTask: Task<Void, Never>?
+    private var enterTask: Task<Void, Never>?
+    private var hopID = 0
+
+    /// Есть что показать в 360°.
+    var has360: Bool { !available360.isEmpty }
+    /// Готовые точки 360° на плане.
+    var points360: [PlanPoint] { shownGraph?.points.filter { available360.contains($0.id) }.map(\.point) ?? [] }
+    /// Все точки комнат нарисованы (v2) и ни в одной нет грани точного 3D вместо рендера.
+    var rooms360Done: Bool {
+        let rooms = captureGraph.points.filter { !$0.exterior }
+        return !legacy360 && !rooms.isEmpty && rooms.allSatisfy { available360.contains($0.id) && !redraw360.contains($0.id) }
+    }
+    /// Кольцо улицы нарисовано (или улицы нет) и без граней точного 3D.
+    var street360Done: Bool {
+        let ring = captureGraph.points.filter(\.exterior)
+        return !legacy360 && ring.allSatisfy { available360.contains($0.id) && !redraw360.contains($0.id) }
+    }
+    /// Готовые точки, которые надо перерисовать: в кубе есть грань точного 3D (ИИ исказил геометрию) или точка
+    /// съёмки сдвинулась. Показываются, но готовым платным рендером не считаются — «дорисовать недостающие» их рисует заново.
+    @Published private(set) var redraw360: Set<String> = []
+
+    /// Точку надо (до)рисовать: куба нет, в нём грань точного 3D вместо рендера или он снят не там, где точка сейчас.
+    nonisolated static func needs360(_ point: CapturePoint, key: String) -> Bool {
+        guard Live360Store.hasV2(point.id, key: key), let meta = Live360Store.metaV2(point.id, key: key) else { return true }
+        if meta.fallback.contains(true) { return true }
+        guard meta.eye.count == 3 else { return true }
+        let dx = Double(meta.eye[0]) - point.x, dz = Double(meta.eye[2]) - point.y
+        return (dx * dx + dz * dz).squareRoot() > 0.05
+    }
+
+    /// Плашку вида из окна надо (до)рисовать: её нет или в ней грань точного 3D.
+    nonisolated static func needsPlate(key: String) -> Bool {
+        guard Live360Store.hasV2("plate", key: key), let meta = Live360Store.metaV2("plate", key: key) else { return true }
+        return meta.fallback.contains(true)
+    }
+
+    /// Точка съёмки → что снимать и что сказать ИИ (факты комнаты, вид за окнами, фото мебели).
+    func live360Point(_ point: CapturePoint) -> Live360Point {
+        let eye = SIMD3<Float>(Float(point.x), Float(WalkMap.eye), Float(point.y))
+        guard let room = point.room, map.rooms.indices.contains(room) else {
+            return Live360Point(id: point.id, title: "Улица".tr, eye: eye, view: .exterior, facts: "")
+        }
+        let plan = map.rooms[room].plan
+        var facts = Room3DBuilder.facts(plan: plan, proposal: plan.proposals.last)
+        if let context = stage?.promptContext, !context.isEmpty { facts += (facts.isEmpty ? "" : " ") + context }
+        return Live360Point(id: point.id, title: map.rooms[room].name, eye: eye, view: point.exterior ? .exterior : .interior, facts: facts,
+                            products: FurniturePhotos.references(for: plan.proposals.last?.furniture ?? []))
+    }
+
+    /// Что уже нарисовано для этого этажа: точки v2 (или старый рендер v1), плашка окна, кольцо улицы
+    /// (верхний этаж дома — кольцо первого этажа). Есть рендер — сразу открываем его (если шла авто‑прогулка — она
+    /// идёт по точкам 360°), кроме `autoEnter: false` (открыли у окна или на остановке) и когда 360° выключили сами.
+    func load360(autoEnter: Bool = true) async {
+        guard let stage else { return }
+        let key = lookKey
+        let graph = Live360Store.loadGraph(key: key) ?? captureGraph
+        if graphCache == nil { graphCache = graph }
+        let ready = Set(Live360Store.idsV2(key: key)).intersection(graph.points.map(\.id))
+        let ids = ready.filter { Live360Store.hasV2($0, key: key) }
+        if stage.backdrop != nil, !stage.plateApplied, let plate = await Live360V2.loadAsync("plate", key: key) { await stage.applyPlate(plate) }
+        let ring = await Self.loadCubes(graph.points.filter { $0.exterior && ids.contains($0.id) }.map(\.id), key: key)
+        var street = ring
+        if street.isEmpty { street = await groundRing() }
+        if !street.isEmpty { await stage.setStreet(street) }
+        if !ids.isEmpty {
+            legacy360 = false
+            shownGraph = graph
+            available360 = ids
+            // Сверка — с точками, где они сейчас (граф точек мог измениться после рендера): сдвинутая точка — к перерисовке.
+            let fresh = captureGraph.points
+            redraw360 = Set(graph.points.filter { saved in
+                ids.contains(saved.id) && Self.needs360(fresh.first { $0.id == saved.id } ?? saved, key: key)
+            }.map(\.id))
+        } else if let old = legacyGraph(key: key) {
+            redraw360 = []
+            legacy360 = true
+            shownGraph = old
+            available360 = Set(old.points.map(\.id))
+        }
+        guard has360, !in360, autoEnter, !userLeft360 else { return }
+        enter360(tour: touring)
+    }
+
+    /// 360° выключили сами (переключатель «3D»): готовые точки рендера больше не забирают в 360°.
+    private var userLeft360 = false
+
+    /// Запустили рендер 360° — его точки снова можно открывать сами.
+    func allow360() { userLeft360 = false }
+
+    /// Верхний этаж дома: кольцо улицы первого этажа (его ключ облика), глаза — на высоте этого этажа
+    /// (сцена этажа стоит на 0, фасад и двор — ниже на подъём этажа). Так вид из окон наверху — та же улица.
+    func groundRing() async -> [Live360Cube] {
+        guard site == nil, setting.kind.hasExterior, let house, let ground = house.floors.first, ground.level != level else { return [] }
+        let key = Live360Store.key(rooms: ground.map.rooms.map(\.plan))
+        let ids = Live360Store.loadGraph(key: key).map { $0.points.filter(\.exterior).map(\.id) }
+            ?? Live360Store.idsV2(key: key).filter { $0.hasPrefix("x") }
+        let drop = Float(house.stack.offset(level, from: ground.level))
+        return await Self.loadCubes(ids, key: key).map { cube in
+            Live360Cube(id: cube.id, eye: cube.eye - SIMD3<Float>(0, drop, 0), faces: cube.faces, pano: cube.pano, depth: cube.depth, verified: cube.verified)
+        }
+    }
+
+    /// Кубы точек `ids` с диска (что есть целиком) — по очереди хранилища, не держа главный поток.
+    static func loadCubes(_ ids: [String], key: String) async -> [Live360Cube] {
+        var cubes: [Live360Cube] = []
+        for id in ids {
+            if let cube = await Live360V2.loadAsync(id, key: key) { cubes.append(cube) }
+        }
+        return cubes
+    }
+
+    /// Новая готовая точка (рендер идёт): сразу видна; первая — открывает 360°.
+    func add360(_ cube: Live360Cube) {
+        if legacy360 {
+            legacy360 = false
+            available360 = []
+            shownGraph = captureGraph
+            if in360 { leave360() }
+        }
+        if shownGraph == nil { shownGraph = captureGraph }
+        remember(cube)
+        available360.insert(cube.id)
+        // Куб уже записан (очередь хранилища последовательная): грань точного 3D — точка остаётся к перерисовке.
+        if let point = captureGraph.points.first(where: { $0.id == cube.id }) {
+            if Self.needs360(point, key: lookKey) { redraw360.insert(cube.id) } else { redraw360.remove(cube.id) }
+        }
+        if in360 { updateHotspots(); return }
+        // Открываем 360° только точкой там, где стоим (та же комната или улица), и если 360° не выключали сами:
+        // готовая точка улицы не уводит из комнаты посреди рендера.
+        guard !userLeft360, let point = shownGraph?.points.first(where: { $0.id == cube.id }) else { return }
+        let here = map.room(at: poseState.pose.point)
+        let same = here.map { point.room == $0 && !point.exterior } ?? (point.exterior == outside)
+        if same { enter360() }
+    }
+
+    /// Старый рендер v1: панорамы в точках подписи комнат (и точках улицы) — показ без переходов по глубине.
+    private func legacyGraph(key: String) -> CaptureGraph? {
+        var points: [CapturePoint] = []
+        for (index, room) in map.rooms.enumerated() where Live360Store.hasV1(key: key, spot: index) {
+            points.append(CapturePoint(id: "v1-\(index)", room: index, x: room.label.x, y: room.label.y, exterior: false))
+        }
+        if let site {
+            let streetKey = key + "-street"
+            for (index, spot) in site.renderSpots(map: map).enumerated() where Live360Store.hasV1(key: streetKey, spot: index) {
+                points.append(CapturePoint(id: "v1x\(index)", room: nil, x: spot.x, y: spot.y, exterior: true))
+            }
+        }
+        guard !points.isEmpty else { return nil }
+        // Переходы v1 — только затемнением, рёбра не нужны (кольца — у ближайших точек).
+        let edges = points.indices.map { i in
+            points.indices.filter { $0 != i }.sorted { points[i].point.distance(to: points[$0].point) < points[i].point.distance(to: points[$1].point) }.prefix(3).map { $0 }
+        }
+        return CaptureGraph(points: points, edges: edges)
+    }
+
+    /// Куб точки: из памяти, с диска (v2) или из старой панорамы (v1: 21:9 → полная 2:1 повтором крайних строк).
+    private func cube360(_ index: Int) async -> Live360Cube? {
+        guard let graph = shownGraph, graph.points.indices.contains(index) else { return nil }
+        let point = graph.points[index]
+        if let hit = cubeCache.first(where: { $0.id == point.id }) { return hit.cube }
+        let key = lookKey
+        var cube: Live360Cube?
+        if !legacy360 {
+            cube = await Live360V2.loadAsync(point.id, key: key)
+        } else {
+            let spotKey = point.exterior ? key + "-street" : key
+            let spot = Int(String(point.id.reversed().prefix(while: \.isNumber).reversed())) ?? 0
+            if let old = Live360Store.load(key: spotKey, spot: spot) {
+                let eye = SIMD3<Float>(Float(point.x), point.exterior ? 1.6 : 1.5, Float(point.y))
+                cube = await Self.legacyCube(old.pano, id: point.id, eye: eye)
+            }
+        }
+        if let cube { remember(cube) }
+        return cube
+    }
+
+    private func remember(_ cube: Live360Cube) {
+        cubeCache.removeAll { $0.id == cube.id }
+        cubeCache.append((cube.id, cube))
+        if cubeCache.count > 2 { cubeCache.removeFirst() }
+    }
+
+    /// Старая панорама 21:9 → куб (без глубины: переходы к ней — только затемнением).
+    nonisolated private static func legacyCube(_ pano: UIImage, id: String, eye: SIMD3<Float>) async -> Live360Cube? {
+        let width = Live360.width, height = Live360.height, span = Live360.vf
+        let made: (faces: [RGBAImage], pano: RGBAImage)? = await Task.detached(priority: .userInitiated) {
+            guard let pixels = RenderSketch.rgba(pano, width: width, height: height) else { return nil }
+            let full = CubeStitch.padded(RGBAImage(width: width, height: height, pixels: pixels), latitudeSpan: span, width: 2048)
+            return (CubeStitch.faces(fromEquirect: full, size: 1024), full)
+        }.value
+        guard let made else { return nil }
+        let faces = made.faces.compactMap { Live360V2.image($0) }
+        guard faces.count == 6, let full = Live360V2.image(made.pano) else { return nil }
+        let depth = [Float](repeating: .infinity, count: Live360V2.depthWidth * Live360V2.depthHeight)
+        return Live360Cube(id: id, eye: eye, faces: faces, pano: full, depth: depth, verified: false)
+    }
+
+    /// Готовые точки графа показа.
+    private var shownIndices: [Int] {
+        guard let graph = shownGraph else { return [] }
+        return graph.points.indices.filter { available360.contains(graph.points[$0].id) }
+    }
+
+    /// Граф показа только с готовыми точками (номера точек — те же).
+    private var readyGraph: CaptureGraph? {
+        guard let graph = shownGraph else { return nil }
+        let edges = graph.edges.map { $0.filter { graph.points.indices.contains($0) && available360.contains(graph.points[$0].id) } }
+        return CaptureGraph(points: graph.points, edges: edges)
+    }
+
+    /// Войти в 360° в готовой точке, ближайшей к тому, где стоим (взгляд — прежний): сначала — в той же комнате,
+    /// потом — так же внутри или снаружи, и только потом — любая. `tour` — сразу авто‑прогулка по точкам.
+    func enter360(tour: Bool = false) {
+        guard let stage, let graph = shownGraph, !in360 else { return }
+        let here = poseState.pose.point
+        let ready = shownIndices
+        let room = outside ? nil : map.room(at: here)
+        var pool = room.map { r in ready.filter { graph.points[$0].room == r && !graph.points[$0].exterior } } ?? []
+        if pool.isEmpty { pool = ready.filter { graph.points[$0].exterior == outside } }
+        if pool.isEmpty { pool = ready }
+        guard let index = pool.min(by: { graph.points[$0].point.distance(to: here) < graph.points[$1].point.distance(to: here) }) else { return }
+        stopTour()
+        glide = nil
+        stick = .zero
+        enterTask?.cancel()
+        enterTask = Task { [weak self] in
+            guard let self, let cube = await self.cube360(index), !Task.isCancelled else { return }
+            guard !self.in360 else { return }
+            // Рендер снят с дизайном: копии 3D для переходов и запасной 3D — тоже с дизайном, а не «как сейчас»
+            // (иначе при переходе фото дивана ложится на другую мебель скана).
+            if !self.after, stage.hasDesign {
+                self.afterBefore360 = false
+                self.after = true
+            }
+            stage.place(self.poseState.pose)
+            stage.viewer.show(cube)
+            self.in360 = true
+            self.arrive360(index)
+            if tour { self.startTour360() }
+        }
+    }
+
+    /// Выйти из 360° в 3D‑прогулку — в позу точки (место точки, взгляд — как смотрели).
+    func leave360() {
+        guard in360, let stage else { enterTask?.cancel(); return }
+        enterTask?.cancel()
+        hopTask?.cancel()
+        hopTask = nil
+        tour360 = false
+        let view = stage.cameraPose
+        let point = current360.flatMap { i in shownGraph.flatMap { $0.points.indices.contains(i) ? $0.points[i] : nil } }
+        stage.viewer.setHotspots([])
+        stage.viewer.exit()
+        in360 = false
+        current360 = nil
+        dark = 0
+        if let previous = afterBefore360 {
+            afterBefore360 = nil
+            after = previous
+        }
+        var pose = poseState.pose
+        if let point {
+            pose = WalkPose(x: point.x, y: point.y, yaw: view.yaw, pitch: max(-0.65, min(0.55, view.pitch)))
+        }
+        poseState.pose = pose
+        stage.place(pose)
+        arrive(pose)
+    }
+
+    /// Переключатель «3D / Рендер 360°».
+    func set360(_ on: Bool) {
+        userLeft360 = !on
+        if on { enter360() } else { leave360() }
+    }
+
+    /// Пришли в точку: кольца у соседей, комната и свет, точка на плане.
+    private func arrive360(_ index: Int) {
+        guard let stage, let graph = shownGraph, graph.points.indices.contains(index) else { return }
+        current360 = index
+        let point = graph.points[index]
+        let view = stage.cameraPose
+        poseState.pose = WalkPose(x: point.x, y: point.y, yaw: view.yaw, pitch: view.pitch)
+        if let room = point.room, room != self.room { setRoom(room) }
+        if point.exterior != outside {
+            outside = point.exterior
+            stage.setOutside(point.exterior)
+            if point.exterior { room = nil }
+        }
+        updateHotspots()
+    }
+
+    /// Кольца у соседей. Кольцо, которое из точки закрыто стеной или высокой мебелью (по точной глубине куба),
+    /// не висит поверх фото: у соседа за дверью оно встаёт на пол в проёме этой двери, иначе — не рисуется
+    /// (туда ведут джойстик и план).
+    private func updateHotspots() {
+        guard let stage, in360, let graph = readyGraph, let current = current360, graph.edges.indices.contains(current) else { return }
+        let from = graph.points[current]
+        let cube = stage.viewer.current
+        var spots: [(index: Int, position: SIMD3<Float>)] = []
+        for i in graph.edges[current] {
+            let p = graph.points[i]
+            let height = stage.ringHeight(exterior: p.exterior)
+            let position = SIMD3<Float>(Float(p.x), height, Float(p.y))
+            // Старый рендер — без точной глубины: видимость кольца не проверить, поэтому кольца — только у точек той же
+            // комнаты (или улицы); к остальным ведут джойстик и план, а не кольцо «сквозь стену».
+            if legacy360 {
+                let sameSpace = p.exterior == from.exterior && (p.exterior || p.room == from.room)
+                if sameSpace { spots.append((i, position)) }
+                continue
+            }
+            guard let cube, !Self.ringVisible(position, in: cube) else { spots.append((i, position)); continue }
+            if let door = doorRing(from: from, to: p, height: stage.ringHeight(exterior: from.exterior)), Self.ringVisible(door, in: cube) {
+                spots.append((i, door))
+            }
+        }
+        stage.viewer.setHotspots(spots)
+    }
+
+    /// Двери между пространствами точек: между комнатами — их общие двери и проёмы, комната ↔ улица — входная дверь.
+    private func doors(between a: CapturePoint, and b: CapturePoint) -> [PlanSegment] {
+        switch (a.room, b.room) {
+        case let (ra?, rb?) where ra != rb && map.rooms.indices.contains(ra):
+            return map.neighbours(of: ra).filter { $0.room == rb }.map(\.door)
+        case (let ra?, .none) where b.exterior && map.rooms.indices.contains(ra):
+            return map.entrance(of: ra).map { [$0] } ?? []
+        case (.none, let rb?) where a.exterior && map.rooms.indices.contains(rb):
+            return map.entrance(of: rb).map { [$0] } ?? []
+        default:
+            return []
+        }
+    }
+
+    /// Кольцо в проёме двери между пространствами точек (на полу, на 0,35 м в сторону текущей точки); nil — не через дверь.
+    private func doorRing(from a: CapturePoint, to b: CapturePoint, height: Float) -> SIMD3<Float>? {
+        let mid = { (d: PlanSegment) in PlanPoint(x: (d.start.x + d.end.x) / 2, y: (d.start.y + d.end.y) / 2) }
+        guard let door = doors(between: a, and: b).min(by: { mid($0).distance(to: a.point) < mid($1).distance(to: a.point) }) else { return nil }
+        let m = mid(door)
+        let dx = a.x - m.x, dy = a.y - m.y, length = (dx * dx + dy * dy).squareRoot()
+        let shift = length > 1e-6 ? min(0.35, length) / length : 0
+        return SIMD3<Float>(Float(m.x + dx * shift), height, Float(m.y + dy * shift))
+    }
+
+    /// Путь перехода между точками в плане: [] — по прямой (ничего не мешает), две точки по обе стороны проёма двери —
+    /// если по прямой камера прошла бы сквозь стену или фасад; nil — пройти нельзя (переход затемнением).
+    private func hopPath(from a: CapturePoint, to b: CapturePoint) -> [PlanPoint]? {
+        if map.clearPath(a.point, b.point) { return [] }
+        var best: (path: [PlanPoint], length: Double)?
+        for door in doors(between: a, and: b) {
+            let d = door.end - door.start
+            guard d.length > 0.2 else { continue }
+            let m = (door.start + door.end) * 0.5
+            var n = PlanPoint(x: -d.y, y: d.x) * (1 / d.length)
+            if (a.point - m).dot(n) < 0 { n = n * -1 }
+            // Сквозь проём — по его нормали: 0,45 м до и после (не задевая откосы).
+            let before = m + n * 0.45, after = m - n * 0.45
+            guard map.clearPath(a.point, before), map.clearPath(before, after), map.clearPath(after, b.point) else { continue }
+            let length = a.point.distance(to: before) + before.distance(to: after) + after.distance(to: b.point)
+            if best.map({ length < $0.length }) ?? true { best = ([before, after], length) }
+        }
+        return best?.path
+    }
+
+    /// Видно ли кольцо из глаза куба: по точной глубине (центр и четыре точки обода); куб без глубины — видно.
+    private static func ringVisible(_ position: SIMD3<Float>, in cube: Live360Cube) -> Bool {
+        let w = Live360V2.depthWidth, h = Live360V2.depthHeight
+        guard cube.depth.count == w * h else { return true }
+        let offsets: [SIMD3<Float>] = [.zero, SIMD3(0.22, 0, 0), SIMD3(-0.22, 0, 0), SIMD3(0, 0, 0.22), SIMD3(0, 0, -0.22)]
+        for offset in offsets {
+            let d = position + offset - cube.eye
+            let distance = Double(simd_length(d))
+            guard distance > 0.05 else { return true }
+            let uv = CubeStitch.equirectUV(SIMD3<Double>(Double(d.x), Double(d.y), Double(d.z)))
+            let i = min(w - 1, max(0, Int(uv.u * Double(w)))), j = min(h - 1, max(0, Int(uv.v * Double(h))))
+            let depth = Double(cube.depth[j * w + i])
+            if !depth.isFinite || depth >= distance - 0.3 { return true }
+        }
+        return false
+    }
+
+    /// Перейти к точке `index`: сосед (прямая видимость или дверь) — переход по точной глубине, иначе — затемнением.
+    func hop360(to index: Int) {
+        guard in360, let graph = shownGraph, graph.points.indices.contains(index), index != current360 else { return }
+        guard hopTask == nil || hopTask?.isCancelled == true else { return }
+        let from = current360
+        hopID += 1
+        let id = hopID
+        hopTask = Task { [weak self] in
+            guard let self else { return }
+            defer { if self.hopID == id { self.hopTask = nil } }
+            guard let stage = self.stage, let cube = await self.cube360(index), self.in360 else { return }
+            let neighbour = from.map { graph.edges.indices.contains($0) && graph.edges[$0].contains(index) } ?? false
+            // Сосед по графу — переход по точной глубине: по прямой или через проём двери (не сквозь стену);
+            // пройти нельзя ни так, ни так — затемнением.
+            var via: [SIMD3<Float>]?
+            if neighbour, !self.legacy360, let i = from, let start = stage.viewer.current,
+               let plan = self.hopPath(from: graph.points[i], to: graph.points[index]) {
+                let y = (start.eye.y + cube.eye.y) / 2
+                via = plan.map { SIMD3<Float>(Float($0.x), y, Float($0.y)) }
+            }
+            if let via {
+                let turn = from.map { graph.points[$0].room != graph.points[index].room } ?? false
+                await stage.viewer.hop(to: cube, turn: turn, via: via)
+            } else {
+                await self.fade {
+                    guard self.in360, !Task.isCancelled else { return }
+                    stage.viewer.show(cube)
+                }
+            }
+            guard self.in360 else { return }
+            self.arrive360(index)
+        }
+    }
+
+    /// Переход затемнением (не соседняя точка или старый рендер).
+    /// Выход из 360° (или отмена перехода) посреди затемнения — без подмены: иначе `show` снова вошёл бы в зрителя,
+    /// из которого `leave360` уже вышел.
+    private func fade(_ swap: () -> Void) async {
+        for k in 1...8 {
+            guard in360, !Task.isCancelled else { dark = 0; return }
+            dark = Double(k) / 8
+            try? await Task.sleep(nanoseconds: 22_000_000)
+        }
+        guard in360, !Task.isCancelled else { dark = 0; return }
+        swap()
+        for k in stride(from: 7, through: 0, by: -1) { dark = Double(k) / 8; try? await Task.sleep(nanoseconds: 22_000_000) }
+    }
+
+    /// Кольцо на полу нажали — туда.
+    func tapHotspot(_ index: Int) {
+        tour360 = false
+        hop360(to: index)
+    }
+
+    /// Джойстик вперёд — к соседней точке по направлению взгляда.
+    func hopForward() {
+        guard let stage, let current = current360, let graph = readyGraph else { return }
+        guard let next = CapturePoints.next(from: current, yaw: stage.cameraPose.yaw, graph: graph) else { return }
+        hop360(to: next)
+    }
+
+    /// Касание плана в 360°: ближайшая готовая точка той комнаты (или улицы).
+    private func go360(to target: PlanPoint) {
+        guard let graph = shownGraph else { return }
+        tour360 = false
+        let room = map.room(at: target)
+        var candidates = shownIndices.filter { graph.points[$0].room == room && (room != nil || graph.points[$0].exterior) }
+        if candidates.isEmpty { candidates = shownIndices }
+        guard let best = candidates.min(by: { graph.points[$0].point.distance(to: target) < graph.points[$1].point.distance(to: target) }) else { return }
+        hop360(to: best)
+    }
+
+    /// Осмотреться в точке: только поворот и наклон (во время перехода — нет).
+    private func look360(dx: Double, dy: Double) {
+        guard let stage, hopTask == nil else { return }
+        tour360 = false
+        var pose = stage.cameraPose
+        pose.yaw += dx * 0.0055
+        pose.pitch = min(1.2, max(-1.2, pose.pitch - dy * 0.0045))
+        stage.orient(pose)
+        poseState.pose.yaw = pose.yaw
+        poseState.pose.pitch = pose.pitch
+    }
+
+    /// Авто‑прогулка по точкам 360°: порядок тура, 2,5 с в точке с медленным поворотом 15°/с.
+    func startTour360() {
+        guard in360, let graph = readyGraph else { return }
+        let order = CapturePoints.tour(map: map, graph: graph).filter { available360.contains(graph.points[$0].id) }
+        guard order.count > 1 else { return }
+        tourOrder = order
+        tourStep = current360.flatMap { order.firstIndex(of: $0) } ?? -1
+        dwell = 0
+        tour360 = true
+    }
+
+    private func step360(_ dt: Double) {
+        guard let stage else { return }
+        // Джойстик вперёд — один переход на один толчок.
+        if stick.dy < -0.5 {
+            if !forwardLatch { forwardLatch = true; hopForward() }
+        } else if stick.dy > -0.2 {
+            forwardLatch = false
+        }
+        guard tour360, hopTask == nil else { return }
+        dwell += dt
+        var pose = stage.cameraPose
+        pose.yaw += 15 * Double.pi / 180 * dt
+        pose.pitch += (-0.04 - pose.pitch) * min(1, dt * 2)
+        stage.orient(pose)
+        poseState.pose.yaw = pose.yaw
+        guard dwell >= 2.5, !tourOrder.isEmpty else { return }
+        dwell = 0
+        tourStep += 1
+        if tourStep >= tourOrder.count { tour360 = false; return }
+        hop360(to: tourOrder[tourStep])
     }
 }
 
@@ -803,7 +1544,7 @@ enum WalkMiniMap {
     }
 
     static func draw(_ cg: CGContext, rect: CGRect, map: WalkMap, pose: WalkPose?, current: Int?, labels: Bool, line: CGFloat = 1.4,
-                     site: WalkSite? = nil, target: PlanPoint? = nil) {
+                     site: WalkSite? = nil, target: PlanPoint? = nil, points: [PlanPoint] = []) {
         let t = transform(map, in: rect, margin: max(8, rect.width * 0.06), site: site)
         func p(_ q: PlanPoint) -> CGPoint { CGPoint(x: t.origin.x + CGFloat(q.x) * t.scale, y: t.origin.y + CGFloat(q.y) * t.scale) }
         cg.saveGState()
@@ -859,6 +1600,15 @@ enum WalkMiniMap {
                 UIGraphicsPopContext()
             }
         }
+        // Точки съёмки 360° — золотые точки.
+        if !points.isEmpty {
+            let r = max(2, rect.width * 0.014)
+            cg.setFillColor(UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 0.95).cgColor)
+            for q in points {
+                let c = p(q)
+                cg.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+            }
+        }
         // Цель шага маршрута — золотое кольцо.
         if let target {
             let c = p(target)
@@ -900,11 +1650,13 @@ struct WalkMiniMapView: View {
     var site: WalkSite? = nil
     /// Цель шага маршрута.
     var target: PlanPoint? = nil
+    /// Точки съёмки 360° (в режиме 360°).
+    var points: [PlanPoint] = []
     var body: some View {
         Canvas { context, size in
             context.withCGContext { cg in
                 WalkMiniMap.draw(cg, rect: CGRect(origin: .zero, size: size), map: map, pose: state.pose, current: current, labels: labels, line: labels ? 2 : 1.3,
-                                 site: site, target: target)
+                                 site: site, target: target, points: points)
             }
         }
     }
@@ -927,8 +1679,21 @@ struct WalkSceneView: UIViewRepresentable {
             model.look(dx: Double(t.x - last.x), dy: Double(t.y - last.y))
             last = t
         }
+        /// Касание золотого кольца в режиме 360° — переход к той точке.
+        @objc func tap(_ g: UITapGestureRecognizer) {
+            guard model.in360, let view = g.view as? SCNView else { return }
+            let hits = view.hitTest(g.location(in: view), options: [.searchMode: SCNHitTestSearchMode.all.rawValue,
+                                                                    .categoryBitMask: Live360Viewer.overlayBit])
+            for hit in hits {
+                if let index = Live360Viewer.hotspot(of: hit.node) {
+                    Haptics.tap()
+                    model.tapHotspot(index)
+                    return
+                }
+            }
+        }
         @objc func doubleTap(_ g: UITapGestureRecognizer) {
-            guard let view = g.view as? SCNView,
+            guard !model.in360, let view = g.view as? SCNView,
                   let hit = view.hitTest(g.location(in: view), options: [.searchMode: SCNHitTestSearchMode.closest.rawValue]).first else { return }
             Haptics.tap()
             model.go(to: PlanPoint(x: Double(hit.worldCoordinates.x), y: Double(hit.worldCoordinates.z)))
@@ -947,6 +1712,9 @@ struct WalkSceneView: UIViewRepresentable {
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleTap(_:)))
         tap.numberOfTapsRequired = 2
         view.addGestureRecognizer(tap)
+        let single = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
+        single.require(toFail: tap)
+        view.addGestureRecognizer(single)
         return view
     }
     func updateUIView(_ view: SCNView, context: Context) { view.isPlaying = !paused }
@@ -1000,7 +1768,8 @@ struct WalkthroughView: View {
     @State private var note: String?
     @State private var controlsHidden = false
     @State private var photoTour: PhotoTourCover?
-    @State private var photoProgress: (done: Int, total: Int)?
+    /// Ход кино‑прогулки (опорные кадры ИИ, затем видео на iPhone).
+    @State private var cineStatus: CineWalkPipeline.Status?
     @State private var confirmPhotoTour = false
     @State private var cineCover: CineCover?
     /// Кино‑прогулка уже снята и лежит на iPhone — откроется сразу.
@@ -1017,10 +1786,14 @@ struct WalkthroughView: View {
     @State private var live360Progress: (done: Int, total: Int)?
     /// Номер задачи «Живой рендер 360°» — её ход крупно внизу прогулки.
     @State private var live360TaskID: String?
+    /// Номера задач, что идут сейчас (плашка задач): рендер 360° и кино‑прогулка этого дома живут дольше экрана —
+    /// открыли экран снова, пока они рисуются, — второй платный запуск не начинаем, а показываем ход того.
+    @State private var runningTasks: Set<String> = []
     @State private var confirmLive360 = false
-    /// Рендер улицы 360°: фасад, терраса и двор.
-    @State private var streetProgress: (done: Int, total: Int)?
+    /// Рендер улицы 360°: кольцо точек вокруг дома.
     @State private var confirmStreet = false
+    /// Цены под кнопками (считаются по файлам на диске — не на каждом кадре прогулки): 360° комнат, улицы, кино.
+    @State private var prices: (rooms: String, street: String, cine: String, cineQuestion: String) = ("", "", "", "")
     /// Для снимков экрана: сразу встать на остановку маршрута («walk-facade», «walk-yard»…).
     static var startStop: WalkStop?
     /// Студия просит открыть сразу кино‑прогулку (команда «.cineTour»): одноразовый флаг.
@@ -1056,6 +1829,40 @@ struct WalkthroughView: View {
     /// Кнопки этажей справа сверху (дом в несколько этажей); nil — один этаж.
     private let floors: WalkFloorSwitch?
 
+    /// Номера задач рендера 360° этого дома (комнаты и улица — один запас и одни точки кольца).
+    private var live360IDs: [String] { ["live360-" + model.lookKey, "street360-" + model.lookKey] }
+
+    /// Идущий рендер 360° этого дома — запущенный здесь или в прошлом открытии экрана; nil — не идёт.
+    private var running360ID: String? {
+        if live360Progress != nil, let live360TaskID { return live360TaskID }
+        return live360IDs.first { runningTasks.contains($0) }
+    }
+
+    /// Идущая съёмка кино‑прогулки этой карты (здесь или в прошлом открытии экрана); nil — не идёт.
+    private var runningCineID: String? {
+        let id = "walk-" + model.tourKey
+        return runningTasks.contains(id) ? id : nil
+    }
+
+    /// Плашка задач изменилась: задача, запущенная в прошлом открытии экрана, закончилась — подхватить её результат.
+    private func tasksChanged(_ ids: Set<String>) {
+        let ended = runningTasks.subtracting(ids)
+        runningTasks = ids
+        guard !ended.isEmpty, model.stage != nil else { return }
+        if live360Progress == nil, live360IDs.contains(where: { ended.contains($0) }) {
+            Task {
+                await model.load360()
+                refreshPrices()
+            }
+        }
+        if cineStatus == nil, ended.contains("walk-" + model.tourKey) {
+            let key = model.tourKey
+            tourInfo = (PhotoTourStore.exists(key), PhotoTourStore.poses(model.map).count)
+            cineReady = CineWalkStore.ready(key)
+            refreshPrices()
+        }
+    }
+
     /// Вернуться к этой прогулке с плашки задач (экран свернули, задача дорисовалась).
     private var reopen: @MainActor () -> Void {
         let map = model.map, bodies = model.bodies, title = title
@@ -1076,8 +1883,7 @@ struct WalkthroughView: View {
             Color.black.opacity(model.dark).ignoresSafeArea().allowsHitTesting(false)
             if model.stage != nil { hud }
             if let exporting { exportOverlay(exporting) }
-            if let photoProgress { photoTourOverlay(photoProgress) }
-            if let streetProgress { streetOverlay(streetProgress) }
+            if let cineStatus { photoTourOverlay(cineStatus) }
             if let progress = cine.progress {
                 CineWalkProgressOverlay(progress: progress, stage: cine.stage, onCancel: { cancelCine() })
             }
@@ -1089,8 +1895,11 @@ struct WalkthroughView: View {
             cineReady = CineWalkStore.ready(key)
             // Прогулка открывается сразу с джойстиком; кино‑прогулка снимается отдельно, из меню «Снять».
             await model.build()
-            loadLive360()
-            loadStreet360()
+            // Сцена прогулки — для 4K и пересъёмки видео кино‑прогулки по точной геометрии.
+            CineWalkPipeline.liveStage = model.stage
+            // Открыли у окна («Вид из окна») или на остановке маршрута — там и остаёмся, 360° не перехватывает вход.
+            await model.load360(autoEnter: !model.startAtWindow && Self.startStop == nil)
+            refreshPrices()
             if let stop = Self.startStop {
                 Self.startStop = nil
                 model.jump(to: stop)
@@ -1100,7 +1909,11 @@ struct WalkthroughView: View {
                 openCine()
             }
         }
-        .onDisappear { model.stop() }
+        .onDisappear {
+            model.stop()
+            if let stage = model.stage, CineWalkPipeline.liveStage === stage { CineWalkPipeline.liveStage = nil }
+        }
+        .onReceive(TaskCenter.shared.$items.map { items in Set(items.lazy.filter { !$0.finished }.map(\.id)) }.removeDuplicates()) { tasksChanged($0) }
         .sheet(item: $video) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(isPresented: Binding(get: { aiShot != nil }, set: { if !$0 { aiShot = nil } })) {
             if let aiShot { NavigationStack { RenderResultView(image: aiShot, title: title) } }
@@ -1116,7 +1929,7 @@ struct WalkthroughView: View {
                 .environmentObject(store)
         }
         .confirmationDialog(photoTourQuestion, isPresented: $confirmPhotoTour, titleVisibility: .visible) {
-            Button("Снять кино‑прогулку") { Task { await makePhotoTour() } }
+            Button("Снять кино‑прогулку") { cineTask = Task { await makePhotoTour() } }
             Button("Отмена", role: .cancel) {}
         } message: {
             Text("ИИ нарисует ракурсы комнат в фотокачестве, а iPhone соберёт из них видео с движением камеры. 2–3 минуты, можно свернуть.")
@@ -1125,25 +1938,26 @@ struct WalkthroughView: View {
             Button("Сделать живой рендер 360°") { Task { await makeLive360() } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("В каждой комнате ИИ нарисует фотореалистичную панораму строго по вашей 3D‑модели, и вы будете ходить по ней джойстиком: стены, мебель и окна — как на рендере, ничего не гнётся. Оплата один раз: дальше открывается бесплатно.")
+            Text("В каждой комнате ИИ нарисует фотореалистичный вид 360° из точек съёмки строго по вашей 3D‑модели и проверит каждый кадр. Смотрите вокруг из точки и переходите по золотым кольцам — ничего не тянется и не гнётся. Оплата один раз: дальше открывается бесплатно.")
         }
         .confirmationDialog(streetQuestion, isPresented: $confirmStreet, titleVisibility: .visible) {
-            Button("Отрендерить улицу") { Task { await makeStreet360() } }
+            Button("Отрендерить улицу") { Task { await makeLive360(streetOnly: true) } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("ИИ нарисует фасад, террасу и двор в фотокачестве строго по 3D‑модели — и вы будете ходить по ним джойстиком, как по комнатам. Оплата один раз: дальше открывается бесплатно.")
+            Text("ИИ нарисует фасад, террасу и двор в фотокачестве строго по 3D‑модели из точек вокруг дома, а вид за окнами комнат станет таким же. Оплата один раз: дальше открывается бесплатно.")
         }
     }
 
-    private var photoTourQuestion: String {
-        let count = PhotoTourStore.poses(model.map).count
-        // Уже нарисованные в прошлый раз кадры оплачены — платятся только недостающие.
-        let missing = max(0, count - PhotoTourStore.partialCount(PhotoTourStore.key(model.map), count: count))
+    private var photoTourQuestion: String { prices.cineQuestion }
+
+    private var cineQuestion: String {
+        let count = CineWalkPipeline.keyframes(for: model.map).count
         let value = "\n" + "Оплата один раз: видео сохранится — смотреть, выгружать в 4K и отправлять клиенту бесплатно.".tr
-        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+        // Уже нарисованные в прошлый раз кадры оплачены — платятся только недостающие (это считает цена конвейера).
+        guard let credits = CineWalkPipeline.price(map: model.map), BillingCenter.shared.me?.enabled == true else {
             return String(format: "Кино‑прогулка: %lld кадров".tr, count) + value
         }
-        return String(format: "Кино‑прогулка: %lld кадров — %lld кредитов".tr, missing, missing * credits) + value
+        return String(format: "Кино‑прогулка: %lld кадров — %lld кредитов".tr, count, credits) + value
     }
 
     /// Кино‑прогулка: готовое видео — сразу смотреть; есть только кадры — iPhone снимает видео (бесплатно);
@@ -1151,6 +1965,7 @@ struct WalkthroughView: View {
     private func openCine() {
         let key = PhotoTourStore.key(model.map)
         guard let frames = PhotoTourStore.load(key) else {
+            refreshPrices()
             confirmPhotoTour = true
             return
         }
@@ -1177,6 +1992,7 @@ struct WalkthroughView: View {
             let result = try await cine.make(key: PhotoTourStore.key(model.map), frames: frames, map: model.map, title: title)
             store.registerMeaningfulAction()
             cineReady = true
+            refreshPrices()
             cineCover = CineCover(video: result.video, track: result.track, frames: result.frames)
         } catch is CancellationError {
             // Отменили сами — подсказка уже на экране.
@@ -1212,98 +2028,104 @@ struct WalkthroughView: View {
         estimateTarget = estimateSource
     }
 
-    /// Ракурсы комнат из 3D → ИИ‑фотореализм → кино‑прогулка (кадры сохраняются, повторный просмотр бесплатный).
-    /// Кадры рисуются по 4 одновременно (8 кадров ≈ 2–3 минуты, а не 8–10), каждый готовый сразу сохраняется:
-    /// сбой или закрытие — при повторе дорисовываются только недостающие, готовые второй раз не оплачиваются.
+    /// Кино‑прогулка: опорные кадры на пути тура (эскиз из точного 3D → ИИ с проверкой геометрии, по 4 одновременно,
+    /// каждый готовый сразу сохраняется — при повторе дорисовываются только недостающие), затем iPhone снимает видео
+    /// проекцией кадров на 3D. Видео не вышло — показываем фото‑тур из тех же кадров.
     private func makePhotoTour() async {
-        guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice() else { return }
-        model.stopTour()
-        let key = PhotoTourStore.key(model.map)
-        let poses = PhotoTourStore.poses(model.map)
-        guard !poses.isEmpty else { return }
-        var images = PhotoTourStore.partial(key, count: poses.count)
-        photoProgress = (images.count, poses.count)
-        defer { photoProgress = nil }
-        // Dynamic Island: сколько кадров готово, комнаты — шаги, «живая» рулетка до расчётного окончания.
+        guard model.stage != nil, cineStatus == nil else { return }
+        let key = model.tourKey
         let liveID = "walk-\(key)"
-        let roomName = { (room: Int) -> String in model.map.rooms.indices.contains(room) ? model.map.rooms[room].name : "" }
-        let missing = poses.indices.filter { images[$0] == nil }
-        let waves = Double((missing.count + 3) / 4)
-        LiveProgress.shared.start(liveID, kind: "walk", title: "Кино‑прогулка".tr, symbol: "sparkles",
-                                  stage: String(format: "Готово кадров: %lld из %lld".tr, images.count, poses.count),
-                                  steps: poses.map { roomName($0.room) }, expected: max(30, waves * 75), open: reopen)
-        // 3D‑кадры — на iPhone (быстро), фотореализм — на сервере, по 4 одновременно.
-        var pending = missing.map { (index: $0, base: stage.photoFrame(poses[$0].pose, room: poses[$0].room, device: device)) }[...]
-        // Квартира: ИИ держит вид с этажа за окнами, а не дорисовывает сад.
-        let prompt = PhotoTourStore.roomPrompt(for: model.floorSetting)
-        let render: @MainActor (Int, UIImage) async -> (Int, UIImage?, String?) = { index, base in
-            let room = poses[index].room
-            let samples = model.map.rooms.indices.contains(room) ? FurniturePhotos.references(for: model.map.rooms[room].plan.proposals.last?.furniture ?? []) : []
-            // Ключ задачи — кадр этой прогулки: оборвалась связь (свернули приложение) — повтор после возврата, готовый кадр бесплатно.
-            do {
-                let image = try await RenderRetry.run {
-                    try await store.photorealRender(base, prompt: prompt, references: samples, library: .walks, requestKey: "walk:\(key):\(index)").image
-                }
-                return (index, image, nil)
-            } catch { return (index, nil, error.localizedDescription) }
-        }
-        var failure: String?
-        let started = Date()
-        await withTaskGroup(of: (Int, UIImage?, String?).self) { group in
-            for _ in 0..<4 {
-                guard let item = pending.popFirst() else { break }
-                group.addTask { await render(item.index, item.base) }
-            }
-            for await (index, image, error) in group {
-                if let image {
-                    images[index] = image
-                    PhotoTourStore.savePartial(image, index: index, key: key)
-                } else if failure == nil {
-                    failure = error
-                }
-                photoProgress = (images.count, poses.count)
-                let progress = Double(images.count) / Double(poses.count)
-                LiveProgress.shared.update(liveID, stage: String(format: "Готово кадров: %lld из %lld".tr, images.count, poses.count) + " · " + roomName(poses[index].room),
-                                           progress: progress, step: images.count, remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: waves * 75))
-                if let item = pending.popFirst() { group.addTask { await render(item.index, item.base) } }
-            }
-        }
-        let frames = poses.indices.compactMap { index in images[index].map { PhotoTourFrame(image: $0, pose: poses[index].pose, room: poses[index].room) } }
-        guard !frames.isEmpty else {
-            note = failure
-            LiveProgress.shared.finish(liveID, stage: failure ?? "Не получилось нарисовать кадры.".tr, failed: true)
+        // Съёмка этой карты уже идёт (экран закрыли и открыли снова) — второй запуск оплатил бы те же кадры ещё раз.
+        guard !TaskCenter.shared.running.contains(where: { $0.id == liveID }) else {
+            note = "Кино‑прогулка уже снимается — ход на плашке задач."
             return
         }
-        if frames.count == poses.count {
-            PhotoTourStore.save(frames, key: key, title: title, rooms: poses.map { roomName($0.room) })
-            PhotoTourStore.clearPartial(key)
-            tourInfo = (true, poses.count)
-            LiveProgress.shared.finish(liveID, stage: "Кадры готовы — снимаем видео".tr, action: "Открыть".tr)
-            note = "Кино‑прогулка сохранена: «Снять → Кино‑прогулка» откроет её снова бесплатно. Видео 4K и кадры — там же.".tr
-        } else {
-            // Часть кадров не вышла — недостающие дорисуются при повторе (готовые уже оплачены).
-            let text = String(format: "Готово %lld из %lld кадров. Нажмите «Снять → Кино‑прогулка» ещё раз — дорисуем только недостающие.".tr, frames.count, poses.count)
-            note = text + (failure.map { " " + $0 } ?? "")
-            LiveProgress.shared.finish(liveID, stage: text, failed: true, action: "Открыть".tr)
-        }
-        Haptics.success()
-        // Кадры готовы — сразу кино.
-        if frames.count == poses.count {
-            let shoot = Task { await makeCine(frames: frames) }
-            cineTask = shoot
-            await shoot.value
+        // Кадры и видео снимаются обычной 3D‑камерой прогулки.
+        if model.in360 { model.leave360() }
+        model.stopTour()
+        note = nil
+        let total = max(1, CineWalkPipeline.keyframes(for: model.map).count)
+        cineStatus = CineWalkPipeline.Status(done: 0, total: total, title: "")
+        defer { cineStatus = nil }
+        LiveProgress.shared.start(liveID, kind: "walk", title: "Кино‑прогулка".tr, symbol: "sparkles",
+                                  stage: String(format: "Готово кадров: %lld из %lld".tr, 0, total), steps: [],
+                                  expected: Double((total + 3) / 4) * 75 + 60, open: reopen)
+        let started = Date()
+        var lastUpdate = Date.distantPast
+        // Съёмка видео — своя часть задачи: оставшееся время считается по её ходу, а не по общему (иначе на съёмке
+        // «осталось» растёт: доля стоит на 0,9, а прошедшее время идёт).
+        var filmStarted: Date?
+        do {
+            let result = try await CineWalkPipeline.run(model: model, key: key, title: title, store: store) { status in
+                cineStatus = status
+                guard Date().timeIntervalSince(lastUpdate) > 1 || status.done == status.total else { return }
+                lastUpdate = Date()
+                let progress = Double(status.done) / Double(max(1, status.total))
+                let filming = status.title == "Камера проходит по комнатам".tr
+                let text = filming ? status.title + " · \(Int(progress * 100)) %"
+                    : String(format: "Готово кадров: %lld из %lld".tr, status.done, status.total) + (status.title.isEmpty ? "" : " · " + status.title)
+                let remaining: Double
+                if filming {
+                    let since = filmStarted ?? Date()
+                    filmStarted = since
+                    remaining = LiveProgress.remaining(startedAt: since, progress: progress, fallback: 60)
+                } else {
+                    remaining = LiveProgress.remaining(startedAt: started, progress: progress * 0.9, fallback: 120)
+                }
+                LiveProgress.shared.update(liveID, stage: text, progress: filming ? 0.9 + progress * 0.1 : progress * 0.9, step: filming ? nil : status.done,
+                                           remaining: remaining)
+            }
+            store.registerMeaningfulAction()
+            tourInfo = (true, result.frames.count)
+            refreshPrices()
+            Haptics.success()
+            if let video = result.video {
+                cineReady = true
+                LiveProgress.shared.finish(liveID, stage: "Кино‑прогулка готова".tr, action: "Смотреть".tr)
+                cineCover = CineCover(video: video, track: result.track, frames: result.frames)
+            } else {
+                LiveProgress.shared.finish(liveID, stage: "Кадры готовы — видео снимем в следующий раз".tr, action: "Открыть".tr)
+                note = "Кадры кино‑прогулки сохранены, видео не получилось — «Снять → Кино‑прогулка» снимет его бесплатно."
+                if !result.frames.isEmpty { photoTour = PhotoTourCover(frames: result.frames) }
+            }
+        } catch is CancellationError {
+            LiveProgress.shared.finish(liveID, stage: "Съёмка остановлена".tr, failed: true)
+            note = "Съёмка остановлена. Готовые кадры сохранены — при повторе дорисуем только недостающие."
+            refreshPrices()
+        } catch {
+            note = error.localizedDescription
+            LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true, action: "Открыть".tr)
+            HelperCenter.shared.failed(error, action: "Кино‑прогулка")
+            refreshPrices()
         }
     }
 
-    private func photoTourOverlay(_ p: (done: Int, total: Int)) -> some View {
-        VStack(spacing: 14) {
-            ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
-            Text(String(format: "Рисуем кадры кино‑прогулки: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text("Рисуем по 4 кадра одновременно — обычно 2–3 минуты. Можно свернуть приложение: кадры дорисуются, а в Dynamic Island видно, сколько осталось.").font(.footnote).foregroundStyle(.white.opacity(0.7))
-                .multilineTextAlignment(.center).padding(.horizontal, 30)
-            MinimizeTaskButton { dismiss() }
+    private func photoTourOverlay(_ status: CineWalkPipeline.Status) -> some View {
+        let filming = status.title == "Камера проходит по комнатам".tr
+        let progress = Double(status.done) / Double(max(1, status.total))
+        return Group {
+            if filming {
+                CineWalkProgressOverlay(progress: progress, stage: status.title, onCancel: { cancelCine() })
+            } else {
+                VStack(spacing: 14) {
+                    ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
+                    Text(String(format: "Рисуем кадры кино‑прогулки: %lld из %lld".tr, status.done, status.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
+                    if !status.title.isEmpty { Text(status.title).font(.subheadline).foregroundStyle(.white.opacity(0.75)) }
+                    Text("ИИ рисует кадры строго по 3D и проверяет каждый — по 4 одновременно. Можно свернуть приложение: кадры дорисуются, а в Dynamic Island видно, сколько осталось.")
+                        .font(.footnote).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(.horizontal, 30)
+                    HStack(spacing: 12) {
+                        MinimizeTaskButton { dismiss() }
+                        Button { Haptics.tap(); cancelCine() } label: {
+                            Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 22).padding(.vertical, 11)
+                                .background(Color.white.opacity(0.16), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
     }
 
     // MARK: Интерфейс поверх 3D
@@ -1313,7 +2135,8 @@ struct WalkthroughView: View {
             HStack(alignment: .top, spacing: 10) {
                 Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { bigMap = true } } label: {
                     WalkMiniMapView(map: model.map, state: model.poseState, current: model.room,
-                                    site: model.outside ? model.site : nil, target: model.guideOn ? model.goalPoint : nil)
+                                    site: model.outside ? model.site : nil, target: model.guideOn && !model.in360 ? model.goalPoint : nil,
+                                    points: model.in360 ? model.points360 : [])
                         .frame(width: 132, height: 132 * min(1.2, max(0.55, mapAspect)))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .padding(5)
@@ -1322,7 +2145,7 @@ struct WalkthroughView: View {
                 .buttonStyle(PremiumCardPressStyle())
                 .accessibilityLabel("План: нажмите, чтобы открыть и перейти в любую точку")
                 Spacer()
-                if model.site != nil, !model.guideOn {
+                if model.site != nil, !model.guideOn, !model.in360 {
                     Button {
                         Haptics.tap()
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
@@ -1342,14 +2165,34 @@ struct WalkthroughView: View {
             }
             .padding(.horizontal, 16).padding(.top, 8)
             // Подсказчик: авто‑прогулка идёт — как взять управление; дальше — маршрут «изнутри — наружу» по шагам.
-            if model.touring {
+            if model.tour360 {
+                Label("Авто‑прогулка по точкам 360°. Коснитесь джойстика — и смотрите сами.", systemImage: "play.circle.fill")
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .glassSurface(in: Capsule())
+                    .padding(.top, 10).padding(.horizontal, 16)
+                    .transition(.opacity)
+            } else if model.legacy360, model.in360 {
+                // Старый рендер: показ без переходов по глубине — предложить точный.
+                Button { Haptics.tap(); refreshPrices(); confirmLive360 = true } label: {
+                    VStack(spacing: 2) {
+                        Label("Старый рендер 360° — обновите до точного", systemImage: "arrow.triangle.2.circlepath").font(.caption.weight(.bold))
+                        Text(live360Price).font(.caption2.weight(.semibold)).opacity(0.85)
+                    }
+                    .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Theme.accentGradient, in: Capsule())
+                }
+                .buttonStyle(PremiumPressStyle())
+                .padding(.top, 10).padding(.horizontal, 16)
+                .disabled(running360ID != nil)
+            } else if model.touring {
                 Label("Идёт авто‑прогулка. Коснитесь экрана или джойстика — и идите сами.", systemImage: "play.circle.fill")
                     .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .glassSurface(in: Capsule())
                     .padding(.top, 10).padding(.horizontal, 16)
                     .transition(.opacity)
-            } else if model.site != nil, model.guideOn {
+            } else if model.site != nil, model.guideOn, !model.in360 {
                 WalkCoachCard(model: model)
                     .padding(.horizontal, 16).padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -1360,7 +2203,7 @@ struct WalkthroughView: View {
                     .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            if model.after, let room = model.room, model.map.rooms.indices.contains(room), model.map.rooms[room].plan.proposals.isEmpty, model.stage?.hasDesign == true {
+            if !model.in360, model.after, let room = model.room, model.map.rooms.indices.contains(room), model.map.rooms[room].plan.proposals.isEmpty, model.stage?.hasDesign == true {
                 Text("В этой комнате ещё нет дизайна — она показана как снята. Создайте дизайн в разделе «Дизайн».").font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.ink).multilineTextAlignment(.center).padding(12)
                     .glassCard(radius: 16).padding(.top, 10).padding(.horizontal, 24)
@@ -1371,9 +2214,12 @@ struct WalkthroughView: View {
                 SavedNoticeBar(notice: saved, onShare: { video = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
                     .padding(.bottom, 8)
             }
-            if live360Progress != nil, let live360TaskID {
-                // Ход рендера — крупно внизу: проценты, сколько идёт и сколько осталось; гулять можно, пока рисуется.
-                TaskProgressBar(id: live360TaskID).padding(.horizontal, 16).padding(.bottom, 8)
+            if let id = running360ID {
+                // Ход рендера — крупно внизу: проценты, сколько идёт и сколько осталось; гулять можно, пока рисуется
+                // (и когда рендер запущен в прошлом открытии экрана).
+                TaskProgressBar(id: id).padding(.horizontal, 16).padding(.bottom, 8)
+            } else if cineStatus == nil, cine.progress == nil, let id = runningCineID {
+                TaskProgressBar(id: id).padding(.horizontal, 16).padding(.bottom, 8)
             }
             HStack(alignment: .bottom) {
                 WalkJoystick { model.stick = $0 }
@@ -1381,7 +2227,13 @@ struct WalkthroughView: View {
                 viewControls
             }
             .padding(.horizontal, 16).padding(.bottom, 10)
-            if model.site != nil {
+            if model.in360 {
+                Text("Тяните по экрану — осмотреться. Золотые кольца на полу и джойстик вперёд — перейти к следующей точке.")
+                    .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal, 16).padding(.bottom, 6)
+            } else if model.site != nil {
                 WalkStopsBar(model: model).padding(.bottom, 10)
             } else if !model.windowSpots.isEmpty {
                 // Квартира: вместо «выйти на улицу» — к окнам и на балкон.
@@ -1396,6 +2248,7 @@ struct WalkthroughView: View {
         }
         .animation(.easeInOut(duration: 0.3), value: model.touring)
         .animation(.easeInOut(duration: 0.3), value: model.guideOn)
+        .animation(.easeInOut(duration: 0.3), value: model.in360)
         .overlay {
             if bigMap { bigPlan }
         }
@@ -1405,22 +2258,26 @@ struct WalkthroughView: View {
     private var viewControls: some View {
         VStack(alignment: .trailing, spacing: 9) {
             // Переключатели показывают оба варианта и выбранный — не надо гадать, это состояние или действие.
-            if model.stage?.hasDesign == true, !model.outside {
+            if model.stage?.hasDesign == true, !model.outside, !model.in360 {
                 segmented("Сейчас", "С дизайном", icons: ("cube", "sparkles"), right: model.after) { model.after = $0 }
             }
-            segmented("День", "Вечер", icons: ("sun.max.fill", "moon.stars.fill"), right: model.evening) { value in withAnimation { model.evening = value } }
-            if model.live360Ready || model.streetReady {
-                segmented("3D", "Рендер 360°", icons: ("cube", "sparkles"), right: model.live360On) { value in withAnimation { model.live360On = value } }
+            // Рендер 360° нарисован днём — вечер только в 3D.
+            if !model.in360 {
+                segmented("День", "Вечер", icons: ("sun.max.fill", "moon.stars.fill"), right: model.evening) { value in withAnimation { model.evening = value } }
             }
-            // Рендер — там, где стоим: в доме — комнаты, на улице — фасад, терраса и двор.
-            if model.outside, !model.streetReady {
-                renderButton("Рендер улицы 360°", price: streetPrice, busy: streetProgress != nil) { confirmStreet = true }
-            } else if !model.outside, !model.live360Ready {
-                renderButton("Живой рендер 360°", price: live360Price, busy: live360Progress != nil) { confirmLive360 = true }
+            if model.has360 {
+                segmented("3D", "Рендер 360°", icons: ("cube", "sparkles"), right: model.in360) { value in withAnimation { model.set360(value) } }
+            }
+            // Рендер — там, где стоим: в доме — комнаты, на улице — кольцо точек вокруг дома.
+            if model.outside, model.site != nil, !model.street360Done {
+                renderButton("Рендер улицы 360°", price: streetPrice, busy: running360ID != nil) { refreshPrices(); confirmStreet = true }
+            } else if !model.outside, !model.rooms360Done, !model.legacy360 {
+                renderButton("Живой рендер 360°", price: live360Price, busy: running360ID != nil) { refreshPrices(); confirmLive360 = true }
             }
             HStack(spacing: 8) {
-                pill(model.touring ? "Стоп" : "Авто‑прогулка", icon: model.touring ? "pause.fill" : "play.fill") {
-                    if model.touring { model.stopTour() } else { model.startTour() }
+                let running = model.touring || model.tour360
+                pill(running ? "Стоп" : "Авто‑прогулка", icon: running ? "pause.fill" : "play.fill") {
+                    if running { model.stopTour() } else { model.startTour() }
                 }
                 shootMenu
             }
@@ -1446,7 +2303,7 @@ struct WalkthroughView: View {
         Menu {
             Section("Кино из рендеров") {
                 Button { openCine() } label: { Label("Кино‑прогулка".tr + " · " + photoTourPrice, systemImage: "film.stack") }
-                    .disabled(photoProgress != nil || cine.running)
+                    .disabled(cineStatus != nil || cine.running || runningCineID != nil)
             }
             Section("Фото этого вида") {
                 Button { photo4K(vertical: false) } label: { Label("Фото 4K — 3840 × 2160", systemImage: "photo") }
@@ -1467,10 +2324,10 @@ struct WalkthroughView: View {
         .disabled(aiBusy)
     }
 
-    /// Подпись «ИИ‑кадра» с ценой: один платный кадр.
+    /// Подпись «ИИ‑кадра» с ценой: один кадр с проверкой геометрии — с запасом на перерисовку (больше не спишется).
     private var aiShotTitle: String {
         let name = "ИИ‑кадр в фотокачестве".tr
-        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else { return name }
+        guard let credits = GeometryLockedRender.credits(frames: 1), BillingCenter.shared.me?.enabled == true else { return name }
         return name + " · " + String(format: "%lld кредитов".tr, credits)
     }
 
@@ -1488,255 +2345,211 @@ struct WalkthroughView: View {
 
     // MARK: Живой рендер 360°
 
-    private var live360Key: String { Live360Store.key(rooms: model.map.rooms.map(\.plan)) }
-
-    /// Цена: панорама и дорисовка пола на комнату (дорисовка — только если нужна).
-    private var live360Price: String {
-        let rooms = model.map.rooms.count
-        // Панорама — кадр 4K: с ценой по размеру задачи он дороже обычного.
-        guard let credits = BillingCenter.shared.frameCredits(resolution: "4K"), BillingCenter.shared.me?.enabled == true else {
-            return String(format: "ИИ · %lld комнат · оплата один раз".tr, rooms)
-        }
-        return String(format: "ИИ · %lld комнат · до %lld кредитов".tr, rooms, rooms * credits * 2)
+    /// Сколько точек ещё не нарисовано (плашка окна квартиры считается одной точкой). Точка с гранью точного 3D
+    /// (ИИ исказил геометрию) готовой не считается — её рисуем заново.
+    private func missing360(streetOnly: Bool) -> (plate: Bool, ring: [CapturePoint], rooms: [CapturePoint]) {
+        let key = model.lookKey
+        let graph = model.captureGraph
+        let ring = graph.points.filter { $0.exterior && WalkthroughModel.needs360($0, key: key) }
+        guard !streetOnly else { return (false, ring, []) }
+        let plate = model.stage?.backdrop != nil && WalkthroughModel.needsPlate(key: key)
+        let order = CapturePoints.tour(map: model.map, graph: graph)
+        let rooms = order.filter { graph.points.indices.contains($0) }.map { graph.points[$0] }
+            .filter { !$0.exterior && WalkthroughModel.needs360($0, key: key) }
+        return (plate, ring, rooms)
     }
 
+    private func count360(streetOnly: Bool) -> Int {
+        let m = missing360(streetOnly: streetOnly)
+        return (m.plate ? 1 : 0) + m.ring.count + m.rooms.count
+    }
+
+    /// Цена недостающих точек: шесть кадров 2K на точку (готовые — бесплатно).
+    private func price360(streetOnly: Bool) -> String {
+        let points = count360(streetOnly: streetOnly)
+        guard let credits = Live360V2.price(points: points), BillingCenter.shared.me?.enabled == true else {
+            return String(format: "ИИ · %lld точек 360° · оплата один раз".tr, points)
+        }
+        return String(format: "ИИ · %lld точек 360° · %lld кредитов".tr, points, credits)
+    }
+
+    private var live360Price: String { prices.rooms }
     private var live360Question: String { "Живой рендер 360°".tr + " · " + live360Price }
+    private var streetPrice: String { prices.street }
+    private var streetQuestion: String { "Рендер улицы 360°".tr + " · " + streetPrice }
 
-    /// Уже оплаченный рендер 360° этой квартиры — сразу на 3D, без ИИ.
-    private func loadLive360() {
-        guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice(), model.live360Materials.isEmpty else { return }
-        let count = model.map.rooms.count
-        guard Live360Store.exists(key: live360Key, spots: count) else { return }
-        for room in 0..<count {
-            guard let spot = stage.live360Spot(room), let result = Live360Store.load(key: live360Key, spot: room) else { continue }
-            model.live360Materials += Live360Maker.apply(result, to: spot, device: device, mix: 1)
-        }
-        model.live360Ready = !model.live360Materials.isEmpty
-        model.live360On = model.live360Ready
+    /// Пересчитать цены (после открытия, рендера и съёмки).
+    private func refreshPrices() {
+        prices = (price360(streetOnly: false), price360(streetOnly: true), cinePrice, cineQuestion)
     }
 
-    /// Каждая комната: снимок 360° на iPhone (сразу, со светом этой комнаты) → ИИ‑панорама — по 6 комнат параллельно.
-    /// Быстрее, чем раньше: сначала комната, где стоим, потом ближние; каждая готовая сразу видна на прогулке (не ждём
-    /// весь дом); пол под мебелью дорисовывается потом и не держит показ. Готовое сохраняется по комнатам:
-    /// сбой — при повторе рисуются только недостающие, оплаченные второй раз не платятся.
-    private func makeLive360() async {
-        guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice() else { return }
+    /// Точки съёмки → шесть проверенных граней ИИ на точку → куб. Порядок: вид из окна квартиры (плашка), кольцо улицы
+    /// дома, затем точки комнат по ходу тура. Точки — по одной (шесть граней точки и так рисуются параллельно, а 2K‑эскизы
+    /// двух точек сразу — это память на грани вылета); каждая готовая сразу видна в 360°, сбой одной не останавливает
+    /// остальные. Готовое сохраняется по точкам: при повторе рисуются только недостающие и те, где ИИ исказил геометрию.
+    private func makeLive360(streetOnly: Bool = false) async {
+        guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice(), live360Progress == nil else { return }
+        // Рендер 360° этого дома уже идёт (экран закрыли и открыли снова): второй запуск оплатил бы те же точки ещё
+        // раз и снял бы «Стоп», нажатый для первого. Показываем ход того.
+        if let other = live360IDs.first(where: { id in TaskCenter.shared.running.contains { $0.id == id } }) {
+            live360TaskID = other
+            note = "Рендер 360° уже идёт — ход на плашке задач."
+            return
+        }
         model.stopTour()
-        let key = live360Key
-        let here = model.room ?? model.map.room(at: model.poseState.pose.point)
-        let rooms = Self.live360Order(model.map.rooms.map(\.label), from: here)
-        guard !rooms.isEmpty else { return }
-        live360Progress = (0, rooms.count)
-        defer { live360Progress = nil }
-        let liveID = "live360-\(key)"
+        // Рендер запросили сами — его точки снова открывают 360° (выключить можно и во время рендера).
+        model.allow360()
+        note = nil
+        let key = model.lookKey
+        let graph = model.captureGraph
+        Live360Store.saveGraph(graph, key: key)
+        let missing = missing360(streetOnly: streetOnly)
+        let total = (missing.plate ? 1 : 0) + missing.ring.count + missing.rooms.count
+        guard total > 0 else { await model.load360(); refreshPrices(); return }
+        RenderJobs.clear(key)
+        let liveID = live360IDs[streetOnly ? 1 : 0]
         live360TaskID = liveID
-        let name = { (room: Int) -> String in model.map.rooms.indices.contains(room) ? model.map.rooms[room].name : "" }
-        let parallel = 6
-        LiveProgress.shared.start(liveID, kind: "walk", title: "Живой рендер 360°".tr, symbol: "sparkles",
-                                  stage: String(format: "Готово комнат: %lld из %lld".tr, 0, rooms.count), steps: rooms.map(name),
-                                  expected: Double((rooms.count + parallel - 1) / parallel) * 150, open: reopen)
-        // Снимаем всегда дизайн и днём; вечер — потом тоном. После — всё как было.
-        let wasAfter = model.after, wasEvening = model.evening, previous = model.room
-        if !wasAfter { model.after = true }
-        if wasEvening { model.evening = false }
-        let camera = stage.camera.camera
-        enum Done { case pano(Int, Live360Result?, String?), floor(Int, Live360Result?) }
-        let finish: @MainActor (Int, Live360Maker.Capture, Live360Spot) async -> Done = { room, capture, spot in
-            do { return .pano(room, try await Live360Maker.finish(capture, spot: spot, store: store, key: key, fillFloor: false), nil) }
-            catch { return .pano(room, nil, error.localizedDescription) }
-        }
-        var results: [Int: Live360Result] = [:]
-        var dressed: [Int: [SCNMaterial]] = [:]
-        var failure: String?
-        let started = Date()
-        var pending = rooms[...]
-        // Готовую комнату — сразу на прогулку: гуляем по ней, пока рисуются остальные.
-        func show(_ room: Int, _ result: Live360Result) {
-            guard let spot = stage.live360Spot(room) else { return }
-            dressed[room] = Live360Maker.apply(result, to: spot, device: device, mix: 1)
-            model.live360Materials = rooms.flatMap { dressed[$0] ?? [] }
-            if !model.live360On { model.live360On = true } else { model.applyLive360() }
-        }
-        // Следующая комната: готовая — из сохранённого, новая — снимок 360° сейчас (со светом этой комнаты, по 3D:
-        // уже одетые рендером соседи на время снимка — снова 3D, чтобы ИИ видел чистый эскиз).
-        func next() -> (room: Int, capture: Live360Maker.Capture, spot: Live360Spot)? {
-            while let room = pending.popFirst() {
-                guard let spot = stage.live360Spot(room) else { continue }
-                if let cached = Live360Store.load(key: key, spot: room) { results[room] = cached; show(room, cached); continue }
-                stage.activate(room: room)
-                let shown = model.live360On
-                if shown { model.live360On = false }
-                let capture = stage.withoutBeacon({ Live360Maker.capture(spot, scene: stage.scene, camera: camera, device: device) })
-                if shown { model.live360On = true }
-                guard let capture else { continue }
-                return (room, capture, spot)
+        live360Progress = (0, total)
+        defer { live360Progress = nil }
+        let title = (streetOnly ? "Улица в 360°" : "Живой рендер 360°").tr
+        // Точка — около полутора минут (шесть граней параллельно, проверка и склейка).
+        let perPoint = 100.0
+        LiveProgress.shared.start(liveID, kind: "walk", title: title, symbol: "sparkles",
+                                  stage: String(format: "Готово точек: %lld из %lld".tr, 0, total), steps: [],
+                                  expected: Double(total) * perPoint, open: reopen)
+        // Один движок и один «образец» дома на все точки (после перезапуска — из уже нарисованных).
+        let job = RenderJobState.shared(key)
+        // Движок — закреплённый за домом в прошлых запусках (в описании точки — закреплённый, а не движок первой грани),
+        // предпочтительно той точки, чья строго проверенная грань станет образцом. Движок, которого на сервере больше
+        // нет, не закрепляется: иначе каждый запуск снова слал бы ему первые грани впустую — тогда движки по порядку.
+        let offered = Set(store.aiCapabilities.imageEngines.map(\.id))
+        let usable = { (engine: String?) -> String? in engine.flatMap { offered.contains($0) ? $0 : nil } }
+        var engine: String?
+        var anchors: [RenderView: UIImage] = [:]
+        for saved in Live360Store.idsV2(key: key) where saved != "plate" {
+            guard let meta = Live360Store.metaV2(saved, key: key) else { continue }
+            if engine == nil { engine = usable(meta.engine) }
+            let side = Live360V2.sideFaces.first { k in
+                meta.verified.indices.contains(k) && meta.verified[k] && !(meta.fallback.indices.contains(k) && meta.fallback[k])
             }
-            return nil
+            guard let side, let face = Live360Store.faceV2(saved, face: side, key: key) else { continue }
+            anchors[saved.hasPrefix("x") ? .exterior : .interior] = face
+            if let own = usable(meta.engine) { engine = own }
+            break
         }
-        await withTaskGroup(of: Done.self) { group in
-            for _ in 0..<parallel { if let item = next() { group.addTask { await finish(item.room, item.capture, item.spot) } } }
-            for await done in group {
-                switch done {
-                case .floor(let room, let result):
-                    // Пол под мебелью дорисован — обновить комнату и сохранённое.
-                    if let result {
-                        results[room] = result
-                        Live360Store.save(result, key: key, spot: room)
-                        show(room, result)
-                    }
-                case .pano(let room, let result, let error):
-                    if let result {
-                        results[room] = result
-                        Live360Store.save(result, key: key, spot: room)
-                        show(room, result)
-                        if result.floor == nil, let spot = stage.live360Spot(room) {
-                            group.addTask {
-                                let floor = await Live360Maker.fillFloor(result, spot: spot, store: store, key: key)
-                                return Done.floor(room, floor)
-                            }
-                        }
-                    } else if failure == nil { failure = error }
-                    live360Progress = (results.count, rooms.count)
-                    let progress = Double(results.count) / Double(rooms.count)
-                    LiveProgress.shared.update(liveID, stage: String(format: "Готово комнат: %lld из %lld".tr, results.count, rooms.count) + " · " + name(room),
-                                               progress: progress, step: results.count, remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: 150))
-                    if let item = next() { group.addTask { await finish(item.room, item.capture, item.spot) } }
+        job.restore(engine: engine, anchors: anchors)
+        // Свой запуск: перерисовки — из запаса ровно этой задачи (он в цене на экране), другая функция дома его не сбросит.
+        let run = job.begin(frames: 6 * total)
+        // Метка запуска в ключах запросов: перерисовка точки не получит из кэша сервера прежний (отвергнутый) кадр;
+        // повтор после обрыва внутри запуска — тот же ключ, без второй оплаты.
+        let nonce = String(UUID().uuidString.prefix(6))
+        let rig = stage.sketchRig(device: device)
+        var done = 0
+        var failure: String?
+        var exact = false
+        let started = Date()
+        var lastUpdate = Date.distantPast
+        func progressed(_ name: String, force: Bool = false) {
+            live360Progress = (done, total)
+            // Плашку и Dynamic Island — не чаще раза в секунду (этапы граней ведёт сам конвейер).
+            guard force || Date().timeIntervalSince(lastUpdate) > 1 else { return }
+            lastUpdate = Date()
+            let progress = Double(done) / Double(total)
+            LiveProgress.shared.update(liveID, stage: String(format: "Готово точек: %lld из %lld".tr, done, total) + (name.isEmpty ? "" : " · " + name),
+                                       progress: progress, step: done,
+                                       remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: Double(total - done) * perPoint))
+        }
+        func stopped(_ error: Error) -> Bool {
+            error is CancellationError || (error as? RenderStop) == .cancelled || (error as? URLError)?.code == .cancelled
+        }
+
+        // 1. Квартира: вид из окна — шесть граней только фона за окнами, проверка по самой картинке.
+        if missing.plate, !RenderJobs.isStopped(key) {
+            if let sketches = await stage.plateSketches(rig: rig, size: Live360V2.captureSize) {
+                var recipe = RenderRecipe(feature: .windowPlate, view: .exterior)
+                recipe.light = .day
+                recipe.outside = .sketch
+                recipe.allowDecor = false
+                let point = Live360Point(id: "plate", title: "Вид из окна".tr, eye: stage.plateEye, view: .exterior, facts: stage.promptContext)
+                do {
+                    let cube = try await Live360V2.render(point, sketches: sketches, key: key, job: job, app: store, recipe: recipe,
+                                                          composeOutside: false, run: run, nonce: nonce, report: { _ in })
+                    let stored = await Live360V2.loadAsync("plate", key: key)
+                    await stage.applyPlate(stored ?? cube)
+                    if WalkthroughModel.needsPlate(key: key) { exact = true } else { done += 1 }
+                } catch {
+                    if failure == nil { failure = error.localizedDescription }
+                }
+            } else if failure == nil {
+                failure = "Не удалось снять 3D для рендера.".tr
+            }
+            progressed("Вид из окна".tr, force: true)
+        }
+
+        // Точки — по одной: снимок шести граней (на главном потоке — только SceneKit), затем ИИ по ним. Эскизы граней
+        // отпускаются по мере проверки, готовый куб — из файлов (JPEG), а не полными картинками склейки.
+        func renderPoints(_ points: [CapturePoint], feature: RenderFeature) async {
+            for p in points {
+                guard !RenderJobs.isStopped(key), !Task.isCancelled else { return }
+                let point = model.live360Point(p)
+                let sketches = await Live360V2.captureSketches(point, scene: stage.scene, rig: rig, hidden: [], size: Live360V2.captureSize) { body in
+                    stage.withCaptureState(room: p.room, eye: point.eye) { body() }
+                }
+                guard let sketches else {
+                    if failure == nil { failure = "Не удалось снять 3D для рендера.".tr }
+                    progressed(point.title, force: true)
+                    continue
+                }
+                var recipe = RenderRecipe(feature: feature, view: point.view)
+                recipe.light = .day
+                recipe.outside = .sketch
+                let inside = !p.exterior
+                do {
+                    let cube = try await Live360V2.render(point, sketches: sketches, key: key, job: job, app: store, recipe: recipe,
+                                                          composeOutside: inside && stage.outsideReady, outsidePlates: inside ? stage.plateFaces : nil,
+                                                          run: run, nonce: nonce, report: { _ in })
+                    // Копия с диска (JPEG, а не полные картинки склейки): чтение ждёт в очереди хранилища запись этой
+                    // точки, не держа главный поток; после него проверки готовности точки уже не ждут.
+                    let stored = await Live360V2.loadAsync(point.id, key: key)
+                    model.add360(stored ?? cube)
+                    if WalkthroughModel.needs360(p, key: key) { exact = true } else { done += 1 }
+                    progressed(point.title, force: true)
+                } catch {
+                    if failure == nil { failure = error.localizedDescription }
+                    progressed(point.title, force: true)
+                    if stopped(error) { return }
                 }
             }
         }
-        if !wasAfter { model.after = false }
-        if wasEvening { model.evening = true }
-        stage.activate(room: previous ?? model.map.room(at: model.poseState.pose.point))
-        guard !model.live360Materials.isEmpty else {
-            note = failure ?? "Не получилось нарисовать рендер 360°.".tr
-            LiveProgress.shared.finish(liveID, stage: note ?? "", failed: true)
-            return
+
+        // 2. Дом: кольцо улицы — потом его фото ложится на фасад и двор за окнами комнат.
+        if !missing.ring.isEmpty {
+            await renderPoints(missing.ring, feature: .street360)
+            let ring = await WalkthroughModel.loadCubes(graph.points.filter(\.exterior).map(\.id), key: key)
+            if !ring.isEmpty { await stage.setStreet(ring) }
         }
-        model.live360Ready = true
-        model.live360On = true
-        model.applyLive360()
-        Haptics.success()
-        if results.count == rooms.count {
-            LiveProgress.shared.finish(liveID, stage: "Рендер 360° готов — гуляйте".tr, action: "Гулять".tr)
-            note = "Живой рендер 360° сохранён: в следующий раз он откроется сразу и бесплатно. «3D / Рендер 360°» — переключить вид."
+        // Верхний этаж дома: за окнами — кольцо улицы первого этажа (если оно уже нарисовано).
+        if !missing.rooms.isEmpty, !stage.outsideReady {
+            let upper = await model.groundRing()
+            if !upper.isEmpty { await stage.setStreet(upper) }
+        }
+        // 3. Комнаты — по ходу тура.
+        if !missing.rooms.isEmpty, !RenderJobs.isStopped(key) { await renderPoints(missing.rooms, feature: .live360) }
+
+        if done == total {
+            Haptics.success()
+            store.registerMeaningfulAction()
+            LiveProgress.shared.finish(liveID, stage: (streetOnly ? "Улица в 360° готова — гуляйте" : "Рендер 360° готов — гуляйте").tr, action: "Гулять".tr)
+            note = "Живой рендер 360° сохранён: в следующий раз он откроется сразу и бесплатно. Золотые кольца на полу — переходы между точками."
         } else {
-            let text = String(format: "Готово %lld из %lld комнат. Нажмите «Живой рендер 360°» ещё раз — дорисуем только недостающие.".tr, results.count, rooms.count)
-            note = text + (failure.map { " " + $0 } ?? "")
+            let text = String(format: "Готово %lld из %lld точек 360°. Нажмите кнопку рендера ещё раз — дорисуем только недостающие.".tr, done, total)
+            // Точный 3D вместо грани показан, но не считается готовым: та же кнопка перерисует эти точки.
+            let reason = failure ?? (exact ? GeometryLockedRender.fallbackNote.tr : nil)
+            note = text + (reason.map { " " + $0 } ?? "")
             LiveProgress.shared.finish(liveID, stage: text, failed: true, action: "Открыть".tr)
-            model.live360Ready = false // кнопка останется: дорисовать недостающие
         }
-    }
-
-    /// Порядок комнат рендера: сначала та, где стоим, потом ближние — первая готовая видна там, где смотрят.
-    static func live360Order(_ labels: [PlanPoint], from here: Int?) -> [Int] {
-        guard let here, labels.indices.contains(here) else { return Array(labels.indices) }
-        let origin = labels[here]
-        return labels.indices.sorted { a, b in
-            let da = hypot(labels[a].x - origin.x, labels[a].y - origin.y), db = hypot(labels[b].x - origin.x, labels[b].y - origin.y)
-            return da == db ? a < b : da < db
-        }
-    }
-
-    // MARK: Рендер улицы 360°
-
-    private var streetKey: String { live360Key + "-street" }
-
-    private var streetPrice: String {
-        let spots = model.site?.renderSpots(map: model.map).count ?? 0
-        guard let credits = BillingCenter.shared.frameCredits(resolution: "4K"), BillingCenter.shared.me?.enabled == true else {
-            return String(format: "ИИ · %lld ракурсов 360° · оплата один раз".tr, spots)
-        }
-        return String(format: "ИИ · %lld ракурсов 360° · %lld кредитов".tr, spots, spots * credits)
-    }
-
-    private var streetQuestion: String { "Рендер улицы 360°".tr + " · " + streetPrice }
-
-    /// Уже оплаченный рендер улицы — сразу на фасад, террасу и двор.
-    private func loadStreet360() {
-        guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice(), model.streetMaterials.isEmpty else { return }
-        let key = streetKey, spots = stage.streetSpots()
-        guard !spots.isEmpty, Live360Store.exists(key: key, spots: spots.count) else { return }
-        let shots = spots.compactMap { spot in Live360Store.load(key: key, spot: spot.id).map { (result: $0, spot: spot) } }
-        guard shots.count == spots.count else { return }
-        model.streetMaterials = Live360Maker.applyMulti(shots, to: stage.streetRoots, device: device, mix: 1)
-        model.streetReady = true
-        model.live360On = true
-    }
-
-    /// Точки вокруг дома: снимки 360° на iPhone → ИИ‑панорамы → на фасад, террасу и двор. Готовое сохраняется по точкам.
-    private func makeStreet360() async {
-        guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice() else { return }
-        model.stopTour()
-        note = nil
-        let key = streetKey, spots = stage.streetSpots()
-        guard !spots.isEmpty else { return }
-        streetProgress = (0, spots.count)
-        defer { streetProgress = nil }
-        // Снимаем днём и в 3D‑виде; после — как было.
-        let wasEvening = model.evening, wasOn = model.live360On
-        if wasEvening { model.evening = false }
-        if wasOn { model.live360On = false }
-        let camera = stage.camera.camera
-        var results: [Int: Live360Result] = [:]
-        var jobs: [(Live360Spot, Live360Maker.Capture)] = []
-        for spot in spots {
-            if let cached = Live360Store.load(key: key, spot: spot.id) { results[spot.id] = cached; continue }
-            let capture = stage.withoutBeacon { Live360Maker.capture(spot, scene: stage.scene, camera: camera, device: device) }
-            if let capture { jobs.append((spot, capture)) }
-        }
-        if wasEvening { model.evening = true }
-        if wasOn { model.live360On = true }
-        streetProgress = (results.count, spots.count)
-        let liveID = "street360-\(key)"
-        LiveProgress.shared.start(liveID, kind: "walk", title: "Улица в 360°".tr, symbol: "house.fill",
-                                  stage: String(format: "Готово ракурсов: %lld из %lld".tr, results.count, spots.count),
-                                  steps: spots.map(\.title), expected: 90, open: reopen)
-        let finish: @MainActor (Live360Spot, Live360Maker.Capture) async -> (Int, Live360Result?, String?) = { spot, capture in
-            do { return (spot.id, try await Live360Maker.finish(capture, spot: spot, store: store, key: key), nil) }
-            catch { return (spot.id, nil, error.localizedDescription) }
-        }
-        var failure: String?
-        var pending = jobs[...]
-        // «Осталось» — по настоящей скорости этого запуска (готовые из кэша в скорость не входят).
-        let started = Date()
-        let cachedCount = results.count
-        await withTaskGroup(of: (Int, Live360Result?, String?).self) { group in
-            for _ in 0..<3 { if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } } }
-            for await (id, result, error) in group {
-                if let result { results[id] = result; Live360Store.save(result, key: key, spot: id) } else if failure == nil { failure = error }
-                streetProgress = (results.count, spots.count)
-                let fresh = Double(results.count - cachedCount) / Double(max(1, jobs.count))
-                LiveProgress.shared.update(liveID, stage: String(format: "Готово ракурсов: %lld из %lld".tr, results.count, spots.count),
-                                           progress: Double(results.count) / Double(max(1, spots.count)), step: results.count,
-                                           remaining: LiveProgress.remaining(startedAt: started, progress: fresh, fallback: 90))
-                if let job = pending.popFirst() { group.addTask { await finish(job.0, job.1) } }
-            }
-        }
-        let shots = spots.compactMap { spot in results[spot.id].map { (result: $0, spot: spot) } }
-        guard shots.count == spots.count else {
-            note = failure ?? String(format: "Готово %lld из %lld ракурсов — нажмите ещё раз, дорисуем недостающие.".tr, shots.count, spots.count)
-            LiveProgress.shared.finish(liveID, stage: note ?? "", failed: true, action: "Открыть".tr)
-            return
-        }
-        LiveProgress.shared.finish(liveID, stage: "Улица в 360° готова — гуляйте".tr, action: "Гулять".tr)
-        model.streetMaterials = Live360Maker.applyMulti(shots, to: stage.streetRoots, device: device, mix: 1)
-        model.streetReady = true
-        model.live360On = true
-        store.registerMeaningfulAction()
-        Haptics.success()
-        note = "Улица сохранена: в следующий раз она откроется сразу и бесплатно. «3D / Рендер 360°» — переключить вид."
-    }
-
-    private func streetOverlay(_ p: (done: Int, total: Int)) -> some View {
-        VStack(spacing: 14) {
-            ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
-            Text(String(format: "Рисуем улицу 360°: %lld из %lld ракурсов".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text("iPhone снимает дом с участком в 360° по 3D‑модели, ИИ рисует фасад, террасу и двор фотореалистично — около минуты. Можно свернуть приложение: прогресс — в Dynamic Island.")
-                .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
-            MinimizeTaskButton { dismiss() }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.6).ignoresSafeArea())
+        await model.load360()
+        refreshPrices()
     }
 
     /// Готовые кадры и число ракурсов — считаются один раз при открытии (не на каждом кадре прогулки).
@@ -1744,15 +2557,17 @@ struct WalkthroughView: View {
     private var photoTourCount: Int { tourInfo?.count ?? 0 }
 
     /// Цена фотореалистичной прогулки под кнопкой: «8 кадров · 16 кредитов» (готовые кадры — бесплатно).
-    private var photoTourPrice: String {
+    private var photoTourPrice: String { prices.cine }
+
+    private var cinePrice: String {
         if photoTourReady {
             return cineReady ? "Готово — смотреть бесплатно".tr : "Кадры готовы — снять видео, ~1 мин, бесплатно".tr
         }
-        let count = photoTourCount
-        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else {
+        let count = CineWalkPipeline.keyframes(for: model.map).count
+        guard let credits = CineWalkPipeline.price(map: model.map), BillingCenter.shared.me?.enabled == true else {
             return String(format: "ИИ · %lld кадров и видео".tr, count)
         }
-        return String(format: "ИИ · %lld кадров · %lld кредитов".tr, count, count * credits)
+        return String(format: "ИИ · %lld кадров · %lld кредитов".tr, count, credits)
     }
 
     /// Два варианта рядом, выбранный подсвечен.
@@ -1795,7 +2610,8 @@ struct WalkthroughView: View {
             VStack(spacing: 12) {
                 GeometryReader { geo in
                     WalkMiniMapView(map: model.map, state: model.poseState, current: model.room, labels: true,
-                                    site: model.site, target: model.guideOn ? model.goalPoint : nil)
+                                    site: model.site, target: model.guideOn && !model.in360 ? model.goalPoint : nil,
+                                    points: model.in360 ? model.points360 : [])
                         .contentShape(Rectangle())
                         .onTapGesture { location in
                             let target = WalkMiniMap.plan(location, model.map, in: CGRect(origin: .zero, size: geo.size), margin: max(8, geo.size.width * 0.06), site: model.site)
@@ -1893,18 +2709,40 @@ struct WalkthroughView: View {
         }
     }
 
+    /// ИИ‑кадр текущего вида: точный эскиз из 3D (78°, 2048 × 1536, свет как сейчас) → общий конвейер с проверкой
+    /// геометрии; ИИ исказил — показываем точный 3D‑кадр и говорим об этом.
     private func makeAIShot() async {
         guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice() else { return }
         aiBusy = true; note = nil
         defer { aiBusy = false }
-        let renderer = SCNRenderer(device: device, options: nil)
-        renderer.scene = stage.scene
-        renderer.pointOfView = stage.camera
-        let frame = stage.withoutBeacon { renderer.snapshot(atTime: 0, with: CGSize(width: 2048, height: 1536), antialiasingMode: .multisampling4X) }
-        let prompt = "Turn this 3D render into a photorealistic high-end interior photograph: real materials and textures, soft natural daylight from the windows, realistic lamps and shadows, professional real-estate photography. Keep the exact room geometry, walls, windows, doors, furniture positions and colors."
+        let pose = stage.cameraPose
+        let room = model.map.room(at: pose.point)
+        let rig = stage.sketchRig(device: device)
+        guard let passes = await stage.sketchAsync(pose, room: room ?? model.room, fov: 78, size: CGSize(width: 2048, height: 1536), rig: rig, keepEvening: true) else {
+            note = "Не удалось снять 3D для рендера."
+            return
+        }
+        var recipe = RenderRecipe(feature: .aiShot, view: room == nil ? .exterior : .interior, fov: 78, aspect: "4:3", resolution: "2K")
+        recipe.light = model.evening ? .evening : .day
+        recipe.outside = .sketch
+        let plan: FloorPlan? = room.flatMap { model.map.rooms.indices.contains($0) ? model.map.rooms[$0].plan : nil }
+        var facts = plan.map { Room3DBuilder.facts(plan: $0, proposal: $0.proposals.last) } ?? ""
+        let context = stage.promptContext
+        if room != nil, !context.isEmpty { facts += (facts.isEmpty ? "" : " ") + context }
+        var request = LockedRenderRequest(sketch: passes, recipe: recipe, facts: facts)
+        request.products = FurniturePhotos.references(for: plan?.proposals.last?.furniture ?? [])
+        request.requestKey = "render:shot\(UUID().uuidString.prefix(8)):0"
+        // Вечером — без дневного сада из кубов улицы за окнами и без дневного якоря дома: свет и вид за окнами — из
+        // вечернего эскиза.
+        request.composeOutside = stage.outsideReady && !model.evening
+        request.useAnchor = !model.evening
+        // Свой запуск на один кадр: перерисовка — из его запаса (он в цене на кнопке), а не из запаса рендера 360°
+        // или кино‑прогулки этого дома, и их запас ИИ‑кадр не трогает.
+        request.run = RenderRun(frames: 1)
         do {
-            aiShot = try await store.photorealRender(frame, prompt: prompt).image
-            Haptics.success()
+            let result = try await GeometryLockedRender.render(request, job: RenderJobState.shared(model.lookKey), store: store)
+            aiShot = result.image
+            if result.fallback { note = GeometryLockedRender.fallbackNote } else { Haptics.success() }
         } catch { note = error.localizedDescription }
     }
 }

@@ -52,7 +52,7 @@ struct WindowStopsBar: View {
     /// Первый этаж: под окнами на `drop` м ниже пола — тротуар вдоль дома и газон (дальше — фон «Двор»).
     static func courtyard(map: WalkMap, drop: Double) -> SCNNode {
         let node = SCNNode()
-        node.name = "walkCourtyard"
+        node.name = "courtyard"
         let b = map.bounds
         let cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
         let w = b.maxX - b.minX, d = b.maxY - b.minY
@@ -78,13 +78,8 @@ struct WindowStopsBar: View {
     /// Балкон или лоджия с остеклением «в пол»: ограждение 1 м — стеклянная панель и поручень у каждого такого окна.
     static func parapets(map: WalkMap) -> [SCNNode] {
         var out: [SCNNode] = []
-        let glass = SCNMaterial()
-        glass.lightingModel = .physicallyBased
-        glass.diffuse.contents = UIColor(red: 0.75, green: 0.85, blue: 0.88, alpha: 1)
-        glass.transparency = 0.28
-        glass.roughness.contents = 0.1
-        glass.isDoubleSided = true
-        glass.writesToDepthBuffer = false
+        // Чистое стекло ограждения (ClearGlass): без бликов ламп, чуть заметный тон. Панель — замкнутый бокс.
+        let glass = ClearGlass.material(opacity: 0.14, tint: UIColor(red: 0.55, green: 0.65, blue: 0.68, alpha: 1))
         let metal = SCNMaterial()
         metal.lightingModel = .physicallyBased
         metal.diffuse.contents = UIColor(white: 0.55, alpha: 1)
@@ -99,7 +94,7 @@ struct WindowStopsBar: View {
                 if !room.plan.contains(mid + inward * 0.3) { inward = inward * -1 }
                 let at = mid + inward * 0.07
                 let rail = SCNNode()
-                rail.name = "balconyParapet"
+                rail.name = "parapet"
                 rail.position = SCNVector3(Float(at.x), 0, Float(at.y))
                 rail.eulerAngles.y = -Float(atan2(d.y, d.x))
                 let panel = SCNBox(width: CGFloat(length), height: 0.92, length: 0.02, chamferRadius: 0)

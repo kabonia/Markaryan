@@ -70,7 +70,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" Tests/Studi
 "$OUT/markaryan-studio-tests"
 
 # Пример «Дом в соснах»: 19 комнат на 2 этажах, дом не поворачивается, расстановка без замечаний, двери парами, тур из холла.
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" Tests/DemoVilla/main.swift -o "$OUT/markaryan-demovilla-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/LivedIn.swift" Tests/DemoVilla/main.swift -o "$OUT/markaryan-demovilla-tests"
 "$OUT/markaryan-demovilla-tests"
 
 # «Вау»‑эффекты: кривые, очередь появления, морф контура скана, галочки углов, падение предмета (WowMath).
@@ -84,7 +84,7 @@ swiftc -swift-version 5 -O "$CORE/BudgetActivityAttributes.swift" Tests/BudgetAc
 swiftc -swift-version 5 -O "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
 "$OUT/markaryan-credits-history-tests"
 # Долгие рендеры ИИ: срок по активному времени, повторы и возврат из фона, ключ задачи ↔ плашка, ход по этапам (RenderPolicy).
-swiftc -swift-version 5 -O "$CORE/RenderPolicy.swift" Tests/Render/main.swift -o "$OUT/markaryan-render-tests"
+swiftc -swift-version 5 -O "$CORE/RenderPolicy.swift" "$CORE/RenderRecipe.swift" "$CORE/RenderVerifier.swift" Tests/Render/main.swift -o "$OUT/markaryan-render-tests"
 "$OUT/markaryan-render-tests"
 echo "== HouseStack (whole house: floors, stairs) =="
 swiftc -swift-version 5 -O \
@@ -94,6 +94,18 @@ swiftc -swift-version 5 -O \
   Markaryan/Core/Calculator.swift Markaryan/Core/TileLayout.swift Markaryan/Core/StudioPriceBook.swift Markaryan/Core/DemoVilla.swift \
   Markaryan/Core/HouseStack.swift Tests/HouseStack/main.swift -o "$OUT/markaryan-housestack-tests"
 "$OUT/markaryan-housestack-tests"
+echo "== Capture (Live 360 capture points, cube stitch) =="
+swiftc -swift-version 5 -O \
+  Markaryan/Core/FloorPlan.swift Markaryan/Core/PlanGeometry.swift Markaryan/Core/DesignProposal.swift Markaryan/Core/RoomKind.swift \
+  Markaryan/Core/LayoutCheck.swift Markaryan/Core/PlanWalls.swift Markaryan/Core/Apartment.swift Markaryan/Core/FurnitureEditor.swift \
+  Markaryan/Core/WallBody.swift Markaryan/Core/PlanEditor.swift Markaryan/Core/Walkthrough.swift Markaryan/Core/RoomMaterials.swift \
+  Markaryan/Core/Calculator.swift Markaryan/Core/TileLayout.swift Markaryan/Core/StudioPriceBook.swift Markaryan/Core/DemoVilla.swift \
+  Markaryan/Core/HouseStack.swift Markaryan/Core/WalkSite.swift Markaryan/Core/CapturePoints.swift Markaryan/Core/CubeStitch.swift \
+  Tests/Capture/main.swift -o "$OUT/markaryan-capture-tests"
+"$OUT/markaryan-capture-tests"
+echo "== Cine (keyframes along the real tour) =="
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" "$CORE/CinePath.swift" Tests/Cine/main.swift -o "$OUT/markaryan-cine-tests"
+"$OUT/markaryan-cine-tests"
 # Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
 swiftc -swift-version 5 -O "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
 "$OUT/markaryan-data-deletion-tests"

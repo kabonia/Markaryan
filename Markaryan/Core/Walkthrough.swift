@@ -32,8 +32,8 @@ struct WalkShot {
 
 struct WalkMap {
     let rooms: [WalkRoom]
-    /// Стены и окна — сквозь них не пройти. Двери и проёмы открыты.
-    let blockers: [(PlanPoint, PlanPoint)]
+    /// Стены и окна — сквозь них не пройти. Двери и проёмы открыты. Дом добавляет ограждения проёмов лестниц (`addBlockers`).
+    var blockers: [(PlanPoint, PlanPoint)]
     /// Двери и проёмы каждой комнаты.
     let doors: [[PlanSegment]]
     let bounds: (minX: Double, minY: Double, maxX: Double, maxY: Double)
@@ -78,6 +78,11 @@ struct WalkMap {
             out.append(contentsOf: column.edges)
         }
         return out
+    }
+
+    /// Ещё преграды: ограждение проёма над лестницей, перила — сквозь них не пройти, как сквозь стену.
+    mutating func addBlockers(_ segments: [(PlanPoint, PlanPoint)]) {
+        blockers += segments.filter { $0.0.distance(to: $0.1) > 1e-6 }
     }
 
     // MARK: Ходьба

@@ -55,6 +55,11 @@ export const config = {
     hedgeMs4K: Number(env.IMAGE_HEDGE_MS_4K || 125_000),
     /** Движок, который подряд не ответил или ответил ошибкой, на это время уходит в конец очереди. */
     cooldownMs: Number(env.IMAGE_COOLDOWN_MS || 5 * 60_000),
+    /**
+     * Модели, которым передаётся seed (одинаковый «почерк» кадров одного дома): части названий через запятую.
+     * Пусто — встроенный список (seedream, qwen-image, flux.2-, flux-3-image-klein); gemini и gpt-image seed не принимают.
+     */
+    seedModels: (env.IMAGE_SEED_MODELS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   },
 
   /** Hermes agent: встроенный помощник СметаПро (профиль artstroy, OpenAI-API на этом же хосте). */
@@ -109,6 +114,12 @@ export const config = {
     json: int('LIMIT_JSON', 25),
     vision: int('LIMIT_VISION', 40),
     imageEdit: int('LIMIT_IMAGE_EDIT', 24),
+    /**
+     * Кадры рендера по рецепту без оплаты (оплата выключена): одна функция рисует много кадров — живой 360° 6 граней
+     * на точку съёмки, кино‑прогулка до 24 кадров на этаж, плюс перерисовки после проверки. Своя квота, чтобы дом
+     * не упирался в 24 «визуализации» после пары точек. Повтор по ключу задачи (кэш 3 ч) квоту не тратит.
+     */
+    imageEditRecipe: int('LIMIT_IMAGE_EDIT_RECIPE', 240),
     photo3d: int('LIMIT_PHOTO3D', 6),
     walk: int('LIMIT_WALK', 10),
     enhance: int('LIMIT_ENHANCE', 40),

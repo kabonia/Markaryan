@@ -118,17 +118,91 @@ enum Room3DBuilder {
         }
     }()
 
+    /// Карта нормалей из поля высот (1 — верх, 0 — шов): фаска досок, затирка плитки, плетение ткани. Бесшовно по краям.
+    static func normalMap(size: Int, strength: Double, height: (Int, Int) -> Double) -> UIImage {
+        var field = [Double](repeating: 0, count: size * size)
+        for y in 0..<size { for x in 0..<size { field[y * size + x] = height(x, y) } }
+        var pixels = [UInt8](repeating: 255, count: size * size * 4)
+        for y in 0..<size {
+            for x in 0..<size {
+                let left = field[y * size + (x + size - 1) % size], right = field[y * size + (x + 1) % size]
+                let up = field[((y + size - 1) % size) * size + x], down = field[((y + 1) % size) * size + x]
+                var nx = (left - right) * strength, ny = (up - down) * strength, nz = 1.0
+                let length = (nx * nx + ny * ny + nz * nz).squareRoot()
+                nx /= length; ny /= length; nz /= length
+                let i = (y * size + x) * 4
+                pixels[i] = UInt8(max(0, min(255, (nx * 0.5 + 0.5) * 255)))
+                pixels[i + 1] = UInt8(max(0, min(255, (ny * 0.5 + 0.5) * 255)))
+                pixels[i + 2] = UInt8(max(0, min(255, (nz * 0.5 + 0.5) * 255)))
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let image = CGImage(width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return UIImage() }
+        return UIImage(cgImage: image)
+    }
+
+    /// Фаска и стыки досок — ровно по раскладке `woodTexture` (доска 320 × 64 точки, ряды со сдвигом на 160).
+    static let plankNormal: UIImage = normalMap(size: 512, strength: 1.6) { x, y in
+        let row = y / 64, yy = y % 64
+        guard yy < 62 else { return 0 }
+        let offset = row % 2 == 0 ? 0 : 160
+        let xx = (x + offset) % 320
+        guard xx < 318 else { return 0 }
+        let edge = Double(min(min(yy, 61 - yy), min(xx, 317 - xx)))
+        return min(1, edge / 3)
+    }
+
+    /// Швы плитки — ровно по раскладке `tileTexture` (4 × 4 плитки по 128 точек, шов 3 точки).
+    static let groutNormal: UIImage = normalMap(size: 512, strength: 1.4) { x, y in
+        let xx = Double(x % 128) - 1.5, yy = Double(y % 128) - 1.5
+        guard xx >= 0, yy >= 0, xx <= 125, yy <= 125 else { return 0 }
+        return min(1, min(min(xx, 125 - xx), min(yy, 125 - yy)) / 2.5)
+    }
+
+    /// Мелкое плетение ткани: диван, кресло, кровать, подушки, плед, шторы.
+    static let weaveNormal: UIImage = normalMap(size: 256, strength: 0.9) { x, y in
+        var seed = UInt64(truncatingIfNeeded: (x &* 73856093) ^ (y &* 19349663)) &+ 0x9E3779B97F4A7C15
+        seed = (seed ^ (seed >> 31)) &* 0xBF58476D1CE4E5B9
+        let noise = Double(seed >> 40) / Double(1 << 24)
+        let warp = sin(Double(x) * .pi / 2) * (((y / 4) % 2 == 0) ? 1 : -1)
+        let weft = sin(Double(y) * .pi / 2) * (((x / 4) % 2 == 0) ? -1 : 1)
+        return 0.5 + 0.22 * warp + 0.22 * weft + 0.12 * noise
+    }
+
+    /// Ткань: матовая, с мелким плетением.
+    static func fabric(_ color: UIColor) -> SCNMaterial {
+        let fabric = material(color, roughness: 0.95)
+        fabric.normal.contents = weaveNormal
+        fabric.normal.intensity = 0.45
+        fabric.normal.wrapS = .repeat; fabric.normal.wrapT = .repeat
+        fabric.normal.contentsTransform = SCNMatrix4MakeScale(6, 6, 1)
+        return fabric
+    }
+
+    /// Мягко светящийся рассеиватель светильника: тёплый белый, яркость `intensity` (≤ 0,3 — без белых пятен).
+    static func glowMaterial(_ intensity: CGFloat) -> SCNMaterial {
+        let glow = material(UIColor(red: 1, green: 0.97, blue: 0.92, alpha: 1), roughness: 0.9)
+        glow.emission.contents = UIColor(red: 1, green: 0.88, blue: 0.72, alpha: 1)
+        glow.emission.intensity = intensity
+        return glow
+    }
+
     // MARK: Furniture models (local x = width, z = depth, y = up, origin at the floor centre)
 
     /// `height` — высота из концепции или скана (м); нет — по названию («тумба» ниже «шкафа», журнальный столик ниже обеденного).
-    static func furniture(kind: String, name: String, width w: CGFloat, depth d: CGFloat, color: UIColor, accent: UIColor, ceiling: CGFloat = 2.7, withMirror: Bool = true, height given: CGFloat? = nil) -> SCNNode {
+    /// `rise` — подъём лестницы до пола этажа выше (м); `openLeft` / `openRight` — сторона марша не у стены: тетива и перила.
+    static func furniture(kind: String, name: String, width w: CGFloat, depth d: CGFloat, color: UIColor, accent: UIColor, ceiling: CGFloat = 2.7, withMirror: Bool = true, height given: CGFloat? = nil,
+                          rise: CGFloat? = nil, openLeft: Bool = true, openRight: Bool = true) -> SCNNode {
         let node = SCNNode()
-        let fabric = material(color, roughness: 0.95)
+        let fabric = Self.fabric(color)
         let wood = material(UIColor(red: 0.55, green: 0.40, blue: 0.27, alpha: 1), roughness: 0.6)
-        let dark = material(UIColor(white: 0.12, alpha: 1), roughness: 0.4, metalness: 0.3)
+        let dark = material(UIColor(white: 0.12, alpha: 1), roughness: 0.45, metalness: 0.3)
         let white = material(UIColor(white: 0.95, alpha: 1), roughness: 0.9)
-        let ceramic = material(UIColor(white: 0.97, alpha: 1), roughness: 0.12)
-        let chrome = material(UIColor(white: 0.86, alpha: 1), roughness: 0.15, metalness: 1)
+        let ceramic = material(UIColor(white: 0.97, alpha: 1), roughness: 0.2)
+        // Металл — матовый (0,3): без бликов‑звёзд на смесителях и ручках.
+        let chrome = material(UIColor(white: 0.86, alpha: 1), roughness: 0.3, metalness: 0.85)
         let mirror = material(UIColor(red: 0.80, green: 0.84, blue: 0.86, alpha: 1), roughness: 0.04, metalness: 1)
         let lower = name.lowercased()
         func add(_ child: SCNNode) { node.addChildNode(child) }
@@ -151,7 +225,7 @@ enum Room3DBuilder {
                 let x = -w / 2 + 0.18 + seatWidth * (CGFloat(index) + 0.5)
                 add(box(seatWidth - 0.02, 0.12, d - 0.24, fabric, at: SCNVector3(Float(x), 0.48, 0.06), chamfer: 0.05))
             }
-            add(box(0.4, 0.3, 0.12, material(accent, roughness: 0.9), at: SCNVector3(Float(-w / 2 + 0.45), 0.66, Float(-d / 2 + 0.28)), chamfer: 0.05))
+            add(box(0.4, 0.3, 0.12, Self.fabric(accent), at: SCNVector3(Float(-w / 2 + 0.45), 0.66, Float(-d / 2 + 0.28)), chamfer: 0.05))
         case "bed":
             add(box(w, 0.3, d, wood, at: SCNVector3(0, 0.15, 0), chamfer: 0.02))
             add(box(w - 0.06, 0.22, d - 0.08, white, at: SCNVector3(0, 0.41, 0.02), chamfer: 0.06))
@@ -193,6 +267,18 @@ enum Room3DBuilder {
             let height = given.map { min(max($0, 0.2), max(0.4, ceiling - 0.1)) } ?? byName
             let base: CGFloat = wallHung || lower.contains("полк") ? 1.3 : (lower.contains("пенал") ? 0.25 : 0)
             let body = material(color, roughness: 0.55)
+            if LivedIn.isOpenShelving(name), height >= 1.0, base < 0.05 {
+                // Открытый стеллаж: боковины, задняя стенка и полки (те же отметки, что у `LivedIn.shelves`) — на полках книги.
+                let side: CGFloat = 0.022
+                add(box(w, height, 0.015, body, at: SCNVector3(0, Float(height / 2), Float(-d / 2 + 0.0075)), chamfer: 0.002))
+                for x in [-w / 2 + side / 2, w / 2 - side / 2] {
+                    add(box(side, height, d, body, at: SCNVector3(Float(x), Float(height / 2), 0), chamfer: 0.003))
+                }
+                for level in LivedIn.shelves(height: Double(height)) {
+                    add(box(w - side * 2 + 0.002, 0.025, d - 0.015, body, at: SCNVector3(0, Float(CGFloat(level) - 0.0125), 0.0075), chamfer: 0.003))
+                }
+                break
+            }
             add(box(w, height, d, body, at: SCNVector3(0, Float(base + height / 2), 0), chamfer: 0.01))
             let doors = max(1, Int(w / 0.5))
             for index in 1..<doors {
@@ -220,7 +306,7 @@ enum Room3DBuilder {
             if lower.contains("мойк") { add(box(min(0.5, w * 0.6), 0.02, 0.4, chrome, at: SCNVector3(0, 0.905, 0))) }
             if lower.contains("плит") || lower.contains("вароч") { add(box(min(0.58, w * 0.8), 0.01, 0.5, dark, at: SCNVector3(0, 0.905, 0))) }
         case "appliance":
-            let steel = material(UIColor(white: 0.78, alpha: 1), roughness: 0.25, metalness: 0.85)
+            let steel = material(UIColor(white: 0.78, alpha: 1), roughness: 0.3, metalness: 0.85)
             let tall = lower.contains("холод") || lower.contains("колонн") || lower.contains("духов")
             let height: CGFloat = given.map { min(max($0, 0.3), 2.3) } ?? (tall ? 2.0 : 0.85)
             add(box(w, height, d, steel, at: SCNVector3(0, Float(height / 2), 0), chamfer: 0.02))
@@ -247,8 +333,8 @@ enum Room3DBuilder {
             add(box(0.03, 0.025, 0.15, chrome, at: SCNVector3(0, 1.06, Float(-d / 2 + 0.13)), chamfer: 0.008))
             if withMirror { add(box(min(max(0.5, w * 0.85), 1.2), 0.8, 0.025, mirror, at: SCNVector3(0, 1.5, Float(-d / 2 + 0.0125)), chamfer: 0.005)) }
         case "shower":
-            let glass = material(UIColor(red: 0.86, green: 0.93, blue: 0.95, alpha: 1), roughness: 0.04)
-            glass.transparency = 0.2; glass.transparencyMode = .dualLayer; glass.isDoubleSided = true; glass.writesToDepthBuffer = false
+            // Душевое стекло — то же чистое стекло (ClearGlass): без бликов ламп и молочной пелены, чуть заметный тон.
+            let glass = ClearGlass.material(opacity: 0.14, tint: UIColor(red: 0.62, green: 0.70, blue: 0.70, alpha: 1))
             add(box(w, 0.04, d, ceramic, at: SCNVector3(0, 0.02, 0), chamfer: 0.01))
             add(box(min(0.6, w * 0.7), 0.005, 0.06, chrome, at: SCNVector3(0, 0.043, Float(-d / 2 + 0.1))))
             add(box(w, 1.95, 0.008, glass, at: SCNVector3(0, 1.015, Float(d / 2 - 0.004))))
@@ -306,44 +392,78 @@ enum Room3DBuilder {
             let shade = SCNCone(topRadius: 0.05, bottomRadius: 0.16, height: 0.2)
             shade.materials = [dark]
             let shadeNode = SCNNode(geometry: shade); shadeNode.position = SCNVector3(0, Float(ceiling - drop - 0.1), 0)
+            shadeNode.name = "lamp"
+            // Тёплый рассеиватель внутри абажура: светится мягко (≤ 0,3), без белого пятна.
+            let diffuser = cylinder(0.13, 0.006, glowMaterial(0.28), at: SCNVector3(0, -0.085, 0))
+            diffuser.name = "lamp"
+            shadeNode.addChildNode(diffuser)
             add(shadeNode)
             light(70, at: SCNVector3(0, Float(ceiling - drop - 0.18), 0), reach: 3)
         case "sconce":
             add(box(0.1, 0.16, 0.04, dark, at: SCNVector3(0, 1.85, 0), chamfer: 0.01))
-            let glow = cylinder(0.05, 0.12, material(UIColor(white: 1, alpha: 1), roughness: 0.9), at: SCNVector3(0, 1.85, 0.06))
-            glow.geometry?.firstMaterial?.emission.contents = UIColor(red: 1, green: 0.9, blue: 0.75, alpha: 1)
-            glow.geometry?.firstMaterial?.emission.intensity = 0.6
+            let glow = cylinder(0.05, 0.12, glowMaterial(0.3), at: SCNVector3(0, 1.85, 0.06))
+            glow.name = "lamp"
             add(glow)
             light(35, at: SCNVector3(0, 1.85, 0.15), reach: 2.2)
         case "floorlamp":
             add(cylinder(0.15, 0.03, dark, at: SCNVector3(0, 0.015, 0)))
             add(cylinder(0.012, 1.5, dark, at: SCNVector3(0, 0.75, 0)))
             let shade = SCNCone(topRadius: 0.12, bottomRadius: 0.22, height: 0.3)
-            shade.materials = [material(UIColor(red: 1, green: 0.95, blue: 0.85, alpha: 1), roughness: 0.9)]
+            let shadeMaterial = Self.fabric(UIColor(red: 1, green: 0.95, blue: 0.85, alpha: 1))
+            shadeMaterial.emission.contents = UIColor(red: 1, green: 0.86, blue: 0.66, alpha: 1)
+            shadeMaterial.emission.intensity = 0.12
+            shade.materials = [shadeMaterial]
             let shadeNode = SCNNode(geometry: shade); shadeNode.position = SCNVector3(0, 1.55, 0)
+            shadeNode.name = "lamp"
             add(shadeNode)
             light(55, at: SCNVector3(0, 1.45, 0), reach: 2.6)
         case "hiddenlight":
             break // LED strips and spots: the ceiling spot grid already lights the room
         case "stairs":
-            // Прямой марш: подступенок 17 см, проступь — по глубине; низ спереди (+z), верх — у задней кромки, у потолка.
-            let rise: CGFloat = 0.17
-            let steps = max(3, Int((ceiling / rise).rounded(.down)))
+            // Прямой марш: низ спереди (+z), верх — у задней кромки. Высота — подъём до пола этажа выше (или из концепции,
+            // иначе потолок); ступеней — по 17,5 см, верхняя проступь вровень с полом наверху (а не «в потолок»).
+            let total = max(0.5, rise ?? given ?? ceiling)
+            let steps = HouseStack.steps(rise: Double(total))
+            let riser = total / CGFloat(steps)
             let tread = d / CGFloat(steps)
             for i in 0..<steps {
-                let top = CGFloat(i + 1) * rise
+                let top = CGFloat(i + 1) * riser
                 let z = Float(d / 2 - tread * (CGFloat(i) + 0.5))
                 add(box(w, top - 0.04, tread, white, at: SCNVector3(0, Float((top - 0.04) / 2), z), chamfer: 0.002))
                 add(box(w + 0.02, 0.04, tread + 0.02, wood, at: SCNVector3(0, Float(top - 0.02), z), chamfer: 0.006))
             }
-            // Поручень вдоль марша на высоте 0,9 м.
-            let height = CGFloat(steps) * rise
-            let rail = box(0.05, 0.05, (d * d + height * height).squareRoot(), dark, at: SCNVector3(Float(w / 2 - 0.04), Float(height / 2 + 0.9), 0), chamfer: 0.02)
-            rail.eulerAngles.x = Float(atan2(height, d))
-            add(rail)
+            let slope = (d * d + total * total).squareRoot()
+            let angle = Float(atan2(total, d))
+            let rails = SCNNode()
+            rails.name = "stairRail"
+            // Открытая сторона: тетива, стойки на каждой ступени и поручень на 0,9 м над линией ступеней.
+            for (open, sign) in [(openLeft, CGFloat(-1)), (openRight, CGFloat(1))] where open {
+                let x = sign * (w / 2 + 0.02)
+                let stringer = box(0.04, 0.3, slope, white, at: SCNVector3(Float(x), Float(total / 2 - 0.08), 0), chamfer: 0.004)
+                stringer.eulerAngles.x = angle
+                rails.addChildNode(stringer)
+                let handrail = box(0.05, 0.05, slope + 0.1, wood, at: SCNVector3(Float(x), Float(total / 2 + 0.9), 0), chamfer: 0.02)
+                handrail.eulerAngles.x = angle
+                rails.addChildNode(handrail)
+                for i in 0..<steps {
+                    let top = CGFloat(i + 1) * riser
+                    let zc = d / 2 - tread * (CGFloat(i) + 0.5)
+                    let pitch = (d / 2 - zc) / d * total
+                    let length = max(0.3, pitch + 0.9 - top)
+                    rails.addChildNode(cylinder(0.012, length, dark, at: SCNVector3(Float(x), Float(top + length / 2), Float(zc))))
+                }
+            }
+            if !openLeft && !openRight {
+                // Марш между стенами: поручень на стене справа.
+                let handrail = box(0.05, 0.05, slope, dark, at: SCNVector3(Float(w / 2 - 0.04), Float(total / 2 + 0.9), 0), chamfer: 0.02)
+                handrail.eulerAngles.x = angle
+                rails.addChildNode(handrail)
+            }
+            add(rails)
         default: // decor, rug, anything else
             if lower.contains("ковёр") || lower.contains("ковер") || lower.contains("коврик") || kind == "decor" {
-                add(box(w, 0.015, d, material(accent, roughness: 1), at: SCNVector3(0, 0.0075, 0), chamfer: 0.005))
+                // Ковёр — своим цветом (а не акцентным), ворс — как ткань.
+                add(box(w, 0.015, d, Self.fabric(color), at: SCNVector3(0, 0.0075, 0), chamfer: 0.005))
             } else {
                 let h = given.map { min(max($0, 0.1), 2.5) } ?? 0.5
                 add(box(w, h, d, material(color, roughness: 0.7), at: SCNVector3(0, Float(h / 2), 0), chamfer: 0.03))
@@ -351,6 +471,311 @@ enum Room3DBuilder {
         }
         return node
     }
+
+    // MARK: Разрезы перекрытий
+
+    /// Контур с отверстиями (проём лестницы в полу или потолке). Каждое отверстие обрезано контуром комнаты и обходится
+    /// навстречу ему, заливка чётно‑нечётная — SCNShape делает настоящую дыру, а не перекрытие поверх.
+    static func holedPath(_ outline: [PlanPoint], holes: [[PlanPoint]]) -> UIBezierPath {
+        let path = UIBezierPath()
+        guard outline.count >= 3 else { return path }
+        func add(_ polygon: [PlanPoint]) {
+            path.move(to: CGPoint(x: polygon[0].x, y: polygon[0].y))
+            for point in polygon.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
+            path.close()
+        }
+        add(outline)
+        let outer = PlanMath.signedArea2(outline)
+        for hole in holes {
+            var cut = HouseStack.clip(outline, to: hole)
+            let area = PlanMath.signedArea2(cut)
+            // Пустое пересечение или дыра во всю комнату — перекрытие остаётся как есть.
+            guard cut.count >= 3, abs(area) > 1e-4, abs(area) < abs(outer) - 1e-4 else { continue }
+            if (area > 0) == (outer > 0) { cut.reverse() }
+            add(cut)
+        }
+        path.usesEvenOddFillRule = true
+        path.flatness = 0.01
+        return path
+    }
+
+    /// Разрезы комнаты без дома (рендер, презентация, 3D комнаты): над своей лестницей — проём в потолке
+    /// с запасом по высоте (`HouseStack.well`); пол над комнатой — на этаж выше.
+    static func autoCuts(plan: FloorPlan, proposal: DesignProposal?, ceiling: Double) -> RoomCuts {
+        var cuts = RoomCuts()
+        guard let proposal else { return cuts }
+        for item in proposal.furniture where (item.kind == "stairs" || item.model == "stairs") && item.asset == nil && !item.name.hasPrefix("Проём лестниц") {
+            let storey = max(item.height ?? 0, ceiling + HouseStack.slab)
+            let stair = HouseStack.stair(item, lower: 0, upper: 1)
+            let hole = HouseStack.well(stair, ceiling: ceiling, storey: storey)
+            guard hole.count >= 3, !HouseStack.clip(plan.floorPolygon.count >= 3 ? plan.floorPolygon : hole, to: hole).isEmpty else { continue }
+            cuts.ceilingHoles.append(hole)
+            cuts.storey = max(cuts.storey ?? 0, storey)
+        }
+        return cuts
+    }
+
+    /// Центр тяжести вершин многоугольника.
+    static func centroid(_ polygon: [PlanPoint]) -> PlanPoint {
+        guard !polygon.isEmpty else { return PlanPoint(x: 0, y: 0) }
+        return polygon.reduce(PlanPoint(x: 0, y: 0)) { $0 + $1 } * (1 / Double(polygon.count))
+    }
+
+    // MARK: Мелочи «обжитого» дома (`LivedIn`)
+
+    /// Повторяемое число 0…1 по месту предмета: оттенки книг, наклон подушки — одни и те же при каждой сборке.
+    private static func jitter(_ item: LivedInItem, _ k: Int) -> CGFloat {
+        let px = Int64((item.x * 1000).rounded()) &* 73_856_093
+        let py = Int64((item.y * 1000).rounded()) &* 19_349_663
+        var dice = LivedIn.Dice(UInt64(bitPattern: px ^ py ^ Int64(k)))
+        return CGFloat(dice.next())
+    }
+
+    /// Одна мелочь на мебели примитивами (центр низа — в точке предмета, ширина по x, глубина по z, «лицо» к +z).
+    static func decor(_ item: LivedInItem) -> SCNNode {
+        let node = SCNNode()
+        let w = CGFloat(max(0.02, item.width)), d = CGFloat(max(0.02, item.depth)), h = CGFloat(max(0.01, item.height))
+        let color = UIColor(hexString: item.color) ?? UIColor(white: 0.8, alpha: 1)
+        let ceramic = material(color, roughness: 0.35)
+        let green = material(UIColor(red: 0.29, green: 0.40, blue: 0.23, alpha: 1), roughness: 0.8)
+        let darkGreen = material(UIColor(red: 0.20, green: 0.31, blue: 0.18, alpha: 1), roughness: 0.8)
+        let paper = material(UIColor(red: 0.95, green: 0.93, blue: 0.88, alpha: 1), roughness: 0.9)
+        let spines: [UIColor] = [color, UIColor(red: 0.48, green: 0.31, blue: 0.23, alpha: 1), UIColor(red: 0.25, green: 0.35, blue: 0.42, alpha: 1),
+                                 UIColor(red: 0.79, green: 0.72, blue: 0.61, alpha: 1), UIColor(red: 0.37, green: 0.42, blue: 0.31, alpha: 1),
+                                 UIColor(red: 0.89, green: 0.86, blue: 0.81, alpha: 1), UIColor(red: 0.61, green: 0.24, blue: 0.20, alpha: 1)]
+        switch item.kind {
+        case .books:
+            if h < 0.12 {
+                // Стопка: книги лежат, каждая чуть сдвинута и повёрнута.
+                var y: CGFloat = 0
+                var k = 0
+                while y < h - 0.01 {
+                    let t = min(h - y, 0.025 + 0.02 * jitter(item, k))
+                    let book = SCNNode()
+                    book.position = SCNVector3(Float((jitter(item, k + 10) - 0.5) * 0.03), Float(y + t / 2), 0)
+                    book.eulerAngles.y = Float((jitter(item, k + 20) - 0.5) * 0.3)
+                    let bw = w * (0.8 + 0.2 * jitter(item, k + 30)), bd = d * (0.8 + 0.2 * jitter(item, k + 40))
+                    book.addChildNode(box(bw, t, bd, material(spines[(k + Int(jitter(item, 99) * 7)) % spines.count], roughness: 0.75), at: SCNVector3(0, 0, 0), chamfer: 0.003))
+                    book.addChildNode(box(bw - 0.012, t * 0.8, bd + 0.001, paper, at: SCNVector3(0.006, 0, 0), chamfer: 0.001))
+                    node.addChildNode(book)
+                    y += t
+                    k += 1
+                }
+            } else {
+                // Ряд: корешки разной высоты и толщины, последняя книга иногда наклонена.
+                var x = -w / 2
+                var k = 0
+                while x < w / 2 - 0.015 {
+                    let t = min(w / 2 - x, 0.018 + 0.026 * jitter(item, k))
+                    let bh = h * (0.72 + 0.28 * jitter(item, k + 50))
+                    let bd = d * (0.82 + 0.18 * jitter(item, k + 60))
+                    let book = box(t, bh, bd, material(spines[(k + Int(jitter(item, 98) * 7)) % spines.count], roughness: 0.75),
+                                   at: SCNVector3(Float(x + t / 2), Float(bh / 2), Float((d - bd) / 2)), chamfer: 0.002)
+                    node.addChildNode(book)
+                    x += t + 0.002
+                    k += 1
+                }
+            }
+        case .cushion:
+            // Подушка: мягкий брусок, слегка завален к спинке.
+            let cushion = SCNBox(width: w, height: h, length: d, chamferRadius: min(d, h) * 0.45)
+            cushion.chamferSegmentCount = 6
+            cushion.materials = [fabric(color)]
+            let pillow = SCNNode(geometry: cushion)
+            pillow.position = SCNVector3(0, Float(h / 2), 0)
+            pillow.eulerAngles.x = -0.18 - Float(jitter(item, 1) * 0.12)
+            pillow.eulerAngles.z = Float((jitter(item, 2) - 0.5) * 0.12)
+            node.addChildNode(pillow)
+        case .blanket:
+            // Плед: сложенное полотно и скругление сгиба по краю.
+            let cloth = fabric(color)
+            node.addChildNode(box(w, h * 0.7, d, cloth, at: SCNVector3(0, Float(h * 0.35), 0), chamfer: min(h * 0.3, 0.012)))
+            let fold = SCNCylinder(radius: h / 2, height: w)
+            fold.materials = [cloth]
+            let foldNode = SCNNode(geometry: fold)
+            foldNode.eulerAngles.z = .pi / 2
+            foldNode.position = SCNVector3(0, Float(h / 2), Float(d / 2 - h / 2))
+            node.addChildNode(foldNode)
+        case .vase:
+            // Ваза: тело, горлышко и несколько веток.
+            let r = min(w, d) / 2
+            let body = SCNCylinder(radius: r * 0.9, height: h * 0.55)
+            body.materials = [ceramic]
+            node.addChildNode({ let n = SCNNode(geometry: body); n.position = SCNVector3(0, Float(h * 0.275), 0); return n }())
+            let shoulder = SCNSphere(radius: r * 0.9)
+            shoulder.segmentCount = 24
+            shoulder.materials = [ceramic]
+            let shoulderNode = SCNNode(geometry: shoulder)
+            shoulderNode.scale = SCNVector3(1, 0.45, 1)
+            shoulderNode.position = SCNVector3(0, Float(h * 0.55), 0)
+            node.addChildNode(shoulderNode)
+            node.addChildNode(cylinder(r * 0.35, h * 0.2, ceramic, at: SCNVector3(0, Float(h * 0.68), 0)))
+            let twig = material(UIColor(red: 0.36, green: 0.27, blue: 0.19, alpha: 1), roughness: 0.85)
+            for k in 0..<3 {
+                let length = h * (0.5 + 0.35 * jitter(item, k))
+                let stem = SCNCylinder(radius: 0.003, height: length)
+                stem.materials = [twig]
+                let stemNode = SCNNode(geometry: stem)
+                stemNode.pivot = SCNMatrix4MakeTranslation(0, -Float(length / 2), 0)
+                stemNode.position = SCNVector3(0, Float(h * 0.7), 0)
+                stemNode.eulerAngles = SCNVector3(Float((jitter(item, k + 5) - 0.5) * 0.7), 0, Float((CGFloat(k) - 1) * 0.3))
+                node.addChildNode(stemNode)
+                let leaf = SCNSphere(radius: 0.02)
+                leaf.materials = [green]
+                let leafNode = SCNNode(geometry: leaf)
+                leafNode.scale = SCNVector3(1, 0.5, 1.6)
+                leafNode.position = SCNVector3(0, Float(length * 0.8), 0)
+                stemNode.addChildNode(leafNode)
+            }
+        case .bowl:
+            // Миска: низкая чаша и фрукты в ней.
+            let r = min(w, d) / 2
+            let bowl = SCNTube(innerRadius: r * 0.88, outerRadius: r, height: h * 0.8)
+            bowl.materials = [ceramic]
+            node.addChildNode({ let n = SCNNode(geometry: bowl); n.position = SCNVector3(0, Float(h * 0.4), 0); return n }())
+            node.addChildNode(cylinder(r * 0.88, 0.008, ceramic, at: SCNVector3(0, 0.006, 0)))
+            let fruits: [UIColor] = [UIColor(red: 0.85, green: 0.55, blue: 0.18, alpha: 1), UIColor(red: 0.62, green: 0.70, blue: 0.25, alpha: 1), UIColor(red: 0.72, green: 0.20, blue: 0.16, alpha: 1)]
+            for k in 0..<3 {
+                let fr = r * 0.32
+                let fruit = SCNSphere(radius: fr)
+                fruit.materials = [material(fruits[k], roughness: 0.45)]
+                let angle = Float(k) * 2.1 + Float(jitter(item, k) * 0.6)
+                let fruitNode = SCNNode(geometry: fruit)
+                fruitNode.position = SCNVector3(cos(angle) * Float(r * 0.4), Float(fr + 0.01), sin(angle) * Float(r * 0.4))
+                node.addChildNode(fruitNode)
+            }
+        case .plant:
+            // Растение: кашпо, земля и крона из нескольких «облаков» листвы.
+            let r = min(w, d) / 2
+            let potHeight = h * 0.38
+            let pot = SCNCylinder(radius: r * 0.72, height: potHeight)
+            pot.materials = [ceramic]
+            node.addChildNode({ let n = SCNNode(geometry: pot); n.position = SCNVector3(0, Float(potHeight / 2), 0); return n }())
+            node.addChildNode(cylinder(r * 0.66, 0.01, material(UIColor(red: 0.22, green: 0.17, blue: 0.13, alpha: 1), roughness: 0.95), at: SCNVector3(0, Float(potHeight - 0.01), 0)))
+            for k in 0..<5 {
+                let lr = r * (0.45 + 0.25 * jitter(item, k))
+                let leaf = SCNSphere(radius: lr)
+                leaf.segmentCount = 16
+                leaf.materials = [k % 2 == 0 ? green : darkGreen]
+                let angle = Float(k) * 1.3 + Float(jitter(item, k + 7))
+                let spread: Float = k == 0 ? 0 : Float(r * 0.4)
+                let leafNode = SCNNode(geometry: leaf)
+                leafNode.scale = SCNVector3(1, 0.8, 1)
+                let rise: CGFloat = k == 0 ? 0.6 : 0.35 + 0.2 * jitter(item, k + 3)
+                leafNode.position = SCNVector3(cos(angle) * spread, Float(potHeight + (h - potHeight) * rise), sin(angle) * spread)
+                node.addChildNode(leafNode)
+            }
+        case .towel:
+            // Полотенце: сложено пополам — полотно и мягкий сгиб сверху.
+            let cloth = fabric(color)
+            node.addChildNode(box(w, h, d, cloth, at: SCNVector3(0, Float(h / 2), 0), chamfer: min(d * 0.45, 0.02)))
+            let fold = SCNCylinder(radius: d / 2, height: w)
+            fold.materials = [cloth]
+            let foldNode = SCNNode(geometry: fold)
+            foldNode.eulerAngles.z = .pi / 2
+            foldNode.position = SCNVector3(0, Float(h - d / 2), 0)
+            node.addChildNode(foldNode)
+        case .frame:
+            // Картина: рама, паспарту и принт, «лицом» в комнату (+z).
+            let frameMaterial = material(color, roughness: 0.55)
+            node.addChildNode(box(w, h, d, frameMaterial, at: SCNVector3(0, Float(h / 2), 0), chamfer: 0.004))
+            let mat = SCNPlane(width: w - 0.05, height: h - 0.05)
+            mat.materials = [material(UIColor(red: 0.96, green: 0.95, blue: 0.92, alpha: 1), roughness: 0.9)]
+            let matNode = SCNNode(geometry: mat)
+            matNode.position = SCNVector3(0, Float(h / 2), Float(d / 2 + 0.001))
+            node.addChildNode(matNode)
+            let art = SCNPlane(width: max(0.05, w - 0.16), height: max(0.05, h - 0.16))
+            let printMaterial = material(.white, roughness: 0.85)
+            printMaterial.diffuse.contents = artPrints[Int(jitter(item, 3) * CGFloat(artPrints.count)) % artPrints.count]
+            art.materials = [printMaterial]
+            let artNode = SCNNode(geometry: art)
+            artNode.position = SCNVector3(0, Float(h / 2), Float(d / 2 + 0.002))
+            node.addChildNode(artNode)
+        case .lamp:
+            // Настольная лампа: основание, ножка и тканевый абажур с мягким тёплым свечением.
+            let r = min(w, d) / 2
+            let metal = material(UIColor(red: 0.72, green: 0.60, blue: 0.42, alpha: 1), roughness: 0.3, metalness: 0.85)
+            node.addChildNode(cylinder(r * 0.55, 0.02, metal, at: SCNVector3(0, 0.01, 0)))
+            node.addChildNode(cylinder(0.008, h * 0.62, metal, at: SCNVector3(0, Float(h * 0.31), 0)))
+            let shade = SCNCone(topRadius: r * 0.62, bottomRadius: r, height: h * 0.4)
+            let cloth = fabric(UIColor(red: 0.95, green: 0.92, blue: 0.86, alpha: 1))
+            cloth.emission.contents = UIColor(red: 1, green: 0.86, blue: 0.66, alpha: 1)
+            cloth.emission.intensity = 0.15
+            cloth.isDoubleSided = true
+            shade.materials = [cloth]
+            let shadeNode = SCNNode(geometry: shade)
+            shadeNode.position = SCNVector3(0, Float(h * 0.8), 0)
+            node.addChildNode(shadeNode)
+        case .tray:
+            // Поднос: дно и низкий бортик.
+            var luma: CGFloat = 0
+            color.getWhite(&luma, alpha: nil)
+            let tray = material(color, roughness: 0.45, metalness: luma < 0.35 ? 0 : 0.3)
+            node.addChildNode(box(w, 0.008, d, tray, at: SCNVector3(0, 0.004, 0), chamfer: 0.003))
+            let rim = max(0.012, h)
+            node.addChildNode(box(w, rim, 0.008, tray, at: SCNVector3(0, Float(rim / 2), Float(d / 2 - 0.004)), chamfer: 0.002))
+            node.addChildNode(box(w, rim, 0.008, tray, at: SCNVector3(0, Float(rim / 2), -Float(d / 2 - 0.004)), chamfer: 0.002))
+            node.addChildNode(box(0.008, rim, d, tray, at: SCNVector3(Float(w / 2 - 0.004), Float(rim / 2), 0), chamfer: 0.002))
+            node.addChildNode(box(0.008, rim, d, tray, at: SCNVector3(-Float(w / 2 - 0.004), Float(rim / 2), 0), chamfer: 0.002))
+        }
+        let placed = node.flattenedClone()
+        placed.position = SCNVector3(Float(item.x), Float(item.base), Float(item.y))
+        placed.eulerAngles.y = -Float(item.rotation * .pi / 180)
+        placed.castsShadow = true
+        return placed
+    }
+
+    /// Принты для картин: спокойная абстракция (пятна, линия горизонта) в приглушённых тонах — не текст и не лица.
+    static let artPrints: [UIImage] = {
+        let schemes: [[UIColor]] = [
+            [UIColor(red: 0.91, green: 0.87, blue: 0.80, alpha: 1), UIColor(red: 0.76, green: 0.55, blue: 0.40, alpha: 1), UIColor(red: 0.33, green: 0.38, blue: 0.36, alpha: 1)],
+            [UIColor(red: 0.86, green: 0.88, blue: 0.86, alpha: 1), UIColor(red: 0.47, green: 0.56, blue: 0.58, alpha: 1), UIColor(red: 0.80, green: 0.70, blue: 0.52, alpha: 1)],
+            [UIColor(red: 0.93, green: 0.90, blue: 0.85, alpha: 1), UIColor(red: 0.21, green: 0.22, blue: 0.24, alpha: 1), UIColor(red: 0.69, green: 0.40, blue: 0.31, alpha: 1)],
+        ]
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return schemes.enumerated().map { index, colors in
+            UIGraphicsImageRenderer(size: CGSize(width: 256, height: 320), format: format).image { context in
+                let c = context.cgContext
+                colors[0].setFill(); c.fill(CGRect(x: 0, y: 0, width: 256, height: 320))
+                switch index {
+                case 0:
+                    colors[1].withAlphaComponent(0.9).setFill(); c.fillEllipse(in: CGRect(x: 40, y: 60, width: 150, height: 150))
+                    colors[2].withAlphaComponent(0.85).setFill(); c.fill(CGRect(x: 0, y: 230, width: 256, height: 90))
+                case 1:
+                    colors[1].setFill(); c.fill(CGRect(x: 0, y: 170, width: 256, height: 150))
+                    colors[2].withAlphaComponent(0.8).setFill(); c.fillEllipse(in: CGRect(x: 150, y: 50, width: 70, height: 70))
+                default:
+                    colors[1].setStroke(); c.setLineWidth(6)
+                    c.move(to: CGPoint(x: 30, y: 250)); c.addCurve(to: CGPoint(x: 226, y: 90), control1: CGPoint(x: 90, y: 60), control2: CGPoint(x: 160, y: 300)); c.strokePath()
+                    colors[2].withAlphaComponent(0.85).setFill(); c.fillEllipse(in: CGRect(x: 60, y: 70, width: 60, height: 60))
+                }
+            }
+        }
+    }()
+
+    /// Вид за окном комнаты отдельно: мягкое небо, дымка у горизонта и размытая зелень — светло, но не «выбито».
+    static let daylightImage: UIImage = {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: format).image { context in
+            let c = context.cgContext
+            let space = CGColorSpaceCreateDeviceRGB()
+            let colors = [UIColor(red: 0.72, green: 0.80, blue: 0.88, alpha: 1).cgColor, UIColor(red: 0.86, green: 0.89, blue: 0.91, alpha: 1).cgColor,
+                          UIColor(red: 0.80, green: 0.83, blue: 0.80, alpha: 1).cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 0.55, 1]) {
+                c.drawLinearGradient(gradient, start: CGPoint(x: 128, y: 0), end: CGPoint(x: 128, y: 256), options: [])
+            }
+            // Размытая полоса деревьев и газон.
+            for k in 0..<14 {
+                let x = CGFloat(k) * 20 - 10, r = 26 + CGFloat((k * 37) % 17)
+                UIColor(red: 0.42, green: 0.52, blue: 0.40, alpha: 0.35).setFill()
+                c.fillEllipse(in: CGRect(x: x, y: 150 - r * 0.6, width: r * 1.6, height: r * 1.4))
+            }
+            UIColor(red: 0.58, green: 0.66, blue: 0.50, alpha: 0.75).setFill()
+            c.fill(CGRect(x: 0, y: 196, width: 256, height: 60))
+        }
+    }()
 
     // MARK: Scene
 
@@ -366,68 +791,91 @@ enum Room3DBuilder {
         return inside
     }
 
-    /// `walk` — для 3D‑прогулки: стекло прозрачное (за окном небо), дверные проёмы открыты, свет без теней и с именами —
-    /// прогулка включает его по комнатам. `body` — стены с учётом соседних комнат квартиры.
+    /// `walk` — для 3D‑прогулки: стекло прозрачное (за окном — улица сцены), двери распахнуты к стене, свет без теней и
+    /// с именами — прогулка включает его по комнатам. `body` — стены с учётом соседних комнат квартиры.
+    /// `cuts` — разрезы перекрытий дома (проём над лестницей, ограждение, подъём этажа); nil — по лестнице в самой комнате.
+    /// `livedIn` — мелочи на мебели (`LivedIn`): книги, подушки, плед, ваза, полотенца, картина.
+    /// Имена узлов — классы точного эскиза для ИИ (`RenderSketch.semantic`): floor, threshold, walkSlab, ceiling, wellLiner,
+    /// wall, trim, glass, frame, door, lamp, furniture-<i>, decor-<i>, stairRail, terrain.
     static func scene(plan: FloorPlan, proposal original: DesignProposal?, mode: Room3DViewMode = .interior, viewpoint: Int = 0, shot: InteriorShot? = nil,
-                      walk: Bool = false, body bodyOverride: WallBody? = nil) -> SCNScene {
+                      walk: Bool = false, body bodyOverride: WallBody? = nil, cuts: RoomCuts? = nil, livedIn: Bool = false) -> SCNScene {
         let scene = SCNScene()
         // Items are always placed inside the scanned outline (no furniture behind a wall).
         let proposal = original?.placed(in: plan)
-        // Interior: dark neutral background — a bright "sky" seen through a corner gap makes the image AI invent windows.
+        // Interior: dark neutral background — seen only through an opening into a room that is not built (a bright
+        // "sky" there makes the image AI invent windows). Windows of a room on its own look into a daylight box
+        // (`daylightBox` below), so neither the sketch nor its exact-3D fallback ever shows a grey or black window.
         scene.background.contents = mode == .interior ? UIColor(white: 0.18, alpha: 1) : UIColor(red: 0.90, green: 0.90, blue: 0.89, alpha: 1)
-        scene.lightingEnvironment.contents = UIColor(white: 0.6, alpha: 1)
+        // Свет окружения в комнате — нейтральный «зонд» (тёплый верх, серый пол), а не ровная заливка: без оливковых пятен.
+        scene.lightingEnvironment.contents = mode == .interior ? interiorProbe(evening: false) : UIColor(white: 0.6, alpha: 1)
         scene.lightingEnvironment.intensity = mode == .interior ? 0.55 : 0.8
         let palette = proposal?.palette.compactMap { Color(hex: $0) }.map { UIColor($0) } ?? []
         let wallColor = UIColor(hexString: proposal?.walls.color ?? "") ?? palette.first ?? UIColor(red: 0.93, green: 0.91, blue: 0.87, alpha: 1)
         let floorBase = UIColor(hexString: proposal?.floor.color ?? "") ?? (palette.count > 1 ? palette[1] : UIColor(red: 0.74, green: 0.60, blue: 0.45, alpha: 1))
         let ceilingColor = UIColor(hexString: proposal?.ceiling.color ?? "") ?? UIColor(white: 0.97, alpha: 1)
         let accent = palette.count > 3 ? palette[3] : UIColor(Theme.orange)
+        let wallHeight = CGFloat(max(2.2, min(plan.ceilingHeight, 8)))  // до 8 м: второй свет, гараж, мастерская
+        // Разрезы перекрытий: из дома (прогулка) или по своей лестнице (комната отдельно — проём и «шахта» над маршем).
+        // Комната отдельно — без стен квартиры и не прогулка (рендер, презентация, 3D комнаты). Этаж дома в студии
+        // и прогулка без дома передают стены: у них ни своего проёма с шахтой, ни картинок за окнами — как раньше.
+        let standalone = bodyOverride == nil && !walk
+        let ownCuts = cuts == nil && standalone
+        let cut = cuts ?? (standalone ? autoCuts(plan: plan, proposal: proposal, ceiling: Double(wallHeight)) : RoomCuts())
 
-        // Floor with wooden planks
+        @discardableResult func put(_ node: SCNNode, _ name: String) -> SCNNode {
+            node.name = name
+            scene.rootNode.addChildNode(node)
+            return node
+        }
+
+        // Floor with wooden planks (or tiles); the stairwell from below is a real hole.
         let b = plan.bounds
         let outline = plan.floorPolygon.count >= 3 ? plan.floorPolygon : [PlanPoint(x: b.minX, y: b.minY), PlanPoint(x: b.maxX, y: b.minY), PlanPoint(x: b.maxX, y: b.maxY), PlanPoint(x: b.minX, y: b.maxY)]
-        let path = UIBezierPath()
-        path.move(to: CGPoint(x: outline[0].x, y: outline[0].y))
-        for point in outline.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
-        path.close()
-        path.flatness = 0.01
-        let floorShape = SCNShape(path: path, extrusionDepth: 0.04)
-        let floorMaterial = material(.white, roughness: 0.55)
+        let floorShape = SCNShape(path: holedPath(outline, holes: cut.floorHoles), extrusionDepth: 0.04)
+        let floorMaterial = material(.white, roughness: 0.5)
         // The floor of the concept: porcelain tiles (bathroom, kitchen, stone) or wooden planks — the photo AI keeps what it sees.
         let tiledFloor = DrawingsPDF.isTiledFloor(RoomKind.detect(plan: plan, proposal: proposal), proposal?.floor)
         // Прогулка снимается и в 4K: пол — 1536 точек на текстуру на любом iPhone (иначе — как у экрана).
         let textureScale: CGFloat? = walk ? 3 : nil
         floorMaterial.diffuse.contents = tiledFloor ? tileTexture(base: floorBase, scale: textureScale) : woodTexture(base: floorBase, scale: textureScale)
         floorMaterial.diffuse.wrapS = .repeat; floorMaterial.diffuse.wrapT = .repeat
-        // SCNShape maps the texture once over the whole floor: repeat it so one texture ≈ 1.6 m of planks (≈ 20 cm wide)
-        // or 2.4 m of tiles (4 × 600 mm).
-        let tiles = Float(max(1, max(b.maxX - b.minX, b.maxY - b.minY) / (tiledFloor ? 2.4 : 1.6)))
-        floorMaterial.diffuse.contentsTransform = SCNMatrix4MakeScale(tiles, tiles, 1)
+        // SCNShape maps the texture once over the floor's box: repeat it by metres on each axis (no stretched planks):
+        // one texture ≈ 1.6 m of planks (≈ 20 cm wide) or 2.4 m of tiles (4 × 600 mm).
+        let span = tiledFloor ? 2.4 : 1.6
+        let floorRepeat = SCNMatrix4MakeScale(Float(max(0.3, (b.maxX - b.minX) / span)), Float(max(0.3, (b.maxY - b.minY) / span)), 1)
+        floorMaterial.diffuse.contentsTransform = floorRepeat
+        // Фаска досок или швы плитки — рельефом, по той же раскладке, что и рисунок.
+        floorMaterial.normal.contents = tiledFloor ? groutNormal : plankNormal
+        floorMaterial.normal.intensity = tiledFloor ? 0.6 : 0.5
+        floorMaterial.normal.wrapS = .repeat; floorMaterial.normal.wrapT = .repeat
+        floorMaterial.normal.contentsTransform = floorRepeat
+        floorMaterial.roughness.contents = tiledFloor ? 0.42 : 0.52
         // Пол, выбранный в «Отделке» (фото пола или свой материал): картинка образца, повтор — по его размеру.
         if let pattern = proposal?.floor.pattern, !pattern.isEmpty, let photo = UserMaterialFiles.image(pattern) ?? SurfaceArt.photoImage(pattern) {
             let span = UserMaterialFiles.material(pattern)?.sizeMeters ?? CGSize(width: 2, height: 2)
             floorMaterial.diffuse.contents = photo
             floorMaterial.diffuse.contentsTransform = SCNMatrix4MakeScale(Float((b.maxX - b.minX) / span.width), Float((b.maxY - b.minY) / span.height), 1)
+            floorMaterial.normal.contents = nil
         }
         floorShape.materials = [floorMaterial]
         let floor = SCNNode(geometry: floorShape)
         floor.eulerAngles.x = .pi / 2
-        scene.rootNode.addChildNode(floor)
+        put(floor, "floor")
 
-        // Ceiling (interior view only)
-        let wallHeight = CGFloat(max(2.2, min(plan.ceilingHeight, 8)))  // до 8 м: второй свет, гараж, мастерская
+        // Ceiling (interior view only); над лестницей — проём.
+        let ceilingMaterial = material(ceilingColor, roughness: 0.95)
         if mode == .interior {
-            let ceilingShape = SCNShape(path: path, extrusionDepth: 0.02)
-            ceilingShape.materials = [material(ceilingColor, roughness: 1)]
+            let ceilingShape = SCNShape(path: holedPath(outline, holes: cut.ceilingHoles), extrusionDepth: 0.02)
+            ceilingShape.materials = [ceilingMaterial]
             let ceiling = SCNNode(geometry: ceilingShape)
             ceiling.eulerAngles.x = .pi / 2
             ceiling.position.y = Float(wallHeight + 0.02)
-            scene.rootNode.addChildNode(ceiling)
+            put(ceiling, "ceiling")
         }
 
         // Walls, skirting, doors, windows
         let height = mode == .interior ? wallHeight : wallHeight * (mode == .overhead ? 0.4 : 0.45)
-        let wallMaterial = material(wallColor, roughness: 0.95)
+        let wallMaterial = material(wallColor, roughness: 0.92)
         wallMaterial.normal.contents = plasterNormal // subtle plaster relief, visible in raking light
         wallMaterial.normal.intensity = 0.25
         wallMaterial.normal.wrapS = .repeat; wallMaterial.normal.wrapT = .repeat
@@ -443,11 +891,11 @@ enum Room3DBuilder {
         // as on the drawings, so furniture stands against the wall and not inside it. Doors and windows are real
         // openings with reveals; the glass and the door leaf sit inside the wall.
         let body = bodyOverride ?? WallBody(plan: plan)
-        func prism(_ polygon: [PlanPoint], from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial) {
-            guard top - bottom > 0.005, polygon.count >= 3 else { return }
+        @discardableResult func prism(_ polygon: [PlanPoint], from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial, name: String = "wall") -> SCNNode? {
+            guard top - bottom > 0.005, polygon.count >= 3 else { return nil }
             if wallFinish != nil, materialValue === wallMaterial {
-                if let node = meterPrism(polygon, from: bottom, to: top, material: materialValue) { scene.rootNode.addChildNode(node) }
-                return
+                guard let node = meterPrism(polygon, from: bottom, to: top, material: materialValue) else { return nil }
+                return put(node, name)
             }
             let path = UIBezierPath()
             path.move(to: CGPoint(x: polygon[0].x, y: polygon[0].y))
@@ -458,38 +906,188 @@ enum Room3DBuilder {
             let node = SCNNode(geometry: shape)
             node.eulerAngles.x = .pi / 2
             node.position.y = Float((bottom + top) / 2)
-            scene.rootNode.addChildNode(node)
+            return put(node, name)
         }
         /// A band along the inner face of a wall, `depth` metres into the room.
-        func band(_ a: PlanPoint, _ b: PlanPoint, outward: PlanPoint, depth: Double, from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial) {
+        func band(_ a: PlanPoint, _ b: PlanPoint, outward: PlanPoint, depth: Double, from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial, name: String = "trim") {
             let inward = outward * -depth
-            prism([a, b, b + inward, a + inward], from: bottom, to: top, materialValue)
+            prism([a, b, b + inward, a + inward], from: bottom, to: top, materialValue, name: name)
         }
         /// A slab inside the wall thickness, between `near` and `far` (0 — inner face, 1 — outer face; negative — into the room).
-        func slab(_ gap: WallBody.Gap, near: Double, far: Double, from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial) {
+        func slab(_ gap: WallBody.Gap, near: Double, far: Double, from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial, name: String) {
             let a = gap.outward * (gap.thickness * near), b = gap.outward * (gap.thickness * far)
-            prism([gap.innerStart + a, gap.innerEnd + a, gap.innerEnd + b, gap.innerStart + b], from: bottom, to: top, materialValue)
+            prism([gap.innerStart + a, gap.innerEnd + a, gap.innerEnd + b, gap.innerStart + b], from: bottom, to: top, materialValue, name: name)
         }
+        /// Брусок в проёме: от `s0` до `s1` м вдоль проёма (от его начала), между `near` и `far` долями толщины стены.
+        func bar(_ gap: WallBody.Gap, _ s0: Double, _ s1: Double, near: Double, far: Double, from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial, name: String) {
+            let width = gap.innerStart.distance(to: gap.innerEnd)
+            guard width > 1e-6, s1 - s0 > 0.002 else { return }
+            let u = (gap.innerEnd - gap.innerStart) * (1 / width)
+            let a = gap.innerStart + u * s0, c = gap.innerStart + u * s1
+            let n = gap.outward * (gap.thickness * near), f = gap.outward * (gap.thickness * far)
+            prism([a + n, c + n, c + f, a + f], from: bottom, to: top, materialValue, name: name)
+        }
+
+        // Дверь между двумя комнатами есть в обеих — полотно рисует одна (та, чья стена смотрит на +x, иначе на +y).
+        func owns(_ gap: WallBody.Gap) -> Bool { gap.outward.x > 1e-6 || (abs(gap.outward.x) <= 1e-6 && gap.outward.y > 0) }
+        /// Наружная стена (а не половина перегородки с соседней комнатой).
+        func exterior(_ gap: WallBody.Gap) -> Bool { gap.thickness >= body.thickness - 1e-6 }
+        /// Полоса проёма шире самого проёма: на `side` м в откосы, на `inner` м в комнату (под пол) и на `outer` м за
+        /// наружную грань стены. Порог и плита заходят под соседние детали, а не стыкуются с ними по одной линии: на
+        /// общей кромке (пол — порог — плита — кладка) остаётся щель в волос, и в ней видна трава (frames:walkgeo «a»).
+        func gapStrip(_ gap: WallBody.Gap, side: Double, inner: Double, outer: Double) -> [PlanPoint] {
+            let width = gap.innerStart.distance(to: gap.innerEnd)
+            let u = width > 1e-6 ? (gap.innerEnd - gap.innerStart) * (1 / width) : PlanPoint(x: 0, y: 0)
+            let s = gap.innerStart - u * side, e = gap.innerEnd + u * side
+            let i = gap.outward * -inner, o = gap.outward * (gap.thickness + outer)
+            return [s + i, e + i, e + o, s + o]
+        }
+        /// Порог проёма: дальше в комнату (на 3 см под пол — он на 2 мм выше порога), в откосы на 1 см (под кладку).
+        /// Наружу: у наружной стены — капельник на 3 см за фасад (полотно входной двери на петле в 4 см не задевает);
+        /// у перегородки ту же дверь видят обе комнаты — та, что не рисует полотно, заводит порог на 1 см под порог
+        /// соседа и на 1 мм ниже его (без мерцания совпадающих граней).
+        func threshold(_ gap: WallBody.Gap) -> (polygon: [PlanPoint], top: CGFloat) {
+            if exterior(gap) { return (polygon: gapStrip(gap, side: 0.01, inner: 0.03, outer: 0.03), top: 0.018) }
+            if owns(gap) { return (polygon: gapStrip(gap, side: 0.01, inner: 0.03, outer: 0), top: 0.018) }
+            return (polygon: gapStrip(gap, side: 0.01, inner: 0.03, outer: 0.01), top: 0.017)
+        }
+        // Плита под комнатой (и под стенами, и под порогами): ниже пола — бетон, а не трава. Над лестницей — проём.
+        let concrete = material(UIColor(red: 0.30, green: 0.30, blue: 0.31, alpha: 1), roughness: 0.92)
+        // Низ плиты −0,24: выше верха потолка этажа ниже (−0,27) и кровли‑перекрытия фасада (−0,25) — без совпадающих
+        // граней; трава (−0,05) и земля (−0,08) всё равно под плитой.
+        let slabShape = SCNShape(path: holedPath(outline, holes: cut.floorHoles), extrusionDepth: 0.205)
+        slabShape.materials = [concrete]
+        let slabNode = SCNNode(geometry: slabShape)
+        slabNode.eulerAngles.x = .pi / 2
+        slabNode.position.y = -0.1375
+        put(slabNode, "walkSlab")
+        for piece in body.pieces { prism(piece.polygon, from: -0.24, to: -0.035, concrete, name: "walkSlab") }
+        // Под проёмом — тоже под пол комнаты и в откосы; у перегородки — внахлёст под плиту соседа (на 1 мм ниже).
+        for gap in body.gaps {
+            let lap = !exterior(gap) && !owns(gap)
+            prism(gapStrip(gap, side: 0.01, inner: 0.03, outer: lap ? 0.01 : 0), from: -0.24, to: lap ? -0.036 : -0.035, concrete, name: "walkSlab")
+        }
+
         let cornice = material(ceilingColor, roughness: 0.9)
         for piece in body.pieces {
             prism(piece.polygon, from: 0, to: height, wallMaterial)
             band(piece.innerStart, piece.innerEnd, outward: piece.outward, depth: 0.015, from: 0, to: 0.08, skirting)
             if mode == .interior { band(piece.innerStart, piece.innerEnd, outward: piece.outward, depth: 0.03, from: height - 0.06, to: height, cornice) }
         }
-        let glass = material(UIColor(red: 0.80, green: 0.90, blue: 1.0, alpha: 1), roughness: 0.05)
-        glass.emission.contents = UIColor(red: 0.75, green: 0.85, blue: 1.0, alpha: 1)
-        glass.emission.intensity = 0.8
-        if walk {
-            // Сквозь стекло видно небо и землю вокруг дома.
-            glass.emission.intensity = 0.05
-            glass.transparency = 0.18
-            glass.writesToDepthBuffer = false
-            glass.isDoubleSided = true
-        }
+        // Стекло — прозрачное, без свечения и без бликов: общее для всего приложения (ClearGlass, внизу файла).
+        let glass = ClearGlass.material()
         let frame = material(UIColor(white: 0.98, alpha: 1), roughness: 0.5)
+        // Рамы окон — графитовый алюминий, как наличники фасада.
+        let windowFrame = material(UIColor(red: 0.2, green: 0.2, blue: 0.21, alpha: 1), roughness: 0.45, metalness: 0.3)
         let doorMaterial = material(UIColor(red: 0.62, green: 0.48, blue: 0.34, alpha: 1), roughness: 0.55)
+        let oak = material(UIColor(red: 0.6, green: 0.45, blue: 0.3, alpha: 1), roughness: 0.5)
+        let stone = material(UIColor(red: 0.62, green: 0.6, blue: 0.57, alpha: 1), roughness: 0.85)
+        let handle = material(UIColor(white: 0.2, alpha: 1), roughness: 0.35, metalness: 0.8)
+        // Порог проёма — тем же полом, что в комнате (рисунок в метрах).
+        func floorStrip(_ polygon: [PlanPoint]) -> SCNMaterial {
+            let strip = (floorMaterial.copy() as? SCNMaterial) ?? floorMaterial
+            let xs = polygon.map(\.x), ys = polygon.map(\.y)
+            let w = (xs.max() ?? 0) - (xs.min() ?? 0), h = (ys.max() ?? 0) - (ys.min() ?? 0)
+            let repeatStrip = SCNMatrix4MakeScale(Float(max(0.01, w / span)), Float(max(0.01, h / span)), 1)
+            strip.diffuse.contentsTransform = repeatStrip
+            strip.normal.contentsTransform = repeatStrip
+            return strip
+        }
+        /// Полотно распахнуто и стоит вдоль стены у петли (проход свободен); места у стены нет — перпендикулярно.
+        func openLeaf(_ gap: WallBody.Gap, top: CGFloat) {
+            let width = gap.innerStart.distance(to: gap.innerEnd)
+            guard width > 0.3 else { return }
+            let u = (gap.innerEnd - gap.innerStart) * (1 / width)
+            let inward = gap.outward * -1
+            let leaf = width - 0.03
+            func fits(_ hinge: PlanPoint, _ direction: PlanPoint) -> Bool {
+                stride(from: 0.1, through: leaf + 0.05, by: 0.1).allSatisfy { plan.contains(hinge + direction * $0 + inward * 0.12) }
+            }
+            let hinge: PlanPoint, direction: PlanPoint
+            if fits(gap.innerStart, u * -1) { hinge = gap.innerStart; direction = u * -1 }
+            else if fits(gap.innerEnd, u) { hinge = gap.innerEnd; direction = u }
+            else { hinge = gap.innerStart + u * 0.03; direction = inward }
+            let flat = abs(direction.dot(inward)) < 0.5
+            let thickness: PlanPoint = flat ? inward * 0.04 : u * 0.04
+            let a = hinge + (flat ? inward * 0.025 : PlanPoint(x: 0, y: 0)), c = a + direction * leaf
+            prism([a, c, c + thickness, a + thickness], from: 0.01, to: top - 0.01, doorMaterial, name: "door")
+            // Ручка у свободного края.
+            let h0 = c - direction * 0.05, h1 = c - direction * 0.17
+            let out: PlanPoint = flat ? inward : u
+            prism([h0 + out * 0.04, h1 + out * 0.04, h1 + out * 0.075, h0 + out * 0.075], from: 1.0, to: 1.025, handle, name: "door")
+        }
+        let outsideCard = mode == .interior && standalone
+        /// Комната отдельно (рендер, презентация, их запасной кадр): за окнами — «световой короб» с мягким небом и
+        /// размытой природой: задник, две боковины, небо сверху и газон снизу. Любой луч сквозь окно (и наискось, мимо
+        /// края задника) упирается в дневной вид, а не в тёмный фон сцены — ни серых и чёрных окон, ни разных видов в
+        /// разных кадрах одной презентации (короб один и тот же). Окна одной стены рядом — в общем коробе. Короб не
+        /// заходит в саму комнату (Г‑ и П‑образные комнаты): мельче и уже там, где за стеной снова комната.
+        var daylightWindows: [(gap: WallBody.Gap, sill: CGFloat, top: CGFloat)] = []
+        func daylightBox(_ group: [(gap: WallBody.Gap, sill: CGFloat, top: CGFloat)]) {
+            guard let first = group.first else { return }
+            let origin = first.gap.innerStart
+            let length = first.gap.innerStart.distance(to: first.gap.innerEnd)
+            guard length > 1e-6 else { return }
+            let u = (first.gap.innerEnd - first.gap.innerStart) * (1 / length), o = first.gap.outward
+            let lats = group.flatMap { [($0.gap.innerStart - origin).dot(u), ($0.gap.innerEnd - origin).dot(u)] }
+            guard let lo = lats.min(), let hi = lats.max() else { return }
+            let t = group.map { $0.gap.thickness }.max() ?? first.gap.thickness
+            let low = Double(min(group.map { $0.sill }.min() ?? 0, 0)) - 0.8, high = Double(group.map { $0.top }.max() ?? 2.2) + 1.4
+            func point(_ lateral: Double, _ out: Double) -> PlanPoint { origin + u * lateral + o * (t + out) }
+            /// Полоса от наружной грани стены на `depth` м наружу против `lateral` — вне комнаты, с запасом 5 см (короб
+            /// не ложится в плоскость внутренней грани соседнего крыла — без мерцания картинки и стены).
+            func clear(_ lateral: Double, through depth: Double) -> Bool {
+                (stride(from: 0.05, to: depth, by: 0.15).map { $0 } + [depth + 0.05]).allSatisfy { !pointInPolygon(point(lateral, $0), outline) }
+            }
+            var depth = 1.6
+            while depth > 0.3, !(stride(from: lo, to: hi, by: 0.2).map { $0 } + [hi]).allSatisfy({ clear($0, through: depth) }) { depth -= 0.1 }
+            var left = 0.0, right = 0.0
+            while left < 1.7, clear(lo - left - 0.15, through: depth) { left += 0.1 }
+            while right < 1.7, clear(hi + right + 0.15, through: depth) { right += 0.1 }
+            let x0 = lo - left, x1 = hi + right
+            func card(_ contents: Any, width: Double, height: Double) -> SCNNode {
+                let plane = SCNPlane(width: CGFloat(max(0.05, width)), height: CGFloat(max(0.05, height)))
+                let paint = SCNMaterial()
+                paint.lightingModel = .constant
+                paint.diffuse.contents = contents
+                paint.isDoubleSided = true
+                plane.materials = [paint]
+                let node = SCNNode(geometry: plane)
+                node.castsShadow = false
+                return node
+            }
+            let middle = Float((low + high) / 2)
+            let back = card(daylightImage, width: x1 - x0, height: high - low)
+            let backAt = point((x0 + x1) / 2, depth)
+            back.position = SCNVector3(Float(backAt.x), middle, Float(backAt.y))
+            back.eulerAngles.y = Float(atan2(-u.y, u.x))
+            put(back, "terrain")
+            // Боковины: тот же вид той же высоты — линия деревьев и газона продолжается за угол короба.
+            for lateral in [x0, x1] {
+                let side = card(daylightImage, width: depth, height: high - low)
+                let at = point(lateral, depth / 2)
+                side.position = SCNVector3(Float(at.x), middle, Float(at.y))
+                side.eulerAngles.y = Float(atan2(-o.y, o.x))
+                put(side, "terrain")
+            }
+            // Небо сверху и газон снизу — цветами верха и низа картинки.
+            let sky = UIColor(red: 0.72, green: 0.80, blue: 0.88, alpha: 1), lawn = UIColor(red: 0.64, green: 0.70, blue: 0.58, alpha: 1)
+            for (y, colour) in [(high, sky), (low, lawn)] {
+                let pivot = SCNNode()
+                let at = point((x0 + x1) / 2, depth / 2)
+                pivot.position = SCNVector3(Float(at.x), Float(y), Float(at.y))
+                pivot.eulerAngles.y = Float(atan2(-u.y, u.x))
+                let lid = card(colour, width: x1 - x0, height: depth)
+                lid.eulerAngles.x = -.pi / 2
+                pivot.addChildNode(lid)
+                put(pivot, "terrain")
+            }
+        }
         for gap in body.gaps {
             let opening = gap.opening
+            let width = gap.innerStart.distance(to: gap.innerEnd)
+            let u = width > 1e-6 ? (gap.innerEnd - gap.innerStart) * (1 / width) : PlanPoint(x: 1, y: 0)
+            let inward = gap.outward * -1
             let top: CGFloat
             switch opening.kind {
             case .window:
@@ -497,34 +1095,200 @@ enum Room3DBuilder {
                 let sill = min(CGFloat(max(0, opening.elevation ?? 0.85)), height - 0.15)
                 top = min(opening.height > 0.3 ? sill + CGFloat(opening.height) : 2.2, height - 0.1)
                 prism(gap.polygon, from: 0, to: sill, wallMaterial)
-                slab(gap, near: 0.45, far: 0.55, from: sill, to: top, glass)
+                // Французское окно до пола: в проёме — порог (камень у наружной стены), а не провал до плиты.
+                if sill < 0.02 {
+                    let step = threshold(gap)
+                    prism(step.polygon, from: -0.035, to: step.top, exterior(gap) ? stone : floorStrip(step.polygon), name: "threshold")
+                }
+                slab(gap, near: 0.45, far: 0.55, from: sill, to: top, glass, name: "glass")
+                // Рама 6 см вокруг стекла и импосты у широкого окна.
+                let profile: CGFloat = 0.06
+                bar(gap, 0, 0.06, near: 0.36, far: 0.64, from: sill, to: top, windowFrame, name: "frame")
+                bar(gap, width - 0.06, width, near: 0.36, far: 0.64, from: sill, to: top, windowFrame, name: "frame")
+                bar(gap, 0, width, near: 0.36, far: 0.64, from: top - profile, to: top, windowFrame, name: "frame")
+                bar(gap, 0, width, near: 0.36, far: 0.64, from: sill, to: sill + (sill > 0.1 ? profile : 0.04), windowFrame, name: "frame")
+                if width > 1.8 {
+                    let parts = max(2, Int((width / 1.5).rounded()))
+                    for k in 1..<parts {
+                        let c = width * Double(k) / Double(parts)
+                        bar(gap, c - 0.03, c + 0.03, near: 0.38, far: 0.62, from: sill, to: top, windowFrame, name: "frame")
+                    }
+                }
                 // Window board in front of the glass; a French window down to the floor has none.
-                if sill > 0.1 { slab(gap, near: -0.35, far: 0.45, from: sill - 0.03, to: sill, frame) }
+                if sill > 0.1 { slab(gap, near: -0.35, far: 0.45, from: sill - 0.03, to: sill, frame, name: "frame") }
                 band(gap.innerStart, gap.innerEnd, outward: gap.outward, depth: 0.015, from: 0, to: 0.08, skirting)
+                if outsideCard { daylightWindows.append((gap: gap, sill: sill, top: top)) }
             case .door:
                 top = min(opening.height > 1.5 ? CGFloat(opening.height) : 2.05, height - 0.05)
-                if !walk { slab(gap, near: 0.05, far: 0.3, from: 0, to: top, doorMaterial) }
+                // Порог: дуб между комнатами, камень у входа; плита под ним — без травы.
+                let step = threshold(gap)
+                prism(step.polygon, from: -0.035, to: step.top, exterior(gap) ? stone : oak, name: "threshold")
+                if !walk {
+                    slab(gap, near: 0.05, far: 0.3, from: 0, to: top, doorMaterial, name: "door")
+                } else if !exterior(gap), owns(gap) {
+                    openLeaf(gap, top: top)
+                }
+                // Откосы коробки и наличники 7 × 2 см на лицевой стороне стены.
+                let lining: Double = 0.02
+                bar(gap, 0, lining, near: 0, far: 1, from: 0.018, to: top, frame, name: "frame")
+                bar(gap, width - lining, width, near: 0, far: 1, from: 0.018, to: top, frame, name: "frame")
+                bar(gap, 0, width, near: 0, far: 1, from: top - lining, to: top, frame, name: "frame")
+                let casingTop = min(top + 0.07, height - 0.065)
+                let c0 = gap.innerStart - u * 0.07, c1 = gap.innerEnd + u * 0.07
+                prism([c0, gap.innerStart, gap.innerStart + inward * 0.02, c0 + inward * 0.02], from: 0, to: casingTop, frame, name: "frame")
+                prism([gap.innerEnd, c1, c1 + inward * 0.02, gap.innerEnd + inward * 0.02], from: 0, to: casingTop, frame, name: "frame")
+                if casingTop > top + 0.01 {
+                    prism([c0, c1, c1 + inward * 0.02, c0 + inward * 0.02], from: top, to: casingTop, frame, name: "frame")
+                }
             case .opening:
                 top = min(opening.height > 1.5 ? CGFloat(opening.height) : 2.1, height - 0.05)
+                // Проём без двери: пол продолжается — порог тем же полом.
+                let step = threshold(gap)
+                prism(step.polygon, from: -0.035, to: step.top, floorStrip(step.polygon), name: "threshold")
             case .wall:
                 continue
             }
             prism(gap.polygon, from: top, to: height, wallMaterial)
             if mode == .interior { band(gap.innerStart, gap.innerEnd, outward: gap.outward, depth: 0.03, from: height - 0.06, to: height, cornice) }
         }
+        // Окна одной стены ближе 3,4 м друг к другу — один короб (боковина одного не режет вид из соседнего).
+        var daylightGroups: [[(gap: WallBody.Gap, sill: CGFloat, top: CGFloat)]] = []
+        for window in daylightWindows where window.gap.innerStart.distance(to: window.gap.innerEnd) > 0.1 {
+            let g = window.gap
+            func near(_ group: [(gap: WallBody.Gap, sill: CGFloat, top: CGFloat)]) -> Bool {
+                let h = group[0].gap
+                let length = h.innerStart.distance(to: h.innerEnd)
+                guard length > 1e-6, g.outward.dot(h.outward) > 0.999, abs((g.innerStart - h.innerStart).dot(h.outward)) < 0.02 else { return false }
+                let hu = (h.innerEnd - h.innerStart) * (1 / length)
+                let lats = group.flatMap { [($0.gap.innerStart - h.innerStart).dot(hu), ($0.gap.innerEnd - h.innerStart).dot(hu)] }
+                let a = (g.innerStart - h.innerStart).dot(hu), b = (g.innerEnd - h.innerStart).dot(hu)
+                return min(a, b) < (lats.max() ?? 0) + 3.4 && max(a, b) > (lats.min() ?? 0) - 3.4
+            }
+            // Окно между двумя уже собранными коробами (окна стены идут не по порядку) сливает их в один.
+            let matches = daylightGroups.indices.filter { near(daylightGroups[$0]) }
+            var merged = matches.flatMap { daylightGroups[$0] }
+            merged.append(window)
+            for k in matches.reversed() { daylightGroups.remove(at: k) }
+            daylightGroups.append(merged)
+        }
+        for group in daylightGroups { daylightBox(group) }
+
+        // Проём в потолке: торцы перекрытия оштукатурены до пола этажа выше (снизу — сплошная плита, а не щель).
+        // Комната отдельно (без дома) — над проёмом «шахта» второго света с потолком.
+        if mode == .interior {
+            let storey = CGFloat(cut.storey ?? Double(wallHeight) + HouseStack.slab)
+            // До низа пола этажа выше (−0,02): без щели между плитой и полом в торце проёма.
+            let linerTop = ownCuts ? storey + 2.5 : storey - 0.021
+            for hole in cut.ceilingHoles {
+                let clipped = HouseStack.clip(outline, to: hole)
+                guard clipped.count >= 3 else { continue }
+                let center = clipped.reduce(PlanPoint(x: 0, y: 0)) { $0 + $1 } * (1 / Double(clipped.count))
+                for k in clipped.indices {
+                    let a = clipped[k], c = clipped[(k + 1) % clipped.count]
+                    let length = a.distance(to: c)
+                    guard length > 0.02 else { continue }
+                    // Сторона по стене комнаты — это стена, облицовка не нужна.
+                    let onWall = outline.indices.contains { i in
+                        PlanMath.distance(a, toSegment: outline[i], outline[(i + 1) % outline.count]) < 0.03
+                            && PlanMath.distance(c, toSegment: outline[i], outline[(i + 1) % outline.count]) < 0.03
+                    }
+                    guard !onWall else { continue }
+                    var n = PlanPoint(x: -(c.y - a.y) / length, y: (c.x - a.x) / length)
+                    if n.dot((a + c) * 0.5 - center) < 0 { n = n * -1 }
+                    // На 3 мм внутрь проёма: не в плоскости торцов плиты и перекрытия (без мерцания бетона и штукатурки).
+                    prism([a - n * 0.003, c - n * 0.003, c + n * 0.017, a + n * 0.017], from: wallHeight + 0.005, to: linerTop, cornice, name: "wellLiner")
+                }
+                if ownCuts {
+                    let capShape = SCNShape(path: holedPath(clipped, holes: []), extrusionDepth: 0.02)
+                    capShape.materials = [ceilingMaterial]
+                    let cap = SCNNode(geometry: capShape)
+                    cap.eulerAngles.x = .pi / 2
+                    cap.position.y = Float(linerTop + 0.01)
+                    put(cap, "ceiling")
+                }
+            }
+        }
+
+        // Ограждение проёма на этом этаже: стойки 4 × 4 см через 12 см, поручень на 0,95 м и нижний брус.
+        if !cut.rails.isEmpty {
+            let railWood = material(UIColor(red: 0.55, green: 0.40, blue: 0.27, alpha: 1), roughness: 0.5)
+            let railMetal = material(UIColor(white: 0.16, alpha: 1), roughness: 0.35, metalness: 0.85)
+            for line in cut.rails where line.count >= 2 {
+                for k in 0..<(line.count - 1) {
+                    var a = line[k], c = line[k + 1]
+                    let length = a.distance(to: c)
+                    guard length > 0.05 else { continue }
+                    let dir = (c - a) * (1 / length)
+                    // На 3 см от края проёма — на пол, а не над пустотой.
+                    var n = PlanPoint(x: -dir.y, y: dir.x)
+                    let mid = (a + c) * 0.5
+                    if let hole = cut.floorHoles.min(by: { Self.centroid($0).distance(to: mid) < Self.centroid($1).distance(to: mid) }),
+                       n.dot(mid - Self.centroid(hole)) < 0 { n = n * -1 }
+                    a = a + n * 0.03; c = c + n * 0.03
+                    let rail = SCNNode()
+                    let m = (a + c) * 0.5
+                    rail.position = SCNVector3(Float(m.x), 0.02, Float(m.y))
+                    rail.eulerAngles.y = Float(atan2(-dir.y, dir.x))
+                    let span = CGFloat(length)
+                    rail.addChildNode(box(span + 0.04, 0.05, 0.06, railWood, at: SCNVector3(0, 0.95, 0), chamfer: 0.012))
+                    rail.addChildNode(box(span, 0.04, 0.04, railMetal, at: SCNVector3(0, 0.08, 0), chamfer: 0.004))
+                    let count = max(2, Int((length / 0.12).rounded()) + 1)
+                    for j in 0..<count {
+                        let x = -span / 2 + span * CGFloat(j) / CGFloat(count - 1)
+                        rail.addChildNode(box(0.04, 0.9, 0.04, railMetal, at: SCNVector3(Float(x), 0.475, 0), chamfer: 0.004))
+                    }
+                    put(rail.flattenedClone(), "stairRail")
+                }
+            }
+        }
 
         // Furniture
+        var drawn: [DesignFurniture] = []
         if let proposal {
             let separateMirror = proposal.furniture.contains { $0.model == "mirror" }
+            /// Окно прямо за предметом на высоте зеркала (1,1–1,9 м): зеркало над раковиной тогда не вешаем —
+            /// оно закрыло бы стекло и вид из окна.
+            func windowBehind(_ item: DesignFurniture) -> Bool {
+                let r = item.rotation * .pi / 180
+                let back = PlanPoint(x: sin(r), y: -cos(r)), side = PlanPoint(x: cos(r), y: sin(r))
+                let center = PlanPoint(x: item.x, y: item.y), wallPoint = center + back * (item.depth / 2)
+                let half = min(max(0.5, item.width * 0.85), 1.2) / 2
+                return plan.windows.contains { window in
+                    // Как рисуется окно ниже: подоконник не ниже пола, высота неизвестна (≤ 0,3 м) — верх на 2,2 м.
+                    let sill = max(0, window.elevation ?? 0.85)
+                    let top = window.height > 0.3 ? sill + window.height : 2.2
+                    guard sill < 1.9, top > 1.1,
+                          PlanMath.distance(wallPoint, toSegment: window.start, window.end) < 0.35 else { return false }
+                    let a = (window.start - center).dot(side), b = (window.end - center).dot(side)
+                    return max(a, b) > -half + 0.02 && min(a, b) < half - 0.02
+                }
+            }
             // Холодильник и кухня — только на кухне или в кухне‑гостиной (старые концепции могли поставить их в гостиную).
             let kitchenHere = RoomKind.kitchenAllowed(RoomKind.detect(plan: plan, proposal: proposal), text: [proposal.roomPurpose, proposal.title, plan.name].joined(separator: " "))
             for (index, item) in proposal.furniture.enumerated() {
                 if item.asset == nil, !kitchenHere, RoomKind.isKitchenItem(model: item.model, name: item.name) { continue }
+                // Старые проекты: «Проём лестницы» ковром — не рисуем, проём — настоящая дыра в перекрытии.
+                if item.name.hasPrefix("Проём лестниц") { continue }
                 let paletteColor = palette.count > 2 ? palette[2 + index % max(1, palette.count - 2)] : UIColor(FurnitureStyle.color(item.model))
                 let baseColor = item.color.flatMap { UIColor(hexString: $0) } ?? paletteColor
+                // Лестница: до пола этажа выше; тетива и перила — с открытой стороны (не у стены).
+                var rise: CGFloat?
+                var openLeft = true, openRight = true
+                if item.model == "stairs" {
+                    rise = cut.storey.map { CGFloat($0) } ?? item.height.map { CGFloat($0) }
+                    let angle = item.rotation * .pi / 180
+                    let axis = PlanPoint(x: cos(angle), y: sin(angle))
+                    let center = PlanPoint(x: item.x, y: item.y)
+                    func againstWall(_ p: PlanPoint) -> Bool {
+                        outline.indices.contains { PlanMath.distance(p, toSegment: outline[$0], outline[($0 + 1) % outline.count]) < 0.2 }
+                    }
+                    openLeft = !againstWall(center - axis * (item.width / 2))
+                    openRight = !againstWall(center + axis * (item.width / 2))
+                }
                 // Своя модель из файла — она сама, растянутая под размер предмета; файла нет — модель по виду.
                 let imported = item.asset.flatMap { ImportedModels.node($0, width: max(0.03, item.width), depth: max(0.03, item.depth), height: item.height) }
-                let node = imported ?? furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror, height: item.height.map { CGFloat($0) })
+                let node = imported ?? furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror && !windowBehind(item), height: item.height.map { CGFloat($0) },
+                                                 rise: rise, openLeft: openLeft, openRight: openRight)
                 node.position = SCNVector3(Float(item.x), imported != nil ? Float(item.elevation ?? 0) + 0.005 : 0.02, Float(item.y))
                 node.eulerAngles.y = -Float(item.rotation * .pi / 180)
                 if let id = item.material {
@@ -533,6 +1297,7 @@ enum Room3DBuilder {
                 // Имя — номер предмета: в режиме «Дуо» по нему выбирают и двигают мебель прямо в 3D.
                 node.name = "furniture-\(index)"
                 scene.rootNode.addChildNode(node)
+                if imported == nil { drawn.append(item) }
             }
         } else {
             // Предметы из скана — своими моделями (кровать — кроватью, диван — диваном), а не шкафами до потолка.
@@ -548,7 +1313,23 @@ enum Room3DBuilder {
                 let node = furniture(kind: kind, name: object.name, width: CGFloat(max(0.2, object.width)), depth: CGFloat(max(0.2, object.depth)), color: UIColor(white: 0.78, alpha: 1), accent: accent, ceiling: wallHeight, height: height)
                 node.position = SCNVector3(Float(object.center.x), 0.02, Float(object.center.y))
                 node.eulerAngles.y = -Float(object.rotation)
+                // Скан — серый и матовый: без бликов, ИИ видит форму, а не материал.
+                node.enumerateHierarchy { child, _ in
+                    for surface in child.geometry?.materials ?? [] {
+                        surface.roughness.contents = 0.9
+                        surface.metalness.contents = 0.0
+                    }
+                }
+                node.name = "scan-\(shown.count - 1)"
                 scene.rootNode.addChildNode(node)
+            }
+        }
+
+        // Обжитой дом: книги, подушки, плед, ваза, полотенца — на мебели, по зерну комнаты (одинаково при каждой сборке).
+        if livedIn, proposal != nil {
+            let items = LivedIn.items(plan: plan, furniture: drawn, seed: LivedIn.seed(for: plan))
+            for (index, item) in items.enumerated() {
+                put(decor(item), "decor-\(index)")
             }
         }
 
@@ -564,21 +1345,30 @@ enum Room3DBuilder {
         let centerX = (b.minX + b.maxX) / 2, centerZ = (b.minY + b.maxY) / 2
         if mode == .interior {
             // Same grid of ceiling spotlights as on the ceiling drawing: soft shadows from every fixture.
-            // Total light depends on the room size, so a small bathroom is not burnt out.
+            // Total light depends on the room size, so a small bathroom is not burnt out. Над проёмом лестницы спотов нет.
             let spacing = 1.2
+            let holes = cut.ceilingHoles.map { HouseStack.clip(outline, to: $0) }.filter { $0.count >= 3 }
+            func spotAt(_ p: PlanPoint) -> Bool {
+                pointInPolygon(p, outline) && !holes.contains { hole in
+                    PlanMath.contains(hole, p) || hole.indices.contains { PlanMath.distance(p, toSegment: hole[$0], hole[($0 + 1) % hole.count]) < 0.15 }
+                }
+            }
             var spots = 0
             do {
                 var x = b.minX + spacing / 2
-                while x < b.maxX { var z = b.minY + spacing / 2; while z < b.maxY { if pointInPolygon(PlanPoint(x: x, y: z), outline) { spots += 1 }; z += spacing }; x += spacing }
+                while x < b.maxX { var z = b.minY + spacing / 2; while z < b.maxY { if spotAt(PlanPoint(x: x, y: z)) { spots += 1 }; z += spacing }; x += spacing }
             }
             let spotIntensity = CGFloat(min(120, max(50, plan.area * 22 / Double(max(1, spots)))))
+            // Встроенный светильник: кольцо‑рамка и утопленный тёплый рассеиватель (не белый диск, не блик).
+            let bezel = material(UIColor(white: 0.93, alpha: 1), roughness: 0.35, metalness: 0.8)
+            let diffuser = glowMaterial(0.25)
             var x = b.minX + spacing / 2
             while x < b.maxX {
                 var z = b.minY + spacing / 2
                 while z < b.maxY {
-                    if pointInPolygon(PlanPoint(x: x, y: z), outline) {
+                    if spotAt(PlanPoint(x: x, y: z)) {
                         let lamp = SCNNode(); lamp.light = SCNLight(); lamp.light?.type = .spot; lamp.light?.intensity = spotIntensity
-                        lamp.light?.spotInnerAngle = 22; lamp.light?.spotOuterAngle = 70
+                        lamp.light?.spotInnerAngle = 30; lamp.light?.spotOuterAngle = 80
                         lamp.light?.color = UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
                         lamp.light?.attenuationStartDistance = 0.1; lamp.light?.attenuationEndDistance = 5
                         lamp.name = "roomLight"
@@ -587,9 +1377,20 @@ enum Room3DBuilder {
                         lamp.position = SCNVector3(Float(x), Float(wallHeight - 0.05), Float(z))
                         lamp.eulerAngles.x = -.pi / 2
                         scene.rootNode.addChildNode(lamp)
-                        let disc = cylinder(0.045, 0.012, material(.white, roughness: 1), at: SCNVector3(Float(x), Float(wallHeight - 0.004), Float(z)))
-                        disc.geometry?.firstMaterial?.emission.contents = UIColor.white
-                        scene.rootNode.addChildNode(disc)
+                        let fixture = SCNNode()
+                        fixture.position = SCNVector3(Float(x), Float(wallHeight), Float(z))
+                        let ring = SCNTube(innerRadius: 0.04, outerRadius: 0.055, height: 0.008)
+                        ring.materials = [bezel]
+                        let ringNode = SCNNode(geometry: ring)
+                        ringNode.position.y = 0.008
+                        fixture.addChildNode(ringNode)
+                        let glow = SCNCylinder(radius: 0.04, height: 0.004)
+                        glow.materials = [diffuser]
+                        let glowNode = SCNNode(geometry: glow)
+                        glowNode.position.y = 0.01
+                        fixture.addChildNode(glowNode)
+                        fixture.castsShadow = false
+                        put(fixture, "lamp")
                     }
                     z += spacing
                 }
@@ -785,7 +1586,7 @@ extension Room3DBuilder {
         var parts = ["Turn THIS exact 3D render of a \(room.english) into a high-end architectural interior visualisation, the quality a top interior design and architecture studio delivers to its client (Corona Renderer / V-Ray, magazine cover level). The reference is a 1:1 model of a laser-scanned real room: its geometry is ground truth and must not change."]
         parts.append(room.rulesEnglish)
         parts.append("GEOMETRY — keep pixel-accurate: the camera position, height, angle and focal length; every wall, corner, edge, wall length, ceiling height and ceiling line; every window and door opening with its exact size and place; the position, size, shape and orientation of every piece of furniture and equipment. Do not add, remove, move, resize, bend or straighten anything; no extra walls, niches, columns, beams, windows, doors or furniture. Vertical lines stay perfectly vertical (two-point perspective), no wide-angle or fisheye distortion, no crop or zoom.")
-        parts.append("RENDER QUALITY: physically based materials with real detail — wood grain and plank joints, stone and tile veining with thin grout lines, fabric weave and soft folds, brushed and polished metal, glass with true reflections; physically correct global illumination; soft natural daylight only through the existing windows plus warm 2700–3000 K practical lights (pendants, wall lights, hidden LED lines) where the fittings are; soft contact shadows and ambient occlusion in every corner and under every object; subtle reflections on glossy surfaces; balanced exposure with detail in highlights and shadows, nothing burnt out or crushed; neutral white balance, true-to-life colours; tack-sharp focus across the room.")
+        parts.append("RENDER QUALITY: physically based materials with real detail — wood grain and plank joints, stone and tile veining with thin grout lines, fabric weave and soft folds, brushed and polished metal, clear glass; physically correct global illumination; soft natural daylight only through the existing windows plus warm 2700–3000 K practical lights (pendants, wall lights, hidden LED lines) where the fittings are; soft contact shadows and ambient occlusion in every corner and under every object; balanced exposure with detail in highlights and shadows, nothing burnt out or crushed; neutral white balance, true-to-life colours; tack-sharp focus across the room.")
         if let plan {
             if plan.windows.isEmpty {
                 parts.append("IMPORTANT: this room has NO windows. Do not add any window, glazing, balcony door, curtains or view outside. All walls without openings stay solid walls. Light comes only from ceiling spotlights, wall lights and LED strips.")
@@ -798,7 +1599,6 @@ extension Room3DBuilder {
         }
         if !itemsEnglish.isEmpty { parts.append("Only upgrade realism: replace each simplified object with the real detailed object it represents (\(itemsEnglish)), same size and place, with real materials, textures, seams and soft realistic shadows.") }
         if hasKitchen { parts.append("Kitchen units stay exactly where they are; give them real fronts with handles, a stone countertop, cooktop and sink within the same footprint.") }
-        parts.append(room == .bathroom ? "Small details only on existing surfaces (soap dispenser, folded towels, a small plant); nothing else." : "Small decor only on existing surfaces (books, vases, plants, cushions); no new furniture.")
         if let proposal {
             if !proposal.finishesEnglish.isEmpty { parts.append(proposal.finishesEnglish) }
             if !proposal.palette.isEmpty { parts.append("Colour palette: \(proposal.palette.joined(separator: ", ")).") }
@@ -806,6 +1606,165 @@ extension Room3DBuilder {
         }
         parts.append("Styled and finished like a professional architectural photo shoot: everything clean, straight and complete, tasteful styling, no clutter. Ultra detailed, no text, no watermark, no people, no CGI look.")
         return parts.joined(separator: " ")
+    }
+}
+
+// MARK: - Свет окружения комнаты и факты сцены для ИИ
+
+extension Room3DBuilder {
+    /// Нейтральный «зонд» освещения в комнате (равнопромежуточная развёртка 512 × 256): тёплый белый верх (~0,85),
+    /// нейтральный горизонт (0,6) и серый пол (0,35). Вечером — темнее и теплее. Не зависит от главного потока,
+    /// строится один раз (статические константы): ровный свет без оливковых пятен от цветной заливки.
+    static func interiorProbe(evening: Bool) -> UIImage { evening ? eveningProbe : dayProbe }
+
+    private static let dayProbe: UIImage = makeProbe(upper: (0.87, 0.85, 0.81), horizon: (0.6, 0.6, 0.6), lower: (0.35, 0.35, 0.35))
+    private static let eveningProbe: UIImage = makeProbe(upper: (0.60, 0.50, 0.38), horizon: (0.42, 0.37, 0.31), lower: (0.24, 0.21, 0.18))
+
+    private static func makeProbe(upper: (Double, Double, Double), horizon: (Double, Double, Double), lower: (Double, Double, Double)) -> UIImage {
+        let width = 512, height = 256
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            // Высота над горизонтом: +π/2 — зенит (верх картинки), −π/2 — надир.
+            let elevation = (0.5 - (Double(row) + 0.5) / Double(height)) * .pi
+            let s = sin(elevation)
+            let k = min(1, abs(s) * 1.6)
+            let t = k * k * (3 - 2 * k)
+            let to = s >= 0 ? upper : lower
+            let r = horizon.0 + (to.0 - horizon.0) * t
+            let g = horizon.1 + (to.1 - horizon.1) * t
+            let b = horizon.2 + (to.2 - horizon.2) * t
+            let rgb = [r, g, b].map { UInt8(max(0, min(255, ($0 * 255).rounded()))) }
+            for column in 0..<width {
+                let i = (row * width + column) * 4
+                pixels[i] = rgb[0]; pixels[i + 1] = rgb[1]; pixels[i + 2] = rgb[2]; pixels[i + 3] = 255
+            }
+        }
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let image: CGImage? = pixels.withUnsafeMutableBytes { raw in
+            CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+        guard let image else { return UIImage() }
+        return UIImage(cgImage: image)
+    }
+
+    /// Факты сцены по‑английски для ИИ‑рендера: тип и размеры комнаты, высота потолка, отделка пола, стен и потолка,
+    /// окна и двери, мебель с цветами и материалами. Только факты — без правил, без стиля и без «оценочных» слов.
+    static func facts(plan: FloorPlan, proposal: DesignProposal?) -> String {
+        let room = RoomKind.detect(plan: plan, proposal: proposal)
+        let b = plan.bounds
+        func metres(_ value: Double) -> String { String(format: "%.2f", value) }
+        var parts: [String] = []
+        parts.append("Room: \(room.english), \(String(format: "%.1f", plan.area)) m², about \(metres(b.maxX - b.minX)) × \(metres(b.maxY - b.minY)) m, ceiling height \(metres(plan.ceilingHeight)) m.")
+
+        // Отделка: из концепции, иначе — как её рисует 3D.
+        let tiled = DrawingsPDF.isTiledFloor(room, proposal?.floor)
+        func given(_ finish: DesignFinish?) -> String? { finish.flatMap { $0.english.isEmpty ? nil : $0.english } }
+        var floor = given(proposal?.floor) ?? (tiled ? "large-format porcelain tiles with thin grout lines" : "wooden plank floor")
+        if let hex = proposal?.floor.color, let name = colorName(hex) { floor += ", \(name)" }
+        parts.append("Floor: \(floor).")
+        var walls: String
+        if let finish = WallFinishCatalog.finish(proposal?.walls.pattern) {
+            walls = finish.english
+        } else {
+            walls = given(proposal?.walls) ?? "smooth matte painted plaster"
+        }
+        if let hex = proposal?.walls.color, let name = colorName(hex) { walls += ", \(name)" }
+        parts.append("Walls: \(walls).")
+        var ceiling = given(proposal?.ceiling) ?? "flat matte painted ceiling"
+        if let hex = proposal?.ceiling.color, let name = colorName(hex) { ceiling += ", \(name)" }
+        parts.append("Ceiling: \(ceiling), recessed round downlights in a grid.")
+
+        // Окна и двери.
+        let windows = plan.windows
+        if windows.isEmpty {
+            parts.append("Windows: none.")
+        } else {
+            let list = windows.map { window -> String in
+                let sill = window.elevation ?? 0.85
+                return sill < 0.1 ? "\(metres(window.length)) m wide floor-to-ceiling glazing" : "\(metres(window.length)) m wide, sill at \(metres(sill)) m"
+            }
+            parts.append("Windows: \(windows.count) (\(list.joined(separator: "; "))), graphite aluminium frames, clear glass.")
+        }
+        // `plan.doors` — двери и проёмы вместе: двери с полотном считаем отдельно, иначе ИИ дорисует полотно в проём.
+        let doors = plan.segments.filter { $0.kind == .door }.count
+        let openings = plan.segments.filter { $0.kind == .opening }.count
+        var entries: [String] = []
+        if doors > 0 { entries.append("\(doors) door\(doors == 1 ? "" : "s") with wooden leaves, white casings and thresholds") }
+        if openings > 0 { entries.append("\(openings) open doorway\(openings == 1 ? "" : "s") without a door") }
+        parts.append(entries.isEmpty ? "Doors: none." : "Doors: \(entries.joined(separator: ", ")).")
+
+        // Мебель: что, размер, цвет, материал.
+        if let proposal {
+            let names: [String: String] = [
+                "toilet": "wall-hung toilet", "sink": "vanity with washbasin", "shower": "walk-in shower with glass screen", "bathtub": "bathtub",
+                "washer": "washing machine", "towel": "towel warmer", "mirror": "mirror", "boiler": "water heater", "sofa": "sofa", "bed": "bed",
+                "table": "table", "desk": "desk", "chair": "chair", "storage": "cabinet", "kitchen": "kitchen units with sink and cooktop",
+                "appliance": "fridge", "tv": "TV unit", "plant": "plant in a pot", "stairs": "staircase", "pendant": "pendant lamp",
+                "sconce": "wall light", "hiddenlight": "hidden LED line", "armchair": "armchair", "decor": "rug",
+            ]
+            let palette = proposal.palette
+            var items: [String] = []
+            for (index, item) in proposal.furniture.enumerated() where !item.name.hasPrefix("Проём лестниц") {
+                var text: String
+                if item.asset != nil {
+                    text = "custom piece (exactly the shape in the sketch)"
+                } else if isOpenShelvingName(item.name) {
+                    text = "open bookshelf"
+                } else {
+                    text = names[item.model] ?? (item.kind.allSatisfy(\.isASCII) && !item.kind.isEmpty ? item.kind : "furniture piece")
+                }
+                text += " \(metres(item.width)) × \(metres(item.depth)) m"
+                if let h = item.height { text += ", \(metres(h)) m high" }
+                let hex = item.color ?? (palette.count > 2 ? palette[2 + index % max(1, palette.count - 2)] : nil)
+                if let hex, let name = colorName(hex) { text += ", \(name)" }
+                if let id = item.material, let material = FurnitureMaterialNames.english[id] { text += ", \(material)" }
+                items.append(text)
+                if items.count >= 30 { break }
+            }
+            if !items.isEmpty { parts.append("Furniture: \(items.joined(separator: "; ")).") }
+            if !palette.isEmpty { parts.append("Colour palette: \(palette.compactMap { colorName($0) }.joined(separator: ", ")).") }
+            // Стиль сюда не пишем: факты — только геометрия и материалы, стиль передаёт `RenderRecipe.style`.
+        }
+        return parts.joined(separator: " ")
+    }
+
+    private static func isOpenShelvingName(_ name: String) -> Bool { LivedIn.isOpenShelving(name) }
+
+    /// Название цвета по‑английски с кодом: «warm beige (#D8C3A5)». nil — не цвет.
+    static func colorName(_ hex: String) -> String? {
+        guard let color = UIColor(hexString: hex) else { return nil }
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        guard color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else { return nil }
+        let code = hex.hasPrefix("#") ? hex.uppercased() : "#" + hex.uppercased()
+        let word: String
+        if saturation < 0.12 {
+            switch brightness {
+            case 0.9...: word = "white"
+            case 0.75..<0.9: word = "light grey"
+            case 0.45..<0.75: word = "grey"
+            case 0.2..<0.45: word = "charcoal"
+            default: word = "black"
+            }
+        } else {
+            let degrees = hue * 360
+            var name: String
+            switch degrees {
+            case ..<15, 345...: name = "red"
+            case 15..<40: name = saturation < 0.45 ? "beige" : "orange"
+            case 40..<65: name = saturation < 0.45 ? "sand" : "yellow"
+            case 65..<90: name = "olive"
+            case 90..<160: name = "green"
+            case 160..<200: name = "teal"
+            case 200..<255: name = "blue"
+            case 255..<290: name = "purple"
+            default: name = "pink"
+            }
+            if (15..<65).contains(degrees), brightness < 0.55 { name = "brown" }
+            let tone = brightness > 0.85 && saturation < 0.3 ? "pale " : (brightness < 0.4 ? "dark " : (saturation < 0.3 ? "muted " : ""))
+            word = tone + name
+        }
+        return "\(word) (\(code))"
     }
 }
 
@@ -1146,5 +2105,29 @@ struct RenderResultView: View {
         guard let data = BrandGraphics.watermarked(shown).jpegData(compressionQuality: 0.92) else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Визуализация-\(Brand.name)-\(Int(Date().timeIntervalSince1970)).jpg")
         if (try? data.write(to: url, options: .atomic)) != nil { shareFile = SharedFile(url: url) }
+    }
+}
+
+/// Стекло окон, дверей, фасада, душевых и ограждений — одно на всё приложение.
+/// Постоянный цвет (`.constant`): лампы и окружение на нём не отражаются. Освещённое физическое стекло ловило
+/// конусы света от споты у окна и отражение комнаты — окно выглядело молочным, с бликами, вид наружу тонул в пелене.
+/// Режим .aOne: transparency — непрозрачность (0.08 → 92 % видно насквозь, лёгкий серо‑зелёный тон, как у стеклопакета).
+/// Никогда не .dualLayer/.rgbZero (в них окна были чёрными). Непрозрачность ниже 0.5: по ней Live 360, эскиз ИИ
+/// и кино‑прогулка узнают стекло. Слэб стекла замкнут — к глазу обращена одна лицевая грань, без isDoubleSided.
+enum ClearGlass {
+    static let tint = UIColor(red: 0.32, green: 0.38, blue: 0.37, alpha: 1)
+
+    static func material(opacity: CGFloat = 0.08, tint: UIColor = ClearGlass.tint, doubleSided: Bool = false) -> SCNMaterial {
+        let m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = tint
+        m.emission.contents = UIColor.black
+        m.transparency = opacity
+        m.transparencyMode = .aOne
+        m.blendMode = .alpha
+        m.isDoubleSided = doubleSided
+        m.writesToDepthBuffer = false
+        m.readsFromDepthBuffer = true
+        return m
     }
 }

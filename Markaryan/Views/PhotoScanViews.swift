@@ -1084,7 +1084,7 @@ struct PhotoModelView: View {
                 SecondaryActionLabel(title: styling ? "Рисуем…" : "ИИ‑кадр: как в игре, кино, ночь…", icon: "wand.and.stars")
             }
             .disabled(styling)
-            PaidNote(kind: "imageEdit")
+            LockedPriceNote(frames: 1)
         }
     }
 
@@ -1096,14 +1096,34 @@ struct PhotoModelView: View {
         ("После ремонта", "Show this same place after a high-quality renovation: clean surfaces, new finishes, tidy, realistic architectural photo, keep the same composition and geometry."),
     ]
 
-    private func restyle(_ prompt: String) async {
-        guard let view = controller.view else { return }
+    /// ИИ‑кадр по виду скана — через общий геометрически точный конвейер: кадр вида ≥ 2048 px, рецепт на сервере,
+    /// проверка линий на iPhone (у скана нет имён поверхностей — по линиям самого кадра), повтор с поправкой;
+    /// не вышло — точный кадр 3D с пометкой.
+    /// Выбранный образ («Как в игре», «Зима», «Ночь с фонарями»…) идёт стилем рецепта (`style`), а не фактами сцены:
+    /// для скана со стилем сервер ставит его главным указанием образа вместо дневного света фотографа недвижимости,
+    /// разрешая менять свет, погоду и сезон при том же замке геометрии.
+    private func restyle(_ look: String) async {
+        guard let view = controller.view, let image = LockedShots.snapshot(view) else { return }
         styling = true; note = nil
         defer { styling = false }
+        let aspect = Double(image.size.width / max(1, image.size.height))
+        let fov = view.pointOfView?.camera.map { RenderSketch.horizontalFOV($0, aspect: aspect) } ?? 74
+        let sketch = SketchPasses(image: image, fov: fov)
+        // Скан территории снят под открытым небом — вид снаружи; предмет — как прежде, вид «изнутри» без участка.
+        var recipe = RenderRecipe(feature: .scan, view: item.area ? .exterior : .interior, fov: fov, aspect: LockedShots.aspect(of: image))
+        recipe.light = look.contains("night") ? .evening : (look.contains("golden hour") ? .golden : .day)
+        recipe.outside = .none
+        recipe.style = look
+        let job = RenderJobState.shared("scan-\(item.id)")
+        job.begin(frames: 1)
         do {
-            let image = try await store.photorealRender(view.snapshot(), prompt: prompt).image
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { styled = image }
-            Haptics.success()
+            // Свой ключ на каждое нажатие: повтор после обрыва связи или возврата из фона присоединяется к рисующемуся
+            // кадру (или берёт готовый из кэша) и не оплачивается второй раз; новое нажатие — новый вариант.
+            let requestKey = "render:scan-\(item.id):\(UUID().uuidString.prefix(8))"
+            let result = try await LockedShots.render(sketch, recipe: recipe, facts: "", requestKey: requestKey, library: .renders,
+                                                      useAnchor: false, job: job, store: store)
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { styled = result.image }
+            if result.fallback { note = GeometryLockedRender.fallbackNote } else { Haptics.success() }
         } catch { note = error.localizedDescription }
     }
 

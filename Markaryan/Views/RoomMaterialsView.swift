@@ -375,24 +375,50 @@ struct RoomMaterialsView: View {
             } else {
                 PrimaryButton(title: render == nil ? "Показать комнату с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await visualize() } }
                     .disabled(!(store.photorealAvailable || store.usesAIServer))
-                PaidNote(kind: "imageEdit")
+                LockedPriceNote(frames: 1)
             }
             if let renderError { Label(renderError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
+    /// Комната с выбранной отделкой — через общий геометрически точный конвейер: точный эскиз из 3D, ИИ меняет только
+    /// материалы и свет, iPhone сверяет линии; искажённый кадр перерисовывается, не вышло — точный 3D‑кадр с пометкой.
+    /// Выбранная отделка строится в 3D до съёмки эскиза (цвет и рисунок пола, цвет стен, плитка на стенах): ИИ видит её
+    /// на кадре 1 и не перекрашивает комнату сам, а швы плитки есть на эскизе и не считаются выдуманными линиями.
     private func visualize() async {
-        guard let base = Room3DBuilder.snapshot(plan: plan, proposal: nil, mode: .interior) else { renderError = "Не получилось построить вид комнаты."; return }
+        let dressed = look.proposal(plan: plan, works: works, room: room)
+        // Кнопка гаснет сразу: съёмка эскиза тоже идёт под индикатором, второе нажатие не начнёт второй запуск.
         rendering = true; renderError = nil
         defer { rendering = false }
+        guard let sketch = await LockedShots.roomAsync(plan: plan, proposal: dressed) else { renderError = "Не получилось построить вид комнаты."; return }
+        var recipe = RenderRecipe(feature: .materials, view: .interior, fov: sketch.fov, aspect: "4:3")
+        recipe.light = .day
+        recipe.outside = .plain
+        recipe.style = look.finishes(works: works)
+        let facts = Room3DBuilder.facts(plan: plan, proposal: dressed) + " The room right after renovation, ready to move in."
+        let job = RenderJobState.shared("materials-\(plan.id)")
+        job.begin(frames: 1)
         do {
-            let result = try await store.photorealRender(base, prompt: look.prompt(works: works, room: room))
+            // Свой ключ на каждое нажатие: повтор после обрыва связи или возврата из фона присоединяется к рисующемуся
+            // кадру (или берёт готовый из кэша) и не оплачивается второй раз; «Нарисовать заново» — новый вариант.
+            let requestKey = "render:materials-\(plan.id):\(UUID().uuidString.prefix(8))"
+            let result = try await LockedShots.render(sketch, recipe: recipe, facts: facts, requestKey: requestKey,
+                                                      library: .renders, useAnchor: false, job: job, store: store)
             render = result.image
-            before = base
-            RoomLookStore.save(result.image, for: plan.id)
-            RoomLookStore.saveBase(base, for: plan.id)
-            Haptics.success()
+            if result.fallback {
+                // Точный 3D‑кадр — только на этот раз и с пометкой: облик комнаты (картинка объекта, его галерея) не
+                // заменяется им, прежний одобренный облик остаётся; «Нарисовать заново» доступно. Шторка «до/после»
+                // не нужна — обе стороны были бы одним и тем же кадром.
+                before = nil
+                renderError = GeometryLockedRender.fallbackNote
+                Haptics.warning()
+            } else {
+                before = sketch.beauty
+                RoomLookStore.save(result.image, for: plan.id)
+                RoomLookStore.saveBase(sketch.beauty, for: plan.id)
+                Haptics.success()
+            }
         } catch {
             renderError = error.localizedDescription
             HelperCenter.shared.failed(error, action: "Визуализация комнаты")
@@ -434,7 +460,8 @@ struct RoomLook: Equatable {
     static let tileLooks = [("stone", "Под камень"), ("concrete", "Под бетон"), ("wood", "Под дерево"), ("plain", "Однотонная")]
     static let wallColors = [("white", "Белые"), ("beige", "Бежевые"), ("grey", "Серые"), ("warm", "Тёплые"), ("green", "Шалфей")]
 
-    func prompt(works: RoomWorks, room: RoomKind) -> String {
+    /// Пол и стены по‑английски (для фактов сцены и рецепта).
+    private func surfaces(works: RoomWorks) -> (floor: String, walls: String) {
         let tone = ["light": "light", "medium": "medium-tone", "dark": "dark"][floorTone] ?? "light"
         let tile = ["stone": "marble-look", "concrete": "concrete-look", "wood": "wood-look", "plain": "plain matte"][tileLook] ?? "matte"
         let wall = ["white": "warm white", "beige": "soft beige", "grey": "light grey", "warm": "warm sand", "green": "muted sage green"][wallColor] ?? "white"
@@ -453,9 +480,63 @@ struct RoomLook: Equatable {
         } else {
             walls = "smooth walls painted matte \(wall)"
         }
+        return (floor, walls)
+    }
+
+    /// Отделка по‑английски для рецепта (стиль кадра): пол, стены, потолок — только материалы и цвета.
+    func finishes(works: RoomWorks) -> String {
+        let parts = surfaces(works: works)
         let skirting = works.skirting ? " Neat skirting boards." : ""
-        let kind = room == .bathroom ? "bathroom" : room == .kitchen ? "kitchen" : "room"
-        return "Photorealistic interior photograph of this exact \(kind) right after renovation. Keep the walls, windows, doors, ceiling height and camera exactly as in the image; do not add, remove or move walls or openings. Empty room, no furniture. Floor: \(floor). Walls: \(walls). Ceiling: flat, painted matte white.\(skirting) Soft natural daylight from the windows, realistic textures, architectural photography."
+        return "Floor: \(parts.floor). Walls: \(parts.walls). Ceiling: flat, painted matte white.\(skirting)"
+    }
+
+    /// Цвет пола по тону и виду плитки (или ламината), #RRGGBB.
+    private func floorHex(works: RoomWorks) -> String {
+        let index = ["light": 0, "medium": 1, "dark": 2][floorTone] ?? 0
+        let tones: [String]
+        if works.floorTiles {
+            switch tileLook {
+            case "concrete": tones = ["#C9C6C0", "#9C9993", "#5F5D5A"]
+            case "wood": tones = ["#CDB08C", "#A27B55", "#5E4330"]
+            case "plain": tones = ["#E8E6E1", "#BDB8B0", "#55524E"]
+            default: tones = ["#E4E0D8", "#B9B2A6", "#5E5A55"]
+            }
+        } else {
+            tones = ["#D2B48C", "#A47C52", "#5B4030"]
+        }
+        return tones[index]
+    }
+
+    /// Комната с этой отделкой для 3D‑эскиза: пустая (как на экране), пол — плитка или доска выбранного тона, стены —
+    /// выбранного цвета, плитка на стенах — рисунком с швами. Высота раскладки на стене в 3D не повторяется:
+    /// швы выше неё ИИ просто не рисует, а отсутствие линии проверка не наказывает.
+    func proposal(plan: FloorPlan, works: RoomWorks, room: RoomKind) -> DesignProposal? {
+        guard var proposal = OfflineDesigner.propose(plan: plan, style: "", purpose: room.purposeTitle, wishes: "") else { return nil }
+        proposal.furniture = []
+        proposal.zones = []
+        let wall = ["white": "#F3F0EA", "beige": "#E6D9C4", "grey": "#D5D5D2", "warm": "#E8D8BE", "green": "#B7C2AE"][wallColor] ?? "#F3F0EA"
+        proposal.palette = [wall, floorHex(works: works)]
+        proposal.floor.color = floorHex(works: works)
+        proposal.floor.pattern = ""
+        if works.floorTiles {
+            proposal.floor.material = "Керамогранит"
+            proposal.floor.details = ""
+        } else if works.laminate {
+            proposal.floor.material = "Ламинат"
+            proposal.floor.details = ""
+        }
+        proposal.walls.color = wall
+        proposal.walls.material = works.wallTiles ? "Керамическая плитка" : "Краска"
+        proposal.walls.pattern = works.wallTiles ? (["stone": "tile-marble", "concrete": "tile-square", "wood": "tile-square", "plain": "tile-square"][tileLook] ?? "tile-square") : ""
+        proposal.ceiling.color = "#FFFFFF"
+        proposal.ceiling.english = "flat matte painted ceiling"
+        // Факты сцены описывают ту же отделку, что и 3D, а не встроенный «современный» стиль (плитку на стенах факты
+        // называют по каталогу рисунка; размер и высоту раскладки рецепт берёт из `finishes`).
+        let parts = surfaces(works: works)
+        proposal.floor.english = parts.floor
+        proposal.walls.english = parts.walls
+        proposal.renderPromptEnglish = finishes(works: works)
+        return proposal
     }
 }
 

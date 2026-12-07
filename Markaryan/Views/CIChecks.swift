@@ -2,7 +2,7 @@ import SwiftUI
 import SceneKit
 
 #if DEBUG
-/// Проверки на симуляторе CI (маршруты «frames:…»): нейросети на iPhone, кино‑прогулка, правка модели.
+/// Проверки на симуляторе CI (маршруты «frames:…»): нейросети на iPhone, кино‑прогулка (старая и по опорным кадрам), правка модели.
 /// Каждая кладёт картинки и отчёт в Documents/demo-frames/<имя>-… и в конце — файл done-<имя>.
 enum CICheck {
     static var folder: URL {
@@ -73,7 +73,7 @@ struct CIFinishCheck: View {
     }
 }
 
-/// frames:cine — глубина демо‑кадров, кадры объёмной прогулки в разные моменты, запись короткого видео.
+/// frames:cine — старые кадры без поз (демо): наезд и перетекание в разные моменты, запись короткого видео с мини‑картой.
 struct CICineCheck: View {
     @State private var text = "Кино‑прогулка: считаем…"
     var body: some View {
@@ -84,19 +84,15 @@ struct CICineCheck: View {
         var report: [String] = []
         guard let demo = DemoRenders.apartment else { CICheck.finish("cine", report: "нет демо‑кадров"); return }
         let frames = Array(demo.frames.prefix(3))
-        let started = Date()
-        let depths = await CineParallax.depths(for: frames) { _ in }
-        report.append("глубина: \(depths.compactMap { $0 }.count) из \(frames.count) за \(String(format: "%.1f", Date().timeIntervalSince(started))) с")
-        for (index, depth) in depths.enumerated() { if let depth { CICheck.save(CICheck.image(depth), "cine-depth-\(index)") } }
+        let size = CGSize(width: 1280, height: 720)
+        for t in [0.2, 2.5, 4.8, 4.5, 8.3, 9.6] {
+            CICheck.save(CineParallax.picture(frames: frames, at: t, size: size), "cine-t\(String(format: "%04.1f", t))")
+        }
+        let url = CICheck.folder.appendingPathComponent("cine-check.mp4")
         do {
-            let stage = try CineParallax.Stage(frames: frames, depths: depths, exterior: false, size: CGSize(width: 1280, height: 720))
-            for t in [0.2, 2.5, 4.8, 4.5, 8.3, 9.6] {
-                CICheck.save(stage.picture(at: t), "cine-t\(String(format: "%04.1f", t))")
-            }
-            let url = CICheck.folder.appendingPathComponent("cine-check.mp4")
             let videoStarted = Date()
-            let track = try await CineParallax.render(frames: Array(frames.prefix(2)), depths: Array(depths.prefix(2)), map: demo.map, title: "Проверка",
-                                                      exterior: false, size: CGSize(width: 640, height: 360), overlays: true, to: url) { _ in }
+            let track = try await CineParallax.render(frames: Array(frames.prefix(2)), map: demo.map, title: "Проверка",
+                                                      size: CGSize(width: 640, height: 360), overlays: true, to: url) { _ in }
             let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
             report.append("видео 2 кадра: \(bytes / 1024) КБ за \(String(format: "%.1f", Date().timeIntervalSince(videoStarted))) с; трек \(track.samples.count) точек, \(String(format: "%.1f", track.duration)) с")
             try? FileManager.default.removeItem(at: url)
@@ -104,14 +100,181 @@ struct CICineCheck: View {
             report.append("ошибка: \(error.localizedDescription)")
         }
         if let house = DemoRenders.house {
-            let houseDepths = await CineParallax.depths(for: Array(house.prefix(1))) { _ in }
-            if let stage = try? CineParallax.Stage(frames: Array(house.prefix(1)), depths: houseDepths, exterior: true, size: CGSize(width: 1280, height: 720)) {
-                CICheck.save(stage.picture(at: 0.2), "cine-house-start")
-                CICheck.save(stage.picture(at: 4.8), "cine-house-end")
-            }
+            let shown = Array(house.prefix(2))
+            CICheck.save(CineParallax.picture(frames: shown, at: 0.2, size: size), "cine-house-start")
+            CICheck.save(CineParallax.picture(frames: shown, at: 4.8, size: size), "cine-house-end")
         }
         text = report.joined(separator: "\n")
         CICheck.finish("cine", report: text)
+    }
+}
+
+/// frames:cine2 — точность кино‑прогулки по опорным кадрам без ИИ: опорные кадры — сами точные 3D‑эскизы первого этажа
+/// «Дома в соснах». Тогда кадр видео между опорными (проекция на 3D по точной глубине) обязан совпасть с прямым 3D‑кадром
+/// из той же позы: ошибка позы, угла обзора, глубины или проекции даёт двойные края и большую разницу.
+/// Плюс запись короткого видео 1280 × 720 тем же проектором.
+struct CICine2Check: View {
+    @State private var text = "Кино‑прогулка по опорным кадрам: считаем…"
+    var body: some View {
+        Text(text).padding().task { await run() }
+    }
+
+    init() {}
+
+    @MainActor private func run() async {
+        let started = Date()
+        var report: [String] = []
+        var passed = true
+        func finish() {
+            report.insert(passed ? "PASS" : "FAIL", at: 0)
+            report.append(String(format: "время %.1f с", Date().timeIntervalSince(started)))
+            text = report.joined(separator: "\n")
+            CICheck.finish("cine2", report: text)
+        }
+        guard let device = MTLCreateSystemDefaultDevice() else { passed = false; report.append("нет Metal"); finish(); return }
+        guard let house = WalkHouse(apartment: DemoContent.villa()), let ground = house.floors.first else {
+            passed = false; report.append("нет дома «Дом в соснах»"); finish(); return
+        }
+        let model = WalkthroughModel(map: ground.map, bodies: ground.bodies, house: house, level: ground.level, setting: .demoHouse)
+        model.autoTour = false
+        model.guideOn = false
+        await model.build()
+        guard let stage = model.stage else { model.stop(); passed = false; report.append("сцена не построилась"); finish(); return }
+        model.stop()
+        let shots = model.shots
+        let starts: [Double] = shots.indices.map { i in shots.prefix(i).reduce(0) { $0 + $1.duration } }
+        let keys = CinePath.keyframes(shots: shots)
+        let perShot = shots.indices.map { s in keys.filter { $0.shot == s }.count }
+        report.append("тур: \(shots.count) кадров, \(String(format: "%.1f", WalkMap.duration(shots))) с; опорных кадров \(keys.count) (по кадрам тура \(perShot.map(String.init).joined(separator: " ")))")
+        guard keys.count >= 2 else { passed = false; report.append("мало опорных кадров"); finish(); return }
+
+        // Эскизы — с одной экспозицией (как у видео одной прогулки), без метки маршрута.
+        let rig = stage.sketchRig(device: device)
+        let keySize = CGSize(width: 1280, height: 720), videoSize = CGSize(width: 1280, height: 720)
+        let probes: [SCNNode] = keys.prefix(6).map { k in
+            let node = SCNNode()
+            node.camera = RenderSketch.sketchCamera(from: stage.camera.camera, fov: CinePath.keyFOV)
+            node.simdTransform = CineProjector.transform(k.pose)
+            stage.scene.rootNode.addChildNode(node)
+            return node
+        }
+        let exposure = rig.autoExposure(pointsOfView: probes, size: CGSize(width: 320, height: 180))
+        probes.forEach { $0.removeFromParentNode() }
+        let shooter = SCNNode()
+        stage.scene.rootNode.addChildNode(shooter)
+        func capture(_ pose: WalkPose, fov: Double, size: CGSize) -> SketchPasses? {
+            shooter.camera = RenderSketch.sketchCamera(from: stage.camera.camera, fov: fov)
+            shooter.simdTransform = CineProjector.transform(pose)
+            return stage.withoutBeacon { rig.capture(pointOfView: shooter, size: size, exposure: exposure) }
+        }
+        var sketches: [Int: SketchPasses] = [:]
+        var poses: [Int: WalkPose] = [:]
+        for k in keys { poses[k.index] = k.pose }
+        func sketch(_ id: Int) -> SketchPasses? {
+            if let hit = sketches[id] { return hit }
+            guard let pose = poses[id], let made = capture(pose, fov: CinePath.keyFOV, size: keySize) else { return nil }
+            sketches[id] = made
+            return made
+        }
+        let source: @MainActor (Int) -> CineProjector.Source? = { id in
+            guard let passes = sketch(id), let depth = passes.depth, let pose = poses[id] else { return nil }
+            return CineProjector.Source(id: id, image: passes.beauty, depth: depth, pose: pose, fov: passes.fov, exposure: passes.exposure,
+                                        sketchWidth: Int((passes.beauty.size.width * passes.beauty.scale).rounded()))
+        }
+        let projectorStarted = Date()
+        let projector = CineProjector(stage: stage, device: device)
+        report.append(String(format: "проектор: материалов %lld, сцена за %.1f с", projector.materialCount, Date().timeIntervalSince(projectorStarted)))
+
+        // Пары соседних опорных кадров — сначала из разных кадров тура.
+        var pairs: [Int] = []
+        var used = Set<Int>()
+        for i in 0..<(keys.count - 1) where keys[i].shot == keys[i + 1].shot && !used.contains(keys[i].shot) && pairs.count < 6 {
+            pairs.append(i)
+            used.insert(keys[i].shot)
+        }
+        for i in 0..<(keys.count - 1) where keys[i].shot == keys[i + 1].shot && !pairs.contains(i) && pairs.count < 6 { pairs.append(i) }
+
+        func compare(_ name: String, t: Double, shot: Int, limit: Double, outlierLimit: Double) async {
+            let pose = WalkMap.pose(shots[shot], at: t - starts[shot])
+            stage.activate(room: shots[shot].room)
+            let slots = CineProjector.slots(t, keys: keys, shot: shot)
+            await projector.show(slots.ids, mix: slots.mix, source: source)
+            let video = projector.picture(pose, size: videoSize, fov: CinePath.videoFOV)
+            guard let direct = capture(pose, fov: CinePath.videoFOV, size: videoSize)?.beauty else {
+                passed = false; report.append("\(name): прямой 3D‑кадр не снялся"); return
+            }
+            CICheck.save(video, "cine2-\(name)-video")
+            CICheck.save(direct, "cine2-\(name)-3d")
+            let measured = await Task.detached(priority: .userInitiated) { Self.differences(video, direct) }.value
+            guard let value = measured else { passed = false; report.append("\(name): сравнение не получилось"); return }
+            // Средняя разница не видит тонких ореолов по силуэтам — поэтому ещё и доля пикселей с большой разницей.
+            let meanOK = value.mean < limit, outliersOK = value.outliers < outlierLimit
+            let ok = meanOK && outliersOK
+            if !ok { passed = false }
+            report.append(String(format: "%@: кадр тура %lld, t %.2f с, A %@ B %@ доля %.2f — разница с 3D %.4f (порог %.2f) %@, выбросы %.2f%% (порог %.2f%%) %@ — %@",
+                                 name, shot, t, slots.ids[0].map(String.init) ?? "—", slots.ids[1].map(String.init) ?? "—", slots.mix,
+                                 value.mean, limit, meanOK ? "ok" : "нет", value.outliers * 100, outlierLimit * 100, outliersOK ? "ok" : "нет",
+                                 ok ? "PASS" : "FAIL"))
+        }
+
+        // Середины между опорными кадрами: проекция двух кадров против прямого 3D (средняя < 0,05, выбросов < 0,4 %).
+        for (n, i) in pairs.enumerated() {
+            stage.activate(room: keys[i].room)
+            await compare("mid\(n + 1)", t: (keys[i].time + keys[i + 1].time) / 2, shot: keys[i].shot, limit: 0.05, outlierLimit: 0.004)
+        }
+        // В самих опорных позах — почти точное совпадение (средняя < 0,02, выбросов < 0,1 %).
+        for (n, i) in pairs.prefix(3).enumerated() {
+            stage.activate(room: keys[i].room)
+            await compare("key\(n + 1)", t: keys[i].time, shot: keys[i].shot, limit: 0.02, outlierLimit: 0.001)
+        }
+        if let first = pairs.first, let a = sketch(keys[first].index) { CICheck.save(a.beauty, "cine2-keyframe-a") }
+
+        // Видео 2 с, 1280 × 720 тем же проектором: короткий кадр тура со своими опорными кадрами (номера с 1000).
+        let base = shots[0]
+        let short = WalkShot(room: base.room, from: base.from, to: WalkMap.pose(base, at: min(base.duration, 2.5)), duration: 2)
+        let shortKeys = CinePath.keyframes(shots: [short]).map { k in
+            CineKeyframe(index: 1000 + k.index, shot: k.shot, room: k.room, x: k.x, y: k.y, yaw: k.yaw, pitch: k.pitch, time: k.time)
+        }
+        for k in shortKeys { poses[k.index] = k.pose }
+        stage.activate(room: short.room)
+        let url = CICheck.folder.appendingPathComponent("cine2-check.mp4")
+        let videoStarted = Date()
+        do {
+            let path = CineProjector.Path(map: ground.map, shots: [short], keys: shortKeys, frameOf: [short.room: 0], source: source)
+            let track = try await projector.film(path, size: videoSize, overlays: false, title: "Проверка", to: url) { _ in }
+            let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+            let ok = bytes > 0 && !track.samples.isEmpty && track.samples.allSatisfy { ($0.p?.count ?? 0) == 4 }
+            if !ok { passed = false }
+            report.append(String(format: "видео 2 с: %lld опорных кадров, %lld КБ за %.1f с, трек %lld точек с позами %@", shortKeys.count, bytes / 1024,
+                                 Date().timeIntervalSince(videoStarted), track.samples.count, ok ? "PASS" : "FAIL"))
+            try? FileManager.default.removeItem(at: url)
+        } catch {
+            passed = false
+            report.append("видео: ошибка — \(error.localizedDescription)")
+        }
+        shooter.removeFromParentNode()
+        finish()
+    }
+
+    /// Средняя разница двух кадров (0…1 по каналам RGB) на 640 × 360.
+    @MainActor static func difference(_ a: UIImage, _ b: UIImage) -> Double? {
+        differences(a, b)?.mean
+    }
+
+    /// Разница двух кадров на 640 × 360: средняя (0…1 по каналам RGB) и доля «выбросов» — пикселей, где хоть один канал
+    /// отличается больше чем на 0,2 (ореолы и просвечивание по силуэтам, которых средняя не видит).
+    nonisolated static func differences(_ a: UIImage, _ b: UIImage) -> (mean: Double, outliers: Double)? {
+        let w = 640, h = 360
+        guard let x = RenderSketch.rgba(a, width: w, height: h), let y = RenderSketch.rgba(b, width: w, height: h),
+              x.count == y.count, x.count >= w * h * 4 else { return nil }
+        let threshold = 51  // 0,2 · 255
+        var sum = 0, outliers = 0
+        for i in stride(from: 0, to: w * h * 4, by: 4) {
+            let dr = abs(Int(x[i]) - Int(y[i])), dg = abs(Int(x[i + 1]) - Int(y[i + 1])), db = abs(Int(x[i + 2]) - Int(y[i + 2]))
+            sum += dr + dg + db
+            if max(dr, max(dg, db)) > threshold { outliers += 1 }
+        }
+        return (Double(sum) / Double(w * h * 3) / 255, Double(outliers) / Double(w * h))
     }
 }
 

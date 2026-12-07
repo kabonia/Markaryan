@@ -133,6 +133,46 @@ extension AppStore {
         throw ClaudeError.api("Картинки ИИ не подключены: впишите OPENROUTER_API_KEY в AIServer.plist.")
     }
 
+    /// Рендер по рецепту — общий путь всех функций рендера (через `GeometryLockedRender`, он же проверяет геометрию).
+    /// Сервер приложения: эскиз + образцы с ролями + рецепт, правила собирает сервер. Свой ключ OpenRouter и ключи
+    /// в отладочной сборке: те же правила готовым текстом (`fallbackPrompt`), без образцов.
+    /// `engine` — закреплённый за домом движок (nil — по порядку сервера), `seed` — для моделей, которые его понимают.
+    /// `library` — раздел «Мои файлы», куда кадр ляжет сам (nil — не сохранять: конвейер сохранит итог сам).
+    func recipeRender(_ image: UIImage, recipe: RenderRecipe, facts: String, references: [(role: RenderRole, image: UIImage)] = [],
+                      products: [MaterialReference] = [], engine: String? = nil, seed: Int? = nil, library: MyFiles.Section? = nil,
+                      requestKey: String? = nil) async throws -> RenderedImage {
+        try Self.beginKeyedRender(requestKey)
+        // Без образцов роли в тексте не упоминаются: картинка одна.
+        var plain = recipe
+        plain.roles = []
+        let result: RenderedImage
+        if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
+            result = try await ServerAIClient(base: base).editRecipe(image, recipe: recipe, facts: facts, references: references, products: products,
+                                                                     engine: engine ?? "auto", seed: seed, requestKey: requestKey)
+            track("recipe_server")
+        } else if let key = OpenRouterImageClient.configuredKey {
+            let order = engine.map { [$0.hasPrefix("openrouter:") ? String($0.dropFirst("openrouter:".count)) : $0] } ?? renderModel.order
+            result = try await OpenRouterImageClient(apiKey: key).render(prompt: plain.fallbackPrompt(facts: facts), reference: image, models: order)
+            track("recipe_openrouter")
+        } else if let key = FluxClient.configuredKey {
+            let picture = try await FluxClient(apiKey: key, model: .max).edit(image, prompt: plain.fallbackPrompt(facts: facts))
+            track("flux_render")
+            result = RenderedImage(image: picture, engine: "local:flux-kontext-max", title: "FLUX Kontext Max")
+        } else if let key = OpenAIImageClient.configuredKey {
+            let picture = try await OpenAIImageClient(apiKey: key).edit(image, prompt: plain.fallbackPrompt(facts: facts))
+            track("gpt_render")
+            result = RenderedImage(image: picture, engine: "local:gpt-image", title: "GPT Image")
+        } else {
+            throw ClaudeError.api("Картинки ИИ не подключены: впишите OPENROUTER_API_KEY в AIServer.plist.")
+        }
+        registerMeaningfulAction()
+        if let library {
+            let picture = result.image, title = library == .walks ? "Прогулка".tr : "Визуализация".tr
+            Task.detached(priority: .utility) { MyFiles.add(picture, to: library, title: title) }
+        }
+        return result
+    }
+
     /// Кадр с ключом задачи внутри `RenderRetry`: сообщить сторожу задачу и кадр (для «Остановить» и этапов на плашке),
     /// остановленную задачу не начинать.
     static func beginKeyedRender(_ requestKey: String?, step: RenderStep = .drawing) throws {
@@ -277,7 +317,8 @@ enum RenderImages {
     /// Лёгкая резкость по яркости (панорама растянута на всю комнату — без неё предметы вблизи мягкие) и уменьшение
     /// до 4096 px по ширине: чётко и без лишней памяти на iPhone. Возвращает (для «Моих файлов», для прогулки).
     static func panoramaFinish(_ image: UIImage) -> (UIImage, UIImage) {
-        let picture = sharpened(image)
+        // 0,15 вместо 0,55: сильная резкость давала ореолы по контурам панорам v1.
+        let picture = sharpened(image, amount: 0.15)
         let width = picture.size.width * picture.scale
         guard width > 4096 else { return (picture, picture) }
         let size = CGSize(width: 4096, height: (picture.size.height * picture.scale * 4096 / width).rounded())

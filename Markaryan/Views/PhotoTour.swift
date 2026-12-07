@@ -634,15 +634,15 @@ enum PhotoTourVideo {
 // MARK: Фото‑тур по своему проекту: кадры из 3D → ИИ → фотореализм (кэш на iPhone)
 
 enum PhotoTourStore {
-    static let interiorPrompt = "Transform this 3D render into a photorealistic high-end interior architectural visualization, like an Unreal Engine 5 or V-Ray archviz render: real materials (natural wood floor, matte plaster walls, soft fabrics, natural textures), soft natural daylight from the windows, warm recessed ceiling lights, realistic shadows and global illumination, a sunny landscape visible through the windows, tasteful decor (rugs, cushions, plants, art, lamps). Keep exactly the same camera angle, room geometry, walls, windows, doors, furniture placement and colors. Render rich fine detail: crisp material textures (wood grain, fabric weave, tile joints, stone veining), sharp edges, baseboards, door and window hardware, sockets and switches, realistic contact shadows; tack-sharp focus across the whole frame, no blur, no haze, no washed-out areas. Windows are clear transparent glass from sill to top with thin frames: never cover any part of a window with a panel, board, blind or wall-coloured block. No people, no text, no watermark."
-    /// Промпт интерьера по типу объекта: у дома — как раньше (сад за окнами), у квартиры и помещения — вид с этажа.
+    /// Старые вызовы (новые кадры рисует GeometryLockedRender по рецепту сервера). Коротко и по делу: без «рекламных»
+    /// слов, вида за окном и декора — они заставляли ИИ дорисовывать окна, предметы и пейзаж.
+    static let interiorPrompt = "Turn this exact 3D render of a room into a photograph of the same real room. Keep the camera, perspective and framing, every wall, edge, corner, window, door and opening, and every piece of furniture exactly where and as large as they are; add, remove, move or reshape nothing; straight lines stay straight. Only make the materials, light and shadows real: wood, plaster, fabric, stone and metal with their natural texture, soft even daylight from the windows, soft contact shadows, no glare, no blown highlights, no light bursts. Windows stay clear glass from sill to top with thin frames; never cover any part of a window. No people, no text, no watermark."
+    /// Промпт интерьера по типу объекта: у дома — как есть, у квартиры и помещения — вид с этажа.
     static func roomPrompt(for setting: ObjectSetting) -> String {
         guard setting.kind.inBuilding else { return interiorPrompt }
-        let base = interiorPrompt.replacingOccurrences(of: "a sunny landscape visible through the windows",
-                                                       with: "through the windows the view from this floor described at the end (if the render shows it, keep it exactly)")
-        return base + " " + setting.interiorContextEnglish
+        return interiorPrompt + " Through the windows: the view from this floor described below (if the render shows it, keep it exactly). " + setting.interiorContextEnglish
     }
-    static let exteriorPrompt = "Transform this 3D render into a photorealistic architectural exterior visualization at golden hour, like an Unreal Engine 5 archviz render: real facade materials, the same roof covering and colors, glass windows with soft reflections, a landscaped lawn with trees and shrubs, a paved path, warm low sunlight with long soft shadows, blue sky with light clouds. Keep exactly the same house shape, proportions, roof, windows, door and camera angle. No people, no text, no watermark."
+    static let exteriorPrompt = "Turn this exact 3D render of a house into a photograph of the same real house. Keep the camera, the house shape and proportions, the roof, windows, doors and the plot exactly as they are; add, remove or reshape nothing. Only make the materials, light and shadows real: facade and roof materials in the same colours, clear glass, the ground, plants and paths as in the render, soft late-afternoon daylight, a blue sky with light clouds, no glare, no lens flare. No people, no cars, no text, no watermark."
 
     private static var root: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PhotoTours", isDirectory: true)
