@@ -34,6 +34,8 @@ struct WalkSite {
     /// Дом вдоль фасада относительно середины выхода: от и до, м.
     let sideMin: Double
     let sideMax: Double
+    /// Ворота гаражей (`WalkSite.garageDoors(in:)`), кроме самого выхода: закрыты — через них не пройти.
+    let garageDoors: [PlanSegment]
 
     /// Толщина наружной стены в 3D (как у WallBody.standardThickness).
     static let wallThickness = 0.15
@@ -44,12 +46,25 @@ struct WalkSite {
 
     init?(map: WalkMap) {
         guard !map.rooms.isEmpty else { return nil }
-        // Выход: дверь, которая не ведёт в другую комнату; двери нет — середина самой длинной наружной стены.
+        // Выход: дверь, которая не ведёт в другую комнату (не ворота гаража — они закрыты); двери нет — середина
+        // самой длинной наружной стены. Других дверей наружу нет, только ворота — выходим через них, они открыты.
+        let gates = WalkSite.garageDoors(in: map)
+        let gateIDs = Set(gates.map(\.id))
         var found: (room: Int, door: PlanSegment?, a: PlanPoint, z: PlanPoint)?
         for index in map.rooms.indices {
-            if let entrance = map.entrance(of: index) {
+            let inner = Set(map.neighbours(of: index).map(\.door.id))
+            let outer = map.doors[index].filter { !inner.contains($0.id) && !gateIDs.contains($0.id) }
+            if let entrance = outer.first(where: { $0.kind == .door }) ?? outer.first {
                 found = (index, entrance, entrance.start, entrance.end)
                 break
+            }
+        }
+        if found == nil {
+            for index in map.rooms.indices {
+                if let entrance = map.entrance(of: index) {
+                    found = (index, entrance, entrance.start, entrance.end)
+                    break
+                }
             }
         }
         if found == nil {
@@ -78,6 +93,7 @@ struct WalkSite {
         let side = PlanPoint(x: normal.y, y: -normal.x)
         door = exit.door
         room = exit.room
+        garageDoors = gates.filter { $0.id != exit.door?.id }
         center = middle
         out = normal
         along = side
@@ -131,6 +147,33 @@ struct WalkSite {
         terrace = chosen
     }
 
+    // MARK: Ворота гаража
+
+    /// Наружная дверь — ворота гаража: шире 2,3 м или шире 1,9 м в комнате «Гараж». Снаружи у них закрытое
+    /// секционное полотно и въезд, а не распахнутая створка.
+    static func isGarageDoor(_ door: PlanSegment, room: WalkRoom) -> Bool {
+        guard door.kind == .door else { return false }
+        let width = door.length
+        return width >= 2.3 || (width >= 1.9 && RoomKind.keyword(room.name) == .garage)
+    }
+
+    /// Все ворота гаражей плана: двери‑ворота, по одну сторону которых нет ни одной комнаты.
+    static func garageDoors(in map: WalkMap) -> [PlanSegment] {
+        var out: [PlanSegment] = []
+        for (index, room) in map.rooms.enumerated() {
+            for door in map.doors[index] where isGarageDoor(door, room: room) {
+                let length = door.length
+                guard length > 1e-6 else { continue }
+                let middle = (door.start + door.end) * 0.5
+                let unit = (door.end - door.start) * (1 / length)
+                let normal = PlanPoint(x: -unit.y, y: unit.x)
+                guard map.room(at: middle + normal * 0.45) == nil || map.room(at: middle - normal * 0.45) == nil else { continue }
+                out.append(door)
+            }
+        }
+        return out
+    }
+
     // MARK: Размеры
 
     var terraceWidth: Double { terrace[0].distance(to: terrace[1]) }
@@ -171,8 +214,9 @@ struct WalkSite {
 
     /// В дверном проёме (в толщине стены и рядом): здесь к стене можно ближе — иначе не выйти.
     func inPassage(_ q: PlanPoint, map: WalkMap) -> Bool {
+        let closed = Set(garageDoors.map(\.id))
         for doors in map.doors {
-            for item in doors {
+            for item in doors where !closed.contains(item.id) {
                 let d = item.end - item.start
                 let length = d.length
                 guard length > 0.45 else { continue }
@@ -196,6 +240,13 @@ struct WalkSite {
         let wasInPlot = contains(p)
         func ok(_ q: PlanPoint) -> Bool {
             guard map.clearPath(p, q) else { return false }
+            // Закрытые ворота гаража — как стена: насквозь не пройти и ближе стены не подойти (отойти — можно).
+            for gate in garageDoors {
+                if PlanMath.segmentsCross(p, q, gate.start, gate.end) { return false }
+                let gap = PlanMath.distance(q, toSegment: gate.start, gate.end)
+                let limit = map.room(at: q) != nil ? WalkMap.radius : WalkSite.standoff
+                if gap < limit && gap < PlanMath.distance(p, toSegment: gate.start, gate.end) - 1e-9 { return false }
+            }
             if wasInPlot && !contains(q) { return false }
             let c = map.clearance(q)
             if map.room(at: q) != nil { return c >= WalkMap.radius || c > here + 1e-6 }
@@ -220,6 +271,7 @@ struct WalkSite {
     /// Можно ли встать в эту точку улицы (для перехода касанием): на участке и не в стене.
     func standable(_ p: PlanPoint, map: WalkMap) -> Bool {
         guard map.room(at: p) == nil, contains(p) else { return false }
+        guard garageDoors.allSatisfy({ PlanMath.distance(p, toSegment: $0.start, $0.end) >= WalkSite.standoff }) else { return false }
         return map.clearance(p) >= WalkSite.standoff || inPassage(p, map: map)
     }
 

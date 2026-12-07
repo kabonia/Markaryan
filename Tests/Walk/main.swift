@@ -149,4 +149,27 @@ check(site.renderSpots(map: map).count >= 2, "street render spots")
 // Дом без двери наружу: участок всё равно есть, выход — переходом.
 check(WalkSite(map: single)?.door == nil && WalkSite(map: single) != nil, "no entrance door — still a site")
 
+// Гараж с воротами 2,6 м: выход — через дверь дома, ворота закрыты (насквозь не пройти ни снаружи, ни изнутри).
+let garage = room("Гараж", [(0, 0), (4, 0), (4, 5), (0, 5)], extra: [segment(.door, 0.8, 5, 3.4, 5), segment(.door, 4, 2, 4, 2.9)])
+let home = room("Гостиная", [(4.1, 0), (8.1, 0), (8.1, 5), (4.1, 5)], extra: [segment(.door, 4.1, 2, 4.1, 2.9), segment(.door, 5.5, 5, 6.4, 5)])
+let withGarage = WalkMap(rooms: [garage, home])
+check(WalkSite.garageDoors(in: withGarage).count == 1, "one garage door")
+check(WalkSite.isGarageDoor(segment(.door, 0, 0, 2.0, 0), room: garage) && !WalkSite.isGarageDoor(segment(.door, 0, 0, 2.0, 0), room: home), "2 m door is a gate only in a garage")
+guard let garageSite = WalkSite(map: withGarage) else { fatalError("FAIL: the house with a garage has a site") }
+check(garageSite.room == 1 && garageSite.door.map { abs($0.length - 0.9) < 1e-9 } == true, "exit is the house door, not the garage gate")
+check(garageSite.garageDoors.count == 1, "the gate stays closed")
+p = PlanPoint(x: 2.1, y: 8)
+for _ in 0..<100 { p = garageSite.move(in: withGarage, from: p, by: PlanPoint(x: 0, y: -0.05)) }
+check(withGarage.room(at: p) == nil && p.y >= 5 + WalkSite.standoff - 1e-6 && p.y < 5.6, "the closed gate stops the walk outside: \(p)")
+p = PlanPoint(x: 2.1, y: 3)
+for _ in 0..<100 { p = garageSite.move(in: withGarage, from: p, by: PlanPoint(x: 0, y: 0.05)) }
+check(withGarage.room(at: p) == 0 && p.y <= 5 - WalkMap.radius + 1e-6, "the closed gate stops the walk inside: \(p)")
+check(!garageSite.standable(PlanPoint(x: 2.1, y: 5.2), map: withGarage), "no standing in the closed gate")
+p = PlanPoint(x: 5.95, y: 3)
+for _ in 0..<200 { p = garageSite.move(in: withGarage, from: p, by: PlanPoint(x: 0, y: 0.05)) }
+check(withGarage.room(at: p) == nil && p.y > 8, "out through the house door: \(p)")
+// Наружу — только ворота: выходим через них, они открыты (не в списке закрытых).
+let onlyGate = WalkMap(rooms: [room("Гараж", [(0, 0), (4, 0), (4, 5), (0, 5)], extra: [segment(.door, 0.8, 5, 3.4, 5)])])
+check(WalkSite(map: onlyGate).map { $0.door != nil && $0.garageDoors.isEmpty } == true, "the only gate is the exit and stays open")
+
 print("Walkthrough tests passed: \(passed)")

@@ -7,7 +7,21 @@ enum ScreenshotRoute {
     static var current: String? { UserDefaults.standard.string(forKey: "screenshotRoute") }
 
     static func sampleHouse(lShape: Bool = false) -> HouseResult { DemoContent.house(lShape: lShape) }
-    static func sampleApartment() -> Apartment { DemoContent.apartment() }
+    /// Квартира для прогулки «в квартире» (12 этаж, Сочи, двор): первый этаж примера без лестницы на второй этаж —
+    /// в квартире ей некуда вести, а без проёма в перекрытии она упиралась бы в потолок.
+    static func sampleApartment() -> Apartment {
+        var apartment = DemoContent.apartment()
+        apartment.rooms = apartment.rooms.map { plan in
+            var plan = plan
+            plan.proposals = plan.proposals.map { proposal in
+                var proposal = proposal
+                proposal.furniture.removeAll { $0.kind == "stairs" }
+                return proposal
+            }
+            return plan
+        }
+        return apartment
+    }
     /// Every route, tabs included, opens one screen directly.
     static var tab: Int? { nil }
 
@@ -86,11 +100,17 @@ enum ScreenshotRoute {
             // «walk-house-door», «-stair», «-well», «-window», «-garden» — дом «в соснах» сразу в проверочной точке:
             // порог под дверью, лестница до второго этажа, проём с перилами, окно, сад перед фасадом.
             WalkHouseView.any(DemoContent.villa(), debugStart: String(route.dropFirst("walk-house-".count)))
-        } else if route.hasPrefix("walk") {
+        } else if route == "walk-cine" {
+            // Кино‑прогулка по всему дому «в соснах» (оба этажа, проём лестницы, настоящий фасад).
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
-            // «walk-facade», «walk-terrace», «walk-yard», «walk-door», «walk-porch» — сразу на остановке маршрута.
+            let _ = (WalkthroughView.startCine = true)
+            WalkHouseView.any(DemoContent.villa())
+        } else if route == "walk" || route.hasPrefix("walk-") {
+            let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
+            // «walk-facade», «walk-terrace», «walk-yard», «walk-door», «walk-porch» — сразу на остановке маршрута; дом —
+            // весь «в соснах» (два этажа с консолями, лестница в проём), а не первый этаж под двускатной кровлей.
             let _ = (WalkthroughView.startStop = WalkStop(rawValue: String(route.dropFirst(5))))
-            WalkthroughView(apartment: Self.sampleApartment())
+            WalkHouseView.any(DemoContent.villa())
         } else if route.hasPrefix("onboarding") {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
         } else if route == "renderwalk", let demo = DemoRenders.apartment {
@@ -268,7 +288,6 @@ enum ScreenshotRoute {
         } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route == "myfiles" { NavigationStack { MyFilesView() }
         } else if route == "walkhero" { ScrollView { WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео прогулки — для Reels, Stories и объявления.").padding(20) }.screenBackground()
-        } else if route == "walk-cine" { let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough"); let _ = (WalkthroughView.startCine = true); WalkthroughView(apartment: Self.sampleApartment())
         } else if route == "siri" {
             SmetaSiriGuideView()
         } else if route == "siriSnippets" {
