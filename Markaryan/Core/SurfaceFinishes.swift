@@ -95,7 +95,8 @@ enum WallFinishCatalog {
         material.diffuse.wrapT = .repeat
         material.diffuse.mipFilter = .linear
         material.diffuse.contentsTransform = SCNMatrix4MakeScale(Float(1 / finish.repeatSize.width), Float(1 / finish.repeatSize.height), 1)
-        material.roughness.contents = finish.roughness
+        // Не меньше 0,35: глянцевая плитка и мрамор в 3D дают белые пятна от спотов — блеск остаётся, блика нет.
+        material.roughness.contents = max(0.35, finish.roughness)
         material.normal.contents = nil
     }
 }

@@ -23,6 +23,10 @@ import SceneKit
         let map: WalkMap
         let bodies: [WallBody]?
         let base: Double
+        /// Проёмы лестниц в перекрытии над этажом (`HouseStack.wells(onCeilingOf:)`): в кровле‑перекрытии — дыра.
+        var ceilingWells: [[PlanPoint]] = []
+        /// Проёмы лестниц в полу этажа (`HouseStack.wells(onFloorOf:)`): в штукатурке низа перекрытия — дыра.
+        var floorWells: [[PlanPoint]] = []
     }
 
     // MARK: Простые детали
@@ -60,7 +64,7 @@ import SceneKit
     }
 
     /// Призма по многоугольнику плана (x, y плана = x, z мира) от bottom до top, м.
-    private static func prism(_ polygon: [PlanPoint], from bottom: Double, to top: Double, _ m: SCNMaterial) -> SCNNode? {
+    private static func prism(_ polygon: [PlanPoint], from bottom: Double, to top: Double, _ m: SCNMaterial, name: String? = nil) -> SCNNode? {
         guard top - bottom > 0.004, polygon.count >= 3 else { return nil }
         let path = UIBezierPath()
         path.move(to: CGPoint(x: polygon[0].x, y: polygon[0].y))
@@ -71,7 +75,28 @@ import SceneKit
         let node = SCNNode(geometry: shape)
         node.eulerAngles.x = .pi / 2
         node.position.y = Float((bottom + top) / 2)
+        node.name = name
         return node
+    }
+
+    /// Призма по контуру комнаты с проёмами лестниц (чётно‑нечётная заливка, как у потолка комнаты); без проёмов — `prism`.
+    private static func holedPrism(_ outline: [PlanPoint], holes: [[PlanPoint]], from bottom: Double, to top: Double, _ m: SCNMaterial) -> SCNNode? {
+        guard !holes.isEmpty else { return prism(outline, from: bottom, to: top, m) }
+        guard top - bottom > 0.004, outline.count >= 3 else { return nil }
+        let shape = SCNShape(path: Room3DBuilder.holedPath(outline, holes: holes), extrusionDepth: CGFloat(top - bottom))
+        shape.materials = [m]
+        let node = SCNNode(geometry: shape)
+        node.eulerAngles.x = .pi / 2
+        node.position.y = Float((bottom + top) / 2)
+        return node
+    }
+
+    /// Многоугольник плана — замкнутым контуром в путь (x, y плана).
+    private static func path(_ polygon: [PlanPoint], into path: UIBezierPath) {
+        guard let first = polygon.first else { return }
+        path.move(to: CGPoint(x: first.x, y: first.y))
+        for point in polygon.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
+        path.close()
     }
 
     /// Полоса вдоль отрезка s–e: от near до far по направлению o (м).
@@ -165,7 +190,8 @@ import SceneKit
 
     // MARK: Сборка
 
-    static func build(map: WalkMap, bodies: [WallBody]?, site: WalkSite, upper: [Level] = []) -> Built {
+    /// `groundWells` — проёмы лестниц в перекрытии над первым этажом (дыра в его кровле‑перекрытии).
+    static func build(map: WalkMap, bodies: [WallBody]?, site: WalkSite, upper: [Level] = [], groundWells: [[PlanPoint]] = []) -> Built {
         let root = SCNNode()
         root.name = "walkExterior"
         func add(_ node: SCNNode?) { if let node { root.addChildNode(node) } }
@@ -190,6 +216,11 @@ import SceneKit
         let stone = material(0.62, 0.6, 0.57, roughness: 0.9)
         let trunk = material(0.33, 0.24, 0.17, roughness: 0.9)
         let greens = [material(0.2, 0.4, 0.19, roughness: 0.95), material(0.27, 0.47, 0.22, roughness: 0.95), material(0.16, 0.33, 0.17, roughness: 0.95)]
+        // Стекло фасада снаружи: чистое стекло (ClearGlass) с холодным серо‑голубым тоном неба, без бликов ламп;
+        // сквозь него виден интерьер. Лицом наружу и одностороннее — изнутри отсекается (вид из окна не темнеет).
+        let facadeGlass = ClearGlass.material(opacity: 0.12, tint: UIColor(red: 0.36, green: 0.44, blue: 0.52, alpha: 1))
+        let soffit = material(0.86, 0.82, 0.75, roughness: 0.8)
+        let foundationStone = material(0.47, 0.46, 0.44, roughness: 0.92)
         let glowWarm = material(1, 0.86, 0.6, roughness: 0.4)
         glowWarm.emission.contents = UIColor(red: 1, green: 0.8, blue: 0.5, alpha: 1)
         glowWarm.emission.intensity = 0.15
@@ -216,10 +247,14 @@ import SceneKit
         }
         var bushSpots: [(point: PlanPoint, outward: PlanPoint)] = []
         var floorNodes: [SCNNode] = []
+        /// Стёкла фасада — отдельно от фасада (он у дома в несколько этажей сливается в одну геометрию и теряет имена).
+        let panes = SCNNode()
+        panes.name = "windowPanes"
 
         /// 1. Фасад этажа: «рубашка» по наружной грани стен — штукатурка, у входа — деревянные рейки, внизу — цоколь.
         /// Всё — в своём узле на отметке пола этажа (`base`), высоты — от пола этажа; `top` — верх фасада этажа.
-        func facade(_ floorMap: WalkMap, _ floorBodies: [WallBody]?, base: Double, top eaveTop: Double, above: WalkMap?, roofed: Bool) {
+        func facade(_ floorMap: WalkMap, _ floorBodies: [WallBody]?, base: Double, top eaveTop: Double, above: WalkMap?, roofed: Bool,
+                    ceilingWells: [[PlanPoint]] = [], floorWells: [[PlanPoint]] = []) {
             let ground = base == 0
             let node = SCNNode()
             node.name = "walkFacade-\(floorNodes.count)"
@@ -229,6 +264,9 @@ import SceneKit
             func put(_ child: SCNNode?) { if let child { node.addChildNode(child) } }
             let floorHeights = floorMap.rooms.map { max(2.2, min($0.plan.ceilingHeight, 8)) }
             let bottomEdge = ground ? -0.06 : -HouseStack.slab
+            // Верх перекрытия этажа: кровля — чуть выше фасада; под этажом выше — на 5 мм ниже верха его плиты
+            // (−0,035) и на 1 см ниже низа его перекрытия (−0,03): никаких совпадающих граней.
+            let capTop = roofed ? eaveTop + 0.04 : eaveTop - 0.04
             func outside(_ a: PlanPoint, _ b: PlanPoint, _ outward: PlanPoint) -> Bool {
                 let middle = (a + b) * 0.5
                 return floorMap.room(at: middle + outward * 0.45) == nil && floorMap.room(at: middle + outward * 0.9) == nil
@@ -246,7 +284,8 @@ import SceneKit
                 let shell = quad(start, end, outward, 0, 0.035)
                 put(Room3DBuilder.meterPrism(shell, from: CGFloat(bottom), to: CGFloat(top), material: entrance ? cladding : plaster))
                 if ground, bottom < 0.1 {
-                    put(prism(quad(start, end, outward, 0, 0.06), from: -0.06, to: min(top, 0.42), plinth))
+                    // Цоколь из камня 35 см: дом стоит на фундаменте, а не на траве.
+                    put(prism(quad(start, end, outward, 0, 0.06), from: -0.06, to: min(top, 0.35), foundationStone, name: "foundation"))
                 }
             }
             for (index, room) in floorMap.rooms.enumerated() {
@@ -260,7 +299,7 @@ import SceneKit
                     if stacked, exposed(a, b, piece.outward) {
                         let reach: PlanPoint = (b - a) * (0.04 / max(0.05, a.distance(to: b)))
                         let band = quad(a - reach, b + reach, piece.outward, -0.02, 0.07)
-                        put(prism(band, from: eaveTop - 0.02, to: eaveTop + 0.1, fascia))
+                        put(prism(band, from: eaveTop - 0.02, to: capTop + 0.05, fascia, name: "parapet"))
                     }
                     // Кусты вдоль глухих стен первого этажа — через каждые ~2 м.
                     let length = a.distance(to: b)
@@ -297,13 +336,25 @@ import SceneKit
                     if sill > 0.02 || !ground { skin(s, e, o, from: bottomEdge, to: max(sill, 0.001), wood: entrance, extend: 0) }
                     skin(s, e, o, from: top, to: eaveTop, wood: entrance, extend: 0)
                     if stacked, exposed(s, e, o) {
-                        put(prism(quad(s, e, o, -0.02, 0.07), from: eaveTop - 0.02, to: eaveTop + 0.1, fascia))
+                        put(prism(quad(s, e, o, -0.02, 0.07), from: eaveTop - 0.02, to: capTop + 0.05, fascia, name: "parapet"))
                     }
                     // Наличники: стойки, перемычка, отлив под окном, импост у широкого окна.
                     let jamb: PlanPoint = unit * 0.07
                     put(prism(quad(s, s + jamb, o, 0, 0.06), from: sill, to: top, trim))
                     put(prism(quad(e - jamb, e, o, 0, 0.06), from: sill, to: top, trim))
                     put(prism(quad(s, e, o, 0, 0.06), from: top - 0.07, to: top, trim))
+                    if opening.kind == .window, top - sill > 0.1 {
+                        // Стекло снаружи — в плоскости чуть снаружи внутреннего стекла комнаты.
+                        let pane = SCNPlane(width: CGFloat(max(0.05, width - 0.12)), height: CGFloat(top - sill - 0.08))
+                        pane.materials = [facadeGlass]
+                        let paneNode = SCNNode(geometry: pane)
+                        let center = (gap.innerStart + gap.innerEnd) * 0.5 + o * (gap.thickness * 0.6)
+                        paneNode.position = SCNVector3(Float(center.x), Float(base + (sill + top) / 2), Float(center.y))
+                        paneNode.eulerAngles.y = Float(atan2(o.x, o.y))
+                        paneNode.castsShadow = false
+                        paneNode.name = "facadeGlass"
+                        panes.addChildNode(paneNode)
+                    }
                     if opening.kind == .window {
                         if sill > 0.1 {
                             let lip: PlanPoint = unit * 0.05
@@ -327,34 +378,36 @@ import SceneKit
                         pivot.addChildNode(box(width - 0.04, top - 0.02, 0.045, leaf, x: (width - 0.04) / 2, y: (top - 0.02) / 2, z: 0, chamfer: 0.006))
                         pivot.addChildNode(box(0.03, 0.14, 0.11, trim, x: width - 0.14, y: 1.02, z: 0, chamfer: 0.01))
                         node.addChildNode(pivot)
-                        // Порог.
-                        put(prism(quad(s, e, o, 0, 0.22), from: -0.06, to: -0.002, stone))
+                        // Порог: от внутренней грани стены и на 22 см наружу — без щели под коробкой двери.
+                        put(prism(quad(gap.innerStart, gap.innerEnd, o, 0, gap.thickness + 0.22), from: -0.06, to: -0.002, stone, name: "threshold"))
                     }
                 }
                 // Плоская кровля этажа: перекрытие над комнатой и стенами (под комнатами этажа выше — его пол).
                 if stacked {
-                    let topLimit = roofed ? eaveTop + 0.04 : eaveTop - 0.03
+                    let topLimit = capTop
                     // Над потолком комнаты (он на 2 см выше стен): изнутри виден потолок, а не кровля.
                     let from = min(wallHeight + 0.05, topLimit - 0.02)
                     let cap = flatRoof
-                    put(prism(room.plan.outline, from: from, to: topLimit, cap))
+                    // Над лестницей — проём (марш уходит на этаж выше, а не в плиту).
+                    put(holedPrism(room.plan.outline, holes: ceilingWells, from: from, to: topLimit, cap))
                     for piece in body.pieces { put(prism(piece.polygon, from: from, to: topLimit, cap)) }
                     for gap in body.gaps { put(prism(gap.polygon, from: from, to: topLimit, cap)) }
                     // Низ перекрытия верхнего этажа (над крыльцом, над консолью): штукатурка, выше потолков этажа ниже.
                     if !ground {
-                        put(prism(room.plan.outline, from: -0.22, to: -0.03, plaster))
+                        put(holedPrism(room.plan.outline, holes: floorWells, from: -0.22, to: -0.03, plaster))
                         for piece in body.pieces { put(prism(piece.polygon, from: -0.22, to: -0.03, plaster)) }
                     }
                 }
             }
         }
 
-        facade(map, bodies, base: 0, top: eave, above: upper.first?.map, roofed: false)
+        facade(map, bodies, base: 0, top: eave, above: upper.first?.map, roofed: false, ceilingWells: groundWells)
         for (k, level) in upper.enumerated() {
             let floorHeight = level.map.rooms.map { max(2.2, min($0.plan.ceilingHeight, 8)) }.max() ?? 2.7
             let next = upper.indices.contains(k + 1) ? upper[k + 1] : nil
             let top = next.map { $0.base - level.base } ?? floorHeight + 0.3
-            facade(level.map, level.bodies, base: level.base, top: top, above: next?.map, roofed: next == nil)
+            facade(level.map, level.bodies, base: level.base, top: top, above: next?.map, roofed: next == nil,
+                   ceilingWells: level.ceilingWells, floorWells: level.floorWells)
         }
         // Сотни кусков фасада и кровли этажа — одной геометрией на этаж: 60 кадров в секунду и на большом доме.
         if stacked {
@@ -365,34 +418,75 @@ import SceneKit
                 floorNodes[k] = flat
             }
         }
+        root.addChildNode(panes)
 
-        // 2. Кровля одноэтажного дома: двускатная по габариту дома со свесами, подшивка карниза, труба.
+        // 2. Кровля одноэтажного дома: два ската‑плиты по 12 см со свесом карниза 0,5 м, фронтоны — в плоскости
+        // фасада (той же штукатуркой), подшивка — только под карнизом, лобовая доска — только по кромке карниза; труба.
         if !stacked {
-            let overhang = 0.55
-            let minX = site.house.minX - thickness - overhang, maxX = site.house.maxX + thickness + overhang
-            let minZ = site.house.minY - thickness - overhang, maxZ = site.house.maxY + thickness + overhang
-            let spanX = maxX - minX, spanZ = maxZ - minZ
-            let centerX = (minX + maxX) / 2, centerZ = (minZ + maxZ) / 2
-            let ridgeAlongX = spanX >= spanZ
-            let across = ridgeAlongX ? spanZ : spanX
-            let ridge = ridgeAlongX ? spanX : spanZ
+            let x0 = site.house.minX - thickness, x1 = site.house.maxX + thickness
+            let z0 = site.house.minY - thickness, z1 = site.house.maxY + thickness
+            let ridgeAlongX = x1 - x0 >= z1 - z0
+            let across = ridgeAlongX ? z1 - z0 : x1 - x0
+            let ridgeLength = ridgeAlongX ? x1 - x0 : z1 - z0
+            let half = across / 2
             let rise = min(3.4, max(1.3, across * 0.3))
-            let profile = UIBezierPath()
-            profile.move(to: CGPoint(x: -across / 2, y: 0))
-            profile.addLine(to: CGPoint(x: across / 2, y: 0))
-            profile.addLine(to: CGPoint(x: 0, y: rise))
-            profile.close()
-            let roofShape = SCNShape(path: profile, extrusionDepth: CGFloat(ridge))
-            roofShape.materials = [plaster, plaster, roofing]
-            let roof = SCNNode(geometry: roofShape)
-            roof.position = SCNVector3(Float(centerX), Float(eave + 0.1), Float(centerZ))
-            if ridgeAlongX { roof.eulerAngles.y = .pi / 2 }
-            root.addChildNode(roof)
-            add(box(spanX, 0.1, spanZ, fascia, x: centerX, y: eave + 0.05, z: centerZ, chamfer: 0.01))
-            let chimneyX = ridgeAlongX ? centerX + ridge * 0.22 : centerX + across * 0.16
-            let chimneyZ = ridgeAlongX ? centerZ + across * 0.16 : centerZ + ridge * 0.22
-            add(box(0.55, rise + 0.7, 0.55, plinth, x: chimneyX, y: eave + (rise + 0.7) / 2, z: chimneyZ, chamfer: 0.01))
-            add(box(0.68, 0.07, 0.68, fascia, x: chimneyX, y: eave + rise + 0.72, z: chimneyZ, chamfer: 0.01))
+            let pitch = atan(rise / max(0.5, half))
+            let slab = 0.12, overhang = 0.5, gableOverhang = 0.3
+            let skinOut = 0.035
+            // Верх ската над наружной гранью стены: низ плиты ложится ровно на верх фасада.
+            let topAtWall = eave + slab / cos(pitch)
+            let roofNode = SCNNode()
+            roofNode.name = "roof"
+            roofNode.position = SCNVector3(Float((x0 + x1) / 2), 0, Float((z0 + z1) / 2))
+            // Локально: x — поперёк конька, z — вдоль него.
+            if ridgeAlongX { roofNode.eulerAngles.y = .pi / 2 }
+            root.addChildNode(roofNode)
+            func local(_ node: SCNNode, _ name: String) { node.name = name; roofNode.addChildNode(node) }
+            let slopeLength = (half + overhang) / cos(pitch)
+            for side in [-1.0, 1.0] {
+                let plate = SCNBox(width: CGFloat(slopeLength), height: CGFloat(slab), length: CGFloat(ridgeLength + 2 * gableOverhang), chamferRadius: 0.004)
+                // Порядок граней SCNBox: перед, право, зад, лево, верх, низ.
+                plate.materials = [fascia, fascia, fascia, fascia, roofing, soffit]
+                let node = SCNNode(geometry: plate)
+                let midX = side * (half + overhang) / 2
+                let midTop = topAtWall + (half - (half + overhang) / 2) * tan(pitch)
+                // Центр плиты — на полтолщины ниже середины верхней грани, по нормали ската.
+                let normal = (x: side * sin(pitch), y: cos(pitch))
+                node.position = SCNVector3(Float(midX - normal.x * slab / 2), Float(midTop - normal.y * slab / 2), 0)
+                node.eulerAngles.z = Float(-side * pitch)
+                local(node, "roof")
+                // Подшивка карниза: от фасада до кромки свеса, на высоте низа плиты у кромки.
+                let soffitY = eave - overhang * tan(pitch)
+                let soffitWidth = overhang - skinOut
+                local(box(soffitWidth, 0.02, ridgeLength + 2 * skinOut, soffit, x: side * (half + skinOut + soffitWidth / 2), y: soffitY - 0.01, z: 0, chamfer: 0.002), "roof")
+                // Лобовая доска по кромке карниза.
+                let edgeTop = topAtWall - overhang * tan(pitch)
+                let boardBottom = soffitY - 0.06
+                local(box(0.03, edgeTop - boardBottom + 0.02, ridgeLength + 2 * gableOverhang, fascia, x: side * (half + overhang + 0.015), y: (edgeTop + 0.02 + boardBottom) / 2, z: 0, chamfer: 0.004), "roof")
+            }
+            // Конёк.
+            local(box(0.2, 0.05, ridgeLength + 2 * gableOverhang, roofing, x: 0, y: topAtWall + rise + 0.02, z: 0, chamfer: 0.01), "roof")
+            // Фронтоны: треугольник в плоскости торцевого фасада, от верха стены до низа скатов.
+            for end in [-1.0, 1.0] {
+                let gable = UIBezierPath()
+                gable.move(to: CGPoint(x: -(half + skinOut), y: 0))
+                gable.addLine(to: CGPoint(x: half + skinOut, y: 0))
+                gable.addLine(to: CGPoint(x: 0, y: rise))
+                gable.close()
+                let depth = thickness + skinOut
+                let shape = SCNShape(path: gable, extrusionDepth: CGFloat(depth))
+                shape.materials = [plaster]
+                let node = SCNNode(geometry: shape)
+                // Наружная грань — на грани штукатурки фасада.
+                let faceZ = end * (ridgeLength / 2 + skinOut) - end * depth / 2
+                node.position = SCNVector3(0, Float(eave), Float(faceZ))
+                local(node, "wall")
+            }
+            // Труба: выше конька на 0,45 м.
+            let chimneyX = across * 0.16, chimneyZ = ridgeLength * 0.22
+            let chimneyTop = topAtWall + rise + 0.45
+            local(box(0.55, chimneyTop - eave, 0.55, plinth, x: chimneyX, y: (eave + chimneyTop) / 2, z: chimneyZ, chamfer: 0.01), "chimney")
+            local(box(0.68, 0.07, 0.68, fascia, x: chimneyX, y: chimneyTop + 0.035, z: chimneyZ, chamfer: 0.01), "chimney")
         }
 
         // 3. Газон участка.
@@ -400,11 +494,26 @@ import SceneKit
         let lawnWidth = plot.maxX - plot.minX + 1, lawnDepth = plot.maxY - plot.minY + 1
         let lawnMaterial = material(0.31, 0.44, 0.22, roughness: 1)
         tiled(lawnMaterial, grassTexture, x: lawnWidth / 3, y: lawnDepth / 3)
-        let lawnPlane = SCNPlane(width: CGFloat(lawnWidth), height: CGFloat(lawnDepth))
-        lawnPlane.materials = [lawnMaterial]
-        let lawn = SCNNode(geometry: lawnPlane)
-        lawn.eulerAngles.x = -.pi / 2
-        lawn.position = SCNVector3(Float((plot.minX + plot.maxX) / 2), -0.05, Float((plot.minY + plot.maxY) / 2))
+        // Газон — с вырезом под домом (комнаты, стены, проёмы первого этажа): под полом — плита, а не трава.
+        let lawnPath = UIBezierPath(rect: CGRect(x: plot.minX - 0.5, y: plot.minY - 0.5, width: lawnWidth, height: lawnDepth))
+        func cutOut(_ polygon: [PlanPoint]) {
+            guard polygon.count >= 3 else { return }
+            Self.path(polygon, into: lawnPath)
+        }
+        for (index, room) in map.rooms.enumerated() {
+            cutOut(room.plan.floorPolygon.count >= 3 ? room.plan.floorPolygon : room.plan.outline)
+            let body = bodies.flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? WallBody(plan: room.plan)
+            for piece in body.pieces { cutOut(piece.polygon) }
+            for gap in body.gaps { cutOut(gap.polygon) }
+        }
+        lawnPath.usesEvenOddFillRule = true
+        lawnPath.flatness = 0.02
+        let lawnShape = SCNShape(path: lawnPath, extrusionDepth: 0.02)
+        lawnShape.materials = [lawnMaterial]
+        let lawn = SCNNode(geometry: lawnShape)
+        lawn.eulerAngles.x = .pi / 2
+        lawn.position = SCNVector3(0, -0.06, 0)
+        lawn.name = "lawn"
         root.addChildNode(lawn)
 
         // 4. Всё у входа — в своих осях: x — вдоль фасада, z — от стены наружу, начало — середина двери.
@@ -412,7 +521,10 @@ import SceneKit
         frame.position = SCNVector3(Float(site.center.x), 0, Float(site.center.y))
         frame.eulerAngles.y = Float(atan2(-site.along.y, site.along.x))
         root.addChildNode(frame)
-        func put(_ node: SCNNode) { frame.addChildNode(node) }
+        func put(_ node: SCNNode, _ name: String = "terrace") {
+            node.name = name
+            frame.addChildNode(node)
+        }
 
         let deckWidth = site.terraceWidth, deckDepth = site.terraceDepth
         let shift = (site.terraceCenter - site.center).dot(site.along)
@@ -443,7 +555,7 @@ import SceneKit
         for k in 0...bulbs {
             let t = Double(k) / Double(bulbs)
             let sag = 0.14 * sin(t * .pi)
-            put(ball(0.035, glowWarm, x: shift - deckWidth / 2 + 0.2 + (deckWidth - 0.4) * t, y: postHeight - 0.06 - sag, z: far - 0.16))
+            put(ball(0.035, glowWarm, x: shift - deckWidth / 2 + 0.2 + (deckWidth - 0.4) * t, y: postHeight - 0.06 - sag, z: far - 0.16), "lamp")
         }
 
         // Мебель: с одной стороны — диван и столик, с другой — обеденный стол и стулья (если терраса широкая).
@@ -485,14 +597,14 @@ import SceneKit
         // Кашпо с кустами по дальним углам террасы.
         for x in [left + 0.25, right - 0.25] {
             put(box(0.42, 0.46, 0.42, plinth, x: x, y: 0.21, z: far - 0.5, chamfer: 0.02))
-            put(ball(0.33, greens[1], x: x, y: 0.66, z: far - 0.5, squash: 0.9))
-            put(ball(0.2, greens[0], x: x + 0.12, y: 0.86, z: far - 0.44))
+            put(ball(0.33, greens[1], x: x, y: 0.66, z: far - 0.5, squash: 0.9), "tree")
+            put(ball(0.2, greens[0], x: x + 0.12, y: 0.86, z: far - 0.44), "tree")
         }
 
         // Бра у входа.
         let doorSide = site.doorWidth / 2 + 0.3
-        put(box(0.1, 0.22, 0.09, trim, x: -doorSide, y: 1.85, z: thickness + 0.08))
-        put(box(0.07, 0.14, 0.05, glowWarm, x: -doorSide, y: 1.83, z: thickness + 0.14))
+        put(box(0.1, 0.22, 0.09, trim, x: -doorSide, y: 1.85, z: thickness + 0.08), "wall")
+        put(box(0.07, 0.14, 0.05, glowWarm, x: -doorSide, y: 1.83, z: thickness + 0.14), "lamp")
 
         // Дорожка к калитке и фонари вдоль неё.
         let pavingMaterial = material(0.62, 0.6, 0.57, roughness: 0.9)
@@ -501,7 +613,7 @@ import SceneKit
         var step = 0
         while pathZ < site.frontReach - 0.5 {
             let wobble = step % 2 == 0 ? 0.04 : -0.04
-            put(box(1.0, 0.04, 0.52, pavingMaterial, x: wobble, y: -0.035, z: pathZ, chamfer: 0.012))
+            put(box(1.0, 0.04, 0.52, pavingMaterial, x: wobble, y: -0.035, z: pathZ, chamfer: 0.012), "path")
             pathZ += 0.68
             step += 1
         }
@@ -509,15 +621,15 @@ import SceneKit
         var lampSide = 1.0
         while lampZ < site.frontReach - 1.2 {
             let x = lampSide * 0.95
-            put(cylinder(0.03, 0.85, trim, x: x, y: 0.4, z: lampZ))
-            put(ball(0.085, glowWarm, x: x, y: 0.88, z: lampZ))
+            put(cylinder(0.03, 0.85, trim, x: x, y: 0.4, z: lampZ), "path")
+            put(ball(0.085, glowWarm, x: x, y: 0.88, z: lampZ), "lamp")
             lampZ += 3.2
             lampSide = -lampSide
         }
         // Калитка: два столба повыше.
         for x in [-0.85, 0.85] {
-            put(box(0.16, 1.9, 0.16, darkWood, x: x, y: 0.9, z: site.frontReach, chamfer: 0.01))
-            put(box(0.2, 0.05, 0.2, fascia, x: x, y: 1.87, z: site.frontReach))
+            put(box(0.16, 1.9, 0.16, darkWood, x: x, y: 0.9, z: site.frontReach, chamfer: 0.01), "fence")
+            put(box(0.2, 0.05, 0.2, fascia, x: x, y: 1.87, z: site.frontReach), "fence")
         }
 
         // 5. Забор по границе участка (в проёме калитки — разрыв).
@@ -534,12 +646,17 @@ import SceneKit
             panel.materials = [panelMaterial]
             let node = SCNNode(geometry: panel)
             node.position = SCNVector3(Float(middle.x), 0.72, Float(middle.y))
+            node.name = "fence"
             root.addChildNode(node)
-            add(box(alongX ? length : 0.09, 0.05, alongX ? 0.09 : length, fascia, x: middle.x, y: 1.47, z: middle.y))
+            let cap = box(alongX ? length : 0.09, 0.05, alongX ? 0.09 : length, fascia, x: middle.x, y: 1.47, z: middle.y)
+            cap.name = "fence"
+            add(cap)
             let posts = max(1, Int(length / 2.4))
             for k in 0...posts {
                 let p = a + (b - a) * (Double(k) / Double(posts))
-                add(box(0.1, 1.56, 0.1, darkWood, x: p.x, y: 0.76, z: p.y, chamfer: 0.006))
+                let post = box(0.1, 1.56, 0.1, darkWood, x: p.x, y: 0.76, z: p.y, chamfer: 0.006)
+                post.name = "fence"
+                add(post)
             }
         }
         let cornersOfPlot = [PlanPoint(x: plot.minX, y: plot.minY), PlanPoint(x: plot.maxX, y: plot.minY), PlanPoint(x: plot.maxX, y: plot.maxY), PlanPoint(x: plot.minX, y: plot.maxY)]
@@ -565,48 +682,76 @@ import SceneKit
             return !insideHouse && !onPath && !onWalk
         }
         var dice = Dice(seed: 99)
-        func tree(_ p: PlanPoint, conifer: Bool) {
-            let scale = 0.85 + dice.next() * 0.4
+        // Сосны: ствол (нижняя часть голая) и 4–5 ярусов хвои; рост, наклон и оттенок — свои у каждой, но одни и те же
+        // при каждом открытии.
+        let needles = [material(0.13, 0.27, 0.15, roughness: 0.95), material(0.17, 0.31, 0.17, roughness: 0.95),
+                       material(0.11, 0.23, 0.14, roughness: 0.95), material(0.2, 0.33, 0.19, roughness: 0.95)]
+        func pine(_ p: PlanPoint) {
+            let scale = 0.9 + dice.next() * 0.6
+            let tiers = 4 + (dice.next() < 0.5 ? 1 : 0)
+            let tint = Int(dice.next() * Double(needles.count)) % needles.count
             let node = SCNNode()
-            node.position = SCNVector3(Float(p.x), -0.05, Float(p.y))
-            if conifer {
-                node.addChildNode(cylinder(0.09, 0.9, trunk, x: 0, y: 0.45, z: 0))
-                for (k, radius) in [1.15, 0.9, 0.62].enumerated() {
-                    let cone = SCNCone(topRadius: 0, bottomRadius: CGFloat(radius), height: 1.5)
-                    cone.radialSegmentCount = 14
-                    cone.materials = [greens[2]]
-                    let tier = SCNNode(geometry: cone)
-                    tier.position = SCNVector3(0, Float(1.3 + Double(k) * 0.95), 0)
-                    node.addChildNode(tier)
-                }
-            } else {
-                node.addChildNode(cylinder(0.13, 2.3, trunk, x: 0, y: 1.15, z: 0))
-                node.addChildNode(ball(1.3, greens[0], x: 0, y: 3.1, z: 0, squash: 0.92))
-                node.addChildNode(ball(0.95, greens[1], x: 0.75, y: 2.75, z: 0.3))
-                node.addChildNode(ball(0.9, greens[2], x: -0.6, y: 2.9, z: -0.45))
-                node.addChildNode(ball(0.8, greens[1], x: 0.1, y: 3.75, z: 0.35))
+            // Ствол кончается внутри верхнего яруса (0,4 м выше его основания, где конус ещё шире ствола), а не торчит
+            // над макушкой: вершина верхнего конуса — 2,0 + 0,78·(ярусы − 1) + 1,25.
+            let trunkHeight = 2.0 + 0.78 * Double(tiers - 1) + 0.4
+            node.addChildNode(cylinder(0.11, trunkHeight, trunk, x: 0, y: trunkHeight / 2, z: 0))
+            for k in 0..<tiers {
+                let t = Double(k) / Double(max(1, tiers - 1))
+                let radius = 1.25 - 0.75 * t
+                let cone = SCNCone(topRadius: 0, bottomRadius: CGFloat(radius), height: CGFloat(1.5 - 0.25 * t))
+                cone.radialSegmentCount = 16
+                cone.materials = [needles[(tint + k) % needles.count]]
+                let tier = SCNNode(geometry: cone)
+                tier.position = SCNVector3(Float((dice.next() - 0.5) * 0.12), Float(2.0 + Double(k) * 0.78 + (1.5 - 0.25 * t) / 2), Float((dice.next() - 0.5) * 0.12))
+                tier.eulerAngles.y = Float(dice.next() * 6.28)
+                node.addChildNode(tier)
             }
-            node.scale = SCNVector3(Float(scale), Float(scale), Float(scale))
-            node.eulerAngles.y = Float(dice.next() * 6.28)
-            root.addChildNode(node)
+            let tree = node.flattenedClone()
+            tree.position = SCNVector3(Float(p.x), -0.05, Float(p.y))
+            tree.scale = SCNVector3(Float(scale), Float(scale), Float(scale))
+            tree.eulerAngles = SCNVector3(Float((dice.next() - 0.5) * 0.06), Float(dice.next() * 6.28), Float((dice.next() - 0.5) * 0.06))
+            tree.name = "tree"
+            root.addChildNode(tree)
         }
-        let inset = 2.1
-        let midX = (plot.minX + plot.maxX) / 2, midY = (plot.minY + plot.maxY) / 2
-        let treeSpots: [PlanPoint] = [
-            PlanPoint(x: plot.minX + inset, y: plot.minY + inset), PlanPoint(x: plot.maxX - inset, y: plot.minY + inset),
-            PlanPoint(x: plot.maxX - inset, y: plot.maxY - inset), PlanPoint(x: plot.minX + inset, y: plot.maxY - inset),
-            PlanPoint(x: midX, y: plot.minY + inset), PlanPoint(x: midX, y: plot.maxY - inset),
-            PlanPoint(x: plot.minX + inset, y: midY), PlanPoint(x: plot.maxX - inset, y: midY),
-            PlanPoint(x: plot.minX + inset + 3.4, y: plot.minY + inset + 0.8), PlanPoint(x: plot.maxX - inset - 3.4, y: plot.maxY - inset - 0.8),
-        ]
-        for (k, spot) in treeSpots.enumerated() where clearOfHouse(spot, margin: 2.4) { tree(spot, conifer: k % 3 == 1) }
+        // Места: по периметру участка в 1,6 м от забора, через ~3 м с разбросом; не у дома, не на дорожке и террасе.
+        func pineSpots(step: Double) -> [PlanPoint] {
+            var spots: [PlanPoint] = []
+            var spotDice = Dice(seed: 404)
+            let inset = 1.6
+            let corners = [PlanPoint(x: plot.minX + inset, y: plot.minY + inset), PlanPoint(x: plot.maxX - inset, y: plot.minY + inset),
+                           PlanPoint(x: plot.maxX - inset, y: plot.maxY - inset), PlanPoint(x: plot.minX + inset, y: plot.maxY - inset)]
+            for k in 0..<4 {
+                let a = corners[k], b = corners[(k + 1) % 4]
+                let length = a.distance(to: b)
+                guard length > 0.5 else { continue }
+                let unit = (b - a) * (1 / length)
+                let normal = PlanPoint(x: -unit.y, y: unit.x)
+                var t = spotDice.next() * step * 0.5
+                while t < length {
+                    let p = a + unit * t + normal * ((spotDice.next() - 0.5) * 1.2)
+                    if clearOfHouse(p, margin: 2.4), !site.onTerrace(p), p.distance(to: gate) > 2.2,
+                       !spots.contains(where: { $0.distance(to: p) < 2.2 }) {
+                        spots.append(p)
+                    }
+                    t += step * (0.8 + spotDice.next() * 0.4)
+                }
+            }
+            return spots
+        }
+        var spots = pineSpots(step: 3.2)
+        if spots.count < 10 { spots = pineSpots(step: 2.4) }
+        for spot in spots.prefix(20) { pine(spot) }
         for (k, spot) in bushSpots.prefix(28).enumerated() where !site.onTerrace(spot.point) && !site.inPassage(spot.point, map: map) && map.room(at: spot.point) == nil {
             let radius = 0.3 + dice.next() * 0.14
-            add(ball(radius, greens[k % 3], x: spot.point.x, y: radius * 0.72 - 0.05, z: spot.point.y, squash: 0.85))
+            let bush = ball(radius, greens[k % 3], x: spot.point.x, y: radius * 0.72 - 0.05, z: spot.point.y, squash: 0.85)
+            bush.name = "tree"
+            add(bush)
             if k % 2 == 0 {
                 let sideStep = PlanPoint(x: -spot.outward.y * 0.38, y: spot.outward.x * 0.38)
                 let p: PlanPoint = spot.point + sideStep
-                add(ball(radius * 0.72, greens[(k + 1) % 3], x: p.x, y: radius * 0.5 - 0.05, z: p.y, squash: 0.85))
+                let small = ball(radius * 0.72, greens[(k + 1) % 3], x: p.x, y: radius * 0.5 - 0.05, z: p.y, squash: 0.85)
+                small.name = "tree"
+                add(small)
             }
         }
 

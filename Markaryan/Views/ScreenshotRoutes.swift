@@ -81,6 +81,11 @@ enum ScreenshotRoute {
         } else if route == "walk-house" {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
             WalkHouseView.any(DemoContent.villa())
+        } else if route.hasPrefix("walk-house-") {
+            let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
+            // «walk-house-door», «-stair», «-well», «-window», «-garden» — дом «в соснах» сразу в проверочной точке:
+            // порог под дверью, лестница до второго этажа, проём с перилами, окно, сад перед фасадом.
+            WalkHouseView.any(DemoContent.villa(), debugStart: String(route.dropFirst("walk-house-".count)))
         } else if route.hasPrefix("walk") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
             // «walk-facade», «walk-terrace», «walk-yard», «walk-door», «walk-porch» — сразу на остановке маршрута.
@@ -143,6 +148,14 @@ enum ScreenshotRoute {
             CIGLBCheck()
         } else if route == "frames:live360" {
             CILive360Check()
+        } else if route == "frames:live360v2" {
+            CILive360V2Check()
+        } else if route == "frames:walkgeo" {
+            CIWalkGeometryCheck()
+        } else if route == "frames:passes" {
+            CIRenderPassesCheck()
+        } else if route == "frames:cine2" {
+            CICine2Check()
         } else if route == "frames:modelimport" {
             CIModelImportCheck()
         } else if route == "modelimport" {

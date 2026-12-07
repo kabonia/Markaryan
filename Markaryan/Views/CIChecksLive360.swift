@@ -1,5 +1,6 @@
 import SwiftUI
 import SceneKit
+import simd
 
 #if DEBUG
 /// frames:live360 — точность «Живого рендера 360°» без ИИ: панорамой служит сам эскиз 360°. Тогда вид «по рендеру»
@@ -221,6 +222,209 @@ struct CILive360Check: View {
         if let jpeg = small.jpegData(compressionQuality: 0.85) { try? jpeg.write(to: CICheck.folder.appendingPathComponent(name + ".jpg")) }
     }
 }
+/// frames:live360v2 — «Живой рендер 360°» v2 без ИИ (кубы — точный эскиз): в точке зритель показывает ровно то же, что
+/// 3D из того же глаза в ту же сторону (нет растяжек и поворотов), переход A → B кончается ровно видом B и в середине
+/// не даёт чёрных дыр, склейка граней выравнивает яркость грани ×1,25 (нет ступеньки на шве). Точки по комнатам
+/// «Дома в соснах» — в отчёт.
+struct CILive360V2Check: View {
+    @State private var text = "Живой рендер 360° v2: считаем…"
+    var body: some View { Text(text).padding().task { await run() } }
+
+    init() {}
+
+    @MainActor private func run() async {
+        let started = Date()
+        var report: [String] = []
+        var passed = true
+        func finish() {
+            report.insert(passed ? "PASS" : "FAIL", at: 0)
+            report.append(String(format: "время %.1f с", Date().timeIntervalSince(started)))
+            text = report.joined(separator: "\n")
+            CICheck.finish("live360v2", report: text)
+        }
+        guard let device = MTLCreateSystemDefaultDevice() else { passed = false; report.append("нет Metal"); finish(); return }
+        guard let house = WalkHouse(apartment: DemoContent.villa()), let ground = house.floors.first else {
+            passed = false; report.append("нет дома «Дом в соснах»"); finish(); return
+        }
+        let model = WalkthroughModel(map: ground.map, bodies: ground.bodies, house: house, level: ground.level, setting: .demoHouse)
+        model.autoTour = false
+        model.guideOn = false
+        await model.build()
+        guard let stage = model.stage else { model.stop(); passed = false; report.append("сцена не построилась"); finish(); return }
+        model.stop()
+
+        // Точки съёмки по комнатам и переходы.
+        let graph = model.captureGraph
+        for (index, room) in model.map.rooms.enumerated() {
+            let count = graph.points.filter { $0.room == index }.count
+            report.append(String(format: "%@: точек %lld", room.name, count))
+            if count == 0 { passed = false }
+        }
+        let ring = graph.points.filter(\.exterior).count
+        let edgeCount = graph.edges.reduce(0) { $0 + $1.count } / 2
+        report.append("улица: точек \(ring); всего точек \(graph.points.count), переходов \(edgeCount)")
+
+        // Две соседние точки внутри (лучше — в одной комнате).
+        var pair: (Int, Int)?
+        for (i, near) in graph.edges.enumerated() where !graph.points[i].exterior {
+            for j in near where !graph.points[j].exterior {
+                if pair == nil || graph.points[i].room == graph.points[j].room { pair = (i, j) }
+                if graph.points[i].room == graph.points[j].room { break }
+            }
+            if let pair, graph.points[pair.0].room == graph.points[pair.1].room { break }
+        }
+        guard let pair else { passed = false; report.append("нет двух соседних точек"); finish(); return }
+        let (ia, ib) = pair
+        let pa = model.live360Point(graph.points[ia]), pb = model.live360Point(graph.points[ib])
+        report.append("точки \(pa.id) → \(pb.id), \(String(format: "%.2f", simd_distance(pa.eye, pb.eye))) м")
+        let rig = stage.sketchRig(device: device)
+        let size = 1024
+        let roomA = graph.points[ia].room, roomB = graph.points[ib].room
+        guard let cubeA = stage.withCaptureState(room: roomA, eye: pa.eye, { Live360V2.exact(pa, scene: stage.scene, rig: rig, captureSize: size) }),
+              let cubeB = stage.withCaptureState(room: roomB, eye: pb.eye, { Live360V2.exact(pb, scene: stage.scene, rig: rig, captureSize: size) }) else {
+            passed = false; report.append("кубы не снялись"); finish(); return
+        }
+        CICheck.save(cubeA.pano, "live360v2-pano-a")
+        for (k, face) in cubeA.faces.enumerated() { CICheck.save(face, "live360v2-face-a\(k)") }
+        let finite = cubeA.depth.filter { $0.isFinite }.count
+        report.append(String(format: "глубина A: конечных %.1f%%", Double(finite) / Double(max(1, cubeA.depth.count)) * 100))
+
+        // 1. Нет растяжек: зритель в точке A против 3D из того же глаза в ту же сторону (та же экспозиция).
+        let views: [(name: String, yaw: Float, pitch: Float)] = [("front", 0, 0), ("right", -.pi / 2, 0), ("back", .pi, 0), ("left", .pi / 2, 0),
+                                                               ("up", 0, 1.5), ("down", 0, -1.5)]
+        let shot = CGSize(width: 256, height: 256)
+        let fov = Double(stage.camera.camera?.fieldOfView ?? 78)
+        let direct: [UIImage?] = stage.withCaptureState(room: roomA, eye: pa.eye) {
+            let template = Live360V2.templateCamera(in: stage.scene)
+            let faces = (0..<6).map { Live360V2.faceCamera(eye: pa.eye, face: $0, fov: Live360V2.faceFOV, template: template) }
+            faces.forEach { stage.scene.rootNode.addChildNode($0) }
+            let exposure = rig.autoExposure(pointsOfView: Live360V2.sideFaces.map { faces[$0] }, size: CGSize(width: size, height: size))
+            faces.forEach { $0.removeFromParentNode() }
+            let node = SCNNode()
+            let lens = RenderSketch.sketchCamera(from: template, fov: fov)
+            lens.categoryBitMask = -1
+            node.camera = lens
+            stage.scene.rootNode.addChildNode(node)
+            defer { node.removeFromParentNode() }
+            node.simdPosition = pa.eye
+            return views.map { view -> UIImage? in
+                Live360Viewer.orient(node, yaw: view.yaw, pitch: view.pitch)
+                return rig.capture(pointOfView: node, size: shot, exposure: exposure, interior: true)?.beauty
+            }
+        }
+        let viewer = stage.viewer
+        let renderer = SCNRenderer(device: device, options: nil)
+        renderer.scene = stage.scene
+        renderer.pointOfView = stage.camera
+        func snap() -> UIImage { renderer.snapshot(atTime: 0, with: shot, antialiasingMode: .multisampling4X) }
+        Live360Viewer.orient(stage.camera, yaw: 0, pitch: 0)
+        viewer.show(cubeA)
+        var worst = 0.0
+        for (k, view) in views.enumerated() {
+            Live360Viewer.orient(stage.camera, yaw: view.yaw, pitch: view.pitch)
+            let seen = snap()
+            CICheck.save(seen, "live360v2-view-\(view.name)")
+            guard let truth = direct[k], let diff = Self.meanDiff(seen, truth) else { passed = false; report.append("вид \(view.name): снимок не получился"); continue }
+            CICheck.save(truth, "live360v2-view-\(view.name)-3d")
+            worst = max(worst, diff)
+            report.append(String(format: "вид %@: разница с 3D %.4f", view.name, diff))
+            if diff >= 0.03 { passed = false }
+        }
+        report.append(String(format: "в точке: худшая разница %.4f (порог 0,03)", worst))
+
+        // 2. Переход A → B: в середине — без чёрных дыр, в конце — ровно вид B.
+        let toward = cubeB.eye - cubeA.eye
+        let yaw = atan2(-toward.x, -toward.z)
+        Live360Viewer.orient(stage.camera, yaw: yaw, pitch: -0.1)
+        if viewer.beginHop(to: cubeB) {
+            var frames: [UIImage] = []
+            for t in [0.0, 0.5, 1.0] {
+                viewer.setHop(progress: t)
+                let image = snap()
+                frames.append(image)
+                CICheck.save(image, String(format: "live360v2-hop-%03ld", Int(t * 100)))
+            }
+            let dark = Self.blackShare(frames[1]) ?? 1
+            report.append(String(format: "переход t=0,5: чёрных пикселей %.2f%% (порог 1%%)", dark * 100))
+            if dark >= 0.01 { passed = false }
+            viewer.endHop()
+            let shownB = snap()
+            CICheck.save(shownB, "live360v2-hop-b")
+            if let end = Self.meanDiff(frames[2], shownB) {
+                report.append(String(format: "переход t=1 против вида B: %.4f (порог 0,03)", end))
+                if end >= 0.03 { passed = false }
+            } else { passed = false; report.append("переход: снимок B не получился") }
+        } else {
+            passed = false
+            report.append("переход не начался")
+        }
+        viewer.exit()
+
+        // 3. Склейка: грань +X ярче в 1,25 раза — после выравнивания на швах нет ступеньки.
+        if let passes = stage.withCaptureState(room: roomA, eye: pa.eye, { Live360V2.capture(pa, scene: stage.scene, rig: rig, hidden: [], size: 512) }),
+           let faces = Live360V2.rgbaFaces(passes.map(\.beauty)) {
+            var bright = faces
+            bright[0].pixels = bright[0].pixels.enumerated().map { i, v in i % 4 == 3 ? v : UInt8(min(255, (Double(v) * 1.25).rounded())) }
+            let base = CubeStitch.stitch(faces, fov: Live360V2.faceFOV, size: 384)
+            let fixed = CubeStitch.stitch(bright, fov: Live360V2.faceFOV, size: 384)
+            let seamBase = Self.seam(base, face: 0), seamFixed = Self.seam(fixed, face: 0)
+            if let image = Live360V2.image(CubeStitch.equirect(fixed, width: 1024)) { CICheck.save(image, "live360v2-seam-pano") }
+            report.append(String(format: "шов грани ×1,25: ступенька %.4f, без усиления %.4f, лишняя %.4f (порог 0,02)", seamFixed, seamBase, seamFixed - seamBase))
+            if seamFixed - seamBase >= 0.02 { passed = false }
+        } else {
+            passed = false
+            report.append("склейка: грани не снялись")
+        }
+        finish()
+    }
+
+    /// Средняя разница цвета (0…1) двух снимков одного размера.
+    private static func meanDiff(_ a: UIImage, _ b: UIImage) -> Double? {
+        let w = 128, h = 128
+        guard let pa = RenderSketch.rgba(a, width: w, height: h), let pb = RenderSketch.rgba(b, width: w, height: h) else { return nil }
+        var sum = 0.0
+        for i in 0..<(w * h) {
+            for c in 0..<3 { sum += abs(Double(pa[i * 4 + c]) - Double(pb[i * 4 + c])) }
+        }
+        return sum / Double(w * h * 3) / 255
+    }
+
+    /// Доля чёрных пикселей (дыры перехода).
+    private static func blackShare(_ image: UIImage) -> Double? {
+        let w = 128, h = 128
+        guard let p = RenderSketch.rgba(image, width: w, height: h) else { return nil }
+        var black = 0
+        for i in 0..<(w * h) where Int(p[i * 4]) + Int(p[i * 4 + 1]) + Int(p[i * 4 + 2]) < 6 { black += 1 }
+        return Double(black) / Double(w * h)
+    }
+
+    /// Ступенька на краях грани `face` склеенного куба: разница пикселя у края и соседнего за краем (на соседней грани), 0…1.
+    private static func seam(_ cube: [RGBAImage], face: Int) -> Double {
+        guard cube.indices.contains(face) else { return 1 }
+        let image = cube[face], n = image.width
+        guard n > 2 else { return 1 }
+        var sum = 0.0, count = 0
+        let step = 0.5 / Double(n)
+        for k in 0..<n {
+            let t = (Double(k) + 0.5) / Double(n)
+            // Пиксель у края (внутри) и точка за краем (на соседней грани).
+            let edges: [(inside: (Double, Double), outside: (Double, Double))] = [
+                ((1 - step, t), (1 + step, t)), ((step, t), (-step, t)), ((t, step), (t, -step)), ((t, 1 - step), (t, 1 + step)),
+            ]
+            for edge in edges {
+                let inside = CubeStitch.bilinear(image, u: edge.inside.0, v: edge.inside.1)
+                let d = CubeStitch.direction(face: face, u: edge.outside.0, v: edge.outside.1, fov: 90)
+                let other = CubeStitch.face(of: d)
+                guard other != face, let uv = CubeStitch.project(d, face: other, fov: 90) else { continue }
+                let outside = CubeStitch.bilinear(cube[other], u: uv.u, v: uv.v)
+                sum += (abs(inside.x - outside.x) + abs(inside.y - outside.y) + abs(inside.z - outside.z)) / 3 / 255
+                count += 1
+            }
+        }
+        return count > 0 ? sum / Double(count) : 1
+    }
+}
+
 
 /// frames:modelimport — свои модели из файлов: GLB (из нашей же выгрузки, с текстурой, металлом и иерархией), OBJ и STL
 /// через ModelIO. Размеры после «единиц» и «поставить ровно», картинки до и после.

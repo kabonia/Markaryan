@@ -158,3 +158,258 @@ test('pictures by description fall back to Alice AI ART', async (t) => {
   assert.equal(call.body.model, 'art://b1folder/aliceai-image-art-3.0');
   assert.equal(call.body.prompt.length, 500);
 });
+
+test('render by recipe: server-composed rules, role-captioned references, seed only where supported', async (t) => {
+  const { composeRecipePrompt, normalizeRecipe } = await import('../src/render-rules.js');
+  const { EXACT_RULES, PANORAMA_RULES, SEED_MODEL, seedCapable } = await import('../src/providers/images.js');
+  const port = 18_824;
+  const fake = fakeAPIs();
+  const server = startServer(port, {
+    OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE}/or`,
+    OPENROUTER_IMAGE_MODELS: 'google/gemini-3-pro-image,bytedance-seed/seedream-5-0-pro',
+    OPENAI_API_KEY: 'sk-test', OPENAI_BASE: `http://127.0.0.1:${FAKE}/oa`,
+    BFL_API_KEY: 'bfl-test', BFL_BASE: `http://127.0.0.1:${FAKE}/bfl`, BFL_POLL_MS: '20',
+    IMAGE_ENGINES: 'openrouter,openai,bfl', IMAGE_RESOLUTION: '2K', IMAGE_SEED_MODELS: '',
+  });
+  t.after(async () => {
+    server.child.kill(); fake.close();
+    (await import('node:fs')).rmSync(`./data-test-images-${port}`, { recursive: true, force: true });
+  });
+  await server.ready;
+  const base = `http://127.0.0.1:${port}`;
+  const post = (body) => fetch(`${base}/v1/ai/image-edit`, { method: 'POST', headers, body: JSON.stringify(body) });
+  const lastOR = () => seen.filter((s) => s.url === '/or/images').at(-1);
+
+  // Новые версии видят, что сервер собирает правила по рецепту.
+  const caps = await (await fetch(`${base}/v1/ai/capabilities`, { headers })).json();
+  assert.equal(caps.recipe, 1);
+
+  // Рецепт: инструкция собрана на сервере, до 8 образцов (9-й отброшен), seed не идёт в Gemini.
+  const refs = Array.from({ length: 9 }, (_, i) => String.fromCharCode(65 + i).repeat(1500));
+  const roles = ['lines', 'anchor', 'product', 'product', 'product', 'product', 'product', 'product', 'product'];
+  const recipe = { v: 1, feature: 'live360', view: 'interior', fov: 100, light: 'day', outside: 'sketch', allowDecor: true, roles, attempt: 1 };
+  const facts = 'Living room 5.2 x 4.1 m. ' + 'x'.repeat(7000);
+  let r = await (await post({ image: reference, prompt: 'legacy prompt is ignored', recipe, facts, references: refs, seed: 12345,
+    engine: 'openrouter:google/gemini-3-pro-image', aspectRatio: '1:1', resolution: '2K', requestKey: 'live360:k:p1:f0:a1' })).json();
+  assert.equal(r.engine, 'openrouter:google/gemini-3-pro-image');
+  let call = lastOR();
+  const expected = composeRecipePrompt({ ...normalizeRecipe(recipe), roles: roles.slice(0, 8) }, facts.slice(0, 6000));
+  assert.equal(call.body.prompt, expected);
+  assert.doesNotMatch(call.body.prompt, /legacy prompt|PRECISION RULES|equirectangular/);
+  assert.match(call.body.prompt, /Image 2 is an exact line drawing/);
+  assert.match(call.body.prompt, /Image 3 is an approved photo/);
+  assert.match(call.body.prompt, /Images 4–9 show the real products/);
+  assert.equal(call.body.input_references.length, 9, 'the sketch and 8 references');
+  assert.match(call.body.input_references[0].image_url.url, /^data:image\/jpeg;base64,RRRR/);
+  assert.match(call.body.input_references[8].image_url.url, /^data:image\/jpeg;base64,HHHH/);
+  assert.equal('seed' in call.body, false, 'Gemini takes no seed');
+  assert.equal(call.body.aspect_ratio, '1:1');
+
+  // Seedream принимает seed.
+  r = await (await post({ image: reference, recipe, facts: 'f', references: refs.slice(0, 2), seed: 12345, engine: 'openrouter:bytedance-seed/seedream-5-0-pro' })).json();
+  assert.equal(r.engine, 'openrouter:bytedance-seed/seedream-5-0-pro');
+  call = lastOR();
+  assert.equal(call.body.seed, 12345);
+  assert.equal(call.body.input_references.length, 3);
+  // Неверный seed не уходит.
+  for (const seed of [-1, 2_147_483_648, 1.5, '7']) {
+    await post({ image: reference, recipe, facts: 'f', seed, engine: 'openrouter:bytedance-seed/seedream-5-0-pro' });
+    assert.equal('seed' in lastOR().body, false, String(seed));
+  }
+
+  // Пустой образец выпадает вместе со своей ролью: номера картинок не сбиваются.
+  await post({ image: reference, recipe: { v: 1, feature: 'room', roles: ['lines', 'anchor', 'product'] }, references: [refs[0], 'short', refs[2]], engine: 'openrouter:google/gemini-3-pro-image' });
+  call = lastOR();
+  assert.equal(call.body.input_references.length, 3);
+  assert.match(call.body.prompt, /Image 2 is an exact line drawing/);
+  assert.match(call.body.prompt, /Image 3 shows a real product placed here/);
+  assert.doesNotMatch(call.body.prompt, /approved photo/);
+  // Неизвестная роль выпадает вместе со своим образцом; опорное фото остаётся подписанным под своей картинкой.
+  await post({ image: reference, recipe: { v: 1, feature: 'room', roles: ['lines', 'depth', 'anchor'] }, references: refs.slice(0, 3), engine: 'openrouter:google/gemini-3-pro-image' });
+  call = lastOR();
+  assert.equal(call.body.input_references.length, 3);
+  assert.match(call.body.input_references[1].image_url.url, /base64,AAAA/);
+  assert.match(call.body.input_references[2].image_url.url, /base64,CCCC/, 'the anchor image keeps its own caption');
+  assert.match(call.body.prompt, /Image 2 is an exact line drawing/);
+  assert.match(call.body.prompt, /Image 3 is an approved photo/);
+  assert.doesNotMatch(call.body.prompt, /product/);
+  // Образцов больше, чем ролей, — недостающие роли считаются товарами.
+  await post({ image: reference, recipe: { v: 1, feature: 'room', roles: ['lines'] }, references: refs.slice(0, 3), engine: 'openrouter:google/gemini-3-pro-image' });
+  assert.match(lastOR().body.prompt, /Images 3–4 show the real products/);
+
+  // BFL получает seed, OpenAI — нет.
+  await post({ image: reference, recipe, references: [], seed: 77, engine: 'bfl:flux-3-image' });
+  assert.equal(seen.filter((s) => s.url === '/bfl/flux-3-image').at(-1).body.seed, 77);
+  await post({ image: reference, recipe, references: [], seed: 77, engine: 'openai:gpt-image-2.6-sunburst' });
+  assert.doesNotMatch(seen.filter((s) => s.url === '/oa/images/edits').at(-1).body.multipart, /name="seed"/);
+
+  // Без рецепта (или с неверным рецептом) — тот же запрос, что раньше: прежняя инструкция + правила точности, до 4 образцов.
+  for (const extra of [{}, { recipe: { v: 2, feature: 'room' } }, { recipe: { v: 1, feature: 'unknown' } }]) {
+    await post({ image: reference, prompt: 'Photoreal version of this 3D render', references: refs, engine: 'openrouter:google/gemini-3-pro-image', ...extra });
+    call = lastOR();
+    assert.equal(JSON.stringify(call.body), JSON.stringify({
+      model: 'google/gemini-3-pro-image', prompt: `Photoreal version of this 3D render${EXACT_RULES}`, n: 1, aspect_ratio: '4:3', resolution: '2K',
+      input_references: [reference, ...refs.slice(0, 4)].map((b64) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64}` } })),
+    }));
+    assert.match(call.body.prompt, /No glare/);
+  }
+
+  // Старая панорама 360° (v1): правила развёртки, а не «прямые остаются прямыми».
+  const pano = 'The first image is an exact 360° equirectangular panorama (21:9, the full 360° horizontally) rendered from the 3D model of this room. Turn it into a photorealistic panorama.';
+  await post({ image: reference, prompt: pano, engine: 'openrouter:google/gemini-3-pro-image', aspectRatio: '21:9', resolution: '4K' });
+  call = lastOR();
+  assert.ok(call.body.prompt.startsWith(pano + PANORAMA_RULES));
+  assert.doesNotMatch(call.body.prompt, /straight lines stay perfectly straight|PRECISION RULES/i);
+  assert.match(call.body.prompt, /ceiling stays flat/);
+  assert.equal(call.body.resolution, '4K');
+
+  // Какие модели принимают seed (встроенный список).
+  assert.ok(SEED_MODEL.test('bytedance-seed/seedream-5-0-pro'));
+  for (const model of ['bytedance-seed/seedream-5-5', 'qwen/qwen-image-edit', 'black-forest-labs/flux.2-pro', 'black-forest-labs/flux-3-image-klein']) assert.ok(seedCapable(model), model);
+  for (const model of ['google/gemini-3-pro-image', 'openai/gpt-image-2.6-sunburst', 'black-forest-labs/flux-3-image']) assert.ok(!seedCapable(model), model);
+});
+
+test('render by recipe: own free quota, cached repeats are free, a frame never costs more than the price shown', async (t) => {
+  const fs = await import('node:fs');
+  const FAKE_COST = 18_826, FREE = 18_827, PAIDPORT = 18_828;
+  let cost = 0.01;
+  const fake = http.createServer(async (req, res) => {
+    for await (const chunk of req) void chunk;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ created: 1, data: [{ b64_json: PNG, media_type: 'image/png' }], usage: { cost } }));
+  }).listen(FAKE_COST);
+  const engineEnv = { OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE_COST}/or`, OPENROUTER_IMAGE_MODELS: 'google/gemini-3-pro-image', IMAGE_ENGINES: 'openrouter', IMAGE_RESOLUTION: '2K' };
+  const PAYER = '0aa1bb2cc3dd4ee5ff70';
+  const paidDir = `./data-test-images-${PAIDPORT}`;
+  fs.rmSync(paidDir, { recursive: true, force: true });
+  fs.mkdirSync(paidDir, { recursive: true });
+  fs.writeFileSync(`${paidDir}/billing.json`, JSON.stringify({ accounts: { [PAYER]: { code: 'SP-TEST', credits: 1000, createdAt: new Date().toISOString(), welcomePending: false, netRub: 100_000, costRub: 0, freeRub: 0 } }, refs: {}, welcome: {} }));
+  const free = startServer(FREE, { ...engineEnv, LIMIT_IMAGE_EDIT: '1', LIMIT_IMAGE_EDIT_RECIPE: '2' });
+  const paid = startServer(PAIDPORT, { ...engineEnv, BILLING_ENABLED: '1' });
+  t.after(() => {
+    free.child.kill(); paid.child.kill(); fake.close();
+    for (const port of [FREE, PAIDPORT]) fs.rmSync(`./data-test-images-${port}`, { recursive: true, force: true });
+  });
+  await Promise.all([free.ready, paid.ready]);
+  const recipe = { v: 1, feature: 'live360', view: 'interior', roles: ['lines', 'anchor', 'outside', 'product', 'product', 'product', 'product', 'product'] };
+
+  // Без оплаты: правка фото — квота LIMIT_IMAGE_EDIT, кадры по рецепту — своя квота LIMIT_IMAGE_EDIT_RECIPE.
+  const postFree = (body) => fetch(`http://127.0.0.1:${FREE}/v1/ai/image-edit`, { method: 'POST', headers, body: JSON.stringify(body) });
+  assert.equal((await postFree({ image: reference, prompt: 'Photoreal version of this 3D render' })).status, 200);
+  assert.equal((await postFree({ image: reference, prompt: 'Photoreal version of this 3D render' })).status, 429, 'the legacy quota is 1');
+  assert.equal((await postFree({ image: reference, recipe, requestKey: 'live360:q:1' })).status, 200, 'recipe frames have their own quota');
+  assert.equal((await postFree({ image: reference, recipe, requestKey: 'live360:q:2' })).status, 200);
+  const again = await postFree({ image: reference, recipe, requestKey: 'live360:q:2' });
+  assert.equal(again.status, 200, 'a repeat by the task key comes from the cache without quota');
+  assert.equal((await again.json()).cached, true);
+  const over = await postFree({ image: reference, recipe, requestKey: 'live360:q:3' });
+  assert.equal(over.status, 429);
+  assert.match((await over.json()).error, /\(2\)/);
+
+  // С оплатой (цена по размеру задачи): цена кадра в таблице — по самой длинной инструкции и 8 образцам.
+  const payHeaders = { 'X-Install-ID': PAYER, 'Content-Type': 'application/json', 'X-App-Pricing': '2' };
+  const me = async () => (await (await fetch(`http://127.0.0.1:${PAIDPORT}/v1/billing/me`, { headers: payHeaders })).json());
+  const { MAX_PROMPT_CHARS } = await import('../src/render-rules.js');
+  const pricing = await import('../src/pricing.js');
+  const table = (await me()).pricing.frames;
+  const shown = table['openrouter:google/gemini-3-pro-image']['2K'];
+  assert.equal(shown, pricing.creditsForUsd('imageEdit', pricing.frameUsd('google/gemini-3-pro-image', '2K', { promptChars: MAX_PROMPT_CHARS, references: 8 })));
+  assert.ok(MAX_PROMPT_CHARS > 9_000, 'rules + 6 000 characters of scene facts');
+  const postPaid = (body) => fetch(`http://127.0.0.1:${PAIDPORT}/v1/ai/image-edit`, { method: 'POST', headers: payHeaders, body: JSON.stringify(body) });
+  const refs = Array.from({ length: 8 }, (_, i) => String.fromCharCode(65 + i).repeat(1500));
+  const big = { image: reference, recipe: { ...recipe, style: 's'.repeat(400), setting: 'p'.repeat(400), fix: 'f'.repeat(600) }, facts: 'x'.repeat(9_000), references: refs, resolution: '2K' };
+  // Провайдер насчитал много — доплата по факту только до цены на кнопке.
+  cost = 5;
+  let before = (await me()).credits;
+  let r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:cap:1' });
+  assert.equal(r.status, 200, await r.clone().text());
+  assert.equal(before - (await me()).credits, shown, 'auto: never more than the price of the first engine');
+  before = (await me()).credits;
+  r = await postPaid({ ...big, engine: 'openrouter:google/gemini-3-pro-image', requestKey: 'walk:cap:2' });
+  assert.equal(r.status, 200);
+  assert.equal(before - (await me()).credits, shown, 'pinned engine: never more than its price');
+  // Вышло дёшево — лишнее возвращается: итог по факту, меньше цены на кнопке.
+  cost = 0.01;
+  before = (await me()).credits;
+  r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:cap:3' });
+  assert.equal(r.status, 200);
+  const charged = before - (await me()).credits;
+  assert.equal(charged, pricing.creditsForUsd('imageEdit', 0.01));
+  assert.ok(charged < shown);
+  // Повтор по ключу задачи — бесплатно.
+  before = (await me()).credits;
+  r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:cap:3' });
+  assert.equal((await r.json()).cached, true);
+  assert.equal((await me()).credits, before);
+});
+
+test('render by recipe: a pinned engine dearer than the first one is billed at most the price the app shows (the first engine)', async (t) => {
+  const fs = await import('node:fs');
+  const FAKE_PIN = 18_829, PIN = 18_830;
+  const models = [];
+  const fake = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    try { models.push(JSON.parse(Buffer.concat(chunks).toString('utf8')).model); } catch { models.push(null); }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    // Провайдер насчитал много: без потолка доплата по факту дошла бы до цены закреплённого (дорогого) движка.
+    res.end(JSON.stringify({ created: 1, data: [{ b64_json: PNG, media_type: 'image/png' }], usage: { cost: 5 } }));
+  }).listen(FAKE_PIN);
+  const PAYER = '0aa1bb2cc3dd4ee5ff71';
+  const dir = `./data-test-images-${PIN}`;
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  // LOW — на балансе ровно цена кадра 1K первого движка (2 кредита): запаса на доплату нет, дорогой закреплённый движок
+  // всё равно рисует (бюджет расхода — по его цене), а списывается не больше цены на кнопке.
+  const LOW = '0aa1bb2cc3dd4ee5ff72';
+  const acc = (code, credits) => ({ code, credits, createdAt: new Date().toISOString(), welcomePending: false, netRub: 100_000, costRub: 0, freeRub: 0 });
+  fs.writeFileSync(`${dir}/billing.json`, JSON.stringify({ accounts: { [PAYER]: acc('SP-TEST', 1000), [LOW]: acc('SP-LOW', 2) }, refs: {}, welcome: {} }));
+  // Первый движок сервера (его цену показывает приложение) дешевле второго.
+  const server = startServer(PIN, { OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE_PIN}/or`,
+    OPENROUTER_IMAGE_MODELS: 'black-forest-labs/flux-3-image,google/gemini-3-pro-image', IMAGE_ENGINES: 'openrouter', IMAGE_RESOLUTION: '2K', BILLING_ENABLED: '1' });
+  t.after(() => { server.child.kill(); fake.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  await server.ready;
+
+  const payHeaders = { 'X-Install-ID': PAYER, 'Content-Type': 'application/json', 'X-App-Pricing': '2' };
+  const me = async () => (await (await fetch(`http://127.0.0.1:${PIN}/v1/billing/me`, { headers: payHeaders })).json());
+  const { pricing } = await me();
+  const FLUX = 'openrouter:black-forest-labs/flux-3-image', GEMINI = 'openrouter:google/gemini-3-pro-image';
+  assert.equal(pricing.defaultEngine, FLUX);
+  for (const resolution of ['2K', '4K']) {
+    assert.ok(pricing.frames[GEMINI][resolution] > pricing.frames[FLUX][resolution], `${resolution}: the pinned engine is dearer`);
+  }
+  const post = (body) => fetch(`http://127.0.0.1:${PIN}/v1/ai/image-edit`, { method: 'POST', headers: payHeaders, body: JSON.stringify(body) });
+  const recipe = { v: 1, feature: 'house360', view: 'exterior', roles: ['lines'] };
+  const frame = { image: reference, recipe, facts: 'Two-storey house in pines.', references: ['L'.repeat(1500)] };
+  const cases = [
+    { engine: GEMINI, resolution: '2K', model: 'google/gemini-3-pro-image' },
+    { engine: GEMINI, resolution: '4K', model: 'google/gemini-3-pro-image' },
+    { engine: 'auto', resolution: '2K', model: 'black-forest-labs/flux-3-image' },
+    { engine: FLUX, resolution: '2K', model: 'black-forest-labs/flux-3-image' },
+  ];
+  for (const [i, c] of cases.entries()) {
+    const before = (await me()).credits;
+    const r = await post({ ...frame, engine: c.engine, resolution: c.resolution, requestKey: `house360:pin:${i}` });
+    assert.equal(r.status, 200, await r.clone().text());
+    assert.equal((await r.json()).engine, c.engine === 'auto' ? FLUX : c.engine, 'the pinned engine still draws');
+    assert.equal(models.at(-1), c.model);
+    assert.equal(before - (await me()).credits, pricing.frames[FLUX][c.resolution], `${c.engine} ${c.resolution}: billed the price shown in the app`);
+  }
+
+  // Мало кредитов: закреплённый дорогой движок не упирается в бюджет вызова (не 413), списано — цена на кнопке.
+  assert.equal(pricing.frames[FLUX]['1K'], 2);
+  assert.ok(pricing.frames[GEMINI]['1K'] > 2);
+  const lowHeaders = { ...payHeaders, 'X-Install-ID': LOW };
+  const low = await fetch(`http://127.0.0.1:${PIN}/v1/ai/image-edit`, { method: 'POST', headers: lowHeaders,
+    body: JSON.stringify({ ...frame, engine: GEMINI, resolution: '1K', requestKey: 'house360:pin:low' }) });
+  assert.equal(low.status, 200, await low.clone().text());
+  assert.equal((await low.json()).engine, GEMINI);
+  assert.equal(models.at(-1), 'google/gemini-3-pro-image');
+  assert.equal((await (await fetch(`http://127.0.0.1:${PIN}/v1/billing/me`, { headers: lowHeaders })).json()).credits, 0);
+
+  // Без рецепта (правка фото по старой инструкции) потолка нет: платится по факту, как раньше.
+  const before = (await me()).credits;
+  const legacy = await post({ image: reference, prompt: 'Photoreal version of this 3D render', engine: GEMINI, requestKey: 'edit:pin:legacy' });
+  assert.equal(legacy.status, 200);
+  assert.ok(before - (await me()).credits > pricing.frames[FLUX]['2K'], 'legacy edits are not capped by the recipe rule');
+});

@@ -1412,8 +1412,12 @@ extension ProStudioView {
 
     // MARK: Рендер: цена
 
-    /// Цена кадра в кредитах (nil — оплата выключена или рендер бесплатный).
-    private var renderCredits: Int? { billing.credits(for: "imageEdit") }
+    /// Цена кадра в кредитах (nil — оплата выключена или рендер бесплатный): наибольшее, что спишет рендер, —
+    /// кадр и запас проверочных перерисовок конвейера (`GeometryLockedRender.credits`).
+    private var renderCredits: Int? {
+        guard billing.me?.enabled == true else { return nil }
+        return GeometryLockedRender.credits(frames: 1) ?? billing.credits(for: "imageEdit")
+    }
 
     /// В купленном пакете есть рендеры — кредиты не тратятся.
     private var renderFromPack: Bool {
@@ -1432,7 +1436,7 @@ extension ProStudioView {
         let about = "ИИ нарисует этот вид как фотографию — около минуты. 3D останется как есть.".tr
         if renderFromPack { return "Рендер спишется из пакета.".tr + " " + about }
         guard let credits = renderCredits else { return about }
-        return String(format: "Стоит %lld кр.".tr, credits) + " " + about
+        return String(format: "Не больше %lld кр.".tr, credits) + " " + about
     }
 
     /// «1 комната», «3 комнаты», «5 комнат».
@@ -1738,53 +1742,108 @@ extension ProStudioView {
 
     static let cutawayPrompt = "The first image is an exact 3D render of this apartment from the 3D model: a cutaway \"dollhouse\" view from above at an angle, with the walls cut at waist height. Turn it into a photorealistic high-end architectural visualization of exactly this cutaway: real materials and textures in exactly the colours of the 3D render (floors, walls, every piece of furniture), soft natural daylight, soft shadows and global illumination, the same plain light grey background around the apartment. Keep exactly the same camera, perspective and framing; every wall, opening, room and piece of furniture must stay at exactly the same pixel position with the same outline and size; the walls stay cut at the same height; do not add, remove, move, resize or reshape anything; no people, no text, no watermark."
 
+    /// Цена — с запасом на проверочный повтор (кадр, искажённый ИИ, перерисовывается).
     private var renderPrice: String {
-        guard let credits = BillingCenter.shared.credits(for: "imageEdit"), BillingCenter.shared.me?.enabled == true else { return "" }
+        guard BillingCenter.shared.me?.enabled == true, let credits = GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit") else { return "" }
         return String(format: " · %lld кр.".tr, credits)
     }
 
+    /// Фотореализм вида студии через общий геометрически точный конвейер: точные проходы 3D (кадр, линии, глубина, классы)
+    /// → рецепт на сервере → проверка линий на iPhone → повтор с поправкой; не вышло — точный 3D‑кадр с пометкой.
     private func makeRender() {
         guard !renderBusy else { return }
-        let base: UIImage?
-        var prompt = Self.cutawayPrompt
-        var references: [MaterialReference] = []
-        if studio.mode == .outside, let twin = studio.twin {
-            base = exteriorShot(twin)
-            prompt = PhotoTourStore.exteriorPrompt
-        } else {
-            base = studio.snapshot()
-            references = FurniturePhotos.references(for: studio.rooms.flatMap(\.furniture))
-            // Тип объекта: у дома — этаж частного дома, у квартиры — квартира в многоэтажке (без сада за окнами).
-            // Разрез стоит на сером фоне — вида из окна в нём нет: только тип объекта и запрет дорисовывать сад вокруг.
-            if studio.setting.kind.hasExterior {
-                let what = studio.wholeHouse ? "this private house" : "this floor of a private house"
-                prompt = prompt.replacingOccurrences(of: "this apartment", with: what)
-                    .replacingOccurrences(of: "around the apartment", with: "around the house")
-            } else {
-                if studio.setting.kind == .premises {
-                    prompt = prompt.replacingOccurrences(of: "this apartment", with: "these commercial premises")
-                        .replacingOccurrences(of: "around the apartment", with: "around the premises")
-                }
-                prompt += " " + studio.setting.promptContextEnglish + " Never add a garden, lawn, plot, terrace or street around it."
-            }
-            if studio.evening { prompt += " Evening: warm interior lamps are on, dark blue dusk outside." }
-        }
-        guard let base else { studio.toast = "Не удалось снять 3D для рендера.".tr; return }
         renderBusy = true
-        // Ключ задачи на каждое нажатие: связь оборвалась или приложение свернули — повтор отдаёт готовый кадр с сервера.
-        let key = "render:studio-\(UUID().uuidString.prefix(8)):0"
         Task {
             defer { renderBusy = false }
-            do {
-                let result = try await RenderRetry.run {
-                    try await store.photorealRender(base, prompt: prompt, references: references, requestKey: key)
+            // Кадры SceneKit снимаются сразу (до первого ожидания — ровно тот вид, что на экране), разбор 2K‑эскиза
+            // идёт вне главного потока: студия не замирает.
+            let sketch: SketchPasses?
+            var facts = Self.cutawayPrompt
+            var references: [MaterialReference] = []
+            var recipe: RenderRecipe
+            let look: String
+            if studio.mode == .outside, let twin = studio.twin {
+                sketch = await exteriorSketch(twin)
+                facts = twin.houseFacts
+                recipe = RenderRecipe(feature: .studio, view: .exterior, fov: sketch?.fov ?? 60, aspect: "3:4")
+                recipe.light = .golden
+                recipe.outside = .sketch
+                look = "studio-outside"
+            } else {
+                sketch = await cutawaySketch()
+                references = FurniturePhotos.references(for: studio.rooms.flatMap(\.furniture))
+                // Тип объекта: у дома — этаж частного дома, у квартиры — квартира в многоэтажке (без сада за окнами).
+                // Разрез стоит на сером фоне — вида из окна в нём нет: только тип объекта и запрет дорисовывать сад вокруг.
+                if studio.setting.kind.hasExterior {
+                    let what = studio.wholeHouse ? "this private house" : "this floor of a private house"
+                    facts = facts.replacingOccurrences(of: "this apartment", with: what)
+                        .replacingOccurrences(of: "around the apartment", with: "around the house")
+                } else {
+                    if studio.setting.kind == .premises {
+                        facts = facts.replacingOccurrences(of: "this apartment", with: "these commercial premises")
+                            .replacingOccurrences(of: "around the apartment", with: "around the premises")
+                    }
+                    facts += " " + studio.setting.promptContextEnglish + " Never add a garden, lawn, plot, terrace or street around it."
                 }
+                if studio.evening { facts += " Evening: warm interior lamps are on, dark blue dusk outside." }
+                recipe = RenderRecipe(feature: .studio, view: .interior, fov: sketch?.fov ?? 60, aspect: sketch.map { LockedShots.aspect(of: $0.beauty) } ?? "4:3")
+                recipe.light = studio.evening ? .evening : .day
+                recipe.outside = .none
+                look = "studio-cutaway"
+            }
+            guard let sketch else { studio.toast = "Не удалось снять 3D для рендера.".tr; return }
+            // Ключ задачи на каждое нажатие: связь оборвалась или приложение свернули — повтор отдаёт готовый кадр с сервера.
+            let key = "render:studio-\(UUID().uuidString.prefix(8)):0"
+            // Задача — своя у каждого проекта (зерно проекта, а не общее на все квартиры и дома за запуск).
+            // Отделку и мебель в студии меняют между рендерами, поэтому опорный кадр прошлого рендера не передаётся
+            // (он тянул бы ИИ к старым материалам), а движок и запас перерисовок сбрасываются на каждое нажатие.
+            let project = studio.rooms.first.map { ($0.plan.apartmentID ?? $0.plan.id).uuidString } ?? studio.title
+            let job = RenderJobState.shared(look + "-" + project)
+            job.reset()
+            job.begin(frames: 1)
+            do {
+                let result = try await LockedShots.render(sketch, recipe: recipe, facts: facts, products: references, requestKey: key,
+                                                          library: .renders, useAnchor: false, job: job, store: store)
                 withAnimation(.easeInOut(duration: 0.35)) { render = result.image }
-                Haptics.success()
+                if result.fallback {
+                    studio.toast = GeometryLockedRender.fallbackNote.tr
+                    Haptics.warning()
+                } else {
+                    Haptics.success()
+                }
             } catch {
                 studio.toast = error.localizedDescription
             }
         }
+    }
+
+    /// Разрез «кукольный домик» — точные проходы с камеры вида не меньше 2048 px (метка выбора спрятана).
+    /// Ортогональная камера («Сверху») или нет Metal — эскиз только по картинке.
+    private func cutawaySketch() async -> SketchPasses? {
+        guard let view = studio.view, let camera = view.pointOfView else { return studio.snapshot().map { SketchPasses(image: $0) } }
+        let bounds = view.bounds.size
+        let long = max(bounds.width, bounds.height)
+        guard long > 0 else { return studio.snapshot().map { SketchPasses(image: $0) } }
+        let size = CGSize(width: (bounds.width * 2048 / long).rounded(), height: (bounds.height * 2048 / long).rounded())
+        if camera.camera?.usesOrthographicProjection != true, let device = view.device ?? MTLCreateSystemDefaultDevice(),
+           let passes = await LockedShots.captureAsync(rig: SketchRig(scene: studio.scene, device: device), scene: studio.scene, from: camera,
+                                                       size: size, interior: false, hidden: [studio.marker]) {
+            return passes
+        }
+        let hidden = studio.marker.isHidden
+        studio.marker.isHidden = true
+        defer { studio.marker.isHidden = hidden }
+        return LockedShots.snapshot(view).map { SketchPasses(image: $0) }
+    }
+
+    /// Дом снаружи — точные проходы с камеры вида, 1536×2048 (компас спрятан: ИИ превращает его в предмет).
+    private func exteriorSketch(_ twin: TwinSceneController) async -> SketchPasses? {
+        if let device = MTLCreateSystemDefaultDevice(),
+           let passes = await LockedShots.captureAsync(rig: SketchRig(scene: twin.scene, device: device), scene: twin.scene, from: twin.cameraNode,
+                                                       size: CGSize(width: 1536, height: 2048), interior: false, hidden: [twin.compass]) {
+            return passes
+        }
+        return exteriorShot(twin).map { SketchPasses(image: $0) }
     }
 
     /// Дом снаружи — кадр того, что сейчас на экране (компас спрятан: ИИ превращает его в предмет).

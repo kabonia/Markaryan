@@ -56,7 +56,7 @@ block='''
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_buffering off;
         proxy_read_timeout 300s;
-        client_max_body_size 20m;
+        client_max_body_size 40m;
     }
 '''
 m=re.search(r'listen\s+[^;]*443[^;]*;',s)
@@ -65,6 +65,29 @@ s=s[:m.end()]+block+s[m.end():]
 open(p,'w').write(s)
 PY
       nginx -t && systemctl reload nginx && ok "Маршруты добавлены в nginx ($CONF)"
+    elif [ -n "$CONF" ] && grep -q "artstroy-new" "$CONF"; then
+      # Уже установлен: блок вставлялся один раз, поэтому старый предел тела (20m) поднимается здесь.
+      # Рендер по рецепту везёт кадр и до 8 образцов — больше 20 МБ nginx отвечал бы 413 до сервера.
+      if python3 - "$CONF" <<'PY'
+import sys,re
+p=sys.argv[1]; s=open(p).read()
+m=re.search(r'# artstroy-new[^\n]*\n\s*location[^{]*\{[^}]*\}',s)
+if not m: sys.exit(1)
+block=m.group(0)
+if re.search(r'client_max_body_size\s+40m;',block): sys.exit(1)
+if re.search(r'client_max_body_size\s+\S+;',block): new=re.sub(r'client_max_body_size\s+\S+;','client_max_body_size 40m;',block)
+else: new=block[:-1].rstrip()+'\n        client_max_body_size 40m;\n    }'
+open(p+'.bak-artstroy-body','w').write(s)
+open(p,'w').write(s[:m.start()]+new+s[m.end():])
+PY
+      then
+        if nginx -t; then
+          systemctl reload nginx && ok "nginx: предел тела запроса ИИ — 40 МБ ($CONF)"
+        else
+          cp "$CONF.bak-artstroy-body" "$CONF"
+          echo "⚠ nginx не принял правку — вернул как было. Поднимите client_max_body_size до 40m вручную (README.md)."
+        fi
+      fi
     fi
   elif systemctl is-active --quiet caddy 2>/dev/null; then
     CF=/etc/caddy/Caddyfile

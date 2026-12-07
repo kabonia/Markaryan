@@ -2,6 +2,8 @@
 
 Приложение больше не хранит ключи ИИ. Оно обращается только к этому серверу, а ключи OpenRouter / GigaChat / YandexGPT лежат в файле `.env` на сервере. Сервер ставит дневные лимиты на каждую установку приложения, поэтому чужие люди не смогут потратить ваш баланс.
 
+Когда оплата выключена, кадры рендера по рецепту (живой 360°, кино‑прогулка, дом в 360° и остальные фото‑рендеры новых версий) считаются по своей дневной квоте `LIMIT_IMAGE_EDIT_RECIPE` (240 на установку), а не по `LIMIT_IMAGE_EDIT` (24): одна функция рисует десятки кадров. Повтор кадра по ключу задачи (кэш 3 ч) квоту не тратит. С оплатой кадр по рецепту никогда не стоит дороже цены, которую приложение показало заранее.
+
 ## Что умеет
 | Запрос приложения | Что делает |
 |---|---|
@@ -77,8 +79,15 @@ pastura.2-26-100-30.sslip.io {
 ```
 nginx:
 ```
-location ~ ^/v1/(ai|hh|avito|market|auth/hh|auth/avito)/ { proxy_pass http://127.0.0.1:8080; proxy_buffering off; proxy_read_timeout 300s; }
+location ~ ^/v1/(ai|hh|avito|market|auth/hh|auth/avito)/ { proxy_pass http://127.0.0.1:8080; proxy_buffering off; proxy_read_timeout 300s; client_max_body_size 40m; }
 ```
+`client_max_body_size 40m` обязателен: рендер по рецепту (все фото‑рендеры приложения) везёт кадр и до 8 образцов, а сервер принимает у `/v1/ai/image-edit` до 32 МБ. С прежними 20m nginx отвечает 413 до сервера, и приложение показывает точный 3D‑кадр вместо рендера.
+
+Сервер, установленный раньше (в блоке `# artstroy-new` стоит `client_max_body_size 20m`), обновляется одной командой — повторный `bash install.sh` делает то же самое:
+```
+sudo sed -i '/# artstroy-new/,/}/ s/client_max_body_size [0-9]*m;/client_max_body_size 40m;/' "$(grep -rl artstroy-new /etc/nginx/sites-enabled /etc/nginx/conf.d | head -1)" && sudo nginx -t && sudo systemctl reload nginx
+```
+Caddy предела на тело запроса по умолчанию не ставит — для него ничего менять не нужно.
 
 ## Avito: заявки → вакансии Avito Работа, отклики и чат в приложении
 1. В приложении Avito (developers.avito.ru) укажите Redirect URL `https://ваш-домен/v1/auth/avito/callback`.

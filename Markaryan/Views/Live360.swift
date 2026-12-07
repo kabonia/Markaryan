@@ -241,6 +241,8 @@ enum Live360 {
             let copy = source.clone()
             copy.enumerateHierarchy { node, _ in
                 node.light = nil; node.camera = nil
+                // Стекло глубина не видит (как проходы эскиза): за окном — расстояние до самой улицы.
+                if let source = node.geometry, Live360Maker.isGlass(node, source) { node.isHidden = true; return }
                 if let geometry = node.geometry?.copy() as? SCNGeometry { geometry.materials = [material]; node.geometry = geometry }
             }
             copy.simdWorldTransform = source.simdWorldTransform
@@ -336,88 +338,83 @@ enum Live360 {
 
     // MARK: Проекция рендера на 3D
 
-    /// Пиксель стены, пола, мебели — из панорамы, если его видно из точки съёмки; пол вне видимого — дорисованный сверху;
-    /// иначе — 3D‑материал. `panoMix` 0…1 — плавное переключение «3D ↔ Рендер».
-    static let projectShader = """
-    #pragma arguments
-    texture2d<float> panoTex;
-    texture2d<float> depthTex;
-    texture2d<float> floorTex;
-    float3 capPos;
-    float4 floorRect;
-    float panoMix;
-    float useDepth;
-    float useFloor;
-    float panoVF;
-    float latTop;
-    float latBottom;
-    float3 tint;
-    #pragma body
-    float3 wp = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz;
-    float3 nw = normalize((scn_frame.inverseViewTransform * float4(_surface.normal, 0.0)).xyz);
-    float3 dv = wp - capPos;
-    float dist = max(length(dv), 0.0001);
-    float3 dn = dv / dist;
-    float yaw = atan2(dn.x, -dn.z);
-    float lat = asin(clamp(dn.y, -1.0, 1.0));
-    float2 puv = float2(fract(yaw * 0.15915494), 0.5 - lat / panoVF);
-    float2 gx = dfdx(puv);
-    float2 gy = dfdy(puv);
-    gx.x -= floor(gx.x + 0.5);
-    gy.x -= floor(gy.x + 0.5);
-    constexpr sampler linearWrap(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
-    constexpr sampler nearestClamp(coord::normalized, filter::nearest, address::clamp_to_edge);
-    constexpr sampler linearClamp(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
-    float3 panoColor = panoTex.sample(linearWrap, puv, gradient2d(gx, gy)).rgb;
-    float2 fuv = float2((wp.x - floorRect.x) / max(0.001, floorRect.z - floorRect.x), (wp.z - floorRect.y) / max(0.001, floorRect.w - floorRect.y));
-    float3 floorColor = floorTex.sample(linearClamp, fuv).rgb;
-    float depthHere = depthTex.sample(nearestClamp, puv).r;
-    bool seen = lat < latTop && lat > latBottom;
-    if (seen && useDepth > 0.5) { seen = dist <= depthHere * 1.012 + 0.035; }
-    float3 base = _output.color.rgb;
-    float3 color = base;
-    if (seen) {
-        color = panoColor * tint;
-    } else if (useFloor > 0.5 && nw.y > 0.7 && wp.y < 0.08 && fuv.x >= 0.0 && fuv.x <= 1.0 && fuv.y >= 0.0 && fuv.y <= 1.0) {
-        color = floorColor * tint;
-    }
-    _output.color.rgb = mix(base, color, panoMix);
-    """
+    /// Пиксель стены, пола, мебели — из панорамы, если его видно из точки съёмки (по точной глубине,
+    /// `Live360Shading.probe`: на силуэте — пиксель своей стороны, без ореолов); пол вне видимого — дорисованный
+    /// сверху; иначе — 3D‑материал. `panoMix` 0…1 — плавное переключение «3D ↔ Рендер».
+    static let projectShader: String = {
+        var body = """
+        #pragma arguments
+        texture2d<float> panoTex;
+        texture2d<float> depthTex;
+        texture2d<float> floorTex;
+        float3 capPos;
+        float4 floorRect;
+        float panoMix;
+        float useDepth;
+        float useFloor;
+        float panoVF;
+        float latTop;
+        float latBottom;
+        float3 tint;
+        #pragma body
+        float3 wp = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz;
+        float3 nw = normalize((scn_frame.inverseViewTransform * float4(_surface.normal, 0.0)).xyz);
+        constexpr sampler linearClamp(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+
+        """
+        body += Live360Shading.samplers
+        body += Live360Shading.probe("P", pano: "panoTex", depth: "depthTex", eye: "capPos", latSpan: "panoVF", useDepth: "useDepth")
+        body += """
+        float2 fuv = float2((wp.x - floorRect.x) / max(0.001, floorRect.z - floorRect.x), (wp.z - floorRect.y) / max(0.001, floorRect.w - floorRect.y));
+        float3 floorColor = floorTex.sample(linearClamp, fuv).rgb;
+        bool seen = prP_lat < latTop && prP_lat > latBottom && prP_got.a > 0.25;
+        float3 base = _output.color.rgb;
+        float3 color = base;
+        if (seen) {
+            color = prP_got.rgb * tint;
+        } else if (useFloor > 0.5 && nw.y > 0.7 && wp.y < 0.08 && fuv.x >= 0.0 && fuv.x <= 1.0 && fuv.y >= 0.0 && fuv.y <= 1.0) {
+            color = floorColor * tint;
+        }
+        _output.color.rgb = mix(base, color, panoMix);
+
+        """
+        return body
+    }()
 
     /// Дом снаружи: до пяти точек съёмки (четыре вокруг на высоте глаз и одна сверху — кровля). Каждый пиксель берёт панораму
-    /// той точки, откуда он виден прямее и ближе; не видно ни из одной — 3D‑материал.
+    /// той точки, откуда он виден прямее и ближе (чисто видные — раньше видных только на силуэте); не видно ни из одной —
+    /// 3D‑материал.
     static let projectShaderMulti: String = {
         var args = "#pragma arguments\nfloat panoMix;\nfloat spotCount;\nfloat panoVF;\nfloat3 tint;\n"
         var body = """
         #pragma body
         float3 wp = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz;
         float3 nw = normalize((scn_frame.inverseViewTransform * float4(_surface.normal, 0.0)).xyz);
-        constexpr sampler linearWrap(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
-        constexpr sampler nearestClamp(coord::normalized, filter::nearest, address::clamp_to_edge);
-        float best = 0.0;
-        float3 picked = _output.color.rgb;
+        float multiClean = 0.0;
+        float multiEdge = 0.0;
+        float3 multiCleanColor = _output.color.rgb;
+        float3 multiEdgeColor = _output.color.rgb;
 
         """
+        body += Live360Shading.samplers
         for i in 0..<5 {
             args += "texture2d<float> panoTex\(i);\ntexture2d<float> depthTex\(i);\nfloat3 capPos\(i);\nfloat useDepth\(i);\nfloat latTop\(i);\nfloat latBottom\(i);\n"
+            body += Live360Shading.probe("\(i)", pano: "panoTex\(i)", depth: "depthTex\(i)", eye: "capPos\(i)", latSpan: "panoVF",
+                                         useDepth: "useDepth\(i)", active: "\(i).0 < spotCount")
             body += """
             {
-                float3 dv = wp - capPos\(i);
-                float dist = max(length(dv), 0.0001);
-                float3 dn = dv / dist;
-                float lat = asin(clamp(dn.y, -1.0, 1.0));
-                float2 puv = float2(fract(atan2(dn.x, -dn.z) * 0.15915494), 0.5 - lat / panoVF);
-                float2 gx = dfdx(puv); float2 gy = dfdy(puv);
-                gx.x -= floor(gx.x + 0.5); gy.x -= floor(gy.x + 0.5);
-                float3 c = panoTex\(i).sample(linearWrap, puv, gradient2d(gx, gy)).rgb;
-                float D = depthTex\(i).sample(nearestClamp, puv).r;
-                bool seen = \(i).0 < spotCount && lat < latTop\(i) && lat > latBottom\(i) && (useDepth\(i) < 0.5 || dist <= D * 1.012 + 0.05);
-                float w = seen ? (0.05 + abs(dot(nw, -dn))) / (dist * dist) : 0.0;
-                if (w > best) { best = w; picked = c * tint; }
+                bool inside = pr\(i)_lat < latTop\(i) && pr\(i)_lat > latBottom\(i);
+                float w = (0.05 + abs(dot(nw, -pr\(i)_dn))) / (pr\(i)_dist * pr\(i)_dist);
+                if (inside && pr\(i)_got.a > 0.75) {
+                    if (w > multiClean) { multiClean = w; multiCleanColor = pr\(i)_got.rgb * tint; }
+                } else if (inside && pr\(i)_got.a > 0.25) {
+                    if (w > multiEdge) { multiEdge = w; multiEdgeColor = pr\(i)_got.rgb * tint; }
+                }
             }
 
             """
         }
+        body += "float3 picked = multiClean > 0.0 ? multiCleanColor : (multiEdge > 0.0 ? multiEdgeColor : _output.color.rgb);\n"
         body += "_output.color.rgb = mix(_output.color.rgb, picked, panoMix);\n"
         return args + body
     }()
@@ -630,7 +627,15 @@ enum Live360Store {
         return Live360Result(pano: result.pano, depth: result.depth, floor: floor, floorRect: result.floorRect)
     }
 
-    /// Одеть узлы точки в её рендер. Материалы копируются (у каждой комнаты свои), исходные стёкла запоминаются.
+    /// Стекло окна (или узел только из прозрачных материалов): рендер на него не надевается — оно остаётся прозрачным,
+    /// а за ним видна сама геометрия снаружи, одетая той же панорамой по глубине (глубина панорамы стекло не видит), —
+    /// с настоящим параллаксом, а не плоской картинкой на стекле.
+    static func isGlass(_ node: SCNNode, _ geometry: SCNGeometry) -> Bool {
+        if SketchClass.of(RenderSketch.semantic(node)) == .glass { return true }
+        return !geometry.materials.isEmpty && geometry.materials.allSatisfy { $0.transparency < 0.5 }
+    }
+
+    /// Одеть узлы точки в её рендер. Материалы копируются (у каждой комнаты свои); стекло остаётся прозрачным.
     static func apply(_ result: Live360Result, to spot: Live360Spot, device: MTLDevice, mix: Float) -> [SCNMaterial] {
         let pano = SCNMaterialProperty(contents: result.pano)
         pano.mipFilter = .linear; pano.minificationFilter = .linear; pano.magnificationFilter = .linear; pano.wrapS = .repeat; pano.maxAnisotropy = 8
@@ -642,11 +647,9 @@ enum Live360Store {
         var materials: [SCNMaterial] = []
         for root in spot.nodes {
             root.enumerateHierarchy { node, _ in
-                guard let geometry = node.geometry?.copy() as? SCNGeometry else { return }
+                guard let source = node.geometry, !isGlass(node, source), let geometry = source.copy() as? SCNGeometry else { return }
                 geometry.materials = geometry.materials.map { original in
                     let m = (original.copy() as? SCNMaterial) ?? original
-                    // Стекло окна — непрозрачная «картина»: вид за окном — с рендера этой комнаты.
-                    if m.transparency < 0.99 { m.setValue(NSNumber(value: Float(m.transparency)), forKey: "live360Glass"); m.transparency = 1 }
                     m.shaderModifiers = [.fragment: Live360.projectShader]
                     m.setValue(pano, forKey: "panoTex")
                     m.setValue(depth, forKey: "depthTex")
@@ -684,10 +687,9 @@ enum Live360Store {
         var materials: [SCNMaterial] = []
         for root in roots {
             root.enumerateHierarchy { node, _ in
-                guard let geometry = node.geometry?.copy() as? SCNGeometry else { return }
+                guard let source = node.geometry, !isGlass(node, source), let geometry = source.copy() as? SCNGeometry else { return }
                 geometry.materials = geometry.materials.map { original in
                     let m = (original.copy() as? SCNMaterial) ?? original
-                    if m.transparency < 0.99 { m.setValue(NSNumber(value: Float(m.transparency)), forKey: "live360Glass"); m.transparency = 1 }
                     m.shaderModifiers = [.fragment: Live360.projectShaderMulti]
                     m.setValue(NSNumber(value: mix), forKey: "panoMix")
                     m.setValue(NSNumber(value: Float(used.count)), forKey: "spotCount")
@@ -713,13 +715,483 @@ enum Live360Store {
         return materials
     }
 
-    /// «3D ↔ Рендер» и вечерний тон: значения в уже одетых материалах; стекло — прозрачное в 3D, «картина» в рендере.
+    /// «3D ↔ Рендер» и вечерний тон: значения в уже одетых материалах (стекло не одевается — оно всегда прозрачное).
     static func set(_ materials: [SCNMaterial], mix: Float, evening: Bool) {
         let tint = evening ? SCNVector3(0.72, 0.66, 0.6) : SCNVector3(1, 1, 1)
         for m in materials {
             m.setValue(NSNumber(value: mix), forKey: "panoMix")
             m.setValue(NSValue(scnVector3: tint), forKey: "tint")
-            if let glass = m.value(forKey: "live360Glass") as? NSNumber { m.transparency = mix > 0.5 ? 1 : CGFloat(glass.floatValue) }
         }
+    }
+}
+
+// MARK: - Глубина любой формы для шейдеров (переходы 360°, кино‑прогулка)
+
+extension Live360 {
+    /// Карта расстояний `width` × `height` (метры, построчно) → текстура r32Float; небо и пустота — «очень далеко» (как
+    /// у `depthTexture(_:device:)`).
+    static func depthTexture(_ depth: [Float], width: Int, height: Int, device: MTLDevice) -> MTLTexture? {
+        guard width > 0, height > 0, depth.count >= width * height else { return nil }
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r32Float, width: width, height: height, mipmapped: false)
+        desc.usage = .shaderRead
+        guard let texture = device.makeTexture(descriptor: desc) else { return nil }
+        let clamped: [Float] = depth[0..<(width * height)].map { $0.isFinite ? $0 : 1e6 }
+        clamped.withUnsafeBytes { buf in
+            texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: buf.baseAddress!, bytesPerRow: width * 4)
+        }
+        return texture
+    }
+}
+
+// MARK: - «Живой рендер 360°» v2: точка съёмки → шесть проверенных граней ИИ → куб без растяжек
+//
+// Рендер показывается только из той точки, откуда снят (как у Matterport): никаких натяжек панорамы на 3D.
+// В точке — шесть перспективных кадров точного эскиза (100°, 1:1, общая экспозиция), каждый рисует ИИ через общий
+// конвейер с проверкой геометрии (`GeometryLockedRender`); затем грани сводятся в куб 90° (`CubeStitch`) и панораму
+// для переходов. Точная глубина — из тех же проходов эскиза.
+
+/// Точка съёмки 360°: где глаз, что за вид (изнутри или снаружи), факты сцены для ИИ и фото товаров.
+struct Live360Point {
+    let id: String
+    let title: String
+    let eye: SIMD3<Float>
+    let view: RenderView
+    let facts: String
+    let products: [MaterialReference]
+
+    init(id: String, title: String, eye: SIMD3<Float>, view: RenderView, facts: String, products: [MaterialReference] = []) {
+        self.id = id
+        self.title = title
+        self.eye = eye
+        self.view = view
+        self.facts = facts
+        self.products = products
+    }
+}
+
+/// Готовый куб точки: шесть граней 90° (1536 px, порядок `CubeStitch`), панорама 2048 × 1024 (для переходов)
+/// и точная глубина 1024 × 512 (метры, из 3D).
+struct Live360Cube {
+    let id: String
+    let eye: SIMD3<Float>
+    let faces: [UIImage]
+    let pano: UIImage
+    let depth: [Float]
+    let verified: Bool
+}
+
+@MainActor enum Live360V2 {
+    nonisolated static let faceFOV: Double = 100
+    /// Эскиз грани для ИИ (2K) и грань куба после склейки (с полем 90° — те же пиксели на градус).
+    nonisolated static let captureSize = 2048
+    nonisolated static let faceSize = 1536
+    nonisolated static let panoWidth = 2048
+    nonisolated static let depthWidth = 1024, depthHeight = 512
+    /// Боковые грани (+X, −X, +Z, −Z): по ним — общая экспозиция точки.
+    nonisolated static let sideFaces = [0, 1, 4, 5]
+
+    /// Цена точек: шесть кадров 2K на точку (с запасом на проверочные повторы — его считает `credits`).
+    static func price(points: Int) -> Int? {
+        GeometryLockedRender.credits(frames: 6 * max(0, points))
+    }
+
+    /// Камера грани `face` в точке `eye`: оси `CubeStitch.basis` (камера смотрит вдоль своей −Z), квадратный кадр.
+    static func faceCamera(eye: SIMD3<Float>, face: Int, fov: Double, template: SCNCamera?) -> SCNNode {
+        let node = SCNNode()
+        let camera = RenderSketch.sketchCamera(from: template, fov: fov)
+        // Камера прогулки в режиме 360° видит только «небо» куба — грани снимают всю сцену.
+        camera.categoryBitMask = -1
+        camera.zNear = 0.02
+        node.camera = camera
+        node.name = "live360Face\(face)"
+        let b = CubeStitch.basis(face)
+        let f = SIMD3<Float>(Float(b.forward.x), Float(b.forward.y), Float(b.forward.z))
+        let u = SIMD3<Float>(Float(b.up.x), Float(b.up.y), Float(b.up.z))
+        let r = SIMD3<Float>(Float(b.right.x), Float(b.right.y), Float(b.right.z))
+        node.simdPosition = eye
+        node.simdOrientation = simd_quatf(simd_float3x3(columns: (r, u, -f)))
+        return node
+    }
+
+    /// Камера‑образец сцены (настройки света и тона прогулки или двойника дома).
+    static func templateCamera(in scene: SCNScene) -> SCNCamera? {
+        scene.rootNode.childNodes.first { $0.camera != nil && !($0.name ?? "").hasPrefix("live360Face") }?.camera
+    }
+
+    /// Проходы шести граней точки (синхронно, на главном потоке): общая экспозиция по боковым граням.
+    /// Зритель 360° этой сцены на время снимка убирается (`Live360Viewer.liveScene`).
+    static func capture(_ point: Live360Point, scene: SCNScene, rig: SketchRig, hidden: [SCNNode], size: Int) -> [SketchPasses]? {
+        Live360Viewer.liveScene(scene) {
+            let template = templateCamera(in: scene)
+            let cameras = (0..<6).map { faceCamera(eye: point.eye, face: $0, fov: faceFOV, template: template) }
+            let square = CGSize(width: size, height: size)
+            let exposure = rig.autoExposure(pointsOfView: sideFaces.map { cameras[$0] }, size: square, hidden: hidden)
+            var passes: [SketchPasses] = []
+            for camera in cameras {
+                guard let shot = rig.capture(pointOfView: camera, size: square, exposure: exposure, hidden: hidden, interior: point.view == .interior) else { return nil }
+                passes.append(shot)
+            }
+            return passes
+        }
+    }
+
+    /// Проходы шести граней точки без разбора пикселей на главном потоке: на главном — только снимки SceneKit (грань за
+    /// гранью, каждая — в состоянии сцены `state`: дизайн, свет комнаты, улица за окнами), глубина, нормали, рёбра,
+    /// классы и маски — вне его. Грани разбираются по одной: в памяти — снимки одной грани, а не шести (2K × 6 —
+    /// сотни мегабайт). Общая экспозиция — по боковым граням, один раз на точку.
+    static func captureSketches(_ point: Live360Point, scene: SCNScene, rig: SketchRig, hidden: [SCNNode], size: Int,
+                                state: (() -> Void) -> Void = { $0() }) async -> Live360Sketches? {
+        let square = CGSize(width: size, height: size)
+        let interior = point.view == .interior
+        var exposure: Float?
+        var passes: [SketchPasses] = []
+        for k in 0..<6 {
+            if Task.isCancelled { return nil }
+            var shot: SketchSnapshot?
+            state {
+                Live360Viewer.liveScene(scene) {
+                    let template = templateCamera(in: scene)
+                    if exposure == nil {
+                        let sides = sideFaces.map { faceCamera(eye: point.eye, face: $0, fov: faceFOV, template: template) }
+                        exposure = rig.autoExposure(pointsOfView: sides, size: square, hidden: hidden)
+                    }
+                    let camera = faceCamera(eye: point.eye, face: k, fov: faceFOV, template: template)
+                    shot = rig.snapshot(pointOfView: camera, size: square, exposure: exposure, hidden: hidden, interior: interior)
+                }
+            }
+            guard let shot, let analyzed = await SketchRig.analyzeDetached(shot) else { return nil }
+            passes.append(analyzed)
+        }
+        return await Live360Sketches.make(passes)
+    }
+
+    /// Шесть граней ИИ по проходам эскиза → куб (проходы — массивом: держатся, пока идёт рендер точки; в долгих задачах —
+    /// `render(_:sketches:…)`, где эскиз грани отпускается сразу после её проверки).
+    static func render(_ point: Live360Point, passes: [SketchPasses], key: String, job: RenderJobState, app: AppStore, recipe: RenderRecipe,
+                       composeOutside: Bool, outsidePlates: [UIImage]? = nil, run: RenderRun? = nil, nonce: String? = nil,
+                       report: @escaping (RenderStep?) -> Void) async throws -> Live360Cube {
+        guard passes.count == 6, let sketches = await Live360Sketches.make(passes) else { throw ClaudeError.api("Не удалось снять 3D для рендера.".tr) }
+        return try await render(point, sketches: sketches, key: key, job: job, app: app, recipe: recipe, composeOutside: composeOutside,
+                                outsidePlates: outsidePlates, run: run, nonce: nonce, report: report)
+    }
+
+    /// Шесть граней ИИ по эскизам точки → куб. Грани рисуются параллельно; каждая — со своим ключом запроса
+    /// («<вид>:<ключ>:<точка>[-<запуск>]-f<k>»: повтор после обрыва внутри запуска — тот же кадр, бесплатно; `nonce` —
+    /// метка запуска, который начал человек: перерисовка не получает из кэша сервера прежний, отвергнутый кадр).
+    /// `outsidePlates` — вид за окном (грани «плашки» окна) как образец для ИИ. `run` — запуск функции
+    /// (`RenderJobState.begin`): перерисовки граней берутся из его запаса, и другая функция того же дома его не сбросит.
+    /// Эскиз грани отпускается, как только её кадр готов и проверен. Готовый куб сохраняется (`Live360Store.saveV2`).
+    static func render(_ point: Live360Point, sketches: Live360Sketches, key: String, job: RenderJobState, app: AppStore, recipe: RenderRecipe,
+                       composeOutside: Bool, outsidePlates: [UIImage]? = nil, run: RenderRun? = nil, nonce: String? = nil,
+                       report: @escaping (RenderStep?) -> Void) async throws -> Live360Cube {
+        let kind: String
+        switch recipe.feature {
+        case .street360: kind = "street360"
+        case .house360: kind = "house360"
+        default: kind = "live360"
+        }
+        let item = (recipe.feature == .windowPlate ? "plate" : point.id) + (nonce.map { $0.isEmpty ? "" : "-" + $0 } ?? "")
+        var faceRecipe = recipe
+        faceRecipe.fov = faceFOV
+        faceRecipe.aspect = "1:1"
+        faceRecipe.resolution = "2K"
+        // Ход точки — по самой медленной грани (этапы граней на плашке ведёт сам конвейер по ключу запроса).
+        let progress = Live360FaceProgress(report: report)
+        report(.drawing)
+        let results: [Int: LockedRenderResult] = try await withThrowingTaskGroup(of: (Int, LockedRenderResult).self) { group in
+            for k in 0..<6 {
+                // Эскиз грани забирается из точки: дальше его держит только задача грани (и отпускает после проверки).
+                guard let sketch = sketches.take(k) else { throw ClaudeError.api("Не удалось снять 3D для рендера.".tr) }
+                var request = LockedRenderRequest(sketch: sketch, recipe: faceRecipe, facts: point.facts)
+                request.products = point.products
+                // Вид за окном — только грани, где через стекло правда видно улицу (не потолку, полу и глухим стенам).
+                request.outsidePlate = sketch.outsideShare > 0.002 ? outsidePlates.flatMap { $0.indices.contains(k) ? $0[k] : nil } : nil
+                request.requestKey = "\(kind):\(key):\(item)-f\(k)"
+                request.composeOutside = composeOutside
+                request.run = run
+                let sent = request
+                group.addTask { @MainActor in
+                    let result = try await GeometryLockedRender.render(sent, job: job, store: app) { step in progress.step(k, step) }
+                    return (k, result)
+                }
+            }
+            var out: [Int: LockedRenderResult] = [:]
+            for try await (k, result) in group { out[k] = result }
+            return out
+        }
+        guard results.count == 6 else { throw ClaudeError.api("Не удалось нарисовать грани 360°.".tr) }
+        report(.stitching)
+        let ordered = (0..<6).compactMap { results[$0] }
+        let cube = try await assemble(point, images: ordered.map(\.image), depth: sketches.depth, verified: ordered.allSatisfy { $0.verified && !$0.fallback })
+        report(.saving)
+        // Движок — закреплённый за домом (он закрепляется только строго проверенным кадром и снимается, если сервер
+        // его отверг), а не движок первой грани: та могла пройти мягко или запасным движком, и после перезапуска
+        // `restore` закрепил бы движок, который проверку не прошёл или которого на сервере уже нет.
+        let meta = Live360Store.V2Meta(eye: [point.eye.x, point.eye.y, point.eye.z], verified: ordered.map(\.verified), fallback: ordered.map(\.fallback),
+                                       scores: ordered.map(\.score), engine: job.engine, createdAt: Date())
+        Live360Store.saveV2(cube, meta: meta, key: key)
+        report(.done)
+        return cube
+    }
+
+    /// Рендер точки целиком: снимок шести граней (на главном потоке — только SceneKit) и ИИ по ним. `run` и `nonce` —
+    /// как у `render`: запас перерисовок запуска и метка запуска в ключе запроса.
+    static func make(_ point: Live360Point, scene: SCNScene, rig: SketchRig, key: String, job: RenderJobState, app: AppStore, recipe: RenderRecipe,
+                     composeOutside: Bool = false, hidden: [SCNNode] = [], run: RenderRun? = nil, nonce: String? = nil,
+                     report: @escaping (RenderStep?) -> Void) async throws -> Live360Cube {
+        if RenderJobs.isStopped(key) { throw RenderStop.cancelled }
+        report(.snapshot)
+        guard let sketches = await captureSketches(point, scene: scene, rig: rig, hidden: hidden, size: captureSize) else {
+            report(nil)
+            throw ClaudeError.api("Не удалось снять 3D для рендера.".tr)
+        }
+        do {
+            return try await render(point, sketches: sketches, key: key, job: job, app: app, recipe: recipe, composeOutside: composeOutside,
+                                    run: run, nonce: nonce, report: report)
+        } catch {
+            report(nil)
+            throw error
+        }
+    }
+
+    /// Готовый куб точки с диска (оплачен раньше — бесплатно); nil — не весь на месте.
+    static func load(_ id: String, key: String) -> Live360Cube? { Live360Store.loadV2(id, key: key) }
+
+    /// То же, не держа главный поток: ждёт очередь хранилища (и запись только что нарисованной точки) без блокировки.
+    static func loadAsync(_ id: String, key: String) async -> Live360Cube? { await Live360Store.loadV2Async(id, key: key) }
+
+    /// Куб точно из 3D, без ИИ (проверки CI, превью): те же камеры, экспозиция и склейка.
+    static func exact(_ point: Live360Point, scene: SCNScene, rig: SketchRig, hidden: [SCNNode] = []) -> Live360Cube? {
+        exact(point, scene: scene, rig: rig, hidden: hidden, captureSize: captureSize)
+    }
+
+    /// То же с размером эскиза `captureSize` (грань куба — 3/4 его: с поля 100° на 90° без потери чёткости).
+    static func exact(_ point: Live360Point, scene: SCNScene, rig: SketchRig, hidden: [SCNNode] = [], captureSize: Int) -> Live360Cube? {
+        guard let passes = capture(point, scene: scene, rig: rig, hidden: hidden, size: captureSize) else { return nil }
+        let out = max(16, captureSize * 3 / 4)
+        guard let faces = rgbaFaces(passes.map(\.beauty)) else { return nil }
+        let depth = depthPano(passes)
+        return cube(point, faces: faces, size: out, depth: depth, verified: false)
+    }
+
+    /// Склейка не на главном потоке: грани ИИ → куб 90° (1536 px) и панорама; глубина — из проходов эскиза.
+    static func assemble(_ point: Live360Point, images: [UIImage], passes: [SketchPasses], verified: Bool) async throws -> Live360Cube {
+        let depthFaces = passes.map { $0.depth }
+        let depth = await Task.detached(priority: .userInitiated) { Self.depthPano(depthFaces) }.value
+        return try await assemble(point, images: images, depth: depth, verified: verified)
+    }
+
+    /// То же с готовой точной глубиной точки (`Live360Sketches.depth`).
+    static func assemble(_ point: Live360Point, images: [UIImage], depth: [Float], verified: Bool) async throws -> Live360Cube {
+        let size = faceSize, width = panoWidth, fov = faceFOV
+        // Грани и панорама — сразу в картинки (вне главного потока): массивы пикселей склейки не переживают этот шаг.
+        let made: (faces: [UIImage], pano: UIImage)? = await Task.detached(priority: .userInitiated) {
+            guard let faces = Self.rgbaFaces(images) else { return nil }
+            let cube = CubeStitch.stitch(faces, fov: fov, size: size)
+            guard cube.count == 6 else { return nil }
+            let images = cube.compactMap { Self.image($0) }
+            guard images.count == 6, let pano = Self.image(CubeStitch.equirect(cube, width: width)) else { return nil }
+            return (images, pano)
+        }.value
+        guard let made else { throw ClaudeError.api("Не удалось склеить грани 360°.".tr) }
+        return Live360Cube(id: point.id, eye: point.eye, faces: made.faces, pano: made.pano, depth: depth, verified: verified)
+    }
+
+    /// Куб из граней эскиза (синхронно): склейка, панорама, готовая глубина.
+    private static func cube(_ point: Live360Point, faces: [RGBAImage], size: Int, depth: [Float], verified: Bool) -> Live360Cube? {
+        let stitched = CubeStitch.stitch(faces, fov: faceFOV, size: size)
+        let images = stitched.compactMap { image($0) }
+        guard images.count == 6, let pano = image(CubeStitch.equirect(stitched, width: panoWidth)) else { return nil }
+        return Live360Cube(id: point.id, eye: point.eye, faces: images, pano: pano, depth: depth, verified: verified)
+    }
+
+    /// Пиксели граней (все — одного квадратного размера, по самой крупной).
+    nonisolated static func rgbaFaces(_ images: [UIImage]) -> [RGBAImage]? {
+        guard images.count == 6 else { return nil }
+        let side = images.map { Int(max($0.size.width * $0.scale, $0.size.height * $0.scale).rounded()) }.max() ?? 0
+        guard side > 8 else { return nil }
+        var out: [RGBAImage] = []
+        for image in images {
+            guard let pixels = RenderSketch.rgba(image, width: side, height: side) else { return nil }
+            out.append(RGBAImage(width: side, height: side, pixels: pixels))
+        }
+        return out
+    }
+
+    /// Точная глубина точки: панорама 1024 × 512 из глубин шести граней (ближайший пиксель).
+    nonisolated static func depthPano(_ passes: [SketchPasses]) -> [Float] { depthPano(passes.map { $0.depth }) }
+
+    nonisolated static func depthPano(_ maps: [GrayMap?]) -> [Float] {
+        let maps = maps.compactMap { $0 }
+        guard maps.count == 6, let side = maps.first?.width, side > 0, maps.allSatisfy({ $0.width == side && $0.height == side }) else {
+            return [Float](repeating: .infinity, count: depthWidth * depthHeight)
+        }
+        // Глубина эскиза — половинного размера, тексель i = пиксель 2i полного кадра: его центр — (i + 0,25)/размер.
+        return CubeStitch.equirectNearest(maps.map(\.values), faceSize: side, fov: faceFOV, width: depthWidth, sampleOffset: 0.25)
+    }
+
+    nonisolated static func image(_ rgba: RGBAImage) -> UIImage? {
+        Live360.image(rgba: rgba.pixels, width: rgba.width, height: rgba.height).map { UIImage(cgImage: $0) }
+    }
+}
+
+/// Эскизы шести граней точки для рендера: точная глубина точки считается сразу, а эскиз каждой грани забирается
+/// задачей этой грани (`take`) — и отпускается, как только её кадр ИИ готов и проверен (2K‑проходы шести граней —
+/// сотни мегабайт, держать их до конца рендера точки незачем).
+final class Live360Sketches: @unchecked Sendable {
+    private let lock = NSLock()
+    private var faces: [SketchPasses?]
+    /// Точная глубина точки 1024 × 512 (метры) из глубин граней.
+    let depth: [Float]
+
+    private init(faces: [SketchPasses], depth: [Float]) {
+        self.faces = faces.map { Optional($0) }
+        self.depth = depth
+    }
+
+    /// Шесть граней → эскизы точки (глубина — вне главного потока); nil — граней не шесть.
+    static func make(_ passes: [SketchPasses]) async -> Live360Sketches? {
+        guard passes.count == 6 else { return nil }
+        let maps = passes.map(\.depth)
+        let depth = await Task.detached(priority: .userInitiated) { Live360V2.depthPano(maps) }.value
+        return Live360Sketches(faces: passes, depth: depth)
+    }
+
+    /// Эскиз грани `k` — один раз: дальше его держит только тот, кто забрал.
+    func take(_ k: Int) -> SketchPasses? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard faces.indices.contains(k) else { return nil }
+        let sketch = faces[k]
+        faces[k] = nil
+        return sketch
+    }
+}
+
+/// Ход шести граней точки: на экран — этап самой медленной грани (не прыгает назад).
+@MainActor private final class Live360FaceProgress {
+    private var stages = [Double](repeating: 0, count: 6)
+    private var shown: RenderStep? = .drawing
+    private let report: (RenderStep?) -> Void
+
+    init(report: @escaping (RenderStep?) -> Void) { self.report = report }
+
+    func step(_ face: Int, _ step: RenderStep?) {
+        guard let step, stages.indices.contains(face) else { return }
+        stages[face] = max(stages[face], step == .done ? 1 : step.fraction)
+        let slowest = stages.min() ?? 0
+        let order: [RenderStep] = [.drawing, .checking]
+        let pick = order.last { $0.fraction <= slowest + 1e-9 } ?? .drawing
+        if pick != shown { shown = pick; report(pick) }
+    }
+}
+
+// MARK: - Хранение v2: в той же папке Live360/<ключ>/ (удаление объекта и платный архив работают как раньше)
+
+extension Live360Store {
+    /// Что известно о точке: проверена ли каждая грань, не заменена ли точным 3D, оценки, движок, когда нарисована.
+    struct V2Meta: Codable {
+        var v: Int = 2
+        var eye: [Float]
+        var verified: [Bool]
+        var fallback: [Bool]
+        var scores: [RenderScore?]
+        var engine: String?
+        var createdAt: Date
+    }
+
+    private static func v2(_ dir: URL, _ id: String, _ suffix: String) -> URL { dir.appendingPathComponent("v2-\(id)-\(suffix)") }
+    private static func v2Files(_ dir: URL, _ id: String) -> [URL] {
+        (0..<6).map { v2(dir, id, "face\($0).jpg") } + [v2(dir, id, "pano.jpg"), v2(dir, id, "depth.bin"), v2(dir, id, "meta.json")]
+    }
+
+    /// Сохранить куб точки (по очереди, не на главном потоке); описание пишется последним — по нему точка «готова».
+    static func saveV2(_ cube: Live360Cube, meta: V2Meta, key: String) {
+        queue.async {
+            let dir = folder(key)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            for (k, face) in cube.faces.enumerated() {
+                try? face.jpegData(compressionQuality: 0.9)?.write(to: v2(dir, cube.id, "face\(k).jpg"), options: .atomic)
+            }
+            try? cube.pano.jpegData(compressionQuality: 0.9)?.write(to: v2(dir, cube.id, "pano.jpg"), options: .atomic)
+            try? cube.depth.withUnsafeBytes { Data($0) }.write(to: v2(dir, cube.id, "depth.bin"), options: .atomic)
+            try? JSONEncoder().encode(meta).write(to: v2(dir, cube.id, "meta.json"), options: .atomic)
+            DataLedger.record(.live360, key: key)
+        }
+    }
+
+    /// Куб точки; nil — хоть одного файла нет (или он не читается).
+    static func loadV2(_ id: String, key: String) -> Live360Cube? {
+        queue.sync { readV2(id, key: key) }
+    }
+
+    /// То же, не блокируя вызывающий поток: чтение — в очереди хранилища после всех записей, поставленных раньше
+    /// (вернулся куб — сохранение этой точки уже закончено).
+    static func loadV2Async(_ id: String, key: String) async -> Live360Cube? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Live360Cube?, Never>) in
+            queue.async { continuation.resume(returning: readV2(id, key: key)) }
+        }
+    }
+
+    /// Чтение куба точки с диска (только внутри `queue`).
+    private static func readV2(_ id: String, key: String) -> Live360Cube? {
+        let dir = folder(key)
+        guard v2Files(dir, id).allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }),
+              let meta = (try? Data(contentsOf: v2(dir, id, "meta.json"))).flatMap({ try? JSONDecoder().decode(V2Meta.self, from: $0) }),
+              meta.eye.count == 3 else { return nil }
+        let faces = (0..<6).compactMap { UIImage(contentsOfFile: v2(dir, id, "face\($0).jpg").path) }
+        guard faces.count == 6, let pano = UIImage(contentsOfFile: v2(dir, id, "pano.jpg").path),
+              let data = try? Data(contentsOf: v2(dir, id, "depth.bin")),
+              data.count == Live360V2.depthWidth * Live360V2.depthHeight * 4 else { return nil }
+        let depth = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        let verified = !meta.verified.isEmpty && meta.verified.allSatisfy { $0 } && !meta.fallback.contains(true)
+        return Live360Cube(id: id, eye: SIMD3<Float>(meta.eye[0], meta.eye[1], meta.eye[2]), faces: faces, pano: pano, depth: depth, verified: verified)
+    }
+
+    /// Все файлы точки на месте (без чтения картинок).
+    static func hasV2(_ id: String, key: String) -> Bool {
+        queue.sync { v2Files(folder(key), id).allSatisfy { FileManager.default.fileExists(atPath: $0.path) } }
+    }
+
+    static func metaV2(_ id: String, key: String) -> V2Meta? {
+        queue.sync {
+            (try? Data(contentsOf: v2(folder(key), id, "meta.json"))).flatMap { try? JSONDecoder().decode(V2Meta.self, from: $0) }
+        }
+    }
+
+    /// Одна грань сохранённой точки (опорный кадр для ИИ после перезапуска).
+    static func faceV2(_ id: String, face: Int, key: String) -> UIImage? {
+        queue.sync { UIImage(contentsOfFile: v2(folder(key), id, "face\(face).jpg").path) }
+    }
+
+    /// Точки v2, у которых есть описание (готовые), — по именам файлов.
+    static func idsV2(key: String) -> [String] {
+        queue.sync {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder(key).path)) ?? []
+            return names.compactMap { name -> String? in
+                guard name.hasPrefix("v2-"), name.hasSuffix("-meta.json") else { return nil }
+                return String(name.dropFirst(3).dropLast("-meta.json".count))
+            }.sorted()
+        }
+    }
+
+    /// Граф переходов точек этого рендера (v2-graph.json).
+    static func saveGraph(_ graph: CaptureGraph, key: String) {
+        queue.async {
+            let dir = folder(key)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? JSONEncoder().encode(graph).write(to: dir.appendingPathComponent("v2-graph.json"), options: .atomic)
+        }
+    }
+
+    static func loadGraph(key: String) -> CaptureGraph? {
+        queue.sync {
+            (try? Data(contentsOf: folder(key).appendingPathComponent("v2-graph.json"))).flatMap { try? JSONDecoder().decode(CaptureGraph.self, from: $0) }
+        }
+    }
+
+    /// Есть ли старый (v1) рендер точки — панорама 21:9.
+    static func hasV1(key: String, spot: Int) -> Bool {
+        queue.sync { FileManager.default.fileExists(atPath: folder(key).appendingPathComponent("\(spot)-pano.jpg").path) }
     }
 }

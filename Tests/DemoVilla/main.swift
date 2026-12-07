@@ -37,6 +37,27 @@ for plan in rooms {
     check(back.proposals.first?.furniture == proposal.furniture, "\(plan.name): мебель сдвинулась при чтении")
 }
 
+// Вид из окна: на стекле ничего не висит (бра, зеркало, полотенцесушитель, ТВ), а вплотную к окну не стоит ничего
+// выше подоконника (изголовье кровати — 1,2 м, стол, шкаф). Растения и кресла в полуметре от окна в пол — можно.
+for plan in rooms {
+    let furniture = plan.proposals.last?.placed(in: plan).furniture ?? []
+    for window in plan.windows {
+        let sill = window.elevation ?? 0.85
+        let u = (window.end - window.start) * (1 / max(1e-9, window.length))
+        let n = PlanPoint(x: -u.y, y: u.x)
+        for item in furniture where !item.isFlat {
+            let corners = item.footprint.corners
+            let along = corners.map { ($0 - window.start).dot(u) }
+            let off = corners.map { abs(($0 - window.start).dot(n)) }
+            let overlap = min(along.max() ?? 0, window.length) - max(along.min() ?? 0, 0)
+            guard overlap > 0.05, (off.min() ?? 1) < 0.06 else { continue }
+            let onWall = ["sconce", "mirror", "towel", "tv"].contains(item.model)
+            let top = item.model == "bed" ? max(1.2, item.estimatedHeight) : item.estimatedHeight
+            check(!onWall && top <= sill + 0.02, "\(plan.name): «\(item.name)» перед стеклом окна (верх \(r2(top)) м, подоконник \(r2(sill)) м)")
+        }
+    }
+}
+
 // Дом не поворачивается: раскладка = контур − сдвиг, и для всего дома, и для каждого этажа.
 func unturned(_ layout: ApartmentLayout, _ source: [FloorPlan], _ label: String) {
     let minX = source.map(\.bounds.minX).min()!, minY = source.map(\.bounds.minY).min()!
@@ -94,6 +115,48 @@ check(ground.rooms.indices.filter { ground.entrance(of: $0) != nil }.map { groun
 let poses = DemoVilla.tourPoses(ground)
 check(poses.count == 8 && ground.rooms[poses[0].room].name == "Холл", "ракурсы примера: \(poses.count)")
 for item in poses { check(ground.rooms[item.room].plan.contains(item.pose.point) && ground.clearance(item.pose.point) >= WalkMap.radius * 0.85, "ракурс вне комнаты: \(ground.rooms[item.room].name)") }
+
+// Проёма лестницы «ковром» больше нет: он — настоящая дыра в перекрытии.
+check(!rooms.contains { $0.proposals.contains { $0.furniture.contains { $0.name.hasPrefix("Проём лестниц") } } }, "«Проём лестницы» остался")
+
+// Обжитой дом (LivedIn): одно зерно — одни и те же мелочи; всё в комнате и на мебели (картины — на стене),
+// ничего перед дверями; в гостиной от 2 до 14 мелочей.
+for level in [0, 1] {
+    let map = DemoVilla.walkMap(level: level)
+    for room in map.rooms {
+        let plan = room.plan
+        let furniture = plan.proposals.last.map { $0.placed(in: plan).furniture } ?? []
+        let seed = LivedIn.seed(for: plan)
+        check(seed == LivedIn.seed(for: plan), "\(room.name): зерно меняется")
+        let items = LivedIn.items(plan: plan, furniture: furniture, seed: seed)
+        check(items == LivedIn.items(plan: plan, furniture: furniture, seed: seed), "\(room.name): мелочи меняются от раза к разу")
+        check(items.count <= LivedIn.perRoom, "\(room.name): мелочей \(items.count)")
+        for item in items {
+            let p = PlanPoint(x: item.x, y: item.y)
+            check(plan.contains(p), "\(room.name): «\(item.kind.rawValue)» вне комнаты")
+            check(item.width > 0 && item.depth > 0 && item.height > 0 && item.base > 0.02, "\(room.name): «\(item.kind.rawValue)» на полу или без размера")
+            check(item.color.hasPrefix("#") && item.color.count == 7, "\(room.name): цвет \(item.color)")
+            if item.kind != .frame {
+                check(furniture.contains { $0.covers(p, margin: 0.001) && !$0.isFlat }, "\(room.name): «\(item.kind.rawValue)» не на мебели")
+            }
+            for door in plan.doors {
+                let m = (door.start + door.end) * 0.5, u = (door.end - door.start) * (1 / max(1e-9, door.length))
+                var n = PlanPoint(x: -u.y, y: u.x)
+                if !plan.contains(m + n * 0.3) { n = n * -1 }
+                let along = (p - m).dot(u), depth = (p - m).dot(n)
+                check(!(abs(along) <= door.length / 2 && depth >= 0 && depth <= LivedIn.doorClear), "\(room.name): «\(item.kind.rawValue)» перед дверью")
+            }
+        }
+        if room.name == "Гостиная" {
+            check(items.count >= 2 && items.count <= 14, "гостиная: мелочей \(items.count)")
+            check(items.contains { $0.kind == .cushion } && items.contains { $0.kind == .books }, "гостиная: нет подушек или книг")
+        }
+        if room.name == "Гараж" { check(items.isEmpty, "гараж: мелочи не нужны") }
+    }
+}
+let otherSeed = LivedIn.seed(for: rooms[1])
+check(otherSeed != LivedIn.seed(for: rooms[0]), "зёрна комнат совпали")
+check(LivedIn.shelves(height: 2.6).count == 8 && abs(LivedIn.shelves(height: 2.6).last! - 2.6) < 1e-9, "полки стеллажа \(LivedIn.shelves(height: 2.6))")
 
 // Площадь и смета.
 let area = rooms.reduce(0) { $0 + $1.area }

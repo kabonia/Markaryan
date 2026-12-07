@@ -93,11 +93,12 @@ struct RenderClock {
 // MARK: - Ключ задачи: связывает запросы ИИ с плашкой задачи (ход, «Остановить»)
 
 /// Запросы рендера несут ключ задачи («live360:<ключ>:<точка>:pano», «walk:<ключ>:<кадр>», «house:<ключ>:<ракурс>»),
-/// плашка задачи — номер «<вид>-<ключ>» («live360-…», «street360-…», «house360-…», «walk-…», «housephotos-…», «render-…»).
+/// плашка задачи — номер «<вид>-<ключ>» («live360-…», «street360-…», «house360-…», «walk-…», «housephotos-…», «render-…»,
+/// «design-…» — дизайн‑презентация: её кадры тоже идут через общий конвейер рендера с ключом задачи).
 /// По общему <ключу> этап кадра попадает на нужную плашку, а «Остановить» на плашке останавливает его запросы.
 enum RenderJobKey {
     /// Задачи, все запросы которых несут ключ задачи, — их можно остановить с плашки.
-    static let stoppableKinds: Set<String> = ["live360", "street360", "house360", "walk", "housephotos", "render"]
+    static let stoppableKinds: Set<String> = ["live360", "street360", "house360", "walk", "housephotos", "render", "design"]
 
     static func job(requestKey: String) -> String? {
         let parts = requestKey.split(separator: ":", omittingEmptySubsequences: false)
@@ -105,12 +106,24 @@ enum RenderJobKey {
         return String(parts[1])
     }
 
-    /// Кадр или точка внутри задачи («3», «2-pano» → «2»).
+    /// Кадр или точка внутри задачи — третья часть ключа целиком («3», «3-9F2A1C» с меткой запуска, «2» у «…:2:pano»).
     static func item(requestKey: String) -> String? {
         let parts = requestKey.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count >= 3, !parts[2].isEmpty else { return nil }
         return String(parts[2])
     }
+
+    /// Номер кадра в части ключа: ведущие цифры («3», «3-9F2A1C» → 3; «front» → nil).
+    static func index(item: String) -> Int? {
+        let digits = item.prefix { $0.isASCII && $0.isNumber }
+        guard !digits.isEmpty, digits.count == item.count || item[digits.endIndex] == "-" else { return nil }
+        return Int(digits)
+    }
+
+    /// Метка запуска «-XXXXXX» к части кадра в ключе: каждая постройка, перестройка и «Перерисовать», начатые
+    /// человеком, получают свежий ключ — кэш сервера (3 ч) не вернёт прежний кадр. Повторы внутри запуска
+    /// (суффиксы «:aN») ключ не меняют.
+    static func nonce() -> String { "-" + String(UUID().uuidString.prefix(6)) }
 
     static func kind(taskID: String) -> String? {
         guard let dash = taskID.firstIndex(of: "-") else { return nil }
@@ -132,6 +145,9 @@ enum RenderJobKey {
 
 enum RenderStep: Int, Equatable {
     case snapshot, drawing, waiting, retrying, floor, saving, done
+    /// Конвейер рендера с проверкой геометрии (`GeometryLockedRender`): проверка кадра, перерисовка точнее,
+    /// склейка граней 360°. Добавлены после `.done`, чтобы прежние номера этапов не менялись.
+    case checking, fixing, stitching
 
     /// Доля кадра, сделанная к началу этапа.
     var fraction: Double {
@@ -141,6 +157,9 @@ enum RenderStep: Int, Equatable {
         case .floor: return 0.8
         case .saving: return 0.95
         case .done: return 1
+        case .checking: return 0.7
+        case .fixing: return 0.3
+        case .stitching: return 0.88
         }
     }
 
@@ -154,6 +173,9 @@ enum RenderStep: Int, Equatable {
         case .floor: return "Дорисовываем пол"
         case .saving: return "Сохраняем"
         case .done: return "Готово"
+        case .checking: return "Проверяем геометрию"
+        case .fixing: return "Перерисовываем точнее"
+        case .stitching: return "Склеиваем 360°"
         }
     }
 }

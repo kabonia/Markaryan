@@ -162,9 +162,11 @@ struct AICapabilities: Decodable {
     /// Models the user may pick on the «Дизайн» step (empty — an older server or no OpenRouter: it chooses itself).
     var designModels: [AIModelInfo] = []
     var renderModels: [ImageEngine] = []
+    /// Версия рецептов рендера на сервере (0 — сервер не знает рецептов: просьба уходит готовым текстом).
+    var recipe = 0
 
     init() {}
-    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels }
+    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe }
     /// Lenient: an older server without some fields still works.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -176,6 +178,7 @@ struct AICapabilities: Decodable {
         providers = (try? c.decode([String].self, forKey: .providers)) ?? []
         designModels = (try? c.decode([AIModelInfo].self, forKey: .designModels)) ?? []
         renderModels = (try? c.decode([ImageEngine].self, forKey: .renderModels)) ?? []
+        recipe = (try? c.decodeIfPresent(Int.self, forKey: .recipe)) ?? 0
     }
 }
 
@@ -254,7 +257,7 @@ struct ServerAIClient: AIEngine {
         status == 401 && ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["attest"] as? Bool == true
     }
 
-    private func post(_ path: String, _ body: [String: Any], timeout: TimeInterval = 200, renewed: Bool = false) async throws -> [String: Any] {
+    private func post(_ path: String, _ body: [String: Any], timeout: TimeInterval = 200, renewed: Bool = false, pinnedEngine: Bool = false) async throws -> [String: Any] {
         let data: Data
         let status: Int
         if let title = Self.backgroundTitle(path) {
@@ -268,9 +271,16 @@ struct ServerAIClient: AIEngine {
             data = received; status = (response as? HTTPURLResponse)?.statusCode ?? 0
         }
         if !renewed, Self.needsAttest(data, status: status), await AppIntegrity.renew() {
-            return try await post(path, body, timeout: timeout, renewed: true)
+            return try await post(path, body, timeout: timeout, renewed: true, pinnedEngine: pinnedEngine)
         }
-        guard (200...299).contains(status) else { throw Self.failure(data, status: status) }
+        guard (200...299).contains(status) else {
+            // Закреплённый движок не подошёл (сервер его не знает, выключил или отверг запрос) — конвейер рендера
+            // снимет закрепление и повторит ту же попытку движками сервера по порядку.
+            if pinnedEngine, Self.engineRejected(data, status: status) {
+                throw RenderEngineRejected(message: AIErrorText.server(data, status: status), transient: status == 408 || status >= 500)
+            }
+            throw Self.failure(data, status: status)
+        }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ClaudeError.badResponse }
         return json
     }
@@ -350,12 +360,12 @@ struct ServerAIClient: AIEngine {
         let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
         let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        // 0,88: эскиз 3D — ровные заливки, на глаз без разницы с 0,92, а файл на четверть меньше (быстрее по мобильной сети).
-        guard let jpeg = resized.jpegData(compressionQuality: 0.88) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        // 0,85: эскиз 3D — ровные заливки, на глаз без разницы с 0,92, а файл заметно меньше (быстрее по мобильной сети).
+        guard let jpeg = resized.jpegData(compressionQuality: 0.85) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
         let shape = Self.shape(of: image)
         var body: [String: Any] = ["image": jpeg.base64EncodedString(), "prompt": prompt + MaterialReference.prompt(references), "engine": engine, "size": shape.size, "aspectRatio": shape.ratio]
-        // The client's own materials and products go as extra reference pictures after the scene.
-        let samples = references.filter(\.ready).compactMap { $0.jpeg?.base64EncodedString() }
+        // The client's own materials and products go as extra reference pictures after the scene (≤ 1024 px, quality 0.8).
+        let samples = references.filter(\.ready).compactMap { Self.jpeg($0.image, maxSide: 1024, quality: 0.8)?.base64EncodedString() }
         if !samples.isEmpty { body["references"] = samples }
         if let prefer { body["prefer"] = prefer }
         // Ключ задачи (кадр прогулки, ракурс дома): ответ потерялся — повтор сервер отдаёт готовым и бесплатно.
@@ -374,16 +384,159 @@ struct ServerAIClient: AIEngine {
         let size = CGSize(width: max(1, (image.size.width * image.scale * scale).rounded()), height: max(1, (image.size.height * image.scale * scale).rounded()))
         let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        guard let jpeg = resized.jpegData(compressionQuality: 0.86) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        // Панорама 21:9 остаётся 3072 px по ширине (это 1317 px по высоте — меньше нельзя без потери деталей), качество 0,85.
+        guard let jpeg = resized.jpegData(compressionQuality: 0.85) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
         var body: [String: Any] = ["image": jpeg.base64EncodedString(), "prompt": prompt + MaterialReference.prompt(references), "engine": "auto",
                                    "size": "3072x1317", "aspectRatio": "21:9", "resolution": "4K"]
-        let samples = references.filter(\.ready).compactMap { $0.jpeg?.base64EncodedString() }
+        let samples = references.filter(\.ready).compactMap { Self.jpeg($0.image, maxSide: 1024, quality: 0.8)?.base64EncodedString() }
         if !samples.isEmpty { body["references"] = samples }
         if let requestKey { body["requestKey"] = requestKey }
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? "auto"
         return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+    }
+
+    /// Ответ сервера об ошибке закреплённого движка: HTTP 400, текст ошибки про движок (engine/model) или сбой
+    /// самого движка — 408 и 5xx (недоступен, не вернул картинку, не успел за срок): с «auto» сервер подстраховал бы
+    /// другим движком. Оплата (402), вход (401) и очередь (429) — не про движок.
+    private static func engineRejected(_ data: Data, status: Int) -> Bool {
+        if status == 400 { return true }
+        guard status != 402, status != 401, status != 429 else { return false }
+        if status == 408 || status >= 500 { return true }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let text = ((json?["error"] as? String) ?? "").lowercased()
+        return text.contains("engine") || text.contains("model") || text.contains("движ")
+    }
+
+    /// Рендер по рецепту (конвейер `GeometryLockedRender`): точный эскиз + картинки‑образцы с ролями, правила
+    /// собирает сервер по рецепту; без рецептов на сервере работает `prompt` — те же правила готовым текстом.
+    /// `engine`: "auto" — движки сервера по порядку; id — только этот движок (закреплённый для дома, без подстраховки).
+    /// `seed` уходит моделям, которые его понимают, — кадры одного дома выходят в одной манере.
+    func editRecipe(_ image: UIImage, recipe: RenderRecipe, facts: String, references: [(role: RenderRole, image: UIImage)],
+                    products: [MaterialReference], engine: String, seed: Int?, requestKey: String?) async throws -> RenderedImage {
+        let low = recipe.resolution.uppercased() == "1K"
+        // Сжатие картинок — не на главном потоке (2048 px эскиз и до 8 образцов).
+        let goods = products.filter(\.ready).map { (id: $0.id, image: $0.image) }
+        let prepared = await Task.detached(priority: .userInitiated) {
+            Self.recipeImages(image, low: low, references: references, products: goods)
+        }.value
+        guard let prepared else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        let usedRoles = prepared.roles
+        let usedProducts: [(item: MaterialReference, data: Data)] = prepared.products.compactMap { pair in
+            guard let item = products.first(where: { $0.id == pair.id }) else { return nil }
+            return (item: item, data: pair.data)
+        }
+        var sent = recipe
+        sent.roles = usedRoles.map { $0.role } + usedProducts.map { _ in RenderRole.product }
+        // Товары клиента — обязательный блок: идёт перед фактами сцены (сервер обрезает факты до 6000 знаков, а обрезать
+        // надо описание сцены, не товары). Номера картинок совпадают с серверными: пустые образцы, которые сервер
+        // выбросил бы, отброшены ещё здесь (`recipeImages`).
+        let productText = Self.productPrompt(usedProducts.map { $0.item }, firstImage: usedRoles.count + 2)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // Запас 100 знаков: сервер считает длину в UTF‑16 и чистит пробелы.
+        let room = max(0, Self.maxFacts - 100 - productText.utf16.count)
+        let sceneFacts = facts.count > room ? String(facts.prefix(room)) : facts
+        let combinedFacts = productText.isEmpty ? sceneFacts : productText + "\n\n" + sceneFacts
+        var body: [String: Any] = [
+            "image": prepared.sketch.base64EncodedString(),
+            "prompt": sent.fallbackPrompt(facts: combinedFacts),
+            "facts": combinedFacts,
+            "recipe": sent.json,
+            "engine": engine,
+            "size": Self.recipeSize(aspect: recipe.aspect, low: low),
+            "aspectRatio": recipe.aspect,
+            "resolution": recipe.resolution,
+        ]
+        let samples = usedRoles.map { $0.data.base64EncodedString() } + usedProducts.map { $0.data.base64EncodedString() }
+        if !samples.isEmpty { body["references"] = samples }
+        if let seed { body["seed"] = max(0, min(2_147_483_647, seed)) }
+        if let requestKey { body["requestKey"] = requestKey }
+        let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout, pinnedEngine: engine != "auto")
+        guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
+        let id = json["engine"] as? String ?? engine
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+    }
+
+    /// Предел фактов сцены на сервере (`MAX_FACTS` в render-rules.js).
+    static let maxFacts = 6_000
+    /// Запрос с картинками целиком (base64) — не больше ~12 МБ: nginx сервера принимает до 40 МБ, но по мобильной сети
+    /// большой запрос долго уходит и чаще рвётся.
+    static let maxRequestBytes = 12_000_000
+    /// Сервер выбрасывает образец короче 1000 знаков base64 (пустой или битый).
+    static let minSampleBase64 = 1_000
+
+    /// Картинки запроса по рецепту: картинка 1 (эскиз) — до 2048 px (1K — до 1024) с качеством 0,85, образцы
+    /// с ролями и товары — до 1536 px с качеством 0,8. Не больше 8 образцов: роли по порядку, потом товары.
+    /// Не влезает в `maxRequestBytes` — образцы сжимаются сильнее (1024 px, 0,7), потом лишние с конца отбрасываются.
+    static func recipeImages(_ image: UIImage, low: Bool, references: [(role: RenderRole, image: UIImage)],
+                             products: [(id: UUID, image: UIImage)])
+        -> (sketch: Data, roles: [(role: RenderRole, data: Data)], products: [(id: UUID, data: Data)])? {
+        guard let sketch = jpeg(image, maxSide: low ? 1024 : 2048, quality: 0.85) else { return nil }
+        func encode(maxSide: CGFloat, quality: CGFloat) -> (roles: [(role: RenderRole, data: Data)], products: [(id: UUID, data: Data)]) {
+            func usable(_ data: Data?) -> Data? {
+                guard let data, (data.count + 2) / 3 * 4 > minSampleBase64 else { return nil }
+                return data
+            }
+            let roles = Array(references.compactMap { item in usable(jpeg(item.image, maxSide: maxSide, quality: quality)).map { (role: item.role, data: $0) } }.prefix(8))
+            let goods = Array(products.compactMap { item in usable(jpeg(item.image, maxSide: min(maxSide, 1024), quality: quality)).map { (id: item.id, data: $0) } }
+                .prefix(max(0, 8 - roles.count)))
+            return (roles, goods)
+        }
+        func size(_ roles: [(role: RenderRole, data: Data)], _ goods: [(id: UUID, data: Data)]) -> Int {
+            // base64 — 4/3 размера, плюс запас на текст правил, рецепт и JSON.
+            ((sketch.count + roles.reduce(0) { $0 + $1.data.count } + goods.reduce(0) { $0 + $1.data.count }) + 2) / 3 * 4 + 60_000
+        }
+        var (roles, goods) = encode(maxSide: 1536, quality: 0.8)
+        if size(roles, goods) > maxRequestBytes {
+            let smaller = encode(maxSide: 1024, quality: 0.7)
+            roles = smaller.roles
+            goods = smaller.products
+        }
+        while size(roles, goods) > maxRequestBytes, !goods.isEmpty || !roles.isEmpty {
+            if !goods.isEmpty { goods.removeLast() } else { roles.removeLast() }
+        }
+        return (sketch, roles, goods)
+    }
+
+    /// Товары и материалы клиента — как `MaterialReference.prompt`, но с номерами картинок после образцов с ролями
+    /// (картинка 1 — эскиз, дальше линии, вид снаружи, якорь, потом товары).
+    static func productPrompt(_ list: [MaterialReference], firstImage: Int) -> String {
+        guard !list.isEmpty else { return "" }
+        let lines = list.enumerated().map { index, item in
+            var line = "Image \(firstImage + index) shows a real product/material chosen by the client: \(item.english.isEmpty ? item.title : item.english). Use exactly this item for: \(item.placement?.en ?? "the most suitable place")."
+            if let method = item.method { line += " Installation / layout: \(method.en)." }
+            if !item.noteEnglish.isEmpty { line += " Client's note: \(item.noteEnglish)." }
+            return line
+        }
+        return "\n\nCLIENT'S OWN MATERIALS — mandatory. Product images are only samples of materials and products: never copy their background or framing. "
+            + lines.joined(separator: " ")
+            + " Reproduce each sample's exact colour, pattern, texture, finish and design at a realistic scale; keep the geometry, walls, windows and camera exactly as in image 1."
+    }
+
+    /// Размер ответа по соотношению сторон рецепта (2K; для 1K — вдвое меньше).
+    static func recipeSize(aspect: String, low: Bool = false) -> String {
+        let size: (Int, Int)
+        switch aspect {
+        case "16:9": size = (2048, 1152)
+        case "9:16": size = (1152, 2048)
+        case "4:3": size = (2048, 1536)
+        case "3:4": size = (1536, 2048)
+        case "3:2": size = (2048, 1365)
+        case "2:3": size = (1365, 2048)
+        default: size = (2048, 2048)
+        }
+        return low ? "\(size.0 / 2)x\(size.1 / 2)" : "\(size.0)x\(size.1)"
+    }
+
+    /// JPEG с длинной стороной не больше `maxSide` (по пикселям картинки).
+    static func jpeg(_ image: UIImage, maxSide: CGFloat, quality: CGFloat) -> Data? {
+        let pixelW = image.size.width * image.scale, pixelH = image.size.height * image.scale
+        let scale = min(1, maxSide / max(pixelW, pixelH, 1))
+        let size = CGSize(width: max(1, (pixelW * scale).rounded()), height: max(1, (pixelH * scale).rounded()))
+        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1; format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+            .jpegData(compressionQuality: quality)
     }
 
     /// Nearest standard aspect ratio of the picture and the matching output size (multiples of 16).
@@ -404,6 +557,15 @@ struct ServerAIClient: AIEngine {
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         return result
     }
+}
+
+/// Закреплённый за домом движок отверг запрос рендера по рецепту (HTTP 400, ошибка про движок, 408 или 5xx):
+/// `GeometryLockedRender` повторяет попытку движками сервера по порядку; отказ насовсем снимает закрепление дома.
+struct RenderEngineRejected: LocalizedError {
+    let message: String
+    /// Временный сбой движка (408, 5xx): закрепление дома остаётся, только этот кадр идёт с подстраховкой.
+    var transient = false
+    var errorDescription: String? { message }
 }
 
 // MARK: - Кадр рендера: срок, остановка, повтор, возврат из фона, этапы на плашке задачи
@@ -439,7 +601,8 @@ final class RenderContext: @unchecked Sendable {
         guard let requestKey else { return }
         if job == nil { job = RenderJobKey.job(requestKey: requestKey) }
         if item == nil { item = RenderJobKey.item(requestKey: requestKey) }
-        if title.isEmpty, let item, let index = Int(item) { title = String(format: "Кадр %lld".tr, index + 1) }
+        // Номер кадра — ведущие цифры: метка запуска («3-9F2A1C») название кадра не теряет.
+        if title.isEmpty, let item, let index = RenderJobKey.index(item: item) { title = String(format: "Кадр %lld".tr, index + 1) }
     }
 }
 

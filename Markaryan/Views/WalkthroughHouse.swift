@@ -27,8 +27,17 @@ struct WalkHouse {
         }
         let filled = built.filter { !$0.map.rooms.isEmpty }
         guard filled.count > 1 else { return nil }
-        floors = filled
-        stack = HouseStack(rooms: filled.flatMap { floor in floor.map.rooms.map { (level: floor.level, plan: $0.plan) } })
+        let stack = HouseStack(rooms: filled.flatMap { floor in floor.map.rooms.map { (level: floor.level, plan: $0.plan) } })
+        self.stack = stack
+        // Ограждение проёма над лестницей на верхнем этаже — сквозь него не пройти (вниз — только по маршу).
+        floors = filled.map { floor in
+            let rails = stack.stairs.filter { $0.upper == floor.level }.flatMap { stack.rails($0) }
+            let segments = rails.flatMap { line in zip(line, line.dropFirst()).map { ($0, $1) } }
+            guard !segments.isEmpty else { return floor }
+            var map = floor.map
+            map.addBlockers(segments)
+            return Floor(level: floor.level, map: map, bodies: floor.bodies)
+        }
     }
 
     func floor(_ level: Int) -> Floor? { floors.first { $0.level == level } }
@@ -69,9 +78,11 @@ struct WalkHouse {
     func shell(_ floor: Floor, offset: Double) -> SCNNode {
         let node = SCNNode()
         node.name = "walkFloor-\(floor.level)"
+        let roomCuts = self.cuts(level: floor.level)
         for (index, room) in floor.map.rooms.enumerated() {
             let body = floor.bodies.indices.contains(index) ? floor.bodies[index] : nil
-            let built = Room3DBuilder.scene(plan: room.plan, proposal: room.plan.proposals.last, mode: .interior, body: body)
+            let built = Room3DBuilder.scene(plan: room.plan, proposal: room.plan.proposals.last, mode: .interior, walk: true, body: body,
+                                            cuts: roomCuts[index] ?? RoomCuts(), livedIn: true)
             let group = SCNNode()
             for child in built.rootNode.childNodes where child.camera == nil && child.light == nil {
                 child.removeFromParentNode()
@@ -87,8 +98,126 @@ struct WalkHouse {
     /// Фасады всех этажей, плоские кровли и участок у входа первого этажа (nil — входа наружу нет).
     @MainActor func exterior() -> WalkExteriorBuilder.Built? {
         guard let ground = floors.first, let site = WalkSite(map: ground.map) else { return nil }
-        let upper = floors.dropFirst().map { WalkExteriorBuilder.Level(map: $0.map, bodies: $0.bodies, base: stack.elevation($0.level)) }
-        return WalkExteriorBuilder.build(map: ground.map, bodies: ground.bodies, site: site, upper: Array(upper))
+        // Проёмы лестниц — и в кровле‑перекрытии фасада, и в штукатурке низа этажа выше: колодец открыт насквозь.
+        let upper = floors.dropFirst().map {
+            WalkExteriorBuilder.Level(map: $0.map, bodies: $0.bodies, base: stack.elevation($0.level),
+                                      ceilingWells: stack.wells(onCeilingOf: $0.level), floorWells: stack.wells(onFloorOf: $0.level))
+        }
+        return WalkExteriorBuilder.build(map: ground.map, bodies: ground.bodies, site: site, upper: Array(upper),
+                                         groundWells: stack.wells(onCeilingOf: ground.level))
+    }
+}
+
+extension WalkHouse {
+    /// Разрезы перекрытий для каждой комнаты этажа (ключ — номер комнаты в `floor(level).map`; есть у каждой комнаты):
+    /// проём в потолке над лестницей, что поднимается с этажа, проём в полу над лестницей, что пришла снизу,
+    /// подъём марша до пола этажа выше и ограждение проёма — у комнаты, где лежит середина его звена.
+    func cuts(level: Int) -> [Int: RoomCuts] {
+        guard let floor = self.floor(level) else { return [:] }
+        let rooms = floor.map.rooms
+        var out: [Int: RoomCuts] = [:]
+        for index in rooms.indices { out[index] = RoomCuts() }
+        func outline(_ index: Int) -> [PlanPoint] {
+            let plan = rooms[index].plan
+            if plan.floorPolygon.count >= 3 { return plan.floorPolygon }
+            let b = plan.bounds
+            return [PlanPoint(x: b.minX, y: b.minY), PlanPoint(x: b.maxX, y: b.minY), PlanPoint(x: b.maxX, y: b.maxY), PlanPoint(x: b.minX, y: b.maxY)]
+        }
+        func touches(_ index: Int, _ well: [PlanPoint]) -> Bool { !HouseStack.clip(outline(index), to: well).isEmpty }
+        // Лестница поднимается с этого этажа: проём в потолке и подъём марша.
+        for stair in stack.stairs where stair.lower == level {
+            let well = stack.well(stair)
+            let storey = stack.storey(stair)
+            for index in rooms.indices where touches(index, well) || PlanMath.contains(outline(index), stair.center) {
+                var room = out[index] ?? RoomCuts()
+                if touches(index, well) { room.ceilingHoles.append(well) }
+                room.storey = max(room.storey ?? 0, storey)
+                out[index] = room
+            }
+        }
+        // Лестница пришла снизу: проём в полу и ограждение вокруг него.
+        for stair in stack.stairs where stair.upper == level {
+            let well = stack.well(stair)
+            for index in rooms.indices where touches(index, well) {
+                out[index, default: RoomCuts()].floorHoles.append(well)
+            }
+            let center = Room3DBuilder.centroid(well)
+            for line in stack.rails(stair) {
+                for (a, b) in zip(line, line.dropFirst()) {
+                    let mid = (a + b) * 0.5
+                    // Середина звена — на краю проёма: чуть в сторону от него, чтобы попасть в комнату, а не в щель.
+                    let away = mid.distance(to: center) > 1e-6 ? (mid - center) * (0.05 / mid.distance(to: center)) : PlanPoint(x: 0, y: 0)
+                    let owner = rooms.indices.first { PlanMath.contains(outline($0), mid + away) }
+                        ?? rooms.indices.first { PlanMath.contains(outline($0), mid) }
+                        ?? rooms.indices.first { touches($0, well) }
+                    guard let owner else { continue }
+                    out[owner, default: RoomCuts()].rails.append([a, b])
+                }
+            }
+        }
+        return out
+    }
+
+    /// Проверочная точка прогулки (скриншоты CI): door — у двери между комнатами, stair — у низа лестницы,
+    /// well — у проёма на втором этаже, window — перед самым широким окном, garden — в саду перед входом.
+    func debugPose(_ name: String) -> (level: Int, pose: WalkPose)? {
+        guard let ground = floors.first else { return nil }
+        let map = ground.map
+        /// Нормаль двери или окна в комнату `index` (середина, внутрь).
+        func inward(_ segment: PlanSegment, room index: Int) -> (mid: PlanPoint, n: PlanPoint)? {
+            let length = segment.length
+            guard length > 0.05 else { return nil }
+            let mid = (segment.start + segment.end) * 0.5
+            let u = (segment.end - segment.start) * (1 / length)
+            var n = PlanPoint(x: -u.y, y: u.x)
+            if !map.rooms[index].plan.contains(mid + n * 0.3) { n = n * -1 }
+            return (mid, n)
+        }
+        func facing(_ n: PlanPoint) -> Double { atan2(n.y, n.x) }
+        switch name {
+        case "door":
+            for index in map.rooms.indices {
+                for door in map.rooms[index].plan.doors {
+                    guard let face = inward(door, room: index),
+                          let other = map.room(at: face.mid - face.n * 0.4), other != index else { continue }
+                    let mid = face.mid, n = face.n
+                    for depth in [1.2, 0.9, 0.6] {
+                        let p = mid + n * depth
+                        if map.room(at: p) == index {
+                            return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(n * -1), pitch: -0.45))
+                        }
+                    }
+                }
+            }
+            return nil
+        case "stair":
+            guard let stair = stack.stairs.first(where: { $0.lower == ground.level }) else { return nil }
+            let p = stair.arrivalDown.point
+            return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(stair.run), pitch: 0.35))
+        case "well":
+            guard let stair = stack.stairs.first(where: { $0.lower == ground.level }) ?? stack.stairs.first else { return nil }
+            let p = stair.arrivalUp.point
+            return (stair.upper, WalkPose(x: p.x, y: p.y, yaw: facing(stair.run * -1), pitch: -0.6))
+        case "window":
+            var best: (mid: PlanPoint, n: PlanPoint, width: Double)?
+            for index in map.rooms.indices {
+                for window in map.rooms[index].plan.windows where window.length > (best?.width ?? 0) {
+                    guard let face = inward(window, room: index) else { continue }
+                    best = (face.mid, face.n, window.length)
+                }
+            }
+            guard let best else { return nil }
+            var p = best.mid + best.n * 1.6
+            if map.room(at: p) == nil { p = best.mid + best.n * 1.0 }
+            return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(best.n * -1), pitch: -0.04))
+        case "garden":
+            guard let site = WalkSite(map: map) else { return nil }
+            let distance = min(4, max(1.5, site.frontReach - 0.6))
+            let p = site.center + site.out * distance
+            return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(site.out * -1), pitch: 0.05))
+        default:
+            return nil
+        }
     }
 }
 
@@ -146,13 +275,16 @@ struct WalkFloorPanel: View {
 
     /// Тип объекта и этаж (nil — по комнатам: пример «Дом в соснах» — дом, иначе активный объект).
     private let setting: ObjectSetting?
+    /// Встать сразу в эту точку (проверочные скриншоты): без авто‑прогулки и подсказчика.
+    private let start: WalkPose?
 
-    init(house: WalkHouse, title: String, level: Int?, setting: ObjectSetting? = nil) {
+    init(house: WalkHouse, title: String, level: Int?, setting: ObjectSetting? = nil, start: (level: Int, pose: WalkPose)? = nil) {
         self.house = house
         self.title = title
         self.setting = setting
-        let wanted = level.flatMap { house.floor($0)?.level }
+        let wanted = (start?.level ?? level).flatMap { house.floor($0)?.level }
         self.level = wanted ?? house.floors[0].level
+        self.start = wanted != nil ? start?.pose : nil
     }
 
     /// Модель этажа: одна на этаж за всю прогулку.
@@ -163,6 +295,22 @@ struct WalkFloorPanel: View {
         // Авто‑прогулка — только на первом этаже, с которого начали; на другие этажи приходят сами.
         model.autoTour = models.isEmpty
         model.onFloor = { [weak self] target, pose in self?.go(to: target, pose: pose) }
+        if models.isEmpty, let start {
+            model.autoTour = false
+            model.guideOn = false
+            model.enter(at: start, caption: nil)
+            // Сцена строится в фоне: когда встала — ещё раз в ту же точку (улица, комната и свет — как при приходе).
+            Task { @MainActor [weak model] in
+                for _ in 0..<600 {
+                    guard let model else { return }
+                    if model.stage != nil {
+                        model.enter(at: start, caption: nil)
+                        return
+                    }
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+            }
+        }
         models[level] = model
         return model
     }
@@ -201,8 +349,8 @@ struct WalkFloorPanel: View {
 struct WalkHouseView: View {
     @StateObject private var session: WalkHouseSession
 
-    init(house: WalkHouse, title: String, level: Int? = nil, setting: ObjectSetting? = nil) {
-        _session = StateObject(wrappedValue: WalkHouseSession(house: house, title: title, level: level, setting: setting))
+    init(house: WalkHouse, title: String, level: Int? = nil, setting: ObjectSetting? = nil, start: (level: Int, pose: WalkPose)? = nil) {
+        _session = StateObject(wrappedValue: WalkHouseSession(house: house, title: title, level: level, setting: setting, start: start))
     }
 
     var body: some View {
@@ -217,9 +365,10 @@ struct WalkHouseView: View {
 
 extension WalkHouseView {
     /// Прогулка по квартире или дому: этажей несколько — по всему дому (с этажа `level`), один — как раньше.
-    @MainActor @ViewBuilder static func any(_ apartment: Apartment, level: Int? = nil) -> some View {
+    /// `debugStart` — проверочная точка для скриншотов: door, stair, well, window или garden (`WalkHouse.debugPose`).
+    @MainActor @ViewBuilder static func any(_ apartment: Apartment, level: Int? = nil, debugStart: String? = nil) -> some View {
         if let house = WalkHouse(apartment: apartment) {
-            WalkHouseView(house: house, title: apartment.name, level: level)
+            WalkHouseView(house: house, title: apartment.name, level: level, start: debugStart.flatMap { house.debugPose($0) })
         } else {
             WalkthroughView(apartment: apartment)
         }

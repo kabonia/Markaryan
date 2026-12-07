@@ -5,6 +5,15 @@ import SceneKit
 final class SceneSnapshotter {
     weak var view: SCNView?
     func image() -> UIImage? { view?.snapshot() }
+
+    /// Эскиз для геометрически точного рендера: кадр с того же ракурса не меньше 2048 px (свет — как на экране).
+    /// Сцена скана без имён поверхностей и со светом по умолчанию — поэтому проверка по линиям самого кадра.
+    @MainActor func sketch() -> SketchPasses? {
+        guard let view, let image = LockedShots.snapshot(view) else { return nil }
+        let aspect = Double(image.size.width / max(1, image.size.height))
+        let fov = view.pointOfView?.camera.map { RenderSketch.horizontalFOV($0, aspect: aspect) } ?? 74
+        return SketchPasses(image: image, fov: fov)
+    }
 }
 
 extension HouseParams {
@@ -63,19 +72,51 @@ struct HouseLook: Equatable {
     static let wallColors = [("white", "Белые"), ("beige", "Бежевые"), ("grey", "Серые"), ("brick", "Кирпич"), ("dark", "Тёмные")]
     static let roofColors = [("graphite", "Графит"), ("brown", "Коричневая"), ("red", "Красная"), ("green", "Зелёная")]
 
-    func prompt(_ p: HouseParams) -> String {
+    /// Wall finish in words: facade material in the chosen colour.
+    private func facade(_ p: HouseParams) -> String {
         let wall = ["white": "warm white", "beige": "soft beige", "grey": "light grey", "brick": "red-brown", "dark": "dark graphite"][wallColor] ?? "white"
-        let roofColor = ["graphite": "graphite grey", "brown": "chocolate brown", "red": "terracotta red", "green": "moss green"][roofColor] ?? "graphite"
-        let facade = ["bark": "\(wall) textured bark-beetle facade plaster", "stone": "\(wall) fine textured mineral facade plaster", "paint": "\(wall) smooth painted facade",
-                      "facing": "\(wall) facing brick", "clinker": "\(wall) clinker brick slips", "siding": "\(wall) horizontal vinyl siding", "metal_siding": "\(wall) metal siding",
-                      "fibrocement": "\(wall) fibre cement facade panels", "porcelain": "\(wall) large-format porcelain facade slabs", "planken": "natural wood planken boards with \(wall) accents",
-                      "none": "\(wall) aerated concrete blocks"][p.facade] ?? "\(wall) facade"
+        return ["bark": "\(wall) textured bark-beetle facade plaster", "stone": "\(wall) fine textured mineral facade plaster", "paint": "\(wall) smooth painted facade",
+                "facing": "\(wall) facing brick", "clinker": "\(wall) clinker brick slips", "siding": "\(wall) horizontal vinyl siding", "metal_siding": "\(wall) metal siding",
+                "fibrocement": "\(wall) fibre cement facade panels", "porcelain": "\(wall) large-format porcelain facade slabs", "planken": "natural wood planken boards with \(wall) accents",
+                "none": "\(wall) aerated concrete blocks"][p.facade] ?? "\(wall) facade"
+    }
+
+    /// Roof covering in the chosen colour (nil for a flat roof: its membrane is not seen from the ground).
+    private func covering(_ p: HouseParams) -> String? {
+        guard !p.flatRoof else { return nil }
+        let color = ["graphite": "graphite grey", "brown": "chocolate brown", "red": "terracotta red", "green": "moss green"][roofColor] ?? "graphite"
         let cover = ["metaltile": "metal roof tiles", "softroof": "asphalt shingles", "profroof": "corrugated metal sheets", "seamroof": "standing seam metal roofing",
                      "ceramic": "ceramic clay roof tiles", "cement": "concrete roof tiles", "composite": "stone-coated metal roof tiles", "ondulin": "corrugated bitumen sheets"][p.roofCover] ?? "metal roof"
+        return "\(color) \(cover)"
+    }
+
+    /// Roof in words: covering and shape as built in the model.
+    private func roof(_ p: HouseParams) -> String {
         let shape = ["gable": "gable", "hip": "hip", "half_hip": "half-hipped", "tent": "pyramid hip", "shed": "single-pitch shed", "mansard": "mansard (gambrel)", "cross": "cross-gabled"][p.roof] ?? "gable"
-        let roof = p.flatRoof ? "flat roof with a neat parapet" : "\(roofColor) \(cover), \(shape) roof"
+        guard let covering = covering(p) else { return "flat roof with a neat parapet" }
+        return "\(covering), \(shape) roof"
+    }
+
+    /// Scene facts for the geometry-locked render of the 3D model: only what the model already has — wall finish, roof
+    /// and the plinth's cladding. No windows, lawn, shrubs or frames the model does not have (the server's exterior rules
+    /// forbid adding them, and the line check would count them as invented).
+    func facts(_ p: HouseParams) -> String {
+        let plinth = p.basement ? " Plinth: the lower part of the walls is clad in natural stone." : ""
+        return "Walls: \(facade(p)). Roof: \(roof(p)).\(plinth)"
+    }
+
+    /// The finish look for `RenderRecipe.style`: materials and colours only, never geometry.
+    func style(_ p: HouseParams) -> String {
+        var parts = ["walls in \(facade(p))"]
+        if let covering = covering(p) { parts.append("roof covering in \(covering)") }
+        if p.basement { parts.append("natural stone plinth cladding") }
+        return parts.joined(separator: "; ")
+    }
+
+    /// Free-form text-to-image prompt — only for a picture by the house's sizes when there is no 3D model to lock to.
+    func prompt(_ p: HouseParams) -> String {
         let plinth = p.basement ? " A visible basement level with a stone-clad plinth and small basement windows." : ""
-        return "Photorealistic exterior photograph of this exact house. Keep the shape, proportions, roof shape and pitch, and the positions of windows and doors exactly as in the image; do not add floors or extensions. Walls: \(facade). Roof: \(roof).\(plinth) White window frames, neat entrance, green lawn and a few shrubs, soft daylight, realistic architectural photography."
+        return "Photorealistic exterior photograph of this exact house. Keep the shape, proportions, roof shape and pitch, and the positions of windows and doors exactly as in the image; do not add floors or extensions. Walls: \(facade(p)). Roof: \(roof(p)).\(plinth) White window frames, neat entrance, green lawn and a few shrubs, soft daylight, realistic architectural photography."
     }
 }
 
@@ -288,7 +329,7 @@ struct HouseVisualCard: View {
                 .frame(maxWidth: .infinity)
             } else {
                 PrimaryButton(title: picture == nil ? "Показать дом с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await draw() } }
-                PaidNote(kind: "imageEdit")
+                LockedPriceNote(frames: 1)
             }
             if let pictureError { Label(pictureError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
@@ -298,14 +339,27 @@ struct HouseVisualCard: View {
     private func draw() async {
         drawing = true; pictureError = nil
         defer { drawing = false }
-        let prompt = look.prompt(params)
         do {
-            if let base = snapshotter?.image() {
-                picture = try await store.photorealRender(base, prompt: prompt).image
-                before = base
+            if let sketch = snapshotter?.sketch() {
+                // Общий геометрически точный конвейер: рецепт на сервере, проверка линий на iPhone, повтор с поправкой.
+                // Факты — только то, что есть в модели (фасад, кровля, облицовка цоколя); цвета и материалы — стилем.
+                var recipe = RenderRecipe(feature: .housePhotos, view: .exterior, fov: sketch.fov, aspect: LockedShots.aspect(of: sketch.beauty))
+                recipe.outside = .sketch
+                recipe.style = look.style(params)
+                // Свой «почерк» (движок и зерно) у каждого дома, а не один на все дома.
+                let job = RenderJobState.shared("house-result-\(params.length)x\(params.width)-\(params.floors)")
+                job.begin(frames: 1)
+                // Свой ключ на каждое нажатие: повтор после обрыва связи или возврата из фона присоединяется к рисующемуся
+                // кадру (или берёт готовый из кэша) и не оплачивается второй раз; «Нарисовать заново» — новый вариант.
+                let requestKey = "render:house-result:\(UUID().uuidString.prefix(8))"
+                let result = try await LockedShots.render(sketch, recipe: recipe, facts: look.facts(params), requestKey: requestKey, library: .renders,
+                                                          useAnchor: false, job: job, store: store)
+                picture = result.image
+                before = sketch.beauty
+                if result.fallback { pictureError = GeometryLockedRender.fallbackNote }
             } else {
                 let size = "A \(params.floors)-storey house \(CalculationEngine.format(params.length)) by \(CalculationEngine.format(params.width)) m. "
-                picture = try await store.pictureByDescription(size + prompt)
+                picture = try await store.pictureByDescription(size + look.prompt(params))
             }
             Haptics.success()
         } catch {

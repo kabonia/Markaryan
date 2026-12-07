@@ -165207,6 +165207,1593 @@
           }
         }
       }
+    },
+    "Правка легла неточно — показан лучший вариант. Не нравится — «Отменить правку».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The edit landed imprecisely — showing the best version. Don't like it? Tap “Undo edit”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La edición no quedó exacta: se muestra la mejor versión. ¿No te gusta? Pulsa «Deshacer edición»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑不够精确——显示的是最佳版本。不满意？点按“撤销编辑”。"
+          }
+        }
+      }
+    },
+    "Ракурс %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视角 %lld"
+          }
+        }
+      }
+    },
+    "ИИ нарисует ваш дом с этой отделкой фотореалистично из пяти точек — со всех сторон и сверху, на все 360° — строго по 3D‑модели обмера; iPhone проверяет каждый кадр по линиям модели. В каждой точке можно осмотреться вокруг: ничего не гнётся и не растягивается. Оплата один раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will render your house with this finish photorealistically from five points — all sides and from above, the full 360° — strictly following the 3D model of the survey; the iPhone checks every frame against the model's lines. At each point you can look around: nothing bends or stretches. One-time payment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA representará tu casa con este acabado de forma fotorrealista desde cinco puntos —todos los lados y desde arriba, los 360° completos— siguiendo estrictamente el modelo 3D de la medición; el iPhone comprueba cada imagen con las líneas del modelo. En cada punto puedes mirar a tu alrededor: nada se dobla ni se estira. Pago único."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 将从五个点位以照片级真实感绘制采用此饰面的房屋——各个侧面和上方，完整 360°——严格依照测量的 3D 模型；iPhone 会按模型线条检查每一帧。在每个点位都可以环顾四周：没有任何弯曲或拉伸。一次性付费。"
+          }
+        }
+      }
+    },
+    "iPhone снимает точные кадры дома из пяти точек по 3D‑модели, ИИ рисует каждый, iPhone сверяет геометрию — несколько минут. Можно свернуть: готовые точки сохранятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The iPhone captures exact frames of the house from five points of the 3D model, AI renders each one, and the iPhone checks the geometry — a few minutes. You can minimize: finished points are saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone captura imágenes exactas de la casa desde cinco puntos del modelo 3D, la IA dibuja cada una y el iPhone comprueba la geometría: unos minutos. Puedes minimizar: los puntos terminados se guardan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 从 3D 模型的五个点位拍摄房屋的精确画面，AI 逐一绘制，iPhone 校验几何——需要几分钟。可以最小化：已完成的点位会保存。"
+          }
+        }
+      }
+    },
+    "Ведите пальцем — осмотритесь вокруг": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to look around"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza para mirar alrededor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动以环顾四周"
+          }
+        }
+      }
+    },
+    "Старый рендер 360° — обновите до точного": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old 360° render — update to the exact one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render 360° antiguo: actualízalo al exacto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧版 360° 渲染——更新为精确版"
+          }
+        }
+      }
+    },
+    "Выйти из 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit 360°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salir de 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出 360°"
+          }
+        }
+      }
+    },
+    "Готово — выберите ракурс над моделью и осмотритесь вокруг: фотореализм из каждой точки, строго по 3D.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done — pick a view above the model and look around: photorealism from every point, strictly to the 3D."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: elige una vista sobre el modelo y mira alrededor: fotorrealismo desde cada punto, fiel al 3D."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成——在模型上方选择视角并环顾四周：每个点位都是照片级真实感，严格遵循 3D。"
+          }
+        }
+      }
+    },
+    "Дом со всех сторон и сверху: пять точек, из каждой — фотореализм на все 360° строго по 3D‑модели. Ничего не гнётся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The house from all sides and from above: five points, each with full 360° photorealism strictly following the 3D model. Nothing bends."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La casa por todos los lados y desde arriba: cinco puntos, cada uno con fotorrealismo de 360° fiel al modelo 3D. Nada se dobla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋各个侧面和上方：五个点位，每个都有严格依照 3D 模型的 360° 照片级真实感。没有任何弯曲。"
+          }
+        }
+      }
+    },
+    "Дом в 360° готов — осмотритесь из каждой точки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House in 360° is ready — look around from every point"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La casa en 360° está lista: mira alrededor desde cada punto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 房屋已就绪——在每个点位环顾四周"
+          }
+        }
+      }
+    },
+    "ИИ исказил геометрию на %lld из %lld фото — вместо них в презентации точные 3D‑кадры. Нажмите «Обновить рендер» ещё раз или выберите другую модель рендера на шаге «Дизайн».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI distorted the geometry in %lld of %lld photos — the presentation shows exact 3D frames instead. Tap “Update render” again or choose another render model at the “Design” step."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA distorsionó la geometría en %lld de %lld fotos: en la presentación se muestran imágenes 3D exactas en su lugar. Pulsa «Actualizar render» de nuevo o elige otro modelo de render en el paso «Diseño»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 在 %lld/%lld 张照片中扭曲了几何——演示文稿中改用精确的 3D 画面。请再次点按“更新渲染”，或在“设计”步骤选择其他渲染模型。"
+          }
+        }
+      }
+    },
+    "ИИ исказил геометрию — показан точный 3D‑кадр": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI distorted the geometry — showing the exact 3D frame"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA distorsionó la geometría: se muestra la imagen 3D exacta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 扭曲了几何——显示精确的 3D 画面"
+          }
+        }
+      }
+    },
+    "Проверяем геометрию": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the geometry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando la geometría"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查几何结构"
+          }
+        }
+      }
+    },
+    "Перерисовываем точнее": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redrawing more precisely"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redibujando con más precisión"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在更精确地重绘"
+          }
+        }
+      }
+    },
+    "Склеиваем 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stitching the 360°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uniendo el 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在拼接 360°"
+          }
+        }
+      }
+    },
+    "кино‑прогулка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cinematic walkthrough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "recorrido cinematográfico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影漫游"
+          }
+        }
+      }
+    },
+    "Видео 4K снимается, пока открыта прогулка по этому проекту. Отправляем видео 1080p.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K video is filmed while the walkthrough of this project is open. Sending the 1080p video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El vídeo 4K se graba mientras el recorrido de este proyecto está abierto. Enviamos el vídeo en 1080p."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 视频需在打开本项目漫游时拍摄。现发送 1080p 视频。"
+          }
+        }
+      }
+    },
+    "Сверяем кадры с 3D‑моделью": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking frames against the 3D model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando los fotogramas con el modelo 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在与 3D 模型核对画面"
+          }
+        }
+      }
+    },
+    "Прогулка ещё строится — попробуйте через секунду.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The walkthrough is still being built — try again in a second."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El recorrido aún se está construyendo; inténtelo de nuevo en un segundo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游仍在构建中，请稍后再试。"
+          }
+        }
+      }
+    },
+    "Готово %lld из %lld кадров кино‑прогулки. Запустите ещё раз — дорисуем только недостающие.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld cinematic walkthrough frames are ready. Run it again and only the missing ones will be rendered."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listos %lld de %lld fotogramas del recorrido cinematográfico. Vuelva a ejecutarlo y solo se generarán los que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影漫游已完成 %lld/%lld 帧。再次运行，只会补绘缺少的帧。"
+          }
+        }
+      }
+    },
+    "Не получилось снять 3D‑эскиз кадра.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't capture the 3D sketch of the frame."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo capturar el boceto 3D del fotograma."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法拍摄该画面的 3D 草图。"
+          }
+        }
+      }
+    },
+    "Авто‑прогулка по точкам 360°. Коснитесь джойстика — и смотрите сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto tour through the 360° points. Touch the joystick to look around yourself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido automático por los puntos 360°. Toca el joystick para mirar por tu cuenta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在按 360° 拍摄点自动漫游。触碰摇杆即可自己查看。"
+          }
+        }
+      }
+    },
+    "В каждой комнате ИИ нарисует фотореалистичный вид 360° из точек съёмки строго по вашей 3D‑модели и проверит каждый кадр. Смотрите вокруг из точки и переходите по золотым кольцам — ничего не тянется и не гнётся. Оплата один раз: дальше открывается бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In every room AI paints a photorealistic 360° view from capture points, strictly following your 3D model, and checks every frame. Look around from a point and move with the gold rings — nothing stretches or bends. Pay once: after that it opens for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cada habitación la IA pintará una vista fotorrealista de 360° desde los puntos de captura, fiel a tu modelo 3D, y revisará cada fotograma. Mira alrededor desde un punto y muévete con los anillos dorados: nada se estira ni se deforma. Pago único: después se abre gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会在每个房间的拍摄点严格按照您的 3D 模型绘制照片级 360° 视图，并逐帧检查。在拍摄点环顾四周，点击金色圆环移动——不会拉伸或变形。一次付费，之后免费打开。"
+          }
+        }
+      }
+    },
+    "Готово %lld из %lld точек 360°. Нажмите кнопку рендера ещё раз — дорисуем только недостающие.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld 360° points ready. Tap the render button again — we'll paint only the missing ones."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listos %lld de %lld puntos 360°. Pulsa de nuevo el botón de render: pintaremos solo los que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成 %lld / %lld 个 360° 拍摄点。再次点击渲染按钮——只补绘缺少的部分。"
+          }
+        }
+      }
+    },
+    "Готово точек: %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Points ready: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puntos listos: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成拍摄点：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Живой рендер 360° сохранён: в следующий раз он откроется сразу и бесплатно. Золотые кольца на полу — переходы между точками.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live 360° render saved: next time it opens instantly and for free. Gold rings on the floor move you between points."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render 360° en vivo guardado: la próxima vez se abrirá al instante y gratis. Los anillos dorados del suelo te llevan de un punto a otro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实景 360° 渲染已保存：下次立即免费打开。地面上的金色圆环用于在拍摄点之间移动。"
+          }
+        }
+      }
+    },
+    "ИИ · %lld точек 360° · %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 360° points · %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %lld puntos 360° · %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 个 360° 拍摄点 · %lld 积分"
+          }
+        }
+      }
+    },
+    "ИИ · %lld точек 360° · оплата один раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 360° points · pay once"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %lld puntos 360° · pago único"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 个 360° 拍摄点 · 一次付费"
+          }
+        }
+      }
+    },
+    "ИИ нарисует фасад, террасу и двор в фотокачестве строго по 3D‑модели из точек вокруг дома, а вид за окнами комнат станет таким же. Оплата один раз: дальше открывается бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI paints the facade, terrace and yard in photo quality strictly from the 3D model, from points around the house, and the view from the room windows will match it. Pay once: after that it opens for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA pintará la fachada, la terraza y el patio con calidad fotográfica, fiel al modelo 3D, desde puntos alrededor de la casa, y la vista desde las ventanas será la misma. Pago único: después se abre gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会从房屋周围的拍摄点严格按照 3D 模型以照片质量绘制外立面、露台和庭院，房间窗外的景色也会与之一致。一次付费，之后免费打开。"
+          }
+        }
+      }
+    },
+    "ИИ рисует кадры строго по 3D и проверяет каждый — по 4 одновременно. Можно свернуть приложение: кадры дорисуются, а в Dynamic Island видно, сколько осталось.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI paints frames strictly from the 3D model and checks each one, 4 at a time. You can minimize the app: the frames will finish, and Dynamic Island shows how much is left."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA pinta los fotogramas fiel al 3D y revisa cada uno, de 4 en 4. Puedes minimizar la app: los fotogramas se terminarán y en la Dynamic Island verás cuánto falta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 严格按照 3D 模型绘制画面并逐一检查，每次 4 张。可以最小化应用：画面会继续完成，灵动岛会显示剩余进度。"
+          }
+        }
+      }
+    },
+    "Кадры готовы — видео снимем в следующий раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames ready — we'll film the video next time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas listos: grabaremos el vídeo la próxima vez"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面已完成——下次再拍视频"
+          }
+        }
+      }
+    },
+    "Кадры кино‑прогулки сохранены, видео не получилось — «Снять → Кино‑прогулка» снимет его бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic tour frames saved, but the video failed — «Shoot → Cinematic tour» will film it for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas del recorrido cinematográfico guardados, pero el vídeo falló: «Grabar → Recorrido cinematográfico» lo grabará gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影漫游画面已保存，但视频未能生成——“拍摄 → 电影漫游”将免费拍摄。"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка готова": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic tour ready"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido cinematográfico listo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影漫游已完成"
+          }
+        }
+      }
+    },
+    "Не удалось нарисовать грани 360°.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't paint the 360° faces."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron pintar las caras 360°."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法绘制 360° 立方体面。"
+          }
+        }
+      }
+    },
+    "Не удалось склеить грани 360°.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't stitch the 360° faces."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron unir las caras 360°."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法拼接 360° 立方体面。"
+          }
+        }
+      }
+    },
+    "Съёмка остановлена": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shooting stopped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabación detenida"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄已停止"
+          }
+        }
+      }
+    },
+    "Съёмка остановлена. Готовые кадры сохранены — при повторе дорисуем только недостающие.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shooting stopped. Finished frames are saved — next time we'll paint only the missing ones."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabación detenida. Los fotogramas listos están guardados: al repetir pintaremos solo los que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄已停止。已完成的画面已保存——再次拍摄时只补绘缺少的部分。"
+          }
+        }
+      }
+    },
+    "Тяните по экрану — осмотреться. Золотые кольца на полу и джойстик вперёд — перейти к следующей точке.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag across the screen to look around. Gold rings on the floor or the joystick pushed forward move you to the next point."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastra por la pantalla para mirar alrededor. Los anillos dorados del suelo o el joystick hacia delante te llevan al siguiente punto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在屏幕上拖动即可环顾四周。点击地面上的金色圆环或向前推摇杆即可前往下一个拍摄点。"
+          }
+        }
+      }
+    },
+    "Снять по 3D‑модели": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Film from the 3D model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabar según el modelo 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 3D 模型拍摄"
+          }
+        }
+      }
+    },
+    "Перерисовать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redraw"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a dibujar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新绘制"
+          }
+        }
+      }
+    },
+    "ИИ нарисует опорные кадры на пути камеры строго по 3D‑модели, с проверкой геометрии, и видео снимется заново — без растяжек и «плывущих» стен.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI will draw keyframes along the camera path strictly from the 3D model, with a geometry check, and the video will be filmed again — no stretching and no “floating” walls."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibujará los fotogramas clave del recorrido de la cámara estrictamente según el modelo 3D, con comprobación de la geometría, y el vídeo se volverá a grabar: sin estiramientos ni paredes «flotantes»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 将严格按照 3D 模型沿相机路径绘制关键帧并检查几何，然后重新拍摄视频——没有拉伸，也没有“漂移”的墙面。"
+          }
+        }
+      }
+    },
+    "В этих кадрах ИИ исказил геометрию, поэтому там показан точный 3D. Нарисуем их заново, остальные кадры не меняются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In these frames the AI distorted the geometry, so the exact 3D is shown there. We will draw them again; the other frames stay as they are."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En estos fotogramas la IA distorsionó la geometría, por eso se muestra el 3D exacto. Los volveremos a dibujar; los demás fotogramas no cambian."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些画面中 AI 扭曲了几何，因此显示的是精确 3D。我们将重新绘制它们，其他画面保持不变。"
+          }
+        }
+      }
+    },
+    "Нарисовать %lld кадров — %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw %lld frames — %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujar %lld fotogramas — %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绘制 %lld 帧 — %lld 积分"
+          }
+        }
+      }
+    },
+    "Нарисовать %lld кадров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw %lld frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujar %lld fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绘制 %lld 帧"
+          }
+        }
+      }
+    },
+    "Снять точнее по 3D‑модели": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Film precisely from the 3D model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabar con precisión según el modelo 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 3D 模型精确拍摄"
+          }
+        }
+      }
+    },
+    "Перерисовать кадры точного 3D: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redraw exact‑3D frames: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a dibujar fotogramas en 3D exacto: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重绘精确 3D 画面：%lld"
+          }
+        }
+      }
+    },
+    "Рисуем кадры кино‑прогулки…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawing the cinematic walkthrough frames…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujando los fotogramas del recorrido cinematográfico…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在绘制电影漫游画面…"
+          }
+        }
+      }
+    },
+    "В %lld кадрах ИИ снова не удержал геометрию — там точный 3D. Можно перерисовать ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %lld frames the AI again failed to keep the geometry — the exact 3D is shown there. You can redraw them again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En %lld fotogramas la IA de nuevo no mantuvo la geometría: allí se muestra el 3D exacto. Puede volver a dibujarlos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %lld 帧 AI 仍未保持几何——这些画面显示精确 3D。可以再次重绘。"
+          }
+        }
+      }
+    },
+    "Кадры нарисованы, а видео снять не получилось. Закройте и откройте кино‑прогулку — iPhone снимет его бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frames are drawn, but the video could not be filmed. Close and reopen the cinematic walkthrough — the iPhone will film it for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los fotogramas están dibujados, pero no se pudo grabar el vídeo. Cierre y vuelva a abrir el recorrido cinematográfico: el iPhone lo grabará gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面已绘制，但视频未能拍摄。关闭并重新打开电影漫游——iPhone 会免费拍摄。"
+          }
+        }
+      }
+    },
+    "Перерисовка остановлена. Готовые кадры сохранены — при повторе дорисуем только недостающие.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redrawing stopped. Finished frames are saved — next time only the missing ones will be drawn."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se detuvo el redibujado. Los fotogramas listos se guardaron: la próxima vez solo se dibujarán los que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重绘已停止。已完成的画面已保存——下次只绘制缺少的画面。"
+          }
+        }
+      }
+    },
+    "Видео 4K снимается по кадрам, сверенным с 3D‑моделью, — у этой прогулки их ещё нет. Отправляем видео 1080p.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K video is filmed from frames checked against the 3D model — this walkthrough does not have them yet. Sending the 1080p video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El vídeo 4K se graba con fotogramas verificados con el modelo 3D; este recorrido aún no los tiene. Enviamos el vídeo en 1080p."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 视频需使用与 3D 模型核对过的画面拍摄——此漫游尚无此类画面。现发送 1080p 视频。"
+          }
+        }
+      }
+    },
+    "Кадров: %lld — не больше": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames: %lld — at most"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas: %lld — como máximo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面：%lld — 最多"
+          }
+        }
+      }
+    },
+    "Не больше %lld кр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At most %lld cr."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como máximo %lld cr."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 %lld 积分。"
+          }
+        }
+      }
+    },
+    "Перерисовать неточные кадры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redraw the inexact frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a dibujar los fotogramas inexactos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重绘不准确的画面"
+          }
+        }
+      }
+    },
+    "Смотреть как есть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View as is"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver tal cual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按现状查看"
+          }
+        }
+      }
+    },
+    "Дорисовать ракурсы: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish views: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completar vistas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补绘视角：%lld"
+          }
+        }
+      }
+    },
+    "Смотреть готовые ракурсы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View the finished views"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver las vistas terminadas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看已完成的视角"
+          }
+        }
+      }
+    },
+    "Готово ракурсов: %lld из %lld. Нажмите — дорисуем недостающие и перерисуем неточные, готовые заново не оплачиваются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Views ready: %lld of %lld. Tap to draw the missing ones and redraw the inexact ones — finished views are not paid for again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vistas listas: %lld de %lld. Toca para dibujar las que faltan y rehacer las inexactas; las terminadas no se vuelven a pagar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成视角：%lld / %lld。点按即可补绘缺少的视角并重绘不准确的视角，已完成的不会重复收费。"
+          }
+        }
+      }
+    },
+    "Перерисовать кадров: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames to redraw: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas por rehacer: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待重绘画面：%lld"
+          }
+        }
+      }
+    },
+    "Перерисовать кадров: %lld · %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames to redraw: %lld · %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas por rehacer: %lld · %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待重绘画面：%lld · %lld 积分"
+          }
+        }
+      }
+    },
+    "Таких ракурсов: %lld — нажмите «Дорисовать ракурсы», перерисуем только их.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Such views: %lld — tap “Finish views” and only they will be redrawn."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vistas así: %lld — pulsa «Completar vistas» y solo se volverán a dibujar esas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此类视角：%lld — 点按“补绘视角”，只重绘这些。"
+          }
+        }
+      }
+    },
+    "На %lld ракурсах ИИ совпал с моделью в пределах допуска, без строгой проверки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %lld views the AI matched the model within tolerance, without passing the strict check."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En %lld vistas la IA coincidió con el modelo dentro de la tolerancia, sin superar la comprobación estricta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %lld 个视角中，AI 与模型的吻合在容差范围内，但未通过严格检查。"
+          }
+        }
+      }
+    },
+    "Нажмите «Фотореалистичный дом» — перерисуем только эти кадры.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap “Photorealistic house” and only these frames will be redrawn."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulsa «Casa fotorrealista» y solo se volverán a dibujar estos fotogramas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按“照片级真实的房子”，只重绘这些画面。"
+          }
+        }
+      }
+    },
+    "%@ · точный 3D‑кадр": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · exact 3D view"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · vista 3D exacta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 精确 3D 画面"
+          }
+        }
+      }
+    },
+    "%@ · фотореализм (%@%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · photoreal (%@%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · fotorrealista (%@%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 照片级真实感（%@%@）"
+          }
+        }
+      }
+    },
+    "Рендер 360° дома уже идёт — ход на плашке задач.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° render of this house is already running — see its progress in the task bar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El render 360° de esta casa ya está en marcha: consulta el progreso en la barra de tareas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这栋房子的 360° 渲染已在进行中——请在任务栏查看进度。"
+          }
+        }
+      }
+    },
+    "Кадры дома уже рисуются — ход на плашке задач.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The house shots are already being drawn — see their progress in the task bar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las imágenes de la casa ya se están generando: consulta el progreso en la barra de tareas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋画面已在生成中——请在任务栏查看进度。"
+          }
+        }
+      }
+    },
+    "Рендер 360° уже идёт — ход на плашке задач.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° render is already running — see its progress in the task bar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El render 360° ya está en marcha: consulta su progreso en la barra de tareas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 渲染已在进行中——可在任务栏查看进度。"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка уже снимается — ход на плашке задач.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cinematic walk is already being filmed — see its progress in the task bar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El paseo cinematográfico ya se está grabando: consulta su progreso en la barra de tareas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影漫游已在拍摄中——可在任务栏查看进度。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

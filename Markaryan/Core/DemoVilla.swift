@@ -227,15 +227,17 @@ enum DemoVilla {
             axes: rect(15.6, 0, 22.8, 4),
             openings: [window(17.9, 0, 21.4, 0, sill: 0.6, height: 2.2),
                        window(22.8, 0.8, 22.8, 3.0, sill: 0.6, height: 2.2)],
-            furniture: [item("Кровать 160×200", "bed", 19.65, 1.14, 1.6, 2.1, 0, height: 0.9, color: "#EFECE6", material: "fabric"),
-                        item("Прикроватная тумба", "storage", 18.5, 0.29, 0.45, 0.4, 0, height: 0.55, color: "#B98B5E", material: "oak"),
-                        item("Прикроватная тумба", "storage", 20.8, 0.29, 0.45, 0.4, 0, height: 0.55, color: "#B98B5E", material: "oak"),
-                        item("Бра", "light", 18.5, 0.08, 0.2, 0.15),
-                        item("Бра", "light", 20.8, 0.08, 0.2, 0.15),
+            // Изголовье и бра — на глухой южной стене: перед стеклом северного окна ничего не стоит и не висит,
+            // из кровати — вид на сосны.
+            furniture: [item("Кровать 160×200", "bed", 19.15, 2.86, 1.6, 2.1, 180, height: 0.9, color: "#EFECE6", material: "fabric"),
+                        item("Прикроватная тумба", "storage", 17.9, 3.71, 0.4, 0.4, 180, height: 0.55, color: "#B98B5E", material: "oak"),
+                        item("Прикроватная тумба", "storage", 20.25, 3.71, 0.4, 0.4, 180, height: 0.55, color: "#B98B5E", material: "oak"),
+                        item("Бра", "light", 17.9, 3.92, 0.2, 0.15, 180),
+                        item("Бра", "light", 20.25, 3.92, 0.2, 0.15, 180),
                         item("Шкаф", "storage", 21.6, 3.61, 1.8, 0.6, 180, height: 2.2, color: "#EDEAE4"),
                         item("Кресло", "chair", 16.5, 1.0, 0.8, 0.8, 90, color: "#B07A52", material: "fabric"),
-                        item("Ковёр", "decor", 19.65, 2.4, 2.4, 1.4, color: "#D9D1C4")],
-            style: interior, summary: "Гостевая спальня с кроватью 160 у окна в сосны, своим душем и шкафом.",
+                        item("Ковёр", "decor", 19.15, 1.5, 2.4, 1.4, color: "#D9D1C4")],
+            style: interior, summary: "Гостевая спальня: кровать 160 с видом на сосны в окнах на север и восток, свой душ и шкаф.",
             palette: warm, floor: warmOakFloor, walls: finish("Краска матовая, тёплый беж", "#ECE6DD", english: "warm beige matte paint"),
             ceilingFinish: ceilingWhite))
 
@@ -259,8 +261,8 @@ enum DemoVilla {
             axes: rect(5.6, 0, 10.2, 5.5),
             openings: [window(7.9, 0, 9.9, 0, sill: 0.4, height: 2.3),
                        window(5.6, 1.5, 5.6, 3.5, sill: 0.4, height: 2.3)],
-            furniture: [item("Проём лестницы", "decor", 7.1, 3.42, 1.1, 4.0, color: "#3A3836"),
-                        item("Кресло", "chair", 9.5, 0.75, 0.85, 0.85, 200, color: "#C97A4A", material: "velvet"),
+            // Проём над лестницей — настоящая дыра в перекрытии с ограждением (HouseStack.well / RoomCuts), а не тёмный ковёр.
+            furniture: [item("Кресло", "chair", 9.5, 0.75, 0.85, 0.85, 200, color: "#C97A4A", material: "velvet"),
                         item("Книжный шкаф", "storage", 9.935, 3.0, 1.0, 0.35, 90, height: 2.1, color: "#6B4B33", material: "walnut"),
                         item("Растение", "plant", 6.0, 0.45, 0.5, 0.5),
                         item("Подвесной светильник", "light", 7.1, 3.4, 0.5, 0.5)],
@@ -270,7 +272,8 @@ enum DemoVilla {
         list.append(RoomSpec(
             name: "Детская 2", level: 1, kind: .kids, ceiling: uf,
             axes: rect(5.6, 5.5, 10.2, 8.8),
-            openings: [window(5.6, 6.2, 5.6, 8.0, sill: 0.6, height: 2.1)],
+            // Подоконник — выше столешницы (0,8 м): стол у окна не заходит на стекло.
+            openings: [window(5.6, 6.2, 5.6, 8.0, sill: 0.8, height: 1.9)],
             furniture: [item("Кровать 90×200", "bed", 9.085, 7.9, 0.9, 2.05, 90, height: 0.9, color: "#9DB4C0", material: "fabric"),
                         item("Рабочий стол", "desk", 5.99, 6.75, 1.2, 0.6, 270, color: "#EDEAE4"),
                         item("Стул", "chair", 6.6, 6.75, 0.45, 0.5, 90, color: "#C97A4A"),
@@ -373,7 +376,7 @@ enum DemoVilla {
                         item("Зеркало", "mirror", 20.3, 3.08, 1.4, 0.03, 0),
                         item("Душевая 120×90", "shower", 19.34, 5.0, 1.2, 0.9, 270),
                         item("Унитаз подвесной", "toilet", 19.19, 6.2, 0.4, 0.6, 270),
-                        item("Полотенцесушитель", "towel", 22.72, 3.3, 0.5, 0.1, 90)],
+                        item("Полотенцесушитель", "towel", 22.72, 3.28, 0.4, 0.1, 90)],
             style: interior, summary: "Хозяйская ванная: отдельностоящая ванна у окна, душ, двойная раковина.",
             palette: tiles, floor: finish("Керамогранит под мрамор", "#ACAEB6", pattern: "marble", english: "polished grey marble floor tiles"),
             walls: finish("Плитка под мрамор", "#E9E6E1", pattern: "tile-marble", english: "white marble wall tiles"), ceilingFinish: ceilingWhite))

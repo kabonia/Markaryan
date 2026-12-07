@@ -16,6 +16,8 @@ struct DesignRequestSheet: View {
     @State private var purpose = ""
     @State private var wishes = ""
     @State private var previews: [String: UIImage] = [:]
+    /// Styles whose preview is the exact 3D frame (the AI distorted the room): no «ИИ» badge, and the preview can be redrawn.
+    @State private var exactStyles: Set<String> = []
     @State private var loadingStyle: String?
     @State private var previewError: String?
     @State private var opened: FloorPlanDetailView.PhotoSheetItem?
@@ -51,7 +53,8 @@ struct DesignRequestSheet: View {
                     LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         ForEach(Array(DesignStyle.all.enumerated()), id: \.element.id) { index, item in
                             Button { Haptics.selection(); withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { style = item } } label: {
-                                StyleCard(style: item, selected: style?.id == item.id, preview: previews[item.id], loading: loadingStyle == item.id)
+                                StyleCard(style: item, selected: style?.id == item.id,
+                                          preview: exactStyles.contains(item.id) ? nil : previews[item.id], loading: loadingStyle == item.id)
                             }
                             .buttonStyle(PremiumCardPressStyle())
                             .appearStagger(index: index, step: 0.04)
@@ -114,7 +117,7 @@ struct DesignRequestSheet: View {
     }
 
     /// Превью стиля — второстепенное действие: одна картинка, чтобы примерить стиль до дизайна.
-    private func previewButton(_ style: DesignStyle) -> some View {
+    private func previewButton(_ style: DesignStyle, redraw: Bool = false) -> some View {
         let loading: Bool = loadingStyle == style.id
         return VStack(alignment: .leading, spacing: 8) {
             Button { Task { await makePreview(style) } } label: {
@@ -127,12 +130,13 @@ struct DesignRequestSheet: View {
                     .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16)
                     .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 } else {
-                    SecondaryActionLabel(title: "Показать мою комнату в этом стиле", icon: "eye.fill")
+                    SecondaryActionLabel(title: redraw ? "Перерисовать" : "Показать мою комнату в этом стиле",
+                                         icon: redraw ? "arrow.clockwise" : "eye.fill")
                 }
             }
             .buttonStyle(PremiumPressStyle())
             .disabled(loadingStyle != nil)
-            PaidNote(kind: "imageEdit")
+            LockedPriceNote(frames: 1)
             Text("Превью — одна картинка, чтобы примерить стиль. Мебель и материалы — в дизайне ниже.")
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
@@ -154,13 +158,21 @@ struct DesignRequestSheet: View {
                         .background(Theme.panelRaised, in: Capsule())
                 }
             }
+            let exact = exactStyles.contains(style.id)
             if let image = previews[style.id] {
                 Image(uiImage: image).resizable().scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .onTapGesture { opened = FloorPlanDetailView.PhotoSheetItem(image: image) }
-                Text("Превью вашей комнаты в этом стиле от ИИ. Итоговый рендер будет по готовому дизайну.").font(.caption2).foregroundStyle(Theme.muted)
-            } else if plan != nil && store.photorealAvailable {
-                previewButton(style)
+                if exact {
+                    // The AI distorted the room: this is the exact 3D frame of the style, not an AI preview — it can be redrawn.
+                    Label(GeometryLockedRender.fallbackNote.tr, systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Превью вашей комнаты в этом стиле от ИИ. Итоговый рендер будет по готовому дизайну.").font(.caption2).foregroundStyle(Theme.muted)
+                }
+            }
+            if plan != nil && store.photorealAvailable && (previews[style.id] == nil || exact) {
+                previewButton(style, redraw: exact)
             }
             if let previewError { Label(previewError.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
         }
@@ -168,23 +180,58 @@ struct DesignRequestSheet: View {
         .panelCard(20)
     }
 
-    /// The exact 3D model of the scan from the entrance → a photoreal picture in the style.
+    /// The exact 3D model of the scan from the entrance → a photoreal picture in the style, through the shared
+    /// geometry-locked pipeline (exact sketch passes, recipe on the server, line check on the iPhone, fix retries;
+    /// the exact 3D frame with a note if the AI distorts the room).
+    /// The style is built in 3D first (its finishes, colours and a furnished layout by the built-in designer), so the
+    /// change is already in image 1: the AI only adds realism and the geometry check compares like with like.
     @MainActor private func makePreview(_ item: DesignStyle) async {
         guard let plan else { return }
         loadingStyle = item.id
         previewError = nil
         defer { loadingStyle = nil }
-        guard let shot = Room3DBuilder.interiorShots(plan: plan, proposal: nil).first,
-              let reference = Room3DBuilder.snapshot(plan: plan, proposal: nil, mode: .interior, shot: shot, size: CGSize(width: 1536, height: 1152)) else {
+        let styled = Self.styledProposal(item, plan: plan)
+        guard let shot = Room3DBuilder.interiorShots(plan: plan, proposal: styled).first,
+              let sketch = await LockedShots.roomAsync(plan: plan, proposal: styled, shot: shot) else {
             previewError = "Не удалось построить 3D‑кадр комнаты."
             return
         }
-        let room = RoomKind.detect(plan: plan, proposal: nil).english
+        var recipe = RenderRecipe(feature: .design, view: .interior, fov: sketch.fov, aspect: "4:3")
+        recipe.light = .day
+        recipe.outside = .plain
+        // Only the style's materials and colours (fits the server's style limit and does not invite a new layout);
+        // the room kind, sizes and finishes are in the facts.
+        recipe.style = item.english
+        // Свой «почерк» у каждого стиля этой комнаты: превью разных стилей не тянут материалы друг у друга.
+        let job = RenderJobState.shared("style-\(plan.id)-\(item.id)")
+        job.begin(frames: 1)
         do {
-            let result = try await store.photorealRender(reference, prompt: item.previewPrompt(room: room))
+            // Own key per press: a re-send after a dropped connection or a return from background joins the draw in flight
+            // (or gets its cached answer) instead of being billed again; a new press is a new variant, not the cached one.
+            let requestKey = "render:style-\(plan.id)-\(item.id):\(UUID().uuidString.prefix(8))"
+            let result = try await LockedShots.render(sketch, recipe: recipe, facts: Room3DBuilder.facts(plan: plan, proposal: styled),
+                                                      requestKey: requestKey, library: .renders, useAnchor: false, job: job, store: store)
             withAnimation(.snappy) { previews[item.id] = result.image }
-            Haptics.success()
+            if result.fallback {
+                // The fallback note is shown under this style's frame (per style, not as the sheet's last error).
+                exactStyles.insert(item.id)
+                Haptics.warning()
+            } else {
+                exactStyles.remove(item.id)
+                Haptics.success()
+            }
         } catch { previewError = error.localizedDescription }
+    }
+
+    /// The room dressed in the style for the preview sketch: the built-in designer's layout and finishes for this style,
+    /// with the style card's own wall and floor colours (palette: wall, floor, accent, textile).
+    static func styledProposal(_ item: DesignStyle, plan: FloorPlan) -> DesignProposal? {
+        guard var proposal = OfflineDesigner.propose(plan: plan, style: item.title, purpose: "", wishes: "") else { return nil }
+        proposal.palette = item.palette
+        if let wall = item.palette.first { proposal.walls.color = wall }
+        if item.palette.count > 1 { proposal.floor.color = item.palette[1] }
+        proposal.renderPromptEnglish = item.english
+        return proposal
     }
 }
 

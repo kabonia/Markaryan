@@ -1,6 +1,8 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import SceneKit
+import Metal
 
 // MARK: - Furniture by hand
 
@@ -73,6 +75,9 @@ struct FurnitureEditorView: View {
     /// «По вашему фото» из листа правки: выбор фото открывается, когда лист уже закрылся (иначе iOS его не покажет).
     @State private var photoAfterEdit = false
     @State private var renderUndo: [UIImage] = []
+    /// Горизонтальный угол обзора, с которым снят каждый рендер (эскиз комнаты): правка просит ИИ тот же объектив,
+    /// а не «90° по умолчанию», иначе модель перекадрирует фото и правка не проходит проверку вне круга.
+    @State private var renderFOV: [ObjectIdentifier: Double] = [:]
     @State private var editText = ""
     @State private var editReference: PhotoItem?
 
@@ -729,7 +734,7 @@ struct FurnitureEditorView: View {
                             .frame(maxWidth: 420)
                             .padding(.horizontal, 24)
                         // Цена и время — до нажатия.
-                        PaidNote(kind: "imageEdit")
+                        LockedPriceNote(frames: 1)
                         Text("Обычно 30–60 секунд").font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
@@ -792,20 +797,29 @@ struct FurnitureEditorView: View {
 
     private func loadRenders() {
         guard renders.isEmpty else { return }
-        var list = StudioRenders.list(proposalID)
+        var list: [UIImage] = []
+        var fovs: [ObjectIdentifier: Double] = [:]
+        for entry in StudioRenders.entries(proposalID) {
+            list.append(entry.image)
+            if let fov = entry.fov { fovs[ObjectIdentifier(entry.image)] = fov }
+        }
         if let record = proposal?.presentation {
             list += record.pictures.compactMap { picture in store.presentationFile(record, picture.file).flatMap { UIImage(contentsOfFile: $0.path) } }
         }
         renders = list
+        renderFOV = fovs
         renderIndex = 0
     }
 
+    /// «Рендер комнаты»: точный эскиз из 3D (с обжитыми мелочами из 3D) → общий геометрически точный конвейер:
+    /// ИИ добавляет только материалы и свет, iPhone сверяет линии с эскизом, при искажении — повтор с поправкой,
+    /// не вышло — честно показываем точный 3D‑кадр с пометкой.
     private func makeRender(_ plan: FloorPlan, _ shown: DesignProposal) {
         guard !renderBusy else { return }
         renderBusy = true
         Task {
             defer { renderBusy = false }
-            guard let base = Room3DBuilder.snapshot(plan: plan, proposal: shown, mode: .interior, viewpoint: 0) else {
+            guard let sketch = await LockedShots.roomAsync(plan: plan, proposal: shown) else {
                 notice = "Не удалось снять 3D для рендера."
                 return
             }
@@ -814,17 +828,32 @@ struct FurnitureEditorView: View {
             // Ключ задачи — этот рендер: свернули приложение или пропала связь — повтор отдаёт готовый кадр бесплатно,
             // «Остановить» на плашке останавливает; новый рендер — новый ключ (новый вариант, а не прошлый из кэша).
             let requestKey = "render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))"
-            let references = FurniturePhotos.references(for: shown.furniture)
+            var recipe = RenderRecipe(feature: .room, view: .interior, fov: sketch.fov, aspect: "4:3")
+            recipe.light = .day
+            recipe.outside = .plain
+            recipe.style = LockedShots.style(shown)
+            // Один движок и одно зерно на концепцию: следующий рендер той же комнаты — в том же «почерке».
+            let job = RenderJobState.shared("plan-" + proposalID.uuidString)
+            job.begin(frames: 1)
             do {
-                let result = try await RenderRetry.run {
-                    try await store.photorealRender(base, prompt: PhotoTourStore.roomPrompt(for: .forRooms([plan])), references: references, requestKey: requestKey)
-                }
+                // Повторы связи и проверки — внутри конвейера (обёртка RenderRetry здесь больше не нужна).
+                let result = try await LockedShots.render(sketch, recipe: recipe, facts: Room3DBuilder.facts(plan: plan, proposal: shown),
+                                                          products: FurniturePhotos.references(for: shown.furniture), requestKey: requestKey,
+                                                          library: .renders, useAnchor: false, job: job, store: store)
                 renders.insert(result.image, at: 0)
+                renderFOV[ObjectIdentifier(result.image)] = sketch.fov
                 renderIndex = 0
                 renderUndo.removeAll()
-                StudioRenders.save(result.image, proposal: proposalID)
-                Haptics.success()
-                LiveProgress.shared.finish(liveID, stage: "Рендер готов".tr, action: "Смотреть".tr)
+                // Точный 3D‑кадр вместо рендера — только на экране, с пометкой и «Новый рендер» рядом; в историю
+                // рендеров он не попадает (иначе при следующем открытии выглядел бы обычным готовым рендером).
+                if !result.fallback { StudioRenders.save(result.image, proposal: proposalID, fov: sketch.fov) }
+                if result.fallback {
+                    notice = GeometryLockedRender.fallbackNote
+                    Haptics.warning()
+                } else {
+                    Haptics.success()
+                }
+                LiveProgress.shared.finish(liveID, stage: result.fallback ? GeometryLockedRender.fallbackNote.tr : "Рендер готов".tr, action: "Смотреть".tr)
             } catch {
                 notice = error.localizedDescription
                 LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
@@ -877,23 +906,31 @@ struct FurnitureEditorView: View {
     }
 
     /// «Новый рендер» с ценой в подписи — как у «Изменить рендер».
+    /// Цена — с запасом на проверочный повтор (кадр, искажённый ИИ, перерисовывается).
     private var newRenderTitle: String {
-        guard let credits = BillingCenter.shared.credits(for: "imageEdit") else { return "Новый рендер".tr }
+        guard let credits = GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit") else { return "Новый рендер".tr }
         return String(format: "Новый рендер · %lld кр.".tr, credits)
     }
 
+    /// Цена правки — как у кадра конвейера: попытка и запас на одну проверочную перерисовку (больше не списывается).
     private var renderEditTitle: String {
-        guard let credits = BillingCenter.shared.credits(for: "imageEdit") else { return "Изменить рендер".tr }
+        guard let credits = GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit") else { return "Изменить рендер".tr }
         return String(format: "Изменить рендер · %lld кр.".tr, credits)
     }
 
     /// Правка рендера: отмеченное место обведено, ИИ меняет только его (по тексту и/или по фото образца).
+    /// Всё вне круга остаётся исходным пиксель в пиксель: ответ ИИ совмещается с исходником по линиям вне круга
+    /// и вклеивается только внутри круга (маску хостинговые модели не принимают — маска здесь, на iPhone).
+    /// Сдвинул кадр или оставил след круга — до 3 попыток с точной поправкой; иначе лучший вариант с пометкой.
     private func applyRenderEdit() {
         guard renders.indices.contains(renderIndex), let mark = renderMark else { return }
         let current = renders[renderIndex]
+        let fov = renderFOV[ObjectIdentifier(current)] ?? Self.estimatedFOV(current)
         let marked = Self.marked(current, at: mark)
         let text = editText
         let reference = editReference
+        let plan = store.floorPlans.first { $0.id == planID }
+        let concept = plan?.proposals.first { $0.id == proposalID }
         renderEdit = false
         renderBusy = true
         Task {
@@ -904,28 +941,155 @@ struct FurnitureEditorView: View {
                 references = [reference.reference(placement: MaterialChoice(ru: "в отмеченное место", en: "inside the red circle"))]
                 if instruction.isEmpty { instruction = "put the product from reference image 2 here" }
             }
-            let prompt = "Edit this photorealistic interior photo. Only inside the red circle: \(instruction). Remove the red circle completely. "
-                + "Keep everything else exactly the same: camera, room geometry, walls, windows, lighting, colours and all other furniture." + MaterialReference.prompt(references)
+            let lead = "Image 1 is a finished photorealistic photo of this room; the red circle marks the only area to change."
+            let facts = plan.map { lead + " " + Room3DBuilder.facts(plan: $0, proposal: concept) } ?? lead
             let liveID = "render-\(proposalID.uuidString)"
             LiveProgress.shared.start(liveID, kind: "render", title: "Правка рендера".tr, symbol: "wand.and.stars", stage: "Меняем отмеченное место…".tr, expected: 45)
             let requestKey = "render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))"
             let edits = references
+            let job = RenderJobState.shared("plan-" + proposalID.uuidString)
+            var recipe = RenderRecipe(feature: .roomEdit, view: .interior, fov: fov, aspect: LockedShots.aspect(of: current))
+            recipe.outside = .sketch
+            recipe.allowDecor = false
+            recipe.edit = instruction
+            // Попыток не больше, чем в цене на кнопке: кадр и запас перерисовок задачи на один кадр.
+            // Свой запуск: рендер комнаты того же дизайна, начатый рядом, не тратит и не пополняет запас этой правки.
+            let editRun = job.begin(frames: 1)
+            let maxAttempts = 1 + GeometryLockedRender.retryBudget(frames: 1)
+            var best: (image: UIImage, score: Double)?
+            var accepted: UIImage?
             do {
-                let result = try await RenderRetry.run {
-                    try await store.photorealRender(marked, prompt: prompt, references: edits, requestKey: requestKey)
+                // Закреплённый движок дома отверг запрос или временно недоступен — та же попытка движками сервера по порядку.
+                var useAuto = false
+                var engineRetried = false
+                var attempt = 1
+                attempts: while attempt <= maxAttempts {
+                    try Task.checkCancellation()
+                    recipe.attempt = attempt
+                    let asked = recipe
+                    let key = requestKey + ":a\(attempt)"
+                    let engine = useAuto ? nil : job.engine
+                    let seed = (job.seed + attempt - 1) % 2_147_483_648
+                    let rendered: RenderedImage
+                    do {
+                        rendered = try await RenderRetry.run {
+                            try await store.recipeRender(marked, recipe: asked, facts: facts, products: edits, engine: engine,
+                                                         seed: seed, requestKey: key)
+                        }
+                    } catch {
+                        if error is CancellationError { throw error }
+                        if let rejected = error as? RenderEngineRejected, engine != nil, !engineRetried {
+                            // Движка нет на сервере — закрепление дома снимается; временный сбой — только эта правка идёт с подстраховкой.
+                            if !rejected.transient { job.unpin() }
+                            useAuto = true
+                            engineRetried = true
+                            continue attempts
+                        }
+                        // Уже есть вариант — показываем его; нет ни одного — это ошибка правки.
+                        if best == nil { throw error }
+                        break attempts
+                    }
+                    // Совмещение и вклейка по пикселям — не на главном потоке (большой рендер иначе подвешивает экран).
+                    let result = rendered.image
+                    let check = await Task.detached(priority: .userInitiated) {
+                        Self.editComposite(original: current, result: result, mark: mark)
+                    }.value
+                    let score = check.recall - 5 * check.red
+                    if score > (best?.score ?? -.infinity) { best = (check.image, score) }
+                    if check.recall >= 0.85 && check.red <= 0.02 {
+                        accepted = check.image
+                        break attempts
+                    }
+                    var fixes: [String] = []
+                    if check.recall < 0.85 { fixes.append("Keep everything outside the red circle exactly as in image 1; no shift, no zoom.") }
+                    if check.red > 0.02 { fixes.append("Remove the red circle completely.") }
+                    recipe.fix = fixes.joined(separator: " ")
+                    guard attempt < maxAttempts, editRun.useRetry() else { break attempts }
+                    attempt += 1
                 }
+                guard let picture = accepted ?? best?.image else { throw ClaudeError.badResponse }
                 renderUndo.append(current)
-                renders[renderIndex] = result.image
-                StudioRenders.save(result.image, proposal: proposalID)
+                renders[renderIndex] = picture
+                renderFOV[ObjectIdentifier(picture)] = fov
+                StudioRenders.save(picture, proposal: proposalID, fov: fov)
+                let title = "Визуализация".tr
+                Task.detached(priority: .utility) { _ = MyFiles.add(picture, to: .renders, title: title) }
                 editText = ""
                 editReference = nil
                 renderMark = nil
+                if accepted == nil { notice = "Правка легла неточно — показан лучший вариант. Не нравится — «Отменить правку»." }
                 LiveProgress.shared.finish(liveID, stage: "Рендер изменён".tr, action: "Смотреть".tr)
             } catch {
                 notice = error.localizedDescription
                 LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
             }
         }
+    }
+
+    /// Угол обзора кадра без записанного угла (рендеры прошлых версий, кадры презентации): камера комнаты по умолчанию —
+    /// 72° по вертикали (`Room3DBuilder`), пересчитанные в горизонтальный угол по пропорции самого кадра.
+    static func estimatedFOV(_ image: UIImage) -> Double {
+        let aspect = Double(image.size.width / max(1, image.size.height))
+        let half = tan(72 * Double.pi / 360) * max(0.01, aspect)
+        return 2 * atan(half) * 180 / Double.pi
+    }
+
+    /// Ответ ИИ на правку → кадр, где изменено только место в круге.
+    /// recall — доля линий исходника вне 1,3 r, которые нашлись в ответе после совмещения (кадр не сдвинут и не увеличен);
+    /// red — доля красных точек на кольце 0,85–1,15 r (ИИ не стёр круг‑метку).
+    nonisolated static func editComposite(original: UIImage, result: UIImage, mark: CGPoint) -> (image: UIImage, recall: Double, red: Double) {
+        let size = CGSize(width: original.size.width * original.scale, height: original.size.height * original.scale)
+        let fitted = LockedShots.filled(result, size: size)
+        let radius = size.width * 0.09
+        var recall = 0.0, dx = 0.0, dy = 0.0, scale = 1.0
+        if let reference = RenderSketch.gray(original), let candidate = RenderSketch.gray(fitted) {
+            let edges = RenderVerifier.edges(reference)
+            // Внутри круга ИИ и должен был всё поменять: считаются только линии дальше 1,3 r от центра.
+            var outside = GrayMap(width: reference.width, height: reference.height, fill: 0)
+            let k = Double(reference.width) / Double(max(1, size.width))
+            let cx = Double(mark.x) * Double(reference.width), cy = Double(mark.y) * Double(reference.height)
+            let limit = Double(radius) * k * 1.3
+            for y in 0..<outside.height {
+                for x in 0..<outside.width {
+                    let ox = Double(x) + 0.5 - cx, oy = Double(y) + 0.5 - cy
+                    if ox * ox + oy * oy > limit * limit { outside.values[y * outside.width + x] = 1 }
+                }
+            }
+            let fit = RenderVerifier.register(reference: edges, candidate: candidate, mask: outside)
+            recall = fit.recall
+            dx = fit.dx
+            dy = fit.dy
+            scale = fit.scale
+        }
+        let registered = RenderSketch.register(fitted, to: size, dx: dx, dy: dy, scale: scale)
+        let center = CGPoint(x: mark.x * size.width, y: mark.y * size.height)
+        let disk = RenderSketch.diskMask(size: size, center: center, radius: radius * 1.12, feather: radius * 0.25)
+        let composite = RenderSketch.composite(base: original, over: registered, mask: disk, matchGain: false)
+        return (composite, recall, redShare(registered, mark: mark))
+    }
+
+    /// Доля «красной метки» на кольце 0,85–1,15 r вокруг отмеченного места (r = 0,09 ширины, как у `marked`).
+    nonisolated static func redShare(_ image: UIImage, mark: CGPoint) -> Double {
+        let width = 512
+        let height = max(1, Int((Double(width) * Double(image.size.height / max(1, image.size.width))).rounded()))
+        guard let pixels = RenderSketch.rgba(image, width: width, height: height), pixels.count >= width * height * 4 else { return 0 }
+        let r = Double(width) * 0.09
+        let cx = Double(mark.x) * Double(width), cy = Double(mark.y) * Double(height)
+        var ring = 0, red = 0
+        let y0 = max(0, Int(cy - r * 1.15) - 1), y1 = min(height - 1, Int(cy + r * 1.15) + 1)
+        let x0 = max(0, Int(cx - r * 1.15) - 1), x1 = min(width - 1, Int(cx + r * 1.15) + 1)
+        guard y0 <= y1, x0 <= x1 else { return 0 }
+        for y in y0...y1 {
+            for x in x0...x1 {
+                let d = hypot(Double(x) + 0.5 - cx, Double(y) + 0.5 - cy)
+                guard d >= r * 0.85, d <= r * 1.15 else { continue }
+                ring += 1
+                let i = (y * width + x) * 4
+                let R = Double(pixels[i]) / 255, G = Double(pixels[i + 1]) / 255, B = Double(pixels[i + 2]) / 255
+                if R > 0.6, G < 0.35, B < 0.35, R - max(G, B) > 0.3 { red += 1 }
+            }
+        }
+        return ring > 0 ? Double(red) / Double(ring) : 0
     }
 
     /// Красный круг в отмеченном месте (для ИИ: «менять здесь»).
@@ -1807,13 +1971,174 @@ enum StudioRenders {
     }
 
     static func list(_ id: UUID) -> [UIImage] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == "jpg" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
-            .prefix(12).compactMap { UIImage(contentsOfFile: $0.path) }
+        entries(id).map(\.image)
     }
 
-    static func save(_ image: UIImage, proposal id: UUID) {
-        let name = String(format: "render-%013lld.jpg", Int64(Date().timeIntervalSince1970 * 1000))
+    /// Последние 12 рендеров концепции (новые первыми) и горизонтальный угол обзора, с которым каждый снят
+    /// (в имени файла: `render-<мс>-fov<десятые доли градуса>.jpg`; у файлов прошлых версий угла нет — nil).
+    static func entries(_ id: UUID) -> [(image: UIImage, fov: Double?)] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "jpg" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+            .prefix(12).compactMap { url -> (image: UIImage, fov: Double?)? in
+                guard let image = UIImage(contentsOfFile: url.path) else { return nil }
+                return (image, fov(of: url.deletingPathExtension().lastPathComponent))
+            }
+    }
+
+    static func save(_ image: UIImage, proposal id: UUID, fov: Double? = nil) {
+        let stamp = String(format: "render-%013lld", Int64(Date().timeIntervalSince1970 * 1000))
+        let name = stamp + (fov.map { String(format: "-fov%04lld", Int64(($0 * 10).rounded())) } ?? "") + ".jpg"
         try? image.jpegData(compressionQuality: 0.9)?.write(to: folder(id).appendingPathComponent(name), options: .atomic)
+    }
+
+    private static func fov(of name: String) -> Double? {
+        guard let range = name.range(of: "-fov", options: .backwards), let tenths = Int(name[range.upperBound...]),
+              tenths > 0, tenths < 1800 else { return nil }
+        return Double(tenths) / 10
+    }
+}
+
+// MARK: - Цена кадров с замком геометрии
+
+/// Цена под кнопкой функции, которая рисует через общий конвейер: наибольшее, что спишет задача из `frames` кадров
+/// (кадры и запас проверочных перерисовок, `GeometryLockedRender.credits`). Больше этого задача не списывает.
+/// Пакет кадров — «Из пакета», как у `PaidNote`; при выключенной оплате ничего не показывает.
+struct LockedPriceNote: View {
+    let frames: Int
+    var kind = "imageEdit"
+    @ObservedObject private var billing = BillingCenter.shared
+
+    var body: some View {
+        if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
+            HStack(spacing: 6) { Text("Из пакета").font(.caption).foregroundStyle(Theme.muted); PackTag(count: packs) }
+        } else if billing.me?.enabled == true, let credits = GeometryLockedRender.credits(frames: max(1, frames)) ?? billing.credits(for: kind) {
+            HStack(spacing: 6) {
+                Text("До").font(.caption).foregroundStyle(Theme.muted)
+                CreditTag(credits: credits)
+            }
+        }
+    }
+}
+
+// MARK: - Геометрически точный рендер для экранов дизайна
+
+/// Общий путь экранов дизайна к фотореализму: точный эскиз из 3D (SketchRig: кадр, линии, глубина, классы)
+/// → GeometryLockedRender (правила на сервере по рецепту, проверка геометрии на iPhone, повтор с поправкой,
+/// точный 3D‑кадр вместо искажённого). Рендер комнаты, презентация, превью стиля, материалы, студия — все через него.
+@MainActor enum LockedShots {
+    /// Кадр интерьера для ИИ: 4:3, 2K.
+    static let interiorSize = CGSize(width: 2048, height: 1536)
+
+    /// Эскиз комнаты: сцена с обжитыми мелочами из 3D (книги, пледы, растения — ИИ их не придумывает), камера кадра.
+    /// Нет Metal — эскиз только по картинке (проверка по её собственным линиям).
+    static func room(plan: FloorPlan, proposal: DesignProposal?, viewpoint: Int = 0, shot: InteriorShot? = nil, size: CGSize = interiorSize) -> SketchPasses? {
+        let scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: .interior, viewpoint: viewpoint, shot: shot, livedIn: true)
+        if let camera = scene.rootNode.childNode(withName: "camera", recursively: false), let device = MTLCreateSystemDefaultDevice(),
+           let passes = capture(rig: SketchRig(scene: scene, device: device), scene: scene, from: camera, size: size, interior: true) {
+            return passes
+        }
+        return Room3DBuilder.snapshot(plan: plan, proposal: proposal, mode: .interior, viewpoint: viewpoint, shot: shot, size: size).map { SketchPasses(image: $0) }
+    }
+
+    /// Точные проходы с камеры `node`: отдельная камера‑эскиз (без виньетки, ореолов и автоэкспозиции) там же и с тем же
+    /// углом обзора по горизонтали. Сцена и сама камера `node` не меняются.
+    static func capture(rig: SketchRig, scene: SCNScene, from node: SCNNode, size: CGSize, interior: Bool,
+                        exposure: Float? = nil, hidden: [SCNNode] = []) -> SketchPasses? {
+        let aspect = Double(size.width / max(1, size.height))
+        let fov = node.camera.map { RenderSketch.horizontalFOV($0, aspect: aspect) } ?? 74
+        let shooter = SCNNode()
+        shooter.name = "sketchShooter"
+        shooter.camera = RenderSketch.sketchCamera(from: node.camera, fov: fov)
+        scene.rootNode.addChildNode(shooter)
+        // Модельное положение, а не presentation: камеру часто только что поставили (или сцену только что собрали),
+        // а дерево presentation обновляется лишь после фиксации транзакции — эскиз снялся бы из старой позы.
+        shooter.simdWorldTransform = node.simdWorldTransform
+        defer { shooter.removeFromParentNode() }
+        return rig.capture(pointOfView: shooter, size: size, exposure: exposure, hidden: hidden, interior: interior)
+    }
+
+    /// То же, что `room`, но разбор кадра идёт вне главного потока: интерфейс не замирает на 2K‑эскизе.
+    static func roomAsync(plan: FloorPlan, proposal: DesignProposal?, viewpoint: Int = 0, shot: InteriorShot? = nil,
+                          size: CGSize = interiorSize) async -> SketchPasses? {
+        let scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: .interior, viewpoint: viewpoint, shot: shot, livedIn: true)
+        if let camera = scene.rootNode.childNode(withName: "camera", recursively: false), let device = MTLCreateSystemDefaultDevice(),
+           let passes = await captureAsync(rig: SketchRig(scene: scene, device: device), scene: scene, from: camera, size: size, interior: true) {
+            return passes
+        }
+        return Room3DBuilder.snapshot(plan: plan, proposal: proposal, mode: .interior, viewpoint: viewpoint, shot: shot, size: size).map { SketchPasses(image: $0) }
+    }
+
+    /// То же, что `capture`, но главный поток занят только снимками SceneKit: камера‑эскиз ставится и убирается вокруг
+    /// них до первого `await` (состояние сцены — ровно то, что было при вызове), а разбор глубины, нормалей, рёбер,
+    /// классов и масок идёт в фоне.
+    static func captureAsync(rig: SketchRig, scene: SCNScene, from node: SCNNode, size: CGSize, interior: Bool,
+                             exposure: Float? = nil, hidden: [SCNNode] = []) async -> SketchPasses? {
+        let aspect = Double(size.width / max(1, size.height))
+        let fov = node.camera.map { RenderSketch.horizontalFOV($0, aspect: aspect) } ?? 74
+        let shooter = SCNNode()
+        shooter.name = "sketchShooter"
+        shooter.camera = RenderSketch.sketchCamera(from: node.camera, fov: fov)
+        scene.rootNode.addChildNode(shooter)
+        shooter.simdWorldTransform = node.simdWorldTransform
+        let shot = rig.snapshot(pointOfView: shooter, size: size, exposure: exposure, hidden: hidden, interior: interior)
+        shooter.removeFromParentNode()
+        guard let shot else { return nil }
+        return await SketchRig.analyzeDetached(shot)
+    }
+
+    /// Один кадр через общий конвейер (повторы связи, проверка, поправки и запасной точный кадр — внутри).
+    /// `run` — запуск, из запаса которого берутся перерисовки (nil — последний начатый у `job`).
+    static func render(_ sketch: SketchPasses, recipe: RenderRecipe, facts: String, products: [MaterialReference] = [],
+                       requestKey: String?, library: MyFiles.Section?, useAnchor: Bool, job: RenderJobState, store: AppStore,
+                       outsidePlate: UIImage? = nil, composeOutside: Bool = false, run: RenderRun? = nil) async throws -> LockedRenderResult {
+        var request = LockedRenderRequest(sketch: sketch, recipe: recipe, facts: facts)
+        request.run = run
+        request.products = products
+        request.requestKey = requestKey
+        request.library = library
+        request.useAnchor = useAnchor
+        request.outsidePlate = outsidePlate
+        request.composeOutside = composeOutside
+        return try await GeometryLockedRender.render(request, job: job, store: store)
+    }
+
+    /// Стиль концепции для рецепта: английское описание из каталога стилей, иначе название как есть.
+    static func style(_ proposal: DesignProposal?) -> String? {
+        guard let name = proposal?.style.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return DesignStyle.named(name)?.english ?? name
+    }
+
+    /// Ближайшая к кадру пропорция, которую понимает рецепт (1:1, 4:3, 3:4, 16:9).
+    static func aspect(of image: UIImage) -> String {
+        let ratio = Double(image.size.width / max(1, image.size.height))
+        let options: [(Double, String)] = [(1, "1:1"), (4.0 / 3, "4:3"), (3.0 / 4, "3:4"), (16.0 / 9, "16:9")]
+        return options.min { abs(log($0.0 / ratio)) < abs(log($1.0 / ratio)) }?.1 ?? "4:3"
+    }
+
+    /// Картинка ровно в `size` пикселей (заполнение с обрезкой краёв, как у кадра ИИ другой пропорции).
+    nonisolated static func filled(_ image: UIImage, size: CGSize) -> UIImage {
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let source = image.size
+        guard source.width > 0, source.height > 0 else { return image }
+        let k = max(size.width / source.width, size.height / source.height)
+        let w = source.width * k, h = source.height * k
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+        }
+    }
+
+    /// Снимок любого SceneKit‑вида не меньше `minimum` по длинной стороне (для эскиза «только по картинке»).
+    static func snapshot(_ view: SCNView, minimum: CGFloat = 2048) -> UIImage? {
+        guard let scene = view.scene, let pointOfView = view.pointOfView else { return view.snapshot() }
+        let bounds = view.bounds.size
+        guard bounds.width > 0, bounds.height > 0 else { return view.snapshot() }
+        let k = max(1, minimum / max(bounds.width, bounds.height))
+        let size = CGSize(width: (bounds.width * k).rounded(), height: (bounds.height * k).rounded())
+        let renderer = SCNRenderer(device: view.device ?? MTLCreateSystemDefaultDevice(), options: nil)
+        renderer.scene = scene
+        renderer.pointOfView = pointOfView
+        renderer.autoenablesDefaultLighting = view.autoenablesDefaultLighting
+        return renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
     }
 }

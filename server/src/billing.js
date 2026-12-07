@@ -256,11 +256,14 @@ export function findByCode(code) {
  */
 export function chargeCall(installId, kind, units = {}, ip = '', { attested = false, ref, title } = {}) {
   const base = Math.max(1, price(kind, units));
+  // Цена со скидкой до потолка (кадр по рецепту — не дороже цены на кнопке): бюджет расхода на ИИ — по цене без потолка.
+  // Только когда потолок задан: иначе бюджет — как раньше (кадр из пакета — по цене пакета, а не по цене в кредитах).
+  const spend = units?.v2 && Number.isFinite(units.budgetCredits) ? Math.max(base, Math.round(units.budgetCredits)) : 0;
   // Номер операции (связывает списание с доплатой, возвратом и готовностью) и ссылка на результат (ключ задачи, номер задания).
   const op = newOp();
   ref = cleanRef(ref);
   title = cleanTitle(title);
-  if (!enabled()) return { credits: 0, budgetUsd: (2 * base * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits: 0, op, ref };
+  if (!enabled()) return { credits: 0, budgetUsd: (2 * Math.max(base, spend) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits: 0, op, ref };
   const what = { op, ...(ref ? { ref } : {}), ...(title ? { title } : {}), ...ledgerUnits(units) };
   const s = load();
   const acc = account(installId, ip, { attested });
@@ -310,7 +313,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     const credits = budgetBase + (units?.v2 ? extraCredits : 0);
     return { credits: amount, pack: Boolean(fromPack), budgetUsd: (credits * CREDIT_FLOOR_RUB) / (1 + pricing.markup('smeta')) / RUB_PER_USD_COST, extraCredits, op, ref };
   }
-  return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((budgetBase + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits, op, ref };
+  return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((Math.max(budgetBase, spend) + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits, op, ref };
 }
 
 /** Номер операции в журнале: короткий, без личных данных. */

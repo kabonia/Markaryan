@@ -12,6 +12,7 @@ import * as payments from './payments.js';
 import { payPage, donePage } from './paypage.js';
 import * as ai from './ai.js';
 import { imageEngines, legacyEditEngines, precisePrompt, preferredEngines, renderChoices, renderWithFallback, resolveEngines } from './providers/images.js';
+import { alignRoles, composeRecipePrompt, normalizeRecipe, MAX_FACTS, MAX_PROMPT_CHARS, MAX_ROLES } from './render-rules.js';
 import { designChoices, modelOrder, modelPrice } from './providers/openrouter.js';
 import * as pricing from './pricing.js';
 import * as hh from './hh.js';
@@ -152,6 +153,18 @@ function sized(req, kind, task, base = {}, { always = false } = {}) {
   return { ...base, ...about, v2: true, credits: pricing.creditsForUsd(kind, usd), estUsd: Number(usd.toFixed(5)) };
 }
 /**
+ * Размер кадра, по которому цена показывается заранее: самая длинная инструкция по рецепту (правила + факты сцены)
+ * и 8 образцов — верхняя граница. Кадр по рецепту никогда не стоит дороже (см. /v1/ai/image-edit), обычно дешевле:
+ * итог сверяется по факту и лишнее возвращается.
+ */
+const FRAME_TASK = { promptChars: MAX_PROMPT_CHARS, references: MAX_ROLES };
+/** Кредиты за кадр движком `id` (как в списке движков, «провайдер:модель» или модель) в этом разрешении. */
+export function frameCredits(id, resolution) {
+  const text = String(id);
+  const model = text.includes(':') ? text.slice(text.indexOf(':') + 1) : text;
+  return pricing.creditsForUsd('imageEdit', pricing.frameUsd(model, resolution, FRAME_TASK));
+}
+/**
  * Что новая сборка показывает заранее (цена по размеру задачи): кредиты за кадр по движку и разрешению, дизайн‑концепция
  * по модели, разбор фото, вопрос, цены рынка на 25 позиций без цены, видеокарта (фото‑3D, кино‑прогулка) по формуле.
  * Итог всё равно сверяется по факту (billing.settle), поэтому это — честная оценка, а не обещание.
@@ -159,8 +172,7 @@ function sized(req, kind, task, base = {}, { always = false } = {}) {
 export function pricingTable() {
   const frames = {};
   for (const id of new Set([...imageEngines().map((e) => e.id), ...renderChoices().map((c) => c.id)])) {
-    const model = id.includes(':') ? id.slice(id.indexOf(':') + 1) : id;
-    frames[id] = Object.fromEntries(pricing.RESOLUTIONS.map((r) => [r, pricing.creditsForUsd('imageEdit', pricing.frameUsd(model, r, { promptChars: 3_000 }))]));
+    frames[id] = Object.fromEntries(pricing.RESOLUTIONS.map((r) => [r, frameCredits(id, r)]));
   }
   const typical = (kind, model, size) => pricing.creditsForUsd(kind, pricing.textUsd(modelPrice(model), { ...size, out: pricing.EXPECTED_OUT[kind] }));
   const primary = config.openrouter.models[0];
@@ -268,9 +280,11 @@ async function paidCall({ kind, billingKind, installId, ip, units, attested, ref
   const bk = billingKind ?? kind;
   const paid = consume(kind, installId, ip, units, bk, attested, ref);
   const track = {};
+  // Потолок цены (кадр по рецепту — не дороже цены на кнопке): доплата по факту — только до потолка.
+  const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : paid.extraCredits;
   try {
     const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
-    billing.settle(installId, bk, units, track.usd, paid.extraCredits, { ...paid, unmetered: track.unmetered });
+    billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
     return result;
   } catch (error) {
     refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk, paid);
@@ -521,6 +535,8 @@ async function handle(req, res) {
       designModels: providers.includes('openrouter') ? designChoices() : [], renderModels: renderChoices(),
       photo3d: photo3d.available(),
       media: media.available(),
+      // Рендер по рецепту (правила собирает сервер, до 8 образцов с ролями, seed).
+      recipe: 1,
     });
   }
   // «Смета по документам»: create a job (drawings as page pictures — a bigger body), follow it, long-poll for the end.
@@ -577,7 +593,8 @@ async function handle(req, res) {
     return send(res, 404, { error: 'Не найдено' });
   }
   if (req.method !== 'POST') return send(res, 405, { error: 'Метод не поддерживается.' });
-  const body = await readBody(req);
+  // Рендер по рецепту везёт до 8 образцов рядом с кадром — ему тело побольше.
+  const body = await readBody(req, url.pathname === '/v1/ai/image-edit' ? Math.max(config.maxBodyBytes, 32 * 1024 * 1024) : config.maxBodyBytes);
   // Язык ответа ИИ — как у приложения (X-App-Language); по умолчанию — русский.
   const lang = appLanguage(req);
   if (lang) {
@@ -664,13 +681,50 @@ async function handle(req, res) {
     const engines = requested === 'auto' ? preferredEngines(body.prefer) : resolveEngines(requested);
     if (engines.length === 0) throw new ApiError(400, 'Этот генератор не подключён на сервере.');
     if (typeof body.image !== 'string' || body.image.length < 1000) throw new ApiError(400, 'Нет изображения.');
-    const references = (Array.isArray(body.references) ? body.references : []).filter((r) => typeof r === 'string' && r.length > 1000).slice(0, 4);
-    const params = { image: body.image, prompt: precisePrompt(String(body.prompt || '').slice(0, 30_000)), size: body.size, aspectRatio: aspectRatio(body.aspectRatio), references,
+    // Рецепт (новые версии): правила для ИИ собираются здесь из рецепта и фактов сцены — замок геометрии, без бликов,
+    // что за окном, роли образцов с номерами картинок. Без рецепта — прежняя инструкция приложения + precisePrompt.
+    const recipe = normalizeRecipe(body.recipe);
+    const valid = (r) => typeof r === 'string' && r.length > 1000;
+    const sent = Array.isArray(body.references) ? body.references : [];
+    let references, prompt;
+    if (recipe) {
+      // Роль идёт вместе со своим образцом (по позиции): пустой образец или образец с неизвестной ролью выпадает
+      // вместе с ролью, номера и подписи остальных картинок не сбиваются.
+      const roles = alignRoles(recipe.roles, sent.length);
+      const pairs = sent.map((image, i) => ({ image, role: roles[i] })).filter((pair) => valid(pair.image) && pair.role).slice(0, MAX_ROLES);
+      references = pairs.map((pair) => pair.image);
+      recipe.roles = pairs.map((pair) => pair.role);
+      prompt = composeRecipePrompt(recipe, String(body.facts || '').slice(0, MAX_FACTS));
+    } else {
+      references = sent.filter(valid).slice(0, 4);
+      prompt = precisePrompt(String(body.prompt || '').slice(0, 30_000));
+    }
+    const params = { image: body.image, prompt, size: body.size, aspectRatio: aspectRatio(body.aspectRatio), references,
       resolution: RESOLUTIONS.has(body.resolution) ? body.resolution : undefined };
+    // Seed — одинаковый «почерк» всех кадров дома; передаётся только моделям, которые его принимают.
+    if (Number.isInteger(body.seed) && body.seed >= 0 && body.seed <= 2_147_483_647) params.seed = body.seed;
     // По размеру: движок, который рисует первым, разрешение (4K — у панорамы 360°), длина инструкции и образцы.
-    const units = sized(req, 'imageEdit', { model: engines[0].model, resolution: params.resolution || config.images.resolution, promptChars: params.prompt.length, references: references.length });
+    const resolution = params.resolution || config.images.resolution;
+    const units = sized(req, 'imageEdit', { model: engines[0].model, resolution, promptChars: params.prompt.length, references: references.length });
+    if (recipe && units?.v2) {
+      // Кадр по рецепту не дороже цены, которую приложение показало на кнопке. Приложение показывает цену первого
+      // движка сервера (defaultEngine), а дом может быть закреплён за другим (кадр «строгой» сверки или запасной движок
+      // ответил первым), и прогон может перейти на «auto» посреди работы: поэтому потолок — меньшая из цен первого
+      // и закреплённого движка. И списание, и доплата по факту не выше её.
+      const prices = [imageEngines()[0]?.id, requested === 'auto' ? null : requested]
+        .filter(Boolean).map((id) => frameCredits(id, resolution));
+      if (prices.length > 0) {
+        // Бюджет расхода на ИИ — по цене движка, который рисует (без потолка): иначе закреплённый дорогой движок при малом
+        // остатке на балансе не поместился бы в бюджет и кадр не рисовался бы вовсе (413). Разницу берёт на себя сервер.
+        units.budgetCredits = units.credits;
+        units.cap = Math.min(...prices);
+        units.credits = Math.min(units.credits, units.cap);
+      }
+    }
+    // Без оплаты кадры по рецепту считаются по своей дневной квоте (их много на одну функцию), оплата — как у правки фото.
+    const kind = recipe ? 'imageEditRecipe' : 'imageEdit';
     const answer = await keyedRender(installId, body.requestKey, async () => {
-      const { image, engine } = await paidCall({ kind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey }, () => renderWithFallback(engines, params));
+      const { image, engine } = await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey }, () => renderWithFallback(engines, params));
       return { image, engine: engine.id, title: engine.title };
     });
     return send(res, 200, answer);
