@@ -37,9 +37,14 @@ enum DemoContent {
     }
 
     /// Пример «Дом в соснах» (онбординг, инструкции, главная, снимки): первый этаж — холл, кухня‑столовая, гостиная,
-    /// гостевая спальня, санузел, душевая, кладовая и гараж с мебелью и отделкой. Один этаж: прогулка, мини‑карта,
-    /// кадры и кино‑тур примера идут по нему (два этажа в одной карте легли бы друг на друга).
+    /// гостевая спальня, санузел, душевая, кладовая и гараж с мебелью и отделкой. Один этаж: мини‑карта, кадры и кино‑тур
+    /// примера идут по нему (два этажа в одной карте легли бы друг на друга). Прогулку по примеру открывать через
+    /// `walkHouse()` / `WalkHouseView.any(villa())`: только весь дом даёт второй этаж, проём лестницы и настоящий фасад.
     static func apartment() -> Apartment { DemoVilla.apartment().onLevel(0) }
+
+    /// Весь дом для 3D‑прогулки: оба этажа, проём лестницы в перекрытии, фасад с консолями (не одноэтажная коробка
+    /// под двускатной кровлей). nil — не собрался (тогда прогулка по `apartment()`).
+    static func walkHouse() -> WalkHouse? { WalkHouse(apartment: villa()) }
 
     /// Весь дом «Дом в соснах»: оба этажа, 19 комнат (копия примера в проекты, студия, смета).
     static func villa() -> Apartment { DemoVilla.apartment() }
@@ -85,9 +90,18 @@ struct DemoFramesRoute: View {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let size = CGSize(width: 1600, height: 1200)
         await Task.yield()
-        let layout = DemoContent.apartment().layout
-        let map = WalkMap(layout: layout)
-        let stage = WalkthroughStage(map: map, bodies: layout.wallBodies(), scannedVariant: false)
+        // Весь дом (проём лестницы, второй этаж, фасад), кадры — по первому этажу, как ракурсы demo-apt-N.
+        let house = DemoContent.walkHouse()
+        let stage: WalkthroughStage
+        let map: WalkMap
+        if let house, let ground = house.floors.first {
+            map = ground.map
+            stage = WalkthroughStage(map: map, bodies: ground.bodies, scannedVariant: false, house: house, level: ground.level)
+        } else {
+            let layout = DemoContent.apartment().layout
+            map = WalkMap(layout: layout)
+            stage = WalkthroughStage(map: map, bodies: layout.wallBodies(), scannedVariant: false)
+        }
         stage.camera.camera?.fieldOfView = 74
         let renderer = SCNRenderer(device: device, options: nil)
         renderer.scene = stage.scene
@@ -155,10 +169,24 @@ struct LiveSceneView: UIViewRepresentable {
     private var ticker: FrameTicker?
     private var time = 0.0
 
+    /// Весь дом: первый этаж — с проёмом лестницы в перекрытии (марш уходит на второй этаж, а не в потолок),
+    /// второй этаж и фасад — тот же дом снаружи, что в окнах.
+    private let house: WalkHouse?
+    private let level: Int
+
     init() {
-        let layout = DemoContent.apartment().layout
-        map = WalkMap(layout: layout)
-        bodies = layout.wallBodies()
+        let house = DemoContent.walkHouse()
+        if let house, let ground = house.floors.first {
+            map = ground.map
+            bodies = ground.bodies
+            level = ground.level
+        } else {
+            let layout = DemoContent.apartment().layout
+            map = WalkMap(layout: layout)
+            bodies = layout.wallBodies()
+            level = 0
+        }
+        self.house = house
         shots = map.tour()
         if let first = shots.first { poseState.pose = first.from }
     }
@@ -166,7 +194,7 @@ struct LiveSceneView: UIViewRepresentable {
     func start() async {
         if stage == nil {
             await Task.yield()
-            let built = WalkthroughStage(map: map, bodies: bodies, scannedVariant: false)
+            let built = WalkthroughStage(map: map, bodies: bodies, scannedVariant: false, house: house, level: level)
             built.place(poseState.pose)
             built.activate(room: shots.first?.room)
             stage = built
