@@ -285,6 +285,13 @@
 		C1A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift */; };
 		C1CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift */; };
 		C15DF6437110AF9F6611B455 /* Markaryan/Views/StudioPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25DF6437110AF9F6611B455 /* Markaryan/Views/StudioPanels.swift */; };
+		C106A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */; };
+		C15A08DAFF96F7E3EFF64BF4 /* Markaryan/Views/StudioChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25A08DAFF96F7E3EFF64BF4 /* Markaryan/Views/StudioChrome.swift */; };
+		C13C1582AAC3C9B8B68BEFE3 /* Markaryan/Views/StudioCameraUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23C1582AAC3C9B8B68BEFE3 /* Markaryan/Views/StudioCameraUI.swift */; };
+		C1FE86E2ABDD4E8EB14A2237 /* Markaryan/Views/StudioCatalogMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2FE86E2ABDD4E8EB14A2237 /* Markaryan/Views/StudioCatalogMemory.swift */; };
+		C139524C71A8EF62467A920C /* Markaryan/Views/StudioSheetTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C239524C71A8EF62467A920C /* Markaryan/Views/StudioSheetTabs.swift */; };
+		C12813BD06454CBEE3AF010A /* Markaryan/Views/StudioSelectionUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22813BD06454CBEE3AF010A /* Markaryan/Views/StudioSelectionUI.swift */; };
+		C121B91284D86EE79DB4DE95 /* Markaryan/Views/StudioViewSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C221B91284D86EE79DB4DE95 /* Markaryan/Views/StudioViewSettings.swift */; };
 		C10480395BB4E8B99030BE65 /* Markaryan/Views/StudioPlanCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20480395BB4E8B99030BE65 /* Markaryan/Views/StudioPlanCanvas.swift */; };
 		C173B791C039AF5C7DD2B4A2 /* Markaryan/Core/ReelScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = C273B791C039AF5C7DD2B4A2 /* Markaryan/Core/ReelScript.swift */; };
 		C1479BABE9901BA4EB062215 /* Markaryan/Core/ColumnFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2479BABE9901BA4EB062215 /* Markaryan/Core/ColumnFinder.swift */; };
@@ -529,6 +536,13 @@
 		C2A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/StudioPriceBook.swift; sourceTree = "<group>"; };
 		C2CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/StudioPlanMath.swift; sourceTree = "<group>"; };
 		C25DF6437110AF9F6611B455 /* Markaryan/Views/StudioPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioPanels.swift; sourceTree = "<group>"; };
+		C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioRenderSheet.swift; sourceTree = "<group>"; };
+		C25A08DAFF96F7E3EFF64BF4 /* Markaryan/Views/StudioChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioChrome.swift; sourceTree = "<group>"; };
+		C23C1582AAC3C9B8B68BEFE3 /* Markaryan/Views/StudioCameraUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioCameraUI.swift; sourceTree = "<group>"; };
+		C2FE86E2ABDD4E8EB14A2237 /* Markaryan/Views/StudioCatalogMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioCatalogMemory.swift; sourceTree = "<group>"; };
+		C239524C71A8EF62467A920C /* Markaryan/Views/StudioSheetTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioSheetTabs.swift; sourceTree = "<group>"; };
+		C22813BD06454CBEE3AF010A /* Markaryan/Views/StudioSelectionUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioSelectionUI.swift; sourceTree = "<group>"; };
+		C221B91284D86EE79DB4DE95 /* Markaryan/Views/StudioViewSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioViewSettings.swift; sourceTree = "<group>"; };
 		C20480395BB4E8B99030BE65 /* Markaryan/Views/StudioPlanCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioPlanCanvas.swift; sourceTree = "<group>"; };
 		C273B791C039AF5C7DD2B4A2 /* Markaryan/Core/ReelScript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReelScript.swift; sourceTree = "<group>"; };
 		C2479BABE9901BA4EB062215 /* Markaryan/Core/ColumnFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ColumnFinder.swift; sourceTree = "<group>"; };
@@ -797,6 +811,13 @@
 				C2A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift */,
 				C2CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift */,
 				C25DF6437110AF9F6611B455 /* Markaryan/Views/StudioPanels.swift */,
+				C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */,
+				C25A08DAFF96F7E3EFF64BF4 /* Markaryan/Views/StudioChrome.swift */,
+				C23C1582AAC3C9B8B68BEFE3 /* Markaryan/Views/StudioCameraUI.swift */,
+				C2FE86E2ABDD4E8EB14A2237 /* Markaryan/Views/StudioCatalogMemory.swift */,
+				C239524C71A8EF62467A920C /* Markaryan/Views/StudioSheetTabs.swift */,
+				C22813BD06454CBEE3AF010A /* Markaryan/Views/StudioSelectionUI.swift */,
+				C221B91284D86EE79DB4DE95 /* Markaryan/Views/StudioViewSettings.swift */,
 				C20480395BB4E8B99030BE65 /* Markaryan/Views/StudioPlanCanvas.swift */,
 				C273B791C039AF5C7DD2B4A2 /* Markaryan/Core/ReelScript.swift */,
 				C2479BABE9901BA4EB062215 /* Markaryan/Core/ColumnFinder.swift */,
@@ -1354,6 +1375,13 @@
 				C1A710192156BCEA788A6243 /* Markaryan/Core/StudioPriceBook.swift in Sources */,
 				C1CA1EDBD21B8356142EC6F0 /* Markaryan/Core/StudioPlanMath.swift in Sources */,
 				C15DF6437110AF9F6611B455 /* Markaryan/Views/StudioPanels.swift in Sources */,
+				C106A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift in Sources */,
+				C15A08DAFF96F7E3EFF64BF4 /* Markaryan/Views/StudioChrome.swift in Sources */,
+				C13C1582AAC3C9B8B68BEFE3 /* Markaryan/Views/StudioCameraUI.swift in Sources */,
+				C1FE86E2ABDD4E8EB14A2237 /* Markaryan/Views/StudioCatalogMemory.swift in Sources */,
+				C139524C71A8EF62467A920C /* Markaryan/Views/StudioSheetTabs.swift in Sources */,
+				C12813BD06454CBEE3AF010A /* Markaryan/Views/StudioSelectionUI.swift in Sources */,
+				C121B91284D86EE79DB4DE95 /* Markaryan/Views/StudioViewSettings.swift in Sources */,
 				C10480395BB4E8B99030BE65 /* Markaryan/Views/StudioPlanCanvas.swift in Sources */,
 				C173B791C039AF5C7DD2B4A2 /* Markaryan/Core/ReelScript.swift in Sources */,
 				C1479BABE9901BA4EB062215 /* Markaryan/Core/ColumnFinder.swift in Sources */,

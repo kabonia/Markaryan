@@ -30,6 +30,21 @@ struct InteriorShot {
 /// Builds a furnished interior (walls, ceiling, skirting, wooden floor, doors, windows and real furniture shapes)
 /// from a plan and the AI concept. Two cameras: eye level inside the room, or a dollhouse view from above.
 enum Room3DBuilder {
+    /// «Отразить»: зеркало по ширине предмета (локальная ось X). При отрицательном масштабе грани разворачиваются —
+    /// материалы (копии, чтобы не задеть другие предметы) рисуются с двух сторон.
+    static func mirror(_ node: SCNNode) {
+        node.scale.x = -abs(node.scale.x == 0 ? 1 : node.scale.x)
+        node.enumerateHierarchy { child, _ in
+            guard let geometry = child.geometry?.copy() as? SCNGeometry else { return }
+            geometry.materials = geometry.materials.map { material in
+                let copy = (material.copy() as? SCNMaterial) ?? material
+                copy.isDoubleSided = true
+                return copy
+            }
+            child.geometry = geometry
+        }
+    }
+
     // MARK: Materials
 
     static func material(_ color: UIColor, roughness: CGFloat = 0.8, metalness: CGFloat = 0) -> SCNMaterial {
@@ -1591,6 +1606,7 @@ enum Room3DBuilder {
                 if let id = item.material {
                     FurnitureMaterialCatalog.apply(id, to: node, baseColor: baseColor, tint: item.color.flatMap { UIColor(hexString: $0) })
                 }
+                if item.mirrored == true { mirror(node) }
                 // Имя — номер предмета: в режиме «Дуо» по нему выбирают и двигают мебель прямо в 3D.
                 node.name = "furniture-\(index)"
                 scene.rootNode.addChildNode(node)
