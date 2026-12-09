@@ -145,7 +145,9 @@ struct UserRegion: Codable, Hashable, Identifiable {
     }
 }
 
-/// A contractor connected to the platform.
+/// A contractor connected to the platform. Paid placements are advertising (38‑ФЗ «О рекламе», ст. 18.1): the card shows
+/// «Реклама», the advertiser and the erid when the server sends them. Every field except id and name is read leniently:
+/// a wrong type in one field never drops the partner or the whole list.
 struct Partner: Decodable, Identifiable, Equatable {
     let id: String
     let name: String
@@ -155,20 +157,64 @@ struct Partner: Decodable, Identifiable, Equatable {
     var whatsapp: String?
     var site: String?
     var rating: Double?
-    /// Ad marking data (advertiser, erid), kept on the server; not shown in the app for now.
+    /// Ad marking: advertiser name, its ИНН and the token (erid) from the ad register.
     var advertiser: String?
     var erid: String?
+    var inn: String?
+    /// nil or true — a paid placement (advertising); false — a free listing.
+    var paid: Bool?
+    /// Telegram username or link of the partner.
+    var telegram: String?
+    /// Where the rating comes from («Яндекс Карты», «2ГИС»). No source — no star.
+    var ratingSource: String?
+    /// Trades the partner works in (`Trade.rawValue`).
+    var trades: [String]?
 
-    var phoneURL: URL? { phone.flatMap { URL(string: "tel:" + $0.filter { $0.isNumber || $0 == "+" }) } }
-    func whatsAppURL(text: String) -> URL? {
-        guard let digits = whatsapp?.filter(\.isNumber), !digits.isEmpty else { return nil }
-        var components = URLComponents(string: "https://wa.me/\(digits)")
-        components?.queryItems = [URLQueryItem(name: "text", value: text)]
-        return components?.url
+    private enum CodingKeys: String, CodingKey {
+        case id, name, description, categories, phone, whatsapp, site, rating, advertiser, erid, inn, paid, telegram, ratingSource, trades
     }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        func text(_ key: CodingKeys) -> String? {
+            let value = ((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (value?.isEmpty ?? true) ? nil : value
+        }
+        description = text(.description)
+        categories = (try? c.decodeIfPresent([String].self, forKey: .categories)) ?? nil
+        phone = text(.phone)
+        whatsapp = text(.whatsapp)
+        site = text(.site)
+        rating = (try? c.decodeIfPresent(Double.self, forKey: .rating)) ?? nil
+        advertiser = text(.advertiser)
+        erid = text(.erid)
+        inn = text(.inn)
+        paid = (try? c.decodeIfPresent(Bool.self, forKey: .paid)) ?? nil
+        telegram = text(.telegram)
+        ratingSource = text(.ratingSource)
+        trades = (try? c.decodeIfPresent([String].self, forKey: .trades)) ?? nil
+    }
+
+    /// Paid placement: marked «Реклама».
+    var isAd: Bool { paid != false }
+    var phoneURL: URL? { phone.flatMap { PhoneRU.telURL($0) } }
+    func smsURL(text: String?) -> URL? { phone.flatMap { PhoneRU.smsURL($0, body: text) } }
+    /// The WhatsApp number goes through the same normalisation as calls: «8 918 …» → wa.me/7918….
+    func whatsAppURL(text: String) -> URL? { whatsapp.flatMap { PhoneRU.whatsAppURL($0, text: text) } }
+    var telegramURL: URL? { telegram.flatMap { PhoneRU.telegramURL($0) } }
     var siteURL: URL? {
         guard let site, !site.isEmpty else { return nil }
         return URL(string: site.lowercased().hasPrefix("http") ? site : "https://" + site)
     }
 }
-struct PartnersResponse: Decodable { let partners: [Partner] }
+/// One broken partner entry is skipped, the rest are shown.
+struct PartnersResponse: Decodable {
+    let partners: [Partner]
+    private enum CodingKeys: String, CodingKey { case partners }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        partners = try c.decode([CraftTolerant<Partner>].self, forKey: .partners).compactMap(\.value)
+    }
+}

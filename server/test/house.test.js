@@ -58,6 +58,31 @@ test('metal: canopy, frame building and fence — steel by the metre of every pr
   }
 });
 
+test('metal: tax mode as in the other estimates — УСН 5 % on top, old vat flag, none by default', async () => {
+  const { config } = await import('../src/config.js');
+  config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'metal-tax-'));
+  const metal = await import('../src/metal.js');
+  const params = { type: 'canopy', length: 6, width: 4, height: 2.7, roof: 'single', cover: 'polycarb', city: 'Сочи' };
+  assert.equal(metal.cleanParams(params).options.taxMode, 'none');
+  assert.equal(metal.cleanParams({ ...params, options: { vat: true } }).options.taxMode, 'vat_on_top');
+  const usn = metal.cleanParams({ ...params, options: { taxMode: 'usn5', contingencyPct: 7 } }).options;
+  assert.equal(usn.taxMode, 'usn5');
+  assert.equal(usn.vat, true);
+  assert.equal(usn.vatPct, 5);
+  assert.equal(usn.contingencyPct, 7);
+  const plain = metal.estimate(params).totals.typical;
+  assert.equal(plain.vat, 0);
+  const taxed = metal.estimate({ ...params, options: { taxMode: 'usn5' } }).totals.typical;
+  assert.equal(taxed.taxMode, 'usn5');
+  assert.ok(Math.abs(taxed.vat - taxed.subtotal * 0.05) < 0.01, `УСН 5 %: ${taxed.vat} of ${taxed.subtotal}`);
+  assert.ok(Math.abs(taxed.total - taxed.subtotal * 1.05) < 0.01);
+  // УСН with VAT keeps the materials at retail (no deduction of the shops' VAT).
+  assert.ok(Math.abs(taxed.materials - plain.materials) < 0.01);
+  const included = metal.estimate({ ...params, options: { taxMode: 'vat_included' } }).totals.typical;
+  assert.equal(included.vat, 0);
+  assert.ok(Math.abs(included.vatIncluded - included.total * 22 / 122) < 0.01);
+});
+
 test('house: floors up to 8 m, a basement and combined foundations', async () => {
   const { config } = await import('../src/config.js');
   config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'house-'));
@@ -141,4 +166,52 @@ test('house: walls, roofs, facade insulation and sound insulation', async () => 
   const names = quiet.sections.flatMap((s) => s.items.map((i) => i.name));
   assert.ok(names.some((n) => n.startsWith('Шумоизоляция перегородок')) && names.some((n) => n.startsWith('Шумоизоляция перекрытий')));
   assert.ok(!plain.sections.flatMap((s) => s.items.map((i) => i.name)).some((n) => n.startsWith('Шумоизоляция')));
+});
+
+test('house: bags and pieces are rounded up once in the purchase list; works are priced from the fractional quantities', async () => {
+  const { config } = await import('../src/config.js');
+  config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'house-'));
+  const house = await import('../src/house.js');
+  const p = house.cleanParams({ length: 12, width: 10, floors: 2, walls: 'gasblock', foundation: 'strip', finish: 'turnkey', city: 'Сочи' });
+  const { works } = house.lines(p);
+  const perWork = new Map();
+  for (const w of works) for (const m of w.materials) perWork.set(m.code, [...(perWork.get(m.code) || []), m.quantity]);
+  const r = house.estimate({ length: 12, width: 10, floors: 2, walls: 'gasblock', foundation: 'strip', finish: 'turnkey', city: 'Сочи' });
+  for (const line of r.materials) {
+    const parts = perWork.get(line.key) || [];
+    const total = parts.reduce((a, b) => a + b, 0);
+    if (['шт', 'мешок'].includes(line.unit)) {
+      assert.equal(line.quantity, Math.ceil(total - 1e-9), line.name); // one rounding for the whole purchase
+      assert.ok(line.quantity <= parts.reduce((a, b) => a + Math.ceil(b - 1e-9), 0), line.name);
+    }
+  }
+  const bagged = r.materials.filter((l) => l.unit === 'мешок');
+  assert.ok(bagged.length > 0);
+  // The cost of a work's materials uses what the work really needs, not whole bags.
+  const plaster = r.sections.find((s) => s.title === 'Внутренняя отделка').items.find((i) => i.name.startsWith('Штукатурка'));
+  const gypsum = plaster.materials[0];
+  assert.ok(Math.abs(gypsum.sum - gypsum.price.typical * gypsum.quantity) < 0.01);
+});
+
+test('house: the base guide follows the region when a city has no prices; tax mode reaches the totals', async () => {
+  const { config } = await import('../src/config.js');
+  config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'house-'));
+  const house = await import('../src/house.js');
+  const { regionFactor } = await import('../src/house-catalog.js');
+  assert.deepEqual(regionFactor('Москва'), { labor: 1, materials: 1 });
+  assert.equal(regionFactor('Воронеж').labor, 0.8);
+  assert.equal(regionFactor('Анапа', 'Краснодарский край').labor, 0.75); // the region, not the city of Krasnodar
+  assert.equal(regionFactor('Тула').labor, 0.7);
+  const moscow = house.estimate({ length: 10, width: 8, city: 'Москва' });
+  const voronezh = house.estimate({ length: 10, width: 8, city: 'Воронеж' });
+  assert.ok(voronezh.totals.typical.works < moscow.totals.typical.works * 0.85);
+  assert.ok(Math.abs(voronezh.totals.typical.materials - moscow.totals.typical.materials) < 1); // materials: the same chains
+  const work = voronezh.sections[0].items[0];
+  assert.match(work.price.note, /×0,8/);
+  const vat = house.estimate({ length: 10, width: 8, city: 'Москва', options: { taxMode: 'vat_included' } });
+  assert.equal(vat.options.taxMode, 'vat_included');
+  assert.ok(vat.totals.typical.vatIncluded > 0 && vat.totals.typical.vat === 0);
+  const legacy = house.estimate({ length: 10, width: 8, city: 'Москва', options: { vat: true } });
+  assert.equal(legacy.options.taxMode, 'vat_on_top');
+  assert.ok(legacy.totals.typical.vat > 0);
 });

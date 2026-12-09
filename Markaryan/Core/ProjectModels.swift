@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 import UIKit
 
-struct ObjectPassport: Codable {
+struct ObjectPassport: Codable, Equatable {
     var name = "Мой объект"
     var address = ""
     var stage = "Планирование"
@@ -23,6 +23,15 @@ struct ObjectPassport: Codable {
     var floorsInBuilding: Int? = nil
     /// Вид из окон; nil — «Авто» по этажу и городу.
     var outlook: WindowOutlook? = nil
+    /// Точка объекта на карте (адрес выбран из подсказок); nil — не известна.
+    var latitude: Double? = nil
+    var longitude: Double? = nil
+
+    // Чтение — поле за полем (init(from:) в расширении ниже): неизвестный тип объекта из новой версии не теряет паспорт.
+    fileprivate enum CodingKeys: String, CodingKey {
+        case name, address, stage, area, notes, kind, kindSource, kindConfidence, kindAsked, kindAskShown, floor, floorsInBuilding, outlook
+        case latitude, longitude
+    }
 }
 
 enum ProjectTaskStatus: String, Codable, CaseIterable, Identifiable {
@@ -47,7 +56,7 @@ enum ProjectTaskStatus: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct ProjectTask: Codable, Identifiable {
+struct ProjectTask: Codable, Identifiable, Equatable {
     let id: UUID
     var title: String
     var assignee: String
@@ -55,8 +64,12 @@ struct ProjectTask: Codable, Identifiable {
     var status: ProjectTaskStatus
     var notes: String
     let createdAt: Date
+    /// Телефон и Telegram исполнителя: позвонить или написать по задаче. Optional — старые сохранения читаются.
+    var assigneePhone: String? = nil
+    var assigneeTelegram: String? = nil
 
-    init(id: UUID = UUID(), title: String, assignee: String = "", dueDate: Date? = nil, status: ProjectTaskStatus = .planned, notes: String = "", createdAt: Date = .now) {
+    init(id: UUID = UUID(), title: String, assignee: String = "", dueDate: Date? = nil, status: ProjectTaskStatus = .planned, notes: String = "", createdAt: Date = .now,
+         assigneePhone: String? = nil, assigneeTelegram: String? = nil) {
         self.id = id
         self.title = title
         self.assignee = assignee
@@ -64,12 +77,19 @@ struct ProjectTask: Codable, Identifiable {
         self.status = status
         self.notes = notes
         self.createdAt = createdAt
+        self.assigneePhone = assigneePhone
+        self.assigneeTelegram = assigneeTelegram
+    }
+
+    fileprivate enum CodingKeys: String, CodingKey {
+        case id, title, assignee, dueDate, status, notes, createdAt, assigneePhone, assigneeTelegram
     }
 }
 
 /// A locally stored project workspace. Each workspace owns the data that describes and tracks one construction site.
 struct ProjectWorkspace: Codable, Identifiable {
-    let id: UUID
+    /// var — копия объекта (дублирование, восстановление из файла) получает новый id и сохраняет все поля.
+    var id: UUID
     var passport: ObjectPassport
     var checklistDone: Set<String>
     var diary: [DiaryEntry]
@@ -78,6 +98,25 @@ struct ProjectWorkspace: Codable, Identifiable {
     var projectPhotos: [ProjectPhoto]
     var floorPlans: [FloorPlan]
     var tasks: [ProjectTask]
+    /// Цены объекта: уровень (эконом/стандарт/премиум), свой коэффициент, что включать в смету, логистика, график,
+    /// закрытые подсказки проверки сметы (StudioPriceBook.swift). nil — как раньше.
+    var priceSettings: ObjectPriceSettings? = nil
+    // Новые поля — Optional и читаются через try?: старые сохранения и соавторы на старой версии не ломаются.
+    /// Команда объекта: прораб, дизайнер, мастера, магазины, УК.
+    var team: [ObjectTeamMember]? = nil
+    /// «Мой бюджет» на объект (раньше — только в UserDefaults этого iPhone).
+    var budgetLimit: Double? = nil
+    /// Работы комнат для расчёта материалов: id плана → RoomWorks (раньше — UserDefaults «roomWorks.<id>»).
+    var roomWorks: [String: RoomWorks]? = nil
+    /// Когда позицию меняли (здесь или у соавтора): «task:<id>» → время. Нужно для слияния совместного доступа.
+    var stamps: [String: Date]? = nil
+    /// Удалённые позиции («надгробия»): ключ → когда удалили. Правка новее удаления возвращает позицию.
+    var deletedIDs: [String: Date]? = nil
+    /// График платежей по договору: этапы — доли суммы договора (PaymentStage, CommercialProposal.swift). Оплата этапа —
+    /// трата «payment-<id этапа>» в бюджете объекта (`AppStore.markPaymentPaid`).
+    var paymentStages: [PaymentStage]? = nil
+    /// Сумма договора для графика платежей, ₽.
+    var paymentContractSum: Double? = nil
 
     init(
         id: UUID = UUID(),
@@ -103,19 +142,32 @@ struct ProjectWorkspace: Codable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, passport, checklistDone, diary, milestones, budgetItems, projectPhotos, floorPlans, tasks
+        case priceSettings
+        case team, budgetLimit, roomWorks, stamps, deletedIDs
+        case paymentStages, paymentContractSum
     }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(UUID.self, forKey: .id)
-        passport = try values.decodeIfPresent(ObjectPassport.self, forKey: .passport) ?? ObjectPassport()
-        checklistDone = try values.decodeIfPresent(Set<String>.self, forKey: .checklistDone) ?? []
-        diary = try values.decodeIfPresent([DiaryEntry].self, forKey: .diary) ?? []
-        milestones = try values.decodeIfPresent([ProjectMilestone].self, forKey: .milestones) ?? ProjectMilestone.defaults
-        budgetItems = try values.decodeIfPresent([ProjectBudgetItem].self, forKey: .budgetItems) ?? ProjectBudgetItem.defaults
-        projectPhotos = try values.decodeIfPresent([ProjectPhoto].self, forKey: .projectPhotos) ?? []
-        floorPlans = try values.decodeIfPresent([FloorPlan].self, forKey: .floorPlans) ?? []
-        tasks = try values.decodeIfPresent([ProjectTask].self, forKey: .tasks) ?? []
+        // Одна испорченная запись (комната, задача…) не роняет весь объект: списки читаются поштучно.
+        passport = LossyDecoding.value(values, .passport, ObjectPassport())
+        checklistDone = LossyDecoding.value(values, .checklistDone, Set<String>())
+        diary = LossyDecoding.list(values, .diary) ?? []
+        milestones = LossyDecoding.list(values, .milestones) ?? ProjectMilestone.defaults
+        budgetItems = LossyDecoding.list(values, .budgetItems) ?? ProjectBudgetItem.defaults
+        projectPhotos = LossyDecoding.list(values, .projectPhotos) ?? []
+        floorPlans = LossyDecoding.list(values, .floorPlans) ?? []
+        tasks = LossyDecoding.list(values, .tasks) ?? []
+        // Новое поле: ошибка в нём не должна терять объект целиком.
+        priceSettings = (try? values.decodeIfPresent(ObjectPriceSettings.self, forKey: .priceSettings)) ?? nil
+        team = LossyDecoding.list(values, .team)
+        budgetLimit = (try? values.decodeIfPresent(Double.self, forKey: .budgetLimit)) ?? nil
+        roomWorks = LossyDecoding.dictionary(values, .roomWorks)
+        stamps = (try? values.decodeIfPresent([String: Date].self, forKey: .stamps)) ?? nil
+        deletedIDs = (try? values.decodeIfPresent([String: Date].self, forKey: .deletedIDs)) ?? nil
+        paymentStages = LossyDecoding.list(values, .paymentStages)
+        paymentContractSum = (try? values.decodeIfPresent(Double.self, forKey: .paymentContractSum)) ?? nil
     }
 
     var displayName: String {
@@ -130,7 +182,7 @@ struct ProjectWorkspace: Codable, Identifiable {
     var budgetActual: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.actual } }
 }
 
-struct DiaryEntry: Codable, Identifiable {
+struct DiaryEntry: Codable, Identifiable, Equatable {
     let id: UUID
     let date: Date
     var text: String
@@ -140,7 +192,7 @@ struct DiaryEntry: Codable, Identifiable {
         self.text = text
     }
 }
-struct ProjectMilestone: Codable, Identifiable {
+struct ProjectMilestone: Codable, Identifiable, Equatable {
     let id: String
     let title: String
     let subtitle: String
@@ -162,7 +214,7 @@ struct ProjectMilestone: Codable, Identifiable {
         }
     }
 }
-struct ProjectBudgetItem: Codable, Identifiable {
+struct ProjectBudgetItem: Codable, Identifiable, Equatable {
     let id: String
     let title: String
     var planned: Double = 0
@@ -215,7 +267,35 @@ struct PriceBook: Codable {
     var distanceKm: Double? = nil
     var method: String? = nil
     var marketLineCount: Int { lines.filter(\.hasMarketData).count }
-    static let `default` = PriceBook(updatedAt: .now, lines: [
+    /// Когда заложены встроенные базовые цены (ориентир): январь 2026. Постоянная дата — базовый прайс не выглядит
+    /// «свежим рынком на сегодня».
+    static let baseDate = Date(timeIntervalSince1970: 1_767_225_600)
+    /// Встроенный ориентир (с коэффициентом региона или без), а не цены, собранные по городу.
+    var isBase: Bool { coverage == nil || coverage == "base" || coverage == "base-regional" }
+    /// «Базовые цены (ориентир)» или «Рынок, Сочи, 24 нояб. 2026 г.» — для строки версии прайса.
+    var versionLabel: String {
+        if isBase { return "Базовые цены (ориентир)" }
+        if coverage == "import" { return "Свой прайс из файла, " + updatedAt.formatted(date: .abbreviated, time: .omitted) }
+        return "Рынок, " + (city.map { $0 + ", " } ?? "") + updatedAt.formatted(date: .abbreviated, time: .omitted)
+    }
+    /// Базовый прайс с коэффициентом региона: работы × `labor`, материалы × `materials` (вместе с вилкой рынка).
+    static func regional(labor: Double, materials: Double) -> PriceBook {
+        var book = PriceBook.default
+        guard labor != 1 || materials != 1 else { book.coverage = "base"; return book }
+        book.lines = book.lines.map { line in
+            var line = line
+            line.laborRate = (line.laborRate * labor).rounded()
+            line.materialRate = (line.materialRate * materials).rounded()
+            line.laborLow = line.laborLow.map { ($0 * labor).rounded() }
+            line.laborHigh = line.laborHigh.map { ($0 * labor).rounded() }
+            line.materialLow = line.materialLow.map { ($0 * materials).rounded() }
+            line.materialHigh = line.materialHigh.map { ($0 * materials).rounded() }
+            return line
+        }
+        book.coverage = "base-regional"
+        return book
+    }
+    static let `default` = PriceBook(updatedAt: PriceBook.baseDate, lines: [
         PriceLine(code: "survey", section: "Подготовка", title: "Выезд, геодезия и разметка", unit: "компл.", materialRate: 0, laborRate: 35_000, quantityPerSquareMeter: 0, basis: "fixed"),
         PriceLine(code: "temporary", section: "Подготовка", title: "Временное электроснабжение и бытовка", unit: "компл.", materialRate: 70_000, laborRate: 20_000, quantityPerSquareMeter: 0, basis: "fixed"),
         PriceLine(code: "excavation", section: "Фундамент", title: "Разработка грунта", unit: "м³", materialRate: 0, laborRate: 1_100, quantityPerSquareMeter: 0.45, basis: "area"),
@@ -255,6 +335,22 @@ struct PriceBook: Codable {
         ,PriceLine(code: "metalAnchors", section: "Монтаж", title: "Анкеры, крепёж и расходники", unit: "м²", materialRate: 650, laborRate: 500, quantityPerSquareMeter: 1, basis: "area", appliesTo: ["metal"])
         ,PriceLine(code: "metalInstall", section: "Монтаж", title: "Доставка и монтаж конструкции", unit: "м²", materialRate: 0, laborRate: 2_200, quantityPerSquareMeter: 1, basis: "area", appliesTo: ["metal"])
         ,PriceLine(code: "metalLift", section: "Логистика", title: "Подъёмная техника", unit: "смена", materialRate: 0, laborRate: 18_000, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["metal"])
+        // Окна и двери (ориентир по крупным городам, 2026): ключи для рыночных цен города. Сметы дома, беседки и металла
+        // их не берут (фильтр по appliesTo); окна и двери в смете дизайна считает каталог проёмов, а эти строки — когда
+        // сервер нашёл цены города — заменяют его ориентир (StudioPriceBook.openingMarket).
+        ,PriceLine(code: "winPvc", section: "Окна", title: "Окно ПВХ 70 мм, двухкамерный стеклопакет (изделие)", unit: "м²", materialRate: 7_500, laborRate: 0, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "winInstall", section: "Окна", title: "Монтаж окна по ГОСТ 30971 с монтажным комплектом", unit: "м²", materialRate: 650, laborRate: 2_200, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "winDismantle", section: "Окна", title: "Демонтаж старого окна", unit: "м²", materialRate: 0, laborRate: 700, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "winSlopes", section: "Окна", title: "Откосы ПВХ‑сэндвич", unit: "м.п.", materialRate: 800, laborRate: 1_200, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "winSill", section: "Окна", title: "Подоконник ПВХ 300 мм", unit: "м.п.", materialRate: 1_300, laborRate: 1_000, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "winDrip", section: "Окна", title: "Отлив", unit: "м.п.", materialRate: 600, laborRate: 500, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "winMosquito", section: "Окна", title: "Москитная сетка", unit: "шт", materialRate: 1_500, laborRate: 0, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "doorInterior", section: "Двери", title: "Дверь межкомнатная, экошпон (полотно, коробка, наличники)", unit: "шт", materialRate: 12_000, laborRate: 0, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "doorInstall", section: "Двери", title: "Установка межкомнатной двери", unit: "шт", materialRate: 0, laborRate: 4_500, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "doorExtension", section: "Двери", title: "Доборы (планка)", unit: "шт", materialRate: 900, laborRate: 0, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "doorDismantle", section: "Двери", title: "Демонтаж двери", unit: "шт", materialRate: 0, laborRate: 800, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "doorEntrance", section: "Двери", title: "Дверь входная металлическая, класс 2", unit: "шт", materialRate: 38_000, laborRate: 0, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
+        ,PriceLine(code: "doorEntranceInstall", section: "Двери", title: "Установка входной двери", unit: "шт", materialRate: 0, laborRate: 5_500, quantityPerSquareMeter: 0, basis: "fixed", appliesTo: ["openings"])
     ])
 }
 
@@ -356,4 +452,476 @@ struct ARTransfer: Identifiable {
     let kind: CalculationKind
     let key: String
     let value: Double
+}
+
+// MARK: - Чтение без потерь
+
+/// Испорченное поле — значение по умолчанию, испорченный элемент списка — пропуск. `dropped` считает пропуски:
+/// AppStore тогда сохраняет копию исходных данных (Application Support/Backups), чтобы их можно было вернуть.
+enum LossyDecoding {
+    static var dropped = 0
+
+    private struct Element<T: Decodable>: Decodable {
+        let value: T?
+        init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+    }
+
+    /// Список поштучно; nil — ключа нет или это не список.
+    static func list<T: Decodable, K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> [T]? {
+        guard container.contains(key) else { return nil }
+        guard let elements = (try? container.decodeIfPresent([Element<T>].self, forKey: key)) ?? nil else {
+            if (try? container.decodeNil(forKey: key)) != true { dropped += 1 }
+            return nil
+        }
+        let values = elements.compactMap(\.value)
+        dropped += elements.count - values.count
+        return values
+    }
+
+    static func value<T: Decodable, K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K, _ fallback: T) -> T {
+        do { return try container.decodeIfPresent(T.self, forKey: key) ?? fallback } catch { dropped += 1; return fallback }
+    }
+
+    static func optional<T: Decodable, K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> T? {
+        (try? container.decodeIfPresent(T.self, forKey: key)) ?? nil
+    }
+
+    /// Словарь поштучно (работы комнат: id комнаты → значение): испорченная запись — пропуск, а не потеря всех.
+    static func dictionary<T: Decodable, K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> [String: T]? {
+        guard container.contains(key) else { return nil }
+        guard let elements = (try? container.decodeIfPresent([String: Element<T>].self, forKey: key)) ?? nil else {
+            if (try? container.decodeNil(forKey: key)) != true { dropped += 1 }
+            return nil
+        }
+        var values: [String: T] = [:]
+        for (name, element) in elements {
+            if let value = element.value { values[name] = value } else { dropped += 1 }
+        }
+        return values
+    }
+}
+
+extension ObjectPassport {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        name = LossyDecoding.value(c, .name, name)
+        address = LossyDecoding.value(c, .address, address)
+        stage = LossyDecoding.value(c, .stage, stage)
+        area = LossyDecoding.value(c, .area, area)
+        notes = LossyDecoding.value(c, .notes, notes)
+        kind = LossyDecoding.optional(c, .kind)
+        kindSource = LossyDecoding.optional(c, .kindSource)
+        kindConfidence = LossyDecoding.optional(c, .kindConfidence)
+        kindAsked = LossyDecoding.optional(c, .kindAsked)
+        kindAskShown = LossyDecoding.optional(c, .kindAskShown)
+        floor = LossyDecoding.optional(c, .floor)
+        floorsInBuilding = LossyDecoding.optional(c, .floorsInBuilding)
+        outlook = LossyDecoding.optional(c, .outlook)
+        latitude = LossyDecoding.optional(c, .latitude)
+        longitude = LossyDecoding.optional(c, .longitude)
+    }
+}
+
+extension ProjectTask {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = LossyDecoding.value(c, .title, "")
+        assignee = LossyDecoding.value(c, .assignee, "")
+        dueDate = LossyDecoding.optional(c, .dueDate)
+        // Статус из новой версии, которого эта не знает, — «к выполнению», а не потеря задачи.
+        let decodedStatus: ProjectTaskStatus? = LossyDecoding.optional(c, .status)
+        status = decodedStatus ?? .planned
+        notes = LossyDecoding.value(c, .notes, "")
+        let decodedCreated: Date? = LossyDecoding.optional(c, .createdAt)
+        createdAt = decodedCreated ?? Date()
+        assigneePhone = LossyDecoding.optional(c, .assigneePhone)
+        assigneeTelegram = LossyDecoding.optional(c, .assigneeTelegram)
+    }
+}
+
+// MARK: - Команда объекта
+
+/// Человек объекта: прораб, дизайнер, мастер, магазин, УК. Заметка — только на этом iPhone; в совместный доступ уходят
+/// лишь участники с `shared` (без заметки).
+struct ObjectTeamMember: Codable, Identifiable, Hashable {
+    var id: UUID
+    var name: String
+    /// `ContactRole.rawValue` («master», «foreman», «management»…) или своя подпись.
+    var role: String
+    var phone: String?
+    var telegram: String?
+    var note: String?
+    /// Видно участникам объекта (совместный доступ).
+    var shared: Bool
+    /// Карточка в «Мои мастера и магазины», из которой добавили; nil — добавлен вручную.
+    var contactID: UUID? = nil
+
+    init(id: UUID = UUID(), name: String, role: String = "master", phone: String? = nil, telegram: String? = nil, note: String? = nil,
+         shared: Bool = false, contactID: UUID? = nil) {
+        self.id = id
+        self.name = name
+        self.role = role
+        self.phone = phone
+        self.telegram = telegram
+        self.note = note
+        self.shared = shared
+        self.contactID = contactID
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, role, phone, telegram, note, shared, contactID }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = LossyDecoding.value(c, .name, "")
+        role = LossyDecoding.value(c, .role, "other")
+        phone = LossyDecoding.optional(c, .phone)
+        telegram = LossyDecoding.optional(c, .telegram)
+        note = LossyDecoding.optional(c, .note)
+        shared = LossyDecoding.value(c, .shared, false)
+        contactID = LossyDecoding.optional(c, .contactID)
+    }
+}
+
+// MARK: - Совместный доступ: отметки правок, надгробия и слияние
+
+extension ProjectWorkspace {
+    /// Ключи отметок: «task:<id>», «budget:<id>», «plan:<id>», «passport»…
+    enum SyncKey {
+        static let task = "task:", budget = "budget:", diary = "diary:", milestone = "milestone:", plan = "plan:"
+        static let check = "check:", team = "team:", works = "works:"
+        static let passport = "passport", passportKind = "passport.kind", budgetLimit = "budgetLimit", priceSettings = "priceSettings"
+        static let payments = "payments"
+    }
+
+    /// Надгробия старше 90 дней забываем.
+    static let tombstoneLifetime: TimeInterval = 90 * 24 * 3600
+
+    /// Позицию изменили (или вернули после удаления).
+    mutating func touch(_ key: String, at now: Date = Date()) {
+        var all = stamps ?? [:]
+        all[key] = now
+        stamps = all
+        if deletedIDs?[key] != nil { deletedIDs?[key] = nil }
+    }
+
+    /// Позицию удалили.
+    mutating func bury(_ key: String, at now: Date = Date()) {
+        if stamps?[key] != nil { stamps?[key] = nil }
+        var all = (deletedIDs ?? [:]).filter { now.timeIntervalSince($0.value) < Self.tombstoneLifetime }
+        all[key] = now
+        deletedIDs = all
+    }
+
+    /// Список до и после правки: новые и изменённые позиции — отметка, пропавшие — надгробие.
+    mutating func recordList<T: Equatable>(_ prefix: String, from before: [T], to after: [T], key: (T) -> String, at now: Date = Date()) {
+        guard before != after else { return }
+        var old: [String: T] = [:]
+        for item in before { old[key(item)] = item }
+        var seen = Set<String>()
+        for item in after {
+            let k = key(item)
+            seen.insert(k)
+            if old[k] != item { touch(prefix + k, at: now) }
+        }
+        for k in old.keys where !seen.contains(k) { bury(prefix + k, at: now) }
+    }
+
+    /// Что изменилось с прошлого сохранения открытого объекта. Комнаты сравниваются только когда менялись (`plansChanged`).
+    mutating func recordChanges(from old: ProjectWorkspace, plansChanged: Bool, at now: Date = Date()) {
+        recordList(SyncKey.task, from: old.tasks, to: tasks, key: { $0.id.uuidString }, at: now)
+        recordList(SyncKey.budget, from: old.budgetItems, to: budgetItems, key: { $0.id }, at: now)
+        recordList(SyncKey.diary, from: old.diary, to: diary, key: { $0.id.uuidString }, at: now)
+        recordList(SyncKey.milestone, from: old.milestones, to: milestones, key: { $0.id }, at: now)
+        if old.checklistDone != checklistDone {
+            for item in checklistDone.subtracting(old.checklistDone) { touch(SyncKey.check + item, at: now) }
+            for item in old.checklistDone.subtracting(checklistDone) { bury(SyncKey.check + item, at: now) }
+        }
+        if old.passport != passport {
+            if Self.mainPassport(old.passport) != Self.mainPassport(passport) { touch(SyncKey.passport, at: now) }
+            if Self.kindPassport(old.passport) != Self.kindPassport(passport) { touch(SyncKey.passportKind, at: now) }
+        }
+        recordList(SyncKey.team, from: old.team ?? [], to: team ?? [], key: { $0.id.uuidString }, at: now)
+        if old.budgetLimit != budgetLimit { touch(SyncKey.budgetLimit, at: now) }
+        if old.priceSettings != priceSettings { touch(SyncKey.priceSettings, at: now) }
+        if old.paymentStages != paymentStages || old.paymentContractSum != paymentContractSum { touch(SyncKey.payments, at: now) }
+        if old.roomWorks != roomWorks {
+            let before = old.roomWorks ?? [:], after = roomWorks ?? [:]
+            for (planID, works) in after where before[planID] != works { touch(SyncKey.works + planID, at: now) }
+        }
+        guard plansChanged else { return }
+        var before: [UUID: FloorPlan] = [:]
+        for plan in old.floorPlans { before[plan.id] = plan }
+        var seen = Set<UUID>()
+        for plan in floorPlans {
+            seen.insert(plan.id)
+            if let previous = before[plan.id], !PlanChange.differs(previous, plan) { continue }
+            touch(SyncKey.plan + plan.id.uuidString, at: now)
+        }
+        for id in before.keys where !seen.contains(id) {
+            bury(SyncKey.plan + id.uuidString, at: now)
+            if roomWorks?[id.uuidString] != nil { roomWorks?[id.uuidString] = nil }
+        }
+    }
+
+    /// Паспорт без полей типа (имя, адрес, этап, площадь, заметки, точка на карте).
+    private static func mainPassport(_ passport: ObjectPassport) -> ObjectPassport {
+        withKind(of: ObjectPassport(), into: passport)
+    }
+    /// Только поля типа: тип, откуда он, этаж, этажность, вид из окна.
+    private static func kindPassport(_ passport: ObjectPassport) -> ObjectPassport {
+        withKind(of: passport, into: ObjectPassport())
+    }
+    private static func withKind(of source: ObjectPassport, into target: ObjectPassport) -> ObjectPassport {
+        var out = target
+        out.kind = source.kind
+        out.kindSource = source.kindSource
+        out.kindConfidence = source.kindConfidence
+        out.kindAsked = source.kindAsked
+        out.kindAskShown = source.kindAskShown
+        out.floor = source.floor
+        out.floorsInBuilding = source.floorsInBuilding
+        out.outlook = source.outlook
+        return out
+    }
+
+    /// Слить объект с сервера (`remote`) с этим iPhone (`local`): у каждой позиции побеждает более поздняя правка,
+    /// удаление новее правки убирает позицию, правка новее удаления её возвращает. Фото и личные участники команды
+    /// остаются свои. Позиции без отметок (старые версии приложения) — по прежним правилам: статус задачи вперёд,
+    /// большая трата, выполненный этап.
+    static func merged(local: ProjectWorkspace, remote: ProjectWorkspace, now: Date = Date()) -> ProjectWorkspace {
+        let localStamps = local.stamps ?? [:], remoteStamps = remote.stamps ?? [:]
+        var stamps = localStamps
+        for (key, date) in remoteStamps where (stamps[key] ?? .distantPast) < date { stamps[key] = date }
+        var deleted = local.deletedIDs ?? [:]
+        for (key, date) in remote.deletedIDs ?? [:] where (deleted[key] ?? .distantPast) < date { deleted[key] = date }
+        deleted = deleted.filter { now.timeIntervalSince($0.value) < tombstoneLifetime }
+
+        func pick<T>(_ key: String, _ l: T, _ r: T, fallback: (T, T) -> T) -> T {
+            let lt = localStamps[key], rt = remoteStamps[key]
+            if lt == nil && rt == nil { return fallback(l, r) }
+            return (lt ?? .distantPast) > (rt ?? .distantPast) ? l : r
+        }
+        func alive(_ key: String) -> Bool {
+            guard let buried = deleted[key] else { return true }
+            return (stamps[key] ?? .distantPast) > buried
+        }
+        func list<T>(_ prefix: String, _ l: [T], _ r: [T], key: (T) -> String, fallback: (T, T) -> T) -> [T] {
+            var localByKey: [String: T] = [:]
+            for item in l { localByKey[key(item)] = item }
+            var out: [T] = []
+            var seen = Set<String>()
+            for item in r {
+                let k = key(item)
+                guard seen.insert(k).inserted, alive(prefix + k) else { continue }
+                if let mine = localByKey[k] { out.append(pick(prefix + k, mine, item, fallback: fallback)) } else { out.append(item) }
+            }
+            for item in l {
+                let k = key(item)
+                guard seen.insert(k).inserted, alive(prefix + k) else { continue }
+                out.append(item)
+            }
+            return out
+        }
+
+        var out = remote
+        out.projectPhotos = local.projectPhotos
+        let main = pick(SyncKey.passport, local.passport, remote.passport) { _, r in r }
+        let kind = pick(SyncKey.passportKind, local.passport, remote.passport) { l, r in r.kind == nil ? l : r }
+        out.passport = withKind(of: kind, into: main)
+        out.checklistDone = Set(local.checklistDone.union(remote.checklistDone).filter { alive(SyncKey.check + $0) })
+        let rank: [ProjectTaskStatus: Int] = [.planned: 0, .inProgress: 1, .done: 2]
+        out.tasks = list(SyncKey.task, local.tasks, remote.tasks, key: { $0.id.uuidString }) { l, r in
+            var m = r
+            if (rank[l.status] ?? 0) > (rank[r.status] ?? 0) { m.status = l.status }
+            return m
+        }
+        out.budgetItems = list(SyncKey.budget, local.budgetItems, remote.budgetItems, key: { $0.id }) { l, r in
+            var m = r
+            m.actual = max(l.actual, r.actual)
+            if m.planned == 0 { m.planned = l.planned }
+            return m
+        }
+        out.diary = list(SyncKey.diary, local.diary, remote.diary, key: { $0.id.uuidString }) { _, r in r }.sorted { $0.date > $1.date }
+        out.milestones = list(SyncKey.milestone, local.milestones, remote.milestones, key: { $0.id }) { l, r in
+            var m = r
+            if l.completed { m.completed = true }
+            return m
+        }
+        out.floorPlans = list(SyncKey.plan, local.floorPlans, remote.floorPlans, key: { $0.id.uuidString }) { _, r in r }
+
+        // Команда: соавтор видит только общих участников и без заметок — свои заметки и личные участники остаются.
+        let localTeam = local.team ?? [], remoteTeam = remote.team ?? []
+        if !localTeam.isEmpty || !remoteTeam.isEmpty {
+            var notes: [UUID: String] = [:]
+            for member in localTeam { if let note = member.note { notes[member.id] = note } }
+            var team: [ObjectTeamMember] = list(SyncKey.team, localTeam, remoteTeam, key: { $0.id.uuidString }) { _, r in r }.map { member in
+                var m = member
+                if m.note == nil { m.note = notes[m.id] }
+                return m
+            }
+            // Личные участники этого iPhone остаются как есть: их «надгробие» в общих данных значит «скрыт от соавторов»,
+            // а не «удалён», и общая версия соавтора не делает личного участника снова общим.
+            for member in localTeam where !member.shared {
+                if let index = team.firstIndex(where: { $0.id == member.id }) { team[index] = member } else { team.append(member) }
+            }
+            out.team = team
+        }
+
+        // Работы комнат — только для комнат, которые остались.
+        let planIDs = Set(out.floorPlans.map { $0.id.uuidString })
+        let localWorks = local.roomWorks ?? [:], remoteWorks = remote.roomWorks ?? [:]
+        var works: [String: RoomWorks] = [:]
+        for id in Set(localWorks.keys).union(remoteWorks.keys) where planIDs.contains(id) {
+            if let l = localWorks[id], let r = remoteWorks[id] {
+                works[id] = pick(SyncKey.works + id, l, r) { _, r in r }
+            } else {
+                works[id] = localWorks[id] ?? remoteWorks[id]
+            }
+        }
+        out.roomWorks = works.isEmpty && local.roomWorks == nil && remote.roomWorks == nil ? nil : works
+
+        if let l = local.budgetLimit, let r = remote.budgetLimit {
+            out.budgetLimit = pick(SyncKey.budgetLimit, l, r) { _, r in r }
+        } else {
+            out.budgetLimit = remote.budgetLimit ?? local.budgetLimit
+        }
+        // Цены объекта (уровень, свой коэффициент, свои цены): более поздняя правка, а не всегда версия сервера.
+        if let l = local.priceSettings, let r = remote.priceSettings {
+            out.priceSettings = pick(SyncKey.priceSettings, l, r) { _, r in r }
+        } else {
+            out.priceSettings = remote.priceSettings ?? local.priceSettings
+        }
+        // График платежей и сумма договора — вместе, более поздняя правка (без отметок — версия сервера, если в ней он есть).
+        let localPayments = (local.paymentStages, local.paymentContractSum), remotePayments = (remote.paymentStages, remote.paymentContractSum)
+        let payments = pick(SyncKey.payments, localPayments, remotePayments) { l, r in r.0 == nil && r.1 == nil ? l : r }
+        out.paymentStages = payments.0
+        out.paymentContractSum = payments.1
+        out.stamps = stamps.isEmpty ? nil : stamps
+        out.deletedIDs = deleted.isEmpty ? nil : deleted
+        return out
+    }
+}
+
+// MARK: - Платежи по договору: график этапов и отметки оплаты
+
+extension ProjectWorkspace {
+    /// Трата бюджета, которой отмечена оплата этапа: «payment-<id этапа>» (сливается с соавторами как любая трата).
+    static let paymentBudgetPrefix = "payment-"
+    static func paymentBudgetID(_ stage: PaymentStage) -> String { paymentBudgetPrefix + stage.id.uuidString }
+
+    /// Суммы этапов по сумме договора, ₽ (последний этап забирает остаток копеек).
+    var paymentAmounts: [Double] { PaymentStage.amounts(paymentStages ?? [], total: paymentContractSum ?? 0) }
+
+    /// Оплачено по этапу, ₽; nil — этап ещё не оплачен.
+    func paymentPaid(_ stage: PaymentStage) -> Double? {
+        let id = Self.paymentBudgetID(stage)
+        guard let item = budgetItems.first(where: { $0.id == id }), item.actual > 0 else { return nil }
+        return item.actual
+    }
+}
+
+// MARK: - Копия объекта: дублирование и восстановление из файла
+
+extension ProjectWorkspace {
+    enum CopyMode {
+        /// «Как шаблон»: без факта, фото, журнала и адреса.
+        case template
+        /// «Полная копия»: всё, кроме хода работ (этапы и задачи — заново).
+        case full
+        /// Восстановление из резервной копии: всё как было, но с новыми id (ничего не перезаписывается).
+        case restore
+    }
+
+    /// Копия с новыми id объекта, комнат, задач и записей. Файлы копирует вызывающий: `plan` — скан комнаты,
+    /// `photo` — фото (nil — фото не будет).
+    func copy(_ mode: CopyMode, name: String, plan: (FloorPlan) -> FloorPlan, photo: (ProjectPhoto) -> ProjectPhoto?) -> ProjectWorkspace {
+        var out = self
+        out.id = UUID()
+        out.passport.name = name
+        out.stamps = nil
+        out.deletedIDs = nil
+        var planIDs: [String: String] = [:]
+        var apartments: [UUID: UUID] = [:]
+        out.floorPlans = floorPlans.map { original in
+            var clone = plan(original)
+            planIDs[original.id.uuidString] = clone.id.uuidString
+            if let apartment = original.apartmentID {
+                let next = apartments[apartment] ?? UUID()
+                apartments[apartment] = next
+                clone.apartmentID = next
+            }
+            return clone
+        }
+        if let works = roomWorks {
+            var mapped: [String: RoomWorks] = [:]
+            for (planID, value) in works { if let next = planIDs[planID] { mapped[next] = value } }
+            out.roomWorks = mapped
+        }
+        out.tasks = tasks.map { task in
+            ProjectTask(title: task.title, assignee: task.assignee,
+                        dueDate: mode == .restore ? task.dueDate : nil,
+                        status: mode == .restore ? task.status : .planned,
+                        notes: task.notes, createdAt: mode == .restore ? task.createdAt : Date(),
+                        assigneePhone: task.assigneePhone, assigneeTelegram: task.assigneeTelegram)
+        }
+        if mode != .restore {
+            out.milestones = milestones.map { milestone in
+                var reset = milestone
+                reset.completed = false
+                return reset
+            }
+        }
+        switch mode {
+        case .template:
+            out.passport.address = ""
+            out.passport.latitude = nil
+            out.passport.longitude = nil
+            out.diary = []
+            out.checklistDone = []
+            out.projectPhotos = []
+            // Шаблон — без оплат по договору: график остаётся, этапы снова не оплачены.
+            out.budgetItems = budgetItems.filter { !$0.id.hasPrefix(Self.paymentBudgetPrefix) }.map { item in
+                var clean = item
+                clean.actual = 0
+                return clean
+            }
+        case .full, .restore:
+            out.diary = diary.map { DiaryEntry(date: $0.date, text: $0.text) }
+            out.projectPhotos = projectPhotos.compactMap(photo)
+        }
+        return out
+    }
+}
+
+/// Изменилась ли комната: сначала дешёвые признаки, потом полное сравнение (JSON с упорядоченными ключами).
+enum PlanChange {
+    static func differs(_ a: FloorPlan, _ b: FloorPlan) -> Bool {
+        if sameStorage(a, b) { return false }
+        if a.name != b.name || a.editedAt != b.editedAt || a.segments.count != b.segments.count || a.objects.count != b.objects.count
+            || a.proposals.count != b.proposals.count || a.ceilingHeight != b.ceilingHeight || a.apartmentID != b.apartmentID
+            || a.level != b.level || a.modelFilename != b.modelFilename { return true }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let x = try? encoder.encode(a), let y = try? encoder.encode(b) else { return true }
+        return x != y
+    }
+
+    /// Комнату точно не трогали: простые поля те же, а массивы — те же буферы в памяти (правка массива копирует его,
+    /// copy-on-write). Так неизменённые комнаты не кодируются в JSON при каждой отметке правок.
+    static func sameStorage(_ a: FloorPlan, _ b: FloorPlan) -> Bool {
+        guard a.id == b.id, a.name == b.name, a.editedAt == b.editedAt, a.ceilingHeight == b.ceilingHeight,
+              a.modelFilename == b.modelFilename, a.apartmentID == b.apartmentID, a.apartmentName == b.apartmentName,
+              a.level == b.level, a.createdAt == b.createdAt, a.source == b.source, a.placement == b.placement else { return false }
+        return sameBuffer(a.segments, b.segments) && sameBuffer(a.objects, b.objects) && sameBuffer(a.proposals, b.proposals)
+            && sameBuffer(a.floorPolygon, b.floorPolygon) && sameBuffer(a.columns, b.columns)
+    }
+
+    private static func sameBuffer<T>(_ x: [T], _ y: [T]) -> Bool {
+        guard x.count == y.count else { return false }
+        if x.isEmpty { return true }
+        return x.withUnsafeBufferPointer { p in y.withUnsafeBufferPointer { q in p.baseAddress == q.baseAddress } }
+    }
 }

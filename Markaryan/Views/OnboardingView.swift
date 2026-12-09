@@ -344,7 +344,9 @@ struct OnboardingView: View {
         HStack(spacing: 14) {
             GradientIconTile(store.userRegion?.source == .location ? "location.fill" : "mappin.and.ellipse", palette: .green, size: 48)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Ваш город: \(store.projectCity)").font(.headline).foregroundStyle(Theme.ink)
+                // Город не выбран — не «Ваш город: Сочи» (запасной город цен — не город человека).
+                Text(store.projectCityOrNil.map { String(format: "Ваш город: %@".tr, $0) } ?? "Выберите город для цен".tr)
+                    .font(.headline).foregroundStyle(Theme.ink)
                     .lineLimit(2).minimumScaleFactor(0.8)
                 Text("Цены материалов и работ по региону").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -353,7 +355,7 @@ struct OnboardingView: View {
             VStack(alignment: .trailing, spacing: 8) {
                 Button { pickCity = true } label: {
                     HStack(spacing: 3) {
-                        Text("Изменить")
+                        Text((store.projectCityOrNil == nil ? "Выбрать" : "Изменить").tr)
                         Image(systemName: "chevron.right").font(.caption.weight(.bold))
                     }
                     .font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
@@ -460,7 +462,7 @@ struct OnboardingView: View {
                     .symbolEffect(.bounce, value: notifications == true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(notifications == true ? "Уведомления включены" : "Сообщать, когда готово").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                    Text("Смета считается 5–15 минут, обмер дома — 1–3. Можно закрыть приложение.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Смета считается 5–15 минут, обмер дома — 1–3 минуты. Можно закрыть приложение.").font(.caption).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                 }

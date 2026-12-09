@@ -850,12 +850,15 @@ let rmTileArea: Double = rmFloorTile.quantity
 check(rmTileArea >= 3.15 && rmTileArea <= 4.2, "Плитки на пол — площадь с запасом")
 let rmWaterKg: Double = (3.0 + 7.0 * 0.3 + 4.8) * 1.5
 near(rmLine("Гидроизоляция", "Обмазочная")!.quantity, rmWaterKg, "Гидроизоляция: пол, заход 30 см, душевая зона", 0.001)
-let rmPlasterKgExpected: Double = (7.0 * 2.5 - 1.4) * 1.7 * 15.0
+// Стены 7 × 2,5 − дверь 0,7 × 2,0 = 16,1 м²; × 1,7 кг/м² на мм × 15 мм = 410,55 кг; + 5 % запаса = 431,0775 кг.
+let rmPlasterKgExpected: Double = (7.0 * 2.5 - 1.4) * 1.7 * 15.0 * 1.05
 let rmPlaster = rmLine("Штукатурка стен по маякам", "Цементная")!
-near(rmPlaster.quantity, rmPlasterKgExpected, "Цементная штукатурка 15 мм", 0.001)
-let rmPlasterKg: Double = (7.0 * 2.5 - 1.4) * 1.7 * 15.0
+near(rmPlaster.quantity, rmPlasterKgExpected, "Цементная штукатурка 15 мм + 5 %", 0.001)
+check(rmPlaster.wastePct == 5 && abs(rmPlaster.netQuantity - 410.55) < 0.001, "Штукатурка: запас 5 %, без запаса 410,55 кг")
+// 431,0775 / 25 = 17,24 → 18 мешков (без запаса было 410,55 / 25 = 16,42 → 17).
+let rmPlasterKg: Double = (7.0 * 2.5 - 1.4) * 1.7 * 15.0 * 1.05
 let rmPlasterBags: Int = Int((rmPlasterKg / 25.0).rounded(.up))
-check(rmPlaster.packs == rmPlasterBags, "Мешки штукатурки")
+check(rmPlaster.packs == rmPlasterBags && rmPlasterBags == 18, "Мешки штукатурки")
 check((rmLine("Штукатурка стен по маякам", "Маяки")?.quantity ?? 0) >= 8, "Маяки по всем стенам")
 near(rmLine("Стяжка пола", "Пескобетон")!.quantity, 3.0 * 40 * 2.0, "Стяжка 40 мм", 0.001)
 check(rmLine("Напольное покрытие", "Ламинат") == nil, "В санузле нет ламината")
@@ -1087,5 +1090,318 @@ let colOld = try JSONDecoder().decode(FloorPlan.self, from: JSONSerialization.da
 check(colOld.columns.isEmpty && colOld.id == colSaved.id && colOld.walls.count == 4 && colOld.doors.count == 1, "A plan saved before columns existed loads without them")
 let colPartial = try JSONDecoder().decode(PlanColumn.self, from: Data(#"{"center":{"x":1,"y":2},"width":0.35}"#.utf8))
 check(colPartial.shape == .box && colPartial.depth == 0.35 && colPartial.rotation == 0 && !colPartial.attached && colPartial.source == .manual && !colPartial.needsCheck, "A column saved with only its size gets defaults")
+
+// MARK: Типы окон и дверей: правки их не стирают, старые планы читаются, цены и общие двери
+
+var tyWindowType = WindowSpec()
+tyWindowType.profile = .aluminiumWarm
+tyWindowType.glazing = .triple
+tyWindowType.colorOutside = "RAL 7016"
+var tyDoorType = DoorSpec()
+tyDoorType.material = .enamel
+tyDoorType.extensionCm = 9
+var tyTyped = PlanEditor.setType(bedroom, id: bedroomWindow.id, window: tyWindowType, door: nil)
+tyTyped = PlanEditor.setType(tyTyped, id: bedroomDoor.id, window: nil, door: tyDoorType)
+check(tyTyped.windows[0].window == tyWindowType && tyTyped.doors[0].door == tyDoorType, "Window and door types are set")
+check(tyTyped.editedAt != nil && bedroom.windows[0].window == nil, "Setting a type is an edit of a copy")
+check(PlanEditor.setType(bedroom, id: bedroomWindow.id, window: nil, door: tyDoorType).windows[0].door == nil, "A window takes no door type")
+check(PlanEditor.setType(tyTyped, id: bedroomWindow.id, window: nil, door: nil).windows[0].window == nil, "A type can be cleared")
+
+var tyWindowForm = PlanEditor.spec(of: bedroomWindow.id, in: tyTyped)!
+check(tyWindowForm.window == tyWindowType && tyWindowForm.door == nil, "The editor form carries the window type")
+tyWindowForm.width = 1.0
+tyWindowForm.window = nil   // форма, которая о типах не знает
+let tyResized = try PlanEditor.updateOpening(tyTyped, id: bedroomWindow.id, to: tyWindowForm)
+check(tyResized.windows[0].window == tyWindowType, "Resizing a window keeps its type")
+near(tyResized.windows[0].length, 1.0, "The typed window got narrower")
+var tyDoorForm = PlanEditor.spec(of: bedroomDoor.id, in: tyTyped)!
+check(tyDoorForm.door == tyDoorType, "The editor form carries the door type")
+tyDoorForm.hingeAtEnd.toggle()
+tyDoorForm.from = 0.5
+let tyFlipped = try PlanEditor.updateOpening(tyTyped, id: bedroomDoor.id, to: tyDoorForm)
+check(tyFlipped.doors[0].door == tyDoorType && tyFlipped.doors[0].id == bedroomDoor.id, "Moving and flipping a door keeps its type")
+var tyToOpening = PlanEditor.spec(of: bedroomDoor.id, in: tyTyped)!
+tyToOpening.kind = .opening
+let tyNoLeaf = try PlanEditor.updateOpening(tyTyped, id: bedroomDoor.id, to: tyToOpening)
+check(tyNoLeaf.doors[0].door == nil && tyNoLeaf.doorLeaves.isEmpty, "A door turned into an opening has no door type")
+var tyNewWindow = PlanEditor.OpeningSpec.window(wall: 2, from: 0.9)
+tyNewWindow.window = tyWindowType
+let tyAdded = try PlanEditor.addOpening(bedroom, tyNewWindow)
+check(tyAdded.plan.segments.first { $0.id == tyAdded.id }?.window == tyWindowType, "A new opening gets the type of its form")
+let tyLonger = try PlanEditor.setWallLength(tyTyped, wall: 3, to: 4.5)
+check(tyLonger.windows[0].window == tyWindowType && tyLonger.doors[0].door == tyDoorType, "A longer wall keeps the types")
+let tyLower = try PlanEditor.setCeilingHeight(tyTyped, to: 2.4)
+check(tyLower.windows[0].window == tyWindowType && tyLower.doors[0].door == tyDoorType, "A lower ceiling keeps the types")
+let tyCalibrated = try PlanEditor.calibrated(tyTyped, wall: 3, measured: 4.1)
+check(tyCalibrated.plan.windows[0].window == tyWindowType && tyCalibrated.plan.doors[0].door == tyDoorType, "Calibration keeps the types")
+check(FloorPlanBuilder.normalize(tyTyped).windows[0].window == tyWindowType, "Normalising keeps the types")
+var tySkewedWindow = segment(.window, 1, 0.0375, 2, 0.075, height: 1.4)
+tySkewedWindow.elevation = 0.9
+tySkewedWindow.window = tyWindowType
+let tySkewed = room("Кривая с окном", [(0, 0), (4, 0.15), (4.1, 3), (0, 3)], windows: [tySkewedWindow])
+let tyStraight = try PlanEditor.straightened(tySkewed)
+check(tyStraight.plan.windows.count == 1 && tyStraight.plan.windows[0].window == tyWindowType, "Straightening keeps the window type")
+let tyReloaded = try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(tyTyped))
+check(tyReloaded.windows[0].window == tyWindowType && tyReloaded.doors[0].door == tyDoorType, "Types survive saving")
+
+// Старые и испорченные сохранения: план не теряется, тип получает значения по умолчанию или пропадает.
+check(legacyPlan.segments.allSatisfy { $0.window == nil && $0.door == nil }, "Old segments load without types")
+let tyPartial = try JSONDecoder().decode(PlanSegment.self, from: Data(#"""
+{"id":"7A4F0B6E-6666-4C3B-9C49-3D2E1F0A5B6C","kind":"window","start":{"x":0,"y":0},"end":{"x":1.2,"y":0},"height":1.4,"elevation":0.9,
+ "window":{"profile":"wood","sashes":["tiltTurn","pivot"],"mosquitoNet":true}}
+"""#.utf8))
+let tyPartialSashes: [WindowSash] = tyPartial.window?.sashes ?? []
+check(tyPartial.window?.profile == .wood && tyPartial.window?.glazing == .double, "A partial window type gets defaults")
+check(tyPartialSashes == [.tiltTurn, .fixed], "An unknown sash is fixed")
+check(tyPartial.window?.sill == true && tyPartial.window?.slopes == true && tyPartial.window?.ebb == true && tyPartial.window?.mosquitoNet == true && tyPartial.window?.colorOutside == nil, "Window options read or default")
+let tyStrange = try JSONDecoder().decode(PlanSegment.self, from: Data(#"""
+{"id":"7A4F0B6E-7777-4C3B-9C49-3D2E1F0A5B6C","kind":"door","start":{"x":0,"y":0},"end":{"x":0.8,"y":0},"height":2.0,
+ "door":{"kind":"garage","material":7,"leaves":5,"extensionCm":"много"},"window":"нет"}
+"""#.utf8))
+check(tyStrange.door?.kind == .interior && tyStrange.door?.material == .ecoVeneer && tyStrange.door?.leaves == 2 && tyStrange.door?.extensionCm == nil, "A door type from a newer or broken save reads with defaults")
+check(tyStrange.window == nil && tyStrange.kind == .door && abs(tyStrange.length - 0.8) < 1e-9, "A type that does not read is dropped, the opening stays")
+var tyBrokenJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(tyTyped)) as? [String: Any] ?? [:]
+if var segments = tyBrokenJSON["segments"] as? [[String: Any]] {
+    for index in segments.indices where segments[index]["window"] != nil { segments[index]["window"] = [1, 2, 3] }
+    tyBrokenJSON["segments"] = segments
+}
+let tyBroken = try JSONDecoder().decode(FloorPlan.self, from: JSONSerialization.data(withJSONObject: tyBrokenJSON))
+check(tyBroken.windows.count == 1 && tyBroken.windows[0].window == nil && tyBroken.doors[0].door == tyDoorType && tyBroken.walls.count == 4, "A broken window type never drops the plan")
+
+// Подсказки и раскладки.
+check(WindowSpec().renderPhrase == "white PVC frames, double glazing, 2 sashes (fixed, tilt-turn)", "Render phrase of the default window: \(WindowSpec().renderPhrase)")
+check(tyWindowType.renderPhrase.hasPrefix("anthracite grey slim thermally broken aluminium frames, triple glazing"), "Render phrase reads the RAL colour: \(tyWindowType.renderPhrase)")
+check(DoorSpec().renderPhrase == "interior swing door, eco-veneer leaf, casings on both sides", "Render phrase of the default door: \(DoorSpec().renderPhrase)")
+near(WindowGlazing.requiredR(gsop: 4551), 0.52755, "Moscow needs R ≈ 0.53")
+check(WindowSpec(glazing: .triple).isWarmEnough(gsop: 4551) && !WindowSpec(glazing: .double).isWarmEnough(gsop: 4551), "Moscow: a two-chamber unit, not a one-chamber one")
+check(WindowSpec(glazing: .double).isWarmEnough(gsop: 1278), "Sochi: a one-chamber unit is enough")
+check(DoorSpec.suggestedLeafMM(openingMM: 870) == 800 && DoorSpec.suggestedLeafMM(openingMM: 700) == 600 && DoorSpec.suggestedLeafMM(openingMM: 1100) == nil, "Door leaf for an opening")
+check(DoorSpec.suggestedLeafMM(openingMM: 650) == nil && DoorSpec.suggestedLeafMM(openingMM: 670) == 600, "A 650 mm opening takes no standard leaf")
+check(DoorSpec.suggestedExtensionCm(wallThickness: 0.16) == 9 && DoorSpec.suggestedExtensionCm(wallThickness: 0.07) == nil, "Extensions for a 16 cm wall, none for a thin one")
+check(DoorSpec(extensionCm: 9).extensionPlanks == 3 && DoorSpec(extensionCm: 16).extensionPlanks == 6 && DoorSpec().extensionPlanks == 0, "Extension planks: three, six past 10 cm, none")
+check(WindowSpec.typicalSashes(width: 0.8) == [.tiltTurn] && WindowSpec.typicalSashes(width: 1.3) == [.fixed, .tiltTurn] && WindowSpec.typicalSashes(width: 2.4).count == 3, "Typical sashes by width")
+check(WindowSpec(sashes: [.tiltTurn]).hasHeavySash(windowWidth: 1.2) && !WindowSpec().hasHeavySash(windowWidth: 1.6), "A sash wider than 90 cm is heavy")
+
+// Подоконники, плинтус и счёт штук: окно в пол без подоконника, плинтус прерывается под ним, проём — не дверь.
+var tyFrench = segment(.window, 1, 0, 3, 0, height: 2.4)
+tyFrench.elevation = 0.02
+var tyHigh = segment(.window, 3.5, 4, 4.5, 4, height: 1.4)
+tyHigh.elevation = 0.9
+let tyLiving = rectangle("Гостиная", 5, 4, doors: [segment(.door, 0, 1.8, 0, 1.0, height: 2.1), segment(.opening, 5, 1, 5, 2.2, height: 2.1)], windows: [tyFrench, tyHigh])
+check(tyLiving.doors.count == 2 && tyLiving.doorLeaves.count == 1 && tyLiving.doorlessOpenings.count == 1, "Doors for geometry, door leaves for counting")
+check(tyLiving.windowsOnly.count == 2 && tyLiving.windowsOnly.filter(\.isFloorWindow).count == 1 && !tyHigh.isFloorWindow && !bedroomWindow.isFloorWindow, "A floor window is told apart")
+near(tyLiving.skirtingBreaks, 0.8 + 1.2 + 2.0, "Skirting breaks at the door, the opening and the floor window")
+let tyRows = PlanMeasurements.list(tyLiving)
+func tyValue(_ rows: [PlanMeasurement], _ title: String) -> Double? { rows.first { $0.title == title }?.value }
+near(tyValue(tyRows, "Подоконники, длина") ?? -1, 1.1, "Sills: only the raised window, 5 cm into each reveal")
+near(tyValue(tyRows, "Плинтус (без дверей)") ?? -1, 18 - 4.0, "Skirting skips doors, openings and the floor window")
+near(tyValue(tyRows, "Окна, шт") ?? -1, 2, "Windows counted")
+near(tyValue(tyRows, "Двери, шт") ?? -1, 1, "Doors counted without doorless openings")
+near(tyValue(tyRows, "Проёмы без дверей, шт") ?? -1, 1, "Doorless openings counted apart")
+check(tyValue(tyRows, "Доборы, шт") == nil && tyValue(PlanMeasurements.list(bedroom), "Проёмы без дверей, шт") == nil, "No rows for what is not there")
+// Материалы комнаты — так же: разрывы плинтуса 0,8 (дверь) + 1,2 (проём) + 2,0 (окно в пол) = 4,0 м, двери штуками — 1.
+let tySurfaces = RoomMaterials.surfaces(tyLiving)
+near(tySurfaces.doorsWidth, 4.0, "Room surfaces: the skirting breaks at doors, openings and floor windows")
+check(tySurfaces.doors == 1, "Room surfaces: doors counted without doorless openings")
+var tySkirtingWorks = RoomWorks()
+tySkirtingWorks.skirting = true
+let tySkirtingLines = RoomMaterials.calculate(tyLiving, works: tySkirtingWorks).first { $0.title == "Напольное покрытие" }?.lines ?? []
+// Плинтус: (периметр 18 − 4,0) × 1,05 = 14,7 м; заглушки: 4 угла + по 2 у трёх разрывов = 10 шт.
+near(tySkirtingLines.first { $0.name == "Плинтус напольный" }?.quantity ?? -1, (18 - 4.0) * 1.05, "Skirting material skips doors, openings and the floor window")
+near(tySkirtingLines.first { $0.name == "Углы и заглушки плинтуса" }?.quantity ?? -1, 4 + 3 * 2, "Skirting caps at the corners and at each break")
+let tyLivingTyped = PlanEditor.setType(tyLiving, id: tyLiving.doorLeaves[0].id, window: nil, door: DoorSpec(extensionCm: 16))
+near(tyValue(PlanMeasurements.list(tyLivingTyped), "Доборы, шт") ?? -1, 6, "Extension planks of typed doors are counted")
+let tyAllWindows = PlanEditor.applyWindowType(tyLiving, WindowSpec(sashes: [.fixed, .turn]), onlyUntyped: true)
+check(tyAllWindows.windows.allSatisfy { $0.window?.profile == .pvc }, "«Apply to all windows» types every window")
+check(tyAllWindows.windows.first { $0.isFloorWindow }?.window?.sill == false, "A floor window gets no sill board")
+let tyFloorSashes: [WindowSash] = tyAllWindows.windows.first(where: \.isFloorWindow)?.window?.sashes ?? []
+let tyHighSashes: [WindowSash] = tyAllWindows.windows.first(where: { !$0.isFloorWindow })?.window?.sashes ?? []
+check(tyFloorSashes == [.turn, .fixed, .turn] && tyHighSashes == [.fixed, .turn], "Sashes follow each window's width")
+check(PlanEditor.applyWindowType(tyAllWindows, tyWindowType, onlyUntyped: true).windows.allSatisfy { $0.window?.profile == .pvc }, "«Only untyped» leaves typed windows alone")
+check(PlanEditor.applyDoorType(tyLiving, DoorSpec(kind: .entrance), onlyUntyped: false).doorLeaves[0].door == nil, "An entrance type is never applied to all doors")
+check(PlanEditor.applyDoorType(tyLiving, DoorSpec(), onlyUntyped: true).doorLeaves[0].door == DoorSpec(), "Interior type goes to untyped doors")
+
+// Цены (ориентир 2026): окно 1300×1400 ПВХ, двухкамерный, Г + П/О, подоконник, откосы, отлив, сетка.
+var tyPvc = WindowSpec(glazing: .triple, sashes: [.fixed, .tiltTurn])
+tyPvc.mosquitoNet = true
+var tyPvcSegment = segment(.window, 0, 0, 1.3, 0, height: 1.4)
+tyPvcSegment.elevation = 0.85
+tyPvcSegment.window = tyPvc
+let tyPvcLines = OpeningCatalog.lines(for: tyPvcSegment, wallThickness: 0, factor: 1)
+check(tyPvcLines.first?.code == "win.pvc.triple" && tyPvcLines.allSatisfy { $0.group == "Окна" }, "The window product comes first: \(tyPvcLines.map(\.code))")
+check(Set(tyPvcLines.map(\.code)) == ["win.pvc.triple", "win.sash.tiltTurn.pvc", "win.install", "win.sill", "win.slopes", "win.ebb", "win.net"], "Window lines: \(tyPvcLines.map(\.code))")
+near(tyPvcLines.reduce(0) { $0 + $1.material }, 28_243, "Window materials ≈ 28 200 ₽", 1)
+near(tyPvcLines.reduce(0) { $0 + $1.labor }, 10_999, "Window work ≈ 11 000 ₽", 1)
+near(tyPvcLines.first { $0.code == "win.sill" }?.quantity ?? 0, 1.4, "The sill board is 10 cm longer than the window")
+near(OpeningCatalog.lines(for: tyPvcSegment, wallThickness: 0, factor: 1.25).reduce(0) { $0 + $1.total }, 1.25 * (28_243 + 10_999), "The region factor scales every rate", 1)
+check(OpeningCatalog.lines(for: tyPvcSegment, wallThickness: 0.5, factor: 1).contains { $0.code == "win.sill.deep" }, "A thick wall gets a deeper sill")
+var tyFloorTyped = tyFrench
+tyFloorTyped.window = tyPvc
+let tyFloorLines = OpeningCatalog.lines(for: tyFloorTyped, wallThickness: 0, factor: 1)
+check(!tyFloorLines.contains { $0.code.hasPrefix("win.sill") } && tyFloorLines.contains { $0.code == "win.install.heavy" }, "A floor window has no sill board; a big one is mounted as heavy")
+check(OpeningCatalog.lines(for: bedroomWindow, wallThickness: 0, factor: 1).isEmpty && OpeningCatalog.lines(for: tyLiving.doorlessOpenings[0], wallThickness: 0, factor: 1).isEmpty, "No price without a type, none for an opening")
+var tyInterior = segment(.door, 0, 0, 0.8, 0, height: 2.1)
+tyInterior.door = DoorSpec(extensionCm: 10)
+let tyInteriorLines = OpeningCatalog.lines(for: tyInterior, wallThickness: 0, factor: 1)
+check(tyInteriorLines.first?.code == "door.interior.ecoVeneer" && tyInteriorLines.contains { $0.code == "door.install.interior" } && tyInteriorLines.allSatisfy { $0.group == "Двери" }, "Interior door lines: \(tyInteriorLines.map(\.code))")
+near(tyInteriorLines.first { $0.code == "door.ext.ecoVeneer" }?.quantity ?? 0, 3, "Three extension planks")
+near(tyInteriorLines.reduce(0) { $0 + $1.material }, 20_000, "Eco-veneer door set ≈ 20 000 ₽", 1)
+near(tyInteriorLines.reduce(0) { $0 + $1.labor }, 5_700, "Door and extensions fitted ≈ 5 700 ₽", 1)
+var tyEntrance = segment(.door, 0, 0, 0.9, 0, height: 2.05)
+tyEntrance.door = DoorSpec(kind: .entrance, material: .steel)
+let tyEntranceLines = OpeningCatalog.lines(for: tyEntrance, wallThickness: 0, factor: 1)
+check(tyEntranceLines.contains { $0.code == "door.install.entrance" } && !tyEntranceLines.contains { $0.code == "door.install.interior" }, "An entrance door is fitted as an entrance door")
+near(tyEntranceLines.reduce(0) { $0 + $1.total }, 33_000 + 9_000, "Entrance door, class 2, with reveals ≈ 42 000 ₽", 1)
+var tyDouble = segment(.door, 0, 0, 1.4, 0, height: 2.1)
+tyDouble.door = DoorSpec(leaves: 2)
+let tyDoubleCodes = OpeningCatalog.lines(for: tyDouble, wallThickness: 0, factor: 1).map(\.code)
+check(tyDoubleCodes.contains("door.leaf2.interior.ecoVeneer") && tyDoubleCodes.contains("door.install.interior2"), "A double door: second leaf and its own fitting")
+var tyBalcony = segment(.door, 0, 0, 0.7, 0, height: 2.2)
+tyBalcony.door = DoorSpec(kind: .balcony, material: .pvc)
+check(OpeningCatalog.lines(for: tyBalcony, wallThickness: 0, factor: 1).map(\.code) == ["door.balcony.pvc", "door.balcony.fittings.pvc", "door.install.balcony"], "A balcony door is priced like a window")
+var tyTwoWindows = tyLiving
+tyTwoWindows.segments = tyTwoWindows.segments.map { var s = $0; if s.kind == .window { s.window = tyPvc; s.elevation = 0.9; s.height = 1.4; s.end = PlanPoint(x: s.start.x + 1.3, y: s.start.y) }; return s }
+let tyMerged = OpeningCatalog.lines(for: [tyTwoWindows], factor: 1)
+check(tyMerged.filter { $0.code == "win.pvc.triple" }.count == 1, "Equal lines are merged by code")
+near(tyMerged.first { $0.code == "win.pvc.triple" }?.quantity ?? 0, 2 * 1.3 * 1.4, "Merged quantity", 1e-9)
+check(!OpeningCatalog.priceNote.isEmpty && OpeningCatalog.priceNote.contains("2026"), "The guide prices say they are a guide")
+
+// Дверь между двумя комнатами квартиры: одна пара, толщина перегородки по скану, в смете — один раз.
+let tyPairs = OpeningTwins.pairs(in: [roomA, roomB, bedroom])
+check(tyPairs.count == 1 && tyPairs[0].0 == roomA.doors[0].id && tyPairs[0].1 == roomB.doors[0].id, "One door seen from two rooms is one pair")
+near(OpeningTwins.wallThickness(of: roomB.doors[0].id, in: [roomA, roomB]) ?? 0, 0.12, "Partition thickness from the scan", 1e-6)
+check(OpeningTwins.twin(of: roomA.doors[0].id, in: [roomA, roomB])?.segmentID == roomB.doors[0].id && OpeningTwins.twin(of: bedroomDoor.id, in: [roomA, roomB, bedroom]) == nil, "Twin lookup")
+check(OpeningTwins.pairs(in: [roomA]).isEmpty && OpeningTwins.entranceCandidates(in: [roomA, roomB]).isEmpty, "No pairs in one room; paired doors are not entrances")
+var tyLonely = roomB
+tyLonely.segments.removeAll { $0.kind == .door }
+check(OpeningTwins.entranceCandidates(in: [roomA, tyLonely]) == [roomA.doors[0].id] && OpeningTwins.entranceCandidates(in: [bedroom]).isEmpty, "A door without a second side in a flat looks like the entrance")
+let tyRoomA = PlanEditor.setType(roomA, id: roomA.doors[0].id, window: nil, door: DoorSpec())
+let tyRoomB = PlanEditor.setType(roomB, id: roomB.doors[0].id, window: nil, door: DoorSpec())
+for (name, plans) in [("typed on one side", [tyRoomA, roomB]), ("typed on the other side", [roomA, tyRoomB]), ("typed on both sides", [tyRoomA, tyRoomB])] {
+    let lines = OpeningCatalog.lines(for: plans, factor: 1)
+    near(lines.first { $0.code == "door.interior.ecoVeneer" }?.quantity ?? 0, 1, "A shared door is priced once, \(name)")
+}
+check(OpeningCatalog.lines(for: [roomA, roomB], factor: 1).isEmpty, "Untyped doors are not priced")
+
+// MARK: Голосом: перегородки, детали при правках плана, предметы по названию (PlanEditor.partition/addWall, FurnitureEditor)
+
+func pvError(_ body: () throws -> Any) -> String? {
+    do { _ = try body(); return nil } catch { return (error as? PlanEditor.EditError)?.errorDescription ?? "\(error)" }
+}
+func pvNumber(_ plan: FloorPlan, _ id: UUID) -> Int? { PlanWalls.numbered(plan).first { $0.segment.id == id }?.number }
+
+let pvHall = rectangle("Зал", 6, 3)
+let pvHalves = try PlanEditor.partition(pvHall, axis: nil, at: 0.5)
+let pvHalf = pvHalves.plan.segments.first { $0.id == pvHalves.id }!
+check(pvHalf.kind == .wall && pvHalves.plan.walls.count == 5 && pvHalves.plan.editedAt != nil, "A partition is one more wall")
+near(pvHalf.start.x, 3, "Across the long side: in the middle")
+near(pvHalf.end.x, 3, "The partition is straight")
+near(pvHalf.length, 3, "The partition goes from wall to wall")
+check(pvHalf.height == pvHall.ceilingHeight, "The partition reaches the ceiling")
+near(pvHalves.plan.area, pvHall.area, "The floor stays the same")
+let pvLengthwise = try PlanEditor.partition(pvHall, axis: "x", at: 0.5).plan.walls.last!
+near(pvLengthwise.length, 6, "Along x: the whole length")
+near(pvLengthwise.start.y, 1.5, "Along x: in the middle")
+near(try PlanEditor.partition(pvHall, axis: "along", at: 0.5).plan.walls.last!.length, 6, "Along the long side")
+near(try PlanEditor.partition(pvHall, axis: "across", at: 0.25).plan.walls.last!.start.x, 1.5, "Across at a quarter")
+near(try PlanEditor.partition(pvHall, axis: nil, at: 1.2).plan.walls.last!.start.x, 1.2, "More than 1 — metres from the edge")
+check(pvError { try PlanEditor.partition(pvHall, axis: nil, at: 0.02) } == "Перегородка слишком близко к стене — нужно хотя бы 30 см до неё.", "Too close to a wall")
+check(pvError { try PlanEditor.partition(pvHall, axis: nil, at: 5.9) } != nil && pvError { try PlanEditor.partition(pvHall, axis: nil, at: .nan) } != nil, "Too far or not a number")
+check(pvError { try PlanEditor.partition(pvHalves.plan, axis: nil, at: 0.5) } == "Здесь уже есть стена.", "Not on top of another wall")
+check(pvError { try PlanEditor.partition(bedroom, axis: nil, at: 0.5) } == "Новая стена упирается в дверь или окно — поставьте её чуть в стороне.", "Not into a window")
+near(try PlanEditor.partition(bedroom, axis: nil, at: 0.8).plan.walls.last!.start.x, 3.2, "Beside the window it fits")
+near(try PlanEditor.partition(lShaped, axis: nil, at: 0.5).plan.walls.last!.length, 4, "L-shaped room: across the long part")
+near(try PlanEditor.partition(lShaped, axis: nil, at: 0.8).plan.walls.last!.length, 2, "L-shaped room: across the short part")
+near(try PlanEditor.partition(lShaped, axis: "x", at: 0.75).plan.walls.last!.length, 3, "L-shaped room: only inside the room")
+
+let pvStub = try PlanEditor.addWall(pvHall, from: PlanPoint(x: 3, y: -0.5), to: PlanPoint(x: 3, y: 1.5))
+let pvStubWall = pvStub.plan.segments.first { $0.id == pvStub.id }!
+check(pvStubWall.start.distance(to: PlanPoint(x: 3, y: 0)) < 1e-9 && pvStubWall.end.distance(to: PlanPoint(x: 3, y: 1.5)) < 1e-9, "A wall from outside is cut at the outline")
+let pvSnapped = try PlanEditor.addWall(pvHall, from: PlanPoint(x: 1, y: 0.1), to: PlanPoint(x: 1, y: 2))
+near(pvSnapped.plan.walls.last!.length, 2, "An end 10 cm from the wall reaches it")
+check(pvError { try PlanEditor.addWall(pvHall, from: PlanPoint(x: 7, y: 1), to: PlanPoint(x: 9, y: 1)) } == "Стена выходит за контур комнаты.", "A wall outside the room")
+let pvU = room("П‑образная", [(0, 0), (6, 0), (6, 4), (4, 4), (4, 2), (2, 2), (2, 4), (0, 4)])
+check(pvError { try PlanEditor.addWall(pvU, from: PlanPoint(x: -1, y: 3), to: PlanPoint(x: 4.5, y: 3)) } == "Стена выходит за контур комнаты.", "A wall that leaves the room and comes back")
+check(pvError { try PlanEditor.addWall(pvHall, from: PlanPoint(x: 1, y: 1), to: PlanPoint(x: 1, y: 1.2)) } == "Стена короче 30 см — так её не поставить.", "A 20 cm wall")
+check(PlanEditor.insideIntervals(pvU.outline, origin: PlanPoint(x: -1, y: 3), direction: PlanPoint(x: 1, y: 0)) == [1...3, 5...7], "Line through the U: two pieces")
+
+// Номера стен после новой стены: деталь и мебель «у стены N» остаются у своей стены.
+var pvFurnished = pvHall
+let pvBottom = PlanWalls.numbered(pvHall).first { abs(($0.start.y + $0.end.y) / 2 - 3) < 1e-9 }!
+let pvLeft = PlanWalls.numbered(pvHall).first { abs(($0.start.x + $0.end.x) / 2) < 1e-9 }!
+pvFurnished.features = [PlanFeature(kind: .radiator, wall: pvBottom.number, center: PlanPoint(x: 5.5, y: 2.9), width: 0.8, depth: 0.1, height: 0.5)]
+var pvConcept = try decodeProposal(#"{"title":"Зал"}"#)
+pvConcept.furniture = [DesignFurniture(name: "Диван", kind: "sofa", x: 0.5, y: 1.5, width: 2.2, depth: 0.95, rotation: 90, wall: pvLeft.number)]
+pvFurnished.proposals = [pvConcept]
+let pvSplit = try PlanEditor.partition(pvFurnished, axis: nil, at: 0.75)
+check(pvNumber(pvSplit.plan, pvBottom.segment.id) == pvBottom.number, "The new wall keeps the numbers of the outline walls")
+check(pvSplit.plan.features[0].wall == pvNumber(pvSplit.plan, pvBottom.segment.id), "A radiator stays at its wall")
+check(pvSplit.plan.proposals[0].furniture[0].wall == pvNumber(pvSplit.plan, pvLeft.segment.id), "A sofa stays at its wall")
+let pvPartition = pvNumber(pvSplit.plan, pvSplit.id)!
+var pvShelved = pvSplit.plan
+pvShelved.proposals[0].furniture.append(DesignFurniture(name: "Стеллаж", kind: "storage", x: 4.7, y: 1.5, width: 0.8, depth: 0.35, rotation: 90, wall: pvPartition))
+let pvJoined = try PlanEditor.removeWall(pvShelved, number: pvPartition)
+check(pvJoined.walls.count == 4 && pvJoined.features[0].wall == pvBottom.number && pvJoined.proposals[0].furniture[0].wall == pvLeft.number, "Without the partition the old numbers come back")
+check(pvJoined.proposals[0].furniture[1].wall == nil, "Furniture at a removed wall loses the number")
+
+// Детали со скана едут вместе с правкой плана.
+var pvDetailed = bedroom
+pvDetailed.features = [PlanFeature(kind: .box, wall: 4, center: PlanPoint(x: 3.8, y: 1.5), rotation: .pi / 2, width: 0.4, depth: 0.3, height: 2.7),
+                       PlanFeature(kind: .socket, center: PlanPoint(x: 0.5, y: 2.9)),
+                       PlanFeature(kind: .beam, width: 4, bottom: 2.4)]
+let pvLonger = try PlanEditor.setWallLength(pvDetailed, wall: 3, to: 4.5)
+near(pvLonger.features[0].center!.x, 4.3, "A box in the far half moves with the wall")
+check(pvLonger.features[0].wall == 4 && pvLonger.features[0].width == 0.4, "The box keeps its wall and size")
+near(pvLonger.features[1].center!.x, 0.5, "A socket in the near half stays")
+check(pvLonger.features[2].center == nil && pvLonger.features[2].width == 4, "A detail without a place stays as it is")
+let pvTaped = try PlanEditor.calibrated(pvDetailed, wall: 3, measured: 4.08).plan
+near(pvTaped.features[0].center!.x, 2 + 1.8 * 1.02, "Calibration moves a detail with the room", 1e-9)
+near(pvTaped.features[0].width ?? 0, 0.408, "Calibration scales its size", 1e-9)
+near(pvTaped.features[2].width ?? 0, 4.08, "A beam grows with the room", 1e-9)
+check(pvTaped.features[0].height == 2.7 && pvTaped.features[2].bottom == 2.4, "Heights stay")
+var pvSkewed = skewed
+pvSkewed.features = [PlanFeature(kind: .radiator, center: PlanPoint(x: 2, y: 0.2), rotation: atan2(0.15, 4), width: 1, depth: 0.1)]
+let pvSquared = try PlanEditor.straightened(pvSkewed).plan
+check(abs(pvSquared.features[0].rotation) < 1e-6, "A detail turns with its wall: \(pvSquared.features[0].rotation)")
+near(pvSquared.features[0].center!.y - pvSquared.floorPolygon.map(\.y).min()!, 0.2 - 0.075, "A detail keeps its distance from the wall", 0.03)
+
+// Предмет по названию, как его сказали.
+let pvItems = [DesignFurniture(name: "Палас", kind: "decor", x: 2, y: 1.5, width: 2, depth: 1.4, rotation: 0),
+               DesignFurniture(name: "Обеденный стол", kind: "table", x: 1, y: 1, width: 1.2, depth: 0.8, rotation: 0, height: 0.75),
+               DesignFurniture(name: "Журнальный столик", kind: "table", x: 3, y: 2, width: 1.0, depth: 0.55, rotation: 0),
+               DesignFurniture(name: "Кресло", kind: "chair", x: 3.5, y: 0.6, width: 0.85, depth: 0.85, rotation: 0),
+               DesignFurniture(name: "Диван", kind: "sofa", x: 2, y: 2.5, width: 2.2, depth: 0.95, rotation: 0)]
+check(FurnitureEditor.match("ковёр", in: pvItems) == 0, "«Ковёр» finds the rug called «Палас»")
+check(FurnitureEditor.match("стол", in: pvItems) == 1, "Two tables: the bigger one")
+check(FurnitureEditor.match("маленький стол", in: pvItems) == 2, "«Маленький стол» — the smaller one")
+check(FurnitureEditor.match("журнальный столик", in: pvItems) == 2, "The exact name first")
+check(FurnitureEditor.match("кресло", in: pvItems) == 3 && FurnitureEditor.match("стул", in: pvItems) == nil, "An armchair is not a chair")
+check(FurnitureEditor.match("sofa", in: pvItems) == 4 && FurnitureEditor.match("дивана", in: pvItems) == 4, "English and other forms")
+check(FurnitureEditor.match("шкаф", in: pvItems) == nil && FurnitureEditor.match("  ", in: pvItems) == nil, "Nothing like it")
+check(FurnitureEditor.catalogEntry(for: "круглый стол", replacing: pvItems[1])?.name == "Обеденный стол круглый", "A round table like the dining one")
+check(FurnitureEditor.catalogEntry(for: "круглый", replacing: pvItems[1])?.name == "Обеденный стол круглый", "Only the feature: the same kind of item")
+check(FurnitureEditor.catalogEntry(for: "кресло", replacing: pvItems[4])?.name == "Кресло", "The plain armchair")
+check(FurnitureEditor.catalogEntry(for: "sofa")?.name == "Диван" && FurnitureEditor.catalogEntry(for: "телепорт") == nil, "By kind; nothing like it")
+
+// Сдвинуть голосом.
+let pvChest = DesignFurniture(name: "Комод", kind: "storage", x: 3, y: 2, width: 1.0, depth: 0.45, rotation: 0, height: 0.85)
+let pvToWindow = FurnitureEditor.moved(pvChest, direction: nil, meters: nil, toward: "окно", plan: bedroom)!
+near(pvToWindow.x, 2.1, "Under the window")
+near(pvToWindow.y, 0.255, "Back to the window wall")
+check(pvToWindow.wall == 3, "Stands at the window wall")
+let pvHalfway = FurnitureEditor.moved(pvChest, direction: nil, meters: 0.5, toward: "window", plan: bedroom)!
+near(pvHalfway.x, 3 - 0.9 * 0.5 / (0.9 * 0.9 + 1.745 * 1.745).squareRoot(), "Toward the window by 50 cm: x", 1e-6)
+near(PlanPoint(x: pvHalfway.x, y: pvHalfway.y).distance(to: PlanPoint(x: 3, y: 2)), 0.5, "Toward the window by 50 cm", 1e-6)
+let pvLeftward = FurnitureEditor.moved(pvChest, direction: "left", meters: 0.5, toward: nil, plan: bedroom)!
+check(abs(pvLeftward.x - 2.5) < 1e-9 && abs(pvLeftward.y - 2) < 1e-9 && pvLeftward.rotation == 0 && pvLeftward.wall == nil, "Left by 50 cm")
+let pvCentered = FurnitureEditor.moved(pvChest, direction: "center", meters: nil, toward: nil, plan: bedroom)!
+check(abs(pvCentered.x - 2) < 1e-9 && abs(pvCentered.y - 1.5) < 1e-9, "To the middle of the room")
+let pvPouf = DesignFurniture(name: "Пуф", kind: "chair", x: 3, y: 1, width: 0.4, depth: 0.4, rotation: 0)
+let pvBySofa = FurnitureEditor.moved(pvPouf, direction: nil, meters: nil, toward: "диван", plan: bedroom, others: [pvItems[4]])!
+check(abs(pvBySofa.x - 3.4) < 1e-9 && abs(pvBySofa.y - 2.5) < 1e-9, "Next to the sofa, on the nearer side")
+check(FurnitureEditor.moved(pvChest, direction: nil, meters: nil, toward: "окно", plan: pvHall) == nil, "No window — nowhere to move")
+check(FurnitureEditor.moved(pvChest, direction: "up", meters: nil, toward: nil, plan: bedroom) == nil, "Unknown direction")
+let pvBlocked = FurnitureEditor.moved(pvChest, direction: "right", meters: 3, toward: nil, plan: bedroom)!
+check(pvBlocked.footprint.corners.allSatisfy { $0.x <= 4.01 }, "Stops at the wall instead of going through it")
 
 print("PASS: \(passed) plan and design checks")

@@ -1,5 +1,6 @@
 import SwiftUI
 import SceneKit
+import ImageIO
 
 // Герой объекта — только то, что человек реально сделал: рендер → 3D‑модель его плана → чертёж плана →
 // пустое состояние с быстрым стартом. Пример «Дом в соснах» для своего объекта не показывается никогда.
@@ -28,28 +29,39 @@ struct ObjectHeroVisual {
 @MainActor enum ObjectVisuals {
     /// Самый свежий рендер объекта: картинка, сохранённая в объект, → кадры готовых презентаций комнат →
     /// «вид комнаты» (примерка отделки). `object == nil` — только по комнатам.
-    static func latestRender(object: UUID?, plans: [FloorPlan]) -> UIImage? {
-        if let object {
+    /// Файлы читаются и уменьшаются вне главного потока (ImageIO) и кэшируются по времени изменения файла.
+    static func latestRender(object: UUID?, plans: [FloorPlan]) async -> UIImage? {
+        let candidates = renderCandidates(object: object, plans: plans)
+        guard !candidates.isEmpty else { return nil }
+        return await Task.detached(priority: .userInitiated) { RenderThumbnails.first(of: candidates) }.value
+    }
+
+    /// Пути к кандидатам по порядку важности. Папки — те же, что у ObjectPictures и RoomLookStore.
+    private static func renderCandidates(object: UUID?, plans: [FloorPlan]) -> [URL] {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        var urls: [URL] = []
+        if let object, let support {
+            let pictures = support.appendingPathComponent("ObjectPictures", isDirectory: true)
             for link in ObjectLinks.shared.items(in: object, kind: .picture).reversed() {
-                if let image = ObjectPictures.load(link.itemID) { return image }
+                urls.append(pictures.appendingPathComponent("\(link.itemID).jpg"))
             }
         }
         let sorted = plans.sorted { ($0.editedAt ?? $0.createdAt) > ($1.editedAt ?? $1.createdAt) }
         // Готовые презентации: самая новая.
         let saved = sorted.flatMap { plan in plan.proposals.compactMap(\.presentation) }
             .sorted { $0.createdAt > $1.createdAt }
-        if let folder = try? AppStore.presentationsFolder() {
+        if !saved.isEmpty, let folder = try? AppStore.presentationsFolder() {
             for record in saved {
                 for picture in record.pictures {
-                    let url = folder.appendingPathComponent(record.folder, isDirectory: true).appendingPathComponent(picture.file)
-                    if let image = UIImage(contentsOfFile: url.path) { return image }
+                    urls.append(folder.appendingPathComponent(record.folder, isDirectory: true).appendingPathComponent(picture.file))
                 }
             }
         }
-        for plan in sorted {
-            if let look = RoomLookStore.load(plan.id) { return look }
+        if let support {
+            let looks = support.appendingPathComponent("RoomLooks", isDirectory: true)
+            for plan in sorted { urls.append(looks.appendingPathComponent("\(plan.id.uuidString).jpg")) }
         }
-        return nil
+        return urls
     }
 
     /// Чертёж плана для героя: план в верхней части листа, низ свободен под заголовок и цифры.
@@ -64,6 +76,45 @@ struct ObjectHeroVisual {
         let renderer = ImageRenderer(content: content)
         renderer.scale = 2
         return renderer.uiImage
+    }
+}
+
+/// Уменьшенные копии рендеров для героя: ImageIO читает JPEG сразу в нужном размере (без полного декода),
+/// NSCache держит готовые по «путь + время изменения» — пересохранённый рендер подхватится сам.
+enum RenderThumbnails {
+    /// Длинная сторона: хватает на героя во всю ширину экрана при 3×.
+    static let maxPixel = 1400
+
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 48 * 1024 * 1024
+        return cache
+    }()
+
+    /// Первая картинка, которая есть на диске и читается.
+    static func first(of urls: [URL]) -> UIImage? {
+        for url in urls {
+            if let image = thumbnail(url) { return image }
+        }
+        return nil
+    }
+
+    static func thumbnail(_ url: URL) -> UIImage? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+        let stamp = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let key = "\(url.path)|\(stamp)" as NSString
+        if let image = cache.object(forKey: key) { return image }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: cg)
+        cache.setObject(image, forKey: key, cost: cg.width * cg.height * 4)
+        return image
     }
 }
 

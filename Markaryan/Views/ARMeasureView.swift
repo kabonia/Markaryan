@@ -386,7 +386,7 @@ struct ARMeasureView: View {
         ZStack {
             if cameraOn {
                 Color.black.ignoresSafeArea()
-                ARCameraView(model: model).ignoresSafeArea()
+                ARCameraView(model: model).ignoresSafeArea().hidesAssistantOrb()
                 reticle
             } else {
                 MeshBackground()

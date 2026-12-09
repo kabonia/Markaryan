@@ -180,8 +180,24 @@ let pano = DataDeletion.remove(.panorama, key: "p2", title: "Панорама")
 check(pano.archived == 0 && pano.removed == 1 && !exists("Panoramas/p2"), "free panorama")
 
 // Ключи настроек объекта и комнаты.
-check(DataDeletion.defaultsKeys(project: objectA).count == 5 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
+check(DataDeletion.defaultsKeys(project: objectA).count == 6 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
 check(DataDeletion.defaultsKeys(plan: plan) == ["roomWorks.\(plan.uuidString)"], "room keys")
+
+// Личное вне объектов: память помощника и кэш его голоса — стираются «Забыть всё» и удалением всех данных.
+let caches = tmp.appendingPathComponent("Caches", isDirectory: true)
+UserDataPaths.cachesOverride = caches
+check(UserDataPaths.assistantMemory == base.appendingPathComponent("assistant-memory.json"), "assistant memory lives in Application Support")
+check(UserDataPaths.assistantSpeechCache == caches.appendingPathComponent("AssistantSpeech", isDirectory: true), "speech cache in Caches")
+check(UserDataPaths.personal == [UserDataPaths.assistantMemory, UserDataPaths.assistantSpeechCache], "personal data list")
+check(DataDeletion.removePersonalData() == 0, "nothing personal yet")
+touch("assistant-memory.json", #"{"facts":[{"text":"Меня зовут Анна"}]}"#)
+touch("AssistantSpeech/a1.audio", in: caches)
+touch("AssistantSpeech/b2.audio", in: caches)
+touch("Panoramas/keep/pano.jpg")
+check(DataDeletion.removePersonalData() == 2, "memory file and speech cache removed")
+check(!exists("assistant-memory.json") && !exists("AssistantSpeech", in: caches), "personal data gone")
+check(exists("Panoramas/keep/pano.jpg"), "project files untouched by personal wipe")
+check(DataDeletion.removePersonalData() == 0, "personal wipe twice")
 
 try? fm.removeItem(at: tmp)
 if failures == 0 { print("Data deletion tests passed") } else { print("\(failures) data deletion test(s) failed"); exit(1) }

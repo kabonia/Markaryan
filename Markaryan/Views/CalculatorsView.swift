@@ -106,6 +106,9 @@ struct CalculatorsView: View {
             NavigationLink { PhotoCountView() } label: {
                 CompactEstimateCard(icon: "camera.viewfinder", title: "Счёт по фото", caption: "Арматура, трубы, доски", palette: .pink)
             }
+            NavigationLink { WorksPriceListView() } label: {
+                CompactEstimateCard(icon: "list.bullet.rectangle", title: "Прайс работ", caption: "Цены за работу, без материалов — и ваши цены", palette: .violet)
+            }
         }
         .buttonStyle(PremiumCardPressStyle())
     }
@@ -259,15 +262,25 @@ struct CompactEstimateCard: View {
 struct ApartmentEstimateHubView: View {
     @EnvironmentObject private var store: AppStore
 
+    @State private var openingsOpen = false
+    @State private var budgetMessage: String?
+
     private var designed: [FloorPlan] { store.floorPlans.filter { !$0.proposals.isEmpty } }
     private var plain: [FloorPlan] { store.floorPlans.filter { $0.proposals.isEmpty } }
+    /// Все комнаты объекта с последним дизайном — как их считает смета студии.
+    private var roomInputs: [(plan: FloorPlan, proposal: DesignProposal?)] {
+        store.floorPlans.map { plan in (plan: plan, proposal: plan.proposals.last?.placed(in: plan)) }
+    }
 
     var body: some View {
+        let rooms = roomInputs
+        let estimate = StudioEstimate.make(rooms, options: store.studioEstimateOptions())
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Смета квартиры").screenTitleStyle()
                     Text("Выберите комнату с дизайном — посчитаем материалы и работы по ценам магазинов и мастеров вашего города.").captionStyle()
+                    PriceRegionChip()
                 }
                 if designed.isEmpty && plain.isEmpty {
                     emptyState
@@ -278,7 +291,7 @@ struct ApartmentEstimateHubView: View {
                         ForEach(Array(designed.enumerated()), id: \.element.id) { index, plan in
                             if let proposal = plan.proposals.last {
                                 NavigationLink { MarketEstimateView(plan: plan, proposal: proposal) } label: {
-                                    roomRow(plan, caption: "\(CalculationEngine.format((plan.area * 10).rounded() / 10)) м² · \(proposal.title)", symbol: "rublesign", palette: IconPalette.cycle(index))
+                                    roomRow(plan, caption: "\(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) м² · \(proposal.title.tr)", symbol: "rublesign", palette: IconPalette.cycle(index))
                                 }
                                 .buttonStyle(PremiumCardPressStyle())
                                 .appearStagger(index: index)
@@ -292,12 +305,14 @@ struct ApartmentEstimateHubView: View {
                         Text("Подберите отделку и мебель в студии — смета появится сама.").captionStyle()
                         ForEach(plain) { plan in
                             Button { Haptics.tap(); AssistantBus.shared.openStudio(planID: plan.id, mode: .inside) } label: {
-                                roomRow(plan, caption: "\(CalculationEngine.format((plan.area * 10).rounded() / 10)) м² · \("открыть в студии".tr)", symbol: "cube.fill", palette: .slate)
+                                roomRow(plan, caption: "\(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) м² · \("открыть в студии".tr)", symbol: "cube.fill", palette: .slate)
                             }
                             .buttonStyle(PremiumCardPressStyle())
                         }
                     }
                 }
+                if estimate.total > 0 { objectSummary(rooms, estimate: estimate) }
+                ApartmentOpeningsCard()
                 VStack(alignment: .leading, spacing: 12) {
                     SectionHeader("Отделка по калькуляторам")
                     LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
@@ -316,6 +331,44 @@ struct ApartmentEstimateHubView: View {
         .screenBackground()
         .navigationTitle("Смета квартиры").navigationBarTitleDisplayMode(.inline)
         .helperScreen("Смета квартиры")
+        .sheet(isPresented: $openingsOpen) { OpeningsListView(plans: store.floorPlans) }
+        .alert("Бюджет проекта", isPresented: Binding(get: { budgetMessage != nil }, set: { if !$0 { budgetMessage = nil } })) {
+            Button("Понятно") { budgetMessage = nil }
+        } message: { Text(budgetMessage ?? "") }
+    }
+
+    /// Итоги по объекту: сумма, как считаем, проверка сметы, по комнатам и этапам, сравнение вариантов и перенос в бюджет.
+    @ViewBuilder private func objectSummary(_ rooms: [(plan: FloorPlan, proposal: DesignProposal?)], estimate: StudioEstimate) -> some View {
+        let priced = Set(estimate.lines.map(\.roomID))
+        let area = store.floorPlans.filter { priced.contains($0.id) }.reduce(0) { $0 + $1.netFloorArea }
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader("Итоги по объекту")
+            StudioEstimateTotalCard(estimate: estimate, area: area)
+            EstimatePriceSettingsCard()
+            EstimateHintsCard(rooms: rooms, estimate: estimate, openings: { openingsOpen = true })
+            EstimateBreakdownCard(estimate: estimate, plans: store.floorPlans)
+            TierCompareCard(rooms: rooms)
+            if estimate.works > 0 {
+                NavigationLink {
+                    WorkScheduleView(estimate: estimate, title: store.projectDisplayName, savesSettings: store.activeProjectID != nil)
+                } label: {
+                    SecondaryActionLabel(title: "График работ", icon: "calendar")
+                }
+                .buttonStyle(PremiumPressStyle())
+            }
+            if store.activeProjectID != nil {
+                Button {
+                    let count = store.applyStudioEstimateToBudget(estimate)
+                    Haptics.success()
+                    budgetMessage = String(format: "Бюджет обновлён, статей: %lld".tr, count)
+                } label: {
+                    SecondaryActionLabel(title: "Перенести в бюджет объекта", icon: "chart.bar.doc.horizontal")
+                }
+                .buttonStyle(PremiumPressStyle())
+            }
+            Text("Ориентир 2026 по ценам вашего региона; ваши цены из «Моего прайса» — вместо ориентира. Материалы и мебель — по дизайну комнат.")
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var emptyState: some View {
@@ -346,6 +399,455 @@ struct ApartmentEstimateHubView: View {
     }
 }
 
+/// «Окна и двери» в смете квартиры: сколько их, во что обходятся выбранные типы, сколько ещё без типа — и список с типом и ценой.
+struct ApartmentOpeningsCard: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var showList = false
+
+    var body: some View {
+        let plans = store.floorPlans
+        let tally = OpeningTally(plans)
+        if tally.total > 0 {
+            let lines = OpeningCatalog.lines(for: plans, factor: store.objectLaborFactor)
+            let windows = lines.filter { $0.group == "Окна" }.reduce(0) { $0 + $1.total }
+            let doors = lines.filter { $0.group == "Двери" }.reduce(0) { $0 + $1.total }
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader("Окна и двери")
+                Button { Haptics.tap(); showList = true } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .top, spacing: 14) {
+                            GradientIconTile("window.vertical.closed", palette: .blue, size: 48)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(String(format: "Окна: %lld шт · ≈ %@ · Двери: %lld шт · ≈ %@".tr, tally.windows, CalculationEngine.money(windows), tally.doors, CalculationEngine.money(doors)))
+                                    .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                                if tally.untyped > 0 {
+                                    Text(String(format: "Без типа: окна — %lld, двери — %lld".tr, tally.untypedWindows, tally.untypedDoors))
+                                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+                        }
+                        Text("Металлопластиковое окно — это ПВХ‑профиль со стальным армированием. Тип и цену каждого окна и двери выберите в списке; там же — замер и мастера.")
+                            .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Text(OpeningCatalog.priceNote.tr).font(.caption2).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .softCard(radius: 22)
+                }
+                .buttonStyle(PremiumCardPressStyle())
+            }
+            // Список сам открывает «Тип и цена» и сохраняет план комнаты в объект.
+            .sheet(isPresented: $showList) { OpeningsListView(plans: store.floorPlans) }
+        }
+    }
+}
+
+// MARK: - Прайс работ и «Мой прайс»
+
+/// «Цены: Воронеж, ориентир ×0,8» — откуда цены сметы; касание объясняет и даёт свой коэффициент и «Мой прайс».
+struct PriceRegionChip: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var explain = false
+
+    var body: some View {
+        let label = store.priceRegionLabel
+        Button { Haptics.tap(); explain = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "mappin.and.ellipse").font(.caption.weight(.bold))
+                Text(label).lineLimit(1).minimumScaleFactor(0.75)
+                Image(systemName: "info.circle").font(.caption)
+            }
+            .font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+            .padding(.horizontal, 11).frame(minHeight: 30)
+            .background(Theme.panelRaised, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("Как считаем цены в вашем городе".tr))
+        .sheet(isPresented: $explain) { PriceRegionExplainer() }
+    }
+}
+
+/// «Как считаем цены в вашем городе»: порядок цен, коэффициент региона, свой коэффициент и вход в «Мой прайс».
+struct PriceRegionExplainer: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var own = RegionPriceFactor.userOverride != nil
+    @State private var value = RegionPriceFactor.userOverride ?? 1
+
+    private var city: String { store.userRegion?.city ?? "" }
+    private var table: Double { RegionPriceFactor.pair(regionName: store.userRegion?.region, city: store.userRegion?.city).labor }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(RegionPriceFactor.explanation.tr).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                }
+                Section {
+                    LabeledContent(city.isEmpty ? "Ваш город".tr : city, value: "×" + PriceText.factor(table))
+                    Toggle("Свой коэффициент", isOn: $own)
+                    if own {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("×" + PriceText.factor(value)).font(.headline.monospacedDigit())
+                            Slider(value: $value, in: 0.5...1.5, step: 0.05)
+                                .accessibilityLabel(Text("Свой коэффициент"))
+                                .accessibilityValue(Text("×" + PriceText.factor(value)))
+                        }
+                    }
+                } header: {
+                    Text("Коэффициент региона")
+                } footer: {
+                    Text("Работы в регионах дешевле, чем в Москве; материалы — почти как в Москве. Ориентир на январь 2026.")
+                }
+                Section {
+                    NavigationLink { WorksPriceListView() } label: { Label("Мой прайс", systemImage: "list.bullet.rectangle") }
+                    Button { store.showRegionPicker = true; dismiss() } label: { Label("Сменить город", systemImage: "mappin.and.ellipse") }
+                }
+            }
+            .navigationTitle("Как считаем цены").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .onChange(of: own) { _, on in store.setRegionPriceOverride(on ? value : nil) }
+            .onChange(of: value) { _, v in if own { store.setRegionPriceOverride(v) } }
+        }
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// «Прайс работ»: цены за работу без материалов по этапам ремонта — ориентир × регион, рынок города или ваша цена.
+/// Правка строки, «+10 % ко всем», коэффициент бригады, импорт и экспорт CSV (Excel, Numbers).
+struct WorksPriceListView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var search = ""
+    @State private var overrides = WorkPriceOverrides.all
+    @State private var custom = WorksPriceBook.customRates
+    @State private var editing: WorkRate?
+    @State private var importing = false
+    @State private var exportFile: SharedFile?
+    @State private var confirmReset = false
+    @State private var crewSheet = false
+    @State private var message: String?
+
+    /// Коэффициент работ объекта: свой для объекта → свой на iPhone → таблица региона.
+    private var factor: Double { store.objectLaborFactor }
+
+    private var groups: [(stage: WorkStage, rates: [WorkRate])] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rates = WorksPriceBook.base + custom
+        let found = query.isEmpty ? rates : rates.filter { $0.title.tr.localizedCaseInsensitiveContains(query) || $0.title.localizedCaseInsensitiveContains(query) }
+        return WorksPriceBook.grouped(found)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Цены за работу, без материалов").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("Ваша цена заменяет ориентир во всех сметах: студии, квартиры и окон. Нажмите на работу, чтобы указать свою.")
+                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    PriceRegionChip()
+                    if !overrides.isEmpty {
+                        Text(String(format: "Ваших цен: %lld".tr, overrides.keys.filter { WorksPriceBook.rate($0) != nil }.count)).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            ForEach(groups, id: \.stage) { group in
+                Section {
+                    ForEach(group.rates) { rate in
+                        Button { Haptics.tap(); editing = rate } label: {
+                            WorkRateRow(rate: rate, price: WorksPriceBook.price(rate.id, factor: factor, overrides: overrides), own: overrides[rate.id],
+                                        objectOnly: store.objectPriceSettings.overrideMap[rate.id] != nil)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Label(group.stage.title.tr, systemImage: group.stage.icon)
+                }
+            }
+            if groups.isEmpty { ContentUnavailableView.search(text: search) }
+            Section {
+                Text(WorksPriceBook.baseLabel.tr + " · " + "работа без материалов, вилка — от недорогих до дорогих мастеров.".tr)
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+        }
+        .searchable(text: $search, prompt: Text("Штукатурка, плитка, розетка…"))
+        .navigationTitle("Прайс работ").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { scale(1.1) } label: { Label("+10 % ко всем", systemImage: "plus.forwardslash.minus") }
+                    Button { crewSheet = true } label: { Label("Применить коэффициент бригады", systemImage: "person.2") }
+                    Divider()
+                    Button { importing = true } label: { Label("Импорт из CSV", systemImage: "square.and.arrow.down") }
+                    Button { exportCSV() } label: { Label("Экспорт в CSV", systemImage: "square.and.arrow.up") }
+                    if overrides.keys.contains(where: { WorksPriceBook.rate($0) != nil }) {
+                        Divider()
+                        Button(role: .destructive) { confirmReset = true } label: { Label("Сбросить все", systemImage: "arrow.counterclockwise") }
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel(Text("Действия с прайсом"))
+            }
+        }
+        .sheet(item: $editing) { rate in WorkRateEditor(rate: rate, factor: factor) { reload() } }
+        .sheet(isPresented: $crewSheet) { CrewFactorSheet { k in scale(k) } }
+        .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]) { result in importCSV(result) }
+        .confirmationDialog("Сбросить все ваши цены?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Сбросить все", role: .destructive) {
+                WorkPriceOverrides.removeAll()
+                // Цены строк полной сметы («Своя цена» в смете дома) остаются: их сбрасывают в самой смете.
+                var settings = store.objectPriceSettings
+                let kept = (settings.overrides ?? []).filter { WorksPriceBook.rate($0.code) == nil }
+                settings.overrides = kept.isEmpty ? nil : kept
+                store.objectPriceSettings = settings
+                store.objectWillChange.send()
+                reload()
+                Haptics.success()
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Сметы снова посчитаются по ориентиру и ценам города.")
+        }
+        .alert("Мой прайс", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("Понятно") { message = nil }
+        } message: { Text(message ?? "") }
+        .onAppear { reload() }
+    }
+
+    /// Ваши цены: «Мой прайс» и поверх — цены этого объекта.
+    private func reload() {
+        overrides = store.workPriceOverrides
+        custom = WorksPriceBook.customRates
+    }
+
+    private func scale(_ k: Double) {
+        WorkPriceOverrides.scaleAll(by: k, regionFactor: factor)
+        store.objectWillChange.send()
+        reload()
+        Haptics.success()
+    }
+
+    private func exportCSV() {
+        let text = store.exportWorkPricesCSV()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(CSVTable.fileName("Мой прайс работ".tr) + ".csv")
+        do {
+            try Data(text.utf8).write(to: url, options: .atomic)
+            exportFile = SharedFile(url: url)
+        } catch {
+            message = "Не удалось сохранить таблицу".tr
+        }
+    }
+
+    private func importCSV(_ result: Result<URL, Error>) {
+        guard let url = try? result.get() else { return }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251) else {
+            message = "Не удалось прочитать файл".tr
+            return
+        }
+        let applied = store.importWorkPrices(text)
+        guard applied.prices + applied.added > 0 else {
+            message = "В файле нет строк с ценой. Нужны колонки «код;работа;ед.;цена;заметка» или «работа;цена».".tr
+            return
+        }
+        reload()
+        Haptics.success()
+        var text2 = String(format: "Цен из файла: %lld".tr, applied.prices)
+        let added = applied.added
+        if added > 0 {
+            // По‑русски — с числом: «1 строка — добавлена как своя работа», «5 строк — добавлены как свои работы».
+            let rows = ShoppingText.plural(added, "строка", "строки", "строк")
+            let verb = ShoppingText.plural(added, "добавлена как своя работа", "добавлены как свои работы", "добавлены как свои работы")
+            let notFound = AppLanguage.isRussian
+                ? "Не найдено в справочнике: \(added) \(rows) — \(verb)"
+                : String(format: "Не найдено в справочнике: %lld строк — добавлены как свои работы".tr, added)
+            text2 += "\n" + notFound
+        }
+        message = text2
+    }
+}
+
+/// Строка прайса: работа, вилка рынка и цена «за м²»; своя цена — с чипом «ваша цена».
+struct WorkRateRow: View {
+    let rate: WorkRate
+    let price: WorksPriceBook.Resolved
+    let own: WorkPriceOverride?
+    /// Своя цена задана только для этого объекта.
+    var objectOnly = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(rate.title.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(CalculationEngine.money(price.value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(objectOnly && price.source == .user ? "цена объекта".tr : price.source.title.tr).font(.caption2.weight(.semibold))
+                    .foregroundStyle(price.source == .user ? Theme.accent : (price.source == .market ? Theme.success : Theme.muted))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(price.source == .user ? Theme.accentTint : Theme.panelRaised, in: Capsule())
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text("Указать свою цену"))
+    }
+
+    private var detail: String {
+        var parts = [rate.unitLabel.tr]
+        if price.source != .user, price.high > price.low {
+            parts.append(CalculationEngine.money(price.low) + " – " + CalculationEngine.money(price.high))
+        }
+        if let material = own?.material ?? rate.material, material > 0 {
+            parts.append(String(format: "материалы ≈ %@".tr, CalculationEngine.money(material)))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Своя цена одной работы: работа и (если нужно) материалы за единицу, заметка; «Сбросить к рыночной».
+struct WorkRateEditor: View {
+    @EnvironmentObject private var store: AppStore
+    let rate: WorkRate
+    let factor: Double
+    let changed: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var laborText = ""
+    @State private var materialText = ""
+    @State private var note = ""
+    /// Цена только для этого объекта (поверх «Моего прайса»).
+    @State private var objectOnly = false
+    @State private var existing: WorkPriceOverride?
+    @State private var loaded = false
+    @FocusState private var focused: Bool
+
+    init(rate: WorkRate, factor: Double, changed: @escaping () -> Void = {}) {
+        self.rate = rate
+        self.factor = factor
+        self.changed = changed
+    }
+
+    /// Своя цена объекта важнее «Моего прайса».
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        let objectPrice = store.objectPriceSettings.overrideMap[rate.id]
+        let own = objectPrice ?? WorkPriceOverrides.all[rate.id]
+        existing = own
+        objectOnly = objectPrice != nil
+        laborText = own?.labor.map { CalculationEngine.format($0) } ?? ""
+        materialText = own?.material.map { CalculationEngine.format($0) } ?? ""
+        note = own?.note ?? ""
+    }
+
+    private var guide: WorksPriceBook.Resolved { WorksPriceBook.price(rate.id, factor: factor) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Ориентир", value: CalculationEngine.money(guide.value) + " " + rate.unitLabel.tr)
+                    if guide.high > guide.low {
+                        LabeledContent("Вилка рынка", value: CalculationEngine.money(guide.low) + " – " + CalculationEngine.money(guide.high))
+                    }
+                } header: {
+                    Text(rate.title.tr)
+                } footer: {
+                    Text(guide.source == .market ? "рынок города".tr : WorksPriceBook.baseLabel.tr)
+                }
+                Section {
+                    TextField("Ваша цена", text: $laborText).keyboardType(.decimalPad).focused($focused)
+                    TextField(String(format: "Материалы за ед., %@".tr, CalculationEngine.currencySymbol), text: $materialText).keyboardType(.decimalPad)
+                    TextField("Заметка", text: $note)
+                    if store.activeProjectID != nil { Toggle("Только для этого объекта", isOn: $objectOnly) }
+                } header: {
+                    Text(String(format: "Работа за ед., %@".tr, CalculationEngine.currencySymbol) + " · " + rate.unitLabel.tr)
+                } footer: {
+                    Text("Пустое поле — цена по ориентиру и рынку города.")
+                }
+                if existing != nil || rate.custom == true {
+                    Section {
+                        if existing != nil {
+                            Button("Сбросить к рыночной", role: .destructive) {
+                                // Убираем цену там, где она сохранена (а не по положению переключателя).
+                                store.setWorkPrice(WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil),
+                                                   objectOnly: store.objectPriceSettings.overrideMap[rate.id] != nil)
+                                changed()
+                                dismiss()
+                            }
+                        }
+                        if rate.custom == true {
+                            Button("Удалить свою работу", role: .destructive) {
+                                WorksPriceBook.customRates = WorksPriceBook.customRates.filter { $0.id != rate.id }
+                                store.setWorkPrice(WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil), objectOnly: true)
+                                store.setWorkPrice(WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil))
+                                changed()
+                                dismiss()
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Своя цена").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Сохранить") { save() } }
+            }
+            .onAppear { load(); focused = true }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        let labor = CalculationEngine.parse(laborText).flatMap { $0 >= 0 ? $0 : nil }
+        let material = CalculationEngine.parse(materialText).flatMap { $0 >= 0 ? $0 : nil }
+        let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let item = WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: labor, material: material, note: text.isEmpty ? nil : text)
+        // Перенос между «все объекты» и «этот объект»: старая цена в другом месте убирается.
+        if let existing, (store.objectPriceSettings.overrideMap[rate.id] != nil) != objectOnly {
+            store.setWorkPrice(WorkPriceOverride(code: existing.code, title: existing.title, unit: existing.unit, labor: nil, material: nil), objectOnly: !objectOnly)
+        }
+        store.setWorkPrice(item, objectOnly: objectOnly)
+        Haptics.success()
+        changed()
+        dismiss()
+    }
+}
+
+/// «Применить коэффициент бригады»: все цены × коэффициент (бригада дороже или дешевле ориентира).
+struct CrewFactorSheet: View {
+    let apply: (Double) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var value = 1.0
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text("×" + PriceText.factor(value)).font(.largeTitle.weight(.heavy).monospacedDigit()).frame(maxWidth: .infinity)
+                    Slider(value: $value, in: 0.5...2, step: 0.05)
+                        .accessibilityLabel(Text("Коэффициент бригады"))
+                        .accessibilityValue(Text("×" + PriceText.factor(value)))
+                } footer: {
+                    Text("Все цены работ станут вашими: ориентир или ваша цена × коэффициент. Например, бригада берёт на 15 % дороже — ×1,15.")
+                }
+            }
+            .navigationTitle("Коэффициент бригады").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Применить") { apply(value); dismiss() }.disabled(abs(value - 1) < 0.001) }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
 enum FullEstimateKind: String, CaseIterable, Identifiable {
     case house, metal
     var id: String { rawValue }
@@ -357,6 +859,28 @@ enum FullEstimateKind: String, CaseIterable, Identifiable {
     var areaTitle: String { switch self { case .house: return "Площадь дома, м²"; case .metal: return "Площадь конструкции, м²" } }
     /// Sections that depend on the building footprint, not on the total floor area.
     var footprintSections: Set<String> { self == .house ? ["Фундамент", "Кровля"] : [] }
+}
+
+/// Правила полной сметы, общие для экрана, таблицы и списка покупок.
+enum HouseEstimateMath {
+    /// Запас кладём только на расходные материалы, которые покупают по площади, объёму, весу или длине.
+    /// Комплекты, штуки, рейсы и смены, окна и двери, логистика и инженерия «под ключ» — ровно столько, сколько нужно.
+    static func reserveApplies(_ line: PriceLine) -> Bool {
+        guard line.basis != "fixed", line.materialRate > 0 else { return false }
+        if ["Логистика", "Проёмы", "Инженерия", "Подготовка", "Монтаж"].contains(line.section) { return false }
+        let unit = line.unit.lowercased()
+        if ["компл", "шт", "рейс", "смен", "услуг", "проём"].contains(where: { unit.contains($0) }) { return false }
+        return unit.hasPrefix("м²") || unit.hasPrefix("м³") || unit.hasPrefix("м2") || unit.hasPrefix("м3") || unit == "т" || unit.hasPrefix("кг")
+            || unit.hasPrefix("пог") || unit.hasPrefix("м.п") || unit == "м"
+    }
+
+    /// Услуги и аренда: доставка, вывоз мусора, бытовка, техника — в список покупок не попадают.
+    static func isService(_ line: PriceLine) -> Bool {
+        if line.section == "Логистика" { return true }
+        if ["survey", "temporary", "pump", "delivery", "waste", "gazeboDelivery", "metalLift", "metalInstall", "metalMeasure", "gazeboLayout"].contains(line.code) { return true }
+        let unit = line.unit.lowercased()
+        return unit.contains("рейс") || unit.contains("смен") || unit.contains("услуг")
+    }
 }
 
 struct FullEstimateHubView: View {
@@ -389,12 +913,41 @@ struct HouseEstimateView: View {
     @State private var floors = "1"
     @State private var reserve = "10"
     @State private var excluded: Set<String> = []
+    /// Этажи, запас и выключенные разделы прочитаны из прошлого раза (`store.lastInputs`) — один раз за показ.
+    @State private var settingsLoaded = false
     @State private var showImporter = false
     @State private var showServerSettings = false
     @State private var exportFile: SharedFile?
     @State private var budgetMessage: String?
+    /// Тип окон и дверей — только подпись строки «Окна и двери»: цены по типам — когда их соберёт сервер.
+    @AppStorage("houseEstimate.windowType") private var windowType = "ПВХ"
+    @AppStorage("houseEstimate.doorType") private var doorType = "Входная металлическая"
+    /// «Своя цена» строки: материалы и работа за единицу по счёту — для этого объекта.
+    @State private var pricing: PriceLine?
     @FocusState private var focused: String?
     init(kind: FullEstimateKind = .house) { self.kind = kind; _area = State(initialValue: kind.startArea) }
+
+    static let windowTypes = ["ПВХ", "Алюминий", "Дерево"]
+    static let doorTypes = ["Межкомнатные", "Входная металлическая"]
+
+    /// Проёмы из планов объекта, м² — когда планы покрывают хотя бы 60 % площади дома; общая дверь двух комнат — одна.
+    private var planOpenings: (windows: Double, doors: Double)? {
+        guard kind == .house, squareMeters > 0 else { return nil }
+        let plans = store.floorPlans
+        guard plans.reduce(0, { $0 + $1.area }) >= squareMeters * 0.6 else { return nil }
+        let twins = Set(OpeningTwins.pairs(in: plans).map { $0.1 })
+        var windows = 0.0, doors = 0.0
+        for plan in plans {
+            for segment in plan.windowsOnly { windows += segment.length * segment.height }
+            for segment in plan.doorLeaves where !twins.contains(segment.id) { doors += segment.length * segment.height }
+        }
+        return windows + doors > 0.1 ? (windows, doors) : nil
+    }
+    /// Название строки для экрана, PDF и таблицы: у окон и дверей — выбранные типы.
+    private func title(_ line: PriceLine) -> String {
+        guard line.code == "windows" else { return line.title.tr }
+        return String(format: "Окна (%@) и двери (%@)".tr, windowType.tr.lowercased(), doorType.tr.lowercased())
+    }
 
     private var allLines: [PriceLine] { store.priceBook.lines.filter { $0.scopes.contains(kind.rawValue) } }
     private var sections: [String] { var seen = Set<String>(); return allLines.map(\.section).filter { seen.insert($0).inserted } }
@@ -406,23 +959,67 @@ struct HouseEstimateView: View {
     private var reserveFactor: Double { 1 + min(100, max(0, CalculationEngine.parse(reserve) ?? 0)) / 100 }
     private func quantity(_ line: PriceLine) -> Double {
         guard line.basis != "fixed" else { return 1 }
+        if line.code == "windows", let openings = planOpenings { return openings.windows + openings.doors }
         let base = kind.footprintSections.contains(line.section) ? footprint : squareMeters
         return base * line.quantityPerSquareMeter
     }
-    private func material(_ line: PriceLine) -> Double { quantity(line) * line.materialRate * reserveFactor }
-    private func labor(_ line: PriceLine) -> Double { quantity(line) * line.laborRate }
+    /// Запас — только на расходные материалы по площади, объёму, весу и длине; септик, бытовка, доставка, окна и двери — без запаса.
+    private func reserveMultiplier(_ line: PriceLine) -> Double { HouseEstimateMath.reserveApplies(line) ? reserveFactor : 1 }
+    /// Код своей цены строки в ценах объекта: «estimate.house.windows».
+    private func priceKey(_ line: PriceLine) -> String { "estimate.\(kind.rawValue).\(line.code)" }
+    /// Своя цена строки (цена заказчика) — поверх рыночной.
+    private func ownPrice(_ line: PriceLine) -> WorkPriceOverride? { store.workPriceOverrides[priceKey(line)] }
+    private func materialRate(_ line: PriceLine) -> Double { ownPrice(line)?.material ?? line.materialRate }
+    private func laborRate(_ line: PriceLine) -> Double { ownPrice(line)?.labor ?? line.laborRate }
+    private func material(_ line: PriceLine) -> Double { quantity(line) * materialRate(line) * reserveMultiplier(line) }
+    private func labor(_ line: PriceLine) -> Double { quantity(line) * laborRate(line) }
+    /// Название строки с пометкой «цена заказчика» — для PDF, таблицы и текста.
+    private func exportTitle(_ line: PriceLine) -> String { ownPrice(line) == nil ? title(line) : title(line) + " (" + "цена заказчика".tr + ")" }
     private func sectionTotal(_ section: String) -> Double { allLines.filter { $0.section == section }.reduce(0) { $0 + material($1) + labor($1) } }
     private var materialTotal: Double { lines.reduce(0) { $0 + material($1) } }
     private var laborTotal: Double { lines.reduce(0) { $0 + labor($1) } }
     private var total: Double { materialTotal + laborTotal }
     private var perSquareMeter: Double { squareMeters > 0 ? total / squareMeters : 0 }
-    /// Market range of the whole estimate: P25 / P75 of real offers where known, the line price otherwise.
-    private var totalLow: Double { lines.reduce(0) { $0 + quantity($1) * (($1.materialLow ?? $1.materialRate) * reserveFactor + ($1.laborLow ?? $1.laborRate)) } }
-    private var totalHigh: Double { lines.reduce(0) { $0 + quantity($1) * (($1.materialHigh ?? $1.materialRate) * reserveFactor + ($1.laborHigh ?? $1.laborRate)) } }
+    /// Market range of the whole estimate: P25 / P75 of real offers where known, the line price otherwise; своя цена — без вилки.
+    private var totalLow: Double {
+        lines.reduce(0) { sum, line in
+            let own = ownPrice(line)
+            return sum + quantity(line) * ((own?.material ?? line.materialLow ?? line.materialRate) * reserveMultiplier(line) + (own?.labor ?? line.laborLow ?? line.laborRate))
+        }
+    }
+    private var totalHigh: Double {
+        lines.reduce(0) { sum, line in
+            let own = ownPrice(line)
+            return sum + quantity(line) * ((own?.material ?? line.materialHigh ?? line.materialRate) * reserveMultiplier(line) + (own?.labor ?? line.laborHigh ?? line.laborRate))
+        }
+    }
+    /// Сколько денег в материалах — запас (для строки «Запас» в таблице).
+    private var reserveTotal: Double { lines.reduce(0) { $0 + quantity($1) * materialRate($1) * (reserveMultiplier($1) - 1) } }
     private var priceCity: String { store.priceBook.city ?? store.userRegion?.city ?? "" }
     private var isMarketPriced: Bool { store.priceBook.marketLineCount > 0 }
+    /// Подрядчику — объём и город, без нашей рыночной суммы: она видна только вам и не задаёт ему цену.
     private var partnerSummary: String {
-        "Здравствуйте! Посчитал в приложении \(Brand.name) смету «\(kind.title)» на \(area) м²\(priceCity.isEmpty ? "" : ", \(priceCity)"): рыночная оценка \(CalculationEngine.money(total)). Подскажите вашу цену за эти работы?"
+        var text = [String(format: "Здравствуйте! Нужна смета «%@» на %@ м²%@.".tr, kind.title.tr, area, priceCity.isEmpty ? "" : ", " + priceCity)]
+        if kind == .house { text.append(String(format: "Этажей: %lld.".tr, Int(floorCount))) }
+        let parts = sections.filter { !excluded.contains($0) }
+        if !parts.isEmpty { text.append(String(format: "Разделы: %@.".tr, parts.map { $0.tr }.joined(separator: ", "))) }
+        text.append("Подскажите вашу цену за эти работы?".tr)
+        return text.joined(separator: "\n")
+    }
+    /// «Вызвать мастера»: строки сметы с объёмами, без цен.
+    private var masterScope: WorkScope {
+        let scopeLines = lines.map { ScopeLine(name: title($0), quantity: (quantity($0) * 10).rounded() / 10, unit: $0.unit) }
+        return WorkScope(trade: .general, title: String(format: "%@, %@ м²".tr, kind.title.tr, area), lines: scopeLines,
+                         place: priceCity.isEmpty ? nil : priceCity, marketLabor: laborTotal > 0 ? laborTotal : nil,
+                         marketLaborIsGuide: isMarketPriced ? nil : true)
+    }
+    /// «рынок · 3 предложения» — с русским склонением; на других языках — строка каталога.
+    private func marketNote(_ line: PriceLine) -> String {
+        guard line.hasMarketData else { return "ориентир · нет рыночных данных".tr }
+        if line.lowData == true { return "рынок · мало предложений".tr }
+        let offers = (line.materialSources ?? 0) + (line.laborSources ?? 0)
+        let word = ShoppingText.plural(offers, "предложение", "предложения", "предложений")
+        return AppLanguage.isRussian ? "рынок · \(offers) \(word)" : String(format: "рынок · %lld предложений".tr, offers)
     }
     private var inputsDescription: String {
         var parts = ["Площадь: \(area) м²"]
@@ -437,22 +1034,15 @@ struct HouseEstimateView: View {
             let sectionLines = lines.filter { $0.section == section }
             guard !sectionLines.isEmpty else { continue }
             text.append(section.uppercased())
-            for line in sectionLines { text.append("\(line.title): \(CalculationEngine.format(quantity(line))) \(line.unit) · материалы \(CalculationEngine.money(material(line))) · работа \(CalculationEngine.money(labor(line)))") }
+            for line in sectionLines { text.append("\(exportTitle(line)): \(CalculationEngine.format(quantity(line))) \(line.unit) · материалы \(CalculationEngine.money(material(line))) · работа \(CalculationEngine.money(labor(line)))") }
             text.append("")
         }
         text += ["Материалы: \(CalculationEngine.money(materialTotal))", "Работа и техника: \(CalculationEngine.money(laborTotal))", "ИТОГО: \(CalculationEngine.money(total))", isMarketPriced ? "Рыночный диапазон: \(CalculationEngine.money(totalLow)) – \(CalculationEngine.money(totalHigh))" : "", "", "Расчёт предварительный, по рыночным ценам магазинов и мастеров. Окончательная стоимость зависит от проекта, участка, выбранных материалов и подрядчика.", "", Brand.shareFooter]
         return text.joined(separator: "\n")
     }
-    private var assistantContext: AIAssistantContext {
-        let assistantLines = lines.map { line in
-            AIAssistantLine(id: line.code, section: line.section, title: line.title, quantity: quantity(line), unit: line.unit, material: material(line), labor: labor(line), total: material(line) + labor(line))
-        }
-        let context = AIAssistantContext(estimateType: kind.title, objectName: store.projectDisplayName, area: squareMeters, floors: Int(floorCount), reservePercent: CalculationEngine.parse(reserve), materialTotal: materialTotal, laborTotal: laborTotal, total: total, lines: assistantLines)
-        return priceCity.isEmpty ? context : context.withCity(priceCity)
-    }
     private var printableDocument: PrintableEstimate {
         PrintableEstimate(title: "Локальная смета: \(kind.title)", objectName: store.projectDisplayName, inputs: [inputsDescription], lines: lines.map { line in
-            PrintableEstimateLine(section: line.section, title: line.title, quantity: quantity(line), unit: line.unit, material: material(line), labor: labor(line), total: material(line) + labor(line))
+            PrintableEstimateLine(section: line.section, title: exportTitle(line), quantity: quantity(line), unit: line.unit, material: material(line), labor: labor(line), total: material(line) + labor(line))
         }, materialTotal: materialTotal, laborTotal: laborTotal, total: total, note: "Рыночная оценка\(priceCity.isEmpty ? "" : " для города \(priceCity)") по ценам магазинов, маркетплейсов и мастеров. Окончательная стоимость уточняется после проекта и выбора подрядчика.")
     }
 
@@ -460,6 +1050,7 @@ struct HouseEstimateView: View {
         ScrollView { VStack(alignment: .leading, spacing: 20) {
             SectionTitle(eyebrow: "Рыночная стоимость", title: "Полная смета: \(kind.title.lowercased())")
             RegionChip()
+            PriceRegionChip()
             HStack(spacing: 12) {
                 estimateField("Площадь, м²", text: $area, id: "area")
                 if kind == .house { estimateField("Этажей", text: $floors, id: "floors", type: .numberPad) }
@@ -473,22 +1064,31 @@ struct HouseEstimateView: View {
                 Button { exportPDF() } label: { SecondaryActionLabel(title: "PDF", icon: "doc.richtext") }.buttonStyle(PremiumPressStyle())
                 ShareLink(item: report) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
             }
-            HStack(spacing: 10) {
-                NavigationLink { AIAssistantView(context: assistantContext) } label: { SecondaryActionLabel(title: "Спросить ИИ", icon: "sparkles") }.buttonStyle(PremiumPressStyle())
-                Button { applyToBudget() } label: { SecondaryActionLabel(title: "В бюджет", icon: "chart.bar.doc.horizontal") }.buttonStyle(PremiumPressStyle())
+            Button { exportCSV() } label: { SecondaryActionLabel(title: "Таблица Excel (CSV)", icon: "tablecells") }.buttonStyle(PremiumPressStyle())
+            VStack(spacing: 10) {
+                Button { applyToBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.bar.doc.horizontal") }.buttonStyle(PremiumPressStyle())
+                // Вопрос по смете — голосом: помощник видит эту смету (контекст экрана «estimate»).
+                Button { Haptics.tap(); AssistantBus.shared.listen() } label: { SecondaryActionLabel(title: "Спросить голосом", icon: "waveform") }.buttonStyle(PremiumPressStyle())
             }
             NavigationLink {
+                // Услуги (доставка, вывоз, техника) в покупки не идут; штучное — без запаса и без округления до второго комплекта.
                 ShoppingListView(importing: .estimate(key: "estimate-" + kind.rawValue, title: kind.title.tr,
-                    lines: lines.compactMap { ShoppingImport.estimateLine(title: $0.title, section: $0.section, quantity: quantity($0) * reserveFactor, unit: $0.unit, materialPrice: $0.materialRate) }))
+                    lines: shoppingLines))
             } label: {
                 SecondaryActionLabel(title: "Список покупок", icon: "cart.badge.plus")
             }
             .buttonStyle(PremiumPressStyle())
-            if total > 0 { PartnerOfferSection(category: kind.rawValue, summary: partnerSummary) }
+            if total > 0 {
+                CallMasterButton(scope: masterScope)
+                PartnerOfferWithEstimate(category: kind.rawValue, summary: partnerSummary, reference: laborTotal)
+            }
             PriceSourceNote()
+            if settingsSnapshot != Self.defaultSettings { resetSettingsButton }
         }.padding(20) }
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.background).navigationTitle(kind.screenTitle).helperScreen(kind.screenTitle, details: report).navigationBarTitleDisplayMode(.inline)
+            .assistantScreen("estimate", title: kind.screenTitle.tr, tools: assistantTools,
+                             details: { AssistantScreenText.clip(report) }, handle: { action in voiceHandle(action) })
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -509,16 +1109,18 @@ struct HouseEstimateView: View {
                 } catch { store.priceSyncMessage = "Не удалось импортировать прайс: \(error.localizedDescription)" }
             }
             .sheet(isPresented: $showServerSettings) { NavigationStack { PriceServerSettingsView() } }
+            .sheet(item: $pricing) { line in HouseLinePriceSheet(line: line, key: priceKey(line), title: title(line)) }
             .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
             .alert("Прайс", isPresented: Binding(get: { store.priceSyncMessage != nil && !showServerSettings }, set: { if !$0 { store.priceSyncMessage = nil } })) { Button("Понятно") { store.priceSyncMessage = nil } } message: { Text(store.priceSyncMessage ?? "") }
             .alert("Бюджет проекта", isPresented: Binding(get: { budgetMessage != nil }, set: { if !$0 { budgetMessage = nil } })) { Button("Понятно") { budgetMessage = nil } } message: { Text(budgetMessage ?? "") }
-            .onAppear { store.track("estimate_open_\(kind.rawValue)"); if kind == .house, !areaLoaded, let saved = CalculationEngine.parse(store.passport.area), saved > 0 { area = store.passport.area }; areaLoaded = true }
+            .onAppear { store.track("estimate_open_\(kind.rawValue)"); if kind == .house, !areaLoaded, let saved = CalculationEngine.parse(store.passport.area), saved > 0 { area = store.passport.area }; areaLoaded = true; restoreSettings() }
+            .onChange(of: settingsSnapshot) { _, value in saveSettings(value) }
             .task { await store.ensureRegion() }
     }
 
     private var totalCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(isMarketPriced ? "РЫНОЧНАЯ ЦЕНА · \(priceCity.uppercased())" : "ОРИЕНТИР · ПРЕДВАРИТЕЛЬНО").font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(.white.opacity(0.8))
+            Text(isMarketPriced ? String(format: "РЫНОЧНАЯ ЦЕНА · %@".tr, priceCity.uppercased()) : "ОРИЕНТИР 2026 · ПРЕДВАРИТЕЛЬНО".tr).font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(.white.opacity(0.8))
             Text(CalculationEngine.money(total)).font(.system(size: 40, weight: .heavy)).tracking(-1).foregroundStyle(.white).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText()).animation(.snappy, value: total)
             if perSquareMeter > 0 { Text("≈ \(CalculationEngine.money(perSquareMeter)) за м²").font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85)) }
             if isMarketPriced, totalHigh > totalLow { Text("Рынок: \(CalculationEngine.money(totalLow)) – \(CalculationEngine.money(totalHigh))").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.white) }
@@ -562,10 +1164,34 @@ struct HouseEstimateView: View {
             if isOn {
                 ForEach(sectionLines) { line in
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .top) { Text(line.title.tr).font(.subheadline.weight(.medium)); Spacer(); Text(CalculationEngine.money(material(line) + labor(line))).font(.subheadline.bold()).monospacedDigit() }
+                        HStack(alignment: .top) {
+                            Text(title(line)).font(.subheadline.weight(.medium))
+                            Spacer()
+                            Text(CalculationEngine.money(material(line) + labor(line))).font(.subheadline.bold()).monospacedDigit()
+                            Button { Haptics.tap(); pricing = line } label: {
+                                Image(systemName: "ellipsis.circle").font(.body).foregroundStyle(Theme.accent).frame(minWidth: 32, minHeight: 28)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text(String(format: "Своя цена: %@".tr, title(line))))
+                        }
                         Text("\(CalculationEngine.format(quantity(line))) \(line.unit) · материалы \(CalculationEngine.money(material(line))) · работа \(CalculationEngine.money(labor(line)))").font(.caption).foregroundStyle(Theme.muted)
-                        if isMarketPriced { Text(line.hasMarketData ? (line.lowData == true ? "рынок · мало предложений" : "рынок · \((line.materialSources ?? 0) + (line.laborSources ?? 0)) предложений") : "ориентир · нет рыночных данных").font(.caption2.weight(.semibold)).foregroundStyle(line.hasMarketData && line.lowData != true ? Theme.success : Theme.muted) }
-                    }.padding(.vertical, 11)
+                        if line.code == "windows" { openingsDetail(line) }
+                        if ownPrice(line) != nil {
+                            HStack(spacing: 8) {
+                                Text("ваша цена").font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent)
+                                    .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.accentTint, in: Capsule())
+                                Button("Сбросить к рыночной") { Haptics.tap(); resetPrice(line) }.font(.caption2.weight(.semibold)).tint(Theme.accent)
+                            }
+                        } else if isMarketPriced { Text(marketNote(line)).font(.caption2.weight(.semibold)).foregroundStyle(line.hasMarketData && line.lowData != true ? Theme.success : Theme.muted) }
+                    }
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        Button { pricing = line } label: { Label("Своя цена", systemImage: "pencil") }
+                        if ownPrice(line) != nil {
+                            Button(role: .destructive) { resetPrice(line) } label: { Label("Сбросить к рыночной", systemImage: "arrow.counterclockwise") }
+                        }
+                    }
                     if line.id != sectionLines.last?.id { Divider() }
                 }
             }
@@ -575,6 +1201,80 @@ struct HouseEstimateView: View {
         .opacity(isOn ? 1 : 0.7)
     }
 
+    /// Окна и двери: площади из планов, тип окон и дверей (подпись), цена — ориентир, пока сервер не соберёт цены по типам.
+    @ViewBuilder private func openingsDetail(_ line: PriceLine) -> some View {
+        if let openings = planOpenings {
+            Text(String(format: "По планам объекта: окна — %@ м², двери — %@ м²".tr, CalculationEngine.format((openings.windows * 10).rounded() / 10), CalculationEngine.format((openings.doors * 10).rounded() / 10)))
+                .font(.caption).foregroundStyle(Theme.muted)
+        } else {
+            Text("Площадь проёмов — 20 % от площади дома; отсканируйте комнаты, чтобы считать по планам.").font(.caption).foregroundStyle(Theme.muted)
+        }
+        HStack(spacing: 8) {
+            Menu {
+                Picker("Тип окон", selection: $windowType) { ForEach(Self.windowTypes, id: \.self) { Text($0.tr).tag($0) } }
+            } label: {
+                Label(String(format: "Окна: %@".tr, windowType.tr), systemImage: "window.vertical.closed").font(.caption.weight(.semibold))
+            }
+            Menu {
+                Picker("Тип дверей", selection: $doorType) { ForEach(Self.doorTypes, id: \.self) { Text($0.tr).tag($0) } }
+            } label: {
+                Label(String(format: "Двери: %@".tr, doorType.tr), systemImage: "door.left.hand.closed").font(.caption.weight(.semibold))
+            }
+        }
+        .tint(Theme.accent)
+        if !line.hasMarketData {
+            Text("ориентир · цена за м² проёма одна для всех типов — укажите свою цену по счёту поставщика").font(.caption2).foregroundStyle(Theme.muted)
+        }
+    }
+
+    /// Запомненные настройки сметы (`store.lastInputs`): этажи, запас и выключенные разделы — экран открывается, как его оставили.
+    private var settingsKey: String { "fullEstimate." + kind.rawValue }
+    private var settingsSnapshot: [String: String] {
+        ["floors": floors, "reserve": reserve, "excluded": excluded.sorted().joined(separator: "\n")]
+    }
+    private static let defaultSettings: [String: String] = ["floors": "1", "reserve": "10", "excluded": ""]
+
+    private func restoreSettings() {
+        guard !settingsLoaded else { return }
+        settingsLoaded = true
+        guard let saved = store.lastInputs[settingsKey] else { return }
+        if let value = saved["floors"], !value.isEmpty { floors = value }
+        if let value = saved["reserve"], !value.isEmpty { reserve = value }
+        // Разделы, которых больше нет в прайсе, не держим.
+        let known = Set(sections)
+        let names = (saved["excluded"] ?? "").split(separator: "\n").map(String.init)
+        excluded = Set(names.filter { known.isEmpty || known.contains($0) })
+    }
+
+    private func saveSettings(_ value: [String: String]) {
+        guard settingsLoaded else { return }
+        store.lastInputs[settingsKey] = value == Self.defaultSettings ? nil : value
+    }
+
+    /// «Сбросить настройки сметы»: этажи, запас и все разделы — как в первый раз.
+    private var resetSettingsButton: some View {
+        Button {
+            Haptics.tap()
+            withAnimation(.snappy) {
+                floors = "1"
+                reserve = "10"
+                excluded = []
+            }
+            store.lastInputs[settingsKey] = nil
+        } label: {
+            Label("Сбросить настройки сметы", systemImage: "arrow.counterclockwise").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity)
+                .tapArea(10, .vertical)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// «Сбросить к рыночной»: своя цена строки убирается и у объекта, и на iPhone.
+    private func resetPrice(_ line: PriceLine) {
+        let empty = WorkPriceOverride(code: priceKey(line), title: title(line), unit: line.unit, labor: nil, material: nil)
+        store.setWorkPrice(empty, objectOnly: true)
+        store.setWorkPrice(empty)
+    }
     private func applyToBudget() {
         var sectionsToApply: [(title: String, amount: Double)] = []
         for section in sections where !excluded.contains(section) {
@@ -589,8 +1289,119 @@ struct HouseEstimateView: View {
         do { exportFile = SharedFile(url: try EstimatePDFRenderer.render(printableDocument)); store.registerMeaningfulAction(); store.track("pdf_estimate") }
         catch { store.priceSyncMessage = "Не удалось подготовить PDF: \(error.localizedDescription)" }
     }
+    /// В список покупок: без услуг; запас уже в количестве (только у расходников), общий запас списка не прибавляется.
+    private var shoppingLines: [ShoppingSourceLine] {
+        lines.filter { !HouseEstimateMath.isService($0) }.compactMap { line -> ShoppingSourceLine? in
+            guard var item = ShoppingImport.estimateLine(title: title(line), section: line.section, quantity: quantity(line) * reserveMultiplier(line),
+                                                         unit: line.unit, materialPrice: materialRate(line)) else { return nil }
+            item.reserveIncluded = true
+            return item
+        }
+    }
+    /// Вся смета таблицей: разделы, строки, итоги — открывается в Excel, Numbers и Google Таблицах.
+    private func exportCSV() {
+        let currency = CalculationEngine.currencySymbol
+        let header = ["Раздел".tr, "Наименование".tr, "Ед.".tr, "Кол-во".tr,
+                      String(format: "Материалы, %@".tr, currency), String(format: "Работы, %@".tr, currency), String(format: "Сумма, %@".tr, currency)]
+        var rows: [[String]] = lines.map { line in
+            [line.section.tr, exportTitle(line), line.unit, CSVTable.number(quantity(line)),
+             CSVTable.number(material(line)), CSVTable.number(labor(line)), CSVTable.number(material(line) + labor(line))]
+        }
+        rows.append([])
+        rows.append(["", "Материалы".tr, "", "", CSVTable.number(materialTotal), "", CSVTable.number(materialTotal)])
+        rows.append(["", "Работы".tr, "", "", "", CSVTable.number(laborTotal), CSVTable.number(laborTotal)])
+        if reserveTotal > 0 {
+            rows.append(["", String(format: "Запас %@ %% — уже в материалах".tr, reserve), "", "", CSVTable.number(reserveTotal), "", ""])
+        }
+        rows.append(["", "ИТОГО".tr, "", "", "", "", CSVTable.number(total)])
+        if let url = CSVTable.write(name: "Смета \(kind.title.tr) \(store.projectDisplayName)", header: header, rows: rows) {
+            exportFile = SharedFile(url: url)
+            store.track("csv_estimate")
+        } else {
+            store.priceSyncMessage = "Не удалось сохранить таблицу".tr
+        }
+    }
     private func estimateField(_ title: String, text: Binding<String>, id: String, type: UIKeyboardType = .decimalPad) -> some View {
         VStack(alignment: .leading, spacing: 7) { Text(title.tr).font(.caption).foregroundStyle(Theme.muted); TextField("0", text: text).keyboardType(type).focused($focused, equals: id).font(.headline.monospacedDigit()).padding(12).panelCard(12) }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// «Своя цена» строки полной сметы: материалы и работа за единицу по счёту поставщика или мастера — для этого объекта.
+/// В PDF и таблице строка помечается «цена заказчика».
+struct HouseLinePriceSheet: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let line: PriceLine
+    let key: String
+    let title: String
+    @State private var materialText = ""
+    @State private var laborText = ""
+    @State private var loaded = false
+    @FocusState private var focused: Bool
+
+    private var existing: WorkPriceOverride? { store.workPriceOverrides[key] }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Материалы", value: CalculationEngine.money(line.materialRate) + " / " + line.unit.tr)
+                    LabeledContent("Работа", value: CalculationEngine.money(line.laborRate) + " / " + line.unit.tr)
+                } header: {
+                    Text(title)
+                } footer: {
+                    Text((line.hasMarketData ? "рынок города" : "ориентир").tr)
+                }
+                Section {
+                    TextField(String(format: "Материалы за ед., %@".tr, CalculationEngine.currencySymbol), text: $materialText)
+                        .keyboardType(.decimalPad).focused($focused)
+                    TextField(String(format: "Работа за ед., %@".tr, CalculationEngine.currencySymbol), text: $laborText)
+                        .keyboardType(.decimalPad)
+                } header: {
+                    Text("Своя цена")
+                } footer: {
+                    Text("Цена по счёту поставщика или мастера — только для этого объекта. Пустое поле — рыночная цена.")
+                }
+                if existing != nil {
+                    Section {
+                        Button("Сбросить к рыночной", role: .destructive) { save(material: nil, labor: nil) }
+                    }
+                }
+            }
+            .navigationTitle("Своя цена").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Сохранить") {
+                        save(material: CalculationEngine.parse(materialText).flatMap { $0 >= 0 ? $0 : nil },
+                             labor: CalculationEngine.parse(laborText).flatMap { $0 >= 0 ? $0 : nil })
+                    }
+                }
+            }
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                materialText = existing?.material.map { CalculationEngine.format($0) } ?? ""
+                laborText = existing?.labor.map { CalculationEngine.format($0) } ?? ""
+                focused = true
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save(material: Double?, labor: Double?) {
+        let item = WorkPriceOverride(code: key, title: title, unit: line.unit, labor: labor, material: material)
+        if store.activeProjectID != nil {
+            store.setWorkPrice(item, objectOnly: true)
+        } else {
+            store.setWorkPrice(item)
+        }
+        if material == nil && labor == nil {
+            // Сброс — и в «Моём прайсе», если цена была сохранена без объекта.
+            store.setWorkPrice(WorkPriceOverride(code: key, title: title, unit: line.unit, labor: nil, material: nil))
+        }
+        Haptics.success()
+        dismiss()
     }
 }
 
@@ -629,20 +1440,62 @@ struct CalculatorView: View {
     var snapshot: SavedCalculation? {
         result.map { SavedCalculation(id: UUID(), date: Date(), object: objectName, kind: kind, values: values, result: $0, measurementNote: measurementNote) }
     }
-    private func assistantContext(for result: CalculationResult) -> AIAssistantContext {
-        let contextLines = result.lines.enumerated().map { index, line in
-            AIAssistantLine(id: "result-\(index)", section: "Результат расчёта", title: line.label, quantity: line.value, unit: line.unit, material: 0, labor: 0, total: 0)
-        }
-        return AIAssistantContext(estimateType: kind.title, objectName: objectName, area: nil, floors: nil, reservePercent: CalculationEngine.parse(values["reserve"] ?? ""), materialTotal: result.cost, laborTotal: nil, total: result.cost, lines: contextLines)
+    /// Текст подрядчику: что считали и объёмы — без цен материала и работы.
+    private func partnerSummary(_ result: CalculationResult) -> String {
+        let volumes: String = result.lines.map { $0.label.tr + ": " + $0.formatted }.joined(separator: "\n")
+        let greeting: String = String(format: "Здравствуйте! Посчитал в приложении %@: «%@».".tr, Brand.name, kind.title.tr)
+        return greeting + "\n" + volumes + "\n" + "Подскажите вашу цену за эти работы?".tr
+    }
+    /// «Вызвать мастера»: что считали и сколько — объёмы из расчёта, без цен.
+    private func masterScope(_ result: CalculationResult) -> WorkScope {
+        WorkScope(trade: Trade.classify(kind.title), title: kind.title.tr,
+                  lines: result.lines.map { ScopeLine(name: $0.label, quantity: ($0.value * 100).rounded() / 100, unit: $0.unit) },
+                  place: store.projectCityOrNil)
     }
     private func printableDocument(for result: CalculationResult) -> PrintableEstimate {
         let inputs = kind.fields.compactMap { field -> String? in
             guard let value = values[field.id], !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return "\(field.title): \(value) \(field.unit)"
         }
-        return PrintableEstimate(title: "Строительный расчёт: \(kind.title)", objectName: objectName, inputs: inputs, lines: result.lines.map { line in
+        var lines = result.lines.map { line in
             PrintableEstimateLine(section: "Результат", title: line.label, quantity: line.value, unit: line.unit, material: nil, labor: nil, total: nil)
-        }, materialTotal: result.cost, laborTotal: nil, total: result.cost, note: "Расчёт подготовлен по введённым данным. Формула: \(result.formula). Стоимость указана только при заполненной цене материала; работы и доставка рассчитываются отдельной сметой.")
+        }
+        // Работа по введённой цене — отдельной строкой, чтобы в PDF было видно объём и сумму.
+        if let labor = result.labor {
+            lines.append(PrintableEstimateLine(section: "Работа", title: kind.title, quantity: result.workQuantity ?? 0, unit: result.workUnit ?? "", material: nil, labor: labor, total: labor))
+        }
+        let priced = result.labor == nil
+            ? "Стоимость указана только при заполненной цене материала; работы и доставка рассчитываются отдельной сметой."
+            : "Стоимость — по введённым ценам материала и работы; доставка и сопутствующие материалы считаются отдельно."
+        return PrintableEstimate(title: "Строительный расчёт: \(kind.title)", objectName: objectName, inputs: inputs, lines: lines,
+                                 materialTotal: result.cost, laborTotal: result.labor, total: result.total, note: "Расчёт подготовлен по введённым данным. Формула: \(result.formula). \(priced)")
+    }
+    /// Цена работы из «Прайса работ» для поля «Цена работы»: ваша цена → рынок города → ориентир 2026 × регион.
+    private var laborGuide: WorksPriceBook.Resolved? {
+        guard let code = kind.laborCode else { return nil }
+        let resolved = store.workPrice(code)
+        return resolved.value > 0 ? resolved : nil
+    }
+    /// Подсказка под полем «Цена работы»: откуда цена и кнопка «Подставить».
+    @ViewBuilder private func laborGuideRow(_ guide: WorksPriceBook.Resolved) -> some View {
+        let price = CalculationEngine.format(guide.value)
+        let unit = kind.laborUnit.replacingOccurrences(of: "₽/", with: "")
+        let text: String = {
+            switch guide.source {
+            case .user: return String(format: "Ваша цена из «Моего прайса»: %@ ₽ за %@".tr, price, unit.tr)
+            case .market: return String(format: "Рынок вашего города: %@ ₽ за %@".tr, price, unit.tr)
+            case .guide: return String(format: "Ориентир 2026 для вашего региона: %@ ₽ за %@".tr, price, unit.tr)
+            }
+        }()
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(text).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if CalculationEngine.parse(values["labor"] ?? "") != guide.value {
+                Button("Подставить") { Haptics.tap(); update("labor", price) }
+                    .font(.caption.weight(.semibold)).tint(Theme.accent)
+                    .accessibilityLabel(Text(String(format: "Подставить цену работы %@ ₽".tr, price)))
+            }
+        }
     }
     private func update(_ id: String, _ text: String) {
         values[id] = text
@@ -673,10 +1526,11 @@ struct CalculatorView: View {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(field.title.tr).font(.subheadline).foregroundStyle(Theme.muted)
                     HStack {
-                        TextField(field.id == "price" ? "Не учитывать" : "0", text: Binding(get: { values[field.id] ?? "" }, set: { update(field.id, $0) }))
+                        TextField(field.id == "price" || field.id == "labor" ? "Не учитывать".tr : "0", text: Binding(get: { values[field.id] ?? "" }, set: { update(field.id, $0) }))
                             .keyboardType(.decimalPad).focused($focusedField, equals: field.id).font(.title3.monospacedDigit()).accessibilityLabel("\(field.title), \(field.unit)")
                         Text(field.unit.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     }.padding(16).fieldSurface(16, focused: focusedField == field.id)
+                    if field.id == "labor", let guide = laborGuide { laborGuideRow(guide) }
                 }
             }
             if let error { Label(error.tr, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger).accessibilityLabel("Ошибка: \(error)") }
@@ -704,8 +1558,11 @@ struct CalculatorView: View {
                         }
                         .buttonStyle(PremiumPressStyle())
                     }
-                    NavigationLink { AIAssistantView(context: assistantContext(for: result)) } label: { SecondaryActionLabel(title: "Спросить ИИ", icon: "sparkles") }.buttonStyle(PremiumPressStyle())
-                    PartnerOfferSection(category: kind.category.rawValue, summary: "Здравствуйте! Посчитал в приложении \(Brand.name): «\(kind.title)».\n" + result.lines.map { "\($0.label): \($0.formatted)" }.joined(separator: "\n") + "\nПодскажите вашу цену за эти работы?")
+                    // Вопрос по расчёту — голосом: помощник видит поля и результат (контекст экрана «calculator»).
+                    Button { Haptics.tap(); AssistantBus.shared.listen() } label: { SecondaryActionLabel(title: "Спросить голосом", icon: "waveform") }.buttonStyle(PremiumPressStyle())
+                    CallMasterButton(scope: masterScope(result))
+                    // Подрядчику — объёмы без цен; своя сумма — только с «Указать мою оценку».
+                    PartnerOfferWithEstimate(category: kind.category.rawValue, summary: partnerSummary(result), reference: result.labor)
                 }
             }
             InfoNote(text: kind.note)
@@ -713,6 +1570,7 @@ struct CalculatorView: View {
         }.padding(20) }
             .scrollDismissesKeyboard(.interactively)
             .screenBackground(mesh: false).navigationTitle(kind.title.tr).helperScreen("Калькулятор: \(kind.title)", details: kind.note).featureIntro(.calculator).navigationBarTitleDisplayMode(.inline)
+            .assistantScreen("calculator", title: kind.title.tr, tools: assistantTools, details: { assistantDetails }, handle: { action in voiceHandle(action) })
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focusedField = nil } }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -729,6 +1587,12 @@ struct CalculatorView: View {
                 // Restore the last sizes the user saved for this calculator (unless AR or history passed explicit values).
                 if initialValues.isEmpty, let remembered = store.lastInputs[kind.rawValue] {
                     for field in kind.fields { if let value = remembered[field.id] { values[field.id] = value } }
+                    result = try? CalculationEngine.calculate(kind, values: values)
+                }
+                // «Цена работы» — из прайса работ (ваша цена, рынок города или ориентир × регион), если её ещё не вводили.
+                if initialValues["labor"] == nil, store.lastInputs[kind.rawValue]?["labor"] == nil,
+                   (values["labor"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty, let guide = laborGuide {
+                    values["labor"] = CalculationEngine.format(guide.value)
                     result = try? CalculationEngine.calculate(kind, values: values)
                 }
                 store.track("calculator_\(kind.rawValue)")
@@ -816,6 +1680,14 @@ struct CalculationResultPanel: View {
                         Text(String(format: "Материалы: %@".tr, CalculationEngine.money(cost))).font(.headline).monospacedDigit().foregroundStyle(.white)
                             .contentTransition(.numericText(value: cost))
                     }
+                    if let labor = result.labor {
+                        Text(String(format: "Работа: %@".tr, CalculationEngine.money(labor))).font(.headline).monospacedDigit().foregroundStyle(.white)
+                            .contentTransition(.numericText(value: labor))
+                        if let total = result.total, result.cost != nil {
+                            Text(String(format: "Итого с работой: %@".tr, CalculationEngine.money(total))).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(.white)
+                                .contentTransition(.numericText(value: total))
+                        }
+                    }
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -841,7 +1713,9 @@ struct CalculationResultPanel: View {
                 }
                 .animation(.spring(response: 0.4, dampingFraction: 0.85), value: result.lines.map(\.value))
             }
-            if result.cost != nil {
+            if result.labor != nil {
+                Text("По вашим ценам материала и работы. Без доставки и сопутствующих материалов.").font(.caption).foregroundStyle(Theme.muted)
+            } else if result.cost != nil {
                 Text("По вашей цене. Без работ, доставки и сопутствующих материалов.").font(.caption).foregroundStyle(Theme.muted)
             }
             DisclosureGroup(isExpanded: $formulaOpen) {
@@ -871,8 +1745,35 @@ struct CalculationResultPanel: View {
 
 struct CalculationHistoryView: View {
     @EnvironmentObject private var store: AppStore
+    @ObservedObject private var links = ObjectLinks.shared
     @Environment(\.dismiss) private var dismiss
+    /// Чипы над списком: один калькулятор (nil — все) и «Только этот объект».
+    @State private var kindFilter: CalculationKind?
+    @State private var onlyObject = false
+
+    /// Калькуляторы, что есть в истории, — в порядке появления (сначала новые).
+    private var kinds: [CalculationKind] {
+        var seen = Set<CalculationKind>()
+        return store.calculations.map(\.kind).filter { seen.insert($0).inserted }
+    }
+
+    /// Открытый объект (не «без объекта»): для «Только этот объект».
+    private var objectID: UUID? {
+        guard store.inObject, let id = store.activeProjectID else { return nil }
+        return id
+    }
+
+    private var filtered: [SavedCalculation] {
+        let object = onlyObject ? objectID : nil
+        return store.calculations.filter { item in
+            if let kindFilter, item.kind != kindFilter { return false }
+            if let object, links.object(of: .calculation, id: item.id.uuidString) != object { return false }
+            return true
+        }
+    }
+
     var body: some View {
+        let items = filtered
         List {
             if store.calculations.isEmpty {
                 ContentUnavailableView {
@@ -882,26 +1783,89 @@ struct CalculationHistoryView: View {
                 } actions: {
                     Button { dismiss() } label: { Text("Выбрать калькулятор").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent).tint(Theme.orange)
                 }
+            } else if kinds.count > 1 || objectID != nil {
+                filterSection
             }
-            ForEach(store.calculations) { item in
-                NavigationLink { SavedCalculationView(item: item) } label: {
-                    HStack(spacing: 12) {
-                        GradientIconTile(item.kind.icon, palette: item.kind.category.palette, size: 40)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(item.kind.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                            Text(item.object).font(.subheadline).foregroundStyle(Theme.muted)
-                            HStack {
-                                Text(item.date.formatted(date: .abbreviated, time: .shortened))
-                                if let cost = item.result.cost { Text("· \(CalculationEngine.money(cost))") }
-                            }.font(.caption).foregroundStyle(Theme.muted)
-                        }
-                    }.padding(.vertical, 4)
+            ForEach(items) { item in
+                NavigationLink { SavedCalculationView(item: item) } label: { CalculationHistoryRow(item: item) }
+            }.onDelete { offsets in delete(offsets.map { items[$0].id }) }
+            if !store.calculations.isEmpty && items.isEmpty {
+                ContentUnavailableView {
+                    Label("Ничего не найдено", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("Нет расчётов с таким фильтром.")
+                } actions: {
+                    Button("Показать все") { withAnimation(.snappy) { kindFilter = nil; onlyObject = false } }
                 }
-            }.onDelete { offsets in
-                for index in offsets { ObjectLinks.shared.unlink(.calculation, id: store.calculations[index].id.uuidString) }
-                store.calculations.remove(atOffsets: offsets)
+                .listRowBackground(Color.clear)
             }
         }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Мои расчёты").helperScreen("Мои расчёты").toolbar { if !store.calculations.isEmpty { EditButton() } }
+    }
+
+    /// «Только этот объект», «Все» и калькуляторы, что есть в истории.
+    private var filterSection: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if objectID != nil {
+                        GlassChip("Только этот объект", icon: "building.2", selected: onlyObject) { withAnimation(.snappy) { onlyObject.toggle() } }
+                    }
+                    if kinds.count > 1 {
+                        GlassChip("Все", selected: kindFilter == nil) { withAnimation(.snappy) { kindFilter = nil } }
+                        ForEach(kinds) { kind in
+                            GlassChip(kind.title, icon: kind.icon, selected: kindFilter == kind) {
+                                withAnimation(.snappy) { kindFilter = kindFilter == kind ? nil : kind }
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+        }
+    }
+
+    /// Удалить и 5 секунд дать «Отменить»: расчёт вернётся на своё место и в свой объект.
+    private func delete(_ ids: [UUID]) {
+        let store = self.store
+        let removed = store.calculations.enumerated()
+            .filter { ids.contains($0.element.id) }
+            .map { (index: $0.offset, item: $0.element) }
+        guard !removed.isEmpty else { return }
+        let keys = Set(ids.map(\.uuidString))
+        let removedLinks = ObjectLinks.shared.links.filter { $0.kind == ObjectLinks.Kind.calculation.rawValue && keys.contains($0.itemID) }
+        for key in keys { ObjectLinks.shared.unlink(.calculation, id: key) }
+        withAnimation(.snappy) { store.calculations.removeAll { ids.contains($0.id) } }
+        UndoCenter.shared.offer((removed.count == 1 ? "Расчёт удалён" : "Расчёты удалены").tr) {
+            var list = store.calculations
+            for entry in removed where !list.contains(where: { $0.id == entry.item.id }) {
+                list.insert(entry.item, at: min(entry.index, list.count))
+            }
+            withAnimation(.snappy) { store.calculations = list }
+            for link in removedLinks {
+                ObjectLinks.shared.link(.calculation, id: link.itemID, to: link.object, title: link.title, subtitle: link.subtitle)
+            }
+        }
+    }
+}
+
+/// Строка «Моих расчётов»: калькулятор, объект, дата и сумма.
+private struct CalculationHistoryRow: View {
+    let item: SavedCalculation
+
+    var body: some View {
+        HStack(spacing: 12) {
+            GradientIconTile(item.kind.icon, palette: item.kind.category.palette, size: 40)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(item.kind.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                Text(item.object).font(.subheadline).foregroundStyle(Theme.muted)
+                HStack {
+                    Text(item.date.formatted(date: .abbreviated, time: .shortened))
+                    if let total = item.result.total { Text("· \(CalculationEngine.money(total))") }
+                }.font(.caption).foregroundStyle(Theme.muted)
+            }
+        }.padding(.vertical, 4)
     }
 }
 struct SavedCalculationView: View {
@@ -918,6 +1882,13 @@ struct SavedCalculationView: View {
                     HStack { Text(line.label.tr).font(.subheadline).foregroundStyle(Theme.muted); Spacer(); Text(line.formatted).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink) }
                 }
                 if let cost = item.result.cost { Divider(); HStack { Text("Материалы").font(.headline).foregroundStyle(Theme.ink); Spacer(); Text(CalculationEngine.money(cost)).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink) } }
+                if let labor = item.result.labor {
+                    if item.result.cost == nil { Divider() }
+                    HStack { Text("Работа").font(.headline).foregroundStyle(Theme.ink); Spacer(); Text(CalculationEngine.money(labor)).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink) }
+                    if item.result.cost != nil, let total = item.result.total {
+                        HStack { Text("Итого с работой").font(.headline).foregroundStyle(Theme.ink); Spacer(); Text(CalculationEngine.money(total)).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.accent) }
+                    }
+                }
             }.padding(18).softCard()
             DisclosureGroup("Полный текст ведомости") { Text(item.report).font(.footnote).textSelection(.enabled).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading) }.tint(Theme.orange)
             NavigationLink { CalculatorView(kind: item.kind, initialValues: item.values, measurementNote: item.measurementNote) } label: { SecondaryActionLabel(title: "Пересчитать с новыми размерами", icon: "arrow.triangle.2.circlepath") }.buttonStyle(PremiumPressStyle())
@@ -1695,12 +2666,18 @@ enum EstimatePDFRenderer {
             }
             if y + 190 > contentBottom { header(true) }
             y += 18
-            let totals = [("Материалы", estimate.materialTotal), ("Работы и техника", estimate.laborTotal), ("НАША ЦЕНА", estimate.total)].filter { $0.1 != nil }
-            for (label, amount) in totals {
-                let isTotal = label == "НАША ЦЕНА"
-                text(label, CGRect(x: 330, y: y, width: 115, height: 18), UIFont.systemFont(ofSize: isTotal ? 10 : 8, weight: isTotal ? .bold : .regular), isTotal ? accentDark : UIColor.darkGray)
-                text(money(amount), CGRect(x: 445, y: y - (isTotal ? 1 : 0), width: 118, height: 18), UIFont.systemFont(ofSize: isTotal ? 12 : 8, weight: .bold), .black, .right)
+            // «Итого» — своя смета; «Цена предложения» и название — только когда заполнены реквизиты исполнителя (КП).
+            let company = ProposalProfileStore.shared.profile.company.trimmingCharacters(in: .whitespacesAndNewlines)
+            let totalLabel = (company.isEmpty ? "Итого" : "Цена предложения").tr
+            let totals = [("Материалы".tr, estimate.materialTotal), ("Работы и техника".tr, estimate.laborTotal), (totalLabel, estimate.total)].filter { $0.1 != nil }
+            for (index, item) in totals.enumerated() {
+                let isTotal = index == totals.count - 1 && estimate.total != nil
+                text(item.0, CGRect(x: 330, y: y, width: 115, height: 18), UIFont.systemFont(ofSize: isTotal ? 10 : 8, weight: isTotal ? .bold : .regular), isTotal ? accentDark : UIColor.darkGray)
+                text(money(item.1), CGRect(x: 445, y: y - (isTotal ? 1 : 0), width: 118, height: 18), UIFont.systemFont(ofSize: isTotal ? 12 : 8, weight: .bold), .black, .right)
                 y += isTotal ? 24 : 18
+            }
+            if !company.isEmpty, estimate.total != nil {
+                y += text(company, CGRect(x: 330, y: y - 4, width: 233, height: 28), UIFont.systemFont(ofSize: 8, weight: .semibold), UIColor.darkGray, .right)
             }
             y += 10
             y += text(estimate.note, CGRect(x: left, y: y, width: width, height: 60), UIFont.systemFont(ofSize: 7.5), UIColor.darkGray) + 16
@@ -1775,4 +2752,147 @@ struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+// MARK: - Голос в калькуляторе: поля, расчёт, сброс, сохранение
+
+extension CalculatorView {
+    /// Инструменты открытого калькулятора: поля с id, названием и единицей — в описании calc.set.
+    var assistantTools: [AssistantTool] {
+        let fields = kind.fields.map { "\($0.id) — \($0.title.tr), \($0.unit.tr)" }.joined(separator: "; ")
+        return [
+            AssistantTool("calc.set", "Вписать значение в поле калькулятора «\(kind.title.tr)». Поля: \(fields)",
+                          args: ["field": "string — id поля из списка", "value": "number — значение в единицах поля"]),
+            AssistantTool("calc.calculate", "Рассчитать по введённым значениям"),
+            AssistantTool("calc.reset", "Сбросить поля к значениям примера"),
+            AssistantTool("calc.save", "Сохранить расчёт в «Мои расчёты»"),
+        ]
+    }
+
+    /// Что видит помощник: поля с текущими значениями, результат, стоимость и пояснение калькулятора.
+    @MainActor var assistantDetails: String {
+        var lines = ["Калькулятор «\(kind.title.tr)» (\(kind.category.title.tr)). Объект: \(objectName)."]
+        lines.append("Поля: " + kind.fields.map { field in
+            let value = (values[field.id] ?? "").trimmingCharacters(in: .whitespaces)
+            return "\(field.title.tr) [\(field.id)] = " + (value.isEmpty ? "не задано" : value + " " + field.unit.tr)
+        }.joined(separator: "; ") + ".")
+        if let result {
+            lines.append("Результат: " + result.lines.map { $0.label.tr + ": " + $0.formatted }.joined(separator: "; ") + ".")
+            if let cost = result.cost { lines.append("Материалы по введённой цене: \(CalculationEngine.money(cost)).") }
+            if let labor = result.labor { lines.append("Работа по введённой цене: \(CalculationEngine.money(labor)).") }
+            lines.append("Формула: \(result.formula)")
+        } else if let error {
+            lines.append("Не рассчитано: \(error.tr)")
+        } else {
+            lines.append("Ещё не рассчитано.")
+        }
+        if saved { lines.append("Расчёт сохранён в «Мои расчёты».") }
+        lines.append("Пояснение: \(kind.note.tr)")
+        return AssistantScreenText.clip(lines.joined(separator: "\n"))
+    }
+
+    private func resultSummary(_ result: CalculationResult?) -> String? {
+        guard let result, !result.lines.isEmpty else { return nil }
+        return result.lines.prefix(3).map { $0.label.tr + ": " + $0.formatted }.joined(separator: " · ")
+    }
+
+    @MainActor func voiceHandle(_ action: AssistantAction) -> AssistantOutcome? {
+        switch action.name {
+        case "calc.set":
+            let key = (action.string("field") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let index = kind.fields.firstIndex { $0.id.lowercased() == key.lowercased() }
+                ?? AssistantScreenText.match(key, in: kind.fields.map { $0.title.tr })
+                ?? AssistantScreenText.match(key, in: kind.fields.map(\.title))
+            guard let index, kind.fields.indices.contains(index) else {
+                return AssistantScreenText.failed(String(format: "В этом калькуляторе нет поля «%@»".tr, key),
+                                                  detail: kind.fields.map { $0.title.tr }.joined(separator: ", "))
+            }
+            let field = kind.fields[index]
+            guard let value = action.number("value"), value.isFinite, value >= 0 else {
+                return AssistantScreenText.failed(String(format: "Какое значение для «%@»?".tr, field.title.tr))
+            }
+            let text = CalculationEngine.format(value)
+            update(field.id, text)
+            let calculated = try? CalculationEngine.calculate(kind, values: values)
+            return AssistantScreenText.done(field.title.tr + ": " + text + " " + field.unit.tr, detail: resultSummary(calculated))
+        case "calc.calculate":
+            do {
+                let calculated = try CalculationEngine.calculate(kind, values: values)
+                result = calculated
+                error = nil
+                saved = false
+                Haptics.success()
+                return AssistantScreenText.done("Рассчитано".tr, detail: resultSummary(calculated))
+            } catch {
+                result = nil
+                self.error = error.localizedDescription
+                Haptics.warning()
+                return AssistantScreenText.failed(error.localizedDescription.tr)
+            }
+        case "calc.reset":
+            resetToDefaults()
+            return AssistantScreenText.done("Поля сброшены к примеру".tr)
+        case "calc.save":
+            guard let snapshot else { return AssistantScreenText.failed("Сначала рассчитайте".tr) }
+            if !saved {
+                store.addCalculation(snapshot)
+                store.rememberInputs(values, for: kind)
+                saved = true
+                Haptics.success()
+            }
+            return AssistantScreenText.done("Сохранено в «Мои расчёты»".tr)
+        default:
+            return nil
+        }
+    }
+}
+
+// MARK: - Голос в полной смете: площадь, этажи, запас, разделы
+
+extension HouseEstimateView {
+    var assistantTools: [AssistantTool] {
+        let fields = "area — площадь, м²" + (kind == .house ? "; floors — этажей (1–5)" : "") + "; reserve — запас, %"
+        return [
+            AssistantTool("estimate.set", "Поменять параметр сметы. Поля: \(fields)",
+                          args: ["field": "string — area, floors или reserve", "value": "number — значение"]),
+            AssistantTool("estimate.section", "Включить или убрать раздел сметы. Разделы: \(sections.map { $0.tr }.joined(separator: ", "))",
+                          args: ["section": "string — название раздела", "include": "bool — true включить, false убрать"]),
+        ]
+    }
+
+    @MainActor func voiceHandle(_ action: AssistantAction) -> AssistantOutcome? {
+        switch action.name {
+        case "estimate.set":
+            let field = (action.string("field") ?? "").lowercased()
+            guard let value = action.number("value"), value.isFinite, value >= 0 else { return AssistantScreenText.failed("Какое значение?".tr) }
+            let text = CalculationEngine.format(value)
+            if field.contains("area") || field.contains("площад") {
+                area = text
+                return AssistantScreenText.done(String(format: "Площадь: %@ м²".tr, text))
+            }
+            if field.contains("floor") || field.contains("этаж") {
+                guard kind == .house else { return AssistantScreenText.failed("Этажи — только у сметы дома".tr) }
+                let count = Int(min(5, max(1, value.rounded())))
+                floors = String(count)
+                return AssistantScreenText.done(String(format: "Этажей: %lld".tr, count))
+            }
+            if field.contains("reserve") || field.contains("запас") {
+                reserve = CalculationEngine.format(min(100, value))
+                return AssistantScreenText.done(String(format: "Запас: %@ %%".tr, CalculationEngine.format(min(100, value))))
+            }
+            return AssistantScreenText.failed(String(format: "В смете нет поля «%@»".tr, field))
+        case "estimate.section":
+            let name = action.string("section") ?? ""
+            guard let index = AssistantScreenText.match(name, in: sections.map { $0.tr }) ?? AssistantScreenText.match(name, in: sections),
+                  sections.indices.contains(index) else {
+                return AssistantScreenText.failed(String(format: "В смете нет раздела «%@»".tr, name), detail: sections.map { $0.tr }.joined(separator: ", "))
+            }
+            let section = sections[index]
+            let include = action.bool("include") ?? excluded.contains(section)
+            withAnimation(.snappy) { if include { excluded.remove(section) } else { excluded.insert(section) } }
+            return AssistantScreenText.done(String(format: (include ? "Раздел в смете: %@" : "Раздел убран из сметы: %@").tr, section.tr))
+        default:
+            return nil
+        }
+    }
 }

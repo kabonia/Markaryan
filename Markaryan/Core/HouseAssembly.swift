@@ -833,7 +833,10 @@ enum HouseAssembly {
         }
         var best: [PlanPoint]?
         var bestArea = 0.0
-        while let start = next.keys.first(where: { !(next[$0]?.isEmpty ?? true) }) {
+        // Старт — крайний верхне‑левый угол (мин. x + y), а не первый ключ словаря: порядок ключей в Swift
+        // случаен от запуска к запуску, и с середины стороны упрощение давало лишний угол («контур 7»).
+        while let start = next.keys.filter({ !(next[$0]?.isEmpty ?? true) })
+            .min(by: { ($0 % stride + $0 / stride, $0) < ($1 % stride + $1 / stride, $1) }) {
             var loop: [PlanPoint] = []
             var current = start
             var previous: (Int, Int)?

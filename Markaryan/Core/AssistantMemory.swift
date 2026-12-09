@@ -1,0 +1,140 @@
+import Foundation
+import Combine
+
+// MARK: - Память голосового помощника: что он знает о человеке
+// Факты из разговоров («меня зовут Анна», «ремонт в квартире на Ленина», «люблю светлый дуб») — `AssistantMemoryStore`
+// (Core/AssistantBrain.swift): сервер в ответе говорит, что запомнить и что забыть. Хранится только на телефоне —
+// Application Support/assistant-memory.json (UserDataPaths.assistantMemory); «Забыть всё» и удаление всех данных стирают файл.
+// Здесь же — образ помощника: имя (по умолчанию «Ника» у женского голоса, «Макс» у мужского) и обращение «ты» / «вы».
+
+@MainActor final class AssistantMemory: ObservableObject {
+    static let shared = AssistantMemory()
+
+    /// Как помощник обращается к человеку.
+    enum Address: String, CaseIterable, Identifiable {
+        case auto, ty, vy
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .auto: return "Авто"
+            case .ty: return "На «ты»"
+            case .vy: return "На «вы»"
+            }
+        }
+    }
+
+    /// Факт для списка «Что помощник знает обо мне».
+    struct Item: Identifiable, Hashable {
+        let id: String
+        let text: String
+        let date: Date?
+    }
+
+    @Published private(set) var memory: AssistantMemoryStore
+
+    /// Своё имя помощника; пустое — имя по голосу («Ника» / «Макс»).
+    @Published var customName: String {
+        didSet { UserDefaults.standard.set(customName.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Self.nameKey) }
+    }
+
+    @Published var address: Address {
+        didSet { UserDefaults.standard.set(address.rawValue, forKey: Self.addressKey) }
+    }
+
+    nonisolated static let nameKey = "assistant.name"
+    nonisolated static let addressKey = "assistant.address"
+
+    private init() {
+        let defaults = UserDefaults.standard
+        customName = defaults.string(forKey: Self.nameKey) ?? ""
+        address = Address(rawValue: defaults.string(forKey: Self.addressKey) ?? "") ?? .auto
+        memory = Self.load()
+    }
+
+    // MARK: Образ
+
+    /// Имя помощника по умолчанию для голоса: женский — «Ника», мужской — «Макс».
+    static func defaultName(voice: String) -> String { (voice == "male" ? "Макс" : "Ника").tr }
+
+    /// Как помощника зовут сейчас.
+    var name: String {
+        let own = customName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return own.isEmpty ? Self.defaultName(voice: HumanVoice.voiceSetting) : String(own.prefix(24))
+    }
+
+    /// Обращение для сервера: "ty", "vy" или nil (решает помощник по разговору).
+    var addressCode: String? {
+        switch address {
+        case .auto: return nil
+        case .ty: return "ty"
+        case .vy: return "vy"
+        }
+    }
+
+    // MARK: Факты
+
+    /// Что помощник знает — новые сверху.
+    var items: [Item] {
+        memory.facts.map { Item(id: String(describing: $0.id), text: $0.text, date: $0.createdAt) }.reversed()
+    }
+
+    /// Факты для запроса к серверу (не больше 40 и 3000 знаков — так принимает сервер).
+    func promptFacts(limit: Int = 40) -> [String] {
+        var out: [String] = []
+        var total = 0
+        for fact in memory.promptFacts(limit: limit) {
+            let text = String(fact.prefix(300))
+            guard total + text.count <= 3000 else { break }
+            total += text.count
+            out.append(text)
+        }
+        return out
+    }
+
+    /// Применить ответ помощника: запомнить новое, забыть то, что человек попросил забыть.
+    func apply(remember: [String], forget: [String]) {
+        let add = remember.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let drop = forget.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !add.isEmpty || !drop.isEmpty else { return }
+        memory.merge(remember: add, forget: drop)
+        save()
+    }
+
+    /// Забыть один факт (смахивание в списке).
+    func remove(id: String) {
+        memory.facts.removeAll { String(describing: $0.id) == id }
+        save()
+    }
+
+    /// «Забыть всё»: факты, кэш голоса и нить текущего разговора. Имя помощника и обращение остаются.
+    func clear() {
+        memory = AssistantMemoryStore()
+        // Через ту же очередь, что и запись: отложенное сохранение не вернёт стёртый файл.
+        Self.disk.async { DataDeletion.removePersonalData() }
+        VoiceAssistantModel.shared.forgetConversation()
+    }
+
+    /// Файл стёрт снаружи (удаление всех данных) — перечитать.
+    func reload() { memory = Self.load() }
+
+    // MARK: Диск
+
+    private static func load() -> AssistantMemoryStore {
+        guard let data = try? Data(contentsOf: UserDataPaths.assistantMemory),
+              let decoded = try? JSONDecoder().decode(AssistantMemoryStore.self, from: data) else { return AssistantMemoryStore() }
+        return decoded
+    }
+
+    private func save() {
+        let snapshot = memory
+        let url = UserDataPaths.assistantMemory
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        // Записи по очереди: последняя память ложится последней.
+        Self.disk.async {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    private static let disk = DispatchQueue(label: "assistant.memory.disk", qos: .utility)
+}

@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 OUT="${TMPDIR:-/tmp}"
 CORE=Markaryan/Core
-PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swift $CORE/DesignProposal.swift $CORE/RoomKind.swift $CORE/FloorPlan.swift $CORE/LayoutCheck.swift $CORE/DesignBrief.swift $CORE/LayoutEngine.swift $CORE/OfflineDesigner.swift $CORE/PlanFlow.swift $CORE/PlanEditor.swift $CORE/FurnitureEditor.swift $CORE/WallBody.swift $CORE/ElectricPlan.swift $CORE/TileLayout.swift $CORE/PlanDXF.swift $CORE/Apartment.swift $CORE/AIModels.swift $CORE/RoomMaterials.swift"
+PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swift $CORE/DesignProposal.swift $CORE/RoomKind.swift $CORE/FloorPlan.swift $CORE/PlanFeatures.swift $CORE/LayoutCheck.swift $CORE/DesignBrief.swift $CORE/LayoutEngine.swift $CORE/OfflineDesigner.swift $CORE/PlanFlow.swift $CORE/PlanEditor.swift $CORE/FurnitureEditor.swift $CORE/WallBody.swift $CORE/ElectricPlan.swift $CORE/TileLayout.swift $CORE/PlanDXF.swift $CORE/Apartment.swift $CORE/AIModels.swift $CORE/RoomMaterials.swift"
 
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" Tests/main.swift -o "$OUT/markaryan-calc-tests"
 "$OUT/markaryan-calc-tests"
@@ -22,7 +22,7 @@ swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" Tests/Mesh/main.swift -o "$OUT/markaryan-mesh-tests"
 "$OUT/markaryan-mesh-tests"
 
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" Tests/Walk/main.swift -o "$OUT/markaryan-walk-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" Tests/Walk/main.swift -o "$OUT/markaryan-walk-tests"
 "$OUT/markaryan-walk-tests"
 
 # LiDAR‑скан: куски сетки в мире, цвет из кадров, закрытые кадры не красят.
@@ -30,16 +30,20 @@ swiftc -swift-version 5 -O "$CORE/LidarMesher.swift" Tests/Lidar/main.swift -o "
 "$OUT/markaryan-lidar-tests"
 
 # Готовые комнаты: строятся, мебель стоит по правилам (проходы, двери, окна), отделка и материалы читаются.
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/RoomTemplates.swift" Tests/Templates/main.swift -o "$OUT/markaryan-templates-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/RoomTemplates.swift" Tests/Templates/main.swift -o "$OUT/markaryan-templates-tests"
 "$OUT/markaryan-templates-tests"
 
 # Этажи: квартира по этажам в общих координатах, этаж сохраняется, лестница в каталоге.
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" Tests/Levels/main.swift -o "$OUT/markaryan-levels-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" Tests/Levels/main.swift -o "$OUT/markaryan-levels-tests"
 "$OUT/markaryan-levels-tests"
 
 # Скан → точный план: прямые углы, стены точно в углах, колонны и пилоны (PlanCleanup, ColumnFinder).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanDetailsClient.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
 "$OUT/markaryan-scan-tests"
+# Детали помещения в расчёте: стены, потолок, плинтус, уголки, карниз, арки (PlanFeatures.extras, RoomMaterials, PlanWalls).
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES Tests/Scan/Materials/main.swift -o "$OUT/markaryan-scan-materials-tests"
+"$OUT/markaryan-scan-materials-tests"
 
 # Ссылки smetapro://… (Siri, виджеты) и ответы Siri: суммы «как говорят», бюджет, перерасход.
 swiftc -swift-version 5 -O "$CORE/DeepLinks.swift" Tests/DeepLinks/main.swift -o "$OUT/markaryan-deeplinks-tests"
@@ -53,8 +57,12 @@ swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$O
 swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
 "$OUT/markaryan-assistant-tests"
 
+# Помощник 2.0: каталог инструментов → команды, терпимый разбор ответа сервера, память о человеке, речь кусками.
+swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/AssistantBrain/main.swift -o "$OUT/markaryan-assistantbrain-tests"
+"$OUT/markaryan-assistantbrain-tests"
+
 # Приёмка по LiDAR: повторный скан готовой комнаты против проекта (AsBuiltCheck).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/PlanCleanup.swift" "$CORE/AsBuiltCheck.swift" Tests/AsBuilt/main.swift -o "$OUT/markaryan-asbuilt-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/PlanCleanup.swift" "$CORE/AsBuiltCheck.swift" Tests/AsBuilt/main.swift -o "$OUT/markaryan-asbuilt-tests"
 "$OUT/markaryan-asbuilt-tests"
 
 # shellcheck disable=SC2086
@@ -65,12 +73,12 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" Tests/Shopping
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/StudioPlan/main.swift -o "$OUT/markaryan-studioplan-tests"
 "$OUT/markaryan-studioplan-tests"
 
-# Студия: живая смета по ценам, отделка и мебель.
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" Tests/Studio/main.swift -o "$OUT/markaryan-studio-tests"
+# Студия: живая смета по ценам, отделка и мебель; настоящая мебель — магазины, ссылки, «встанет ли» (FurnitureShop).
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/FurnitureShop.swift" Tests/Studio/main.swift -o "$OUT/markaryan-studio-tests"
 "$OUT/markaryan-studio-tests"
 
 # Пример «Дом в соснах»: 19 комнат на 2 этажах, дом не поворачивается, расстановка без замечаний, двери парами, тур из холла.
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/LivedIn.swift" Tests/DemoVilla/main.swift -o "$OUT/markaryan-demovilla-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/LivedIn.swift" Tests/DemoVilla/main.swift -o "$OUT/markaryan-demovilla-tests"
 "$OUT/markaryan-demovilla-tests"
 
 # «Вау»‑эффекты: кривые, очередь появления, морф контура скана, галочки углов, падение предмета (WowMath).
@@ -88,7 +96,7 @@ swiftc -swift-version 5 -O "$CORE/RenderPolicy.swift" "$CORE/RenderRecipe.swift"
 "$OUT/markaryan-render-tests"
 echo "== HouseStack (whole house: floors, stairs) =="
 swiftc -swift-version 5 -O \
-  Markaryan/Core/FloorPlan.swift Markaryan/Core/PlanGeometry.swift Markaryan/Core/DesignProposal.swift Markaryan/Core/RoomKind.swift \
+  Markaryan/Core/FloorPlan.swift Markaryan/Core/PlanFeatures.swift Markaryan/Core/PlanGeometry.swift Markaryan/Core/DesignProposal.swift Markaryan/Core/RoomKind.swift \
   Markaryan/Core/LayoutCheck.swift Markaryan/Core/PlanWalls.swift Markaryan/Core/Apartment.swift Markaryan/Core/FurnitureEditor.swift \
   Markaryan/Core/WallBody.swift Markaryan/Core/PlanEditor.swift Markaryan/Core/Walkthrough.swift Markaryan/Core/RoomMaterials.swift \
   Markaryan/Core/Calculator.swift Markaryan/Core/TileLayout.swift Markaryan/Core/StudioPriceBook.swift Markaryan/Core/DemoVilla.swift \
@@ -96,7 +104,7 @@ swiftc -swift-version 5 -O \
 "$OUT/markaryan-housestack-tests"
 echo "== Capture (Live 360 capture points, cube stitch) =="
 swiftc -swift-version 5 -O \
-  Markaryan/Core/FloorPlan.swift Markaryan/Core/PlanGeometry.swift Markaryan/Core/DesignProposal.swift Markaryan/Core/RoomKind.swift \
+  Markaryan/Core/FloorPlan.swift Markaryan/Core/PlanFeatures.swift Markaryan/Core/PlanGeometry.swift Markaryan/Core/DesignProposal.swift Markaryan/Core/RoomKind.swift \
   Markaryan/Core/LayoutCheck.swift Markaryan/Core/PlanWalls.swift Markaryan/Core/Apartment.swift Markaryan/Core/FurnitureEditor.swift \
   Markaryan/Core/WallBody.swift Markaryan/Core/PlanEditor.swift Markaryan/Core/Walkthrough.swift Markaryan/Core/RoomMaterials.swift \
   Markaryan/Core/Calculator.swift Markaryan/Core/TileLayout.swift Markaryan/Core/StudioPriceBook.swift Markaryan/Core/DemoVilla.swift \
@@ -104,13 +112,13 @@ swiftc -swift-version 5 -O \
   Tests/Capture/main.swift -o "$OUT/markaryan-capture-tests"
 "$OUT/markaryan-capture-tests"
 echo "== Cine (keyframes along the real tour) =="
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" "$CORE/CinePath.swift" Tests/Cine/main.swift -o "$OUT/markaryan-cine-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" "$CORE/CinePath.swift" Tests/Cine/main.swift -o "$OUT/markaryan-cine-tests"
 "$OUT/markaryan-cine-tests"
 # Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
 swiftc -swift-version 5 -O "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
 "$OUT/markaryan-data-deletion-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"
 # Управление видом студии: орбита, щипок к точке, «резинка», пол и стены, инерция, кадр, 2D‑холст (CameraRigMath).
 swiftc -swift-version 5 -O "$CORE/CameraRigMath.swift" Tests/CameraRig/main.swift -o "$OUT/markaryan-camerarig-tests"
@@ -123,3 +131,6 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" Tests/ProjectKi
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/Walkthrough.swift" "$CORE/ProjectKind.swift" "$CORE/WindowView.swift" Tests/Window/main.swift -o "$OUT/markaryan-window-tests"
 "$OUT/markaryan-window-tests"
+# Мастера и магазины: телефоны и ссылки, специальности по работам, книга контактов, запрос мастеру без цены рынка, ИНН, итог разговора (Craftsmen).
+swiftc -swift-version 5 -O "$CORE/Craftsmen.swift" Tests/Contacts/main.swift -o "$OUT/markaryan-contacts-tests"
+"$OUT/markaryan-contacts-tests"

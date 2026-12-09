@@ -88,6 +88,9 @@ struct DocEstimateResult: Codable, Hashable {
         /// «lines» — техника по реальной аренде и доставка рейсами (по умолчанию); «percent» — доставка процентом от материалов. Старые сметы — nil (процент).
         var deliveryMode: String? = nil
         var deliveryAsPercent: Bool { deliveryMode != "lines" }
+        /// Налоговый режим исполнителя (`TaxMode`, значение сервера: none, vat_on_top, vat_included, usn5, usn7; в приложении ещё npd).
+        /// Старые сметы — nil: тогда режим по флагу `vat`.
+        var taxMode: String? = nil
     }
     struct Audit: Codable, Hashable { var verdict: String = ""; var issues: [DocIssue] = []; var added: Int = 0; var pricesChecked: Int? = nil; var pricesFixed: Int? = nil }
     struct ObjectInfo: Codable, Hashable { var name: String? = nil; var type: String? = nil; var area: Double? = nil; var floors: Double? = nil; var summary: String? = nil }
@@ -107,6 +110,145 @@ struct DocEstimateResult: Codable, Hashable {
     var audit: Audit? = nil
     var sources: [Source]? = nil
     var unpriced: Int? = nil
+    /// Откуда цены: nil — рыночные предложения города (сервер); "guide" — ориентир по средним ценам (смета дизайна из студии).
+    var priceSource: String? = nil
+}
+
+// MARK: - Налоги: режим исполнителя и что из него следует для итога
+
+/// Налоговый режим исполнителя. НДС «сверху» (22 %, УСН 5 % / 7 %) считает сервер — он уже в итоге сметы;
+/// «в том числе» итог не меняет, а самозанятый и «без НДС» отличаются только формулировкой в КП.
+enum TaxMode: String, Codable, CaseIterable, Identifiable {
+    case noVAT = "none"
+    case selfEmployed = "npd"
+    case usn5
+    case usn7
+    case vatOnTop = "vat_on_top"
+    case vatIncluded = "vat_included"
+
+    var id: String { rawValue }
+
+    /// Подпись (ключ каталога строк: в экранах — `.tr`).
+    var title: String {
+        switch self {
+        case .noVAT: "Без НДС"
+        case .selfEmployed: "Самозанятый (НПД), без НДС"
+        case .usn5: "УСН с НДС 5 %"
+        case .usn7: "УСН с НДС 7 %"
+        case .vatOnTop: "НДС 22 % сверху"
+        case .vatIncluded: "НДС 22 % в том числе"
+        }
+    }
+
+    /// Ставка НДС, %; 0 — без НДС.
+    var rate: Double {
+        switch self {
+        case .noVAT, .selfEmployed: 0
+        case .usn5: 5
+        case .usn7: 7
+        case .vatOnTop, .vatIncluded: 22
+        }
+    }
+
+    /// НДС начисляется сверху: сумма НДС уже в итоге сметы.
+    var addsOnTop: Bool { self == .vatOnTop || self == .usn5 || self == .usn7 }
+    /// В итоге есть НДС — сверху или «в том числе».
+    var hasVAT: Bool { addsOnTop || self == .vatIncluded }
+    /// Значение для сервера (none, npd, vat_on_top, vat_included, usn5, usn7); старый сервер читает только `vat`.
+    var serverValue: String { rawValue }
+
+    /// Строка «Налоги» в условиях КП, когда человек не вписал своё основание.
+    var defaultBasis: String {
+        switch self {
+        case .noVAT: "НДС не облагается."
+        case .selfEmployed: "Исполнитель применяет налог на профессиональный доход (самозанятый), НДС не облагается. Чек формируется в приложении «Мой налог»."
+        case .usn5: "Исполнитель применяет УСН; НДС по ставке 5 % начислен сверху стоимости."
+        case .usn7: "Исполнитель применяет УСН; НДС по ставке 7 % начислен сверху стоимости."
+        case .vatOnTop: "НДС 22 % начислен сверху стоимости."
+        case .vatIncluded: "Цены включают НДС 22 %."
+        }
+    }
+
+    /// Разбор значения сервера или сохранённого: «vat_on_top», «vatOnTop», «VAT-included», «usn5»…
+    init?(parsing raw: String?) {
+        guard let raw else { return nil }
+        switch raw.lowercased().filter({ $0.isLetter || $0.isNumber }) {
+        case "none", "novat", "free", "exempt": self = .noVAT
+        case "npd", "selfemployed": self = .selfEmployed
+        case "usn5", "usnvat5", "vat5": self = .usn5
+        case "usn7", "usnvat7", "vat7": self = .usn7
+        case "vatontop", "vatontop22", "ontop", "vat", "vat22": self = .vatOnTop
+        case "vatincluded", "vatincluded22", "included": self = .vatIncluded
+        default: return nil
+        }
+    }
+
+    /// Режим сметы: по `taxMode`, у старых смет — по флагу `vat`.
+    static func of(_ options: DocEstimateResult.Options?) -> TaxMode {
+        if let mode = TaxMode(parsing: options?.taxMode) { return mode }
+        return options?.vat == true ? .vatOnTop : .noVAT
+    }
+
+    /// Что выбрал человек и что ответил сервер. Старый сервер не знает `taxMode`: тогда «самозанятый» и «в том числе»
+    /// (итог без НДС сверху) сохраняем как выбрано; если сервер вернул «без НДС» вместо «самозанятого» — возвращаем «самозанятого».
+    static func reconciled(_ options: DocEstimateResult.Options?, chosen: String?) -> DocEstimateResult.Options? {
+        guard var options, let chosen = TaxMode(parsing: chosen) else { return options }
+        let server = TaxMode.of(options)
+        if options.taxMode == nil {
+            if !server.addsOnTop && !chosen.addsOnTop { options.taxMode = chosen.rawValue }
+        } else if server == .noVAT && chosen == .selfEmployed {
+            options.taxMode = chosen.rawValue
+        }
+        return options
+    }
+
+    /// Какой режим печатать в КП: итог с НДС сверху поменять нельзя (НДС уже посчитан); итог без НДС сверху
+    /// можно подписать «без НДС», «самозанятый» или «в том числе НДС» — сумма та же.
+    static func printable(_ choice: TaxMode?, for r: DocEstimateResult) -> TaxMode {
+        let base = r.tax
+        guard let choice, !base.addsOnTop, !choice.addsOnTop else { return base }
+        return choice
+    }
+
+    /// Варианты подписи налога в КП для этой сметы.
+    static func printChoices(for r: DocEstimateResult) -> [TaxMode] {
+        r.tax.addsOnTop ? [r.tax] : [.noVAT, .selfEmployed, .vatIncluded]
+    }
+}
+
+extension DocEstimateResult {
+    /// Режим, по которому посчитан итог. «Сверху», но сервер НДС не начислил (старый сервер, УСН) — честно «без НДС».
+    var tax: TaxMode {
+        let mode = TaxMode.of(options)
+        if mode.addsOnTop && totals.typical.vat <= 0.5 { return .noVAT }
+        return mode
+    }
+
+    /// НДС сверху, уже в итоге (0 — НДС не начислялся).
+    var vatOnTop: Double { tax.addsOnTop ? totals.typical.vat : 0 }
+
+    /// Ставка в подписях: НДС сверху — как посчитал сервер, иначе — ставка режима.
+    func taxRate(_ mode: TaxMode) -> Double { mode == .vatOnTop ? (options?.vatPct ?? 22) : mode.rate }
+
+    /// «В т.ч. НДС»: выделяется из итога, итог не меняется.
+    func includedVAT(_ mode: TaxMode) -> Double {
+        mode == .vatIncluded ? totals.typical.total * mode.rate / (100 + mode.rate) : 0
+    }
+
+    /// Цены — ориентир по средним ценам, а не предложения рынка города.
+    var isGuidePrices: Bool { priceSource == "guide" }
+
+    /// НДС 22 % сверху: в итогах материалы без НДС розницы (сервер делит на 1,22), в разделах — по рознице.
+    var materialsNetOfVAT: Bool {
+        tax == .vatOnTop && abs(sections.reduce(0) { $0 + $1.materials.typical } - totals.typical.materials) > 1
+    }
+
+    /// Подпись доставки в итогах: процентом — с процентом; рейсами — просто «Доставка…» (pri-b0).
+    var deliveryLabel: String {
+        (options?.deliveryAsPercent ?? true)
+            ? "Доставка и разгрузка материалов (\(CalculationEngine.format(options?.deliveryPct ?? 4)) %)"
+            : "Доставка и разгрузка материалов"
+    }
 }
 
 struct DocJobStatus: Decodable {
@@ -117,6 +259,42 @@ struct DocJobStatus: Decodable {
     var progress: Double?
     var error: String?
     var result: DocEstimateResult?
+    /// Оценка перед запуском (статус «quoted»): позиции, листы и цена.
+    var quote: DocEstimateQuote?
+}
+
+/// «Считаем позиции…»: что нашлось в документах и сколько стоит смета — до списания. Цена — по числу позиций, а не
+/// по листам: титул, содержание и общие данные без объёмов не читаются и не оплачиваются. Поля необязательны: сервер
+/// может прислать не все.
+struct DocEstimateQuote: Decodable, Hashable {
+    var positions: Int = 0
+    var pages: Int = 0
+    var usefulPages: Int = 0
+    var skippedPages: Int = 0
+    /// «Около N кредитов»: итог — по факту, лишнее вернётся.
+    var credits: Int = 0
+    /// «Не больше M»: дороже сервер не спишет.
+    var maxCredits: Int = 0
+    var minutes: Int = 0
+    /// Смету покрывает пакет: доплата кредитами сверх него (0 — целиком из пакета); nil — пакета нет.
+    var packCredits: Int? = nil
+    var resume: Bool = false
+
+    private enum CodingKeys: String, CodingKey { case positions, pages, usefulPages, skippedPages, credits, max, minutes, pack, resume }
+    private struct Pack: Decodable { var credits: Int? }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func int(_ key: CodingKeys) -> Int {
+            if let v = try? c.decode(Int.self, forKey: key) { return v }
+            if let v = try? c.decode(Double.self, forKey: key), v.isFinite { return Int(v.rounded()) }
+            return 0
+        }
+        positions = int(.positions); pages = int(.pages); usefulPages = int(.usefulPages); skippedPages = int(.skippedPages)
+        credits = int(.credits); maxCredits = max(int(.max), credits); minutes = int(.minutes)
+        if let pack = try? c.decode(Pack.self, forKey: .pack) { packCredits = pack.credits ?? 0 }
+        resume = (try? c.decode(Bool.self, forKey: .resume)) ?? false
+    }
 }
 
 /// What the person attaches: a PDF (pages rendered to pictures + its text layer), photos of sheets or a text file.
@@ -220,6 +398,8 @@ final class DocEstimateCenter: ObservableObject {
         var stageTitle: String = "В очереди"
         var progress: Double = 0
         var error: String? = nil
+        /// Налоговый режим, который выбрал человек (`TaxMode.rawValue`): сверяем с ответом сервера.
+        var taxMode: String? = nil
     }
 
     struct Saved: Codable, Identifiable, Hashable {
@@ -263,28 +443,77 @@ final class DocEstimateCenter: ObservableObject {
         persist()
     }
 
-    /// Sends everything to the server and starts following the job.
+    /// Sends everything to the server and starts following the job (old way: the price — by sheets, charged at once).
     func start(title: String, city: String, text: String, docs: [DocAttachment], options: DocEstimateResult.Options) async throws -> String {
         guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
-        let body: [String: Any] = [
+        let status = try await Self.send(base, "v1/ai/smeta", body: Self.body(title: title, city: city, text: text, docs: docs, options: options), timeout: 180)
+        return begin(status.id, title: title, options: options)
+    }
+
+    /// Ответ «Считаем позиции…»: оценка (ничего не списано) или — старый сервер, который оценок не знает, — уже запущенная смета.
+    enum QuoteAnswer {
+        case quoted(id: String, quote: DocEstimateQuote)
+        case started(id: String)
+    }
+
+    /// «Считаем позиции…»: документы уходят на сервер, он сортирует листы (где объёмы, где титул и общие данные) и
+    /// считает позиции — бесплатно; цена — по позициям. Документы ждут «Запустить» на сервере, второй раз их не шлём.
+    func quote(title: String, city: String, text: String, docs: [DocAttachment], options: DocEstimateResult.Options) async throws -> QuoteAnswer {
+        guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
+        var body = Self.body(title: title, city: city, text: text, docs: docs, options: options)
+        body["quote"] = true
+        var status = try await Self.send(base, "v1/ai/smeta", body: body, timeout: 180)
+        // Старый сервер не знает оценок и сразу запустил смету — дальше как раньше.
+        if status.status == "running" { return .started(id: begin(status.id, title: title, options: options)) }
+        let deadline = Date().addingTimeInterval(240)
+        while status.status == "quote", Date() < deadline {
+            try await Task.sleep(for: .milliseconds(1500))
+            let (data, response) = try await URLSession.shared.data(for: Self.request(base, "v1/ai/smeta/\(status.id)", timeout: 20))
+            status = try Self.decode(data, response)
+        }
+        if status.status == "quoted", let quote = status.quote { return .quoted(id: status.id, quote: quote) }
+        if status.status == "running" { return .started(id: begin(status.id, title: title, options: options)) }
+        throw DocEstimateError.server(AIErrorText.localized(status.error ?? "Не удалось посчитать позиции. Попробуйте ещё раз.", status: 500))
+    }
+
+    /// «Запустить»: сервер списывает оценку (итог — по факту, не больше потолка) и считает смету по уже отсортированным листам.
+    func confirm(_ id: String, title: String, options: DocEstimateResult.Options) async throws {
+        guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
+        let status = try await Self.send(base, "v1/ai/smeta/\(id)/start", body: [:], timeout: 60)
+        if status.status == "failed" { throw DocEstimateError.server(AIErrorText.localized(status.error ?? "Не удалось посчитать смету. Попробуйте ещё раз.", status: 500)) }
+        begin(status.id, title: title, options: options)
+    }
+
+    private static func body(title: String, city: String, text: String, docs: [DocAttachment], options: DocEstimateResult.Options) -> [String: Any] {
+        [
             "title": title, "city": city, "text": text, "docs": docs.map(\.payload),
-            "options": ["vat": options.vat, "deliveryPct": options.deliveryPct, "contingencyPct": options.contingencyPct, "deliveryMode": options.deliveryMode ?? "lines"],
+            "options": ["vat": options.vat, "deliveryPct": options.deliveryPct, "contingencyPct": options.contingencyPct, "deliveryMode": options.deliveryMode ?? "lines",
+                        "taxMode": TaxMode.of(options).serverValue],
         ]
-        var request = Self.request(base, "v1/ai/smeta", timeout: 180)
+    }
+
+    private static func send(_ base: URL, _ path: String, body: [String: Any], timeout: TimeInterval) async throws -> DocJobStatus {
+        var request = Self.request(base, path, timeout: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
-        let status = try Self.decode(data, response)
-        running.insert(Running(id: status.id, title: title.isEmpty ? "Смета" : title, startedAt: Date()), at: 0)
-        DataLedger.record(.docEstimate, key: status.id)
+        return try Self.decode(data, response)
+    }
+
+    /// Смета пошла: в список «Считается», живой прогресс, уведомление в конце.
+    @discardableResult
+    private func begin(_ id: String, title: String, options: DocEstimateResult.Options) -> String {
+        guard !running.contains(where: { $0.id == id }) else { follow(id); return id }
+        running.insert(Running(id: id, title: title.isEmpty ? "Смета" : title, startedAt: Date(), taxMode: TaxMode.of(options).rawValue), at: 0)
+        DataLedger.record(.docEstimate, key: id)
         persist()
         // Dynamic Island и экран блокировки: шаги сметы, «живая» рулетка до расчётного окончания.
-        LiveProgress.shared.start("smeta-\(status.id)", kind: "smeta", title: title.isEmpty ? "Смета".tr : title, symbol: "doc.text.magnifyingglass",
+        LiveProgress.shared.start("smeta-\(id)", kind: "smeta", title: title.isEmpty ? "Смета".tr : title, symbol: "doc.text.magnifyingglass",
                                   stage: "В очереди".tr, steps: Self.liveSteps, expected: 600)
         BackgroundAI.askForNotificationsOnce()
-        follow(status.id)
-        return status.id
+        follow(id)
+        return id
     }
 
     func follow(_ id: String) {
@@ -327,7 +556,8 @@ final class DocEstimateCenter: ObservableObject {
 
     private func apply(_ status: DocJobStatus) {
         guard let index = running.firstIndex(where: { $0.id == status.id }) else { return }
-        if status.status == "done", let result = status.result {
+        if status.status == "done", var result = status.result {
+            result.options = TaxMode.reconciled(result.options, chosen: running[index].taxMode)
             if let data = try? JSONEncoder().encode(result) { try? data.write(to: Self.folder.appendingPathComponent("\(status.id).json"), options: .atomic) }
             let job = running.remove(at: index)
             saved.removeAll { $0.id == status.id }
@@ -357,10 +587,10 @@ final class DocEstimateCenter: ObservableObject {
     }
 
     nonisolated static let stageTitles: [String: String] = [
-        "queued": "В очереди", "resume": "Продолжаем расчёт", "read": "Чтение документов двумя агентами",
+        "queued": "В очереди", "resume": "Продолжаем расчёт", "triage": "Считаем позиции в документах", "read": "Чтение листов с объёмами",
         "merge": "Сводная ведомость объёмов", "norms": "Нормы расхода и техника", "logistics": "Аренда техники и доставка",
-        "prices": "Рыночные цены", "audit": "Проверка аудитором", "additions": "Добавленные проверкой работы",
-        "verify": "Ценовой аудитор: каждая цена", "done": "Готово"
+        "prices": "Рыночные цены", "audit": "Проверка аудитором", "additions": "Техника, доставка и работы аудитора",
+        "verify": "Ценовой аудитор: крупные и сомнительные цены", "done": "Готово"
     ]
 
     /// Шаги сметы в Dynamic Island.
@@ -412,35 +642,113 @@ enum DocEstimateError: LocalizedError {
     }
 }
 
-// MARK: - Export: PDF (as an estimator hands it over) and a table for Excel
+// MARK: - Таблица для Excel: один писатель на всё приложение
 
-enum DocEstimateExport {
-    static func csv(_ r: DocEstimateResult) -> URL? {
-        func cell(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        func n(_ x: Double) -> String { String(format: "%.2f", x).replacingOccurrences(of: ".", with: ",") }
-        var rows = ["№;Раздел;Наименование;Ед.;Кол-во;Цена за ед., ₽;Сумма, ₽;Обоснование"]
-        for section in r.sections {
-            for w in section.items {
-                rows.append([w.id, section.title, "Работа: " + w.name, w.unit, n(w.quantity), n(w.price?.typical ?? 0), n(w.laborSum ?? 0), w.basis ?? ""].map(cell).joined(separator: ";"))
-                for m in w.materials { rows.append(["", section.title, "  Материал: " + m.name, m.unit, n(m.quantity), n(m.price?.typical ?? 0), n(m.sum ?? 0), "норма \(n(m.norm ?? 0)) + \(n(m.waste ?? 0))% отходов"].map(cell).joined(separator: ";")) }
-                for m in w.machines { rows.append(["", section.title, "  Техника: " + m.name, m.unit, n(m.quantity), n(m.price?.typical ?? 0), n(m.sum ?? 0), ""].map(cell).joined(separator: ";")) }
-            }
+/// CSV, который сразу открывается в Excel, Numbers и Google Таблицах: «;» между ячейками, кавычки, BOM (кириллица
+/// без «кракозябр»), строки через CRLF, файл во временной папке. Числа — через `number` (запятая в дробях).
+enum CSVTable {
+    /// Пишет таблицу и возвращает файл «<name>.csv» (nil — не удалось сохранить).
+    static func write(name: String, header: [String], rows: [[String]]) -> URL? {
+        let width = max(header.count, rows.map(\.count).max() ?? 0)
+        let lines = ([header] + rows).map { row in line(row + Array(repeating: "", count: max(0, width - row.count))) }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName(name) + ".csv")
+        let data = Data([0xEF, 0xBB, 0xBF]) + Data(lines.joined(separator: "\r\n").utf8)
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
         }
-        let t = r.totals.typical
-        rows += ["", ";;Работы;;;;\(n(t.works))", ";;Материалы;;;;\(n(t.materials))", ";;Техника;;;;\(n(t.machines))", ";;Доставка материалов;;;;\(n(t.delivery))", ";;Непредвиденные;;;;\(n(t.contingency))"]
-        if t.vat > 0 { rows.append(";;НДС;;;;\(n(t.vat))") }
-        rows.append(";;ИТОГО;;;;\(n(t.total))")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Смета-\(safe(r.title)).csv")
-        // BOM: Excel opens Cyrillic correctly.
-        guard (try? (Data([0xEF, 0xBB, 0xBF]) + Data(rows.joined(separator: "\r\n").utf8)).write(to: url, options: .atomic)) != nil else { return nil }
-        return url
     }
 
-    static func pdf(_ r: DocEstimateResult) -> URL? {
+    /// Число для таблицы: «1234,50» — русский Excel читает его как число.
+    static func number(_ value: Double, digits: Int = 2) -> String {
+        guard value.isFinite else { return "" }
+        return String(format: "%.\(max(0, min(digits, 6)))f", value).replacingOccurrences(of: ".", with: ",")
+    }
+
+    /// Ячейка в кавычках; «=…» и «@…» не становятся формулой.
+    static func cell(_ text: String) -> String {
+        var value = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        if let first = value.first, first == "=" || first == "@" { value = "'" + value }
+        return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
+    static func line(_ cells: [String]) -> String { cells.map { cell($0) }.joined(separator: ";") }
+
+    /// Имя файла без запрещённых знаков, не длиннее 80.
+    static func fileName(_ name: String) -> String {
+        let banned = CharacterSet(charactersIn: "/\\:*?\"<>|\n\r\t")
+        let clean = String(name.unicodeScalars.map { banned.contains($0) ? "-" : Character($0) }).trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? "Таблица" : String(clean.prefix(80))
+    }
+}
+
+// MARK: - Export: PDF (as an estimator hands it over), a table for Excel and the scope of works without prices
+
+enum DocEstimateExport {
+    /// Таблица: каждая работа, её материалы и техника — отдельными строками с типом; внизу итоги.
+    static func csv(_ r: DocEstimateResult) -> URL? {
+        func n(_ x: Double) -> String { CSVTable.number(x) }
+        var rows: [[String]] = []
+        for section in r.sections {
+            for w in section.items {
+                let basis = (w.basis ?? "") + (w.price?.estimated == true ? " · экспертная цена" : "")
+                rows.append([w.id, section.title, "Работа", w.name, w.unit, n(w.quantity), n(w.price?.typical ?? 0), n(w.laborSum ?? 0), basis])
+                for m in w.materials {
+                    rows.append(["", section.title, "Материал", m.name, m.unit, n(m.quantity), n(m.price?.typical ?? 0), n(m.sum ?? 0), "норма \(n(m.norm ?? 0)) + \(n(m.waste ?? 0))% отходов"])
+                }
+                for m in w.machines {
+                    rows.append(["", section.title, "Техника", m.name, m.unit, n(m.quantity), n(m.price?.typical ?? 0), n(m.sum ?? 0), ""])
+                }
+            }
+        }
+        rows.append([])
+        for line in totalLines(r) { rows.append(["", "", "", line.0, "", "", "", n(line.1), ""]) }
+        return CSVTable.write(name: "Смета-\(safe(r.title))",
+                              header: ["№", "Раздел", "Тип", "Наименование", "Ед.", "Кол-во", "Цена за ед., ₽", "Сумма, ₽", "Обоснование"], rows: rows)
+    }
+
+    /// Итоги сметы строками — одинаково в таблице и в PDF: доставка с процентом только в режиме процента,
+    /// НДС по налоговому режиму; «в т.ч. НДС» — после итога.
+    static func totalLines(_ r: DocEstimateResult) -> [(String, Double)] {
+        let t = r.totals.typical
+        let tax = r.tax
+        var lines: [(String, Double)] = [("Работы", t.works), (r.materialsNetOfVAT ? "Материалы (без НДС розницы)" : "Материалы", t.materials)]
+        if t.machines > 0.5 { lines.append(("Машины и механизмы", t.machines)) }
+        if t.delivery > 0.5 { lines.append((r.deliveryLabel, t.delivery)) }
+        if t.contingency > 0.5 { lines.append(("Непредвиденные расходы (\(CalculationEngine.format(r.options?.contingencyPct ?? 5)) %)", t.contingency)) }
+        if tax.addsOnTop { lines.append(("НДС \(CalculationEngine.format(r.taxRate(tax))) %", t.vat)) }
+        lines.append(("ВСЕГО ПО СМЕТЕ", t.total))
+        if tax == .vatIncluded { lines.append(("в т.ч. НДС \(CalculationEngine.format(r.taxRate(tax))) %", r.includedVAT(tax))) }
+        return lines
+    }
+
+    /// Объём работ текстом, без цен: разделы → работы → объём. Мастер называет свою цену, не подстраиваясь под рынок.
+    static func scopeText(_ r: DocEstimateResult) -> String {
+        var head: [String] = []
+        if !r.city.trimmingCharacters(in: .whitespaces).isEmpty { head.append("г. \(r.city)") }
+        if let area = r.object?.area, area > 0 { head.append("\(CalculationEngine.format(area)) м²") }
+        var out = ["ОБЪЁМ РАБОТ — «\(r.title)»"]
+        if !head.isEmpty { out.append(head.joined(separator: ", ")) }
+        for (index, section) in r.sections.enumerated() where !section.items.isEmpty {
+            out += ["", "\(index + 1). \(section.title)"]
+            for w in section.items {
+                out.append("• \(w.name) — \(CalculationEngine.format(w.quantity)) \(w.unit)")
+            }
+        }
+        out += ["", "Цены не указаны специально: назовите, пожалуйста, вашу стоимость работ (и материалов, если закупаете вы)."]
+        return out.joined(separator: "\n")
+    }
+
+    /// A4 альбом. `showPrices: false` — «Объём работ без цен»: те же строки и объёмы, пустые графы для цены мастера,
+    /// без итогов и без замечаний аудитора о ценах.
+    static func pdf(_ r: DocEstimateResult, showPrices: Bool = true) -> URL? {
         let page = CGRect(x: 0, y: 0, width: 842, height: 595) // A4 landscape
         let margin: CGFloat = 32
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Смета-\(safe(r.title)).pdf")
-        let columns: [(String, CGFloat, NSTextAlignment)] = [("№", 40, .left), ("Наименование работ и материалов", 330, .left), ("Ед.", 50, .center), ("Кол-во", 70, .right), ("Цена, ₽", 90, .right), ("Сумма, ₽", 100, .right), ("Основание", 98, .left)]
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(showPrices ? "Смета" : "Объём работ")-\(safe(r.title)).pdf")
+        let columns: [(String, CGFloat, NSTextAlignment)] = [("№", 40, .left), ("Наименование работ и материалов", 330, .left), ("Ед.", 50, .center), ("Кол-во", 70, .right),
+                                                              (showPrices ? "Цена, ₽" : "Ваша цена, ₽", 90, .right), ("Сумма, ₽", 100, .right), ("Основание", 98, .left)]
         let ink = UIColor(red: 0.11, green: 0.16, blue: 0.15, alpha: 1)
         let accent = UIColor(red: 0.067, green: 0.525, blue: 0.416, alpha: 1)
         let muted = UIColor(red: 0.37, green: 0.42, blue: 0.40, alpha: 1)
@@ -448,7 +756,8 @@ enum DocEstimateExport {
             let p = NSMutableParagraphStyle(); p.alignment = align; p.lineBreakMode = .byWordWrapping
             return [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color, .paragraphStyle: p]
         }
-        func money(_ x: Double) -> String { CalculationEngine.money(x).replacingOccurrences(of: " ₽", with: "") }
+        func money(_ x: Double) -> String { showPrices ? CalculationEngine.money(x).replacingOccurrences(of: " ₽", with: "") : "" }
+        let date = String(r.createdAt.prefix(10))
         let renderer = UIGraphicsPDFRenderer(bounds: page)
         do {
             try renderer.writePDF(to: url) { context in
@@ -456,7 +765,7 @@ enum DocEstimateExport {
                 var pageNumber = 0
                 func newPage() {
                     context.beginPage(); pageNumber += 1; y = margin
-                    ("\(Brand.name) · Смета «\(r.title)» · \(r.city)" as NSString).draw(at: CGPoint(x: margin, y: page.height - 22), withAttributes: attrs(7, .regular, muted))
+                    ("\(Brand.name) · \(showPrices ? "Смета" : "Объём работ") «\(r.title)» · \(r.city)" as NSString).draw(at: CGPoint(x: margin, y: page.height - 22), withAttributes: attrs(7, .regular, muted))
                     ("стр. \(pageNumber)" as NSString).draw(at: CGPoint(x: page.width - margin - 30, y: page.height - 22), withAttributes: attrs(7, .regular, muted))
                 }
                 func ensure(_ h: CGFloat) { if y + h > page.height - margin - 14 { newPage(); header() } }
@@ -476,54 +785,78 @@ enum DocEstimateExport {
                     UIColor(white: 0, alpha: 0.06).setFill(); UIRectFill(CGRect(x: margin, y: y + h, width: page.width - margin * 2, height: 0.5))
                     y += h + 1
                 }
+                func paragraph(_ text: String, size: CGFloat = 8, color: UIColor = ink) {
+                    let h = (text as NSString).boundingRect(with: CGSize(width: page.width - margin * 2, height: 400), options: .usesLineFragmentOrigin, attributes: attrs(size), context: nil).height + 4
+                    ensure(h); (text as NSString).draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: h), withAttributes: attrs(size, .regular, color)); y += h
+                }
                 newPage()
-                ("ЛОКАЛЬНЫЙ СМЕТНЫЙ РАСЧЁТ ПО РЫНОЧНЫМ ЦЕНАМ" as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: attrs(9, .bold, accent)); y += 16
+                let kicker = !showPrices ? "ВЕДОМОСТЬ ОБЪЁМОВ РАБОТ — ДЛЯ РАСЧЁТА ВАШЕЙ ЦЕНЫ"
+                    : r.isGuidePrices ? "СМЕТНЫЙ РАСЧЁТ ПО ОРИЕНТИРОВОЧНЫМ ЦЕНАМ" : "ЛОКАЛЬНЫЙ СМЕТНЫЙ РАСЧЁТ ПО РЫНОЧНЫМ ЦЕНАМ"
+                (kicker as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: attrs(9, .bold, accent)); y += 16
                 (r.title as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: attrs(18, .bold)); y += 26
-                var meta = "Город: \(r.city) · Дата: \(String(r.createdAt.prefix(10)))"
+                var meta = "Город: \(r.city) · Дата: \(date)"
+                if let area = r.object?.area, area > 0 { meta += " · Площадь: \(CalculationEngine.format(area)) м²" }
                 if let s = r.sources, !s.isEmpty { meta += " · Документы: " + s.map { "\($0.name) (\($0.kind.uppercased()), \($0.pages) л.)" }.joined(separator: ", ") }
                 (meta as NSString).draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: 30), withAttributes: attrs(8, .regular, muted)); y += 22
                 let t = r.totals.typical
-                ("ИТОГО: \(CalculationEngine.money(t.total))   ·   рынок: \(CalculationEngine.money(r.totals.low.total)) – \(CalculationEngine.money(r.totals.high.total))" as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: attrs(12, .bold, accent)); y += 24
+                if showPrices {
+                    let range = abs(r.totals.high.total - r.totals.low.total) > 1
+                        ? "   ·   рынок: \(CalculationEngine.money(r.totals.low.total)) – \(CalculationEngine.money(r.totals.high.total))" : ""
+                    ("ИТОГО: \(CalculationEngine.money(t.total))\(range)" as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: attrs(12, .bold, accent)); y += 24
+                } else {
+                    paragraph("Впишите вашу цену за единицу и сумму по каждой строке — так предложения разных мастеров легко сравнить. Если материалы закупаете вы, укажите их отдельно.", size: 9, color: muted)
+                    y += 8
+                }
                 header()
                 for (index, section) in r.sections.enumerated() {
                     ensure(30)
                     row(["\(index + 1)", section.title.uppercased(), "", "", "", money(section.total), ""], size: 8, weight: .bold, color: accent)
                     for w in section.items {
-                        row([w.id, (w.added == true ? "[доб. проверкой] " : "") + w.name, w.unit, CalculationEngine.format(w.quantity), money(w.price?.typical ?? 0), money(w.laborSum ?? 0), (w.basis ?? "") + (w.price?.estimated == true ? " · экспертная цена" : "")], weight: .semibold)
+                        // В ведомости без цен — без обоснования, где названа сумма.
+                        let basis = showPrices || (w.basis ?? "").range(of: "₽|руб", options: [.regularExpression, .caseInsensitive]) == nil ? (w.basis ?? "") : ""
+                        let note = basis + (showPrices && w.price?.estimated == true ? " · экспертная цена" : "")
+                        let price = showPrices ? (w.price?.hasPrice == true ? money(w.price?.typical ?? 0) : "—") : ""
+                        row([w.id, (w.added == true ? "[доб. проверкой] " : "") + w.name, w.unit, CalculationEngine.format(w.quantity), price, money(w.laborSum ?? 0), note], weight: .semibold)
                         for m in w.materials { row(["", "   " + m.name, m.unit, CalculationEngine.format(m.quantity), money(m.price?.typical ?? 0), money(m.sum ?? 0), "норма \(CalculationEngine.format(m.norm ?? 0)), отх. \(CalculationEngine.format(m.waste ?? 0))%"], size: 7, color: muted) }
                         for m in w.machines { row(["", "   ⚙ " + m.name, m.unit, CalculationEngine.format(m.quantity), money(m.price?.typical ?? 0), money(m.sum ?? 0), ""], size: 7, color: muted) }
                     }
                 }
-                ensure(150)
-                y += 8
-                var lines: [(String, Double)] = [("Работы", t.works), ("Материалы", t.materials), ("Машины и механизмы", t.machines), ("Доставка и разгрузка материалов (\(CalculationEngine.format(r.options?.deliveryPct ?? 4))%)", t.delivery), ("Непредвиденные расходы (\(CalculationEngine.format(r.options?.contingencyPct ?? 5))%)", t.contingency)]
-                if t.vat > 0 { lines.append(("НДС \(CalculationEngine.format(r.options?.vatPct ?? 22))%", t.vat)) }
-                lines.append(("ВСЕГО ПО СМЕТЕ", t.total))
-                for (i, line) in lines.enumerated() {
-                    let last = i == lines.count - 1
-                    (line.0 as NSString).draw(at: CGPoint(x: page.width - margin - 420, y: y), withAttributes: attrs(last ? 11 : 9, last ? .bold : .regular))
-                    (CalculationEngine.money(line.1) as NSString).draw(in: CGRect(x: page.width - margin - 160, y: y, width: 160, height: 16), withAttributes: attrs(last ? 11 : 9, last ? .bold : .semibold, last ? accent : ink, .right))
-                    y += last ? 18 : 14
-                }
-                if let audit = r.audit, !audit.verdict.isEmpty || !audit.issues.isEmpty {
-                    ensure(60); y += 10
-                    ("ЗАКЛЮЧЕНИЕ ПРОВЕРКИ" as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: attrs(9, .bold, accent)); y += 14
-                    for text in [audit.verdict] + audit.issues.map({ "• " + $0.text }) where !text.isEmpty {
-                        let h = (text as NSString).boundingRect(with: CGSize(width: page.width - margin * 2, height: 400), options: .usesLineFragmentOrigin, attributes: attrs(8), context: nil).height + 4
-                        ensure(h); (text as NSString).draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: h), withAttributes: attrs(8)); y += h
+                if showPrices {
+                    let lines = totalLines(r)
+                    ensure(CGFloat(lines.count) * 14 + 30)
+                    y += 8
+                    let totalIndex = lines.firstIndex { $0.0 == "ВСЕГО ПО СМЕТЕ" } ?? lines.count - 1
+                    for (i, line) in lines.enumerated() {
+                        let last = i == totalIndex
+                        (line.0 as NSString).draw(at: CGPoint(x: page.width - margin - 420, y: y), withAttributes: attrs(last ? 11 : 9, last ? .bold : .regular))
+                        (CalculationEngine.money(line.1) as NSString).draw(in: CGRect(x: page.width - margin - 160, y: y, width: 160, height: 16), withAttributes: attrs(last ? 11 : 9, last ? .bold : .semibold, last ? accent : ink, .right))
+                        y += last ? 18 : 14
+                    }
+                    if let audit = r.audit, !audit.verdict.isEmpty || !audit.issues.isEmpty {
+                        ensure(60); y += 10
+                        ("ЗАКЛЮЧЕНИЕ ПРОВЕРКИ" as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: attrs(9, .bold, accent)); y += 14
+                        for text in [audit.verdict] + audit.issues.map({ "• " + $0.text }) where !text.isEmpty { paragraph(text) }
                     }
                 }
-                if let assumptions = r.assumptions, !assumptions.isEmpty {
+                // Допущения; в объёме для мастера — без строк о ценах.
+                let assumptions = (r.assumptions ?? []).filter { a in
+                    showPrices || a.range(of: "₽|цен", options: [.regularExpression, .caseInsensitive]) == nil
+                }
+                if !assumptions.isEmpty {
                     ensure(40); y += 8
                     ("ДОПУЩЕНИЯ" as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: attrs(9, .bold, accent)); y += 14
-                    for text in assumptions.map({ "• " + $0 }) {
-                        let h = (text as NSString).boundingRect(with: CGSize(width: page.width - margin * 2, height: 400), options: .usesLineFragmentOrigin, attributes: attrs(8), context: nil).height + 4
-                        ensure(h); (text as NSString).draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: h), withAttributes: attrs(8, .regular, muted)); y += h
-                    }
+                    for text in assumptions { paragraph("• " + text, color: muted) }
                 }
                 ensure(30); y += 10
-                ("Цены — рыночные предложения магазинов, маркетплейсов и подрядчиков города на дату расчёта (ссылки — в приложении). Объёмы сняты с документов ИИ‑агентами и сверены двумя независимыми чтениями. Смета не заменяет проектно‑сметную документацию по ГрК РФ." as NSString)
-                    .draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: 40), withAttributes: attrs(7, .regular, muted))
+                let footer: String
+                if !showPrices {
+                    footer = "Цены не указаны намеренно: назовите свою за единицу каждой работы. Объёмы — из сметы «\(r.title)» на \(date). Ведомость не заменяет проектно‑сметную документацию по ГрК РФ."
+                } else if r.isGuidePrices {
+                    footer = "Цены — ориентир на \(date): средние цены по крупным городам, уточняются после замера. Расчёт не является офертой и не заменяет проектно‑сметную документацию по ГрК РФ."
+                } else {
+                    footer = "Цены — рыночные предложения магазинов, маркетплейсов и подрядчиков г. \(r.city) на \(date) (ссылки — в приложении). Объёмы сняты с документов ИИ‑агентами: спорные листы перечитаны вторым, независимым агентом, ведомость сведена главным сметчиком. Смета не заменяет проектно‑сметную документацию по ГрК РФ."
+                }
+                (footer as NSString).draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: 40), withAttributes: attrs(7, .regular, muted))
             }
             return url
         } catch { return nil }

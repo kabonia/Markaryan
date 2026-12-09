@@ -4,12 +4,28 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-test('material quantity = work × norm × (1 + waste), pieces rounded up', async () => {
+test('material quantity = work × norm × (1 + waste), fractional per work', async () => {
   const { materialQuantity } = await import('../src/smeta.js');
   assert.equal(materialQuantity(100, 0.3, 5, 'м³'), 31.5);
-  assert.equal(materialQuantity(10, 1.25, 10, 'шт'), 14);
+  assert.equal(materialQuantity(10, 1.25, 10, 'шт'), 13.75); // pieces are rounded up once, in the purchase list
   assert.equal(materialQuantity(10, 0, 10, 'м²'), 0);
   assert.equal(materialQuantity(10, 1, 400, 'м²'), 14); // waste is capped at 40 %
+  assert.equal(materialQuantity(3, 0.001, 0, 'т'), 0.003); // small fractions of a ton survive until they are summed
+});
+
+test('a pack used by several works is rounded up once for the purchase, not once per work', async () => {
+  const { materialQuantity, aggregateMaterials } = await import('../src/smeta.js');
+  // Грунт: 0,3 упаковки на каждую из шести работ — это 2 упаковки, а не 6.
+  const works = Array.from({ length: 6 }, (_, i) => ({ id: String(i + 1), materials: [{ name: 'Грунт глубокого проникновения 10 л', unit: 'упак', quantity: materialQuantity(1, 0.3, 0, 'упак') }] }));
+  const [primer] = aggregateMaterials(works);
+  assert.equal(primer.quantity, 2);
+  assert.equal(primer.usedIn.length, 6);
+  // Bags of plaster in two works: 2,4 + 1,2 bags → 4 bags to buy.
+  const bags = aggregateMaterials([
+    { id: 'a', materials: [{ name: 'Штукатурка гипсовая 30 кг', unit: 'мешок', quantity: materialQuantity(8, 0.3, 0, 'мешок') }] },
+    { id: 'b', materials: [{ name: 'Штукатурка гипсовая 30 кг', unit: 'мешок', quantity: materialQuantity(4, 0.3, 0, 'мешок') }] },
+  ]);
+  assert.equal(bags[0].quantity, 4);
 });
 
 test('same material over several works becomes one purchase line', async () => {
@@ -24,27 +40,70 @@ test('same material over several works becomes one purchase line', async () => {
   assert.deepEqual(concrete.usedIn, ['1', '2']);
 });
 
-test('totals: delivery on materials, contingency on direct costs, VAT 22 % on top', async () => {
+test('totals: delivery on materials, contingency on direct costs, no tax by default', async () => {
   const { totals } = await import('../src/smeta.js');
   const p = (x) => ({ low: x, typical: x, high: x });
-  const t = totals([{ works: p(100_000), materials: p(200_000), machines: p(50_000) }], { vat: true, deliveryPct: 5, contingencyPct: 10 });
+  const t = totals([{ works: p(100_000), materials: p(200_000), machines: p(50_000) }], { deliveryPct: 5, contingencyPct: 10 });
   assert.equal(t.typical.delivery, 10_000);
   assert.equal(t.typical.contingency, 36_000);
   assert.equal(t.typical.subtotal, 396_000);
-  assert.equal(Math.round(t.typical.vat), 87_120);
-  assert.equal(Math.round(t.typical.total), 483_120);
+  assert.equal(t.typical.vat, 0);
+  assert.equal(t.typical.total, 396_000);
+  assert.equal(t.typical.taxMode, 'none');
 });
 
-test('whole job: two readers, merge, norms, prices, audit additions, sections and totals', async () => {
+test('totals: VAT 22 % on top does not tax retail materials twice; «в том числе», УСН 5 % / 7 %, самозанятый', async () => {
+  const { totals, taxOptions } = await import('../src/smeta.js');
+  const p = (x) => ({ low: x, typical: x, high: x });
+  const sections = [{ works: p(100_000), materials: p(244_000), machines: p(0) }];
+  const opts = { deliveryMode: 'lines', deliveryPct: 0, contingencyPct: 0 };
+  // Old apps send vat: true — VAT on top, materials net of the VAT already in the shop price.
+  const onTop = totals(sections, { ...opts, vat: true }).typical;
+  assert.equal(onTop.taxMode, 'vat_on_top');
+  assert.equal(Math.round(onTop.materials), 200_000);
+  assert.equal(onTop.materialsRetail, 244_000);
+  assert.equal(Math.round(onTop.subtotal), 300_000);
+  assert.equal(Math.round(onTop.vat), 66_000);
+  assert.equal(Math.round(onTop.total), 366_000);
+  // «НДС в том числе»: the total stays, the VAT inside is shown.
+  const included = totals(sections, { ...opts, taxMode: 'vat_included' }).typical;
+  assert.equal(included.vat, 0);
+  assert.equal(included.total, 344_000);
+  assert.equal(Math.round(included.vatIncluded), Math.round(344_000 * 22 / 122));
+  // УСН с НДС 5 % / 7 %: no input VAT deduction — materials at retail, the reduced VAT on top.
+  const usn5 = totals(sections, { ...opts, taxMode: 'usn5' }).typical;
+  assert.equal(usn5.materials, 244_000);
+  assert.equal(Math.round(usn5.vat), Math.round(344_000 * 0.05));
+  assert.equal(Math.round(totals(sections, { ...opts, taxMode: 'usn7' }).typical.vat), Math.round(344_000 * 0.07));
+  // Самозанятый и «без НДС» — без налога сверху.
+  assert.equal(totals(sections, { ...opts, taxMode: 'npd' }).typical.total, 344_000);
+  assert.equal(totals(sections, { ...opts, taxMode: 'none', vat: true }).typical.vat, 0); // an explicit mode wins over the old flag
+  // Clean options keep the old pair for old apps.
+  assert.deepEqual(taxOptions({ vat: true }), { taxMode: 'vat_on_top', vat: true, vatPct: 22 });
+  assert.deepEqual(taxOptions({ taxMode: 'usn7' }), { taxMode: 'usn7', vat: true, vatPct: 7 });
+  assert.deepEqual(taxOptions({ taxMode: 'vatIncluded22' }), { taxMode: 'vat_included', vat: false, vatPct: 22 });
+  assert.deepEqual(taxOptions({}), { taxMode: 'none', vat: false, vatPct: 22 });
+});
+
+test('whole job (old apps, no quote): triage, a doubtful sheet read twice, the patch, norms, prices, audit additions, totals', async () => {
   const { config } = await import('../src/config.js');
   config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smeta-'));
   const smeta = await import('../src/smeta.js');
   const calls = [];
+  let mergeTable = '';
   smeta.setAgents({
-    json: async ({ name, messages }) => {
+    json: async ({ name, messages, system }) => {
       calls.push(name);
-      if (name === 'vor') return { object: 'Дом', facts: ['стены 300 мм'], items: [{ section: 'Стены', name: 'Кладка', unit: 'м²', quantity: 100, formula: '', source: 'АР‑3' }] };
-      if (name === 'vor_final') return { object: { name: 'Дом 10×10' }, works: [{ id: '1.1', section: 'Стены', name: 'Кладка газобетон D500 300 мм', unit: 'м²', quantity: 100, basis: 'АР‑3', confidence: 'high' }], assumptions: [], discrepancies: [] };
+      if (name === 'triage') return { pages: [{ sheet: 1, kind: 'drawing', useful: true, positions: 8 }] };
+      // The first reader computed the walls from dimensions with an assumption — the second one re-reads the sheet.
+      if (name === 'vor') {
+        const second = system.includes('второй, независимый');
+        return { object: 'Дом', facts: ['стены 300 мм'], items: [{ section: 'Стены', name: 'Кладка стен из газобетона', unit: 'м²', quantity: second ? 104 : 100, formula: '(10+10)×2×2,5', source: 'АР‑3', sheet: 1, how: 'dims', confidence: 'medium' }] };
+      }
+      if (name === 'vor_patch') {
+        mergeTable = messages[0].text;
+        return { object: { name: 'Дом 10×10' }, fixes: [{ id: 'r1', name: 'Кладка газобетон D500 300 мм', quantity: 100, basis: 'АР‑3: пересчитано по осям' }], assumptions: [], discrepancies: ['Кладка: 100 и 104 м² — взято 100 по осям'] };
+      }
       if (name === 'norms') {
         const ids = [...messages[0].text.matchAll(/"id":"([^"]+)"/g)].map((m) => m[1]);
         return { works: ids.map((id) => ({ id, laborName: 'Кладка газобетона', materials: [{ name: 'Блок газобетон D500 600×300×250', unit: 'м³', norm: 0.3, waste: 5 }], machines: [] })) };
@@ -60,15 +119,21 @@ test('whole job: two readers, merge, norms, prices, audit additions, sections an
   const job = { id: 'test', status: 'running' };
   await smeta.run(job, input);
   assert.equal(job.status, 'done', job.error);
-  assert.equal(calls.filter((c) => c === 'vor').length, 2); // two independent readers (SMETA_READERS=1 — one)
+  assert.equal(calls.filter((c) => c === 'triage').length, 1); // old apps: the sheets are sorted inside the paid job
+  assert.equal(calls.filter((c) => c === 'vor').length, 2); // a doubtful sheet: the second reader (SMETA_SECOND_READ=off — one)
+  assert.match(mergeTable, /r1\tСтены\tКладка стен из газобетона\tм²\t100\t104\t/); // A and B side by side
+  assert.equal(calls.filter((c) => c === 'logistics').length, 1); // the rental plan once, after the audit
   assert.equal(job.cost.calls, 0); // mocks report no price
   const r = job.result;
   const walls = r.sections.find((s) => s.title === 'Стены');
   assert.equal(walls.items.length, 2);
+  assert.equal(walls.items[0].name, 'Кладка газобетон D500 300 мм');
+  assert.equal(walls.items[0].quantity, 100);
   assert.equal(walls.items[0].materials[0].quantity, 31.5);
   assert.equal(Math.round(walls.works.typical), 100 * 1000 + 6 * 1000);
   assert.equal(Math.round(walls.materials.typical), Math.round((31.5 + 1.89) * 7000)); // the added lintels use blocks too in this mock
   assert.equal(r.audit.added, 1);
+  assert.ok(r.discrepancies.some((d) => d.includes('100 и 104')));
   // Rental plan: machines and delivery trips are their own lines; no percent of materials by default.
   const plan = r.sections.find((x) => x.title === 'Техника и доставка');
   assert.equal(plan.items.length, 2);
@@ -124,9 +189,10 @@ test('empty AI balance: the job stops instead of empty lines, and the same docum
   smeta.setAgents({
     json: async ({ name, messages }) => {
       calls.push(name);
-      if (name === 'vor') return { object: 'Дом', facts: [], items: [{ section: 'Стены', name: 'Кладка', unit: 'м²', quantity: 100 }] };
-      if (name === 'vor_final') return { object: { name: 'Дом' }, works: [{ id: '1', section: 'Стены', name: 'Кладка', unit: 'м²', quantity: 100, basis: 'АР', confidence: 'high' }], assumptions: [], discrepancies: [] };
-      if (name === 'norms') return { works: [{ id: '1', laborName: 'Кладка', materials: [{ name: 'Блок', unit: 'м³', norm: 0.3, waste: 0 }], machines: [] }] };
+      if (name === 'triage') return { pages: [{ sheet: 1, kind: 'drawing', useful: true, positions: 5 }] };
+      if (name === 'vor') return { object: 'Дом', facts: [], items: [{ section: 'Стены', name: 'Кладка', unit: 'м²', quantity: 100, how: 'table', confidence: 'high' }] };
+      if (name === 'vor_patch') return { object: { name: 'Дом' } };
+      if (name === 'norms') return { works: [{ id: '1.1', laborName: 'Кладка', materials: [{ name: 'Блок', unit: 'м³', norm: 0.3, waste: 0 }], machines: [] }] };
       if (name === 'price_audit') return { flags: [] };
       if (name === 'audit') return { verdict: 'ок', issues: [], additions: [] };
       throw new Error(name);
@@ -147,7 +213,7 @@ test('empty AI balance: the job stops instead of empty lines, and the same docum
   const second = { id: 'again', status: 'running' };
   await smeta.run(second, smeta.cleanInput(body));
   assert.equal(second.status, 'done', second.error);
-  assert.deepEqual(calls.filter((c) => ['vor', 'vor_final', 'norms'].includes(c)), []); // read once, not paid again
+  assert.deepEqual(calls.filter((c) => ['triage', 'vor', 'vor_patch', 'norms'].includes(c)), []); // read once, not paid again
   assert.equal(second.result.unpriced, 0);
   smeta.setAgents();
 });

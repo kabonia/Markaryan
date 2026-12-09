@@ -44,7 +44,7 @@ struct HouseScanView: View {
         ZStack {
             if showsCamera {
                 Color.black.ignoresSafeArea()
-                HouseARContainer(recorder: recorder).ignoresSafeArea()
+                HouseARContainer(recorder: recorder).ignoresSafeArea().hidesAssistantOrb()
             } else {
                 MeshBackground()
             }

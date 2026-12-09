@@ -359,3 +359,131 @@ enum ElectricPlanner {
         }
     }
 }
+
+// MARK: - Электрика по точкам: объёмы работ для прайса (W2A)
+
+/// Сколько работы в плане электрики — как считают электрики: по точкам, плюс кабель, штроба, подрозетники и щит.
+/// Розетка, выключатель, розетка IP44 — 1 точка; двойная — 1 точка и ещё механизм; ТВ‑блок — 2 силовые точки
+/// и слаботочная; силовая 32 А — отдельная линия; светильник — точка света и установка самого светильника.
+struct ElectricWorkSummary: Equatable {
+    /// Розеточные и слаботочные точки (без силовых 32 А).
+    var socketPoints = 0
+    var switchPoints = 0
+    var lightPoints = 0
+    /// Силовые линии 32 А (варочная панель).
+    var powerLines = 0
+    /// Механизмов больше, чем точек: вторая розетка двойной, вторая и третья у ТВ‑блока.
+    var extraMechanisms = 0
+    /// Встраиваемые и потолочные светильники.
+    var spots = 0
+    /// Подвесные (люстры) и бра.
+    var chandeliers = 0
+    /// Кабель 3×2,5 / 3×1,5 / 3×6, м — с запасом 15 %.
+    var cable25 = 0.0
+    var cable15 = 0.0
+    var cable6 = 0.0
+    /// Штроба, пог. м: 70 % кабеля по стенам (в ГКЛ — 0).
+    var chase = 0.0
+    /// Подрозетники.
+    var boxes = 0
+    var circuits = 0
+
+    /// Точек «под ключ»: розетки, выключатели и свет (силовые линии — отдельной строкой).
+    var points: Int { socketPoints + switchPoints + lightPoints }
+    var cable: Double { cable25 + cable15 + cable6 }
+    /// Модулей щита: группы + вводной автомат и УЗО (≈ 4 модуля).
+    var panelModules: Int { circuits + 4 }
+
+    static func + (a: ElectricWorkSummary, b: ElectricWorkSummary) -> ElectricWorkSummary {
+        var s = a
+        s.socketPoints += b.socketPoints; s.switchPoints += b.switchPoints; s.lightPoints += b.lightPoints
+        s.powerLines += b.powerLines; s.extraMechanisms += b.extraMechanisms; s.spots += b.spots; s.chandeliers += b.chandeliers
+        s.cable25 += b.cable25; s.cable15 += b.cable15; s.cable6 += b.cable6; s.chase += b.chase; s.boxes += b.boxes; s.circuits += b.circuits
+        return s
+    }
+
+    /// Строки прайса работ (коды `WorksPriceBook`): «электроточка под ключ» или по видам работ (штроба, кабель,
+    /// подрозетник, механизм). Щит — одной строкой на объект, его добавляет смета (`el.panel`), здесь его нет.
+    /// `pointsOverride` — своя цифра точек (RoomWorks.electricPointsOverride): точки пропорционально по видам.
+    func quantities(itemized: Bool, pointsOverride: Int? = nil) -> [WorkQuantity] {
+        var s = self
+        if let pointsOverride, pointsOverride >= 0, points > 0, pointsOverride != points {
+            let k = Double(pointsOverride) / Double(points)
+            s.socketPoints = Int((Double(socketPoints) * k).rounded())
+            s.switchPoints = Int((Double(switchPoints) * k).rounded())
+            s.lightPoints = max(0, pointsOverride - s.socketPoints - s.switchPoints)
+            s.cable25 *= k; s.cable15 *= k; s.chase *= k
+            s.boxes = Int((Double(boxes) * k).rounded())
+        } else if let pointsOverride, pointsOverride > 0, points == 0 {
+            s.socketPoints = pointsOverride
+        }
+        var out: [WorkQuantity] = []
+        func add(_ code: String, _ quantity: Double, _ basis: String = "") {
+            if quantity > 0.0001 { out.append(WorkQuantity(code: code, quantity: quantity, basis: basis)) }
+        }
+        if itemized {
+            add("el.chase.concrete", s.chase.rounded(.up))
+            add("el.cable", (s.cable25 + s.cable15).rounded(.up))
+            add("el.box", Double(s.boxes))
+            add("el.mechanism", Double(s.socketPoints + s.switchPoints + s.extraMechanisms))
+        } else {
+            add("el.point", Double(s.points), "розеток и выключателей \(s.socketPoints + s.switchPoints), света \(s.lightPoints)")
+            add("el.mechanism", Double(s.extraMechanisms), "вторые механизмы двойных розеток и ТВ‑блоков")
+        }
+        add("el.spot", Double(s.spots))
+        add("el.chandelier", Double(s.chandeliers))
+        add("el.power32", Double(s.powerLines))
+        return out
+    }
+}
+
+extension ElectricPlan {
+    /// Объёмы работ по точкам плана. Кабель — по прямоугольной трассе от входа в комнату (щит за дверью)
+    /// до точки + 1,5 м на спуск, всё × 1,15; штроба — 70 % кабеля в бетоне или кирпиче (`drywall` — 0).
+    func workSummary(entry: PlanPoint, ceilingHeight: Double, drywall: Bool = false) -> ElectricWorkSummary {
+        var s = ElectricWorkSummary()
+        for point in points {
+            let run = (abs(point.position.x - entry.x) + abs(point.position.y - entry.y) + 1.5) * 1.15
+            switch point.kind {
+            case .socket, .wetSocket:
+                s.socketPoints += 1; s.boxes += 1; s.cable25 += run
+            case .doubleSocket:
+                s.socketPoints += 1; s.extraMechanisms += 1; s.boxes += 2; s.cable25 += run
+            case .tvBlock:
+                s.socketPoints += 3; s.boxes += 3; s.cable25 += run * 2
+            case .powerSocket:
+                s.powerLines += 1; s.boxes += 1; s.cable6 += run
+            case .switchOne, .switchTwo:
+                s.switchPoints += 1; s.boxes += 1; s.cable15 += run + max(0, ceilingHeight - point.height)
+            case .ceilingLight:
+                s.lightPoints += 1; s.spots += 1; s.cable15 += run
+            case .pendant:
+                s.lightPoints += 1; s.chandeliers += 1; s.cable15 += run
+            case .wallLight:
+                s.lightPoints += 1; s.chandeliers += 1; s.boxes += 1; s.cable15 += run
+            }
+        }
+        s.chase = drywall ? 0 : (s.cable25 + s.cable15 + s.cable6) * 0.7
+        s.circuits = circuits.count
+        return s
+    }
+}
+
+extension ElectricPlanner {
+    /// Работы по электрике комнаты для сметы: план точек (как на чертеже) → объёмы → коды прайса работ.
+    static func workSummary(plan: FloorPlan, proposal: DesignProposal?, room: RoomKind) -> ElectricWorkSummary {
+        let electric = self.plan(for: plan, proposal: proposal, room: room)
+        let entry: PlanPoint
+        if let door = plan.doors.first {
+            entry = PlanPoint(x: (door.start.x + door.end.x) / 2, y: (door.start.y + door.end.y) / 2)
+        } else {
+            let b = plan.bounds
+            entry = PlanPoint(x: b.minX, y: b.minY)
+        }
+        return electric.workSummary(entry: entry, ceilingHeight: plan.ceilingHeight)
+    }
+
+    static func workQuantities(plan: FloorPlan, proposal: DesignProposal?, room: RoomKind, itemized: Bool = false, pointsOverride: Int? = nil) -> [WorkQuantity] {
+        workSummary(plan: plan, proposal: proposal, room: room).quantities(itemized: itemized, pointsOverride: pointsOverride)
+    }
+}

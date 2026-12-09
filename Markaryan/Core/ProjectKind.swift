@@ -137,6 +137,74 @@ enum ProjectKind: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+// MARK: - Чек‑листы контроля по типу объекта
+
+/// Пункт «Чек‑листов контроля»: `key` хранится в отметках объекта (`checklistDone`), `title` — русский ключ каталога.
+struct ControlChecklistItem: Hashable, Sendable {
+    let key: String
+    let title: String
+    /// Пункт про шумные работы: под ним — «проверьте правила вашего региона» (и часы для Москвы).
+    var isNoiseRule: Bool { key == "apt-noise" }
+}
+
+struct ControlChecklistGroup: Hashable, Sendable {
+    let title: String
+    let items: [ControlChecklistItem]
+}
+
+extension ProjectKind {
+    /// Пункты по типу: у дома — прежние (ключи те же, старые отметки остаются), у квартиры и помещения —
+    /// согласования, УК и соседи вместо участка, фундамента и бетона. Общие пункты держат прежние ключи.
+    var checklist: [ControlChecklistGroup] {
+        func item(_ key: String, _ title: String) -> ControlChecklistItem { ControlChecklistItem(key: key, title: title) }
+        let acceptance = ControlChecklistGroup(title: "Перед приёмкой", items: [
+            item("finish-1", "Проверить геометрию, уровни и вертикали"),
+            item("finish-2", "Протестировать электрику, воду и канализацию"),
+            item("finish-3", "Собрать исполнительную и гарантийную документацию")
+        ])
+        switch self {
+        case .house:
+            return [
+                ControlChecklistGroup(title: "Перед стартом", items: [
+                    item("start-1", "Уточнить границы участка и разрешённое использование"),
+                    item("start-2", "Согласовать смету, договор и график оплаты"),
+                    item("start-3", "Проверить подъезд, место для материалов и техники"),
+                    item("start-4", "Сделать геологию или хотя бы шурф под фундамент"),
+                    item("start-5", "Решить вопрос временного электричества и воды")
+                ]),
+                ControlChecklistGroup(title: "Во время работ", items: [
+                    item("work-1", "Фиксировать скрытые работы на фото до закрытия"),
+                    item("work-2", "Сверять этап с проектом и сметой"),
+                    item("work-3", "Проверять паспорта на бетон и арматуру"),
+                    item("work-4", "Подписывать акты по каждому этапу"),
+                    item("work-5", "Вести бюджет: план, факт и остаток")
+                ]),
+                acceptance
+            ]
+        case .apartment, .premises:
+            return [
+                ControlChecklistGroup(title: "Перед стартом", items: [
+                    item("apt-replan", "Согласовать перепланировку до начала работ"),
+                    item("start-2", "Согласовать смету, договор и график оплаты"),
+                    item("apt-notify", "Уведомить УК и соседей о ремонте"),
+                    item("apt-noise", "Шумные работы — только в разрешённые часы"),
+                    item("apt-risers", "Перекрытие стояков — по заявке в УК")
+                ]),
+                ControlChecklistGroup(title: "Во время работ", items: [
+                    item("apt-lift", "Защитить лифт и места общего пользования"),
+                    item("work-1", "Фиксировать скрытые работы на фото до закрытия"),
+                    item("apt-waterproof", "Акт скрытых работ на гидроизоляцию с фото пролива"),
+                    item("work-2", "Сверять этап с проектом и сметой"),
+                    item("work-4", "Подписывать акты по каждому этапу"),
+                    item("work-5", "Вести бюджет: план, факт и остаток"),
+                    item("apt-waste", "Вывоз мусора по правилам дома")
+                ]),
+                acceptance
+            ]
+        }
+    }
+}
+
 /// Кто определил тип: человек, голос, ответ при первом запуске или распознавание.
 enum ProjectKindSource: String, Codable, Sendable {
     case user, voice, onboarding, detected

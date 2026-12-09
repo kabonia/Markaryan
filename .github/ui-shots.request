@@ -3,6 +3,9 @@ walk-house-stair@14
 walk-house-well@14
 walk-house-window@14
 walk-house-garden@14
+walk-house-street@14
+walk-house-yard@14
+walk-house-facade@14
 walk-facade@12
 frames:walkgeo
 frames:passes

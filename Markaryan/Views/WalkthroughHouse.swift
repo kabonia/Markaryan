@@ -73,7 +73,10 @@ struct WalkHouse {
         return candidates[reaches.firstIndex(of: best) ?? 0]
     }
 
-    /// Другой этаж в сцене прогулки: комнаты с мебелью и потолками, без света; каждая — одной геометрией.
+    /// Другой этаж в сцене прогулки: комнаты с мебелью и потолками, без света. Архитектура комнаты (пол, плита, стены,
+    /// потолок, проёмы, стекло) — одной геометрией; каждый предмет (лестница с маршем и перилами, ковёр, банкетка),
+    /// ограждение проёма, вещи «обжитого дома» и светильники — отдельно, как в `ProStudioHouse.floorNode`. Сплющенная
+    /// целиком комната теряла мебель: в проём лестницы со второго этажа была видна пустая шахта без марша.
     /// Без главного потока: строится и в фоне (`WalkthroughStage.prebuild`).
     func shell(_ floor: Floor, offset: Double) -> SCNNode {
         let node = SCNNode()
@@ -83,16 +86,49 @@ struct WalkHouse {
             let body = floor.bodies.indices.contains(index) ? floor.bodies[index] : nil
             let built = Room3DBuilder.scene(plan: room.plan, proposal: room.plan.proposals.last, mode: .interior, walk: true, body: body,
                                             cuts: roomCuts[index] ?? RoomCuts(), livedIn: true)
-            let group = SCNNode()
-            for child in built.rootNode.childNodes where child.camera == nil && child.light == nil {
-                child.removeFromParentNode()
-                group.addChildNode(child)
-            }
-            group.enumerateHierarchy { child, _ in child.light = nil }
-            node.addChildNode(group.flattenedClone())
+            node.addChildNode(Self.shellRoom(built, name: "walkShell-\(floor.level)-\(index)"))
         }
         node.position.y = Float(offset)
         return node
+    }
+
+    /// Комната другого этажа: архитектура — одной геометрией, предметы — каждый своей (имена сохранены: по ним
+    /// находят марш и предметы в проверках), светильники комнаты — одной геометрией на комнату. Без света и камер.
+    static func shellRoom(_ built: SCNScene, name: String) -> SCNNode {
+        let room = SCNNode()
+        room.name = name
+        let architecture = SCNNode(), fixtures = SCNNode(), glass = SCNNode()
+        for child in built.rootNode.childNodes where child.camera == nil && child.light == nil {
+            child.removeFromParentNode()
+            child.enumerateHierarchy { item, _ in item.light = nil }
+            let childName = child.name ?? ""
+            if childName.hasPrefix("furniture-") || childName.hasPrefix("decor-") || childName == "stairRail" {
+                let flat = child.flattenedClone()
+                flat.name = childName
+                room.addChildNode(flat)
+            } else if childName == "lamp" {
+                fixtures.addChildNode(child)
+            } else if childName == "glass" {
+                glass.addChildNode(child)
+            } else {
+                architecture.addChildNode(child)
+            }
+        }
+        if !architecture.childNodes.isEmpty {
+            let flat = architecture.flattenedClone()
+            flat.name = "walkShellArchitecture"
+            room.addChildNode(flat)
+        }
+        // Светильники и стекло тени не отбрасывают: солнце входит в окна и ложится пятнами на пол.
+        for (group, groupName) in [(fixtures, "lamp"), (glass, "glass")] where !group.childNodes.isEmpty {
+            let flat = group.flattenedClone()
+            flat.name = groupName
+            flat.castsShadow = false
+            // Стекло — после непрозрачного, как стекло комнат (1000) и фасада (1001): сплющенная копия порядок теряет.
+            if groupName == "glass" { flat.renderingOrder = 1000 }
+            room.addChildNode(flat)
+        }
+        return room
     }
 
     /// Фасады всех этажей, плоские кровли и участок у входа первого этажа (nil — входа наружу нет).
@@ -159,7 +195,9 @@ extension WalkHouse {
     }
 
     /// Проверочная точка прогулки (скриншоты CI): door — у двери между комнатами, stair — у низа лестницы,
-    /// well — у проёма на втором этаже, window — перед самым широким окном, garden — в саду перед входом.
+    /// well — у проёма на втором этаже, window — перед самым широким окном, garden — в саду перед входом (за террасой,
+    /// дом целиком), street — у калитки лицом на улицу, yard — из угла участка, facade — перед фасадом (остановки
+    /// маршрута `WalkSite.pose`).
     func debugPose(_ name: String) -> (level: Int, pose: WalkPose)? {
         guard let ground = floors.first else { return nil }
         let map = ground.map
@@ -211,10 +249,22 @@ extension WalkHouse {
             if map.room(at: p) == nil { p = best.mid + best.n * 1.0 }
             return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(best.n * -1), pitch: -0.04))
         case "garden":
+            // За террасой и перголой, под открытым небом: в кадре газон, дом и консоль над входом, а не подшивка вблизи.
             guard let site = WalkSite(map: map) else { return nil }
-            let distance = min(4, max(1.5, site.frontReach - 0.6))
+            let distance = max(1.5, min(site.frontReach - 1.5, site.terraceDepth + WalkSite.wallThickness + 5.0))
             let p = site.center + site.out * distance
-            return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(site.out * -1), pitch: 0.05))
+            return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(site.out * -1), pitch: 0.10))
+        case "street":
+            // У калитки, лицом на улицу: тротуар, дорога, фонари, участки соседей, лес.
+            guard let site = WalkSite(map: map) else { return nil }
+            let p = site.gate - site.out * 1.0
+            return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(site.out), pitch: 0.02))
+        case "yard":
+            guard let site = WalkSite(map: map) else { return nil }
+            return (ground.level, site.pose(.yard, map: map))
+        case "facade":
+            guard let site = WalkSite(map: map) else { return nil }
+            return (ground.level, site.pose(.facade, map: map))
         default:
             return nil
         }
@@ -365,7 +415,8 @@ struct WalkHouseView: View {
 
 extension WalkHouseView {
     /// Прогулка по квартире или дому: этажей несколько — по всему дому (с этажа `level`), один — как раньше.
-    /// `debugStart` — проверочная точка для скриншотов: door, stair, well, window или garden (`WalkHouse.debugPose`).
+    /// `debugStart` — проверочная точка для скриншотов: door, stair, well, window, garden, street, yard или facade
+    /// (`WalkHouse.debugPose`).
     @MainActor @ViewBuilder static func any(_ apartment: Apartment, level: Int? = nil, debugStart: String? = nil) -> some View {
         if let house = WalkHouse(apartment: apartment) {
             WalkHouseView(house: house, title: apartment.name, level: level, start: debugStart.flatMap { house.debugPose($0) })

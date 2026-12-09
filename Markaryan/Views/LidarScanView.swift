@@ -387,7 +387,7 @@ struct LidarScanView: View {
 
     var body: some View {
         ZStack {
-            if LidarScanModel.supported { LidarARView(model: model).ignoresSafeArea() } else { Color(white: 0.2).ignoresSafeArea() }
+            if LidarScanModel.supported { LidarARView(model: model).ignoresSafeArea().hidesAssistantOrb() } else { Color(white: 0.2).ignoresSafeArea() }
             if model.phase == .intro {
                 intro.transition(.opacity)
             } else {

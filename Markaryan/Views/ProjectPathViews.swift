@@ -58,7 +58,7 @@ struct FeatureLauncher: ViewModifier {
                 }
             }
             .fullScreenCover(item: $live360) { walk in
-                if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkthroughView(apartment: walk.apartment) }
+                if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
             }
             .fullScreenCover(item: $studio) { walk in
                 if let plan = walk.plan {
@@ -99,7 +99,8 @@ struct FeatureLauncher: ViewModifier {
             } else {
                 store.tab = 2
             }
-        case "helper": HelperCenter.shared.isOpen = true
+        // «Помощник» в пути проекта — голосовой: открывается поверх и сразу слушает (текстовый — только в «Поддержке»).
+        case "helper": AssistantBus.shared.listen()
         case "apartment":
             if plan == nil { note = .needRoom } else { store.tab = 2 }
         case "roomDesign", "market", "roomMaterials":
@@ -643,7 +644,25 @@ struct ShowcaseThumb: View {
 }
 
 
-// MARK: - Поиск по приложению: функции, комнаты, расчёты, сметы и задачи — одной строкой.
+// MARK: - Поиск по приложению: объекты, комнаты, задачи, журнал, бюджет, расчёты, сметы и функции — одной строкой.
+
+/// Что открыть после выбора найденного в объекте (объект сначала становится текущим).
+private enum AppSearchDestination: Hashable { case tasks, diary, budget }
+
+/// Найденное в одном объекте: само объект (название, адрес), комнаты, задачи, записи журнала и статьи бюджета.
+private struct ObjectSearchHits: Identifiable {
+    let objectID: UUID?
+    let header: String
+    let name: String
+    let address: String
+    let objectMatch: Bool
+    let rooms: [FloorPlan]
+    let tasks: [ProjectTask]
+    let diary: [DiaryEntry]
+    let budget: [ProjectBudgetItem]
+    var id: String { objectID?.uuidString ?? "current" }
+    var isEmpty: Bool { !objectMatch && rooms.isEmpty && tasks.isEmpty && diary.isEmpty && budget.isEmpty }
+}
 
 struct AppSearchView: View {
     @EnvironmentObject private var store: AppStore
@@ -651,6 +670,7 @@ struct AppSearchView: View {
     @State private var query = ""
     @State private var open: ShowcaseItem?
     @State private var watch: ShowcaseStart?
+    @State private var destination: AppSearchDestination?
 
     private var needle: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
     private func hit(_ texts: String...) -> Bool {
@@ -659,26 +679,53 @@ struct AppSearchView: View {
 
     private var features: [ShowcaseItem] { ShowcaseItem.all.filter { hit($0.name, $0.why) } }
     private var calculators: [CalculationKind] { CalculationKind.allCases.filter { hit($0.title, $0.summary) } }
-    private var rooms: [FloorPlan] { needle.isEmpty ? [] : store.floorPlans.filter { hit($0.name) } }
     private var calculations: [SavedCalculation] { needle.isEmpty ? [] : store.calculations.filter { hit($0.kind.title, $0.object) } }
     private var estimates: [DocEstimateCenter.Saved] { needle.isEmpty ? [] : docs.saved.filter { hit($0.title, $0.city) } }
-    private var tasks: [ProjectTask] { needle.isEmpty ? [] : store.projectTasks.filter { hit($0.title, $0.notes) } }
-    private var empty: Bool { features.isEmpty && calculators.isEmpty && rooms.isEmpty && calculations.isEmpty && estimates.isEmpty && tasks.isEmpty }
+
+    /// Все объекты: открытый — первым и по живым данным, остальные — по сохранённым.
+    private var objectHits: [ObjectSearchHits] {
+        guard !needle.isEmpty else { return [] }
+        let active = store.activeProjectID
+        var result: [ObjectSearchHits] = []
+        if let current = hits(objectID: active, passport: store.passport, plans: store.floorPlans, tasks: store.projectTasks,
+                              diary: store.diary, budget: store.budgetItems) {
+            result.append(current)
+        }
+        for workspace in store.objects where workspace.id != active {
+            if let found = hits(objectID: workspace.id, passport: workspace.passport, plans: workspace.floorPlans, tasks: workspace.tasks,
+                                diary: workspace.diary, budget: workspace.budgetItems) {
+                result.append(found)
+            }
+        }
+        return result
+    }
+
+    private var empty: Bool { features.isEmpty && calculators.isEmpty && calculations.isEmpty && estimates.isEmpty && objectHits.isEmpty }
+
+    private func hits(objectID: UUID?, passport: ObjectPassport, plans: [FloorPlan], tasks: [ProjectTask],
+                      diary: [DiaryEntry], budget: [ProjectBudgetItem]) -> ObjectSearchHits? {
+        let loose = objectID == nil || objectID == AppStore.looseWorkID
+        let clean = passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = loose ? "Без объекта".tr : (clean.isEmpty ? "Мой объект".tr : clean)
+        let found = ObjectSearchHits(
+            objectID: objectID,
+            header: loose ? name : String(format: "В объекте «%@»".tr, name),
+            name: name,
+            address: passport.address,
+            objectMatch: !loose && hit(passport.name, passport.address),
+            rooms: Array(plans.filter { hit($0.name) }.prefix(30)),
+            tasks: Array(tasks.filter { hit($0.title, $0.notes, $0.assignee) }.prefix(30)),
+            diary: Array(diary.filter { hit($0.text) }.prefix(30)),
+            budget: Array(budget.filter { hit($0.title) }.prefix(30)))
+        return found.isEmpty ? nil : found
+    }
 
     var body: some View {
         List {
             if empty {
                 ContentUnavailableView.search(text: query)
             }
-            if !rooms.isEmpty {
-                Section("Комнаты") {
-                    ForEach(rooms) { plan in
-                        Button { store.tab = 2; store.planToOpen = plan.id } label: {
-                            row("square.split.bottomrightquarter", plan.name.tr, "\(CalculationEngine.format((plan.area * 10).rounded() / 10)) м²")
-                        }
-                    }
-                }
-            }
+            ForEach(objectHits) { found in objectSection(found) }
             if !estimates.isEmpty {
                 Section("Сметы") {
                     ForEach(estimates) { item in
@@ -693,16 +740,6 @@ struct AppSearchView: View {
                     ForEach(calculations) { item in
                         NavigationLink { SavedCalculationView(item: item) } label: {
                             row(item.kind.icon, item.kind.title.tr, "\(item.object) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
-                        }
-                    }
-                }
-            }
-            if !tasks.isEmpty {
-                Section("Задачи") {
-                    ForEach(tasks) { task in
-                        NavigationLink { ProjectTasksView() } label: {
-                            row(task.status == .done ? "checkmark.circle.fill" : "circle", task.title,
-                                task.dueDate.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
                         }
                     }
                 }
@@ -725,9 +762,57 @@ struct AppSearchView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Функция, комната, смета, задача"))
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Объект, комната, задача, функция"))
         .navigationTitle("Поиск").navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $destination) { target in
+            switch target {
+            case .tasks: ProjectTasksView()
+            case .diary: ConstructionDiaryView()
+            case .budget: ProjectBudgetTrackerView()
+            }
+        }
         .modifier(FeatureLauncher(open: $open, watch: $watch))
+    }
+
+    /// Секция одного объекта: сам объект, комнаты, задачи, журнал и бюджет.
+    private func objectSection(_ found: ObjectSearchHits) -> some View {
+        Section(found.header) {
+            if found.objectMatch {
+                Button { go(found.objectID) { store.tab = 3 } } label: {
+                    row("building.2.fill", found.name, found.address.isEmpty ? "Адрес не указан".tr : found.address)
+                }
+            }
+            ForEach(found.rooms) { plan in
+                Button { go(found.objectID) { store.tab = 2; store.planToOpen = plan.id } } label: {
+                    row("square.split.bottomrightquarter", plan.name.tr, Units.area(plan.area))
+                }
+            }
+            ForEach(found.tasks) { task in
+                Button { go(found.objectID) { destination = .tasks } } label: {
+                    row(task.status == .done ? "checkmark.circle.fill" : "circle", task.title.tr,
+                        [task.assignee, task.dueDate.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? ""]
+                            .filter { !$0.isEmpty }.joined(separator: " · "))
+                }
+            }
+            ForEach(found.diary) { entry in
+                Button { go(found.objectID) { destination = .diary } } label: {
+                    row("book.closed.fill", entry.text, entry.date.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
+            ForEach(found.budget) { item in
+                Button { go(found.objectID) { destination = .budget } } label: {
+                    row("rublesign.circle.fill", item.title.tr,
+                        item.planned > 0 ? String(format: "План %@".tr, CalculationEngine.money(item.planned)) : "")
+                }
+            }
+        }
+    }
+
+    /// Сначала сделать объект текущим (если он другой), затем открыть найденное.
+    private func go(_ objectID: UUID?, then action: () -> Void) {
+        Haptics.tap()
+        if let objectID, objectID != store.activeProjectID { store.selectProject(objectID) }
+        action()
     }
 
     private func row(_ icon: String, _ title: String, _ subtitle: String) -> some View {

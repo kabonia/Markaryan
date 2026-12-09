@@ -11,7 +11,11 @@
 | `POST /v1/ai/json` | Дизайн по планировке, счёт предметов по фото (JSON по схеме) |
 | `POST /v1/ai/image-edit` | Фотореализм по точной 3D‑модели: `engine` — `auto` (движки по порядку, при сбое следующий) или id движка |
 | `POST /v1/ai/image` | Картинка по описанию: те же движки, в резерве Kandinsky (GigaChat) или Alice AI ART (Яндекс) |
-| `GET /v1/ai/capabilities` | Что сейчас подключено + остаток лимитов |
+| `POST /v1/ai/assistant` | Голосовой помощник: живая фраза для озвучки + действия в приложении (только из присланных инструментов), что запомнить о человеке |
+| `POST /v1/ai/tts` | Озвучка ответа помощника живым голосом: звук mp3 (`X-TTS-Provider` — кто озвучил), ошибка — JSON |
+| `POST /v1/ai/scan-details` | Детали отделки по кадрам скана: короба, выступы, балки, перепады потолка, плинтусы, рейки, трубы, розетки… |
+| `POST /v1/ai/smeta` | Смета по документам (чертежи, спецификации, Excel, перечень работ): `quote: true` — бесплатная оценка позиций и цены, потом `POST /v1/ai/smeta/{id}/start` |
+| `GET /v1/ai/capabilities` | Что сейчас подключено (в т. ч. `assistant`, `tts`, `scanDetails`) + остаток лимитов |
 
 Если первый ИИ недоступен, сервер сам отвечает через следующий (порядок — `AI_PROVIDERS`).
 
@@ -51,9 +55,31 @@
 
 Логи: `docker compose logs -f ai`. Обновление: заменить файлы и `docker compose up -d --build`.
 
+## Голосовой помощник, озвучка и детали скана
+
+**`POST /v1/ai/assistant`** — приложение присылает `{text, history, memory, screen, tools, persona, language, requestKey?}` (до 1 000 знаков фразы, 12 реплик / 6 000 знаков разговора, 40 фактов / 3 000 знаков памяти, 4 000 знаков описания экрана, 90 инструментов / 14 000 знаков; больше — обрезается). Ответ: `{say, actions, remember, forget, expectReply, emotion}`. Помощник говорит как живой человек (короткие разговорные фразы, числа словами, без списков и эмодзи, род — по `persona.voice`, обращение — по `persona.address` и памяти), при неясной просьбе задаёт один уточняющий вопрос (`expectReply: true`), запоминает устойчивые факты о человеке (без чувствительных данных — сервер их ещё и отсеивает) и действует только через присланные инструменты: чужие имена и неописанные аргументы сервер отбрасывает, значения приводит к строке, числу или да/нет по типу из описания (`"number — …"`, `"int — …"`, `"bool — …"`). Модели — `OPENROUTER_ASSISTANT_MODELS` (по умолчанию — модели помощника `OPENROUTER_HELPER_MODELS`), размышление — `OPENROUTER_ASSISTANT_EFFORT` (по умолчанию `low`, общий `OPENROUTER_EFFORT` на помощника не действует), срок ответа — `ASSISTANT_TIMEOUT_MS` (20 с). Цена — как у помощника: общая с ним бесплатная квота дня (`BILLING_HELPER_FREE`), потом 1 кредит (или по размеру задачи); без оплаты — `LIMIT_ASSISTANT` (400) в день. Сбой — JSON‑ошибка, приложение разбирает команду само.
+
+**`POST /v1/ai/tts`** — `{text (до 700 знаков), voice: female|male, emotion?: neutral|good|sorry|excited, speed? (0,8–1,3), language}` → байты `audio/mpeg` (у моделей Gemini — `audio/wav`), заголовки `X-TTS-Provider` (`openrouter` / `yandex`) и `X-TTS-Cache` (`hit` / `miss`). Провайдеры по порядку `TTS_PROVIDERS` (`openrouter,yandex`):
+- OpenRouter (`/audio/speech`, тот же ключ): модели `OPENROUTER_TTS_MODELS` по очереди — сначала разговорная модель ElevenLabs (живая интонация, русский; интонация `emotion` — тегом в тексте, `TTS_AUDIO_TAGS=0` — выключить), запасная — дешевле, с русскими голосами по языку. Голоса по умолчанию — женский и мужской на каждое семейство моделей; свои — `OPENROUTER_TTS_VOICE_FEMALE` / `OPENROUTER_TTS_VOICE_MALE` (через запятую `модель=голос` или `семейство=голос`, например `elevenlabs=matilda`). Ключ не подошёл или кончились деньги — остальные модели OpenRouter не пробуются, сразу следующий провайдер.
+- Yandex SpeechKit (API v3, `utteranceSynthesis`, MP3): тот же `YANDEX_API_KEY` и `YANDEX_FOLDER_ID`; сервисному аккаунту нужна роль **`ai.speechkit-tts.user`**. Голоса: женский `alena` (роль `good`), мужской `filipp` — `YANDEX_TTS_VOICE_FEMALE`, `YANDEX_TTS_ROLE_FEMALE`, `YANDEX_TTS_VOICE_MALE`, `YANDEX_TTS_ROLE_MALE`, адрес — `YANDEX_TTS_BASE`. Английский — голос `john`; испанского и китайского у SpeechKit нет.
+
+Готовый звук лежит в кэше `DATA_DIR/tts-cache` (ключ — sha256 от текста, голоса, интонации, скорости и языка, без провайдера и без установки): не больше `TTS_CACHE_MAX_MB` (300) и `TTS_CACHE_DAYS` (30 дней), давно не звучавшие фразы удаляются первыми. Кредиты за озвучку не списываются; новая фраза тратит `LIMIT_TTS` (300 в день, своя защита от зацикливания `LIMIT_TTS_PER_MINUTE` = 60 в минуту), фраза из кэша — нет. Расход пишется в `data/costs.log` (вид `tts`, по цене за знак — оценка). Срок попытки и всей озвучки — `TTS_ATTEMPT_MS` (9 с) и `TTS_DEADLINE_MS` (13 с): приложение ждёт 15 с и потом говорит голосом iPhone.
+
+**`POST /v1/ai/scan-details`** — `{frames: [{id, image (base64 JPEG до 450 КБ), hint?}] (1–12), room: {name, ceilingHeight, walls}, language}` → `{items: [{frame, kind, title, note?, count, lengthM?, widthM?, heightM?, depthM?, box? [x0,y0,x1,y1] в долях кадра, confidence}]}`; `kind` — как `PlanFeature.Kind` в приложении (`box`, `protrusion`, `ledge`, `niche`, `beam`, `crossbar`, `ceilingLevel`, `ceilingBox`, `cornice`, `arch`, `transom`, `windowSill`, `step`, `podium`, `threshold`, `skirting`, `molding`, `rail`, `cornerProfile`, `panelJoint`, `tileLedge`, `pipe`, `riser`, `radiator`, `radiatorBox`, `vent`, `socket`, `lightSwitch`, `spotlight`, `lamp`, `curtainRail`, `pilasterTrim`, `other`). Отвечает обычная цепочка моделей зрения (`OPENROUTER_MODELS`, среднее размышление, строгая схема), срок — `SCAN_DETAILS_TIMEOUT_MS` (150 с). Цена — как у разбора фото (`vision`: по размеру задачи — число кадров и модель; в пакете — единица «разбор фото»); без оплаты — `LIMIT_SCAN_DETAILS` (80) в день — приложение шлёт кадры пачками по ходу скана, до 4 запросов на комнату. Кадры не сохраняются.
+
+## Смета по документам: цена по позициям, а не по листам
+
+На листе может быть 10 позиций, а может быть 100, поэтому новые сборки платят за содержание документов, а не за число листов.
+
+1. **`POST /v1/ai/smeta`** с `quote: true` (и теми же `{title, city, docs, text, options}`) — ничего не списывается. Сервер сортирует листы: таблицы с текстовым слоем, Excel и перечни считаются по строкам бесплатно; титул, содержание и ведомость чертежей узнаются по тексту; остальные листы — дешёвая модель зрения `SMETA_TRIAGE_MODEL` (Haiku 5.5, по `SMETA_TRIAGE_PAGES` = 4 листа за вызов, ≈ $0,0004 за лист — за счёт сервера). Ответ — задание в состоянии `quote`; `GET /v1/ai/smeta/{id}` или `…/wait` возвращает `quoted` с `quote: {positions, pages, usefulPages, skippedPages, drawingPages, tablePages, sheets, credits, max, minutes, pack?}`: `credits` — «около», `max` — «не больше» (≈ +30 %), `pack.credits` — доплата кредитами, если смету покрывает пакет. Оценок в день — `LIMIT_SMETA_QUOTE` (30). Документы ждут «Запустить» 24 часа (`DATA_DIR/smeta-inputs`), повторно их не присылают.
+2. **`POST /v1/ai/smeta/{id}/start`** — списывается оценка (`units: {v2, credits, cap: max, pages: листы с объёмами, sheets, positions}`), смета идёт с уже отсортированными листами. Итог — по факту с наценкой +100 %: дешевле — разница возвращается, дороже — доплата только до `max`. Повтор запроса не списывает второй раз. Пакет «до 10 листов» считает только листы с объёмами (текст — каждые 6 000 знаков); листы сверх пакета — их долей цены этой сметы.
+3. Старые сборки (без `quote`) — как раньше: цена по листам, задание стартует сразу, но считает тот же новый конвейер (сортировка листов — внутри платного задания).
+
+Конвейер: листы без объёмов не читаются; чертежи — один сильный чтец `SMETA_READER_MODELS[0]` (Gemini 4 Carbon, `SMETA_READER_EFFORT` high, сканы таблиц — `SMETA_TABLE_EFFORT` medium) по 2 листа; второй, независимый чтец `SMETA_READER_MODELS[1]` (GPT‑6.2 Sol) — только спорные листы (`SMETA_SECOND_READ`: `doubtful` — где размер принят, оценён или чтение не удалось; `all` — каждый лист; `off`); таблицы с текстовым слоем, Excel и перечни — текстом `SMETA_TEXT_MODEL` (Sonnet 5.5, `SMETA_TEXT_EFFORT` low, до `SMETA_TEXT_ROWS` = 120 строк за вызов). Главный сметчик (`SMETA_MERGE_MODEL` Opus с чертежами, `SMETA_MERGE_TEXT_MODEL` без них) получает компактную таблицу «чтение A / чтение B» и возвращает только правки (дубли, объёмы, лишние строки) — код применяет их сам. Нормы расхода по работе хранятся `SMETA_NORMS_DAYS` (60) дней в `DATA_DIR/smeta-norms.json`. Цены рынка — `SMETA_PRICE_MODEL` с веб‑поиском (кэш 7 дней, не найденные пачкой — повтор парами); техника и рейсы — один раз после аудита. Ценовой аудитор смотрит только строки, отмеченные правилами (нет цены или ссылки, разброс больше чем втрое, цена в 10 раз от соседних строк той же единицы, кг/т), и крупнейшие строки до 80 % суммы (не больше `SMETA_VERIFY_TOP` = 60). Расход каждой сметы и оценка до запуска пишутся в `data/costs.log` (`kind: smeta`, `est` — оценка, `usd` — факт; `kind: smetaQuote` — сортировка листов): по ним уточняются константы `SMETA_USD` в `src/pricing.js`.
+
 ## Ключи
 - **GigaChat**: developers.sber.ru → проект GigaChat API → «Ключ авторизации» (Authorization key). Для ИП/компании выберите scope `GIGACHAT_API_B2B` или `GIGACHAT_API_CORP`.
-- **YandexGPT**: console.yandex.cloud → каталог (его ID = `YANDEX_FOLDER_ID`) → сервисный аккаунт с ролями `ai.languageModels.user` и `ai.imageGeneration.user` → «Создать API‑ключ».
+- **YandexGPT**: console.yandex.cloud → каталог (его ID = `YANDEX_FOLDER_ID`) → сервисный аккаунт с ролями `ai.languageModels.user` и `ai.imageGeneration.user` (для озвучки помощника через SpeechKit — ещё `ai.speechkit-tts.user`) → «Создать API‑ключ».
 
 ## Проверка кода
 `npm test` — тесты с имитацией OpenRouter, GigaChat и Yandex (без реальных ключей).
@@ -106,17 +132,31 @@ Caddy предела на тело запроса по умолчанию не �
 3. Выполните `node scripts/build-price-book.js market-observations/<город>.csv`. Получится `market-prices/<город>.json`: медиана, диапазон P25–P75, число предложений. Выбросы отсекаются по межквартильному размаху, дубли одной ссылки и предложения старше 120 дней не учитываются.
 
 ## Подрядчики-партнёры
-После каждой сметы приложение показывает до трёх партнёров города (если в городе никого нет, то партнёров региона): `GET /v1/partners?city=&region=&category=`.
-Категории: `house`, `gazebo`, `metal` (полные сметы), `foundation`, `walls`, `roof`, `finishing`, `outdoor` (калькуляторы) или `all`.
+После смет и в «Вызвать мастера» приложение показывает до трёх партнёров города (если в городе никого нет, то партнёров региона): `GET /v1/partners?city=&region=&category=&trade=`.
+Категории: `house`, `gazebo`, `metal` (полные сметы), `foundation`, `walls`, `roof`, `finishing`, `outdoor` (калькуляторы), `windows`, `doors` (окна и двери проекта) или `all`. «Вызвать мастера» берёт категорию по специальности.
+`trade` необязателен: специальность из приложения (`tiler`, `electrician`, `plumber`, `windows`… — `Trade` в `Markaryan/Core/Craftsmen.swift`). Партнёр без `trades` подходит под любую специальность.
+Сначала идут партнёры с большим `priority`, при равном приоритете порядок случайный.
 
 Список партнёров задаётся целиком (ключ — `PARTNERS_ADMIN_KEY` в `.env`):
 ```
 curl -X PUT https://ваш-домен/v1/admin/partners -H "x-admin-key: КЛЮЧ" -d '{"partners":[
- {"id":"beton-yug","name":"Бетон-Юг","description":"Фундаменты и монолит","cities":["Сочи"],"categories":["house","foundation"],
-  "phone":"+7 900 000-00-00","whatsapp":"79000000000","site":"beton-yug.ru","rating":4.8,"priority":1,
-  "advertiser":"ООО «Бетон-Юг»","erid":""}]}'
+ {"id":"beton-yug","name":"Бетон-Юг","description":"Фундаменты и монолит","cities":["Сочи"],"regions":["Краснодарский край"],
+  "categories":["house","foundation"],"trades":["concrete","mason"],
+  "phone":"+7 900 000-00-00","telegram":"beton_yug","whatsapp":"79000000000","site":"beton-yug.ru",
+  "rating":4.8,"ratingSource":"Яндекс Карты","priority":1,
+  "paid":true,"advertiser":"ООО «Бетон-Юг»","inn":"<ИНН рекламодателя>","erid":"<erid из ОРД>"},
+ {"id":"plitka-petrov","name":"Плиточник Пётр","cities":["Сочи"],"categories":["finishing"],"trades":["tiler"],
+  "phone":"+7 900 000-00-01","paid":false}]}'
 ```
-`GET /v1/admin/partners` с тем же ключом возвращает список и статистику по дням: показы и нажатия «WhatsApp», «Позвонить», «Сайт».
+Поля:
+- `id` (строчная латиница, цифры, дефис, 2–40 знаков) и `name` обязательны, плюс хотя бы одно из `cities` или `regions`. `active: false` скрывает партнёра без удаления.
+- `paid` — `true` или `false`, по умолчанию `true`. Платное размещение — это реклама (38‑ФЗ «О рекламе», ст. 18.1): нужны `advertiser` и `erid` — токен, который выдаёт ОРД (оператор рекламных данных). Вместо `<erid из ОРД>` впишите настоящий токен: без `advertiser` или с пустым `erid` сервер не примет список, а платный партнёр без erid не показывается. В карточке приложение пишет «Реклама», рекламодателя, его ИНН (`inn`) и erid.
+- `paid: false` — бесплатная запись (своя проверенная бригада), без пометки «Реклама»; `advertiser` и `erid` не нужны.
+- `phone` — «Позвонить» и SMS; `telegram` — имя (`beton_yug`, `@beton_yug`) или ссылка `t.me/…`; `whatsapp` — номер, в приложении это запасной способ с пометкой «может не открыться»; `site` — адрес сайта.
+- `rating` показывается только вместе с `ratingSource` — откуда оценка («Яндекс Карты», «2ГИС»). Без источника звезды нет.
+- `categories` и `trades` — пустые или отсутствуют, значит «подходит под всё»; `all` в списке — то же самое.
+
+`GET /v1/admin/partners` с тем же ключом возвращает список и статистику по дням. Приложение присылает события `POST /v1/partners/<id>/events` с `{"type":"…"}`: `view` — показ карточки, `click_phone` — «Позвонить», `click_sms` — SMS, `click_telegram` — Telegram, `click_whatsapp` — WhatsApp, `click_site` — «Сайт».
 
 ## Подарок разработчикам
 Разработчики и тестировщики получают разовый подарок кредитов — при открытии приложения (`GET /v1/billing/me`),
@@ -132,9 +172,12 @@ curl -X PUT https://ваш-домен/v1/admin/partners -H "x-admin-key: КЛЮ�
 Настройки в `.env` (или `/etc/artstroy-ai.env`), после правки — перезапуск сервера:
 - `DEV_GIFT` — `on` (по умолчанию: список и TestFlight), `list` — только по списку, `off` — выключить;
 - `DEV_INSTALL_IDS` — номера установок или аккаунтов через запятую;
-- `DEV_GIFT_CREDITS` — сколько кредитов (по умолчанию 500);
-- `DEV_GIFT_REF` — метка раздачи (по умолчанию `dev-500-1`); новая метка, например `dev-500-2`, — ещё по подарку всем разработчикам;
-- `DEV_GIFT_MAX` (50) и `DEV_GIFT_PER_IP` (5) — лимиты подарков TestFlight на раздачу и на адрес (на список не действуют).
+- `DEV_GIFT_CREDITS` — сколько кредитов (по умолчанию 1000);
+- `DEV_GIFT_REF` — метка раздачи (по умолчанию `testers-1000-2026-12`); новая метка, например `testers-1000-2027-01`, — ещё по подарку всем разработчикам;
+- `DEV_GIFT_MAX` (200) и `DEV_GIFT_PER_IP` (5) — лимиты подарков TestFlight на раздачу и на адрес (на список не действуют).
+- `FREE_REDRAWS` (on) — перерисовки кадра после проверки геометрии на iPhone (ключ «…:a2», «…:a3» после оплаченного
+  «…:a1») за счёт сервера: цена рендера на экране — только кадры. Цена кадра — по обычной инструкции (≈ 6 000 знаков,
+  3 образца): Nano Banana Pro 2K — 4 кредита. `FREE_REDRAWS_PER_DAY` (120) — потолок бесплатных перерисовок на установку.
 
 ## Ежедневное обновление цен
 Каждый день в 05:00 МСК таймер `artstroy-prices.timer` запускает `scripts/collect-prices.mjs`:

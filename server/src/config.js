@@ -19,6 +19,16 @@ export const config = {
   openrouter: {
     /** Cheap, fast model(s) for the in-app helper: quick answers, hints, photos. */
     helperModels: (env.OPENROUTER_HELPER_MODELS || 'anthropic/claude-haiku-5.5').split(',').map((s) => s.trim()).filter(Boolean),
+    /** Голосовой помощник (/v1/ai/assistant): быстрые модели, по умолчанию — те же, что у помощника. */
+    assistantModels: (env.OPENROUTER_ASSISTANT_MODELS || env.OPENROUTER_HELPER_MODELS || 'anthropic/claude-haiku-5.5').split(',').map((s) => s.trim()).filter(Boolean),
+    /** Размышление голосового помощника: low — быстро (ответ голосом ждут); не зависит от OPENROUTER_EFFORT. */
+    assistantEffort: (env.OPENROUTER_ASSISTANT_EFFORT || 'low').trim().toLowerCase(),
+    /**
+     * Озвучка ответов помощника (/v1/ai/tts через OpenRouter): модели по порядку, первая отвечает, при сбое — следующая.
+     * Сначала разговорная модель ElevenLabs (живая интонация, русский), запасная — дешевле, с русскими голосами.
+     */
+    ttsModels: (env.OPENROUTER_TTS_MODELS || 'elevenlabs/eleven-v3-conversational,microsoft/mai-voice-2.1-flash')
+      .split(',').map((s) => s.trim()).filter(Boolean),
     apiKey: env.OPENROUTER_API_KEY || '',
     base: (env.OPENROUTER_BASE || 'https://openrouter.ai/api/v1').trim().replace(/\/$/, ''),
     models: (env.OPENROUTER_MODELS || 'anthropic/claude-opus-5.5,openai/gpt-6.2-astra,google/gemini-4-carbon')
@@ -92,6 +102,26 @@ export const config = {
     artModel: env.YANDEX_ART_MODEL || 'aliceai-image-art-3.0',
     bases: (env.YANDEX_BASE || 'https://ai.api.cloud.yandex.net/v1,https://llm.api.cloud.yandex.net/v1')
       .split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
+    /** SpeechKit (озвучка помощника, API v3): тот же ключ и каталог; сервисному аккаунту нужна роль ai.speechkit-tts.user. */
+    tts: {
+      base: (env.YANDEX_TTS_BASE || 'https://tts.api.cloud.yandex.net').trim().replace(/\/$/, ''),
+      female: env.YANDEX_TTS_VOICE_FEMALE || 'alena',
+      femaleRole: env.YANDEX_TTS_ROLE_FEMALE ?? 'good',
+      male: env.YANDEX_TTS_VOICE_MALE || 'filipp',
+      maleRole: env.YANDEX_TTS_ROLE_MALE ?? '',
+    },
+  },
+
+  /** Озвучка ответов голосового помощника (/v1/ai/tts). */
+  tts: {
+    /** Порядок: первый настроенный отвечает, при сбое — следующий. */
+    providers: (env.TTS_PROVIDERS || 'openrouter,yandex').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+    /** Срок одной попытки и всей озвучки (приложение ждёт 15 с, потом говорит голосом iPhone). */
+    attemptMs: int('TTS_ATTEMPT_MS', 9_000),
+    deadlineMs: int('TTS_DEADLINE_MS', 13_000),
+    /** Кэш готовых фраз на диске (DATA_DIR/tts-cache): не больше стольких МБ и дней, старые — первыми. */
+    cacheMaxMB: int('TTS_CACHE_MAX_MB', 300),
+    cacheDays: int('TTS_CACHE_DAYS', 30),
   },
 
   /** Optional direct picture engines (without OpenRouter). Addresses can point to a proxy abroad. */
@@ -126,6 +156,16 @@ export const config = {
     finish: int('LIMIT_FINISH', 60),
     image: int('LIMIT_IMAGE', 15),
     smeta: int('LIMIT_SMETA', 12),
+    /** «Считаем позиции…» перед сметой по документам: бесплатных оценок в день на установку (расход ИИ — наш, ≈ 0,3 ₽ за лист). */
+    smetaQuote: int('LIMIT_SMETA_QUOTE', 30),
+    /** Голосовой помощник: вопросов в день без оплаты (бесплатная квота и цена — как у помощника, см. billing.js). */
+    assistant: int('LIMIT_ASSISTANT', 400),
+    /** Озвучка ответов помощника: фраз в день (кредиты не списываются; повтор фразы из кэша лимит не тратит). */
+    tts: int('LIMIT_TTS', 300),
+    /** Озвучка — своя защита от зацикливания в минуту (фраза за фразой), не общий LIMIT_PER_MINUTE. */
+    ttsPerMinute: int('LIMIT_TTS_PER_MINUTE', 60),
+    /** Разбор деталей отделки по кадрам скана (короба, балки, плинтусы…): разборов в день без оплаты. */
+    scanDetails: int('LIMIT_SCAN_DETAILS', 80),
     ipMultiplier: int('LIMIT_IP_MULTIPLIER', 4),
     /** Requests per minute per installation, all kinds together. */
     perMinute: int('LIMIT_PER_MINUTE', 20),

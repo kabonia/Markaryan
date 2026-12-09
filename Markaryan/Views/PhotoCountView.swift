@@ -168,6 +168,10 @@ struct PhotoCountView: View {
     @State private var shareBundle: ShareBundle?
     @State private var error: String?
     @ObservedObject private var billing = BillingCenter.shared
+    /// Фото из галереи с замечаниями (PhotoQuality) ждут ответа, прежде чем уйти на платный счёт.
+    @State private var pending: [UIImage] = []
+    @State private var pendingReport: PhotoQuality.Report?
+    @State private var checkingPhotos = false
 
     private var material: CountMaterial { session.material }
     private var count: Int { session.total }
@@ -239,6 +243,7 @@ struct PhotoCountView: View {
                         PaidNote(kind: "vision")
                     }
                 }
+                qualityBanner
 
                 Toggle(isOn: $session.autoDetect.animation(.snappy)) { Label("ИИ сам определит, что на фото", systemImage: "sparkles") }
                     .foregroundStyle(Theme.ink).tint(Theme.accent).padding(14).softCard(radius: 18)
@@ -283,11 +288,69 @@ struct PhotoCountView: View {
         .onChange(of: items) { _, selected in
             guard !selected.isEmpty else { return }
             Task {
+                var images: [UIImage] = []
                 for item in selected {
-                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { session.add(image, store: store) }
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let image = PhotoQuality.downsample(data) ?? UIImage(data: data) { images.append(image) }
                 }
                 items = []
+                await admit(images)
             }
+        }
+    }
+
+    // MARK: Photo check before the paid count
+
+    /// Предупреждение о фото из галереи: «Переснять», «Осветлить» (тёмные), «Всё равно продолжить».
+    private var qualityBanner: some View {
+        let retake: () -> Void = {
+            withAnimation(.snappy) { pending = []; pendingReport = nil }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) { showLiveCamera = true }
+        }
+        return PhotoQualityBanner(report: pendingReport, checking: checkingPhotos, onRetake: retake,
+                                  onBrighten: { brightenPending() }, onContinue: { continuePending() })
+    }
+
+    /// Хорошие фото сразу считаются; с замечаниями — ждут ответа на предупреждение.
+    private func admit(_ images: [UIImage]) async {
+        guard !images.isEmpty else { return }
+        checkingPhotos = true
+        var doubtful: [UIImage] = []
+        var report: PhotoQuality.Report?
+        for image in images {
+            let found = await PhotoQuality.assess(image)
+            if found.hasIssues {
+                doubtful.append(image)
+                report = report.map { $0.merged(with: found) } ?? found
+            } else {
+                session.add(image, store: store)
+            }
+        }
+        checkingPhotos = false
+        guard let report else { return }
+        withAnimation(.snappy) {
+            pending += doubtful
+            pendingReport = pendingReport.map { $0.merged(with: report) } ?? report
+        }
+    }
+
+    private func continuePending() {
+        let images = pending
+        withAnimation(.snappy) { pending = []; pendingReport = nil }
+        for image in images { session.add(image, store: store) }
+    }
+
+    private func brightenPending() {
+        let images = pending
+        guard !images.isEmpty, !checkingPhotos else { return }
+        Haptics.tap()
+        withAnimation(.snappy) { pending = []; pendingReport = nil }
+        checkingPhotos = true
+        Task {
+            var lighter: [UIImage] = []
+            for image in images { lighter.append(await PhotoQuality.brightened(image)) }
+            await admit(lighter)
+            checkingPhotos = false
         }
     }
 
@@ -473,7 +536,7 @@ struct LiveCountCameraView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if camera.authorized {
-                CameraPreview(session: camera.session).ignoresSafeArea()
+                CameraPreview(session: camera.session).ignoresSafeArea().hidesAssistantOrb()
             } else if camera.denied {
                 VStack(spacing: 14) {
                     Text("Нет доступа к камере").font(.title3.bold()).foregroundStyle(.white)

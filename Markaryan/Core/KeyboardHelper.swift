@@ -36,8 +36,9 @@ enum KeyboardHelper {
 
     private static func doneBar() -> UIView {
         let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-        let done = UIBarButtonItem(title: "Готово", style: .done, target: nil, action: nil)
-        done.primaryAction = UIAction(title: "Готово") { _ in KeyboardHelper.dismiss() }
+        let title = "Готово".tr
+        let done = UIBarButtonItem(title: title, style: .done, target: nil, action: nil)
+        done.primaryAction = UIAction(title: title) { _ in KeyboardHelper.dismiss() }
         done.tintColor = UIColor(Theme.orange)
         bar.items = [UIBarButtonItem(systemItem: .flexibleSpace), done]
         bar.sizeToFit()

@@ -24,7 +24,375 @@ struct PlanSegment: Codable, Identifiable {
     var height: Double
     /// Metres from the floor to the bottom of a window or door, as the scan measured it; nil — unknown (window sill 0.85).
     var elevation: Double? = nil
+    /// Тип окна (только у `.window`): профиль, стеклопакет, створки, комплектация. nil — тип не выбран: окно не идёт в смету.
+    var window: WindowSpec? = nil
+    /// Тип двери (только у `.door`, проём без полотна типа не имеет). nil — тип не выбран: дверь не идёт в смету.
+    var door: DoorSpec? = nil
     var length: Double { start.distance(to: end) }
+}
+
+extension PlanSegment {
+    /// Мягкое чтение: старые планы — без типов; тип окна или двери, который не читается (испорчен или из новой версии),
+    /// пропадает, а сам проём и весь план остаются.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        kind = try c.decode(Kind.self, forKey: .kind)
+        start = try c.decode(PlanPoint.self, forKey: .start)
+        end = try c.decode(PlanPoint.self, forKey: .end)
+        height = try c.decode(Double.self, forKey: .height)
+        elevation = try c.decodeIfPresent(Double.self, forKey: .elevation)
+        window = (try? c.decodeIfPresent(WindowSpec.self, forKey: .window)) ?? nil
+        door = (try? c.decodeIfPresent(DoorSpec.self, forKey: .door)) ?? nil
+    }
+
+    /// Окно в пол (французское, панорамное, балконный витраж): низ ниже 10 см. Подоконника у него нет, плинтус под ним не идёт.
+    var isFloorWindow: Bool { kind == .window && (elevation ?? 0.85) < 0.1 }
+    /// Дверь с полотном (не проём без двери): её считают штуками и ставят.
+    var isDoorLeaf: Bool { kind == .door }
+}
+
+// MARK: - Типы окон и дверей (хранятся в самом проёме плана)
+
+/// Профиль окна.
+enum WindowProfile: String, Codable, CaseIterable, Identifiable {
+    case pvc, aluminiumWarm, aluminiumCold, wood, woodAluminium, steel
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .pvc: return "ПВХ (металлопластик)"
+        case .aluminiumWarm: return "Тёплый алюминий"
+        case .aluminiumCold: return "Холодный алюминий"
+        case .wood: return "Дерево (евробрус)"
+        case .woodAluminium: return "Дерево‑алюминий"
+        case .steel: return "Сталь"
+        }
+    }
+    /// Стеклопакеты, которые этот профиль держит: холодный алюминий — одинарное стекло или тонкий однокамерный,
+    /// тёплые профили — от однокамерного.
+    var glazings: [WindowGlazing] {
+        switch self {
+        case .aluminiumCold: return [.single, .double]
+        case .steel: return WindowGlazing.allCases
+        case .pvc, .aluminiumWarm, .wood, .woodAluminium: return [.double, .doubleEnergy, .triple]
+        }
+    }
+    /// Обычный выбор для этого профиля: холодный алюминий — одинарное стекло, остальные — двухкамерный.
+    var typicalGlazing: WindowGlazing { self == .aluminiumCold ? .single : .triple }
+    /// Тяжёлый или дорогой в монтаже профиль: ставится по ставке крупного окна.
+    var isHeavy: Bool {
+        switch self {
+        case .aluminiumWarm, .wood, .woodAluminium, .steel: return true
+        case .pvc, .aluminiumCold: return false
+        }
+    }
+    /// English for render prompts.
+    var renderNoun: String {
+        switch self {
+        case .pvc: return "PVC"
+        case .aluminiumWarm: return "slim thermally broken aluminium"
+        case .aluminiumCold: return "slim aluminium"
+        case .wood: return "laminated timber"
+        case .woodAluminium: return "timber-aluminium"
+        case .steel: return "slim steel"
+        }
+    }
+}
+
+/// Остекление. Как принято в России: «однокамерный» — два стекла, «двухкамерный» — три.
+enum WindowGlazing: String, Codable, CaseIterable, Identifiable {
+    case single, double, doubleEnergy, triple
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .single: return "Одинарное стекло"
+        case .double: return "Однокамерный стеклопакет"
+        case .doubleEnergy: return "Однокамерный энергосберегающий"
+        case .triple: return "Двухкамерный стеклопакет"
+        }
+    }
+    /// Сопротивление теплопередаче, м²·°С/Вт (та же шкала, что в энергоаудите дома).
+    var rValue: Double {
+        switch self {
+        case .single: return 0.18
+        case .double: return 0.38
+        case .doubleEnergy: return 0.59
+        case .triple: return 0.55
+        }
+    }
+    var renderNoun: String {
+        switch self {
+        case .single: return "single glazing"
+        case .double: return "double glazing"
+        case .doubleEnergy: return "energy-saving double glazing"
+        case .triple: return "triple glazing"
+        }
+    }
+    /// Нужное окну R по ГСОП города: 0,00005 · ГСОП + 0,3 — как в энергоаудите дома (Москва ≈ 0,53, Сочи ≈ 0,36).
+    static func requiredR(gsop: Double) -> Double { 0.00005 * max(0, gsop) + 0.3 }
+}
+
+/// Створка окна.
+enum WindowSash: String, Codable, CaseIterable, Identifiable {
+    case fixed, turn, tiltTurn, tilt, slide
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .fixed: return "Глухая"
+        case .turn: return "Поворотная"
+        case .tiltTurn: return "Поворотно‑откидная"
+        case .tilt: return "Откидная (фрамуга)"
+        case .slide: return "Раздвижная"
+        }
+    }
+    /// Открывается (нужны фурнитура, сетка).
+    var opens: Bool { self != .fixed }
+    var renderNoun: String {
+        switch self {
+        case .fixed: return "fixed"
+        case .turn: return "side-hung"
+        case .tiltTurn: return "tilt-turn"
+        case .tilt: return "top-hung transom"
+        case .slide: return "sliding"
+        }
+    }
+}
+
+/// Тип окна: профиль, остекление, створки слева направо и комплектация.
+struct WindowSpec: Codable, Hashable {
+    var profile: WindowProfile = .pvc
+    var glazing: WindowGlazing = .double
+    /// Створки слева направо (вид из комнаты).
+    var sashes: [WindowSash] = [.fixed, .tiltTurn]
+    /// Цвет снаружи: свободный текст или RAL («антрацит», «RAL 7016»); nil — белый.
+    var colorOutside: String? = nil
+    /// Подоконник (у окна в пол его нет).
+    var sill: Bool = true
+    /// Откосы изнутри.
+    var slopes: Bool = true
+    /// Отлив снаружи.
+    var ebb: Bool = true
+    /// Москитные сетки на открывающиеся створки.
+    var mosquitoNet: Bool = false
+
+    /// Сколько створок открывается.
+    var openingSashes: Int { sashes.filter(\.opens).count }
+
+    /// Цвет снаружи не белый: у ПВХ это ламинация.
+    var isColoredOutside: Bool { Self.colorWord(colorOutside) != "white" }
+
+    /// Ширина одной створки окна шириной `windowWidth` (створки делят окно поровну), м.
+    func sashWidth(windowWidth: Double) -> Double { max(0, windowWidth) / Double(max(1, sashes.count)) }
+
+    /// Открывающаяся створка шире 90 см — тяжёлая, провисает: стоит разделить импостом.
+    func hasHeavySash(windowWidth: Double) -> Bool {
+        let swings = sashes.contains { $0 == .turn || $0 == .tiltTurn || $0 == .tilt }
+        return swings && sashWidth(windowWidth: windowWidth) > 0.9
+    }
+
+    /// Стеклопакет держит тепло для климата с этим ГСОП (допуск 5 %, как в энергоаудите дома).
+    func isWarmEnough(gsop: Double) -> Bool { glazing.rValue >= WindowGlazing.requiredR(gsop: gsop) * 0.95 }
+
+    /// Обычная раскладка створок по ширине окна: до 0,9 м — одна открывается; до 1,8 — глухая и открывающаяся;
+    /// до 2,7 — три, крайние открываются; шире — четыре. Раздвижные — все створки раздвижные, по 0,8–1,2 м.
+    static func typicalSashes(width: Double, opener: WindowSash = .tiltTurn) -> [WindowSash] {
+        if opener == .slide {
+            return Array(repeating: .slide, count: min(6, max(2, Int((width / 1.0).rounded()))))
+        }
+        let open = opener == .fixed ? WindowSash.tiltTurn : opener
+        if width <= 0.9 { return [open] }
+        if width <= 1.8 { return [.fixed, open] }
+        if width <= 2.7 { return [open, .fixed, open] }
+        return [open, .fixed, .fixed, open]
+    }
+
+    /// English phrase for render prompts, e.g. "white PVC frames, triple glazing, 2 sashes (fixed, tilt-turn)".
+    var renderPhrase: String {
+        let outside = Self.colorWord(colorOutside)
+        // У ПВХ цвет — ламинация снаружи, изнутри рама белая; алюминий, сталь и дерево окрашены целиком.
+        let frames = profile == .pvc
+            ? "white PVC frames" + (outside == "white" ? "" : " (\(outside) laminated outside)")
+            : "\(outside) \(profile.renderNoun) frames"
+        let list = sashes.isEmpty ? [WindowSash.fixed] : sashes
+        let sashText = list.count == 1
+            ? "\(list[0].renderNoun) sash"
+            : "\(list.count) sashes (\(list.map(\.renderNoun).joined(separator: ", ")))"
+        return "\(frames), \(glazing.renderNoun), \(sashText)"
+    }
+
+    /// Цвет из свободного текста — по-английски для рендера; "white", если не указан.
+    static func colorWord(_ text: String?) -> String {
+        let value = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = value.lowercased()
+        guard !lower.isEmpty else { return "white" }
+        let table: [(keys: [String], word: String)] = [
+            (["антрац", "7016", "anthracite"], "anthracite grey"),
+            (["черн", "чёрн", "9005", "black"], "black"),
+            (["бел", "9016", "9003", "9010", "white"], "white"),
+            (["сер", "7040", "grey", "gray"], "grey"),
+            (["золот", "дуб", "oak"], "golden oak"),
+            (["орех", "walnut"], "walnut"),
+            (["коричн", "8017", "8019", "brown"], "brown"),
+            (["крем", "слонов", "9001", "cream"], "cream"),
+            (["бронз", "bronze"], "bronze"),
+        ]
+        if let match = table.first(where: { row in row.keys.contains { lower.contains($0) } }) { return match.word }
+        return "\(value)-coloured"
+    }
+}
+
+extension WindowSpec {
+    /// Мягкое чтение: поле, которого нет или которое не читается, получает значение по умолчанию; незнакомая створка — глухая.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback }
+        profile = value(.profile, WindowProfile.pvc)
+        glazing = value(.glazing, WindowGlazing.double)
+        let names: [String]? = (try? c.decodeIfPresent([String].self, forKey: .sashes)) ?? nil
+        sashes = names.map { list in list.map { WindowSash(rawValue: $0) ?? .fixed } } ?? [.fixed, .tiltTurn]
+        colorOutside = (try? c.decodeIfPresent(String.self, forKey: .colorOutside)) ?? nil
+        sill = value(.sill, true)
+        slopes = value(.slopes, true)
+        ebb = value(.ebb, true)
+        mosquitoNet = value(.mosquitoNet, false)
+    }
+}
+
+/// Вид двери.
+enum DoorKind: String, Codable, CaseIterable, Identifiable {
+    case interior, entrance, balcony, sliding, pocket
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .interior: return "Межкомнатная"
+        case .entrance: return "Входная"
+        case .balcony: return "Балконная"
+        case .sliding: return "Раздвижная"
+        case .pocket: return "Пенал (в стену)"
+        }
+    }
+    /// Материалы, из которых такие двери делают (первый — обычный выбор).
+    var materials: [DoorMaterial] {
+        switch self {
+        case .interior: return [.ecoVeneer, .laminate, .enamel, .veneer, .solidWood, .glass, .pvc, .aluminium]
+        case .sliding: return [.ecoVeneer, .laminate, .enamel, .veneer, .solidWood, .glass, .aluminium]
+        case .pocket: return [.ecoVeneer, .laminate, .enamel, .veneer, .solidWood, .glass]
+        case .entrance: return [.steel, .laminate, .ecoVeneer, .enamel, .veneer, .steelThermo, .pvc, .aluminium, .solidWood]
+        case .balcony: return [.pvc, .aluminium, .solidWood]
+        }
+    }
+    var defaultMaterial: DoorMaterial { materials.first ?? .ecoVeneer }
+    /// Полотно в коробке на петлях (у раздвижной и пенала — на роликах).
+    var isInteriorFamily: Bool { self == .interior || self == .sliding || self == .pocket }
+}
+
+/// Материал полотна (у входной — отделка панели или вся дверь).
+enum DoorMaterial: String, Codable, CaseIterable, Identifiable {
+    case laminate, ecoVeneer, veneer, solidWood, enamel, glass, steel, steelThermo, pvc, aluminium
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .laminate: return "Ламинат"
+        case .ecoVeneer: return "Экошпон"
+        case .veneer: return "Шпон"
+        case .solidWood: return "Массив"
+        case .enamel: return "Эмаль"
+        case .glass: return "Стекло"
+        case .steel: return "Металл"
+        case .steelThermo: return "Металл с терморазрывом"
+        case .pvc: return "ПВХ"
+        case .aluminium: return "Алюминий"
+        }
+    }
+    var renderNoun: String {
+        switch self {
+        case .laminate: return "laminated leaf"
+        case .ecoVeneer: return "eco-veneer leaf"
+        case .veneer: return "natural wood veneer leaf"
+        case .solidWood: return "solid wood leaf"
+        case .enamel: return "smooth painted enamel leaf"
+        case .glass: return "frameless tempered glass leaf"
+        case .steel: return "steel leaf"
+        case .steelThermo: return "thermally broken steel leaf"
+        case .pvc: return "white PVC frame with glass"
+        case .aluminium: return "aluminium frame with glass"
+        }
+    }
+}
+
+/// Тип двери: вид, материал, створки, открывание и комплектация.
+struct DoorSpec: Codable, Hashable {
+    var kind: DoorKind = .interior
+    var material: DoorMaterial = .ecoVeneer
+    /// Створки: 1 или 2.
+    var leaves: Int = 1
+    /// Открывается наружу (из комнаты).
+    var opensOut: Bool = false
+    var threshold: Bool = false
+    /// Доборы, см: насколько стена толще коробки; nil — без доборов.
+    var extensionCm: Double? = nil
+    /// Наличники с двух сторон (у входной — наличник и откосы изнутри).
+    var trimBothSides: Bool = true
+
+    /// Доборы считают планками по 100 мм шириной и 2070 мм длиной: две стойки и верх; шире 10 см — по две планки на место.
+    var extensionPlanks: Int {
+        guard let centimetres = extensionCm, centimetres.isFinite, centimetres > 0.4 else { return 0 }
+        return 3 * max(1, Int((centimetres / 10 - 1e-9).rounded(.up)))
+    }
+
+    /// Ширина полотна под проём (коробка 25–30 мм с каждой стороны и монтажные зазоры): 600/700/800/900 мм;
+    /// nil — проём нестандартный (полотно на заказ или расширение проёма).
+    static func suggestedLeafMM(openingMM: Int) -> Int? {
+        let free = openingMM - 75
+        // Уже 665 мм не встаёт даже полотно 600 с коробкой — такой проём нестандартный, как и шире 1015 мм.
+        guard free <= 940 else { return nil }
+        return [600, 700, 800, 900].last { $0 <= free + 10 }
+    }
+
+    /// Доборы для стены толщиной `wallThickness` м: стена минус коробка 70 мм, см, с округлением вверх; nil — не нужны.
+    static func suggestedExtensionCm(wallThickness: Double) -> Double? {
+        guard wallThickness.isFinite else { return nil }
+        let extra = wallThickness * 100 - 7
+        guard extra > 0.5 else { return nil }
+        // 0,29 м · 100 = 28,999…: без допуска шум округления даёт лишний сантиметр.
+        return (extra - 1e-6).rounded(.up)
+    }
+
+    /// English phrase for render prompts, e.g. "interior swing door, eco-veneer leaf, casings on both sides".
+    var renderPhrase: String {
+        let double = leaves >= 2 ? "double-leaf " : ""
+        var parts: [String]
+        switch kind {
+        case .interior: parts = ["\(double)interior swing door", material.renderNoun]
+        case .entrance: parts = ["\(double)entrance door", material.renderNoun]
+        case .balcony: parts = ["glazed \(double)balcony door", material.renderNoun]
+        case .sliding: parts = ["\(double)sliding door on a wall-mounted track", material.renderNoun]
+        case .pocket: parts = ["\(double)pocket door sliding into the wall", material.renderNoun]
+        }
+        if kind != .balcony { parts.append(trimBothSides ? "casings on both sides" : "casing on one side") }
+        if threshold { parts.append("with a threshold") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+extension DoorSpec {
+    /// Мягкое чтение, как у `WindowSpec`.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback }
+        kind = value(.kind, DoorKind.interior)
+        material = value(.material, DoorMaterial.ecoVeneer)
+        leaves = max(1, min(2, value(.leaves, 1)))
+        opensOut = value(.opensOut, false)
+        threshold = value(.threshold, false)
+        extensionCm = (try? c.decodeIfPresent(Double.self, forKey: .extensionCm)) ?? nil
+        trimBothSides = value(.trimBothSides, true)
+    }
 }
 
 /// Maps the room's own plan coordinates to the scan (apartment) coordinates:

@@ -15,6 +15,8 @@ struct CreditsHistoryView: View {
     @State private var archive: [PaidArchiveItem] = []
     @State private var openFile: MyFiles.Item?
     @State private var openSmeta: String?
+    /// Операция помощника поддержки — открыть его чат прямо отсюда (Профиль на iPhone — лист, второй лист сверху не откроется из корня).
+    @State private var showSupportChat = false
     @State private var openArchived: PaidArchiveItem?
     @State private var deleting: PaidArchiveItem?
     /// Для снимков экрана: строки без сервера.
@@ -42,6 +44,7 @@ struct CreditsHistoryView: View {
         .fullScreenCover(item: $openFile) { item in MyFileViewer(item: item) }
         .fullScreenCover(item: $openArchived) { item in PaidArchiveViewer(item: item) }
         .navigationDestination(item: $openSmeta) { id in DocEstimateResultLoader(id: id) }
+        .sheet(isPresented: $showSupportChat) { SupportAssistantView() }
         .confirmationDialog("Удалить навсегда?", isPresented: deleteBinding, titleVisibility: .visible) {
             Button("Удалить навсегда", role: .destructive) { deleteArchived() }
         } message: {
@@ -203,11 +206,7 @@ struct CreditsHistoryView: View {
         case .smeta(let id):
             if DocEstimateCenter.shared.result(id) != nil { openSmeta = id; return }
         case .helper:
-            store.tab = 0
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                HelperCenter.shared.open()
-            }
+            showSupportChat = true
             return
         case .tab(let tab):
             store.tab = tab

@@ -195,8 +195,11 @@ struct WalkStopsBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                Text("Перейти:").font(.caption.weight(.semibold)).foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                // На подложке, как остановки: белый текст с тенью терялся на светлом полу.
+                Text("Перейти:").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .glassSurface(in: Capsule())
                 ForEach(stops) { stop in
                     let here = stop == .inside ? !model.outside : false
                     Button { Haptics.tap(); model.travel(to: stop) } label: {

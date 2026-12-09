@@ -45,6 +45,12 @@ struct BillingMe: Decodable {
         var priceEstimate25: Int?
         var gpu: GPU?
         var netRubPerCredit: Double?
+        /// Перерисовки после проверки геометрии — за счёт сервера (с 09.12): цена задачи — только её кадры.
+        var redrawsFree: Bool?
+        /// Смета по документам — по числу позиций, а не по листам (сервер с 09.12): «от» — короткий перечень работ;
+        /// перед запуском сервер считает позиции и показывает цену (`smetaQuote`).
+        var smetaFrom: Int?
+        var smetaQuote: Bool?
     }
     var pricing: Pricing?
 }
@@ -283,7 +289,7 @@ struct BillingView: View {
                 Text("\(billing.me?.credits ?? 0)").font(.system(size: 46, weight: .heavy)).tracking(-1.2).foregroundStyle(.white).monospacedDigit()
                     .contentTransition(.numericText(value: Double(billing.me?.credits ?? 0)))
                     .animation(.snappy, value: billing.me?.credits)
-                Text("кредитов").font(.headline).foregroundStyle(.white.opacity(0.85))
+                Text(CreditsText.word(billing.me?.credits ?? 0)).font(.headline).foregroundStyle(.white.opacity(0.85))
             }
             Text("1 кредит ≈ \(billing.money(1, exact: true)) · на балансе \(billing.money(billing.me?.credits ?? 0))")
                 .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
@@ -525,7 +531,7 @@ struct BillingView: View {
                         GradientIconTile(item.icon, palette: IconPalette.cycle(BillingView.functions.firstIndex { $0.title == item.title } ?? 0), size: 34)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(item.note.tr).font(.caption2).foregroundStyle(Theme.muted)
+                            Text((item.key == "smeta" && billing.smetaByContent ? "по числу позиций, цена — до запуска" : item.note).tr).font(.caption2).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 6)
                         CreditTag(credits: credits)
@@ -549,6 +555,13 @@ struct BillingView: View {
 struct BalanceChip: View {
     @ObservedObject private var billing = BillingCenter.shared
 
+    /// «Баланс: 21 кредит. Пополнить» — русские формы по числу; на других языках — ключ каталога.
+    private var balanceLabel: String {
+        let credits = billing.me?.credits ?? 0
+        if AppLanguage.isRussian { return "Баланс: " + CreditsText.count(credits) + ". Пополнить" }
+        return String(format: "Баланс: %lld кредитов. Пополнить".tr, credits)
+    }
+
     var body: some View {
         HStack(spacing: 7) {
             CreditCoin(size: 24)
@@ -566,7 +579,7 @@ struct BalanceChip: View {
         .background(Theme.panel, in: Capsule())
         .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Баланс: \(billing.me?.credits ?? 0) кредитов. Пополнить")
+        .accessibilityLabel(balanceLabel)
         .task { if billing.me == nil { await billing.refresh() } }
     }
 }
@@ -599,6 +612,8 @@ extension BillingCenter {
             case "vision": if let c = p.vision { return c }
             case "chat": if let c = p.chat { return c }
             case "priceEstimate25": if let c = p.priceEstimate25 { return c }
+            case "smeta": if let c = p.smetaFrom { return c }
+            case "smetaPage": if p.smetaQuote == true { return nil }
             default: break
             }
         }
@@ -608,6 +623,9 @@ extension BillingCenter {
 
     /// Цена считается по размеру задачи и сверяется по факту (сервер с 04.12).
     var sizeBased: Bool { me?.pricing != nil }
+
+    /// Смета по документам — по числу позиций: перед запуском сервер считает позиции и показывает цену.
+    var smetaByContent: Bool { me?.pricing?.smetaQuote == true }
 
     /// Кадр в этом разрешении (4K — панорама 360°) движком, который рисует на сервере первым.
     func frameCredits(resolution: String = "2K", engine: String? = nil) -> Int? {
@@ -621,6 +639,20 @@ extension BillingCenter {
 
     /// Сколько бесплатно в день (nil — квоты нет).
     func freePerDay(_ kind: String) -> Int? { me?.freePerDay?[kind] }
+}
+
+/// «1 кредит», «3 кредита», «5 кредитов» — русские формы по числу; на других языках — «%lld кредитов» из каталога.
+enum CreditsText {
+    static func count(_ n: Int) -> String {
+        if AppLanguage.isRussian { return "\(n) " + ShoppingText.plural(n, "кредит", "кредита", "кредитов") }
+        return n == 1 ? "1 " + "кредит".tr : String(format: "%lld кредитов".tr, n)
+    }
+
+    /// Только слово под числом баланса: «кредит», «кредита», «кредитов».
+    static func word(_ n: Int) -> String {
+        if AppLanguage.isRussian { return ShoppingText.plural(n, "кредит", "кредита", "кредитов") }
+        return (n == 1 ? "кредит" : "кредитов").tr
+    }
 }
 
 /// Значок цены: золотая монета, число кредитов и сумма в деньгах.
@@ -640,7 +672,7 @@ struct CreditTag: View {
             if showMoney { Text(billing.money(credits)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(credits) кредитов, \(billing.money(credits))")
+        .accessibilityLabel(CreditsText.count(credits) + ", " + billing.money(credits))
     }
 }
 
@@ -667,9 +699,9 @@ struct ProductBadge: View {
             if item.grants != nil {
                 Label("ПАКЕТ · не сгорает", systemImage: "shippingbox.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.orange)
             } else if item.plan != nil {
-                Label("ПОДПИСКА · \(item.credits) кредитов в месяц", systemImage: "crown.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.gold)
+                Label(String(format: "ПОДПИСКА · %@ в месяц".tr, CreditsText.count(item.credits)), systemImage: "crown.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.gold)
             } else {
-                HStack(spacing: 4) { CreditCoin(size: 12, shine: false); Text("\(item.credits) КРЕДИТОВ").font(.caption2.weight(.bold)).foregroundStyle(Theme.gold) }
+                HStack(spacing: 4) { CreditCoin(size: 12, shine: false); Text(CreditsText.count(item.credits).uppercased()).font(.caption2.weight(.bold)).foregroundStyle(Theme.gold) }
             }
         }
     }
@@ -684,7 +716,7 @@ struct PaidNote: View {
             HStack(spacing: 6) { Text("Из пакета").font(.caption).foregroundStyle(Theme.muted); PackTag(count: packs) }
         } else if let credits = billing.credits(for: kind) {
             HStack(spacing: 6) {
-                Text(billing.isEstimate(kind) ? (kind == "priceEstimate25" ? "До" : "Около") : "Стоит").font(.caption).foregroundStyle(Theme.muted)
+                Text(billing.isEstimate(kind) ? (kind == "priceEstimate25" ? "До" : kind == "smeta" && billing.smetaByContent ? "От" : "Около") : "Стоит").font(.caption).foregroundStyle(Theme.muted)
                 CreditTag(credits: credits)
             }
         }

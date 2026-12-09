@@ -220,7 +220,10 @@ enum CineParallax {
     /// Опорный кадр для проекции: картинка, точная глубина (м от глаза, как SketchPasses.depth), поза и угол по горизонтали;
     /// `exposure` — экспозиция его эскиза (SketchPasses.exposure, EV): с ней тонируются места, которых не видит ни один кадр.
     /// `sketchWidth` — ширина эскиза в пикселях, с которого снята глубина (тексель глубины i — пиксель эскиза
-    /// i·sketchWidth/depth.width, см. SketchPasses.depth); nil — ширина самой картинки.
+    /// i·sketchWidth/depth.width, см. SketchPasses.depth); nil — ширина самой картинки. Лучше всего — глубина во весь
+    /// кадр (SketchPasses.fullDepth): тогда силуэты полок, книг и косяков проецируются без «ступенек».
+    /// `interior` — кадр снят изнутри (стёкла в эскизе спрятаны). Снаружи стекло фасада уже есть в самом кадре:
+    /// поверх такой проекции проектор свой тон стекла не кладёт (иначе стекло вышло бы двойным).
     struct Source {
         let id: Int
         let image: UIImage
@@ -229,6 +232,7 @@ enum CineParallax {
         let fov: Double
         var exposure: Float? = nil
         var sketchWidth: Int? = nil
+        var interior: Bool = true
     }
 
     /// Что снимать: кадры тура (путь камеры), их опорные кадры (по времени) и где взять каждый опорный кадр.
@@ -251,6 +255,8 @@ enum CineParallax {
         let exposure: Float?
         /// Где в текселе глубины лежит его значение, доля текселя (0,25 у глубины половинного размера, 0,5 — во весь кадр).
         let depthOffset: Float
+        /// Кадр снят изнутри (Source.interior).
+        let interior: Bool
     }
 
     private static let letters = ["A", "B", "C", "D"]
@@ -271,6 +277,15 @@ enum CineParallax {
     /// Экспозиция и белая точка камеры прогулки — для мест без опорного кадра, если у кадров нет своей экспозиции.
     private let baseExposure: Float
     private let whitePoint: Float
+    /// Стёкла окон и дверей проектора (чистое стекло ClearGlass поверх проекции).
+    private var glassNodes: [SCNNode] = []
+    /// Опорный кадр момента снят снаружи — стекло уже в его картинке, своё не кладётся.
+    private var keyHasGlass = false
+
+    /// Рисовать ли стёкла (проверка CI сравнивает проекцию без стекла с 3D без стекла, а пропускание — отдельно).
+    var showsGlass = true {
+        didSet { updateGlass() }
+    }
 
     /// Сцена проектора — из сцены прогулки (дизайн включён, как в эскизах опорных кадров).
     init(stage: WalkthroughStage, device: MTLDevice) {
@@ -289,6 +304,7 @@ enum CineParallax {
         scene.lightingEnvironment.intensity = stage.scene.lightingEnvironment.intensity
 
         var made: [SCNMaterial] = []
+        var panes: [SCNNode] = []
         let roots = stage.sketchRoots
         for root in roots {
             let copy = root.clone()
@@ -302,7 +318,7 @@ enum CineParallax {
                 if node.opacity <= 0.01 { node.isHidden = true } else { node.opacity = 1 }
                 guard let original = node.geometry else { return }
                 // Стекло не проецируется: глубина опорного кадра смотрит сквозь него — вид наружу ложится на сам двор,
-                // с честным параллаксом, а не плоской картинкой на стекле. Поверх проекции — едва заметный освещённый
+                // с честным параллаксом, а не плоской картинкой на стекле. Поверх проекции — едва заметный неосвещённый
                 // тон стекла (без опорного кадра): окно читается стеклом, а отражения ламп из кадров не «запекаются» во двор.
                 if SketchClass.of(RenderSketch.semantic(node)) == .glass {
                     guard let glass = original.copy() as? SCNGeometry else { node.geometry = nil; return }
@@ -312,6 +328,7 @@ enum CineParallax {
                     node.geometry = glass
                     node.castsShadow = false
                     node.renderingOrder = 100
+                    if !node.isHidden { panes.append(node) }
                     return
                 }
                 // Чего нет в проходе глубины (полностью прозрачное или не пишущее цвет), того нет и у проектора.
@@ -360,6 +377,7 @@ enum CineParallax {
         sky.castsShadow = false
         scene.rootNode.addChildNode(sky)
         materials = made
+        glassNodes = panes
         set(NSNumber(value: whitePoint), "cineWhite")
 
         // Свет прогулки (солнце, общий, светильники комнат) — копиями: им освещены места, которых не видно ни с одного кадра.
@@ -401,6 +419,14 @@ enum CineParallax {
 
     /// Сколько материалов одето проекцией (для проверки CI).
     var materialCount: Int { materials.count }
+
+    /// Сколько стёкол у проектора (для проверки CI).
+    var glassCount: Int { glassNodes.count }
+
+    private func updateGlass() {
+        let hidden = !showsGlass || keyHasGlass
+        for node in glassNodes where node.isHidden != hidden { node.isHidden = hidden }
+    }
 
     /// Шейдер проекции и пустые опорные кадры; `sky` — материал сферы неба (без опорного кадра пиксель пропускается).
     private static func dress(_ m: SCNMaterial, sky: Bool) {
@@ -455,6 +481,13 @@ enum CineParallax {
         if value != mixValue {
             set(NSNumber(value: value), "mixAB")
             mixValue = value
+        }
+        // Стекло — по кадру, который сейчас главный: снят снаружи — стекло фасада уже в его картинке.
+        let main = value < 0.5 ? (bound[0] ?? bound[1]) : (bound[1] ?? bound[0])
+        let outside = main.flatMap { cache[$0] }.map { !$0.interior } ?? false
+        if outside != keyHasGlass {
+            keyHasGlass = outside
+            updateGlass()
         }
         // Места без опорного кадра — с экспозицией кадров вокруг момента (A и B — по доле B), как их эскизы.
         let a = bound[0].flatMap { cache[$0]?.exposure }, b = bound[1].flatMap { cache[$0]?.exposure }
@@ -602,7 +635,7 @@ enum CineParallax {
         let offset = Float(min(0.5, max(0, 0.5 * Double(max(1, item.depth.width)) / sketchWidth)))
         return Slot(image: SCNMaterialProperty(contents: made.image), depth: SCNMaterialProperty(contents: made.depth),
                     viewProjection: Self.viewProjection(item.pose, fov: item.fov, aspect: aspect), eye: Self.eye(item.pose),
-                    exposure: item.exposure, depthOffset: offset)
+                    exposure: item.exposure, depthOffset: offset, interior: item.interior)
     }
 
     /// Текстуры опорного кадра: картинка sRGB и глубина r32Float (готовые текстуры Metal можно передавать между потоками).
@@ -615,10 +648,48 @@ enum CineParallax {
         // Глубина кодируется до Live360.maxDepth (64 м): всё дальше читается как ≈ 64 м. Такая «насыщенная» глубина —
         // это даль (газон, сосны, улица, холмы за окном), а не стена на 64 м: считаем её открытой, как небо.
         let far = Live360.maxDepth * 0.99
-        let values = item.depth.values.map { $0 >= far ? Float.infinity : $0 }
+        let values = silhouettes(item.depth.values.map { $0 >= far ? Float.infinity : $0 }, width: item.depth.width, height: item.depth.height)
         guard let image = texture(item.image, device: device),
               let depth = Live360.depthTexture(values, width: item.depth.width, height: item.depth.height, device: device) else { return nil }
         return Textures(image: image, depth: depth)
+    }
+
+    /// Метка силуэта в знаке глубины: пиксель, у которого хоть один из 8 соседей — другая поверхность (скачок больше
+    /// max(5 см, 3 %) или небо рядом с предметом), хранится как −d. В кадре со сглаживанием такой пиксель — смесь
+    /// переднего плана и фона; шейдер берёт его в краевой выборке с малым весом (без «гребёнки» и обрывков косяка).
+    /// Небо и даль (бесконечность) не метятся. Чистая работа с массивом — на любом потоке.
+    nonisolated static func silhouettes(_ depth: [Float], width: Int, height: Int) -> [Float] {
+        guard width > 0, height > 0, depth.count >= width * height else { return depth }
+        var out = depth
+        func jump(_ a: Float, _ b: Float) -> Bool {
+            guard b.isFinite else { return true }
+            return abs(a - b) > max(0.05, 0.03 * min(a, b))
+        }
+        depth.withUnsafeBufferPointer { src in
+            out.withUnsafeMutableBufferPointer { dst in
+                for y in 0..<height {
+                    let y0 = max(0, y - 1), y1 = min(height - 1, y + 1)
+                    for x in 0..<width {
+                        let i = y * width + x
+                        let d = src[i]
+                        guard d.isFinite, d > 0 else { continue }
+                        let x0 = max(0, x - 1), x1 = min(width - 1, x + 1)
+                        var edge = false
+                        var yy = y0
+                        while !edge && yy <= y1 {
+                            var xx = x0
+                            while xx <= x1 {
+                                if (xx != x || yy != y) && jump(d, src[yy * width + xx]) { edge = true; break }
+                                xx += 1
+                            }
+                            yy += 1
+                        }
+                        if edge { dst[i] = -d }
+                    }
+                }
+            }
+        }
+        return out
     }
 
     private func bind(_ letter: String, _ slot: Slot) {
@@ -681,14 +752,19 @@ enum CineParallax {
     // MARK: Шейдер
 
     /// Пиксель берёт цвет опорного кадра, если виден из его камеры. Проверка видимости — по точной глубине кадра:
-    /// - тексель глубины — ближайший к точке с поправкой на то, где в нём лежит значение (`dof`: 0,25 текселя у глубины
-    ///   половинного размера — она берёт левый верхний пиксель блока 2×2), без сдвига глубины относительно картинки;
+    /// - тексель глубины — ближайший к точке с поправкой на то, где в нём лежит значение (`dof`: 0,5 у глубины во весь
+    ///   кадр, 0,25 у глубины половинного размера — она берёт левый верхний пиксель блока 2×2);
     /// - допуск — в метрах по наклону самой поверхности, как её видит кадр (производные считаются до любых ветвлений):
-    ///   пол под скользящим углом получает свой допуск, а подушка на подушке или стул у стола — нет;
-    /// - окно 3×3 текселя находит края (силуэты и заслонения): чистая точка берёт сглаженный цвет картинки, точка у края —
-    ///   только пиксель своего же текселя (без смешивания через силуэт) и лишь когда чистой нет ни в одном кадре.
-    /// Порядок: A и B чистые — смесь по `mixAB` со сходом у краёв кадра (без швов); один из них — он (у края кадра плавно
-    /// уходит к C/D или к 3D); затем C/D; затем краевые точки A/B, потом C/D; небо без кадра пропускается. Места, которых
+    ///   пол под скользящим углом получает свой допуск, а подушка на подушке или стул у стола — нет; у близких к камере
+    ///   приёмников (стол, поднос) допуск не больше 1–3 см — точки за низким бортиком не «видны» сквозь него;
+    /// - окно глубины находит края (силуэты и заслонения): у глубины во весь кадр — ровно те 2×2 пикселя, из которых
+    ///   складывается сглаженный цвет картинки, у половинной — 3×3 текселя. Чистая точка берёт сглаженный цвет картинки;
+    ///   точка у края — сглаживание только по тем из 4 пикселей картинки вокруг неё, что лежат на её же поверхности
+    ///   (пиксели‑силуэты со смесью переднего плана и фона — с весом 0,15, метка в знаке глубины), и лишь когда чистой
+    ///   нет ни в одном кадре.
+    /// Порядок: A и B чистые — смесь по `mixAB`, где ближе по направлению луча к камере видео кадр весит больше (параллакс
+    /// близких предметов не двоится), со сходом у краёв кадра (без швов); один из них — он (у края кадра плавно уходит
+    /// к C/D или к 3D); затем C/D; затем краевые точки A/B, потом C/D; небо без кадра пропускается. Места, которых
     /// не видит ни один опорный кадр, — освещённый 3D‑цвет с экспозицией эскиза (cineEV) и той же кривой тона с белой
     /// точкой (cineWhite), что у HDR‑камеры эскиза: без пересвеченных «пятен 3D» рядом с кадрами ИИ.
     static let shader: String = {
@@ -699,15 +775,17 @@ enum CineParallax {
         var body = """
         #pragma body
         float3 cineWorld = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz;
+        float3 cineCam = scn_frame.inverseViewTransform[3].xyz;
+        float3 cineRay = normalize(cineWorld - cineCam);
         constexpr sampler cineLinear(coord::normalized, filter::linear, address::clamp_to_edge);
         constexpr sampler cineNearest(coord::normalized, filter::nearest, address::clamp_to_edge);
 
         """
         // На букву: uv и расстояние до глаза кадра и их производные — до ветвлений; slope — на сколько метров меняется
-        // расстояние поверхности от кадра за один тексель глубины; spans — окно 3×3 пересекает силуэт или заслонение
-        // (разброс больше, чем у самой поверхности на этом наклоне).
+        // расстояние поверхности от кадра за один тексель глубины; spans — окно глубины пересекает силуэт или заслонение
+        // (разброс больше, чем у самой поверхности на этом наклоне); cineAng — угол между лучом кадра и лучом видео.
         // Небо/даль в глубине — бесконечность; она сразу зажимается до 1e6 м: шейдеры Metal собираются с fast math,
-        // где isinf и арифметика с inf/NaN не определены.
+        // где isinf и арифметика с inf/NaN не определены. Знак глубины — метка силуэта (см. `silhouettes`).
         for letter in letters {
             let L = letter
             body += """
@@ -723,6 +801,7 @@ enum CineParallax {
             float2 cineG\(L) = abs(cineDet\(L)) > 1e-14
                 ? float2(cineUy\(L).y * cineDx\(L) - cineUx\(L).y * cineDy\(L), cineUx\(L).x * cineDy\(L) - cineUy\(L).x * cineDx\(L)) / cineDet\(L)
                 : float2(0.0);
+            float cineAng\(L) = acos(clamp(dot(normalize(cineWorld - eye\(L)), cineRay), -1.0, 1.0));
             float4 cineGot\(L) = float4(0.0);
             float cineEdge\(L) = 0.0;
             if (use\(L) > 0.5 && cineClip\(L).w > 0.01) {
@@ -730,34 +809,52 @@ enum CineParallax {
                 float inside = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
                 if (inside > 0.0) {
                     float2 ds = float2(float(dep\(L).get_width()), float(dep\(L).get_height()));
+                    float2 isz = float2(float(img\(L).get_width()), float(img\(L).get_height()));
                     float off = dof\(L);
                     int2 last = int2(ds) - 1;
+                    int2 ilast = int2(isz) - 1;
+                    bool full = off > 0.375;
                     int2 c = clamp(int2(floor(uv * ds - off + 0.5)), int2(0), last);
+                    int2 base = full ? int2(floor(uv * ds - off)) : c - int2(1);
+                    int span = full ? 2 : 3;
                     float slope = abs(cineG\(L).x) / ds.x + abs(cineG\(L).y) / ds.y;
                     float bias = min(0.005 + 0.75 * slope + 0.002 * cineDist\(L), 0.02 + 0.08 * cineDist\(L));
+                    if (cineDist\(L) < 2.0) { bias = min(bias, 0.01 + 0.01 * cineDist\(L)); }
+                    float dCen = min(abs(dep\(L).sample(cineNearest, (float2(c) + 0.5) / ds).r), 1e6);
                     float dMin = 1e9;
                     float dMax = 0.0;
-                    float dCen = 1e9;
-                    float miss = 1e9;
-                    int2 hit = c;
-                    for (int j = -1; j <= 1; j++) {
-                        for (int i = -1; i <= 1; i++) {
-                            int2 t = clamp(c + int2(i, j), int2(0), last);
-                            float d = min(dep\(L).sample(cineNearest, (float2(t) + 0.5) / ds).r, 1e6);
+                    for (int j = 0; j < span; j++) {
+                        for (int i = 0; i < span; i++) {
+                            int2 t = clamp(base + int2(i, j), int2(0), last);
+                            float d = min(abs(dep\(L).sample(cineNearest, (float2(t) + 0.5) / ds).r), 1e6);
                             dMin = min(dMin, d);
                             dMax = max(dMax, d);
-                            if (i == 0 && j == 0) { dCen = d; }
-                            float e = (d >= 1e6 && cineSky > 0.5) ? 0.0 : abs(cineDist\(L) - d);
-                            if (e < miss) { miss = e; hit = t; }
                         }
                     }
                     bool spans = dMax - dMin > dMin * 0.02 + 0.02 + min(2.5 * slope, 0.1 * cineDist\(L));
                     if (!spans && cineDist\(L) <= dCen + bias) {
                         cineGot\(L) = float4(img\(L).sample(cineLinear, uv).rgb, 1.0);
                         cineEdge\(L) = smoothstep(0.0, 0.035, inside);
-                    } else if (spans && miss <= bias) {
-                        cineGot\(L) = float4(img\(L).sample(cineNearest, (float2(hit) + off) / ds).rgb, 0.5);
-                        cineEdge\(L) = smoothstep(0.0, 0.035, inside);
+                    } else if (spans) {
+                        float2 p = uv * isz - 0.5;
+                        int2 p0 = int2(floor(p));
+                        float2 f = p - float2(p0);
+                        float4 acc = float4(0.0);
+                        for (int k = 0; k < 4; k++) {
+                            int2 o = int2(k & 1, k >> 1);
+                            int2 q = clamp(p0 + o, int2(0), ilast);
+                            int2 qd = clamp(int2(floor((float2(q) + 0.5) * ds / isz - off + 0.5)), int2(0), last);
+                            float raw = dep\(L).sample(cineNearest, (float2(qd) + 0.5) / ds).r;
+                            float dq = min(abs(raw), 1e6);
+                            bool same = (dq >= 1e6 && cineSky > 0.5) || abs(cineDist\(L) - dq) <= bias;
+                            float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+                            w = same ? max(w, 0.001) * (raw < 0.0 ? 0.15 : 1.0) : 0.0;
+                            acc += float4(img\(L).sample(cineNearest, (float2(q) + 0.5) / isz).rgb * w, w);
+                        }
+                        if (acc.a > 0.0) {
+                            cineGot\(L) = float4(acc.rgb / acc.a, 0.5);
+                            cineEdge\(L) = smoothstep(0.0, 0.035, inside);
+                        }
                     }
                 }
             }
@@ -787,7 +884,13 @@ enum CineParallax {
             cineRest = float4(cineGotD.rgb, 1.0);
         }
         if (cineCleanA && cineCleanB) {
-            float m = clamp(mixAB + (1.0 - cineEdgeA) * (1.0 - mixAB) - (1.0 - cineEdgeB) * mixAB, 0.0, 1.0);
+            // Вес кадра — доля по времени × сход у края кадра ÷ угол между его лучом и лучом видео: в опорных позах
+            // ровно A или B (без скачка при смене пары), между ними ближе по направлению кадр весит больше.
+            float cineWA = (1.0 - mixAB) * cineEdgeA / (0.001 + cineAngA);
+            float cineWB = mixAB * cineEdgeB / (0.001 + cineAngB);
+            float m = cineWA + cineWB > 1e-6
+                ? cineWB / (cineWA + cineWB)
+                : clamp(mixAB + (1.0 - cineEdgeA) * (1.0 - mixAB) - (1.0 - cineEdgeB) * mixAB, 0.0, 1.0);
             cineColor = mix(cineGotA.rgb, cineGotB.rgb, m);
         } else if (cineCleanA || cineCleanB) {
             float3 one = cineCleanA ? cineGotA.rgb : cineGotB.rgb;

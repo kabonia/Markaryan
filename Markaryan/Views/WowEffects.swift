@@ -269,7 +269,8 @@ private struct WowFlyingThumb: View {
 
 /// Поверх `ScanReviewPlan` (тот же кадр и вписывание): изумрудная линия обегает контур и выпрямляется
 /// из «как снял iPhone» в ровный, на углах по очереди ставятся галочки, колонны и пилоны появляются пружинкой.
-/// Касания проходят насквозь; всё укладывается в 0,9 с. Галочки на углах остаются.
+/// Касания проходят насквозь; всё укладывается в 0,9 с. Галочки на углах остаются. Детали помещения (короба, балки,
+/// ступени, розетки…) приходят позже — когда найдутся, каждая вспыхивает на своём месте.
 struct WowScanReveal: View {
     let plan: FloorPlan
     let rawOutline: [PlanPoint]
@@ -281,17 +282,37 @@ struct WowScanReveal: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start: Date?
     @State private var done = false
+    /// Когда появились найденные детали помещения (вспышка на 0,9 с).
+    @State private var featuresStart: Date?
 
     var body: some View {
         GeometryReader { geo in
             let outline = plan.outline
             let fit = ScanReviewPlan.Fit(points: outline + rawOutline + plan.columns.flatMap(\.footprint), size: geo.size)
             layer(fit: fit, outline: outline)
+            if let featuresStart {
+                let features = plan.features
+                TimelineView(.animation) { context in
+                    let t = context.date.timeIntervalSince(featuresStart)
+                    Canvas { canvas, _ in Self.drawFeatures(&canvas, t: t, fit: fit, features: features) }
+                }
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear { if ready { begin() } }
         .onChange(of: ready) { _, now in if now { begin() } }
+        .onChange(of: plan.features.count) { old, now in if old == 0, now > 0 { flashFeatures() } }
+    }
+
+    private func flashFeatures() {
+        guard !reduceMotion, Self.debugFreeze == nil else { return }
+        let now = Date()
+        featuresStart = now
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64((WowMath.maxDuration + 0.1) * 1_000_000_000))
+            if featuresStart == now { featuresStart = nil }
+        }
     }
 
     @ViewBuilder private func layer(fit: ScanReviewPlan.Fit, outline: [PlanPoint]) -> some View {
@@ -365,6 +386,27 @@ struct WowScanReveal: View {
             let shape = fit.path(column.footprint).applying(grow)
             context.fill(shape, with: .color(Theme.accent.opacity(fade)))
             context.stroke(shape, with: .color(Theme.mint.opacity(0.6 * fade)), style: StrokeStyle(lineWidth: 6, lineJoin: .round))
+        }
+    }
+
+    /// Детали вспыхивают по очереди: контур детали в настоящем размере пружинкой и изумрудное кольцо (мелкие — розетки,
+    /// точки света — видны по кольцу), затем гаснут — остаются знаки плана под ними.
+    nonisolated private static func drawFeatures(_ context: inout GraphicsContext, t: Double, fit: ScanReviewPlan.Fit, features: [PlanFeature]) {
+        for (index, feature) in features.enumerated() {
+            guard let rect = PlanFeatureShape.rect(feature) else { continue }
+            let begin = WowMath.stagger(index, step: 0.05, cap: 0.4)
+            let local = WowMath.local(t, start: begin, duration: 0.25)
+            guard local > 0 else { continue }
+            let fade = 1 - WowMath.local(t, start: begin + 0.25, duration: 0.2)
+            guard fade > 0 else { continue }
+            let s = CGFloat(WowMath.easeOutBack(local, overshoot: 2.2))
+            let c = fit(rect.center)
+            let grow = CGAffineTransform(translationX: c.x, y: c.y).scaledBy(x: s, y: s).translatedBy(x: -c.x, y: -c.y)
+            let shape = fit.path(rect.corners).applying(grow)
+            context.fill(shape, with: .color(Theme.accent.opacity(0.85 * fade)))
+            let r = 10 * s
+            context.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
+                           with: .color(Theme.mint.opacity(0.7 * fade)), lineWidth: 3)
         }
     }
 

@@ -52,4 +52,249 @@ if let withWindow = freshWindow {
     check(false, "окно не добавилось")
 }
 
+// MARK: Прайс работ (W2A): регион, уровни, ваши цены, окна и двери, черновые, электрика, сантехника, логистика, график
+
+RegionPriceFactor.userOverride = nil
+check(RegionPriceFactor.factor(regionName: "Москва", city: "Москва") == 1, "Москва — 1,0")
+check(RegionPriceFactor.factor(regionName: nil, city: "г. Санкт\u{2011}Петербург") == 0.95, "Петербург — 0,95")
+check(RegionPriceFactor.factor(regionName: "Краснодарский край", city: "Сочи") == 0.85, "Сочи — 0,85")
+let voronezh = RegionPriceFactor.factor(regionName: "Воронежская область", city: "Воронеж")
+check(voronezh == 0.8, "Воронеж — миллионник 0,8")
+check(RegionPriceFactor.factor(regionName: "Тамбовская область", city: "Тамбов") == 0.7, "остальные — 0,7")
+check(RegionPriceFactor.factor(regionName: nil, city: nil) == 1, "без города — Москва")
+check(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж") == "Цены: Воронеж, ориентир ×0,8", "чип: \(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж"))")
+check(RegionPriceFactor.label(regionName: nil, city: nil) == "Цены: ориентир по Москве, 2026", "чип без города")
+let rooms = [(plan: room, proposal: proposal)]
+let moscowEstimate = StudioEstimate.make(rooms, options: StudioEstimate.Options())
+check(abs(moscowEstimate.total - estimate.total) < 0.01, "коэффициент 1 не меняет итог")
+let voronezhEstimate = StudioEstimate.make(rooms, options: StudioEstimate.Options(laborFactor: voronezh))
+check(voronezhEstimate.works < moscowEstimate.works && abs(voronezhEstimate.works - moscowEstimate.works * 0.8) < 0.5, "Воронеж дешевле Москвы")
+check(abs(voronezhEstimate.materials - moscowEstimate.materials) < 0.01, "материалы — по коэффициенту материалов")
+
+// Уровни: работы ×0,8 / ×1,35, материалы и мебель ×0,75 / ×1,6.
+let economy = StudioEstimate.make(rooms, options: StudioEstimate.Options(tier: .economy))
+let premium = StudioEstimate.make(rooms, options: StudioEstimate.Options(tier: .premium))
+check(abs(economy.works - moscowEstimate.works * 0.8) < 0.5 && abs(premium.works - moscowEstimate.works * 1.35) < 0.5, "уровни: работы")
+check(abs(economy.furniture - moscowEstimate.furniture * 0.75) < 0.5, "уровни: мебель")
+let tiers = StudioEstimate.compareTiers(rooms, options: StudioEstimate.Options())
+check(tiers.map(\.tier) == [.economy, .standard, .premium] && tiers[0].total < tiers[1].total && tiers[1].total < tiers[2].total, "сравнение уровней")
+check(tiers[1].perM2 > 0 && tiers.allSatisfy { $0.weeks >= 1 }, "₽/м² и срок")
+
+// Цена работы: ваша → рынок города → ориентир × регион × уровень.
+let guide = WorksPriceBook.price("finish.paint", factor: 0.8)
+check(guide.source == .guide && guide.value == (380 * 0.8).rounded(), "ориентир × регион \(guide.value)")
+WorksPriceBook.market = { code in code == "finish.paint" ? 500 : nil }
+check(WorksPriceBook.price("finish.paint", factor: 0.8).value == 500 && WorksPriceBook.price("finish.paint").source == .market, "рынок города")
+let own = WorkPriceOverride(code: "finish.paint", title: "Покраска", unit: "м²", labor: 420, material: nil)
+let mine = WorksPriceBook.price("finish.paint", factor: 0.8, overrides: ["finish.paint": own])
+check(mine.value == 420 && mine.source == .user, "ваша цена важнее рынка")
+WorksPriceBook.market = nil
+let ownWalls = StudioEstimate.make(rooms, options: StudioEstimate.Options(overrides: ["finish.paint": WorkPriceOverride(code: "finish.paint", title: "", unit: "м²", labor: 1_000, material: nil)]))
+let ownWallsLine = ownWalls.lines.first { $0.group == "Стены" }
+check(abs((ownWallsLine?.labor ?? 0) - s.wallsNet * 1_000) < 0.5 && ownWallsLine?.source == .user, "ваша цена в смете дизайна")
+let settingsJSON = #"{"tier":"ultra","crewSize":"x","includeRough":true,"overrides":[{"code":"finish.paint","title":"","unit":"м²","labor":700}]}"#
+let decodedSettings = try? JSONDecoder().decode(ObjectPriceSettings.self, from: Data(settingsJSON.utf8))
+check(decodedSettings?.tier == .standard && decodedSettings?.crewSize == nil && decodedSettings?.includeRough == true, "настройки объекта читаются мягко")
+let settingsOptions = StudioEstimate.Options(settings: decodedSettings ?? ObjectPriceSettings(), regionName: nil, city: "Воронеж", floor: 3)
+check(settingsOptions.rough && settingsOptions.overrides["finish.paint"]?.labor == 700 && settingsOptions.laborFactor == 0.8, "настройки → параметры сметы")
+
+// Окна и двери с типом: строка «ОК‑1», сумма каталога; без типа — строк нет.
+var typed = room
+if let index = typed.segments.firstIndex(where: { $0.kind == .window }) { typed.segments[index].window = WindowSpec() }
+let typedEstimate = StudioEstimate.make([(plan: typed, proposal: proposal)], options: StudioEstimate.Options())
+let windowLines = typedEstimate.lines.filter { $0.group == "Окна" }
+let catalogWindow = typed.segments.first { $0.window != nil }.map { OpeningCatalog.lines(for: $0, wallThickness: 0, factor: 1) } ?? []
+check(windowLines.count == 1 && windowLines[0].title.hasPrefix("ОК‑1"), "окно в смете: \(windowLines.map(\.title))")
+check(abs(typedEstimate.total - moscowEstimate.total - catalogWindow.reduce(0) { $0 + $1.total }) < 0.5, "окно добавляет сумму каталога")
+check(abs(StudioEstimate.make([(plan: typed, proposal: proposal)], options: StudioEstimate.Options(openings: false)).total - moscowEstimate.total) < 0.01, "без окон — как раньше")
+StudioPriceBook.openingMarket = { code in code == "winInstall" ? StudioPriceBook.Price(material: 0, labor: 3_300) : nil }
+let marketWindow = StudioPriceBook.openingLines(for: typed.segments.first { $0.window != nil }!, wallThickness: 0, factor: 1)
+check(marketWindow.source == .market && marketWindow.lines.first { $0.code == "win.install" }?.laborRate == 3_300, "рынок города для монтажа окна")
+StudioPriceBook.openingMarket = nil
+// Дверь между двумя комнатами — один раз.
+guard var left = FloorPlanBuilder.manual(name: "Комната 1", width: 4, depth: 3),
+      var right = FloorPlanBuilder.manual(name: "Комната 2", width: 4, depth: 3) else { fatalError("комнаты") }
+let flat = UUID()
+left.apartmentID = flat; right.apartmentID = flat
+if let index = left.segments.firstIndex(where: { $0.kind == .door }) { left.segments[index].door = DoorSpec() }
+if let index = right.segments.firstIndex(where: { $0.kind == .door }) { right.segments[index].door = DoorSpec() }
+let shared = StudioEstimate.make([(plan: left, proposal: nil), (plan: right, proposal: nil)], options: StudioEstimate.Options())
+check(shared.lines.filter { $0.group == "Двери" }.count == 1, "общая дверь — одна строка: \(shared.lines.filter { $0.group == "Двери" }.count)")
+
+// Черновые работы: гидроизоляция санузла 3 × 4 — пол 12 м² + заход 14 × 0,2.
+guard let bath = FloorPlanBuilder.manual(name: "Санузел", width: 3, depth: 4) else { fatalError("санузел") }
+var bathWorks = RoomWorks()
+bathWorks.floorTiles = true
+bathWorks.waterproofing = true
+let bathQuantities = bathWorks.workQuantities(bath, scope: .rough)
+let wet = bathQuantities.first { $0.code == "rough.waterproofing" }?.quantity ?? 0
+check(abs(wet - (12 + 14 * 0.2)) < 0.01, "гидроизоляция \(wet)")
+check(!bathQuantities.contains { $0.code.hasPrefix("finish.tile") }, "черновые без чистовых")
+let rough = StudioEstimate.make([(plan: bath, proposal: nil)], options: StudioEstimate.Options(rough: true, roomWorks: { _ in bathWorks }))
+let wetLine = rough.lines.first { $0.code == "rough.waterproofing" }
+check(abs((wetLine?.labor ?? 0) - wet * 450) < 0.5 && wetLine?.group == "Черновые работы", "строка гидроизоляции")
+
+// Электрика — только через объёмы работ (WorkQuantity); щит — один на объект.
+let electric = ElectricPlanner.workQuantities(plan: room, proposal: proposal, room: .living)
+check((electric.first { $0.code == "el.point" }?.quantity ?? 0) > 0 && !electric.contains { $0.code == "el.panel" }, "электроточки комнаты")
+let wired = StudioEstimate.make(rooms, options: StudioEstimate.Options(electrics: { plan, design in
+    ElectricPlanner.workQuantities(plan: plan, proposal: design, room: .living)
+}))
+check(wired.lines.filter { $0.code == "el.panel" }.count == 1 && wired.lines.contains { $0.code == "el.point" && $0.group == "Электрика" }, "электрика в смете")
+let itemized = ElectricPlanner.workQuantities(plan: room, proposal: proposal, room: .living, itemized: true)
+check(itemized.contains { $0.code == "el.cable" } && !itemized.contains { $0.code == "el.point" }, "по видам работ")
+
+// Сантехника по приборам дизайна: раковина 3, унитаз 2, душ 3 точки.
+let fixtures = [DesignFurniture(name: "Унитаз", kind: "toilet", x: 0, y: 0, width: 0.4, depth: 0.6, rotation: 0),
+                DesignFurniture(name: "Раковина", kind: "sink", x: 1, y: 0, width: 0.6, depth: 0.45, rotation: 0),
+                DesignFurniture(name: "Душ", kind: "shower", x: 2, y: 0, width: 0.9, depth: 0.9, rotation: 0)]
+let plumbing = PlumbingPlanner.workQuantities(for: fixtures)
+check(plumbing.first { $0.code == "pl.point" }?.quantity == 8, "сантехточки \(plumbing.first { $0.code == "pl.point" }?.quantity ?? 0)")
+check(plumbing.first { $0.code == "pl.mixer" }?.quantity == 2 && plumbing.contains { $0.code == "pl.toilet" }, "установка приборов")
+let wallHung = PlumbingPlanner.fixtures(for: [DesignFurniture(name: "Унитаз подвесной с инсталляцией", kind: "toilet", x: 0, y: 0, width: 0.4, depth: 0.6, rotation: 0)])
+check(wallHung.first?.install == ["pl.toilet.wall"], "инсталляция")
+check(PlumbingPlanner.workQuantities(for: fixtures, pointsOverride: 5).first { $0.code == "pl.point" }?.quantity == 5, "своё число точек")
+
+// Подъём и вывоз: 2 т на 5 этаж без лифта, 4,5 т мусора — 100 мешков, 3 рейса Газели.
+let logistics = LogisticsSettings(floor: 5, lift: false, transport: .gazelle, cleaning: true)
+let carry = LogisticsEstimate.make(materialsKg: 2_000, debrisKg: 4_500, area: 50, settings: logistics)
+check(carry.debrisBags == 100 && carry.trips == 3, "мешки и рейсы \(carry.debrisBags)/\(carry.trips)")
+let carryWork = carry.quantities(settings: logistics)
+check(carryWork.first { $0.code == "log.stairs" }?.quantity == 8 && carryWork.first { $0.code == "log.gazelle" }?.quantity == 3, "подъём без лифта и вывоз")
+check(ObjectPriceSettings().logisticsSettings(floor: 7).lift && !ObjectPriceSettings().logisticsSettings(floor: 2).lift, "лифт выше второго этажа")
+
+// CSV «Мой прайс»: «код;работа;ед.;цена;заметка», цены по коду и по названию, новые — свои работы.
+let csv = "\u{FEFF}код;работа;ед.;цена;заметка\r\nfinish.paint;Покраска;м²;420;\r\n;\"Монтаж карниза; на потолок\";шт.;900;своя\r\n"
+let rows = WorksPriceCSV.parse(csv)
+check(rows.count == 2 && rows[1].title == "Монтаж карниза; на потолок" && rows[1].price == 900, "разбор CSV \(rows)")
+let imported = WorksPriceCSV.importRows(rows)
+check(imported.overrides.count == 1 && imported.overrides[0].code == "finish.paint" && imported.overrides[0].labor == 420, "цена по коду")
+check(imported.added.count == 1 && imported.added[0].custom == true && imported.added[0].typical == 900, "своя работа")
+let byTitle = WorksPriceCSV.importRows(WorksPriceCSV.parse("Покраска стен в 2 слоя;1 200,5"))
+check(byTitle.overrides.first?.code == "finish.paint" && byTitle.overrides.first?.labor == 1_200.5, "цена по названию")
+let exported = WorksPriceCSV.export(rates: [WorksPriceBook.rate("finish.paint")!], overrides: [:], factor: 1)
+check(exported.hasPrefix("\u{FEFF}код;работа") && exported.contains("finish.paint;Покраска стен в 2 слоя;м²;380"), "выгрузка CSV")
+
+// График: демонтаж → электрика и сантехника → черновые (с высыханием) → отделка; только рабочие дни.
+let monday = Date(timeIntervalSince1970: 1_767_571_200)   // 5 января 2026, понедельник
+var utc = Calendar(identifier: .gregorian)
+utc.timeZone = TimeZone(identifier: "UTC")!
+var demolished = bathWorks
+demolished.demolishFloor = .tile
+demolished.plaster = true
+demolished.plasterCement = true
+let full = StudioEstimate.make([(plan: bath, proposal: proposal)], options: StudioEstimate.Options(rough: true, roomWorks: { _ in demolished }, plumbing: true))
+let schedule = WorkSchedule.make(full, crewSize: 2, start: monday, calendar: utc)
+let order = schedule.stages.map(\.stage)
+check(order.first == .demolition && (order.firstIndex(of: .rough) ?? 0) < (order.firstIndex(of: .finish) ?? 99), "порядок этапов \(order)")
+check(schedule.stages.allSatisfy { ![1, 7].contains(utc.component(.weekday, from: $0.start)) && $0.end >= $0.start }, "только будни")
+check((schedule.stages.first { $0.stage == .rough }?.waitDays ?? 0) >= 10, "цементная штукатурка сохнет")
+check(schedule.crewDays > 0 && schedule.weeks >= 1 && schedule.dayRateCost > 0, "бригадо-дни")
+check(schedule.ics(title: "Санузел", calendar: utc).components(separatedBy: "BEGIN:VEVENT").count - 1 == schedule.stages.count, "календарь .ics")
+
+// Итоги по комнатам и этапам, бюджет квартиры.
+let breakdown = EstimateBreakdown.make(full, plans: [bath])
+check(abs(breakdown.total - full.total) < 0.5 && breakdown.rooms.first?.netArea == bath.netFloorArea, "разбивка по комнатам и этапам")
+let budgetTitles = ["Демонтаж", "Черновые работы", "Электрика", "Сантехника", "Отделка", "Двери и окна", "Мебель и техника", "Доставка и вывоз мусора"]
+check(breakdown.budgetSections.allSatisfy { budgetTitles.contains($0.title) }, "статьи бюджета \(breakdown.budgetSections.map(\.title))")
+
+// Проверка сметы: плитка в санузле без гидроизоляции → «Добавить» убирает подсказку, «Не нужно» скрывает.
+var dry = RoomWorks()
+dry.floorTiles = true
+let bathRooms = [(plan: bath, proposal: Optional<DesignProposal>.none)]
+let hints = EstimateLint.check(rooms: bathRooms, estimate: StudioEstimate(), roomWorks: { _ in dry })
+check(hints.contains { $0.id == "wet-tiles:\(bath.id)" }, "нет гидроизоляции: \(hints.map(\.id))")
+var fixedWorks = dry
+EstimateLint.apply(.waterproofing(bath.id), to: &fixedWorks)
+check(!EstimateLint.check(rooms: bathRooms, estimate: StudioEstimate(), roomWorks: { _ in fixedWorks }).contains { $0.id.hasPrefix("wet-tiles") }, "«Добавить»")
+var dismissed = ObjectPriceSettings()
+if let hint = hints.first { EstimateLint.dismiss(hint, in: &dismissed) }
+check(EstimateLint.check(rooms: bathRooms, estimate: StudioEstimate(), settings: dismissed, roomWorks: { _ in dry }).count == hints.count - 1, "«Не нужно»")
+
+// MARK: Товар к предмету (F): цена выбранного товара в смете, мягкое чтение сохранённого товара.
+
+var chosenSofa = proposal.furniture[0]
+chosenSofa.product = FurnitureProduct(title: "Диван угловой 240 см", url: "https://example.com/sofa", store: "Магазин", price: 61_990,
+                                      widthCm: 240, depthCm: 160, heightCm: 85, note: "серый велюр", chosenAt: Date(timeIntervalSinceReferenceDate: 786_000_000))
+check(StudioPriceBook.furniture(chosenSofa) == 61_990 && StudioPriceBook.chosenPrice(chosenSofa) == 61_990, "цена выбранного товара — как есть, без округления")
+check(StudioPriceBook.furniturePriceLabel(chosenSofa) == "цена товара" && StudioPriceBook.furniturePriceLabel(proposal.furniture[0]) == "ориентир", "подпись цены предмета")
+var noPrice = chosenSofa
+noPrice.product?.price = nil
+check(StudioPriceBook.chosenPrice(noPrice) == nil && StudioPriceBook.furniture(noPrice) == 54_900, "товар без цены — ориентир")
+var chosenProposal = proposal
+chosenProposal.furniture = [chosenSofa]
+let chosenPremium = StudioEstimate.make([(plan: room, proposal: chosenProposal)], options: StudioEstimate.Options(tier: .premium))
+let chosenLine = chosenPremium.lines.first { $0.group == "Мебель" }
+check(abs((chosenLine?.furniture ?? 0) - 61_990) < 0.01 && chosenLine?.source == .user, "выбранный товар в смете — по его цене, без уровня: \(chosenLine?.furniture ?? 0)")
+check(abs((premium.lines.first { $0.group == "Мебель" }?.furniture ?? 0) - 54_900 * 1.6) < 0.5, "ориентир — с уровнем, как раньше")
+
+// Сохранённый товар: строка вместо объекта — товара нет, предмет на месте.
+let oopsJSON = #"{"name":"Диван","kind":"sofa","x":2,"y":2,"width":2.2,"depth":0.95,"rotation":0,"product":"oops"}"#
+let oops = try? JSONDecoder().decode(DesignFurniture.self, from: Data(oopsJSON.utf8))
+check(oops != nil && oops?.product == nil && oops?.name == "Диван" && oops?.kind == "sofa", "«product»: \"oops\" — предмет без товара")
+// Странные значения: цена строкой с пробелом, ширина −1, дата строкой — предмет и товар остаются, мусора нет.
+let oddJSON = #"{"name":"Диван","kind":"sofa","x":2,"y":2,"width":2.2,"depth":0.95,"rotation":0,"product":{"title":"Диван Hoff","price":"54 990","widthCm":-1,"chosenAt":"вчера","url":"  "}}"#
+let odd = try? JSONDecoder().decode(DesignFurniture.self, from: Data(oddJSON.utf8))
+check(odd != nil && odd?.name == "Диван" && odd?.product?.title == "Диван Hoff", "странный товар не роняет предмет")
+// «54 990» с пробелом внутри — не число (flexibleDouble), −1 — не размер: оба отброшены.
+let oddProduct = odd?.product
+check(oddProduct?.price == nil && oddProduct?.widthCm == nil, "странные цена и ширина отброшены: \(String(describing: oddProduct))")
+check(oddProduct?.url == nil && oddProduct?.chosenAt == Date.distantPast, "пустая ссылка и дата строкой отброшены: \(String(describing: oddProduct))")
+// Полный товар: туда и обратно без изменений, вместе с предметом.
+let productData = chosenSofa.product.flatMap { try? JSONEncoder().encode($0) }
+let productBack = productData.flatMap { try? JSONDecoder().decode(FurnitureProduct.self, from: $0) }
+check(productBack == chosenSofa.product, "товар туда и обратно: \(String(describing: productBack))")
+let sofaBack = (try? JSONEncoder().encode(chosenSofa)).flatMap { try? JSONDecoder().decode(DesignFurniture.self, from: $0) }
+check(sofaBack?.product == chosenSofa.product && sofaBack?.name == chosenSofa.name, "предмет с товаром туда и обратно")
+
+// MARK: Где купить (FurnitureShop): запрос по‑русски, ссылки поиска магазинов, вставленная ссылка, «встанет ли».
+
+var shopSofa = DesignFurniture(name: "Диван угловой", kind: "sofa", x: 2, y: 2, width: 2.4, depth: 0.95, rotation: 0, height: 0.85)
+shopSofa.color = "#3D3F42"
+shopSofa.material = "velvet"
+let shopQuery = FurnitureShop.query(for: shopSofa, roomKind: nil)
+check(shopQuery.hasPrefix("диван угловой") && shopQuery.contains("240 см") && shopQuery.contains("графит") && shopQuery.contains("велюр"),
+      "запрос: размер, цвет и материал словами — \(shopQuery)")
+// Поиск в каждом магазине: адрес собирается, кириллица и пробелы закодированы.
+check(!FurnitureShop.stores.isEmpty, "магазины есть")
+for shop in FurnitureShop.stores {
+    let link = FurnitureShop.searchURL(store: shop, query: shopQuery)?.absoluteString ?? ""
+    check(link.hasPrefix(shop.search) && link.count > shop.search.count && !link.contains(" ") && link.contains("%D0%B4"),
+          "поиск \(shop.id): \(link)")
+}
+check(FurnitureShop.searchURL(store: FurnitureShop.stores[0], query: "   ") == nil, "пустой запрос — без ссылки")
+let special = FurnitureShop.encoded("кровать  160x200 & co+") ?? ""
+check(special.contains("%26") && special.contains("%2B") && !special.contains("%20%20") && !special.contains(" "), "«&», «+» и двойной пробел: \(special)")
+// Магазин по ссылке: поддомены — да, похожие имена — нет.
+check(URL(string: "https://www.ozon.ru/product/divan-uglovoy-123456/").flatMap { FurnitureShop.store(for: $0) }?.id == "ozon", "ozon.ru")
+check(URL(string: "https://wildberries.ru/catalog/123/detail.aspx").flatMap { FurnitureShop.store(for: $0) }?.id == "wildberries", "wildberries.ru")
+check(URL(string: "https://notozon.ru/x").flatMap { FurnitureShop.store(for: $0) } == nil, "чужой сайт с похожим именем")
+// «Поделиться» из приложения магазина: название и ссылка вместе.
+let ozonShare = "Посмотрите, что я нашёл на OZON: Диван угловой Бостон, серый https://www.ozon.ru/product/divan-uglovoy-bostom-123456/?sh=abc"
+let ozonLink = FurnitureShop.firstURL(in: ozonShare)
+check(ozonLink?.host == "www.ozon.ru" && ozonLink.flatMap { FurnitureShop.store(for: $0) }?.id == "ozon", "ссылка из текста Ozon: \(String(describing: ozonLink))")
+check(FurnitureShop.title(fromShared: ozonShare) == "Диван угловой Бостон, серый", "название из текста Ozon: \(FurnitureShop.title(fromShared: ozonShare) ?? "nil")")
+let wbShare = "Кровать Аскона 160x200\nwildberries.ru/catalog/123456/detail.aspx"
+check(FurnitureShop.firstURL(in: wbShare).flatMap { FurnitureShop.store(for: $0) }?.id == "wildberries", "ссылка без https:// — только сайт магазина")
+check(FurnitureShop.title(fromShared: wbShare) == "Кровать Аскона 160x200", "название — первая строка")
+check(FurnitureShop.firstURL(in: "просто текст без ссылки") == nil, "текст без ссылки")
+check(FurnitureShop.mapLinks(query: "мебельный магазин").map(\.id) == ["yandex", "2gis"]
+      && FurnitureShop.mapLinks(query: "мебельный магазин").allSatisfy { !$0.url.absoluteString.contains(" ") }, "карты рядом")
+
+// «Встанет ли»: товар того же размера встаёт, шире комнаты — нет.
+if let shopRoom = FloorPlanBuilder.manual(name: "Гостиная", width: 4, depth: 3) {
+    let placedSofa = DesignFurniture(name: "Диван", kind: "sofa", x: 2, y: 2, width: 2.2, depth: 0.95, rotation: 0, height: 0.85)
+    let context = FurnitureFitContext(plan: shopRoom, furniture: [placedSofa], index: 0)
+    let same = FurnitureShop.fit(widthCm: 220, depthCm: 95, heightCm: 85, context: context)
+    check(same?.fits == true && abs(same?.widthChange ?? 1) < 1e-9 && abs(same?.depthChange ?? 1) < 1e-9,
+          "тот же размер встаёт: \(String(describing: same?.problems))")
+    let wide = FurnitureShop.fit(widthCm: 500, depthCm: 95, heightCm: nil, context: context)
+    check(wide?.fits == false && wide?.biggerThanRoom == true && abs((wide?.widthChange ?? 0) - 2.8) < 1e-9, "диван 5 м в комнату 4 м не встаёт")
+    check(FurnitureShop.fit(widthCm: 0, depthCm: 95, heightCm: nil, context: context) == nil, "нулевая ширина — нет проверки")
+    check(FurnitureShop.fit(widthCm: 220, depthCm: 95, heightCm: nil, context: FurnitureFitContext(plan: shopRoom, furniture: [placedSofa], index: 3)) == nil,
+          "нет предмета — нет проверки")
+} else {
+    check(false, "комната для «встанет ли» не построилась")
+}
+
 if failures == 0 { print("Studio: all checks passed") } else { print("Studio: \(failures) failed"); exit(1) }

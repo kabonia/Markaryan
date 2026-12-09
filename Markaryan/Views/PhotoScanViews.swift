@@ -353,7 +353,7 @@ struct PhotoCaptureView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let s = model.session {
-                ObjectCaptureView(session: s).ignoresSafeArea()
+                ObjectCaptureView(session: s).ignoresSafeArea().hidesAssistantOrb()
                 VStack(spacing: 10) {
                     if let tip = feedback(s.feedback) {
                         Label(tip.tr, systemImage: "exclamationmark.circle.fill").modifier(CaptureHint(warning: true))

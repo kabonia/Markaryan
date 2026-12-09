@@ -250,7 +250,7 @@ struct PanoramaCaptureView: View {
     var body: some View {
         ZStack {
             if ARWorldTrackingConfiguration.isSupported {
-                PanoramaARView(model: model).ignoresSafeArea()
+                PanoramaARView(model: model).ignoresSafeArea().hidesAssistantOrb()
                 if model.phase != .intro { aim.allowsHitTesting(false) }
             } else if demo {
                 Color(white: 0.25).ignoresSafeArea()
