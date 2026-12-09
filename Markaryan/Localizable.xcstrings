@@ -212748,6 +212748,29 @@
           }
         }
       }
+    },
+    "Вид сверху · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top view · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista superior · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "俯视 · %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

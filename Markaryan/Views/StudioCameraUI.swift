@@ -211,7 +211,7 @@ struct StudioCameraChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: rig.heightFraction < 0.03 ? "eye.fill" : "video.fill")
+            Image(systemName: rig.heightFraction < 0.03 ? "eye.fill" : (rig.eyeHeightMeters > 3.2 ? "square.grid.3x3.topleft.filled" : "video.fill"))
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(Theme.accent)
             Text(text)
@@ -228,8 +228,14 @@ struct StudioCameraChip: View {
     }
 
     private var text: String {
+        let name = roomName ?? studio?.cameraRoomName
+        // Высоко над домом цифра «65 м» ничего не говорит — просто «Вид сверху».
+        if rig.eyeHeightMeters > 3.2 {
+            if let name, !name.isEmpty { return String(format: "Вид сверху · %@".tr, name.tr) }
+            return "Вид сверху".tr
+        }
         let height = Units.length(max(rig.eyeHeightMeters, 0), digits: 1)
-        if let name = roomName ?? studio?.cameraRoomName, !name.isEmpty {
+        if let name, !name.isEmpty {
             return String(format: "Камера %@ · %@".tr, height, name.tr)
         }
         return String(format: "Камера %@".tr, height)

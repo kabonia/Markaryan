@@ -1098,8 +1098,9 @@ final class StudioPlanModel: ObservableObject {
     private var fitScale: CGFloat {
         let free = freeRect
         let spanX = max(0.5, bounds.maxX - bounds.minX), spanY = max(0.5, bounds.maxY - bounds.minY)
-        let margin: CGFloat = 34
-        return max(4, min((free.width - margin * 2) / CGFloat(spanX), (free.height - margin * 2) / CGFloat(spanY)))
+        // План во весь экран: по бокам узкие поля (рельс уже вычтен), сверху и снизу — место под подписи размеров.
+        let marginX: CGFloat = 14, marginY: CGFloat = 28
+        return max(4, min((free.width - marginX * 2) / CGFloat(spanX), (free.height - marginY * 2) / CGFloat(spanY)))
     }
 
     var transform: StudioPlanTransform {
