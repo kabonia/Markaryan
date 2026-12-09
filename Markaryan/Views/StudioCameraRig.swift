@@ -9,6 +9,8 @@ import UIKit
 // • два пальца — сдвиг в плоскости экрана + щипок к точке между пальцами (+ поворот, если ничего не выбрано);
 // • двойной тап — к точке, повторный — вся модель; инерция с затуханием, «резиновые» границы;
 // • кадры считает рендер SceneKit (updateAtTime), без CADisplayLink; «Уменьшить движение» — без инерции.
+// • щипок (пальцы врозь) плавно опускает камеру к глазам (~1,6 м) с выравниванием наклона, пальцы вместе — обратно
+//   к виду сверху; на уровне глаз один палец — осмотреться на месте, щипок — шаг к точке. Ползунок высоты — то же.
 // Камеру по-прежнему могут ставить ракурсы студии (SCNTransaction): тогда риг уступает и подхватывает с нового места.
 
 /// Поза камеры для подхвата жеста (читается на главном потоке, вне замка рига).
@@ -44,6 +46,12 @@ final class StudioCameraRigCore: @unchecked Sendable {
     private var written: (position: SIMD3<Float>, orientation: simd_quatf)?
     private var lastTime: TimeInterval?
     private var reduceMotion = false
+    /// Инерция «осмотреться»: глаз стоит, вращается взгляд.
+    private var aroundEye = false
+    /// Инерция щипка с опусканием к глазам: дальше по той же кривой (параметр — логарифм масштаба щипка).
+    private var curve: (@Sendable (Double) -> M.Orbit)?
+    private var curveValue = 0.0
+    private var curveRate = 0.0
     /// Камера встала: цель вращения; nil — риг уступил камеру другому (поток рендера → хозяин сам перейдёт на главный).
     var onSettle: (@Sendable (M.V3?) -> Void)?
 
@@ -98,6 +106,9 @@ final class StudioCameraRigCore: @unchecked Sendable {
         rates = Rates()
         holdZoom = 0
         holdYaw = 0
+        aroundEye = false
+        curve = nil
+        curveRate = 0
         touching = isTouching
         animating = false
         active = true
@@ -117,15 +128,51 @@ final class StudioCameraRigCore: @unchecked Sendable {
         guard active else { return }
         goal = M.clamped(orbit, limits)
         rates = Rates()
+        aroundEye = false
+        curve = nil
         touching = false
         animating = true
     }
 
+    /// Сразу в позу, без перелёта (в границах).
+    func jump(to orbit: M.Orbit) {
+        lock.lock(); defer { lock.unlock() }
+        guard active else { return }
+        goal = M.clamped(orbit, limits)
+        current = goal
+        rates = Rates()
+        aroundEye = false
+        curve = nil
+        touching = false
+        animating = false
+    }
+
     /// Палец отпущен: инерция со скоростью жеста (при «Уменьшить движение» — без неё).
-    func release(_ r: Rates) {
+    /// `aroundEye` — «осмотреться»: глаз стоит, вращается взгляд.
+    func release(_ r: Rates, aroundEye eye: Bool = false) {
         lock.lock(); defer { lock.unlock() }
         touching = false
         rates = reduceMotion ? Rates() : r
+        aroundEye = eye
+        curve = nil
+    }
+
+    /// Щипок с опусканием к глазам отпущен: инерция идёт по той же кривой, что и пальцы (`value` — где отпустили).
+    func release(along path: @escaping @Sendable (Double) -> M.Orbit, at value: Double, rate: Double) {
+        lock.lock(); defer { lock.unlock() }
+        touching = false
+        rates = Rates()
+        aroundEye = false
+        guard !reduceMotion, value.isFinite, rate.isFinite, abs(rate) > 1e-3 else { curve = nil; curveRate = 0; return }
+        curve = path
+        curveValue = value
+        curveRate = rate
+    }
+
+    /// Нижний упор наклона ниже обычного (на уровне глаз можно посмотреть прямо и чуть вверх).
+    func lowerPitchLimit(to value: Double) {
+        lock.lock(); defer { lock.unlock() }
+        limits.minPitch = min(limits.minPitch, value)
     }
 
     /// Кнопка зажата: непрерывный масштаб (1/с в логарифме, < 0 — ближе) и поворот (рад/с).
@@ -135,6 +182,8 @@ final class StudioCameraRigCore: @unchecked Sendable {
         holdZoom = zoom
         holdYaw = yaw
         rates = Rates()
+        aroundEye = false
+        curve = nil
         touching = false
         animating = false
     }
@@ -146,6 +195,9 @@ final class StudioCameraRigCore: @unchecked Sendable {
         rates = Rates()
         holdZoom = 0
         holdYaw = 0
+        aroundEye = false
+        curve = nil
+        curveRate = 0
         written = nil
     }
 
@@ -188,7 +240,7 @@ final class StudioCameraRigCore: @unchecked Sendable {
     }
 
     private var ratesAreIdle: Bool {
-        abs(rates.yaw) < 1e-3 && abs(rates.pitch) < 1e-3 && abs(rates.logDistance) < 1e-3
+        curve == nil && abs(rates.yaw) < 1e-3 && abs(rates.pitch) < 1e-3 && abs(rates.logDistance) < 1e-3
             && M.length(rates.target) < max(current.distance, 0.1) * 1e-3
     }
 
@@ -200,8 +252,27 @@ final class StudioCameraRigCore: @unchecked Sendable {
             goal = M.clamped(o, limits)
             return
         }
-        goal.yaw += rates.yaw * dt
-        goal.pitch += rates.pitch * dt
+        if let path = curve {
+            // Щипок с опусканием: камера доезжает по той же кривой; у границы кривая кончается — дальше «резинка».
+            curveValue += curveRate * dt
+            curveRate = M.decayed(curveRate, dt: dt, tau: Self.zoomGlide)
+            goal = path(curveValue)
+            if abs(curveRate) < 1e-3 || !goal.isClose(to: M.clamped(goal, limits), scale: goal.distance) {
+                curve = nil
+                curveRate = 0
+            }
+            return
+        }
+        if aroundEye {
+            // «Осмотреться»: глаз на месте, цель вращается вокруг него.
+            let eye = goal.eye
+            goal.yaw += rates.yaw * dt
+            goal.pitch = M.clamp(goal.pitch + rates.pitch * dt, limits.minPitch, limits.maxPitch)
+            goal.target = eye - goal.direction * goal.distance
+        } else {
+            goal.yaw += rates.yaw * dt
+            goal.pitch += rates.pitch * dt
+        }
         goal.target = goal.target + rates.target * dt
         goal.distance *= exp(rates.logDistance * dt)
         rates.yaw = M.decayed(rates.yaw, dt: dt, tau: Self.orbitGlide)
@@ -237,12 +308,29 @@ final class StudioCameraRigCore: @unchecked Sendable {
 final class StudioCameraRigClock: NSObject, SCNSceneRendererDelegate {
     let core: StudioCameraRigCore
     weak var forward: SCNSceneRendererDelegate?
+    /// Где камера (мир): для высоты «Камера 1,6 м» и ползунка — не чаще 12 раз в секунду и только когда сдвинулась.
+    var onPose: (@Sendable (SIMD3<Float>) -> Void)?
+    private var lastPose: (time: TimeInterval, position: SIMD3<Float>)?
 
     init(core: StudioCameraRigCore) { self.core = core }
 
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         core.tick(time)
+        samplePose(renderer, time: time)
         forward?.renderer?(renderer, updateAtTime: time)
+    }
+
+    /// Поза камеры, как её видно (и во время перелёта ракурса).
+    private func samplePose(_ renderer: SCNSceneRenderer, time: TimeInterval) {
+        guard let onPose, let node = renderer.pointOfView else { return }
+        if let last = lastPose, time >= last.time, time - last.time < 1.0 / 12 { return }
+        let position = node.presentation.simdWorldPosition
+        if let last = lastPose, simd_distance(last.position, position) < 0.003 {
+            lastPose = (time, last.position)
+            return
+        }
+        lastPose = (time, position)
+        onPose(position)
     }
     func renderer(_ renderer: SCNSceneRenderer, didApplyAnimationsAtTime time: TimeInterval) {
         forward?.renderer?(renderer, didApplyAnimationsAtTime: time)
@@ -262,8 +350,9 @@ final class StudioCameraRigClock: NSObject, SCNSceneRendererDelegate {
 }
 
 /// Риг камеры для SCNView: жесты, кнопки, границы. Создаётся заранее (у контроллера), `install` — в makeUIView.
+/// Высота камеры (`heightFraction`, `eyeHeightMeters`) публикуется для ползунка и подписи — SwiftUI следит за ригом.
 @MainActor
-final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
+final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableObject {
     typealias M = CameraRigMath
 
     /// Действие зажатой кнопки.
@@ -292,6 +381,21 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
     var topAction: (() -> Void)?
     /// Пользователь взялся за камеру (например, снять отметку ракурса).
     var onInteract: (() -> Void)?
+    /// Щипок опускает камеру к глазам, а на уровне глаз палец — осмотреться на месте. nil — всюду, кроме «Снаружи».
+    var canEyeLevel: (() -> Bool)?
+    /// Высота глаз над полом, м.
+    var eyeLevelHeight = 1.6
+    /// Пол (мир), от которого считается высота камеры: у студии активный этаж всегда на нуле.
+    var floorHeight = 0.0
+
+    // MARK: Высота камеры (для SwiftUI)
+
+    /// 0 — камера на уровне глаз (~1,6 м), 1 — вид сверху на всю модель (по логарифму высоты). ~12 раз в секунду.
+    @Published private(set) var heightFraction: Double = 1
+    /// Высота камеры над полом, м («Камера 1,6 м»).
+    @Published private(set) var eyeHeightMeters: Double = 0
+    /// Камеру уже видно (до первого кадра высоты нет).
+    @Published private(set) var hasPose = false
 
     var isEnabled = true {
         didSet {
@@ -315,9 +419,13 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
     /// Где риг оставил камеру и вокруг чего она вращалась: пока камеру не трогали другие, следующий жест вращает вокруг того же.
     private var lastPivot: (pivot: M.V3, eye: SIMD3<Float>, orientation: simd_quatf)?
 
-    // Жест одним пальцем.
+    // Жест одним пальцем. `lookEye` — «осмотреться» на уровне глаз: глаз стоит на месте.
     private var orbitStart: M.Orbit?
+    private var lookEye: M.V3?
     private var tracker = M.VelocityTracker()
+    /// «Осмотреться»: можно посмотреть чуть вверх; скорость — доля скорости вращения.
+    private static let lookMinPitch = -20.0 * .pi / 180
+    private static let lookSpeed = 0.42
 
     // Жест двумя пальцами: всё считается от «якоря» — точки сцены под пальцами в начале.
     private struct TwoFinger {
@@ -327,10 +435,30 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
         var scale: CGFloat
         var rotation: CGFloat
         var touches: Int
+        /// Опускание к глазам (nil — обычный щипок).
+        var pinch: StudioEyeLevel.Pinch?
+        /// Масштаб щипка до этого якоря (логарифм): скорость щипка не прыгает при смене якоря.
+        var lnBase: Double
+        // Последние значения жеста — для инерции по кривой.
+        var lastQ: Double = 1
+        var lastAngle: Double = 0
+        var lastDX: Double = 0
+        var lastDY: Double = 0
     }
     private var two: TwoFinger?
     private var twoActive: Set<ObjectIdentifier> = []
     private var twoNeedsAnchor = false
+
+    // Ползунок высоты: одна опора на всё движение пальца (иначе камера «уплывает»).
+    private struct HeightSlide {
+        var start: M.Orbit
+        var look: M.V3
+        var top: M.Orbit?
+        var time: CFTimeInterval
+    }
+    private var slide: HeightSlide?
+    /// Габариты модели: заново при каждом жесте, между ними — не чаще раза в 1,5 с (высота камеры считается часто).
+    private var boxCache: (box: M.Box?, time: CFTimeInterval)?
 
     // MARK: Установка
 
@@ -347,6 +475,9 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
             Task { @MainActor [weak self] in self?.settled(target) }
         }
         let clock = StudioCameraRigClock(core: core)
+        clock.onPose = { [weak self] position in
+            Task { @MainActor [weak self] in self?.poseSampled(position) }
+        }
         if !(view.delegate is StudioCameraRigClock) { clock.forward = view.delegate }
         view.delegate = clock
         self.core = core
@@ -386,6 +517,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
 
     /// Шаг масштаба к центру кадра.
     func zoom(in closer: Bool) {
+        slide = nil
         guard let goal = begin(touching: false) else { return }
         let limits = core?.currentLimits ?? M.Limits()
         let o = M.zoomed(goal, factor: closer ? 1 / 1.6 : 1.6, anchor: goal.target)
@@ -394,12 +526,14 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
 
     /// Шаг поворота вокруг модели (рад): > 0 — модель поворачивается по часовой.
     func turn(by angle: Double) {
+        slide = nil
         guard var goal = begin(touching: false) else { return }
         goal.yaw += angle
         core?.fly(to: goal)
     }
 
     func beginHold(_ hold: Hold) {
+        slide = nil
         guard begin(touching: false) != nil else { return }
         switch hold {
         case .zoomIn: core?.hold(zoom: -0.95, yaw: 0)
@@ -413,13 +547,18 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
 
     /// «Вписать»: вся модель в кадре с нынешней стороны (или кадр хозяина).
     func fit() {
+        slide = nil
         if let fitAction { stop(); fitAction(); return }
-        guard let goal = begin(touching: false), let framed = framed(yaw: goal.yaw, pitch: goal.pitch) else { return }
+        guard let goal = begin(touching: false) else { return }
+        // С уровня глаз — обзор сверху‑сбоку, а не вдоль пола.
+        let atEye = eyeFrame().map { StudioEyeLevel.isEyeLevel(goal, frame: $0) } ?? false
+        guard let framed = framed(yaw: goal.yaw, pitch: atEye ? max(goal.pitch, 0.95) : goal.pitch) else { return }
         core?.fly(to: framed)
     }
 
     /// «Сверху»: план сверху на всю модель (или ракурс хозяина).
     func topView() {
+        slide = nil
         if let topAction { stop(); topAction(); return }
         guard let goal = begin(touching: false), let framed = framed(yaw: goal.yaw, pitch: pitchRange.upperBound * .pi / 180) else { return }
         core?.fly(to: framed)
@@ -427,8 +566,74 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
 
     /// Остановить инерцию и перелёт (камера остаётся где есть).
     func stop() {
+        slide = nil
         core?.stop()
         restoreFrames()
+    }
+
+    // MARK: Высота камеры
+
+    /// Высота камеры: 0 — уровень глаз (~1,6 м), 1 — вид сверху. Наклон выравнивается плавно; ползунок зовёт часто —
+    /// всё движение пальца считается от одной позы (до `finishHeightChange` или 1,2 с тишины).
+    func setHeightFraction(_ value: Double, animated: Bool) {
+        guard value.isFinite, let frame = eyeFrame() else { return }
+        let now = CACurrentMediaTime()
+        if let s = slide, now - s.time > 1.2 { slide = nil }
+        guard let goal = begin(touching: false) else { return }
+        if slide == nil {
+            // Куда смотрим: точка пола в центре кадра (далеко или мимо пола — точка вращения).
+            var look = goal.target
+            if let floor = M.hitPlane(origin: goal.eye, direction: goal.forward, y: frame.floorY),
+               M.length(floor - goal.eye) < max(goal.distance, 1) * 3 {
+                look = floor
+            }
+            slide = HeightSlide(start: goal, look: look, top: framed(yaw: goal.yaw, pitch: frame.topPitch), time: now)
+        }
+        slide?.time = now
+        guard let s = slide else { return }
+        let limits = core?.currentLimits ?? M.Limits()
+        let o = StudioEyeLevel.slid(s.start, to: value, look: s.look, top: s.top, frame: frame, limits: limits)
+        if animated { core?.fly(to: o) } else { core?.jump(to: o) }
+    }
+
+    /// Палец отпустил ползунок высоты: следующее движение — от новой позы.
+    func finishHeightChange() { slide = nil }
+
+    /// Включено ли опускание к глазам.
+    private var eyeLevelOn: Bool { canEyeLevel?() ?? !keepOutside }
+
+    /// Габариты модели; `maxAge` 0 — заново.
+    private func cachedBox(maxAge: CFTimeInterval = 1.5) -> M.Box? {
+        let now = CACurrentMediaTime()
+        if let cache = boxCache, now - cache.time < maxAge { return cache.box }
+        let box = modelBox?()
+        boxCache = (box, now)
+        return box
+    }
+
+    /// Опорные высоты и наклоны для опускания к глазам (nil — выключено, нет вида или модели).
+    private func eyeFrame() -> StudioEyeLevel.Frame? {
+        guard eyeLevelOn, let view, let camera = view.pointOfView ?? fallbackCamera, let box = cachedBox() else { return nil }
+        let a = aspect(view)
+        let fit = M.fitDistance(radius: box.radius, fovY: fovY(camera, aspect: a), aspect: a)
+        let topPitch = pitchRange.upperBound * .pi / 180
+        let eyePitch = max(pitchRange.lowerBound, 6) * .pi / 180
+        let minDistance = max(0.35, min(box.radius * 0.12, 2.5))
+        let top = max(eyeLevelHeight * 3, box.center.y - floorHeight + fit * sin(topPitch))
+        return StudioEyeLevel.Frame(floorY: floorHeight, eyeHeight: eyeLevelHeight, topHeight: top,
+                                    eyePitch: eyePitch, topPitch: topPitch, eyeDistance: max(1.2, minDistance * 1.4), box: box)
+    }
+
+    /// Кадр от рендера: высота камеры для ползунка и подписи (публикуется, только если заметно сдвинулась).
+    private func poseSampled(_ position: SIMD3<Float>) {
+        let height = Double(position.y) - floorHeight
+        guard height.isFinite else { return }
+        let fraction = eyeFrame().map { StudioEyeLevel.fraction(height: height, frame: $0) } ?? 1
+        if !hasPose { hasPose = true }
+        if abs(eyeHeightMeters - height) > 0.005 { eyeHeightMeters = height }
+        if abs(heightFraction - fraction) > 0.002 || (fraction <= 0 && heightFraction > 0) || (fraction >= 1 && heightFraction < 1) {
+            heightFraction = fraction
+        }
     }
 
     // MARK: Общее
@@ -485,7 +690,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
 
     private func limits(_ view: SCNView, camera: SCNNode) -> M.Limits {
         var l: M.Limits
-        if let box = modelBox?() {
+        if let box = cachedBox(maxAge: 0) {
             l = M.Limits.around(box, fovY: fovY(camera, aspect: aspect(view)), aspect: aspect(view), keepOutside: keepOutside)
         } else {
             l = M.Limits()
@@ -499,7 +704,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
 
     /// Вся модель в кадре с заданной стороны, чуть выше середины.
     private func framed(yaw: Double, pitch: Double) -> M.Orbit? {
-        guard let view, let camera = view.pointOfView, let box = modelBox?() else { return nil }
+        guard let view, let camera = view.pointOfView, let box = cachedBox() else { return nil }
         let a = aspect(view)
         let limits = core?.currentLimits ?? M.Limits()
         var o = M.fit(box, yaw: yaw, pitch: pitch, fovY: fovY(camera, aspect: a), aspect: a, limits: limits)
@@ -552,7 +757,14 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
         switch g.state {
         case .began:
             guard two == nil, let goal = begin(touching: true) else { return }
+            slide = nil
             orbitStart = goal
+            lookEye = nil
+            // На уровне глаз палец не носит камеру по кругу, а поворачивает взгляд: «осмотреться» без прогулки.
+            if let frame = eyeFrame(), StudioEyeLevel.isEyeLevel(goal, frame: frame) {
+                lookEye = goal.eye
+                core?.lowerPitchLimit(to: Self.lookMinPitch)
+            }
             tracker.reset()
             // Как у прокрутки iOS: порог распознавания не превращается в рывок — вращение идёт от этого места.
             g.setTranslation(.zero, in: view)
@@ -560,7 +772,14 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
         case .changed:
             guard let start = orbitStart, two == nil else { return }
             let t = g.translation(in: view)
-            let o = M.orbited(start, dx: Double(t.x), dy: Double(t.y), radiansPerPoint: M.orbitRadiansPerPoint(viewWidth: Double(view.bounds.width)))
+            let k = M.orbitRadiansPerPoint(viewWidth: Double(view.bounds.width))
+            let o: M.Orbit
+            if let eye = lookEye {
+                o = StudioEyeLevel.looked(start, eye: eye, dx: Double(t.x), dy: Double(t.y), radiansPerPoint: k * Self.lookSpeed,
+                                          minPitch: Self.lookMinPitch, maxPitch: pitchRange.upperBound * .pi / 180)
+            } else {
+                o = M.orbited(start, dx: Double(t.x), dy: Double(t.y), radiansPerPoint: k)
+            }
             core?.setGoal(o)
             tracker.add([o.yaw, o.pitch], at: now)
         case .ended:
@@ -572,10 +791,12 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
                 rates.yaw = M.clamp(v[0], -8, 8)
                 rates.pitch = M.clamp(v[1], -4, 4)
             }
-            core?.release(rates)
+            core?.release(rates, aroundEye: lookEye != nil)
+            lookEye = nil
         default:
             guard orbitStart != nil else { return }
             orbitStart = nil
+            lookEye = nil
             core?.release(.init())
         }
     }
@@ -588,8 +809,9 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
             twoActive.insert(id)
             if two == nil {
                 // Второй палец во время вращения: вращение уступает, жест продолжается двумя пальцами.
-                if orbitStart != nil, let orbit = orbitPan { orbitStart = nil; orbit.isEnabled = false; orbit.isEnabled = isEnabled }
+                if orbitStart != nil, let orbit = orbitPan { orbitStart = nil; lookEye = nil; orbit.isEnabled = false; orbit.isEnabled = isEnabled }
                 guard begin(touching: true) != nil else { return }
+                slide = nil
                 tracker.reset()
             }
             anchorTwo(g)
@@ -621,32 +843,61 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
     private func anchorTwo(_ g: UIGestureRecognizer) {
         guard let view, let goal = core?.goalOrbit else { return }
         let centroid = g.location(in: view)
-        two = TwoFinger(start: goal, anchor: scenePoint(at: centroid, orbit: goal), centroid: centroid,
-                        scale: max(pinchScale, 0.01), rotation: twistAngle, touches: g.numberOfTouches)
+        let anchor = scenePoint(at: centroid, orbit: goal)
+        let base = (two?.lnBase ?? 0) + log(max(two?.lastQ ?? 1, 1e-6))
+        two = TwoFinger(start: goal, anchor: anchor, centroid: centroid,
+                        scale: max(pinchScale, 0.01), rotation: twistAngle, touches: g.numberOfTouches,
+                        pinch: pinchLevel(start: goal, anchor: anchor), lnBase: base)
         twoNeedsAnchor = false
+    }
+
+    /// Опускание к глазам для щипка от этой позы и точки под пальцами (nil — выключено).
+    private func pinchLevel(start: M.Orbit, anchor: M.V3) -> StudioEyeLevel.Pinch? {
+        guard let frame = eyeFrame() else { return nil }
+        return StudioEyeLevel.Pinch(start: start, anchor: anchor, frame: frame,
+                                    eye: StudioEyeLevel.eyePose(look: anchor, yaw: start.yaw, frame: frame),
+                                    top: framed(yaw: start.yaw, pitch: frame.topPitch),
+                                    atEye: StudioEyeLevel.isEyeLevel(start, frame: frame))
     }
 
     private func applyTwo(_ g: UIGestureRecognizer, now: CFTimeInterval) {
         guard let view, let s = two, let camera = view.pointOfView else { return }
         let centroid = g.location(in: view)
-        // Пальцы врозь — ближе: всё «растягивается» от точки под пальцами.
-        var o = M.zoomed(s.start, factor: Double(s.scale / max(pinchScale, 0.01)), anchor: s.anchor)
+        // Пальцы врозь — ближе: всё «растягивается» от точки под пальцами (и камера опускается к глазам).
+        let q = Double(s.scale / max(pinchScale, 0.01))
         let angle = Double(twistAngle - s.rotation)
-        if angle != 0 { o = M.twisted(o, by: angle, around: s.anchor) }
-        let depth = max(M.dot(s.anchor - o.eye, o.forward), 0.05)
-        let w = M.worldPerPoint(depth: depth, fovY: fovY(camera, aspect: aspect(view)), viewHeight: Double(view.bounds.height))
-        o = M.panned(o, dx: Double(centroid.x - s.centroid.x), dy: Double(centroid.y - s.centroid.y), worldPerPoint: w)
+        let dx = Double(centroid.x - s.centroid.x), dy = Double(centroid.y - s.centroid.y)
+        let o = StudioEyeLevel.twoFinger(start: s.start, anchor: s.anchor, q: q, angle: angle, dx: dx, dy: dy,
+                                         fovY: fovY(camera, aspect: aspect(view)), viewHeight: Double(view.bounds.height),
+                                         pinch: s.pinch)
         core?.setGoal(o)
-        tracker.add([o.target.x, o.target.y, o.target.z, log(max(o.distance, 1e-6)), o.yaw], at: now)
+        two?.lastQ = q
+        two?.lastAngle = angle
+        two?.lastDX = dx
+        two?.lastDY = dy
+        tracker.add([o.target.x, o.target.y, o.target.z, log(max(o.distance, 1e-6)), o.yaw, s.lnBase + log(max(q, 1e-6))], at: now)
     }
 
     private func finishTwo(now: CFTimeInterval, cancelled: Bool) {
-        let distance = two?.start.distance ?? 5
+        let finished = two
+        let distance = finished?.start.distance ?? 5
         two = nil
         twoNeedsAnchor = false
-        var rates = StudioCameraRigCore.Rates()
         let v = tracker.velocity(now: now)
-        if !cancelled, v.count == 5 {
+        // Щипок с опусканием к глазам: инерция — по той же кривой, что и пальцы (наклон и высота не «съезжают»).
+        if !cancelled, let s = finished, let pinch = s.pinch, v.count == 6, abs(log(max(s.lastQ, 1e-6))) > 0.01,
+           let view, let camera = view.pointOfView {
+            let fov = fovY(camera, aspect: aspect(view)), viewHeight = Double(view.bounds.height)
+            let start = s.start, anchor = s.anchor, angle = s.lastAngle, dx = s.lastDX, dy = s.lastDY
+            let path: @Sendable (Double) -> M.Orbit = { lnq in
+                StudioEyeLevel.twoFinger(start: start, anchor: anchor, q: exp(lnq), angle: angle, dx: dx, dy: dy,
+                                         fovY: fov, viewHeight: viewHeight, pinch: pinch)
+            }
+            core?.release(along: path, at: log(max(s.lastQ, 1e-6)), rate: M.clamp(v[5], -4, 4))
+            return
+        }
+        var rates = StudioCameraRigCore.Rates()
+        if !cancelled, v.count == 6 {
             var target = M.V3(v[0], v[1], v[2])
             let speed = M.length(target), cap = distance * 4
             if speed > cap { target = target * (cap / speed) }
@@ -659,6 +910,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func handleDoubleTap(_ g: UITapGestureRecognizer) {
         guard g.state == .ended, let view, let camera = view.pointOfView, let goal = begin(touching: false) else { return }
+        slide = nil
         let point = scenePoint(at: g.location(in: view), orbit: goal)
         let limits = core?.currentLimits ?? M.Limits()
         let a = aspect(view)
@@ -881,5 +1133,192 @@ extension StudioCameraRig {
             maxV = SIMD3(Swift.max(maxV.x, p.x), Swift.max(maxV.y, p.y), Swift.max(maxV.z, p.z))
         }
         return CameraRigMath.Box(min: minV, max: maxV)
+    }
+}
+
+extension ProStudioController {
+    /// Комната, где камера (на высоте глаз — под ней, выше — под серединой кадра): «Камера 1,6 м · Гостиная».
+    /// Русский ключ (показывайте через `.tr`); nil — не 3D или мимо комнат.
+    var cameraRoomName: String? {
+        guard mode == .inside, !rooms.isEmpty else { return nil }
+        let eye = camera.presentation.simdWorldPosition
+        var index: Int?
+        if eye.y < 2.4 { index = room(at: PlanPoint(x: Double(eye.x), y: Double(eye.z))) }
+        if index == nil, let view, view.bounds.width > 10, view.bounds.height > 10,
+           let point = floorPoint(CGPoint(x: view.bounds.midX, y: view.bounds.midY)) {
+            index = room(at: point)
+        }
+        guard let index, rooms.indices.contains(index) else { return nil }
+        return rooms[index].plan.name
+    }
+}
+
+// MARK: - Камера к глазам: чистая математика (зовётся и с потока рендера — для инерции щипка)
+
+/// Щипок и ползунок высоты: камера плавно опускается к уровню глаз с выравниванием наклона и поднимается обратно
+/// к виду сверху. Доля высоты — по логарифму высоты над полом: 0 — глаза, 1 — сверху на всю модель.
+enum StudioEyeLevel {
+    typealias M = CameraRigMath
+
+    /// Опорные высоты и наклоны под модель.
+    struct Frame: Equatable {
+        /// Пол (мир), от него считается высота.
+        var floorY: Double
+        /// Глаза над полом, м.
+        var eyeHeight: Double
+        /// Вид сверху на всю модель: высота камеры над полом, м.
+        var topHeight: Double
+        /// Наклон у глаз и сверху, рад.
+        var eyePitch: Double
+        var topPitch: Double
+        /// До точки вращения у глаз: палец вращает почти на месте.
+        var eyeDistance: Double
+        /// Модель: точка, к которой подходим, остаётся внутри.
+        var box: M.Box?
+    }
+
+    /// Всё для щипка: поза начала, точка под пальцами, поза «у глаз» и «сверху».
+    struct Pinch {
+        var start: M.Orbit
+        var anchor: M.V3
+        var frame: Frame
+        var eye: M.Orbit
+        var top: M.Orbit?
+        /// Начали уже у глаз: щипок — шаг к точке на той же высоте.
+        var atEye: Bool
+    }
+
+    /// Доля высоты 0…1.
+    static func fraction(height: Double, frame f: Frame) -> Double {
+        M.clamp(rawFraction(height: height, frame: f), 0, 1)
+    }
+
+    /// То же без упоров: ниже глаз — меньше 0, выше вида сверху — больше 1.
+    static func rawFraction(height: Double, frame f: Frame) -> Double {
+        guard f.eyeHeight > 0, height.isFinite else { return 1 }
+        let span = log(max(f.topHeight, f.eyeHeight * 1.01) / f.eyeHeight)
+        guard span > 1e-6 else { return 1 }
+        return log(max(height, 0.01) / f.eyeHeight) / span
+    }
+
+    /// Высота над полом для доли.
+    static func height(fraction: Double, frame f: Frame) -> Double {
+        f.eyeHeight * pow(max(f.topHeight, f.eyeHeight * 1.01) / f.eyeHeight, M.clamp(fraction, 0, 1))
+    }
+
+    /// Камера у глаз: невысоко и почти горизонтально.
+    static func isEyeLevel(_ o: M.Orbit, frame f: Frame) -> Bool {
+        o.eye.y - f.floorY <= f.eyeHeight + 0.35 && o.pitch <= 35 * .pi / 180
+    }
+
+    /// Поза у глаз: поворот как сейчас, стоим чуть перед точкой `look` и смотрим на неё.
+    static func eyePose(look: M.V3, yaw: Double, frame f: Frame) -> M.Orbit {
+        var x = look.x, z = look.z
+        if let box = f.box {
+            let ix = max(0, min(0.3, box.size.x / 4)), iz = max(0, min(0.3, box.size.z / 4))
+            x = M.clamp(x, box.min.x + ix, box.max.x - ix)
+            z = M.clamp(z, box.min.z + iz, box.max.z - iz)
+        }
+        let target = M.V3(x, f.floorY + f.eyeHeight - sin(f.eyePitch) * f.eyeDistance, z)
+        return M.Orbit(target: target, yaw: yaw, pitch: f.eyePitch, distance: f.eyeDistance)
+    }
+
+    /// От `a` к `b`: цель и поворот — по `t`, расстояние — по логарифму, наклон — по `pitchT`.
+    static func blend(_ a: M.Orbit, _ b: M.Orbit, t: Double, pitchT: Double) -> M.Orbit {
+        let t = M.clamp(t, 0, 1), tp = M.clamp(pitchT, 0, 1)
+        let la = log(max(a.distance, 1e-3)), lb = log(max(b.distance, 1e-3))
+        return M.Orbit(target: a.target + (b.target - a.target) * t,
+                       yaw: a.yaw + M.shortestAngle(from: a.yaw, to: b.yaw) * t,
+                       pitch: a.pitch + (b.pitch - a.pitch) * tp,
+                       distance: exp(la + (lb - la) * t))
+    }
+
+    /// Шаг к точке на той же высоте: глаз идёт к `p` по горизонтали (`keep` 1 — на месте, 0 — в самой точке).
+    static func walked(_ o: M.Orbit, toward p: M.V3, keep: Double) -> M.Orbit {
+        let eye = o.eye, s = 1 - M.clamp(keep, 0, 1)
+        var r = o
+        r.target = o.target + M.V3((p.x - eye.x) * s, 0, (p.z - eye.z) * s)
+        return r
+    }
+
+    /// Куда шагать щипком у глаз: к точке под пальцами, но не ближе `reach` м (взгляд почти вдоль пола — точка рядом).
+    static func walkTarget(from eye: M.V3, toward p: M.V3, reach: Double = 4) -> M.V3 {
+        let dx = p.x - eye.x, dz = p.z - eye.z
+        let d = (dx * dx + dz * dz).squareRoot()
+        guard d > 1e-3 else { return p }
+        let k = max(d, reach) / d
+        return M.V3(eye.x + dx * k, p.y, eye.z + dz * k)
+    }
+
+    /// «Осмотреться» у глаз: глаз на месте, вид идёт за пальцем (вправо — взгляд влево, вниз — выше).
+    static func looked(_ o: M.Orbit, eye: M.V3, dx: Double, dy: Double, radiansPerPoint k: Double,
+                       minPitch: Double, maxPitch: Double) -> M.Orbit {
+        var r = o
+        r.yaw = o.yaw + dx * k
+        r.pitch = M.clamp(o.pitch - dy * k * 0.8, minPitch, maxPitch)
+        r.target = eye - r.direction * r.distance
+        return r
+    }
+
+    /// Щипок с опусканием. `zoomed` — обычный щипок к точке; `q` < 1 — пальцы врозь (ближе), > 1 — вместе.
+    /// Сначала почти обычный щипок (точка под пальцами), дальше камера ниже и ровнее — к позе у глаз; потом — шаг к точке.
+    /// Пальцы вместе — вверх к виду сверху. При q = 1 — ровно поза начала (без скачка).
+    static func leveled(_ zoomed: M.Orbit, q: Double, pinch p: Pinch) -> M.Orbit {
+        guard q.isFinite, q > 0, abs(q - 1) > 1e-9 else { return zoomed }
+        let f = p.frame
+        let h0 = p.start.eye.y - f.floorY
+        if q < 1 {
+            if p.atEye { return walked(p.start, toward: walkTarget(from: p.start.eye, toward: p.anchor), keep: q) }
+            let total = log(f.eyeHeight / max(h0, f.eyeHeight * 1.25))   // < 0: сколько щипка до глаз
+            let t = M.clamp(log(q) / total, 0, 1)
+            guard t < 1 else { return walked(p.eye, toward: walkTarget(from: p.eye.eye, toward: p.anchor), keep: q / exp(total)) }
+            var o = blend(zoomed, p.eye, t: pow(t, 1.5), pitchT: t)
+            // Сверху вниз — не ниже глаз: иначе на подходе камера «ныряет» и всплывает.
+            let low = f.floorY + f.eyeHeight - o.eye.y
+            if h0 > f.eyeHeight, low > 0 { o.target.y += low }
+            return o
+        }
+        guard let top = p.top else { return zoomed }
+        let topHeight = top.eye.y - f.floorY
+        guard topHeight > h0 * 1.05 else { return zoomed }
+        let total = log(topHeight / max(h0, 0.05))   // > 0: сколько щипка до вида сверху
+        let t = M.clamp(log(q) / total, 0, 1)
+        guard t < 1 else { return M.zoomed(top, factor: q / exp(total), anchor: top.target) }
+        let e = 1 - (1 - t) * (1 - t)   // от глаз — сразу вверх, а не назад сквозь стену
+        return blend(zoomed, top, t: e, pitchT: e)
+    }
+
+    /// Два пальца от позы начала: щипок к точке (с опусканием), поворот, сдвиг.
+    static func twoFinger(start: M.Orbit, anchor: M.V3, q: Double, angle: Double, dx: Double, dy: Double,
+                          fovY: Double, viewHeight: Double, pinch: Pinch?) -> M.Orbit {
+        var o = M.zoomed(start, factor: q, anchor: anchor)
+        if let pinch { o = leveled(o, q: q, pinch: pinch) }
+        if angle != 0 { o = M.twisted(o, by: angle, around: anchor) }
+        let depth = max(M.dot(anchor - o.eye, o.forward), 0.05)
+        let w = M.worldPerPoint(depth: depth, fovY: fovY, viewHeight: viewHeight)
+        return M.panned(o, dx: dx, dy: dy, worldPerPoint: w)
+    }
+
+    /// Ползунок: от позы `s` к позе у глаз (вниз, у точки `look`) или к виду сверху (вверх); высота — ровно по доле
+    /// (камера сдвигается вдоль взгляда, остаток — вверх‑вниз).
+    static func slid(_ s: M.Orbit, to value: Double, look: M.V3, top: M.Orbit?, frame f: Frame, limits l: M.Limits) -> M.Orbit {
+        let f0 = rawFraction(height: s.eye.y - f.floorY, frame: f)
+        let goal = M.clamp(value, 0, 1)
+        var o: M.Orbit
+        if goal < f0 - 1e-4 {
+            let t = (f0 - goal) / max(f0, 1e-4)
+            o = blend(s, eyePose(look: look, yaw: s.yaw, frame: f), t: pow(t, 1.5), pitchT: t)
+        } else if goal > f0 + 1e-4, let top {
+            let t = (goal - f0) / max(1 - f0, 1e-4)
+            let e = 1 - (1 - t) * (1 - t)
+            o = blend(s, top, t: e, pitchT: e)
+        } else {
+            return s
+        }
+        let want = f.floorY + height(fraction: goal, frame: f)
+        let sp = sin(o.pitch)
+        if sp > 0.05 { o.distance = M.clamp((want - o.target.y) / sp, l.minDistance, l.maxDistance) }
+        o.target.y += want - o.eye.y
+        return o
     }
 }

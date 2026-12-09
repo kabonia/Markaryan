@@ -852,6 +852,8 @@ struct StudioCatalogPanel: View {
 struct StudioFinishPanel: View {
     @ObservedObject var studio: ProStudioController
     let close: (() -> Void)?
+    /// false — без заголовка «Отделка»: вкладка «Отделка» нижнего листа студии (заголовок — сама вкладка).
+    var showsHeader = true
     @State private var allRooms = false
 
     private static let columns = Array(repeating: GridItem(.fixed(64), spacing: 12), count: 4)
@@ -860,7 +862,9 @@ struct StudioFinishPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            StudioPanelHeader(title: "Отделка" + (allRooms ? "" : (room.map { " · " + $0.plan.name.tr } ?? "")), close: close)
+            if showsHeader {
+                StudioPanelHeader(title: "Отделка" + (allRooms ? "" : (room.map { " · " + $0.plan.name.tr } ?? "")), close: close)
+            }
             roomChips
             PillSegmented(selection: $studio.finishSurface, segments: [
                 PillSegment("Пол", value: AssistantSurface.floor), PillSegment("Стены", value: AssistantSurface.walls),
@@ -1987,8 +1991,8 @@ struct StudioCoachOverlay: View {
     private struct Step { let title: String; let body: String }
     private static let steps = [
         Step(title: "Нажмите на предмет", body: "Над предметом появится меню: повернуть, заменить ткань, удалить. Цена сразу попадёт в смету."),
-        Step(title: "Каталог", body: "Мебель, окна и двери, отделка. Нажмите — предмет встанет в комнату."),
-        Step(title: "2D и 3D", body: "Переключайте план и 3D, гуляйте по комнатам. Всё сохраняется само."),
+        Step(title: "Вкладки внизу", body: "Комнаты, стены и проёмы, мебель, отделка, поиск. Коснитесь предмета — он встанет в центр комнаты."),
+        Step(title: "2D и 3D", body: "Переключайте план и 3D. В 3D разведите пальцы — камера опустится к глазам. Всё сохраняется само."),
     ]
 
     var body: some View {
