@@ -47,7 +47,22 @@ struct ProcessActivityAttributes: ActivityAttributes {
     var title: String
     var symbol: String
 
-    static func url(_ kind: String) -> URL { URL(string: "smetapro://process/\(kind)") ?? URL(fileURLWithPath: "/") }
+    /// smetapro://process/<вид>?id=<номер> — приложение открывает вкладку и «Что сейчас происходит» этого процесса;
+    /// `open` — кнопка в конце: сразу к результату (&open=1). Старые ссылки без номера только переключают вкладку.
+    static func url(_ kind: String, id: String? = nil, open: Bool = false) -> URL {
+        var parts = URLComponents()
+        parts.scheme = "smetapro"
+        parts.host = "process"
+        parts.path = "/" + kind
+        var query: [URLQueryItem] = []
+        if let id { query.append(URLQueryItem(name: "id", value: id)) }
+        if open { query.append(URLQueryItem(name: "open", value: "1")) }
+        if !query.isEmpty { parts.queryItems = query }
+        return parts.url ?? URL(string: "smetapro://process/\(kind)") ?? URL(fileURLWithPath: "/")
+    }
+
+    /// Ссылка карточки этого процесса (касание острова или карточки на экране блокировки).
+    var url: URL { Self.url(kind, id: id) }
 }
 
 enum ProcessPalette {
@@ -78,9 +93,14 @@ enum ProcessFunction: String, CaseIterable {
     /// Функция и узнана ли она по номеру. Незнакомый номер (новая функция, старые «demo-…») — облик по виду процесса,
     /// а значок — свой, из `attributes.symbol`.
     static func resolve(_ attributes: ProcessActivityAttributes) -> (function: ProcessFunction, known: Bool) {
-        let prefix = attributes.id.split(separator: "-", maxSplits: 1).first.map(String.init) ?? ""
+        resolve(id: attributes.id, kind: attributes.kind)
+    }
+
+    /// То же по номеру и виду процесса (задача на плашке приложения).
+    static func resolve(id: String, kind: String) -> (function: ProcessFunction, known: Bool) {
+        let prefix = id.split(separator: "-", maxSplits: 1).first.map(String.init) ?? ""
         if let function = ProcessFunction(rawValue: prefix) { return (function, true) }
-        switch attributes.kind {
+        switch kind {
         case "render": return (.render, false)
         case "walk": return (.walk, false)
         default: return (.smeta, false)
@@ -1235,7 +1255,7 @@ struct ProcessFinishCTA: View {
     @Environment(\.accessibilityReduceMotion) var calm
 
     var body: some View {
-        Link(destination: ProcessActivityAttributes.url(attributes.kind)) {
+        Link(destination: ProcessActivityAttributes.url(attributes.kind, id: attributes.id, open: true)) {
             if state.failed {
                 Label(state.action, systemImage: "arrow.up.forward.app")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(ProcessPalette.danger)

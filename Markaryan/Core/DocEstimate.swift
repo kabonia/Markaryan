@@ -426,7 +426,16 @@ final class DocEstimateCenter: ObservableObject {
         if let data = try? Data(contentsOf: Self.folder.appendingPathComponent("index.json")), let list = try? JSONDecoder().decode([Saved].self, from: data) { saved = list }
     }
 
-    func resumeAll() { for job in running where job.error == nil { follow(job.id) } }
+    func resumeAll() {
+        for job in running where job.error == nil {
+            // Приложение перезапускали, а смета считается на сервере: снова на плашке задач и в «Что сейчас происходит».
+            TaskCenter.shared.resume("smeta-\(job.id)", kind: "smeta", title: job.title == "Смета" ? "Смета".tr : job.title,
+                                     symbol: "doc.text.magnifyingglass", stage: Self.stageText(job.stage, server: job.stageTitle),
+                                     steps: Self.liveSteps, startedAt: job.startedAt, progress: job.progress, step: Self.liveStep(job.stage))
+            TaskCenter.shared.setRemaining("smeta-\(job.id)", LiveProgress.remainingText(LiveProgress.remaining(startedAt: job.startedAt, progress: job.progress, fallback: 480)))
+            follow(job.id)
+        }
+    }
 
     func result(_ id: String) -> DocEstimateResult? {
         guard let data = try? Data(contentsOf: Self.folder.appendingPathComponent("\(id).json")) else { return nil }

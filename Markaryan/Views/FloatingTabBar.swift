@@ -16,6 +16,31 @@ import UIKit
     /// Панель видна: никто не просил её спрятать и клавиатуры нет.
     var isVisible: Bool { hideRequests == 0 && !keyboardShown }
 
+    /// Верх панели в координатах экрана — измерен по настоящей раскладке (RootView); nil — ещё не измерили.
+    @Published private(set) var barTop: CGFloat?
+    /// Верх плашки задач над панелью в координатах экрана; nil — плашки нет.
+    @Published private(set) var pillTop: CGFloat?
+
+    func setBarTop(_ y: CGFloat?) { if Self.differs(barTop, y) { barTop = y } }
+    func setPillTop(_ y: CGFloat?) { if Self.differs(pillTop, y) { pillTop = y } }
+
+    /// Верхняя граница всего, что лежит поверх низа экрана: панель, шар над ней и плашка задач над шаром.
+    /// Выше неё должен заканчиваться последний блок прокрутки. nil — панель ещё не измерили.
+    var coverTop: CGFloat? {
+        guard let barTop else { return nil }
+        let orbTop = barTop - FloatingTabBar.orbLift
+        guard let pillTop else { return orbTop }
+        return min(orbTop, pillTop)
+    }
+
+    private static func differs(_ a: CGFloat?, _ b: CGFloat?) -> Bool {
+        switch (a, b) {
+        case let (a?, b?): return abs(a - b) > 0.5
+        case (nil, nil): return false
+        default: return true
+        }
+    }
+
     private init() {
         let center = NotificationCenter.default
         center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
@@ -64,18 +89,57 @@ struct HidesFloatingTabBarModifier: ViewModifier {
     }
 }
 
-/// Нижний отступ под плавающую панель. RootView сам ставит его на стек каждой вкладки; пропадает, когда панель
-/// спрятана или открыта клавиатура.
+/// Нижний отступ под плавающую панель. RootView сам ставит его на стек каждой вкладки (и всем экранам, открытым внутри
+/// неё); пропадает, когда панель спрятана или открыта клавиатура.
+///
+/// Отступ — по настоящим размерам, а не по числам: низ области содержимого (над полоской «домой») и верх того, что
+/// лежит поверх низа экрана — панель, шар над ней (выступает на `orbLift`), плашка задач над шаром. Последний блок
+/// прокрутки и полоса прокрутки заканчиваются на `contentGap` выше шара — на маленьком iPhone SE и на большом одинаково.
 struct FloatingTabBarInsetModifier: ViewModifier {
     var enabled = true
     @ObservedObject private var state = FloatingTabBarState.shared
+    /// Низ области содержимого в координатах экрана (без нижней безопасной зоны) — до нашего отступа.
+    @State private var contentBottom: CGFloat?
 
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear
-                .frame(height: enabled && state.isVisible ? FloatingTabBar.contentInset : 0)
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear
+                    .frame(height: inset)
+                    .allowsHitTesting(false)
+            }
+            // Снаружи отступа: безопасная зона здесь — своя, без нашего отступа (иначе отступ мерил бы сам себя).
+            .background {
+                GeometryReader { geo in
+                    let bottom = geo.frame(in: .global).maxY - geo.safeAreaInsets.bottom
+                    Color.clear
+                        .onAppear { contentBottom = bottom }
+                        .onChange(of: bottom) { _, value in contentBottom = value }
+                }
                 .allowsHitTesting(false)
+            }
+    }
+
+    private var inset: CGFloat {
+        guard enabled, state.isVisible else { return 0 }
+        guard let cover = state.coverTop, let contentBottom else { return FloatingTabBar.fallbackContentInset }
+        return max(0, (contentBottom - cover + FloatingTabBar.contentGap).rounded(.up))
+    }
+}
+
+/// Рамка вида в координатах экрана (фоном: на раскладку не влияет) — так меряются панель вкладок и плашка задач.
+struct ScreenFrameReader: View {
+    let onChange: (CGRect) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            Color.clear
+                .onAppear { onChange(frame) }
+                .onChange(of: frame) { _, value in onChange(value) }
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -122,8 +186,14 @@ struct FloatingTabBar: View {
         return safe > 0 ? max(safe - 8, 4) : 4
     }
 
-    /// Сколько добавить к нижней безопасной зоне корневых прокруток, чтобы последний блок не уходил под панель.
+    /// Сколько добавить к нижней безопасной зоне, чтобы своя плашка стояла над панелью (от него считается `overlayInset`).
     static var contentInset: CGFloat { max(bottomPadding + height + 10 - windowSafeBottom, 0) }
+
+    /// Зазор между последним блоком прокрутки и верхом шара (или плашки задач).
+    static let contentGap: CGFloat = 12
+
+    /// Отступ прокрутки, пока панель ещё не измерена: панель, шар над ней и зазор (без плашки задач).
+    static var fallbackContentInset: CGFloat { max(bottomPadding + height + orbLift + contentGap - windowSafeBottom, 0) }
 
     /// Отступ над нижней безопасной зоной для своих плашек над панелью — выше шара (так поднята TaskPill).
     static var overlayInset: CGFloat { contentInset + orbLift }

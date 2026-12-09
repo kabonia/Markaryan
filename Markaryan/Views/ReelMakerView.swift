@@ -379,7 +379,7 @@ struct ReelMakerView: View {
                 default: setupSections
                 }
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 120)
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }

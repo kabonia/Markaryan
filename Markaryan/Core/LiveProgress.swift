@@ -18,10 +18,12 @@ final class LiveProgress {
     /// `open` — как вернуться к результату с плашки задач внутри приложения (экран, откуда запустили).
     /// `stop` — как остановить процесс с плашки (рендеры с ключом задачи останавливаются и без него);
     /// `retry` — «Повторить» на плашке, если не вышло (повтор продолжает с того же места по ключу задачи).
-    func start(_ id: String, kind: String, title: String, symbol: String, stage: String, steps: [String] = [], expected: TimeInterval,
+    /// `place` — объект или комната («Квартира на Ленина»): её видно на экране «Что сейчас происходит».
+    func start(_ id: String, kind: String, title: String, symbol: String, stage: String, steps: [String] = [], place: String? = nil,
+               expected: TimeInterval,
                open: (@MainActor () -> Void)? = nil, stop: (@MainActor () -> Void)? = nil, retry: (@MainActor () -> Void)? = nil) {
         TaskCenter.shared.start(id, kind: kind, title: title, symbol: symbol, stage: stage, total: steps.isEmpty ? nil : steps.count,
-                                open: open, stop: stop, retry: retry)
+                                steps: steps, place: place, open: open, stop: stop, retry: retry)
         TaskCenter.shared.setRemaining(id, Self.remainingText(expected))
         stagePushed[id] = nil
         guard enabled else { return }
@@ -46,7 +48,7 @@ final class LiveProgress {
     /// Новый этап: `remaining` — сколько ещё секунд примерно; рулетка подстраивается так, чтобы сейчас показывать
     /// `progress` и дойти до конца к расчётному времени.
     func update(_ id: String, stage: String, progress: Double, step: Int? = nil, remaining: TimeInterval?) {
-        TaskCenter.shared.update(id, stage: stage, progress: progress)
+        TaskCenter.shared.update(id, stage: stage, progress: progress, step: step)
         let left = remaining.flatMap { $0 > 1 ? Self.remainingText($0) : nil }
         TaskCenter.shared.setRemaining(id, left)
         guard let activity = activity(id) else { return }
@@ -117,6 +119,24 @@ final class LiveProgress {
             guard activity.content.state.finished else { return }
             await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(15 * 60)))
         }
+    }
+
+    /// Что знает карточка процесса в Dynamic Island (идущая или уже завершённая) — для экрана «Что сейчас происходит»,
+    /// когда приложение перезапускали и самой задачи на плашке нет. nil — такой карточки нет.
+    func snapshot(_ id: String) -> TaskCenter.Item? {
+        guard let activity = Activity<ProcessActivityAttributes>.activities.first(where: { $0.attributes.id == id }) else { return nil }
+        let attributes = activity.attributes, state = activity.content.state
+        var item = TaskCenter.Item(id: id, kind: attributes.kind, title: attributes.title, symbol: attributes.symbol, stage: state.stage)
+        item.progress = state.finished && !state.failed ? 1 : state.progress
+        item.finished = state.finished
+        item.failed = state.failed
+        item.action = state.finished ? state.action : nil
+        item.startedAt = state.began ?? state.startedAt
+        item.remaining = state.finished ? nil : state.remaining
+        item.steps = state.steps
+        item.step = state.steps.isEmpty ? nil : min(max(0, state.step), state.steps.count - 1)
+        item.log = [TaskCenter.LogEntry(time: Date(), text: state.stage)]
+        return item
     }
 
     /// Убрать сразу (процесс отменили).

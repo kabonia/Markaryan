@@ -25,12 +25,34 @@ import Combine
         UIPageControl.appearance().currentPageIndicatorTintColor = UIColor(Theme.accent)
         UIPageControl.appearance().pageIndicatorTintColor = UIColor(Theme.ink).withAlphaComponent(0.18)
     }
+    /// Карточка процесса: вкладка функции и «Что сейчас происходит» этого процесса (по номеру из ссылки). Кнопка в конце
+    /// (&open=1) — сразу к результату. Старая ссылка без номера или процесс, о котором ничего не известно, — только вкладка.
+    @MainActor private func openProcess(_ url: URL) {
+        switch url.lastPathComponent {
+        case "smeta": store.tab = 1
+        case "walk", "render": store.tab = 2
+        default: break
+        }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard let id = query.first(where: { $0.name == "id" })?.value, !id.isEmpty else { return }
+        let tasks = TaskCenter.shared
+        if query.contains(where: { $0.name == "open" && $0.value == "1" }), tasks.items.contains(where: { $0.id == id }) {
+            tasks.open(id)
+            return
+        }
+        // Чуть позже: вкладка успевает смениться, а лист профиля (если был открыт) — закрыться.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            tasks.showDetail(id)
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             LaunchGateView().environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).preferredColorScheme(.light).environment(\.colorScheme, .light)
                 // Крупный шрифт из настроек iPhone — да; самые огромные размеры ломают карточки — до xxxLarge.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                // Касание карточки процесса в Dynamic Island / на экране блокировки: smetapro://process/<вид>.
+                // Касание карточки процесса в Dynamic Island / на экране блокировки: smetapro://process/<вид>?id=<номер>.
                 .onOpenURL { url in
                     // Файл резервной копии объекта (.smetapro) из «Файлов», AirDrop или почты — восстановить объект.
                     if url.isFileURL {
@@ -40,11 +62,7 @@ import Combine
                     // Siri, виджеты, «Команды»: smetapro://voice, scan, estimate, demo, project?id=…, shopping, feature/<id>.
                     if DeepLinkCenter.shared.handle(url: url) { return }
                     guard url.scheme == "smetapro", url.host == "process" else { return }
-                    switch url.lastPathComponent {
-                    case "smeta": store.tab = 1
-                    case "walk", "render": store.tab = 2
-                    default: break
-                    }
+                    openProcess(url)
                 }
                 .alert("Сохранение", isPresented: Binding(get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } })) {
                     Button("Понятно") { store.storageError = nil }
@@ -280,6 +298,10 @@ struct RootView: View {
         Binding(get: { profileAsSheet ? lastMainTab : store.tab }, set: { store.tab = $0 })
     }
 
+    private var detailShown: Binding<Bool> {
+        Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })
+    }
+
     private var profileSheetShown: Binding<Bool> {
         Binding(get: { profileAsSheet && !profileSheetSuppressed },
                 set: { shown in if !shown && store.tab == 4 { store.tab = lastMainTab } })
@@ -378,6 +400,8 @@ struct RootView: View {
         .sheet(isPresented: profileSheetShown) { profileSheet }
         // Свёрнутые задачи (прогулка, 360°, рендеры, смета): ход и «Открыть» — поверх приложения, над панелью и шаром.
         .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact) }
+        // «Что сейчас происходит»: касание плашки задачи или карточки процесса в Dynamic Island.
+        .sheet(isPresented: detailShown) { ProcessDetailView(startID: tasks.detailID) }
         .fullScreenCover(item: $tasks.presented) { screen in
             switch screen {
             case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
@@ -427,6 +451,8 @@ struct RootView: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 0).allowsHitTesting(false)
                 FloatingTabBar(selection: tabSelection, allowsHint: helper.tourStep == nil)
+                    // Настоящий верх панели (без сдвига при скрытии) — по нему вкладки оставляют место внизу прокрутки.
+                    .background(ScreenFrameReader { FloatingTabBarState.shared.setBarTop($0.minY) })
             }
             .ignoresSafeArea([.container, .keyboard], edges: .bottom)
         }
