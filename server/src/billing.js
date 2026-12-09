@@ -317,9 +317,11 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     : (fromPack && PACK_UNIT_CREDITS[kind] ? PACK_UNIT_CREDITS[kind] : base);
   if (kind === 'smeta') {
     // Смета — +100 % чистыми в любом канале: ИИ тратит не больше половины того, что её кредиты принесут в худшем канале
-    // (запас на доплату — только у новых сборок, где итог сверяется по факту).
-    const credits = budgetBase + (units?.v2 ? extraCredits : 0);
-    return { credits: amount, pack: Boolean(fromPack), budgetUsd: (credits * CREDIT_FLOOR_RUB) / (1 + pricing.markup('smeta')) / RUB_PER_USD_COST, extraCredits, op, ref };
+    // (запас на доплату — только у новых сборок, где итог сверяется по факту). Цена по позициям (units.cap — «не больше M»
+    // на экране): доплата по факту — только до потолка.
+    const extra = Number.isFinite(units?.cap) ? Math.min(extraCredits, Math.max(0, Math.round(units.cap) - base)) : extraCredits;
+    const credits = budgetBase + (units?.v2 ? extra : 0);
+    return { credits: amount, pack: Boolean(fromPack), budgetUsd: (credits * CREDIT_FLOOR_RUB) / (1 + pricing.markup('smeta')) / RUB_PER_USD_COST, extraCredits: extra, op, ref };
   }
   return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((Math.max(budgetBase, spend) + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits, op, ref };
 }
@@ -332,7 +334,7 @@ const cleanTitle = (title) => (typeof title === 'string' && title.trim() ? title
 /** Что куплено — размер задачи для истории (листы, позиции, кадры, фото, разрешение), без лишнего. */
 function ledgerUnits(units) {
   const picked = {};
-  for (const key of ['pages', 'textChars', 'items', 'frames', 'images', 'resolution']) {
+  for (const key of ['pages', 'positions', 'textChars', 'items', 'frames', 'images', 'resolution']) {
     const value = units?.[key];
     if ((typeof value === 'number' && Number.isFinite(value) && value > 0) || (typeof value === 'string' && value.length <= 8)) picked[key] = value;
   }
@@ -435,10 +437,16 @@ function usePack(acc, kind, units = {}) {
   const packs = acc.packs || {};
   if (kind === 'smeta') {
     if (!(packs.smeta > 0)) return null;
-    const sheets = Math.min(units.pages || 0, SMETA_MAX_PAGES) + Math.ceil((units.textChars || 0) / TEXT_PER_PAGE);
+    // Цена по позициям (новые сборки, units.sheets): листы пакета — только листы с объёмами (титул, содержание, общие
+    // данные не считаются), текст — каждые 6 000 знаков; листы сверх пакета — их долей цены этой сметы.
+    const counted = units?.v2 && Number.isFinite(units.sheets);
+    const sheets = counted ? Math.max(1, Math.min(Math.round(units.sheets), SMETA_MAX_PAGES))
+      : Math.min(units.pages || 0, SMETA_MAX_PAGES) + Math.ceil((units.textChars || 0) / TEXT_PER_PAGE);
     const extra = Math.max(0, sheets - 2);
     const pages = Math.min(extra, packs.smetaPage || 0);
-    return { used: pages ? { smeta: 1, smetaPage: pages } : { smeta: 1 }, credits: (extra - pages) * PRICES.smetaPage };
+    const used = pages ? { smeta: 1, smetaPage: pages } : { smeta: 1 };
+    if (counted) return { used, credits: extra > pages ? Math.ceil((price(kind, units) * (extra - pages)) / sheets) : 0 };
+    return { used, credits: (extra - pages) * PRICES.smetaPage };
   }
   if (kind === 'priceEstimate') {
     const items = units.items || 0;
@@ -453,6 +461,18 @@ function usePack(acc, kind, units = {}) {
   // разница кредитами по цене задачи.
   const over = units?.v2 ? Math.max(0, price(kind, units) - (PRICES[kind] || 0)) : 0;
   return { used: { [kind]: 1 }, credits: over };
+}
+
+/**
+ * Покроет ли пакет задачу — без списания (экран подтверждения сметы показывает «Из пакета»): {credits — доплата
+ * кредитами сверх пакета} или null — пакета нет.
+ */
+export function packQuote(installId, kind, units = {}) {
+  if (!enabled()) return null;
+  const acc = load().accounts[installId];
+  const fromPack = acc ? usePack(acc, kind, units) : null;
+  if (!fromPack) return null;
+  return { credits: fromPack.credits };
 }
 
 /**

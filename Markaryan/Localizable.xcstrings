@@ -209482,6 +209482,535 @@
           }
         }
       }
+    },
+    "по числу позиций, цена — до запуска": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by number of line items, price shown before start"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "según el número de partidas, precio antes de iniciar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按项目数量计价，启动前显示价格"
+          }
+        }
+      }
+    },
+    "От": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起"
+          }
+        }
+      }
+    },
+    "Считаем позиции в документах": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counting line items in the documents"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contando partidas en los documentos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在统计文件中的项目"
+          }
+        }
+      }
+    },
+    "Чтение листов с объёмами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading sheets with quantities"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lectura de hojas con cantidades"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取含工程量的图纸"
+          }
+        }
+      }
+    },
+    "Техника, доставка и работы аудитора": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Machinery, delivery and auditor's works"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maquinaria, entrega y trabajos del auditor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "机械、运输及审核员补充的工程"
+          }
+        }
+      }
+    },
+    "Ценовой аудитор: крупные и сомнительные цены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price auditor: major and doubtful prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auditor de precios: precios grandes y dudosos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格审核：大额及可疑价格"
+          }
+        }
+      }
+    },
+    "Не удалось посчитать позиции. Попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't count the line items. Please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron contar las partidas. Inténtelo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法统计项目，请重试。"
+          }
+        }
+      }
+    },
+    "Считаем позиции…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counting line items…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contando partidas…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在统计项目…"
+          }
+        }
+      }
+    },
+    "Позиций в документах: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line items in the documents: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partidas en los documentos: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中的项目：%lld"
+          }
+        }
+      }
+    },
+    "Листов с объёмами: %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheets with quantities: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hojas con cantidades: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含工程量的图纸：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Без объёмов — бесплатно: %lld (титул, содержание, общие данные). Их не читаем.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without quantities — free: %lld (title, contents, general notes). We don't read them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin cantidades — gratis: %lld (portada, índice, datos generales). No los leemos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无工程量（免费）：%lld（封面、目录、总说明），不予读取。"
+          }
+        }
+      }
+    },
+    "Объёмы и нормы уже посчитаны в прошлый раз — осталось посчитать цены.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantities and norms were already calculated last time — only prices are left."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las cantidades y normas ya se calcularon la última vez; solo faltan los precios."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程量和定额上次已计算完毕，只需计算价格。"
+          }
+        }
+      }
+    },
+    "Не больше %@. Итог — по факту, лишнее вернётся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No more than %@. The final charge is based on actual cost; any excess is refunded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No más de %@. El cargo final es según el coste real; el exceso se devuelve."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不超过 %@。最终按实际费用结算，多余部分退还。"
+          }
+        }
+      }
+    },
+    "Займёт около %lld мин. Можно свернуть приложение — пришлём уведомление.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takes about %lld min. You can minimize the app — we'll send a notification."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tardará unos %lld min. Puede minimizar la app: le enviaremos una notificación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大约需要 %lld 分钟。可以将应用切到后台，完成后会通知您。"
+          }
+        }
+      }
+    },
+    "Запускаем смету…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting the estimate…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciando el presupuesto…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在启动预算…"
+          }
+        }
+      }
+    },
+    "Запустить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动"
+          }
+        }
+      }
+    },
+    "Цена — по числу позиций в документах, а не по листам. Перед запуском покажем, сколько позиций нашли и сколько это стоит.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price depends on the number of line items in the documents, not on the number of sheets. Before starting, we'll show how many items we found and what it costs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio depende del número de partidas en los documentos, no del número de hojas. Antes de iniciar le mostraremos cuántas partidas encontramos y cuánto cuesta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格按文件中的项目数量计算，而不是按图纸页数。启动前会显示找到的项目数量和费用。"
+          }
+        }
+      }
+    },
+    "Посчитать позиции в документах": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count line items in the documents"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contar partidas en los documentos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统计文件中的项目"
+          }
+        }
+      }
+    },
+    "Запустить смету по документам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start the estimate from documents"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar el presupuesto por documentos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动按文件编制的预算"
+          }
+        }
+      }
+    },
+    "Оценка устарела — посчитайте позиции ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The quote has expired — please count the line items again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La estimación ha caducado: cuente las partidas de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "报价已过期，请重新统计项目。"
+          }
+        }
+      }
+    },
+    "В документах не нашлось листов с объёмами работ: похоже, это титул, содержание или общие данные. Добавьте планы, разрезы, спецификации, ведомости или перечень работ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sheets with work quantities were found in the documents: they look like a title page, contents or general notes. Add plans, sections, specifications, schedules or a list of works."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron hojas con cantidades de obra: parecen portada, índice o datos generales. Añada planos, secciones, especificaciones, listados o una lista de trabajos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中没有找到含工程量的图纸：看起来是封面、目录或总说明。请添加平面图、剖面图、规格表、明细表或工程清单。"
+          }
+        }
+      }
+    },
+    "ИИ на сервере временно без баланса — посчитайте позиции чуть позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server's AI balance is temporarily empty — please count the line items a bit later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El saldo de IA del servidor está temporalmente agotado: cuente las partidas un poco más tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器的 AI 余额暂时不足，请稍后再统计项目。"
+          }
+        }
+      }
+    },
+    "Сервер перезапускался, пока считались позиции. Посчитайте их ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server restarted while the line items were being counted. Please count them again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor se reinició mientras se contaban las partidas. Cuéntelas de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统计项目时服务器重启了，请重新统计。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

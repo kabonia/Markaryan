@@ -217,6 +217,9 @@ export function pricingTable() {
     vision: typical('vision', primary, { chars: 4_000, images: 1 }),
     chat: typical('chat', primary, { chars: 6_000, images: 0 }),
     priceEstimate25: pricing.creditsForUsd('priceEstimate', pricing.priceSearchUsd(25)),
+    // Смета по документам — по числу позиций, а не по листам: «от» (короткий перечень на 10 позиций) и оценка перед
+    // запуском (POST /v1/ai/smeta {quote: true}) — приложение показывает позиции и цену до списания.
+    smetaFrom: pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 10 })), smetaQuote: true,
     gpu: { rubPerMin: pricing.GPU_RUB_PER_MIN, photo3dBaseMin: 3, photo3dMinPerImage: 0.17, walkRubPerFrame: 0.5, walkRubPerTask: 1.5 },
   };
 }
@@ -331,6 +334,16 @@ function logHidden(error) {
 /** ИИ ничего не успел потратить — кредиты (или единица пакета) вернулись целиком: человеку так и пишем. */
 function markRefunded(error, paid) {
   if (error && typeof error === 'object' && !(error.costUsd > 0) && (paid?.credits > 0 || paid?.pack)) error.refunded = true;
+}
+/** Цена сметы по оценке позиций: кредиты «около N», потолок «не больше M», листы с объёмами — для пакета и истории. */
+function smetaUnits(q) {
+  return { v2: true, credits: q.credits, cap: q.max, pages: q.usefulPages, sheets: q.sheets, positions: q.positions, ...(Number.isFinite(q.usd) ? { estUsd: q.usd } : {}) };
+}
+/** Оценка сметы для экрана подтверждения: покроет ли её пакет (и сколько кредитов сверх него). */
+function smetaView(view, installId) {
+  if (view?.status !== 'quoted' || !view.quote) return view;
+  const pack = billing.packQuote(installId, 'smeta', smetaUnits(view.quote));
+  return pack ? { ...view, quote: { ...view.quote, pack } } : view;
 }
 /** Готовый файл; для видео — с поддержкой Range (плееры запрашивают по частям). */
 function sendFile(req, res, file) {
@@ -587,16 +600,24 @@ async function handle(req, res) {
     });
   }
   // «Смета по документам»: create a job (drawings as page pictures — a bigger body), follow it, long-poll for the end.
-  const smetaPath = url.pathname.match(/^\/v1\/ai\/smeta(?:\/([0-9a-f-]{36}))?(\/wait)?$/);
+  // New apps: POST {…, quote: true} — positions are counted for free (status quote → quoted), POST /{id}/start — the
+  // estimate is charged by that quote and runs with the documents already on the server.
+  const smetaPath = url.pathname.match(/^\/v1\/ai\/smeta(?:\/([0-9a-f-]{36}))?(\/wait|\/start)?$/);
   if (smetaPath) {
     if (req.method === 'POST' && !smetaPath[1]) {
       const input = await readBody(req, 60 * 1024 * 1024);
       const docs = Array.isArray(input?.docs) ? input.docs : [];
       const pages = docs.reduce((t, d) => t + (Array.isArray(d?.pages) ? d.pages.length : 0), 0);
       if (pages > billing.SMETA_MAX_PAGES) throw new ApiError(400, `Не больше ${billing.SMETA_MAX_PAGES} листов в одной смете — разделите проект на части.`);
+      if (input?.quote === true) {
+        // Оценка бесплатна: сортировка листов дешёвой моделью (≈ 0,3 ₽ за лист) — наш расход, его держит дневной лимит.
+        limitConsume('smetaQuote', installId, ip);
+        try { return send(res, 200, smetaView(smeta.quote(input, installId), installId)); } catch (error) { limitRefund('smetaQuote', installId, ip); throw error; }
+      }
       // Text and Excel are paid by size too: every 6 000 characters count as a sheet.
       const textChars = String(input?.text || '').length + docs.reduce((t, d) => t + String(d?.text || '').length + (typeof d?.xlsx === 'string' ? (() => { try { return xlsxToText(d.xlsx).length; } catch { return 0; } })() : 0), 0);
-      // По размеру задачи: оценка — по листам (как раньше), итог — по факту с наценкой +100 % (billing.settle в smeta.js).
+      // Старые сборки (без оценки позиций): цена — по листам, как они её показывают; считает тот же новый, более дешёвый
+      // конвейер. По размеру задачи — итог по факту с наценкой +100 % (billing.settle в smeta.js), лишнее возвращается.
       const units = pricingV2(req) ? { pages, textChars, v2: true, credits: billing.price('smeta', { pages, textChars }) } : { pages, textChars };
       const paid = consume('smeta', installId, ip, units, undefined, attested);
       let job;
@@ -607,8 +628,22 @@ async function handle(req, res) {
       billing.link(installId, paid.op, job.id, { title: typeof input?.title === 'string' ? input.title : undefined });
       return send(res, 200, job);
     }
-    if (req.method === 'GET' && smetaPath[1] && !smetaPath[2]) return send(res, 200, smeta.status(smetaPath[1], installId));
-    if (smetaPath[1] && smetaPath[2]) return send(res, 200, await smeta.wait(smetaPath[1], installId));
+    if (req.method === 'POST' && smetaPath[1] && smetaPath[2] === '/start') {
+      // «Запустить»: списание — по оценке (кредиты «около N», доплата по факту — не выше «не больше M»), смета идёт с уже
+      // отсортированными листами. Уже запущенная (повтор запроса) — просто её состояние, второй раз не списываем.
+      const { quote: q, title } = smeta.quoted(smetaPath[1], installId);
+      if (!q) return send(res, 200, smeta.status(smetaPath[1], installId));
+      const units = smetaUnits(q);
+      const paid = consume('smeta', installId, ip, units, undefined, attested, smetaPath[1]);
+      let job;
+      try {
+        job = smeta.start(smetaPath[1], installId, { credits: paid.credits, budgetUsd: paid.budgetUsd, extraCredits: paid.extraCredits, units, pack: paid.pack, op: paid.op });
+      } catch (error) { refund('smeta', installId, ip, paid.credits, 0, undefined, paid); markRefunded(error, paid); throw error; }
+      billing.link(installId, paid.op, job.id, { title });
+      return send(res, 200, job);
+    }
+    if (req.method === 'GET' && smetaPath[1] && !smetaPath[2]) return send(res, 200, smetaView(smeta.status(smetaPath[1], installId), installId));
+    if (smetaPath[1] && smetaPath[2] === '/wait') return send(res, 200, smetaView(await smeta.wait(smetaPath[1], installId), installId));
     return send(res, 404, { error: 'Не найдено' });
   }
   // «Дом снаружи»: пакет скана частями (PUT …/parts/N — сырые байты), затем …/complete; GET — статус обработки.

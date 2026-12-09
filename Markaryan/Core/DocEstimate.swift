@@ -467,7 +467,7 @@ final class DocEstimateCenter: ObservableObject {
         if status.status == "running" { return .started(id: begin(status.id, title: title, options: options)) }
         let deadline = Date().addingTimeInterval(240)
         while status.status == "quote", Date() < deadline {
-            try await Task.sleep(for: .seconds(1.5))
+            try await Task.sleep(for: .milliseconds(1500))
             let (data, response) = try await URLSession.shared.data(for: Self.request(base, "v1/ai/smeta/\(status.id)", timeout: 20))
             status = try Self.decode(data, response)
         }
@@ -481,11 +481,10 @@ final class DocEstimateCenter: ObservableObject {
         guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
         let status = try await Self.send(base, "v1/ai/smeta/\(id)/start", body: [:], timeout: 60)
         if status.status == "failed" { throw DocEstimateError.server(AIErrorText.localized(status.error ?? "Не удалось посчитать смету. Попробуйте ещё раз.", status: 500)) }
-        _ = begin(status.id, title: title, options: options)
-        if status.status == "done" { apply(status) }
+        begin(status.id, title: title, options: options)
     }
 
-    nonisolated private static func body(title: String, city: String, text: String, docs: [DocAttachment], options: DocEstimateResult.Options) -> [String: Any] {
+    private static func body(title: String, city: String, text: String, docs: [DocAttachment], options: DocEstimateResult.Options) -> [String: Any] {
         [
             "title": title, "city": city, "text": text, "docs": docs.map(\.payload),
             "options": ["vat": options.vat, "deliveryPct": options.deliveryPct, "contingencyPct": options.contingencyPct, "deliveryMode": options.deliveryMode ?? "lines",
@@ -493,7 +492,7 @@ final class DocEstimateCenter: ObservableObject {
         ]
     }
 
-    nonisolated private static func send(_ base: URL, _ path: String, body: [String: Any], timeout: TimeInterval) async throws -> DocJobStatus {
+    private static func send(_ base: URL, _ path: String, body: [String: Any], timeout: TimeInterval) async throws -> DocJobStatus {
         var request = Self.request(base, path, timeout: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -506,16 +505,15 @@ final class DocEstimateCenter: ObservableObject {
     @discardableResult
     private func begin(_ id: String, title: String, options: DocEstimateResult.Options) -> String {
         guard !running.contains(where: { $0.id == id }) else { follow(id); return id }
-        let status = (id: id, ())
-        running.insert(Running(id: status.id, title: title.isEmpty ? "Смета" : title, startedAt: Date(), taxMode: TaxMode.of(options).rawValue), at: 0)
-        DataLedger.record(.docEstimate, key: status.id)
+        running.insert(Running(id: id, title: title.isEmpty ? "Смета" : title, startedAt: Date(), taxMode: TaxMode.of(options).rawValue), at: 0)
+        DataLedger.record(.docEstimate, key: id)
         persist()
         // Dynamic Island и экран блокировки: шаги сметы, «живая» рулетка до расчётного окончания.
-        LiveProgress.shared.start("smeta-\(status.id)", kind: "smeta", title: title.isEmpty ? "Смета".tr : title, symbol: "doc.text.magnifyingglass",
+        LiveProgress.shared.start("smeta-\(id)", kind: "smeta", title: title.isEmpty ? "Смета".tr : title, symbol: "doc.text.magnifyingglass",
                                   stage: "В очереди".tr, steps: Self.liveSteps, expected: 600)
         BackgroundAI.askForNotificationsOnce()
-        follow(status.id)
-        return status.id
+        follow(id)
+        return id
     }
 
     func follow(_ id: String) {
@@ -589,10 +587,10 @@ final class DocEstimateCenter: ObservableObject {
     }
 
     nonisolated static let stageTitles: [String: String] = [
-        "queued": "В очереди", "resume": "Продолжаем расчёт", "read": "Чтение документов двумя агентами",
+        "queued": "В очереди", "resume": "Продолжаем расчёт", "triage": "Считаем позиции в документах", "read": "Чтение листов с объёмами",
         "merge": "Сводная ведомость объёмов", "norms": "Нормы расхода и техника", "logistics": "Аренда техники и доставка",
-        "prices": "Рыночные цены", "audit": "Проверка аудитором", "additions": "Добавленные проверкой работы",
-        "verify": "Ценовой аудитор: каждая цена", "done": "Готово"
+        "prices": "Рыночные цены", "audit": "Проверка аудитором", "additions": "Техника, доставка и работы аудитора",
+        "verify": "Ценовой аудитор: крупные и сомнительные цены", "done": "Готово"
     ]
 
     /// Шаги сметы в Dynamic Island.
@@ -856,7 +854,7 @@ enum DocEstimateExport {
                 } else if r.isGuidePrices {
                     footer = "Цены — ориентир на \(date): средние цены по крупным городам, уточняются после замера. Расчёт не является офертой и не заменяет проектно‑сметную документацию по ГрК РФ."
                 } else {
-                    footer = "Цены — рыночные предложения магазинов, маркетплейсов и подрядчиков г. \(r.city) на \(date) (ссылки — в приложении). Объёмы сняты с документов ИИ‑агентами и сверены двумя независимыми чтениями. Смета не заменяет проектно‑сметную документацию по ГрК РФ."
+                    footer = "Цены — рыночные предложения магазинов, маркетплейсов и подрядчиков г. \(r.city) на \(date) (ссылки — в приложении). Объёмы сняты с документов ИИ‑агентами: спорные листы перечитаны вторым, независимым агентом, ведомость сведена главным сметчиком. Смета не заменяет проектно‑сметную документацию по ГрК РФ."
                 }
                 (footer as NSString).draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: 40), withAttributes: attrs(7, .regular, muted))
             }
