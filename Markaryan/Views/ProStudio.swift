@@ -989,6 +989,17 @@ extension ProStudioView {
     private var chromeEvents: some View {
         Color.clear
             .onChange(of: studio.panel) { _, panel in panelChanged(panel) }
+            .onChange(of: studio.openRequest) { _, request in
+                guard let request else { return }
+                studio.openRequest = nil
+                switch request {
+                case "render": renderSheet = true
+                case "settings": settingsOpen = true
+                case "sheet-full": openTab(.furniture, detent: .full)
+                default:
+                    if request.hasPrefix("sheet-"), let tab = StudioSheetTab(rawValue: String(request.dropFirst(6))) { openTab(tab) }
+                }
+            }
             .onChange(of: studio.selection) { old, new in selectionChanged(from: old, to: new) }
             .onChange(of: studio.mode) { old, mode in chromeModeChanged(from: old, to: mode) }
             .onChange(of: studio.outTool) { _, _ in

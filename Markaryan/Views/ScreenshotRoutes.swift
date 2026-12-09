@@ -334,6 +334,14 @@ enum ScreenshotRoute {
             StudioDemoRoute(state: "estimate")
         } else if route == "studio-inspector" {
             StudioDemoRoute(state: "inspector")
+        } else if route == "studio-3d-render" {
+            StudioDemoRoute(state: "render")
+        } else if route == "studio-2d-settings" {
+            StudioDemoRoute(state: "2d-settings")
+        } else if route == "studio-2d-sheet" {
+            StudioDemoRoute(state: "2d-sheet")
+        } else if route == "studio-2d-sheet-full" {
+            StudioDemoRoute(state: "2d-sheet-full")
         } else if route == "studio-outside" {
             StudioDemoRoute(state: "outside")
         } else if route == "wow-home" { HomeView()

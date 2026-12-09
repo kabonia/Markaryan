@@ -202,6 +202,8 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var coachStep: Int?
     @Published var inspectorExpanded = false
     @Published var toast: String?
+    /// Снимки экрана и голос: открыть лист студии по имени — «render», «settings», «sheet-furniture», «sheet-full».
+    @Published var openRequest: String?
     @Published private(set) var cameraPreset: CameraPreset? = .corner
     /// Стена, выбранная на 2D‑плане (карточка «Стены»), — для голоса: «убери эту стену», «сделай её 3 метра».
     var voiceWall: StudioWallPick?

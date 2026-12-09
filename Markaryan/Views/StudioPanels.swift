@@ -2137,6 +2137,10 @@ struct StudioDemoRoute: View {
             case "house": studio.enterHouse(.outside)
             case "house-cut": studio.enterHouse(.inside)
             case "finish": studio.finishSurface = .floor
+            case "render": studio.openRequest = "render"
+            case "settings", "2d-settings": studio.openRequest = "settings"
+            case "sheet", "2d-sheet": studio.openRequest = "sheet-furniture"
+            case "2d-sheet-full": studio.openRequest = "sheet-full"
             default: break
             }
         }
