@@ -95,6 +95,7 @@ extension View {
 /// высота 66, радиус 26. Порядок: Главная, Смета, [шар «Помощник»], Дизайн, Проект. Выбранная вкладка — акцентный
 /// текст на капсуле акцента 10 %. Ставит RootView поверх вкладок; экраны прячут её `.hidesFloatingTabBar()`.
 /// Первые два запуска над шаром появляется подсказка «Скажите: …» (на Главной, после онбординга и экскурсии).
+/// Касание шара — сразу голос (панель разговора поверх экрана); текстовый чат — в Профиле → Поддержка.
 struct FloatingTabBar: View {
     @Binding var selection: Int
     /// Можно показать подсказку над шаром (RootView: не во время экскурсии).
@@ -213,7 +214,6 @@ struct FloatingTabBar: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 dismissHint()
-                Haptics.tap()
                 VoiceOrbButton.openVoice()
             }
             .accessibilityHidden(true)
@@ -228,7 +228,7 @@ struct FloatingTabBar: View {
                     .onTapGesture { dismissHint() }
                     .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
             }
-            VoiceOrbButton(size: Self.orbSize) { dismissHint() }
+            VoiceOrbButton(size: Self.orbSize, tracksVisibility: false) { dismissHint() }
         }
         .alignmentGuide(.top) { d in d[.bottom] - below }
     }
@@ -285,7 +285,7 @@ enum OrbPalette {
 
 /// Голосовой шар помощника: конический градиент, белый блик и шесть белых полосок‑волн. В покое медленно вращается
 /// и мягко «дышит» свечением; при `listening` полоски следуют `level` (0…1, громкость микрофона), вокруг пульсирует
-/// кольцо. 64 pt — в панели вкладок, 124 pt — в листе помощника. При «Уменьшении движения» не вращается и не пульсирует.
+/// кольцо. 64 pt — в панели вкладок, 84 pt — в панели разговора. При «Уменьшении движения» не вращается и не пульсирует.
 struct VoiceOrb: View {
     var size: CGFloat = 64
     var listening = false
@@ -398,69 +398,45 @@ private struct OrbPulseRing: View {
     }
 }
 
-/// Шар помощника как кнопка. Нажатие — голосовой лист (`AssistantBus.shared.assistantOpen = true`, лист сразу
-/// слушает); долгое нажатие — текстовый чат помощника (HelperChatView). В панели вкладок и на широком экране.
+/// Шар помощника как кнопка: одно касание — панель разговора поверх текущего экрана, помощник сразу слушает
+/// (`AssistantBus.shared.listen()`). Пока помощник слушает или говорит, волны шара идут за голосом.
+/// В панели вкладок, на широком экране и в студии.
 struct VoiceOrbButton: View {
     var size: CGFloat = 64
-    /// Вызывается при любом нажатии (например, спрятать подсказку).
+    /// Шар виден, пока виден его экран (студия): тогда плавающий шар помощника не нужен. Шары панели вкладок и широкого
+    /// экрана ставят false — их видимость знает FloatingTabBarState.
+    var tracksVisibility = true
+    /// Вызывается при нажатии (например, спрятать подсказку).
     var onActivate: (() -> Void)? = nil
 
     @ObservedObject private var bus = AssistantBus.shared
-    @GestureState private var pressing = false
+    @ObservedObject private var voice = HumanVoice.shared
 
     var body: some View {
-        VoiceOrb(size: size, listening: bus.assistantListening, level: bus.assistantLevel)
-            .scaleEffect(pressing ? 0.92 : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: pressing)
-            .contentShape(Circle())
-            .gesture(orbGesture)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(Text("Помощник"))
-            .accessibilityHint(Text("Нажмите и скажите, что сделать. Удерживайте, чтобы написать."))
-            .accessibilityAction { activateVoice() }
-            .accessibilityAction(named: Text("Написать")) { activateChat() }
+        Button(action: activate) {
+            VoiceOrb(size: size, listening: bus.assistantListening || voice.isSpeaking,
+                     level: bus.assistantListening ? bus.assistantLevel : voice.level)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.92))
+        .background { if tracksVisibility { AssistantOrbProbe() } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(Text("Помощник"))
+        .accessibilityHint(Text("Нажмите и скажите, что сделать"))
+        .accessibilityAction { activate() }
     }
 
-    /// Долгое нажатие важнее касания: удержали 0,45 с — чат, отпустили раньше — голос.
-    private var orbGesture: some Gesture {
-        LongPressGesture(minimumDuration: 0.45, maximumDistance: 24)
-            .updating($pressing) { current, state, _ in state = current }
-            .exclusively(before: TapGesture())
-            .onEnded { result in
-                switch result {
-                case .first: activateChat()
-                case .second: activateVoice()
-                }
-            }
-    }
-
-    private func activateVoice() {
-        Haptics.tap()
+    private func activate() {
         onActivate?()
         Self.openVoice()
     }
 
-    private func activateChat() {
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        onActivate?()
-        Self.openChat()
-    }
-
-    /// Открыть голосовой лист помощника.
-    static func openVoice() { AssistantBus.shared.assistantOpen = true }
-
-    /// Открыть текстовый чат помощника (если открыт голосовой лист — сначала закрыть его).
-    static func openChat() {
-        if AssistantBus.shared.assistantOpen {
-            AssistantBus.shared.switchToTextChat()
-        } else {
-            HelperCenter.shared.open()
-        }
-    }
+    /// Одно касание: открыть панель разговора и слушать (если панель открыта — как касание её шара).
+    static func openVoice() { VoiceAssistantModel.shared.orbTapped() }
 }
 
-/// Первая подсказка над шаром: тёмный пузырь «Скажите: «Посчитай плитку для ванной»» с хвостиком вниз.
+/// Первая подсказка над шаром: тёмный пузырь «Скажите: «Убери ковёр в спальне»» с хвостиком вниз.
 struct VoiceHintBubble: View {
     var body: some View {
         HStack(spacing: 6) {
@@ -469,7 +445,7 @@ struct VoiceHintBubble: View {
                 .foregroundStyle(OrbPalette.hintMint)
             Text("Скажите:")
                 .foregroundStyle(Color.white)
-            Text("«Посчитай плитку для ванной»")
+            Text("«Убери ковёр в спальне»")
                 .fontWeight(.heavy)
                 .foregroundStyle(OrbPalette.hintMint)
         }

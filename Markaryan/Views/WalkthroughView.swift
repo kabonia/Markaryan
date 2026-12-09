@@ -38,6 +38,24 @@ struct WalkPrebuilt {
     nonisolated static let ceilingBit = 1 << 4
     private var lit: Int?
     private var baseIntensity: [ObjectIdentifier: CGFloat] = [:]
+    /// Доля яркости ламп соседних комнат (`activate(room:)`); лампы своей комнаты — 1.
+    private var lampShare: [ObjectIdentifier: CGFloat] = [:]
+    /// Лампы соседних комнат (через дверь или проём) — на 0,6: комната за дверью не серая коробка. Светят они только
+    /// свою комнату (`roomBits`), не пол и стены этой комнаты сквозь перегородку.
+    private static let neighbourShare: CGFloat = 0.6
+    /// Сколько спотов соседних комнат горит (ближние к проёму — первыми).
+    private static let neighbourSpots = 8
+    /// Биты категорий комнат (`roomBits`): младшие 32 бита без общего (0), бита улицы (`exteriorBit`, 3), потолочного
+    /// (`ceilingBit`, 4) и бита зрителя 360° (`Live360Viewer.overlayBit`, 19).
+    nonisolated static let roomBitPool: [Int] = (5...31).filter { $0 != 19 }.map { 1 << $0 }
+    /// Категория улицы (фасад, участок, двор) — та же, что ставит `WalkExteriorBuilder` (бит 3): вечерние фонари
+    /// и подсветка свеса светят только её (и копии 360°), а не комнаты сквозь фасад. Солнце, небо и общий свет
+    /// (маска по умолчанию) светят улицу, как раньше.
+    nonisolated static let exteriorBit = WalkExteriorBuilder.exteriorBit
+    /// Досягаемость светильника комнаты: свет гаснет к 5 м (`attenuationEndDistance`), плюс запас на толщину стен.
+    nonisolated static let lampReach = 5.5
+    /// Проём без двери не уже этого (м) — комнаты одно пространство, свет их ламп общий (`roomBits`).
+    nonisolated static let openSpan = 1.5
     private(set) var evening = false
     /// Показан дизайн (true) или комната как сейчас (false).
     private(set) var after = true
@@ -89,10 +107,40 @@ struct WalkPrebuilt {
     }
 
     /// Комната прогулки: проёмы лестниц в полу и потолке этого этажа; с дизайном — обжитая (книги, пледы, посуда),
-    /// «как сейчас» — как снята.
+    /// «как сейчас» — как снята. Без дома (план в один этаж) — проём над своей лестницей из каталога, как у 3D комнаты
+    /// (`Room3DBuilder.autoCuts`): марш не упирается в сплошной потолок. Этажа выше нет — проём закрыт крышкой на уровне
+    /// его пола (ниша над маршем, а не вид на изнанку кровли).
     nonisolated static func roomScene(_ room: WalkRoom, body: WallBody?, cuts: RoomCuts?, design: Bool) -> SCNScene {
-        Room3DBuilder.scene(plan: room.plan, proposal: design ? room.plan.proposals.last : nil, mode: .interior, walk: true, body: body,
-                            cuts: cuts, livedIn: design)
+        let proposal = design ? room.plan.proposals.last : nil
+        let ceiling = Double(max(2.2, min(room.plan.ceilingHeight, 8)))
+        let own = cuts == nil ? Room3DBuilder.autoCuts(plan: room.plan, proposal: proposal?.placed(in: room.plan), ceiling: ceiling) : nil
+        let scene = Room3DBuilder.scene(plan: room.plan, proposal: proposal, mode: .interior, walk: true, body: body,
+                                        cuts: cuts ?? own, livedIn: design)
+        if let own, !own.ceilingHoles.isEmpty { capWells(scene, plan: room.plan, cuts: own, ceiling: ceiling) }
+        return scene
+    }
+
+    /// Крышка над проёмом лестницы без этажа выше: на верху облицовки проёма (низ пола «этажа выше», как у
+    /// `Room3DBuilder` в прогулке), материалом потолка комнаты; узел «ceiling» — его, как и потолок, светит отражённый
+    /// свет (`markCeilings`).
+    nonisolated private static func capWells(_ scene: SCNScene, plan: FloorPlan, cuts: RoomCuts, ceiling: Double) {
+        let b = plan.bounds
+        let outline = plan.floorPolygon.count >= 3 ? plan.floorPolygon
+            : [PlanPoint(x: b.minX, y: b.minY), PlanPoint(x: b.maxX, y: b.minY), PlanPoint(x: b.maxX, y: b.maxY), PlanPoint(x: b.minX, y: b.maxY)]
+        let storey = cuts.storey ?? ceiling + HouseStack.slab
+        let materials = scene.rootNode.childNode(withName: "ceiling", recursively: false)?.geometry?.materials ?? []
+        for hole in cuts.ceilingHoles {
+            let clipped = HouseStack.clip(outline, to: hole)
+            guard clipped.count >= 3 else { continue }
+            let shape = SCNShape(path: Room3DBuilder.holedPath(clipped, holes: []), extrusionDepth: 0.02)
+            if !materials.isEmpty { shape.materials = materials }
+            let cap = SCNNode(geometry: shape)
+            cap.eulerAngles.x = .pi / 2
+            // Облицовка проёма — до storey − 0,021: крышка ложится на неё без щели.
+            cap.position.y = Float(storey - 0.011)
+            cap.name = "ceiling"
+            scene.rootNode.addChildNode(cap)
+        }
     }
 
     /// `house` — дом в несколько этажей: этаж `level` строится на нуле, остальные этажи — коробками на своей высоте,
@@ -109,12 +157,15 @@ struct WalkPrebuilt {
         backdrop = setting.kind.inBuilding ? BackdropPlan.make(setting: setting, map: map, levelIndex: house.map { $0.number(level) - 1 } ?? 0) : nil
         let lift = house?.stack.elevation(level) ?? 0
         let cuts = house?.cuts(level: level) ?? [:]
+        let categories = Self.roomBits(map)
         for (index, room) in map.rooms.enumerated() {
             let body = bodies.flatMap { $0.indices.contains(index) ? $0[index] : nil }
             let designScene = prebuilt.flatMap { $0.design.indices.contains(index) ? $0.design[index] : nil }
                 ?? Self.roomScene(room, body: body, cuts: cuts[index], design: true)
             let (group, light) = Self.group(designScene, keepLights: true)
             group.name = "room-\(index)"
+            Self.confine(group, bit: categories[index])
+            Self.confine(light, bit: categories[index])
             design.append(group); lights.append(light)
             scene.rootNode.addChildNode(group)
             scene.rootNode.addChildNode(light)
@@ -124,6 +175,7 @@ struct WalkPrebuilt {
                     ?? Self.roomScene(room, body: body, cuts: cuts[index], design: false)
                 let (asIs, _) = Self.group(asIsScene, keepLights: false)
                 asIs.name = "room-\(index)-asis"
+                Self.confine(asIs, bit: categories[index])
                 asIs.isHidden = true
                 scanned.append(asIs)
                 scene.rootNode.addChildNode(asIs)
@@ -132,10 +184,7 @@ struct WalkPrebuilt {
         for group in lights {
             for lamp in group.childNodes {
                 baseIntensity[ObjectIdentifier(lamp)] = lamp.light?.intensity ?? 120
-                // Мягкое пятно светильника: без яркой точки на потолке и без пересвета стен рядом.
-                lamp.light?.spotInnerAngle = 30
-                lamp.light?.spotOuterAngle = 80
-                lamp.light?.attenuationStartDistance = 0.3
+                // Пятно светильника (углы и затухание по времени суток) — `tuneLamps`.
                 lamp.light?.attenuationEndDistance = 5
             }
         }
@@ -146,6 +195,15 @@ struct WalkPrebuilt {
                 ?? house.floors.filter { $0.level != level }.map { house.shell($0, offset: house.stack.offset($0.level, from: level)) }
             for shell in shells { scene.rootNode.addChildNode(shell) }
             self.shells = shells
+            // Проём лестницы открыт: споты комнаты у проёма светят и в него — на марш и пол этажа ниже (а этаж ниже
+            // виден только сквозь проём). Коробки этажей ниже — ещё и в категорию комнат с проёмом в полу этого этажа.
+            var wellBits = 0
+            for (index, cut) in cuts where !cut.floorHoles.isEmpty && categories.indices.contains(index) { wellBits |= categories[index] }
+            if wellBits != 0 {
+                for shell in shells where shell.position.y < 0 {
+                    shell.enumerateHierarchy { node, _ in node.categoryBitMask |= wellBits }
+                }
+            }
             if setting.kind.hasExterior, let built = house.exterior() {
                 built.root.position.y = Float(-lift)
                 scene.rootNode.addChildNode(built.root)
@@ -156,6 +214,22 @@ struct WalkPrebuilt {
             scene.rootNode.addChildNode(built.root)
             exterior = built
         }
+        // Фонари улицы светят только улицу (`exteriorBit`): вечером свет у входа и под свесом не ложится на стены и пол
+        // комнат сквозь фасад.
+        if let exterior { Self.isolateStreetLamps(exterior) }
+        // Секционные ворота гаража строит фасад, но изнутри они — стена гаража: их светят лампы гаража (без бита
+        // комнаты вечером ворота были бы тёмными — только общий свет и зонд). Гараж — в 0,6 м от полотна внутрь
+        // (локальная +z ворот — наружу); ручка снаружи (z > 0) — без бита.
+        if site != nil, let root = exterior?.root {
+            root.enumerateHierarchy { node, _ in
+                guard node.geometry != nil, node.name == "door-garage", node.position.z <= 0.01 else { return }
+                let axis = node.simdWorldTransform.columns.2, at = node.simdWorldTransform.columns.3
+                let flat = (axis.x * axis.x + axis.z * axis.z).squareRoot()
+                guard flat > 1e-3 else { return }
+                let inside = PlanPoint(x: Double(at.x - axis.x / flat * 0.6), y: Double(at.z - axis.z / flat * 0.6))
+                if let room = self.map.room(at: inside), categories.indices.contains(room) { WalkthroughStage.confine(node, bit: categories[room]) }
+            }
+        }
         if let backdrop {
             // Квартира: под окнами первого этажа — двор на 1,2 м ниже пола; выше — только вид с высоты (фон).
             if backdrop.groundPlane {
@@ -164,16 +238,23 @@ struct WalkPrebuilt {
                 courtyard = yard
             }
             parapets = WalkWindowDressing.parapets(map: map)
-            for node in parapets { scene.rootNode.addChildNode(node) }
+            for node in parapets {
+                // Парапет стоит у окна внутри балкона — его светят лампы балкона (и только они).
+                if let room = map.room(at: PlanPoint(x: Double(node.position.x), y: Double(node.position.z))) {
+                    Self.confine(node, bit: categories[room])
+                }
+                scene.rootNode.addChildNode(node)
+            }
         } else {
             // Земля вокруг дома — её видно в окна.
             let ground = SCNFloor()
             ground.reflectivity = 0
-            let grass = SCNMaterial(); grass.lightingModel = .physicallyBased
-            grass.diffuse.contents = UIColor(red: 0.36, green: 0.42, blue: 0.28, alpha: 1); grass.roughness.contents = 1
-            ground.materials = [grass]
+            // Та же трава, что на газоне участка (у SCNFloor UV — метры: плитка травы 3 м).
+            ground.materials = [GroundMaterials.grass(scale: 1 / 3)]
             let groundNode = SCNNode(geometry: ground); groundNode.position.y = Float(-0.08 - lift)
             groundNode.name = "walkGround"
+            // Газон у дома светят и фонари улицы (их свет — только для категории улицы).
+            groundNode.categoryBitMask |= Self.exteriorBit
             scene.rootNode.addChildNode(groundNode)
             self.ground = groundNode
         }
@@ -402,6 +483,80 @@ struct WalkPrebuilt {
         return (group, light)
     }
 
+    /// Бит категории каждой комнаты этажа (из `roomBitPool`). Споты прогулки — без теней, и свет лампы шёл сквозь стены:
+    /// споты соседней комнаты (горят на 0,6) светили через перегородку на пол и стены у двери — днём на ~0,6 м, вечером
+    /// на ~1,5 м. Теперь светильники комнаты светят только узлы с её битом, а то, что видно в дверь, — соседняя комната —
+    /// освещено её собственными лампами. Комнаты, соединённые проёмом без двери шире `openSpan` (кухня‑гостиная), — одно
+    /// пространство: у них один бит, свет ламп общий (без тёмной полосы по линии проёма). Зонам, между которыми меньше
+    /// `lampReach`, — разные биты (жадно, по порядку комнат); если на огромном этаже биты кончились — бит той из близких
+    /// зон, что дальше всех.
+    nonisolated static func roomBits(_ map: WalkMap) -> [Int] {
+        let outlines = map.rooms.map(\.plan.outline)
+        /// Расстояние от точки до контура комнаты `j`.
+        func reach(_ p: PlanPoint, _ j: Int) -> Double {
+            let outline = outlines[j]
+            guard outline.count >= 2 else { return .infinity }
+            return outline.indices.map { PlanMath.distance(p, toSegment: outline[$0], outline[($0 + 1) % outline.count]) }.min() ?? .infinity
+        }
+        /// Зазор между контурами двух комнат (0 — касаются или заходят друг в друга).
+        func gap(_ i: Int, _ j: Int) -> Double {
+            let a = outlines[i], b = outlines[j]
+            guard a.count >= 3, b.count >= 3 else { return 0 }
+            if a.contains(where: { PlanMath.contains(b, $0) }) || b.contains(where: { PlanMath.contains(a, $0) }) { return 0 }
+            return min(a.map { reach($0, j) }.min() ?? .infinity, b.map { reach($0, i) }.min() ?? .infinity)
+        }
+        // Зоны света: комнаты через широкий проём без двери (тот же признак соседства, что у `WalkMap.neighbours`).
+        var parent = Array(outlines.indices)
+        func root(_ i: Int) -> Int {
+            var r = i
+            while parent[r] != r { r = parent[r] }
+            return r
+        }
+        for (i, room) in map.rooms.enumerated() {
+            for opening in room.plan.segments where opening.kind == .opening && opening.length >= openSpan {
+                let mid = (opening.start + opening.end) * 0.5
+                for j in outlines.indices where j != i && reach(mid, j) < 0.45 {
+                    let a = root(i), b = root(j)
+                    if a != b { parent[max(a, b)] = min(a, b) }
+                }
+            }
+        }
+        let zones = outlines.indices.map { root($0) }
+        var colour: [Int: Int] = [:]
+        for zone in zones where colour[zone] == nil {
+            let members = zones.indices.filter { zones[$0] == zone }
+            // Занятые биты близких зон: бит → зазор до ближайшей из них.
+            var near: [Int: Double] = [:]
+            for (other, bit) in colour {
+                let rooms = zones.indices.filter { zones[$0] == other }
+                let d = members.flatMap { a in rooms.map { b in gap(a, b) } }.min() ?? .infinity
+                if d < lampReach { near[bit] = min(near[bit] ?? d, d) }
+            }
+            let free = roomBitPool.first { near[$0] == nil }
+            colour[zone] = free ?? roomBitPool.max { (near[$0] ?? 0) < (near[$1] ?? 0) } ?? roomBitPool[0]
+        }
+        return zones.map { colour[$0] ?? roomBitPool[0] }
+    }
+
+    /// Улица — ещё и в категорию `exteriorBit` (общий бит 0 остаётся: солнце, небо, общий свет и зонд светят её как
+    /// раньше); её фонари (`Built.lamps`) светят только улицу и копии переходов 360° — не комнаты за фасадом.
+    private static func isolateStreetLamps(_ built: WalkExteriorBuilder.Built) {
+        built.root.enumerateHierarchy { node, _ in node.categoryBitMask |= exteriorBit }
+        let reach = exteriorBit | Live360Viewer.overlayBit
+        built.lamps.enumerateHierarchy { node, _ in node.light?.categoryBitMask = reach }
+    }
+
+    /// Узлы комнаты — ещё и в категорию `bit` (общий бит 0 и потолочный остаются: солнце, общий свет, отражённый свет
+    /// и зонд — как были). Её светильники (споты и лампы мебели) светят только эту категорию и копии переходов 360°
+    /// (у копий один бит `Live360Viewer.overlayBit`; их, как и раньше, светят лампы — там, где панорамы не видно).
+    private static func confine(_ root: SCNNode, bit: Int) {
+        let reach = bit | Live360Viewer.overlayBit
+        root.enumerateHierarchy { node, _ in
+            node.categoryBitMask |= bit
+            node.light?.categoryBitMask = reach
+        }
+    }
+
     func setAfter(_ after: Bool) {
         guard hasDesign else { return }
         self.after = after
@@ -421,33 +576,72 @@ struct WalkPrebuilt {
             WindowBackdrop.apply(backdrop, evening: value, to: scene, sun: sun)
             if !value, plateApplied, let plateBackground { scene.background.contents = plateBackground }
         } else {
-            scene.background.contents = Self.sky(evening: value)
+            scene.background.contents = houseSky(evening: value)
         }
         // Свет в комнатах — ровный нейтральный «зонд» интерьера (не небо: оно красило стены в синий и давало блики);
         // на улице днём — свой (`applyLighting`).
         applyLighting(outside: isOutside)
-        for group in lights {
-            for lamp in group.childNodes {
-                let base = baseIntensity[ObjectIdentifier(lamp)] ?? 120
-                lamp.light?.intensity = value ? base * 1.0 : base * 0.4
-                lamp.light?.color = value ? UIColor(red: 1, green: 0.84, blue: 0.62, alpha: 1) : UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
-            }
-        }
+        tuneLamps()
         for glow in exterior?.glow ?? [] { glow.emission.intensity = value ? 1.0 : 0.15 }
         exterior?.lamps.isHidden = !(value && isOutside)
     }
 
-    /// Свет — в комнате, где стоим (так прогулка плавная даже в большой квартире).
+    /// Споты комнат: вечером — полная яркость и широкое мягкое пятно; днём — ×0,2, пятно уже (20°/55°) и затухание
+    /// с 0,8 м: дневной свет даёт окно, лампы не пересвечивают потолок у светильников (блик в проёме входа с улицы).
+    /// Лампы соседних комнат — с долей `lampShare`.
+    private func tuneLamps() {
+        for group in lights {
+            for lamp in group.childNodes {
+                guard let light = lamp.light else { continue }
+                let id = ObjectIdentifier(lamp)
+                let base = baseIntensity[id] ?? 120
+                light.intensity = base * (evening ? 1.0 : 0.2) * (lampShare[id] ?? 1)
+                light.color = evening ? UIColor(red: 1, green: 0.84, blue: 0.62, alpha: 1) : UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
+                light.spotInnerAngle = evening ? 30 : 20
+                light.spotOuterAngle = evening ? 80 : 55
+                light.attenuationStartDistance = evening ? 0.3 : 0.8
+            }
+        }
+    }
+
+    /// Свет — в комнате, где стоим (так прогулка плавная даже в большой квартире), и в соседних через дверь или проём:
+    /// их споты, ближние к проёму (не больше `neighbourSpots`), — на 0,6, чтобы комната за дверью не была серой.
+    /// Каждая лампа светит только свою комнату (`roomBits`): споты соседа не ложатся сквозь перегородку на эту.
     func activate(room: Int?) {
         guard let room, room != lit, lights.indices.contains(room) else { return }
-        lights.indices.forEach { lights[$0].isHidden = $0 != room }
         lit = room
+        var near: [(group: Int, lamp: SCNNode, distance: Double, order: Int)] = []
+        for (other, door) in map.neighbours(of: room) where other != room && lights.indices.contains(other) {
+            let middle = (door.start + door.end) * 0.5
+            for lamp in lights[other].childNodes where lamp.light != nil {
+                let spot = PlanPoint(x: Double(lamp.position.x), y: Double(lamp.position.z))
+                near.append((other, lamp, spot.distance(to: middle), near.count))
+            }
+        }
+        near.sort { $0.distance != $1.distance ? $0.distance < $1.distance : $0.order < $1.order }
+        let chosen = Set(near.prefix(Self.neighbourSpots).map { ObjectIdentifier($0.lamp) })
+        let joined = Set(near.map(\.group))
+        lampShare = [:]
+        for (index, group) in lights.enumerated() {
+            let own = index == room
+            group.isHidden = !(own || joined.contains(index))
+            for lamp in group.childNodes {
+                let id = ObjectIdentifier(lamp)
+                let on = own || chosen.contains(id)
+                if lamp.isHidden == on { lamp.isHidden = !on }
+                if on, !own { lampShare[id] = Self.neighbourShare }
+            }
+        }
+        tuneLamps()
     }
 
     func place(_ pose: WalkPose) { place(pose, node: camera) }
 
     /// Комнаты с дизайном (по одной группе на комнату, «room-<номер>»).
     var designGroups: [SCNNode] { design }
+    /// Споты комнат (по группе на комнату, порядок — `map.rooms`): проверка CI гасит чужие и сверяет, что свет
+    /// не проходит сквозь стены.
+    var lampGroups: [SCNNode] { lights }
 
     /// Для ИИ‑рендеров интерьера: квартира, этаж и вид за окнами (у дома — пусто, промпт как раньше).
     var promptContext: String {
@@ -489,41 +683,174 @@ struct WalkPrebuilt {
         return image
     }
 
-    /// Небо со склонами гор на горизонте (день) или ночное — шесть граней куба.
-    private static var skies: [Bool: [UIImage]] = [:]
-    static func sky(evening: Bool) -> [UIImage] {
-        if let cached = skies[evening] { return cached }
-        let size = CGSize(width: 512, height: 512)
+    /// Небо дома под солнце этой сцены: ореол — там, откуда светит `sun`.
+    private func houseSky(evening: Bool) -> UIImage {
+        Self.sky(evening: evening, toSun: -sun.simdWorldFront, mapping: Live360Backdrop.mapping(device: device))
+    }
+
+    /// Готовые небеса (день и вечер под одно солнце).
+    private static var skies: [String: UIImage] = [:]
+
+    /// Небо дома — равнопромежуточная панорама 2:1 (фон сцены): от зенита к светлому горизонту, ореол солнца (днём —
+    /// бледный, на высоте солнца), мягкие полупрозрачные полосы облаков у горизонта и выше, склоны гор по кругу; вечером —
+    /// тёплая заря у горизонта под солнцем и звёзды. Рисуется в осях `CubeStitch` (u = 0 — взгляд вдоль −Z, по часовой
+    /// к +X; v = 0 — зенит) и кладётся так, как фон кладёт SceneKit на этом устройстве (`Live360Backdrop.mapping`, как
+    /// небо улицы из кубов): ореол стоит ровно в стороне солнца, тени и небо согласны. Облака и звёзды — с постоянным
+    /// зерном: кадры CI от запуска к запуску одинаковые. `toSun` — направление к солнцу в мире сцены.
+    static func sky(evening: Bool, toSun: SIMD3<Float>, mapping: Live360Backdrop.Mapping) -> UIImage {
+        let length = simd_length(toSun)
+        let sunDir = length > 1e-5 ? toSun / length : SIMD3<Float>(0, 0.6, -0.8)
+        var sunU = Double(atan2(sunDir.x, -sunDir.z)) / (2 * Double.pi)
+        if sunU < 0 { sunU += 1 }
+        let sunE = Double(asin(max(-1, min(1, sunDir.y))))
+        let key = "\(evening)|\(Int((sunU * 720).rounded()))|\(Int((sunE * 360 / Double.pi).rounded()))|\(mapping.u0)|\(mapping.sign)|\(mapping.flip)"
+        if let cached = skies[key] { return cached }
+        let image = drawSky(evening: evening, sunU: sunU, sunE: sunE, mapping: mapping)
+        if skies.count >= 4 { skies.removeAll() }
+        skies[key] = image
+        return image
+    }
+
+    /// Рисунок неба `sky` (без кэша): вне главного актора — локальные функции рисования вызываются из замыкания
+    /// `UIGraphicsImageRenderer`, а оно не изолировано. `sunU` — u солнца в осях `CubeStitch`, `sunE` — его высота, рад.
+    nonisolated private static func drawSky(evening: Bool, sunU: Double, sunE: Double, mapping: Live360Backdrop.Mapping) -> UIImage {
+        let width = 3072.0, height = 1536.0
+        let size = CGSize(width: width, height: height)
+        let degree = height / 180
         let top = evening ? UIColor(red: 0.04, green: 0.06, blue: 0.14, alpha: 1) : UIColor(red: 0.36, green: 0.58, blue: 0.86, alpha: 1)
         let horizon = evening ? UIColor(red: 0.16, green: 0.15, blue: 0.25, alpha: 1) : UIColor(red: 0.86, green: 0.91, blue: 0.95, alpha: 1)
         let hills = evening ? UIColor(red: 0.07, green: 0.08, blue: 0.11, alpha: 1) : UIColor(red: 0.55, green: 0.6, blue: 0.62, alpha: 1)
         let ground = evening ? UIColor(red: 0.05, green: 0.06, blue: 0.05, alpha: 1) : UIColor(red: 0.34, green: 0.36, blue: 0.32, alpha: 1)
-        func side(_ seed: Double) -> UIImage {
-            UIGraphicsImageRenderer(size: size).image { ctx in
-                let cg = ctx.cgContext
-                let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [top.cgColor, horizon.cgColor] as CFArray, locations: [0, 1])!
-                cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height / 2), options: [])
-                ground.setFill(); cg.fill(CGRect(x: 0, y: size.height / 2, width: size.width, height: size.height / 2))
-                let ridge = UIBezierPath()
-                ridge.move(to: CGPoint(x: 0, y: size.height / 2))
-                for x in stride(from: 0.0, through: Double(size.width), by: 8) {
-                    let y = Double(size.height) / 2 - 28 - 22 * sin(x / 61 + seed) - 12 * sin(x / 23 + seed * 2.3)
-                    ridge.addLine(to: CGPoint(x: x, y: y))
+        func wrap(_ u: Double) -> Double {
+            let r = u.truncatingRemainder(dividingBy: 1)
+            return r < 0 ? r + 1 : r
+        }
+        // Точка панорамы (u; высота e, рад) → пиксель фона SceneKit; столбец фона → u панорамы.
+        func px(_ u: Double) -> Double { wrap(mapping.u0 + mapping.sign * u) * width }
+        func py(_ e: Double) -> Double {
+            let v = 0.5 - e / Double.pi
+            return (mapping.flip ? 1 - v : v) * height
+        }
+        func u(atX x: Double) -> Double { wrap(mapping.sign * (x / width - mapping.u0)) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let cg = ctx.cgContext
+            let space = CGColorSpaceCreateDeviceRGB()
+            /// Рисунок у столбца `u` — и его копии на ширину панорамы левее и правее (шов панорамы).
+            func each(_ u: Double, _ body: (Double) -> Void) {
+                // Без вызова px: локальная функция внутри замыкания рендера не изолирована главным актором.
+                var r = (mapping.u0 + mapping.sign * u).truncatingRemainder(dividingBy: 1)
+                if r < 0 { r += 1 }
+                let x = r * width
+                for shift in [-width, 0, width] { body(x + shift) }
+            }
+            // Земля ниже горизонта; небо — до 45° цвет зенита, ниже — к светлому горизонту.
+            ground.setFill()
+            cg.fill(CGRect(origin: .zero, size: size))
+            let skyTop: CGFloat = mapping.flip ? CGFloat(height / 2) : 0
+            let skyRect = CGRect(x: 0, y: skyTop, width: CGFloat(width), height: CGFloat(height / 2))
+            cg.saveGState()
+            cg.clip(to: skyRect)
+            if let gradient = CGGradient(colorsSpace: space, colors: [top.cgColor, top.cgColor, horizon.cgColor] as CFArray, locations: [0, 0.5, 1]) {
+                cg.drawLinearGradient(gradient, start: CGPoint(x: 0, y: py(Double.pi / 2)), end: CGPoint(x: 0, y: py(0)), options: [])
+            }
+            if evening {
+                // Заря: солнце село — тёплая полоса у горизонта с его стороны.
+                let warm = UIColor(red: 0.95, green: 0.55, blue: 0.32, alpha: 1)
+                let glow = [warm.withAlphaComponent(0.5).cgColor, warm.withAlphaComponent(0.16).cgColor, warm.withAlphaComponent(0).cgColor] as CFArray
+                if let g = CGGradient(colorsSpace: space, colors: glow, locations: [0, 0.4, 1]) {
+                    each(sunU) { x in
+                        cg.saveGState()
+                        cg.translateBy(x: x, y: py(0))
+                        cg.scaleBy(x: 1, y: 0.3)
+                        cg.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: width * 0.2, options: [])
+                        cg.restoreGState()
+                    }
                 }
-                ridge.addLine(to: CGPoint(x: size.width, y: size.height / 2)); ridge.close()
-                hills.setFill(); ridge.fill()
-                if evening {
-                    UIColor.white.withAlphaComponent(0.7).setFill()
-                    var s = seed * 1000
-                    for _ in 0..<40 { s = (s * 9301 + 49297).truncatingRemainder(dividingBy: 233280); let x = s / 233280 * Double(size.width); s = (s * 9301 + 49297).truncatingRemainder(dividingBy: 233280); let y = s / 233280 * Double(size.height) * 0.4; cg.fillEllipse(in: CGRect(x: x, y: y, width: 1.6, height: 1.6)) }
+                // Звёзды: у зенита точка в панораме шире — на небе она та же.
+                var stars = SeededRandom(seed: 0x5157A2)
+                cg.setFillColor(UIColor(white: 1, alpha: 0.7).cgColor)
+                for _ in 0..<180 {
+                    let at = stars.next(), e = asin(stars.range(0.22, 0.98))
+                    let w = 2.4 / max(0.2, cos(e))
+                    cg.fillEllipse(in: CGRect(x: px(at) - w / 2, y: py(e) - 1.2, width: w, height: 2.4))
+                }
+            } else if sunE > 0.02 {
+                // Ореол солнца: широкое бледное свечение, плотнее у диска, и сам диск. Круг на высоте e в панораме
+                // шире в 1/cos e раз.
+                let stretch = 1 / max(0.3, cos(sunE))
+                let wide = [UIColor(red: 1, green: 0.98, blue: 0.9, alpha: 0.38).cgColor, UIColor(red: 1, green: 0.98, blue: 0.9, alpha: 0).cgColor] as CFArray
+                let core = [UIColor(white: 1, alpha: 0.85).cgColor, UIColor(red: 1, green: 0.97, blue: 0.88, alpha: 0.32).cgColor,
+                            UIColor(red: 1, green: 0.97, blue: 0.88, alpha: 0).cgColor] as CFArray
+                let wideGradient = CGGradient(colorsSpace: space, colors: wide, locations: [0, 1])
+                let coreGradient = CGGradient(colorsSpace: space, colors: core, locations: [0, 0.25, 1])
+                each(sunU) { x in
+                    cg.saveGState()
+                    cg.translateBy(x: x, y: py(sunE))
+                    cg.scaleBy(x: stretch, y: 1)
+                    if let wideGradient {
+                        cg.drawRadialGradient(wideGradient, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 32 * degree, options: [])
+                    }
+                    if let coreGradient {
+                        cg.drawRadialGradient(coreGradient, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 9 * degree, options: [])
+                    }
+                    cg.setFillColor(UIColor(red: 1, green: 0.98, blue: 0.93, alpha: 1).cgColor)
+                    cg.fillEllipse(in: CGRect(x: -1.3 * degree, y: -1.3 * degree, width: 2.6 * degree, height: 2.6 * degree))
+                    cg.restoreGState()
                 }
             }
+            // Облака: несколько мягких полос из полупрозрачных эллипсов с размытым краем — низкие у горизонта, редкие
+            // выше (снизу — чуть темнее, как тень облака).
+            var dice = SeededRandom(seed: 0xC10D5)
+            let cloud = evening ? UIColor(red: 0.3, green: 0.29, blue: 0.4, alpha: 0.24) : UIColor(white: 1, alpha: 0.42)
+            let shade = evening ? UIColor(red: 0.1, green: 0.11, blue: 0.18, alpha: 0.2) : UIColor(red: 0.78, green: 0.83, blue: 0.9, alpha: 0.26)
+            let cloudGradient = CGGradient(colorsSpace: space, colors: [cloud.cgColor, cloud.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1])
+            let shadeGradient = CGGradient(colorsSpace: space, colors: [shade.cgColor, shade.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1])
+            /// Мягкий эллипс: центр (x, y), полуоси rx × ry, к краю прозрачнее.
+            func puff(_ gradient: CGGradient?, x: Double, y: Double, rx: Double, ry: Double) {
+                guard let gradient, rx > 0.5, ry > 0.5 else { return }
+                cg.saveGState()
+                cg.translateBy(x: x, y: y)
+                cg.scaleBy(x: rx / ry, y: 1)
+                cg.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: ry, options: [])
+                cg.restoreGState()
+            }
+            for band in 0..<12 {
+                let center = dice.next()
+                let rise = (band < 8 ? dice.range(5, 24) : dice.range(35, 62)) * Double.pi / 180
+                let span = dice.range(0.03, 0.075)
+                let thick = dice.range(1.5, 3.5) * Double.pi / 180
+                let puffs = 5 + Int(dice.next() * 5)
+                for k in 0..<puffs {
+                    let du = (Double(k) / Double(puffs - 1) - 0.5) * span + dice.range(-0.004, 0.004)
+                    let e = rise + dice.range(-0.35, 0.35) * thick
+                    let rx = span / Double(puffs) * dice.range(1.6, 2.4) * width / max(0.3, cos(e))
+                    let ry = thick * dice.range(0.55, 0.95) / Double.pi * height
+                    each(center + du) { x in
+                        puff(shadeGradient, x: x, y: py(e - thick * 0.18), rx: rx, ry: ry)
+                        puff(cloudGradient, x: x, y: py(e), rx: rx, ry: ry)
+                    }
+                }
+            }
+            cg.restoreGState()
+            // Склоны гор по кругу (без шва: частоты — целое число раз на оборот).
+            let ridge = UIBezierPath()
+            ridge.move(to: CGPoint(x: 0, y: py(0)))
+            var column = 0.0
+            while column <= width {
+                let t = 2 * Double.pi * u(atX: column)
+                let degrees = 6.5 + 4.6 * sin(5 * t + 0.3) + 2.6 * sin(14 * t + 1.7)
+                ridge.addLine(to: CGPoint(x: column, y: py(max(0.2, degrees) * Double.pi / 180)))
+                column += 6
+            }
+            ridge.addLine(to: CGPoint(x: width, y: py(0)))
+            ridge.close()
+            hills.setFill()
+            ridge.fill()
         }
-        // Все шесть граней куба — одного размера, иначе небо не загрузится и останется чёрным.
-        func flat(_ color: UIColor) -> UIImage { UIGraphicsImageRenderer(size: size).image { ctx in color.setFill(); ctx.fill(CGRect(origin: .zero, size: size)) } }
-        let images = [side(0.3), side(1.7), flat(top), flat(ground), side(2.9), side(4.1)]
-        skies[evening] = images
-        return images
+        return image
     }
 }
 

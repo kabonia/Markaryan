@@ -13,7 +13,7 @@ export const hhConfig = {
   clientId: env.HH_CLIENT_ID || '',
   clientSecret: env.HH_CLIENT_SECRET || '',
   redirectURI: env.HH_REDIRECT_URI || '',
-  userAgent: env.HH_USER_AGENT || 'ArtStroy/1.0 (info@sochi-art.com)',
+  userAgent: env.HH_USER_AGENT || 'SmetaPro/1.0 (info@sochi-art.com)',
   adminKey: env.HH_ADMIN_KEY || '',
   publicURL: (env.PUBLIC_URL || '').replace(/\/$/, ''),
   /** free — publish only with the free hh tariff; any — also spend purchased publications. */
@@ -102,7 +102,7 @@ async function hh(method, pathname, { query, body, retried } = {}) {
   return { status: response.status, headers: response.headers, json };
 }
 
-// ---------- OAuth (owner connects the АртСтрой employer account once) ----------
+// ---------- OAuth (owner connects the СметаПро employer account once) ----------
 function checkAdmin(key) {
   const a = Buffer.from(String(key || '')), b = Buffer.from(hhConfig.adminKey);
   if (!hhConfig.adminKey || a.length !== b.length || !timingSafeEqual(a, b)) throw new ApiError(403, 'Неверный ключ администратора.');

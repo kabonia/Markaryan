@@ -1,8 +1,8 @@
 // Market prices by the user's city and partner contractors shown after an estimate.
 // Prices: server/market-prices/*.json, one file per city (or region / "Россия" as the national fallback),
 // built from real observations by scripts/build-price-book.js (median, outliers cut by IQR).
-// Partners: DATA_DIR/partners.json, edited through the admin API. Optional advertiser / erid fields
-// are stored for ad marking (ФЗ «О рекламе», ст. 18.1); the app does not show them for now.
+// Partners: DATA_DIR/partners.json, edited through the admin API. A paid placement (paid !== false) is advertising
+// (ФЗ «О рекламе», ст. 18.1): it must carry advertiser and erid, the app shows «Реклама», the advertiser, ИНН and erid.
 import fs from 'node:fs';
 import path from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
@@ -126,14 +126,21 @@ function writeFile(file, value) {
   fs.renameSync(`${file}.tmp`, file);
 }
 
-const PUBLIC_FIELDS = ['id', 'name', 'description', 'categories', 'phone', 'whatsapp', 'site', 'rating', 'advertiser', 'erid'];
+const PUBLIC_FIELDS = ['id', 'name', 'description', 'categories', 'phone', 'whatsapp', 'site', 'rating', 'advertiser', 'erid', 'inn', 'paid', 'telegram', 'ratingSource', 'trades'];
+/** Paid placement (advertising) unless marked `paid: false`. */
+const isPaid = (p) => p.paid !== false;
+const filled = (v) => typeof v === 'string' && v.trim() !== '';
 const publicView = (p) => Object.fromEntries(PUBLIC_FIELDS.filter((k) => p[k] !== undefined && p[k] !== '').map((k) => [k, p[k]]));
 
-/** Up to 3 active partners for the place and work category: city first, then region; higher priority first, ties shuffled. */
-export function partnersFor({ city, region, category }) {
-  const c = normalizePlace(city), r = normalizePlace(region), cat = String(category || '').trim();
-  const active = readFile(partnersFile(), []).filter((p) => p.active !== false);
-  const fits = (p) => !cat || !Array.isArray(p.categories) || p.categories.length === 0 || p.categories.includes(cat) || p.categories.includes('all');
+/**
+ * Up to 3 active partners for the place, work category and trade (`Trade.rawValue` of the app, optional): city first,
+ * then region; higher priority first, ties shuffled. A paid placement without erid is never shown (no ad marking).
+ */
+export function partnersFor({ city, region, category, trade }) {
+  const c = normalizePlace(city), r = normalizePlace(region), cat = String(category || '').trim(), tr = String(trade || '').trim();
+  const active = readFile(partnersFile(), []).filter((p) => p.active !== false && (!isPaid(p) || filled(p.erid)));
+  const fitsTrade = (p) => !tr || !Array.isArray(p.trades) || p.trades.length === 0 || p.trades.includes(tr) || p.trades.includes('all');
+  const fits = (p) => fitsTrade(p) && (!cat || !Array.isArray(p.categories) || p.categories.length === 0 || p.categories.includes(cat) || p.categories.includes('all'));
   const inCity = active.filter((p) => fits(p) && (p.cities || []).some((x) => normalizePlace(x) === c));
   const pool = inCity.length ? inCity : active.filter((p) => fits(p) && r && (p.regions || []).some((x) => normalizePlace(x) === r));
   return pool
@@ -142,7 +149,7 @@ export function partnersFor({ city, region, category }) {
 }
 
 export function recordEvent(id, type) {
-  if (!['view', 'click_phone', 'click_whatsapp', 'click_site'].includes(type)) throw new ApiError(400, 'Неизвестное событие.');
+  if (!['view', 'click_phone', 'click_sms', 'click_telegram', 'click_whatsapp', 'click_site'].includes(type)) throw new ApiError(400, 'Неизвестное событие.');
   if (!readFile(partnersFile(), []).some((p) => p.id === id)) throw new ApiError(404, 'Партнёр не найден.');
   const stats = readFile(statsFile(), {});
   const day = new Date().toISOString().slice(0, 10);
@@ -158,7 +165,10 @@ export function checkAdmin(req) {
   if (!expected || a.length !== b.length || !timingSafeEqual(a, b)) throw new ApiError(401, 'Нет доступа.');
 }
 
-/** Replaces the whole partner list. Each partner must have id, name and cities or regions. */
+/**
+ * Replaces the whole partner list. Each partner must have id, name and cities or regions; a paid placement
+ * (paid !== false) also advertiser and erid (38‑ФЗ, ст. 18.1). `trades` — the app's trade ids.
+ */
 export function savePartners(list) {
   if (!Array.isArray(list)) throw new ApiError(400, 'Нужен массив партнёров.');
   const ids = new Set();
@@ -168,6 +178,13 @@ export function savePartners(list) {
     ids.add(p.id);
     if (!p.name) throw new ApiError(400, `Партнёр ${p.id}: нужно name.`);
     if (!(p.cities?.length || p.regions?.length)) throw new ApiError(400, `Партнёр ${p.id}: укажите cities или regions.`);
+    if (p.paid !== undefined && typeof p.paid !== 'boolean') throw new ApiError(400, `Партнёр ${p.id}: paid — true или false.`);
+    if (isPaid(p) && !(filled(p.advertiser) && filled(p.erid))) {
+      throw new ApiError(400, `Партнёр ${p.id}: платное размещение — это реклама, нужны advertiser и erid (или paid: false).`);
+    }
+    if (p.trades !== undefined && !(Array.isArray(p.trades) && p.trades.every((x) => typeof x === 'string'))) {
+      throw new ApiError(400, `Партнёр ${p.id}: trades — массив строк.`);
+    }
   }
   writeFile(partnersFile(), list);
   return { ok: true, count: list.length };

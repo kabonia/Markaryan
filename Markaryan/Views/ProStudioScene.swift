@@ -202,6 +202,10 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var inspectorExpanded = false
     @Published var toast: String?
     @Published private(set) var cameraPreset: CameraPreset? = .corner
+    /// Стена, выбранная на 2D‑плане (карточка «Стены»), — для голоса: «убери эту стену», «сделай её 3 метра».
+    var voiceWall: StudioWallPick?
+    /// Итог последней голосовой команды (`ProStudioView.reply`) — экран помощника возвращает его голосу.
+    var voiceOutcome: AssistantOutcome?
     /// +1 при каждой правке, отмене, возврате, смене этажа — ключ кэшей 2D‑холста.
     @Published private(set) var revision = 0
     @Published private(set) var level = 0
@@ -830,15 +834,20 @@ final class ProStudioController: NSObject, ObservableObject {
         let json = #"{"title":"Мой дизайн","style":"","summary":"","roomPurpose":""}"#
         guard var blank = try? JSONDecoder().decode(DesignProposal.self, from: Data(json.utf8)) else { return 0 }
         blank.title = "Мой дизайн".tr
-        blank.furniture = rooms[room].plan.objects.map { object in
-            DesignFurniture(name: object.name, kind: FixtureModel.scanned(object.name), x: object.center.x, y: object.center.y,
-                            width: max(0.2, object.width), depth: max(0.2, object.depth), rotation: FurnitureEditor.normalized(object.rotation * 180 / .pi),
-                            height: object.height)
-        }
+        blank.furniture = Self.scannedFurniture(rooms[room].plan)
         blank.layoutVersion = 2
         rooms[room].plan.proposals.append(blank)
         rooms[room].proposalID = blank.id
         return rooms[room].plan.proposals.count - 1
+    }
+
+    /// Предметы скана (LiDAR) как мебель — в том же порядке, в каком их получит свой дизайн комнаты.
+    static func scannedFurniture(_ plan: FloorPlan) -> [DesignFurniture] {
+        plan.objects.map { object in
+            DesignFurniture(name: object.name, kind: FixtureModel.scanned(object.name), x: object.center.x, y: object.center.y,
+                            width: max(0.2, object.width), depth: max(0.2, object.depth), rotation: FurnitureEditor.normalized(object.rotation * 180 / .pi),
+                            height: object.height)
+        }
     }
 
     // MARK: Студия: 2D‑холст, голос, этажи, ракурсы, кисть
@@ -1234,9 +1243,15 @@ final class ProStudioController: NSObject, ObservableObject {
         if let i = plans.firstIndex(where: { $0.id == rooms[room].id }) { plans[i] = rooms[room].plan } else { plans.append(rooms[room].plan) }
     }
 
+    /// Цены объекта поменялись (уровень, свои цены, черновые, регион, рыночный прайс): смета пересчитывается сразу —
+    /// итог на холсте и «Смета PDF» не ждут следующей правки комнаты.
+    func refreshEstimate() {
+        estimate = StudioEstimate.make(rooms.map { (plan: $0.plan, proposal: $0.proposal?.placed(in: $0.plan)) })
+    }
+
     /// Смета и замечания по расстановке. `rooms: nil` — все комнаты.
     private func refreshDerived(rooms changed: [Int]? = nil) {
-        estimate = StudioEstimate.make(rooms.map { (plan: $0.plan, proposal: $0.proposal?.placed(in: $0.plan)) })
+        refreshEstimate()
         for index in changed ?? Array(rooms.indices) where rooms.indices.contains(index) {
             if let proposal = rooms[index].proposal {
                 issues[index] = LayoutCheck.issues(plan: rooms[index].plan, furniture: proposal.placed(in: rooms[index].plan).furniture)
@@ -1614,5 +1629,174 @@ struct ProStudioSceneView: UIViewRepresentable {
         let hidden = studio.mode != .inside && !studio.morphHold
         if view.isHidden != hidden { view.isHidden = hidden }
         if view.rendersContinuously == hidden { view.rendersContinuously = !hidden }
+    }
+}
+
+// MARK: - Голос: предметы по названию, стены и проёмы. Одна команда — одна правка — один шаг «Отменить»
+
+extension ProStudioController {
+    /// Предметы комнаты для голоса: мебель дизайна, а у комнаты без дизайна — предметы скана (как их получит свой дизайн).
+    func voiceFurniture(_ room: Int) -> [DesignFurniture] {
+        guard rooms.indices.contains(room) else { return [] }
+        return rooms[room].proposalIndex != nil ? rooms[room].furniture : Self.scannedFurniture(rooms[room].plan)
+    }
+
+    /// «Этот», «его», «it» — о выбранном предмете.
+    private static let pronouns: Set<String> = ["этот", "эту", "это", "эта", "его", "ее", "её", "него", "нее", "неё", "выбранный", "выбранное",
+                                                "выбранную", "it", "this", "that", "selected"]
+
+    /// Предмет по названию: в названной комнате, иначе сначала в текущей, потом в остальных; без названия — выбранный.
+    func voiceFind(_ name: String?, room: Int?) -> Selection? {
+        let query = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var current: Selection?
+        if let s = selection, rooms.indices.contains(s.room), rooms[s.room].furniture.indices.contains(s.item), room == nil || room == s.room { current = s }
+        if query.isEmpty || Self.pronouns.contains(query.lowercased()) { return current }
+        // Выбранный подходит под название — он (два стула: «поверни стул» — выбранный).
+        if let s = current, FurnitureEditor.match(query, in: [rooms[s.room].furniture[s.item]]) != nil { return s }
+        let order: [Int] = room.map { [$0] } ?? ([focus] + rooms.indices.filter { $0 != focus })
+        for index in order where rooms.indices.contains(index) {
+            if let item = FurnitureEditor.match(query, in: voiceFurniture(index)) { return Selection(room: index, item: item) }
+        }
+        return nil
+    }
+
+    /// Выбрать предмет голосом и навести на него камеру (у комнаты без дизайна сначала появляется свой из предметов скана).
+    @discardableResult func voiceSelect(_ s: Selection) -> DesignFurniture? {
+        guard voiceFurniture(s.room).indices.contains(s.item) else { return nil }
+        if rooms[s.room].proposalIndex == nil {
+            pushHistory()
+            ensureProposal(s.room)
+            commit(s.room)
+        }
+        focus = s.room
+        tool = .select
+        selection = s
+        lookAtSelection()
+        return rooms[s.room].furniture.indices.contains(s.item) ? rooms[s.room].furniture[s.item] : nil
+    }
+
+    /// Убрать предмет: один шаг «Отменить».
+    @discardableResult func voiceRemove(_ s: Selection) -> DesignFurniture? {
+        guard voiceFurniture(s.room).indices.contains(s.item) else { return nil }
+        pushHistory()
+        let index = ensureProposal(s.room)
+        guard rooms[s.room].plan.proposals.indices.contains(index), rooms[s.room].plan.proposals[index].furniture.indices.contains(s.item) else { return nil }
+        let removed = rooms[s.room].plan.proposals[index].furniture.remove(at: s.item)
+        selection = nil
+        focus = s.room
+        commit(s.room)
+        return removed
+    }
+
+    /// Правка предмета голосом (сдвиг, поворот, размер, цвет, замена): один шаг «Отменить», предмет остаётся выбранным.
+    @discardableResult func voiceEdit(_ s: Selection, _ body: (inout DesignFurniture, StudioRoom) -> Void) -> DesignFurniture? {
+        guard voiceFurniture(s.room).indices.contains(s.item) else { return nil }
+        pushHistory()
+        let index = ensureProposal(s.room)
+        guard rooms[s.room].plan.proposals.indices.contains(index), rooms[s.room].plan.proposals[index].furniture.indices.contains(s.item) else { return nil }
+        var item = rooms[s.room].plan.proposals[index].furniture[s.item]
+        body(&item, rooms[s.room])
+        rooms[s.room].plan.proposals[index].furniture[s.item] = item
+        focus = s.room
+        commit(s.room)
+        selection = s
+        return item
+    }
+
+    // MARK: Куда сдвинуть
+
+    /// Новое место предмета (координаты комнаты) по направлению или ориентиру; nil — не понятно куда.
+    /// direction: left/right/forward/back/center/wall (и по‑русски) — в 2D как на экране, в 3D как смотрит камера;
+    /// toward: окно, дверь, стена, угол, центр или название предмета; meters — на сколько.
+    func voiceMoveTarget(_ s: Selection, direction: String?, meters: Double?, toward: String?) -> PlanPoint? {
+        guard rooms.indices.contains(s.room) else { return nil }
+        return AssistantPlanVoice.target(s.item, items: voiceFurniture(s.room), plan: rooms[s.room].plan, direction: direction,
+                                         meters: meters, toward: toward) { word in voiceDirection(word, room: s.room) }
+    }
+
+    /// Единичный вектор направления в координатах комнаты: в 2D — как на экране, в 3D — как смотрит камера.
+    private func voiceDirection(_ word: String, room: Int) -> PlanPoint? {
+        // «Вперёд» на полу квартиры.
+        var forward = PlanPoint(x: 0, y: -1)
+        if mode != .plan {
+            let front = camera.simdWorldFront
+            var f = PlanPoint(x: Double(front.x), y: Double(front.z))
+            if f.length < 0.15 {
+                // Камера смотрит сверху: «вперёд» — куда смотрит верх кадра.
+                let up = camera.simdWorldUp
+                f = PlanPoint(x: Double(up.x), y: Double(up.z))
+            }
+            if f.length > 0.01 { forward = f * (1 / f.length) }
+        }
+        guard let apartment = AssistantPlanVoice.direction(word, forward: forward) else { return nil }
+        guard rooms.indices.contains(room) else { return apartment }
+        let turn = rooms[room].turn, c = cos(turn), s = sin(turn)
+        return PlanPoint(x: apartment.x * c + apartment.y * s, y: -apartment.x * s + apartment.y * c)
+    }
+
+    /// Предмет на новом месте: прилипает к стене, если рядом (как пальцем); за стену не уходит — шаг укорачивается.
+    func voiceMoved(_ s: Selection, to target: PlanPoint) -> DesignFurniture? {
+        let items = voiceFurniture(s.room)
+        guard items.indices.contains(s.item), rooms.indices.contains(s.room) else { return nil }
+        return AssistantPlanVoice.moved(items[s.item], to: target, plan: rooms[s.room].plan, snap: layers.snap)
+    }
+
+    /// Текст «Что сейчас в студии» для голосового помощника: режим, этаж, комнаты, выбранное, предметы, стены, проёмы,
+    /// колонны и детали скана текущей комнаты, отделка, свет и смета. Не длиннее 3500 знаков.
+    func voiceDetails() -> String {
+        func m(_ value: Double) -> String { PlanEditor.meters(value) }
+        func size(_ item: DesignFurniture) -> String { "\(m(item.width))×\(m(item.depth))" + (item.height.map { "×\(m($0))" } ?? "") + " м" }
+        var lines: [String] = []
+        let modeName: String = mode == .plan ? "2D‑план" : (mode == .inside ? "3D" : "дом снаружи")
+        var head = "Студия «\(title)», режим: \(modeName)"
+        if levels.count > 1, let number = levels.firstIndex(of: level) { head += ", этаж \(number + 1) из \(levels.count)" }
+        lines.append(head + ".")
+        guard !rooms.isEmpty else {
+            lines.append("Комнат нет, только дом снаружи.")
+            return AssistantScreenText.clip(lines.joined(separator: "\n"))
+        }
+        let current = rooms.indices.contains(focus) ? focus : 0
+        lines.append("Комнаты: " + rooms.indices.map { index in
+            let plan = rooms[index].plan
+            return plan.name.tr + " \(m(plan.area)) м²" + (index == current ? " (текущая)" : "")
+        }.joined(separator: "; ") + ".")
+        if let s = selection, let item = selectedItem, rooms.indices.contains(s.room) {
+            lines.append("Выбран предмет: \(item.name.tr) \(size(item)) — \(rooms[s.room].plan.name.tr).")
+        }
+        let room = rooms[current], plan = room.plan
+        let furniture = voiceFurniture(current)
+        if furniture.isEmpty {
+            lines.append("В комнате «\(plan.name.tr)» нет предметов.")
+        } else {
+            let list = furniture.enumerated().map { index, item in
+                "\(index + 1)) \(item.name.tr) \(size(item))" + (item.wall.map { " у стены \($0)" } ?? "") + (item.color.map { " цвет \($0)" } ?? "")
+            }
+            lines.append("Предметы в «\(plan.name.tr)»: " + list.joined(separator: "; ") + ".")
+        }
+        lines.append("Стены «\(plan.name.tr)» по часовой от входа: " + AssistantPlanVoice.wallLines(plan).joined(separator: "; ")
+                     + ". Потолок \(m(plan.ceilingHeight)) м.")
+        if let pick = voiceWall, pick.room == current { lines.append("На 2D‑плане выбрана стена \(pick.number).") }
+        lines += AssistantPlanVoice.columnsAndFeatures(plan)
+        if let proposal = room.proposal {
+            var finishes: [String] = []
+            if !proposal.floor.material.isEmpty { finishes.append("пол — " + proposal.floor.material.tr) }
+            if !proposal.walls.material.isEmpty { finishes.append("стены — " + proposal.walls.material.tr) }
+            if !proposal.ceiling.material.isEmpty { finishes.append("потолок — " + proposal.ceiling.material.tr) }
+            if let skirting = proposal.skirting, !skirting.isEmpty { finishes.append("плинтус \(skirting)") }
+            if !finishes.isEmpty { lines.append("Отделка: " + finishes.joined(separator: ", ") + ".") }
+        }
+        if mode == .outside {
+            lines.append("Солнце: \(StudioLightCard.clock(sunHour)).")
+        } else {
+            lines.append("Свет в 3D: \(StudioLightCard.clock(daylightHour)).")
+        }
+        if estimate.total > 0 { lines.append("Смета студии: ≈ \(CalculationEngine.money(estimate.total)) (ориентир 2026).") }
+        lines.append("Отменить можно: \(canUndo ? "да" : "нет").")
+        // Другие комнаты — в конце: при длинном списке обрезается сначала это.
+        for index in rooms.indices where index != current {
+            let names = voiceFurniture(index).map { $0.name.tr.lowercased() }
+            lines.append("\(rooms[index].plan.name.tr): " + (names.isEmpty ? "без предметов" : names.prefix(14).joined(separator: ", ")) + ".")
+        }
+        return AssistantScreenText.clip(lines.joined(separator: "\n"))
     }
 }

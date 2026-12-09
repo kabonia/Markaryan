@@ -306,15 +306,15 @@ test('render by recipe: own free quota, cached repeats are free, a frame never c
   assert.equal(over.status, 429);
   assert.match((await over.json()).error, /\(2\)/);
 
-  // С оплатой (цена по размеру задачи): цена кадра в таблице — по самой длинной инструкции и 8 образцам.
+  // С оплатой (цена по размеру задачи): цена кадра в таблице — по обычной инструкции (≈ 6 000 знаков) и 3 образцам.
   const payHeaders = { 'X-Install-ID': PAYER, 'Content-Type': 'application/json', 'X-App-Pricing': '2' };
   const me = async () => (await (await fetch(`http://127.0.0.1:${PAIDPORT}/v1/billing/me`, { headers: payHeaders })).json());
-  const { MAX_PROMPT_CHARS } = await import('../src/render-rules.js');
   const pricing = await import('../src/pricing.js');
   const table = (await me()).pricing.frames;
   const shown = table['openrouter:google/gemini-3-pro-image']['2K'];
-  assert.equal(shown, pricing.creditsForUsd('imageEdit', pricing.frameUsd('google/gemini-3-pro-image', '2K', { promptChars: MAX_PROMPT_CHARS, references: 8 })));
-  assert.ok(MAX_PROMPT_CHARS > 9_000, 'rules + 6 000 characters of scene facts');
+  assert.equal(shown, pricing.creditsForUsd('imageEdit', pricing.frameUsd('google/gemini-3-pro-image', '2K', { promptChars: 6_000, references: 3 })));
+  assert.equal(shown, 4, 'Nano Banana Pro 2K: $0.142 + input ≈ 14.4 ₽ × 2.5 / 10 ₽ → 4 credits, not 5 (the longest prompt) and not doubled');
+  assert.equal((await me()).pricing.redrawsFree, true, 'the app shows frames only, without a reserve for redraws');
   const postPaid = (body) => fetch(`http://127.0.0.1:${PAIDPORT}/v1/ai/image-edit`, { method: 'POST', headers: payHeaders, body: JSON.stringify(body) });
   const refs = Array.from({ length: 8 }, (_, i) => String.fromCharCode(65 + i).repeat(1500));
   const big = { image: reference, recipe: { ...recipe, style: 's'.repeat(400), setting: 'p'.repeat(400), fix: 'f'.repeat(600) }, facts: 'x'.repeat(9_000), references: refs, resolution: '2K' };
@@ -341,6 +341,23 @@ test('render by recipe: own free quota, cached repeats are free, a frame never c
   r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:cap:3' });
   assert.equal((await r.json()).cached, true);
   assert.equal((await me()).credits, before);
+  // Перерисовка после проверки геометрии («…:a2», «…:a3» после оплаченного «…:a1») — за счёт сервера.
+  cost = 0.15;
+  before = (await me()).credits;
+  r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:fix:1:a1' });
+  assert.equal(r.status, 200);
+  const first = before - (await me()).credits;
+  assert.ok(first > 0, 'the first attempt is paid');
+  before = (await me()).credits;
+  r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:fix:1:a2' });
+  assert.equal(r.status, 200);
+  r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:fix:1:a3' });
+  assert.equal(r.status, 200);
+  assert.equal((await me()).credits, before, 'geometry redraws of a paid frame are free');
+  // Без оплаченной первой попытки «…:a2» — обычный платный кадр (подделанный ключ не даёт бесплатных кадров).
+  r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:fix:2:a2' });
+  assert.equal(r.status, 200);
+  assert.ok((await me()).credits < before, 'no free redraw without the paid first attempt');
 });
 
 test('render by recipe: a pinned engine dearer than the first one is billed at most the price the app shows (the first engine)', async (t) => {

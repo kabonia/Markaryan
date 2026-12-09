@@ -102,6 +102,9 @@ struct ProStudioView: View {
     @State private var renaming = false
     @State private var renameText = ""
     @State private var market: StudioMarketTarget?
+    // Настоящая мебель: товар для выбранного предмета и «Мебель к покупке»
+    @State private var shopTarget: StudioShopTarget?
+    @State private var furnitureList = false
     @State private var wideLayout = false
     @State private var deltaChip: String?
     @State private var outsideOpen = true
@@ -175,6 +178,9 @@ struct ProStudioView: View {
         .onAppear(perform: appear)
         .onDisappear(perform: disappear)
         .onReceive(AssistantBus.shared.studio) { handle($0) }
+        // Голос внутри студии: что на экране (комнаты, предметы, стены, детали скана) и инструменты studio.*.
+        .assistantScreen("studio", title: "3D‑студия".tr, tools: AssistantToolCatalog.studio,
+                         details: { studio.voiceDetails() }, handle: { action in voicePerform(action) })
         .onChange(of: studio.mode) { _, mode in
             if mode == .plan { planMounted = true }
             publish()
@@ -184,6 +190,7 @@ struct ProStudioView: View {
         .onChange(of: studio.revision) { _, _ in publish() }
         .onChange(of: studio.estimate.total) { old, new in showDelta(new - old) }
         .onChange(of: studio.toast) { _, text in scheduleToastHide(text) }
+        .modifier(StudioPriceRefresh(studio: studio))
     }
 
     private static let stageColor = Color(red: 0.929, green: 0.937, blue: 0.953)
@@ -201,6 +208,7 @@ struct ProStudioView: View {
     private struct OpeningsTarget: Identifiable { let id: FloorPlan.ID }
     private struct StudioShareItem: Identifiable { let id = UUID(); let items: [Any] }
     private struct StudioMarketTarget: Identifiable { let id = UUID(); let plan: FloorPlan; let proposal: DesignProposal }
+    private struct StudioShopTarget: Identifiable { let id = UUID(); let room: Int; let item: Int }
 
     // MARK: Образцы отделки — один раз на запуск (рисуются и читаются с диска не на каждом кадре)
 
@@ -383,7 +391,8 @@ extension ProStudioView {
             notify: { text in studio.toast = text },
             openListEditor: { room in if studio.rooms.indices.contains(room) { editOpenings = studio.rooms[room].id } },
             selectionAnchor: { point in coachAnchor = point },
-            drop: { name, room, point in dropEntry(name, room: room, at: point) })
+            drop: { name, room, point in dropEntry(name, room: room, at: point) },
+            wallPicked: { pick in studio.voiceWall = pick })
     }
 
     /// Холст во весь экран; занятые хромом края — в координатах всего экрана.
@@ -442,7 +451,7 @@ extension ProStudioView {
                 workArea(geo)
                 if geo.size.width >= 1000, studio.selection != nil, studio.mode != .outside {
                     VStack {
-                        StudioInspector(studio: studio, exact: { sizing = true }, switchView: switchSelectionView)
+                        StudioInspector(studio: studio, exact: { sizing = true }, switchView: switchSelectionView, shop: openShop)
                         Spacer(minLength: 0)
                     }
                     .frame(width: 320)
@@ -531,7 +540,7 @@ extension ProStudioView {
         let showInspector = studio.selection != nil && studio.mode != .outside && geo.size.width < 1000
             && (studio.mode == .inside || studio.planTool == .select)
         if showInspector {
-            StudioInspector(studio: studio, exact: { sizing = true }, switchView: switchSelectionView)
+            StudioInspector(studio: studio, exact: { sizing = true }, switchView: switchSelectionView, shop: openShop)
                 .frame(maxWidth: wideLayout ? 360 : .infinity)
                 .frame(maxWidth: .infinity, alignment: wideLayout ? .trailing : .center)
         } else if studio.mode == .inside, !studio.rooms.isEmpty {
@@ -666,6 +675,10 @@ extension ProStudioView {
             if !studio.rooms.isEmpty {
                 Button { photoMenu = true } label: { Label("Мебель по фото", systemImage: "camera.viewfinder") }
                 Button { showFileForYard = false; showFiles = true } label: { Label("3D‑модель из файла", systemImage: "doc.badge.plus") }
+                if studio.selectedItem != nil {
+                    Button { openShop() } label: { Label("Подобрать товар", systemImage: "cart.badge.plus") }
+                }
+                Button { furnitureList = true } label: { Label("Мебель к покупке", systemImage: "cart") }
             }
             if studio.twinIsSample, studio.mode != .outside, studio.twin != nil, !isDemo {
                 Button { withAnimation(modeAnimation) { studio.mode = .outside } } label: { Label("Дом снаружи (пример)", systemImage: "house") }
@@ -980,6 +993,7 @@ extension ProStudioView {
                 Text(renderAskMessage)
             })
             .background(photoHost)
+            .background(furnitureShopHost)
     }
 
     /// По фото и из файла.
@@ -1043,6 +1057,62 @@ extension ProStudioView {
     @ViewBuilder private var overlays: some View {
         if let render { renderView(render) }
         if renderBusy || recognizing { busy(recognizing ? "ИИ смотрит на фото…" : "Рисуем фотореалистичный рендер этого вида…") }
+    }
+
+    // MARK: Настоящая мебель: «Подобрать товар» и «Мебель к покупке»
+
+    private func openShop() {
+        guard let s = studio.selection, studio.selectedItem != nil else { studio.toast = "Сначала выберите предмет".tr; return }
+        shopTarget = StudioShopTarget(room: s.room, item: s.item)
+    }
+
+    private var furnitureShopHost: some View {
+        Color.clear
+            .sheet(item: $shopTarget) { target in shopSheet(target) }
+            .background(Color.clear.sheet(isPresented: $furnitureList) {
+                NavigationStack {
+                    FurnitureShoppingListView(rooms: shopRooms, persist: persist && !isDemo) { roomID, index, value in
+                        if let room = studio.rooms.firstIndex(where: { $0.id == roomID }) { studio.replaceFurniture(room: room, item: index, with: value) }
+                    }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { furnitureList = false } } }
+                }
+            })
+    }
+
+    @ViewBuilder private func shopSheet(_ target: StudioShopTarget) -> some View {
+        if studio.rooms.indices.contains(target.room), studio.rooms[target.room].furniture.indices.contains(target.item) {
+            let room = studio.rooms[target.room]
+            let before = room.furniture[target.item]
+            FurnitureShopSheet(item: shopBinding(target), roomName: room.plan.name, roomKind: room.proposal?.roomKind,
+                               context: FurnitureFitContext(plan: room.plan, furniture: room.furniture, index: target.item)) { item in
+                studio.toast = shopToast(before: before, after: item)
+            }
+        }
+    }
+
+    /// Что сделал лист: выбрал товар, убрал выбор или только подставил размеры / фото.
+    private func shopToast(before: DesignFurniture, after: DesignFurniture) -> String {
+        if let product = after.product, product != before.product { return String(format: "Товар выбран: %@".tr, product.title) }
+        if after.product == nil, before.product != nil { return "Выбор товара убран".tr }
+        return "Сохранено".tr
+    }
+
+    /// Правка из листа — как правка на плане: один шаг «Отменить», сохранение, 3D и смета.
+    private func shopBinding(_ target: StudioShopTarget) -> Binding<DesignFurniture> {
+        let studio = studio
+        let fallback = studio.rooms[target.room].furniture[target.item]
+        return Binding(get: {
+            guard studio.rooms.indices.contains(target.room), studio.rooms[target.room].furniture.indices.contains(target.item) else { return fallback }
+            return studio.rooms[target.room].furniture[target.item]
+        }, set: { value in
+            studio.replaceFurniture(room: target.room, item: target.item, with: value)
+        })
+    }
+
+    private var shopRooms: [FurnitureShopRoom] {
+        studio.rooms.map { room in
+            FurnitureShopRoom(id: room.id, name: room.plan.name, kind: room.proposal?.roomKind, plan: room.plan, furniture: room.furniture)
+        }
     }
 
     // MARK: Прогулка
@@ -1193,7 +1263,9 @@ extension ProStudioView {
     // MARK: Голос: команды помощника в открытой студии
 
     private func reply(_ title: String, detail: String? = nil, ok: Bool = true, undoable: Bool = false) {
-        AssistantBus.shared.studioDone.send(AssistantOutcome(title: title, detail: detail, ok: ok, undoable: undoable))
+        let outcome = AssistantOutcome(title: title, detail: detail, ok: ok, undoable: undoable)
+        studio.voiceOutcome = outcome
+        AssistantBus.shared.studioDone.send(outcome)
         withAnimation(.snappy) { studio.toast = title }
         if !ok { Haptics.warning() }
     }
@@ -1270,6 +1342,36 @@ extension ProStudioView {
             WalkthroughView.startCine = true
             openWalk()
             reply("Открываю кино‑прогулку".tr)
+        case .removeItem(let name, let room):
+            voiceRemove(name: name, room: room)
+        case .selectItem(let name, let room):
+            voiceSelect(name: name, room: room)
+        case .moveItem(let name, let direction, let meters, let toward):
+            voiceMove(name: name, direction: direction, meters: meters, toward: toward)
+        case .rotateItem(let name, let degrees):
+            voiceRotate(name: name, degrees: degrees)
+        case .resizeItem(let name, let width, let depth, let height):
+            voiceResize(name: name, width: width, depth: depth, height: height)
+        case .recolorItem(let name, let color):
+            voiceRecolor(name: name, color: color)
+        case .replaceItem(let name, let kind):
+            voiceReplace(name: name, kind: kind)
+        case .addWall(let room, let axis, let at):
+            voiceAddWall(room: room, axis: axis, at: at)
+        case .removeWall(let room, let number):
+            voiceRemoveWall(room: room, number: number)
+        case .setWallLength(let room, let number, let meters):
+            voiceWallLength(room: room, number: number, meters: meters)
+        case .setCeilingHeight(let room, let meters):
+            voiceCeiling(room: room, meters: meters)
+        case .addOpening(let kind, let room, let wall, let width):
+            voiceAddOpening(kind: kind, room: room, wall: wall, width: width)
+        case .removeOpening(let kind, let room, let wall):
+            voiceRemoveOpening(kind: kind, room: room, wall: wall)
+        case .listItems(let room):
+            voiceListItems(room: room)
+        case .listDetails(let room):
+            voiceListDetails(room: room)
         default:
             reply("Эта команда пока недоступна в студии".tr, ok: false)
         }
@@ -1363,6 +1465,301 @@ extension ProStudioView {
         reply(String(format: "Самая длинная стена — %@ м".tr, ProStudioController.metres(longest)), detail: room.plan.name.tr)
     }
 
+
+    // MARK: Голос: предметы по названию, стены, проёмы, списки (экран помощника «studio»)
+
+    /// Действие помощника (инструменты studio.*) → команда студии; итог — то, что студия ответила (`reply`).
+    @MainActor private func voicePerform(_ action: AssistantAction) -> AssistantOutcome? {
+        let room = focusRoom?.plan.name
+        let context = AssistantContext(screen: "studio", studioOpen: true, studioMode: studio.mode.assistant, currentRoom: room,
+                                       roomNames: studio.rooms.map(\.plan.name), english: !AppLanguage.isRussian)
+        guard case .studio(let command)? = AssistantActionMapper.command(action, context: context) else { return nil }
+        studio.voiceOutcome = nil
+        handle(command)
+        return studio.voiceOutcome ?? AssistantOutcome(title: "Готово".tr, detail: nil, ok: true, undoable: false)
+    }
+
+    /// Название комнаты в ответе: «гостиная».
+    private func roomLabel(_ index: Int) -> String {
+        studio.rooms.indices.contains(index) ? studio.rooms[index].plan.name.tr.lowercased() : ""
+    }
+
+    /// Предмет из фразы (или выбранный); nil — не нашёлся (ответ уже отправлен со списком того, что есть).
+    private func voiceItem(_ name: String?, room: String?) -> ProStudioController.Selection? {
+        guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return nil }
+        var roomIndex: Int?
+        if let room, !room.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let index = studio.roomIndex(named: room) else { reply(String(format: "Не нашёл комнату «%@»".tr, room), ok: false); return nil }
+            roomIndex = index
+        }
+        if let found = studio.voiceFind(name, room: roomIndex) {
+            if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .inside } }
+            return found
+        }
+        let clean = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { reply("Сначала выберите предмет".tr, ok: false); return nil }
+        let index = roomIndex ?? studio.focus
+        let names = studio.voiceFurniture(index).map { $0.name.tr.lowercased() }
+        reply(String(format: "Не вижу здесь: %@".tr, clean),
+              detail: names.isEmpty ? "В комнате нет предметов".tr : String(format: "Есть: %@".tr, names.joined(separator: ", ")), ok: false)
+        return nil
+    }
+
+    private func estimateDetail(since before: Double) -> String? {
+        let delta = studio.estimate.total - before
+        return abs(delta) < 1 ? nil : StudioMoney.delta(delta) + " " + "в смете".tr
+    }
+
+    private func voiceRemove(name: String, room: String?) {
+        guard let s = voiceItem(name, room: room) else { return }
+        let before = studio.estimate.total
+        guard let removed = studio.voiceRemove(s) else { reply("Не получилось убрать предмет".tr, ok: false); return }
+        reply(String(format: "Убрано: %@ — %@".tr, removed.name.tr.lowercased(), roomLabel(s.room)), detail: estimateDetail(since: before), undoable: true)
+    }
+
+    private func voiceSelect(name: String, room: String?) {
+        guard let s = voiceItem(name, room: room) else { return }
+        guard let item = studio.voiceSelect(s) else { reply("Не получилось выбрать предмет".tr, ok: false); return }
+        reply(String(format: "Выбрано: %@".tr, item.name.tr),
+              detail: PlanEditor.meters(item.width) + " × " + PlanEditor.meters(item.depth) + " " + "м".tr + " — " + roomLabel(s.room))
+    }
+
+    private func voiceMove(name: String?, direction: String?, meters: Double?, toward: String?) {
+        guard let s = voiceItem(name, room: nil) else { return }
+        guard let target = studio.voiceMoveTarget(s, direction: direction, meters: meters, toward: toward) else {
+            if let toward, !toward.isEmpty {
+                reply(String(format: "Не нашёл, к чему подвинуть: %@".tr, toward), ok: false)
+            } else {
+                reply("Куда подвинуть?".tr, detail: "Скажите: влево, вправо, вперёд, назад, к окну, к стене или в угол".tr, ok: false)
+            }
+            return
+        }
+        guard let moved = studio.voiceMoved(s, to: target) else { reply("Дальше стена — двигать некуда".tr, ok: false); return }
+        guard let placed = studio.voiceEdit(s, { item, _ in item = moved }) else { reply("Не получилось подвинуть предмет".tr, ok: false); return }
+        let gap = ProStudioController.wallGap(placed, plan: studio.rooms[s.room].plan)
+        reply(String(format: "Сдвинуто: %@".tr, placed.name.tr), detail: String(format: "до стены %@ м".tr, PlanEditor.meters(gap)), undoable: true)
+    }
+
+    private func voiceRotate(name: String?, degrees: Double) {
+        guard let s = voiceItem(name, room: nil) else { return }
+        guard degrees.isFinite, abs(degrees) >= 0.5 else { reply("На сколько повернуть?".tr, ok: false); return }
+        let quarter = abs(degrees.truncatingRemainder(dividingBy: 90)) < 0.5
+        guard let turned = studio.voiceEdit(s, { item, room in
+            item = FurnitureEditor.rotated(item, by: degrees, walls: PlanWalls.numbered(room.plan), snap: quarter)
+        }) else { reply("Не получилось повернуть предмет".tr, ok: false); return }
+        reply(String(format: "Повёрнуто: %@ на %lld°".tr, turned.name.tr, Int(degrees.rounded())), undoable: true)
+    }
+
+    private func voiceResize(name: String?, width: Double?, depth: Double?, height: Double?) {
+        guard let s = voiceItem(name, room: nil) else { return }
+        // Метры; больше 12 — значит, сказали в сантиметрах.
+        func size(_ value: Double?) -> Double? {
+            guard let value, value.isFinite, value > 0 else { return nil }
+            return min(12, max(0.05, value > 12 ? value / 100 : value))
+        }
+        let w = size(width), d = size(depth), h = size(height)
+        guard w != nil || d != nil || h != nil else {
+            reply("Какой размер?".tr, detail: "Скажите, например: ширина 1,8 метра".tr, ok: false)
+            return
+        }
+        guard let resized = studio.voiceEdit(s, { item, _ in
+            if let w { item.width = w }
+            if let d { item.depth = d }
+            if let h { item.height = h }
+        }) else { reply("Не получилось поменять размер".tr, ok: false); return }
+        var text = PlanEditor.meters(resized.width) + " × " + PlanEditor.meters(resized.depth)
+        if let height = resized.height { text += " × " + PlanEditor.meters(height) }
+        reply(String(format: "Новый размер: %@".tr, resized.name.tr), detail: text + " " + "м".tr, undoable: true)
+    }
+
+    /// «#A1B2C3» как есть; иначе nil.
+    private static func hexColor(_ text: String) -> String? {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let digits = clean.hasPrefix("#") ? String(clean.dropFirst()) : clean
+        guard digits.count == 6, digits.allSatisfy(\.isHexDigit) else { return nil }
+        return "#" + digits
+    }
+
+    private func voiceRecolor(name: String?, color: String) {
+        guard let s = voiceItem(name, room: nil) else { return }
+        guard let hex = Self.hexColor(color) ?? AssistantColors.hex(for: color) else {
+            reply(String(format: "Не знаю такой цвет: %@".tr, color), ok: false)
+            return
+        }
+        guard let painted = studio.voiceEdit(s, { item, _ in item.color = hex }) else { reply("Не получилось поменять цвет".tr, ok: false); return }
+        reply(String(format: "Новый цвет: %@".tr, painted.name.tr), detail: Self.hexColor(color) == nil ? color : nil, undoable: true)
+    }
+
+    private func voiceReplace(name: String, kind: String) {
+        guard let s = voiceItem(name, room: nil) else { return }
+        let room = studio.rooms[s.room]
+        let roomKind = RoomKind.detect(plan: room.plan, proposal: room.proposal)
+        guard let entry = StudioVoice.entry(kind: kind, roomKind: roomKind) else { reply(String(format: "В каталоге нет: %@".tr, kind), ok: false); return }
+        let old = studio.voiceFurniture(s.room)[s.item]
+        let before = studio.estimate.total
+        let snap = studio.layers.snap
+        guard let placed = studio.voiceEdit(s, { item, room in
+            var fresh = entry.item
+            fresh.x = item.x
+            fresh.y = item.y
+            fresh.rotation = item.rotation
+            item = FurnitureEditor.move(fresh, to: PlanPoint(x: item.x, y: item.y), walls: PlanWalls.numbered(room.plan), snap: snap)
+        }) else { reply("Не получилось заменить предмет".tr, ok: false); return }
+        store.track("studio_add")
+        reply(String(format: "Заменено: %@ → %@".tr, old.name.tr.lowercased(), placed.name.tr.lowercased()),
+              detail: estimateDetail(since: before), undoable: true)
+    }
+
+    /// Правка плана комнаты голосом: одна правка — один шаг «Отменить»; ошибка PlanEditor — понятным текстом.
+    @discardableResult
+    private func voicePlanEdit(_ index: Int, title: String, detail: String? = nil, _ change: (FloorPlan) throws -> FloorPlan) -> Bool {
+        do {
+            let edited = try change(studio.rooms[index].plan)
+            if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .inside } }
+            studio.replacePlan(room: index, with: edited)
+            studio.focus = index
+            reply(title, detail: detail, undoable: true)
+            return true
+        } catch {
+            reply(error.localizedDescription.tr, ok: false)
+            return false
+        }
+    }
+
+    private func voiceAddWall(room: String?, axis: String?, at: Double?) {
+        guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
+        guard let index = voiceRoom(room) else { return }
+        let plan = studio.rooms[index].plan
+        // 0…1 вдоль комнаты; больше 1 — метры от начала длинной стороны.
+        var share = at ?? 0.5
+        if share > 1 { share /= max(0.5, max(plan.width, plan.depth)) }
+        share = min(0.9, max(0.1, share))
+        let cleanAxis = axis.flatMap { ["x", "y", "along", "across"].contains($0.lowercased()) ? $0.lowercased() : nil }
+        voicePlanEdit(index, title: String(format: "Стена добавлена — %@".tr, roomLabel(index))) {
+            try PlanEditor.partition($0, axis: cleanAxis, at: share).plan
+        }
+    }
+
+    /// Номер стены: названный, иначе выбранный на 2D‑плане (в той же комнате); nil — не понятно какая.
+    private func voiceWallNumber(_ number: Int?, room index: Int) -> Int? {
+        if let number, number > 0 { return number }
+        if let pick = studio.voiceWall, pick.room == index { return pick.number }
+        return nil
+    }
+
+    /// Комната для правки стены: названная; без названия — комната стены, выбранной на 2D‑плане, иначе текущая.
+    private func voiceWallRoom(_ room: String?, number: Int?) -> Int? {
+        guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return nil }
+        if (room ?? "").trimmingCharacters(in: .whitespaces).isEmpty, number == nil || number == 0,
+           let pick = studio.voiceWall, studio.rooms.indices.contains(pick.room) { return pick.room }
+        return voiceRoom(room)
+    }
+
+    private func askWall(_ index: Int, question: String) {
+        let count = PlanWalls.numbered(studio.rooms[index].plan).count
+        reply(question, detail: String(format: "Скажите номер стены от 1 до %lld или выберите её на 2D‑плане".tr, count), ok: false)
+        if studio.mode != .plan { withAnimation(modeAnimation) { studio.mode = .plan } }
+        studio.planTool = .walls
+    }
+
+    private func voiceRemoveWall(room: String?, number: Int?) {
+        guard let index = voiceWallRoom(room, number: number) else { return }
+        guard let wall = voiceWallNumber(number, room: index) else { askWall(index, question: "Какую стену убрать?".tr); return }
+        let removed = voicePlanEdit(index, title: String(format: "Стена %lld убрана.".tr, wall), detail: "Двери и окна этой стены ушли вместе с ней".tr) {
+            try PlanEditor.removeWall($0, number: wall)
+        }
+        if removed, studio.voiceWall?.room == index { studio.voiceWall = nil }
+    }
+
+    private func voiceWallLength(room: String?, number: Int, meters: Double) {
+        guard let index = voiceWallRoom(room, number: number) else { return }
+        guard let wall = voiceWallNumber(number, room: index) else { askWall(index, question: "Какую стену поменять?".tr); return }
+        let length = meters > 50 ? meters / 100 : meters
+        voicePlanEdit(index, title: String(format: "Стена %lld — %@ м".tr, wall, PlanEditor.meters(length)),
+                      detail: "Мебель и проёмы сдвинулись вместе со стеной".tr) { try PlanEditor.setWallLength($0, wall: wall, to: length) }
+    }
+
+    private func voiceCeiling(room: String?, meters: Double) {
+        guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
+        guard let index = voiceRoom(room) else { return }
+        let height = meters > 10 ? meters / 100 : meters
+        voicePlanEdit(index, title: String(format: "Потолок: %@ м.".tr, PlanEditor.meters(height)), detail: roomLabel(index)) {
+            try PlanEditor.setCeilingHeight($0, to: height)
+        }
+    }
+
+    private func voiceAddOpening(kind: String, room: String?, wall: Int?, width: Double?) {
+        guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
+        guard let index = wall == nil ? voiceWallRoom(room, number: nil) : voiceRoom(room) else { return }
+        let number = voiceWallNumber(wall, room: index)
+        switch AssistantPlanVoice.newOpening(kind: kind, in: studio.rooms[index].plan, wall: number, width: width) {
+        case .failure(let problem):
+            reply(problem.localizedDescription, ok: false)
+        case .success(let opening):
+            voicePlanEdit(index, title: String(format: "%@ — на стене %lld.".tr, opening.name.tr, opening.side.number),
+                          detail: String(format: "Ширина %@ · высота %@ м".tr, PlanEditor.meters(opening.spec.width), PlanEditor.meters(opening.spec.height))) {
+                try AssistantPlanVoice.adding(opening, to: $0)
+            }
+        }
+    }
+
+    private func voiceRemoveOpening(kind: String?, room: String?, wall: Int?) {
+        guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
+        guard let index = wall == nil ? voiceWallRoom(room, number: nil) : voiceRoom(room) else { return }
+        var candidates = AssistantPlanVoice.openings(kind: kind, in: studio.rooms[index].plan, wall: wall)
+        // Несколько — берём те, что на стене, выбранной на 2D‑плане.
+        if wall == nil, candidates.count > 1, let pick = studio.voiceWall, pick.room == index {
+            let onPicked = candidates.filter { $0.side.number == pick.number }
+            if !onPicked.isEmpty { candidates = onPicked }
+        }
+        guard !candidates.isEmpty else { reply("Такого проёма здесь нет".tr, detail: roomLabel(index), ok: false); return }
+        guard candidates.count == 1 else {
+            let numbers = Array(Set(candidates.map { $0.side.number })).sorted().map { String($0) }.joined(separator: ", ")
+            reply("Какой именно?".tr, detail: String(format: "Есть на стенах %@ — скажите номер стены".tr, numbers), ok: false)
+            return
+        }
+        let target = candidates[0]
+        voicePlanEdit(index, title: AssistantPlanVoice.removedTitle(target.opening.segment.kind).tr,
+                      detail: String(format: "Стена %lld".tr, target.side.number)) { AssistantPlanVoice.removing(target, from: $0) }
+    }
+
+    private func voiceListItems(room: String?) {
+        guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
+        guard let index = voiceRoom(room) else { return }
+        let items = studio.voiceFurniture(index)
+        let name = studio.rooms[index].plan.name.tr
+        guard !items.isEmpty else { reply(String(format: "%@: предметов нет".tr, name)); return }
+        let list = items.map { $0.name.tr + " " + PlanEditor.meters($0.width) + " × " + PlanEditor.meters($0.depth) + " " + "м".tr }
+        reply(name + ": " + StudioItemsText.count(items.count), detail: list.joined(separator: "; "))
+    }
+
+    private func voiceListDetails(room: String?) {
+        guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
+        guard let index = voiceRoom(room) else { return }
+        let plan = studio.rooms[index].plan
+        let walls = PlanWalls.numbered(plan)
+        var parts: [String] = []
+        for feature in plan.features {
+            var text = feature.displayTitle
+            if feature.count > 1 { text += " ×\(feature.count)" }
+            if let wall = feature.wall { text += " — " + String(format: "стена %lld".tr, wall) }
+            parts.append(text)
+        }
+        if !plan.columns.isEmpty { parts.append(String(format: "Колонн: %lld".tr, plan.columns.count)) }
+        let doors = plan.segments.filter { $0.kind == .door }.count
+        let windows = plan.segments.filter { $0.kind == .window }.count
+        let openings = plan.segments.filter { $0.kind == .opening }.count
+        var shape = [String(format: "Стен: %lld".tr, walls.count), String(format: "Потолок %@ м".tr, PlanEditor.meters(plan.ceilingHeight))]
+        if doors > 0 { shape.append(String(format: "Дверей: %lld".tr, doors)) }
+        if windows > 0 { shape.append(String(format: "Окон: %lld".tr, windows)) }
+        if openings > 0 { shape.append(String(format: "Проёмов без двери: %lld".tr, openings)) }
+        let name = plan.name.tr
+        if parts.isEmpty {
+            reply(String(format: "%@: деталей скана нет".tr, name), detail: shape.joined(separator: " · "))
+        } else {
+            reply(name + ": " + parts.prefix(6).joined(separator: ", "), detail: (parts.dropFirst(6) + shape).joined(separator: " · "))
+        }
+    }
 
     // MARK: Снаружи: карточка вариантов над доком (сворачивается)
 
@@ -1908,6 +2305,21 @@ private struct StudioIntroGate: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Цены объекта поменялись — уровень, свои цены и черновые («Как считаем»), коэффициент региона, рыночный прайс:
+/// смета студии пересчитывается сразу, чтобы итог на холсте и «Смета PDF» не отставали от панели сметы.
+private struct StudioPriceRefresh: ViewModifier {
+    @EnvironmentObject private var store: AppStore
+    let studio: ProStudioController
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: store.objectPriceSettings) { _, _ in studio.refreshEstimate() }
+            .onChange(of: store.objectLaborFactor) { _, _ in studio.refreshEstimate() }
+            .onChange(of: store.workPriceOverrides) { _, _ in studio.refreshEstimate() }
+            .onChange(of: store.priceBook.updatedAt) { _, _ in studio.refreshEstimate() }
     }
 }
 

@@ -50,7 +50,24 @@ struct ApartmentCanvas: View {
                 context.draw(Text(String(format: "%.1f м²", room.area).replacingOccurrences(of: ".", with: ",")).font(.system(size: 9).monospacedDigit()).foregroundColor(ink.opacity(0.75)), at: CGPoint(x: center.x, y: center.y + 20))
             }
         }
-        .accessibilityLabel("План квартиры: \(layout.rooms.count) комнат, \(CalculationEngine.format((layout.area * 10).rounded() / 10)) квадратных метров")
+        .accessibilityLabel(accessibilitySummary)
+    }
+
+    /// «План квартиры: 1 комната, 12,5 квадратного метра» — русские формы по числу; на других языках — ключ каталога.
+    private var accessibilitySummary: String {
+        let count = layout.rooms.count
+        let area = (layout.area * 10).rounded() / 10
+        let areaText = CalculationEngine.format(area)
+        guard AppLanguage.isRussian else {
+            return String(format: "План квартиры: %lld комнат, %@ квадратных метров".tr, count, areaText)
+        }
+        let meters: String
+        if !area.isFinite || area != area.rounded() {
+            meters = "квадратного метра"
+        } else {
+            meters = ShoppingText.plural(Int(area), "квадратный метр", "квадратных метра", "квадратных метров")
+        }
+        return "План квартиры: \(count) \(ApartmentView.roomsWord(count)), \(areaText) \(meters)"
     }
 }
 
@@ -110,6 +127,7 @@ struct ApartmentView: View {
     }
 
     static func roomsWord(_ count: Int) -> String {
+        guard AppLanguage.isRussian else { return (count == 1 ? "комната" : "комнат").tr }
         let tens = count % 100, units = count % 10
         if (11...14).contains(tens) { return "комнат" }
         if units == 1 { return "комната" }

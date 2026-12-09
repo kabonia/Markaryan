@@ -1,6 +1,9 @@
 import SwiftUI
 import PhotosUI
 import Photos
+import ImageIO
+import CoreImage
+import CoreImage.CIFilterBuiltins
 
 /// «Дизайн по фото»: a photo of any part of the house — the AI makes a new design,
 /// or changes only what the user wrote. Nothing starts until the user has chosen and pressed «Сгенерировать».
@@ -33,6 +36,17 @@ struct PhotoDesignView: View {
     @State private var opened: FloorPlanDetailView.PhotoSheetItem?
     /// The client's own tile, facade, sanitary ware… for the render.
     @State private var materials: [MaterialReference] = []
+    /// Проверка фото до платного вызова: тёмное, пересвеченное, смазанное, маленькое.
+    @State private var quality: PhotoQuality.Report?
+    @State private var checkingQuality = false
+    /// «Всё равно продолжить» — для этого фото больше не предупреждаем.
+    @State private var qualityAccepted = false
+    @State private var qualityNudge = 0
+    /// Последний выбор: что на фото, что сделать и стиль — подставляются при следующем открытии.
+    @AppStorage("photoDesign.room") private var savedRoom = ""
+    @AppStorage("photoDesign.mode") private var savedMode = ""
+    @AppStorage("photoDesign.style") private var savedStyle = ""
+    @State private var restoredChoices = false
 
     private var current: UIImage? { results.indices.contains(shown) ? results[shown] : nil }
 
@@ -47,6 +61,7 @@ struct PhotoDesignView: View {
                 if source != nil {
                     settings
                     MaterialReferencesSection(items: $materials, screen: "Дизайн по фото / Live", room: room?.title ?? "не выбрано")
+                    qualityBanner
                     generateButton
                 }
                 if isLoading { loadingCard }
@@ -77,7 +92,7 @@ struct PhotoDesignView: View {
         }
         .onAppear {
             library = PhotoDesignLibrary.all()
-            if style == nil, let initialStyle { style = initialStyle }
+            restoreChoices()
         }
         .confirmationDialog("Удалить этот дизайн с iPhone?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
@@ -224,6 +239,17 @@ struct PhotoDesignView: View {
                     .lineLimit(2...5).padding(14).softCard(radius: 18)
             }
         }
+        .onChange(of: room) { _, value in if let value { savedRoom = value.rawValue } }
+        .onChange(of: mode) { _, value in savedMode = value.rawValue }
+        .onChange(of: style?.id) { _, value in if let value { savedStyle = value } }
+    }
+
+    /// Предупреждение о качестве фото — прямо над кнопкой, до платного вызова.
+    private var qualityBanner: some View {
+        let retake: (() -> Void)? = UIImagePickerController.isSourceTypeAvailable(.camera) ? { showCamera = true } : nil
+        return PhotoQualityBanner(report: qualityAccepted ? nil : quality, checking: checkingQuality, nudge: qualityNudge,
+                                  onRetake: retake, onBrighten: { brighten() },
+                                  onContinue: { withAnimation(.snappy) { qualityAccepted = true } })
     }
 
     /// Заголовок настройки: объёмная плитка и название; пока не выбрано — акцентом.
@@ -382,6 +408,47 @@ struct PhotoDesignView: View {
         error = nil
         saved = false
         addedToProject = false
+        quality = nil
+        qualityAccepted = false
+        checkQuality(image)
+    }
+
+    /// Последний выбор человека; стиль из «Галереи идей» важнее запомненного.
+    private func restoreChoices() {
+        guard !restoredChoices else { return }
+        restoredChoices = true
+        if let initialStyle {
+            style = initialStyle
+        } else if style == nil, let saved = DesignStyle.all.first(where: { $0.id == savedStyle }) {
+            style = saved
+        }
+        if room == nil { room = PhotoDesignRoom(rawValue: savedRoom) }
+        if let saved = PhotoDesignMode(rawValue: savedMode) { mode = saved }
+    }
+
+    /// Локальная проверка (без сети и кредитов); ответ для старого фото не нужен.
+    private func checkQuality(_ image: UIImage) {
+        checkingQuality = true
+        Task {
+            let report = await PhotoQuality.assess(image)
+            guard source === image else { return }
+            withAnimation(.snappy) {
+                quality = report
+                checkingQuality = false
+            }
+        }
+    }
+
+    /// «Осветлить»: автокоррекция на iPhone, затем новая проверка.
+    private func brighten() {
+        guard let image = source, !checkingQuality else { return }
+        Haptics.tap()
+        checkingQuality = true
+        Task {
+            let lighter = await PhotoQuality.brightened(image)
+            guard source === image else { return }
+            start(with: lighter)
+        }
     }
 
     /// Opens a saved design: the photo, every variant and the choices it was made with.
@@ -404,6 +471,10 @@ struct PhotoDesignView: View {
             error = nil
             saved = false
             addedToProject = false
+            // Сохранённый дизайн уже сделан по этому фото — не предупреждаем снова.
+            quality = nil
+            checkingQuality = false
+            qualityAccepted = true
         }
     }
 
@@ -431,7 +502,8 @@ struct PhotoDesignView: View {
     private func load(_ item: PhotosPickerItem?) async {
         guard let item else { return }
         do {
-            guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
                 error = "Не удалось открыть фото."
                 return
             }
@@ -443,6 +515,12 @@ struct PhotoDesignView: View {
     /// A new variant from the source photo.
     private func generate() {
         guard let source, missingChoice == nil else { return }
+        // Фото с замечанием: сначала ответ на предупреждение над кнопкой — кредиты не тратятся впустую.
+        if quality?.hasIssues == true && !qualityAccepted {
+            qualityNudge += 1
+            Haptics.warning()
+            return
+        }
         run(base: source, mode: mode, style: style, wishes: wishes.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
@@ -617,6 +695,201 @@ struct PhotoDesignRow: View {
         }
         .padding(10)
         .softCard(radius: 20)
+    }
+}
+
+// MARK: - Проверка фото перед ИИ (на iPhone: без сети и без кредитов)
+
+/// Тёмное, пересвеченное, смазанное или слишком маленькое фото: ИИ ошибается, а кредиты уходят.
+/// Яркость и резкость (дисперсия лапласиана) считаются по серой копии ≤ 512 px, размер — по самому фото.
+/// Используют «Дизайн по фото», «Примерка отделки» и «Счёт по фото».
+enum PhotoQuality {
+    /// Средняя яркость 0…1.
+    static let darkBelow = 0.18
+    static let brightAbove = 0.92
+    /// Дисперсия лапласиана на копии 512 px: у резких снимков — сотни и тысячи, у сильно смазанных — единицы.
+    static let blurBelow = 12.0
+    /// Короткая сторона, px.
+    static let minShortSide: CGFloat = 720
+    private static let sampleSide = 512
+    private static let ciContext = CIContext(options: [.cacheIntermediates: false])
+
+    struct Report: Equatable {
+        var dark = false
+        var overexposed = false
+        var blurred = false
+        var small = false
+        /// Средняя яркость 0…1.
+        var luminance = 0.5
+
+        var hasIssues: Bool { dark || overexposed || blurred || small }
+
+        /// Что не так — русские ключи каталога, по одному на строку.
+        var problems: [String] {
+            var list: [String] = []
+            if dark { list.append("Фото тёмное — ИИ может ошибиться") }
+            if overexposed { list.append("Фото пересвечено — детали потеряются") }
+            if blurred { list.append("Фото смазано — держите телефон неподвижно") }
+            if small { list.append("Фото слишком маленькое") }
+            return list
+        }
+
+        /// Сводка по нескольким фото: любое замечание любого фото.
+        func merged(with other: Report) -> Report {
+            Report(dark: dark || other.dark, overexposed: overexposed || other.overexposed, blurred: blurred || other.blurred,
+                   small: small || other.small, luminance: min(luminance, other.luminance))
+        }
+    }
+
+    /// Фото из галереи сразу в разумном размере (48 Мп целиком в память не берём), с учётом поворота. Не увеличивает.
+    static func downsample(_ data: Data, maxPixel: Int = 2560) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        var limit = maxPixel
+        if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
+           max(width, height) > 0 {
+            limit = min(maxPixel, max(width, height))
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: limit
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
+    }
+
+    /// Оценка вне главного потока (доли секунды).
+    static func assess(_ image: UIImage) async -> Report {
+        let small = min(image.size.width, image.size.height) * image.scale < minShortSide
+        guard let cgImage = image.cgImage else { return Report(small: small) }
+        let measured = await Task.detached(priority: .userInitiated) { PhotoQuality.measure(cgImage) }.value
+        guard let measured else { return Report(small: small) }
+        let dark = measured.luminance < darkBelow
+        // У тёмного фото мало контраста — «смазано» в этом случае не пишем, главное — свет.
+        return Report(dark: dark, overexposed: measured.luminance > brightAbove,
+                      blurred: !dark && measured.sharpness < blurBelow, small: small, luminance: measured.luminance)
+    }
+
+    /// «Осветлить»: автокоррекция iOS, а если всё ещё темно — плюс экспозиция.
+    static func brightened(_ image: UIImage) async -> UIImage {
+        guard let cgImage = image.cgImage else { return image }
+        let scale = image.scale, orientation = image.imageOrientation
+        let output = await Task.detached(priority: .userInitiated) { () -> CGImage? in
+            var picture = CIImage(cgImage: cgImage)
+            for filter in picture.autoAdjustmentFilters(options: [CIImageAutoAdjustmentOption.redEye: false]) {
+                filter.setValue(picture, forKey: kCIInputImageKey)
+                if let adjusted = filter.outputImage { picture = adjusted }
+            }
+            guard var result = PhotoQuality.ciContext.createCGImage(picture, from: picture.extent) else { return nil }
+            if let level = PhotoQuality.measure(result)?.luminance, level < 0.3 {
+                let exposure = CIFilter.exposureAdjust()
+                exposure.inputImage = CIImage(cgImage: result)
+                exposure.ev = Float(min(2, max(0.3, log2(0.42 / max(level, 0.02)))))
+                if let lighter = exposure.outputImage, let rendered = PhotoQuality.ciContext.createCGImage(lighter, from: lighter.extent) {
+                    result = rendered
+                }
+            }
+            return result
+        }.value
+        guard let output else { return image }
+        return UIImage(cgImage: output, scale: scale, orientation: orientation)
+    }
+
+    /// Средняя яркость (0…1) и дисперсия лапласиана по серой копии ≤ 512 px.
+    static func measure(_ image: CGImage) -> (luminance: Double, sharpness: Double)? {
+        let long = max(image.width, image.height)
+        guard long > 0 else { return nil }
+        let scale = min(1, Double(sampleSide) / Double(long))
+        let width = max(3, Int((Double(image.width) * scale).rounded()))
+        let height = max(3, Int((Double(image.height) * scale).rounded()))
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let gray = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                       space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            gray.interpolationQuality = .high
+            gray.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        var total = 0
+        for value in pixels { total += Int(value) }
+        let luminance = Double(total) / Double(width * height) / 255
+        var sum = 0.0, squares = 0.0
+        for y in 1..<(height - 1) {
+            let row = y * width
+            for x in 1..<(width - 1) {
+                let center = Int(pixels[row + x]) * 4
+                let laplacian = center - Int(pixels[row + x - 1]) - Int(pixels[row + x + 1])
+                    - Int(pixels[row - width + x]) - Int(pixels[row + width + x])
+                let value = Double(laplacian)
+                sum += value
+                squares += value * value
+            }
+        }
+        let count = Double((width - 2) * (height - 2))
+        let mean = sum / count
+        return (luminance, squares / count - mean * mean)
+    }
+}
+
+/// Карточка над кнопкой ИИ: что не так с фото и три выхода — переснять, осветлить (тёмное), всё равно продолжить.
+/// Ничего не рисует, пока проверка не нашла замечаний.
+struct PhotoQualityBanner: View {
+    let report: PhotoQuality.Report?
+    var checking = false
+    /// Растёт, когда нажали ИИ, не ответив на предупреждение, — значок подпрыгивает.
+    var nudge = 0
+    var onRetake: (() -> Void)? = nil
+    var onBrighten: (() -> Void)? = nil
+    let onContinue: () -> Void
+
+    var body: some View {
+        if checking {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Проверяем фото…").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+            }
+            .accessibilityElement(children: .combine)
+        } else if let report, report.hasIssues {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.title3).foregroundStyle(Theme.orange)
+                        .symbolEffect(.bounce, value: nudge)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(report.problems, id: \.self) { problem in
+                            Text(problem.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                HStack(spacing: 8) {
+                    if let onRetake { chip("Переснять", icon: "camera.fill", action: onRetake) }
+                    if report.dark, let onBrighten { chip("Осветлить", icon: "sun.max.fill", action: onBrighten) }
+                    Spacer(minLength: 0)
+                }
+                Button { Haptics.tap(); onContinue() } label: {
+                    Text("Всё равно продолжить").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).underline()
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.orange.opacity(0.35), lineWidth: 1))
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+
+    private func chip(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Theme.panel, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 

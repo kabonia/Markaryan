@@ -105,4 +105,13 @@ let groundLines = HouseTakeoff.lines(tg, covering: .metaltile, facade: .plaster)
 check(groundLines.contains { $0.name.hasPrefix("Земляные работы") && abs($0.quantity - 4.5) < 1e-9 }, "earthworks cut line")
 check(groundLines.contains { $0.note.contains("дренаж") }, "drainage note when ground falls to the house")
 
+// Проём без центра: id одинаковый при каждом построении и после JSON — строки списка не прыгают.
+let bareOpening = HouseResult.Opening(kind: "window", width: 1.2, height: 1.4, sill: 0.9, area: 1.68, frames: 2, source: "photo", center: nil)
+let bareAgain = HouseResult.Opening(kind: "window", width: 1.2, height: 1.4, sill: 0.9, area: 1.68, frames: 2, source: "photo", center: nil)
+check(bareOpening.id == bareAgain.id, "opening without center has stable id")
+let bareDecoded = try! JSONDecoder().decode(HouseResult.Opening.self, from: JSONEncoder().encode(bareOpening))
+check(bareDecoded.id == bareOpening.id, "opening id survives JSON round trip")
+let otherOpening = HouseResult.Opening(kind: "window", width: 0.9, height: 1.4, sill: 0.9, area: 1.26, frames: 2, source: "photo", center: nil)
+check(otherOpening.id != bareOpening.id, "different openings without center get different ids")
+
 print("House twin tests passed: \(passed)")

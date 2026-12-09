@@ -824,6 +824,9 @@ enum Room3DBuilder {
 
         @discardableResult func put(_ node: SCNNode, _ name: String) -> SCNNode {
             node.name = name
+            // Стекло окон и дверей (ClearGlass) — после всего непрозрачного, перед стеклом фасада (1001): прозрачные слои
+            // всегда в одном порядке, стекло только тонирует то, что за ним.
+            if name == "glass" { node.renderingOrder = 1000 }
             scene.rootNode.addChildNode(node)
             return node
         }
@@ -984,10 +987,29 @@ enum Room3DBuilder {
         // Карниз и облицовка проёма лестницы — цветом потолка, но не ярче 0,87: их верхние кромки смотрят в небо и на
         // солнце и без запаса уходили в чистый белый (пересвеченные линии по краю проёма).
         let cornice = material(Self.capped(ceilingColor, limit: 0.87), roughness: 0.9)
+        // Плинтус и потолочный плинтус — как на скане или фото (высота, вынос); нет в деталях — 8 и 6 см.
+        let skirtingSize = PlanFeatureNodes.skirting(plan), corniceSize = PlanFeatureNodes.cornice(plan)
+        let skirtingTop = CGFloat(skirtingSize?.height ?? 0.08), skirtingDepth = skirtingSize?.depth ?? 0.015
+        let corniceHeight = CGFloat(corniceSize?.height ?? 0.06), corniceDepth = corniceSize?.depth ?? 0.03
+        // Ниши со скана — настоящие углубления в стене (кусок стены с нишей — из блоков).
+        var builtFeatures = Set<UUID>()
         for piece in body.pieces {
-            prism(piece.polygon, from: 0, to: height, wallMaterial)
-            band(piece.innerStart, piece.innerEnd, outward: piece.outward, depth: 0.015, from: 0, to: 0.08, skirting)
-            if mode == .interior { band(piece.innerStart, piece.innerEnd, outward: piece.outward, depth: 0.03, from: height - 0.06, to: height, cornice) }
+            if let niche = PlanFeatureNodes.wallBlocks(piece, plan: plan, cut: Double(height)) {
+                for block in niche.blocks { prism(block.polygon, from: CGFloat(block.bottom), to: CGFloat(block.top), wallMaterial) }
+                for (a, b) in niche.skirting where a.distance(to: b) > 0.01 {
+                    band(a, b, outward: piece.outward, depth: skirtingDepth, from: 0, to: skirtingTop, skirting)
+                }
+                builtFeatures.formUnion(niche.niches)
+            } else {
+                prism(piece.polygon, from: 0, to: height, wallMaterial)
+                band(piece.innerStart, piece.innerEnd, outward: piece.outward, depth: skirtingDepth, from: 0, to: skirtingTop, skirting)
+            }
+            if mode == .interior { band(piece.innerStart, piece.innerEnd, outward: piece.outward, depth: corniceDepth, from: height - corniceHeight, to: height, cornice) }
+            if piece.inner {
+                // Перегородка стоит в комнате: плинтус и карниз — и на второй её стороне.
+                band(piece.outerStart, piece.outerEnd, outward: piece.outward * -1, depth: skirtingDepth, from: 0, to: skirtingTop, skirting)
+                if mode == .interior { band(piece.outerStart, piece.outerEnd, outward: piece.outward * -1, depth: corniceDepth, from: height - corniceHeight, to: height, cornice) }
+            }
         }
         // Стекло — прозрачное, без свечения и без бликов: общее для всего приложения (ClearGlass, внизу файла).
         let glass = ClearGlass.material()
@@ -1352,8 +1374,19 @@ enum Room3DBuilder {
                     }
                 }
                 // Window board in front of the glass; a French window down to the floor has none.
-                if sill > 0.1, spec?.sill ?? true { slab(gap, near: -0.35, far: 0.45, from: sill - 0.03, to: sill, frame, name: "frame") }
-                band(gap.innerStart, gap.innerEnd, outward: gap.outward, depth: 0.015, from: 0, to: 0.08, skirting)
+                if sill > 0.1, spec?.sill ?? true {
+                    if let board = PlanFeatureNodes.sill(at: gap, in: plan), gap.thickness > 0.01 {
+                        // Подоконник со скана или фото: вынос в комнату, длина с «ушами» в откосы и толщина — как есть.
+                        let reach = min(0.6, max(0.02, board.depth.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0.05))
+                        let ears = min(0.15, max(0, ((board.width ?? width) - width) / 2))
+                        let thick = CGFloat(min(0.06, max(0.015, board.height.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0.03)))
+                        bar(gap, -ears, width + ears, near: -reach / gap.thickness, far: 0.45, from: sill - thick, to: sill, frame, name: "frame")
+                        builtFeatures.insert(board.id)
+                    } else {
+                        slab(gap, near: -0.35, far: 0.45, from: sill - 0.03, to: sill, frame, name: "frame")
+                    }
+                }
+                band(gap.innerStart, gap.innerEnd, outward: gap.outward, depth: skirtingDepth, from: 0, to: skirtingTop, skirting)
                 if outsideCard { daylightWindows.append((gap: gap, sill: sill, top: top)) }
             case .door:
                 top = min(opening.height > 1.5 ? CGFloat(opening.height) : 2.05, height - 0.05)
@@ -1403,11 +1436,17 @@ enum Room3DBuilder {
                 // Проём без двери: пол продолжается — порог тем же полом.
                 let step = threshold(gap)
                 prism(step.polygon, from: -0.035, to: step.top, floorStrip(step.polygon), name: "threshold")
+                // Арка: скруглённый верх проёма (верх не срезан плоскостью разреза).
+                if let arch = PlanFeatureNodes.arch(at: gap, in: plan), (opening.height > 1.5 ? CGFloat(opening.height) : 2.1) <= height - 0.05,
+                   let node = PlanFeatureNodes.archInfill(arch, gap: gap, top: Double(top), material: wallMaterial) {
+                    put(node, "wall")
+                    builtFeatures.insert(arch.id)
+                }
             case .wall:
                 continue
             }
             prism(gap.polygon, from: top, to: height, wallMaterial)
-            if mode == .interior { band(gap.innerStart, gap.innerEnd, outward: gap.outward, depth: 0.03, from: height - 0.06, to: height, cornice) }
+            if mode == .interior { band(gap.innerStart, gap.innerEnd, outward: gap.outward, depth: corniceDepth, from: height - corniceHeight, to: height, cornice) }
         }
         // Окна одной стены ближе 3,4 м друг к другу — один короб (боковина одного не режет вид из соседнего).
         var daylightGroups: [[(gap: WallBody.Gap, sill: CGFloat, top: CGFloat)]] = []
@@ -1591,6 +1630,22 @@ enum Room3DBuilder {
             }
         }
 
+        // Детали помещения со скана, фото или добавленные вручную: короба, балки, ступени, трубы, радиаторы, розетки…
+        if !plan.features.isEmpty {
+            let featureLooks = PlanFeatureNodes.looks(wall: wallMaterial, ceiling: ceilingMaterial, trim: frame, skirting: skirting, wood: oak,
+                                                      wallColor: wallColor)
+            let featureLook: (PlanFeatureNodes.Surface) -> SCNMaterial = { featureLooks[$0] ?? frame }
+            for part in PlanFeatureNodes.parts(plan: plan, ceiling: Double(wallHeight), cut: Double(height), skip: builtFeatures,
+                                                skirting: (Double(skirtingTop), skirtingDepth)) {
+                if case let .prism(polygon, bottom, top, surface, name) = part {
+                    prism(polygon, from: CGFloat(bottom), to: CGFloat(top), surface == .floor ? floorStrip(polygon) : featureLook(surface), name: name)
+                } else if let node = PlanFeatureNodes.node(part, look: featureLook) {
+                    node.castsShadow = part.name != "lamp"
+                    put(node, part.name)
+                }
+            }
+        }
+
         // Lights: soft ambient, sun through the windows, warm ceiling lights
         let ambient = SCNNode(); ambient.name = "ambient"; ambient.light = SCNLight(); ambient.light?.type = .ambient; ambient.light?.intensity = mode == .interior ? 150 : 300
         ambient.light?.color = UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
@@ -1611,48 +1666,52 @@ enum Room3DBuilder {
                     PlanMath.contains(hole, p) || hole.indices.contains { PlanMath.distance(p, toSegment: hole[$0], hole[($0 + 1) % hole.count]) < 0.15 }
                 }
             }
-            var spots = 0
+            var points: [PlanPoint] = []
             do {
                 var x = b.minX + spacing / 2
-                while x < b.maxX { var z = b.minY + spacing / 2; while z < b.maxY { if spotAt(PlanPoint(x: x, y: z)) { spots += 1 }; z += spacing }; x += spacing }
+                while x < b.maxX { var z = b.minY + spacing / 2; while z < b.maxY { if spotAt(PlanPoint(x: x, y: z)) { points.append(PlanPoint(x: x, y: z)) }; z += spacing }; x += spacing }
             }
+            // Точечные светильники, найденные сканом или на фото, — на их настоящих местах вместо сетки.
+            let found = PlanFeatureNodes.spots(plan).filter(spotAt)
+            if !found.isEmpty { points = found }
+            let spots = points.count
             let spotIntensity = CGFloat(min(120, max(50, plan.area * 22 / Double(max(1, spots)))))
+            // Светят не больше 36 из найденных (тени дорогие); светильники видны все.
+            let lightEvery = found.isEmpty ? 1 : max(1, Int((Double(spots) / 36).rounded(.up)))
             // Встроенный светильник: кольцо‑рамка и утопленный тёплый рассеиватель (не белый диск, не блик).
             let bezel = material(UIColor(white: 0.93, alpha: 1), roughness: 0.35, metalness: 0.8)
             let diffuser = glowMaterial(0.25)
-            var x = b.minX + spacing / 2
-            while x < b.maxX {
-                var z = b.minY + spacing / 2
-                while z < b.maxY {
-                    if spotAt(PlanPoint(x: x, y: z)) {
-                        let lamp = SCNNode(); lamp.light = SCNLight(); lamp.light?.type = .spot; lamp.light?.intensity = spotIntensity
-                        lamp.light?.spotInnerAngle = 30; lamp.light?.spotOuterAngle = 80
-                        lamp.light?.color = UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
-                        lamp.light?.attenuationStartDistance = 0.1; lamp.light?.attenuationEndDistance = 5
-                        lamp.name = "roomLight"
-                        lamp.light?.castsShadow = !walk; lamp.light?.shadowRadius = 10; lamp.light?.shadowSampleCount = 6
-                        lamp.light?.shadowColor = UIColor.black.withAlphaComponent(0.28)
-                        lamp.position = SCNVector3(Float(x), Float(wallHeight - 0.05), Float(z))
-                        lamp.eulerAngles.x = -.pi / 2
-                        scene.rootNode.addChildNode(lamp)
-                        let fixture = SCNNode()
-                        fixture.position = SCNVector3(Float(x), Float(wallHeight), Float(z))
-                        let ring = SCNTube(innerRadius: 0.04, outerRadius: 0.055, height: 0.008)
-                        ring.materials = [bezel]
-                        let ringNode = SCNNode(geometry: ring)
-                        ringNode.position.y = 0.008
-                        fixture.addChildNode(ringNode)
-                        let glow = SCNCylinder(radius: 0.04, height: 0.004)
-                        glow.materials = [diffuser]
-                        let glowNode = SCNNode(geometry: glow)
-                        glowNode.position.y = 0.01
-                        fixture.addChildNode(glowNode)
-                        fixture.castsShadow = false
-                        put(fixture, "lamp")
-                    }
-                    z += spacing
+            for (index, point) in points.enumerated() {
+                let x = point.x, z = point.y
+                // Под балкой или коробом потолка — на их низу (рамка чуть ниже, как у потолка).
+                let under = plan.features.isEmpty ? Double(wallHeight) : PlanFeatureNodes.ceilingUnderside(at: point, plan: plan, ceiling: Double(wallHeight))
+                let mount = under < Double(wallHeight) - 0.001 ? CGFloat(under - 0.012) : wallHeight
+                if index % lightEvery == 0 {
+                    let lamp = SCNNode(); lamp.light = SCNLight(); lamp.light?.type = .spot; lamp.light?.intensity = spotIntensity * CGFloat(lightEvery)
+                    lamp.light?.spotInnerAngle = 30; lamp.light?.spotOuterAngle = 80
+                    lamp.light?.color = UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1)
+                    lamp.light?.attenuationStartDistance = 0.1; lamp.light?.attenuationEndDistance = 5
+                    lamp.name = "roomLight"
+                    lamp.light?.castsShadow = !walk; lamp.light?.shadowRadius = 10; lamp.light?.shadowSampleCount = 6
+                    lamp.light?.shadowColor = UIColor.black.withAlphaComponent(0.28)
+                    lamp.position = SCNVector3(Float(x), Float(mount - 0.05), Float(z))
+                    lamp.eulerAngles.x = -.pi / 2
+                    scene.rootNode.addChildNode(lamp)
                 }
-                x += spacing
+                let fixture = SCNNode()
+                fixture.position = SCNVector3(Float(x), Float(mount), Float(z))
+                let ring = SCNTube(innerRadius: 0.04, outerRadius: 0.055, height: 0.008)
+                ring.materials = [bezel]
+                let ringNode = SCNNode(geometry: ring)
+                ringNode.position.y = 0.008
+                fixture.addChildNode(ringNode)
+                let glow = SCNCylinder(radius: 0.04, height: 0.004)
+                glow.materials = [diffuser]
+                let glowNode = SCNNode(geometry: glow)
+                glowNode.position.y = 0.01
+                fixture.addChildNode(glowNode)
+                fixture.castsShadow = false
+                put(fixture, "lamp")
             }
             sun.light?.intensity = plan.windows.isEmpty ? 60 : 450 // no daylight in a room without windows
             ambient.light?.intensity = 165 // мягкая заливка: углы не проваливаются, когда споты стали уже
@@ -2530,5 +2589,423 @@ enum ClearGlass {
         m.writesToDepthBuffer = false
         m.readsFromDepthBuffer = true
         return m
+    }
+}
+
+// MARK: - Детали помещения в 3D
+
+/// Детали помещения (`FloorPlan.features`) в 3D — такими, какие они есть: настоящего размера и на своих местах.
+/// Короба, выступы и уступы — телом стены (с плинтусом по открытым сторонам), ниши — настоящим углублением в стене,
+/// балки, поперечины, короба и перепады потолка — под потолком, арка — скруглённым верхом проёма, подоконник — по
+/// размеру со скана, ступени и подиумы — из пола, порог — планкой, трубы и стояки — цилиндрами своего диаметра от пола
+/// до потолка, радиатор — секциями, решётки, розетки и выключатели — накладками на своей высоте, светильники — там, где
+/// они висят. Строит `Room3DBuilder.scene`, поэтому детали видны в 3D комнаты, студии, прогулке и в доме. Без деталей
+/// не строится ничего (картинки прежних планов не меняются). Свет сцене не добавляется.
+enum PlanFeatureNodes {
+    /// Отделка детали: сцена подставляет свои материалы (стена, потолок, пол, белая отделка — те же, что у комнаты).
+    enum Surface: Hashable { case wall, ceiling, floor, trim, skirting, tile, wood, metal, pipe, enamel, dark, shade, glass, glow }
+
+    enum Part {
+        /// Призма по многоугольнику плана от `bottom` до `top` (м от пола).
+        case prism([PlanPoint], bottom: Double, top: Double, surface: Surface, name: String)
+        /// Вертикальный цилиндр (труба, стояк, плафон, чашка светильника).
+        case cylinder(PlanPoint, radius: Double, bottom: Double, top: Double, surface: Surface, name: String)
+        /// Абажур: усечённый конус.
+        case cone(PlanPoint, bottomRadius: Double, topRadius: Double, bottom: Double, top: Double, surface: Surface, name: String)
+        /// Плоский кружок на стене лицом в комнату (гнёзда розетки).
+        case puck(PlanPoint, facing: PlanPoint, radius: Double, y: Double, thickness: Double, surface: Surface, name: String)
+
+        var name: String {
+            switch self {
+            case .prism(_, _, _, _, let name), .cylinder(_, _, _, _, _, let name), .cone(_, _, _, _, _, _, let name),
+                 .puck(_, _, _, _, _, _, let name): return name
+            }
+        }
+    }
+
+    /// Материалы деталей из материалов комнаты.
+    static func looks(wall: SCNMaterial, ceiling: SCNMaterial, trim: SCNMaterial, skirting: SCNMaterial, wood: SCNMaterial,
+                      wallColor: UIColor) -> [Surface: SCNMaterial] {
+        var r: CGFloat = 0.9, g: CGFloat = 0.9, b: CGFloat = 0.88, a: CGFloat = 1
+        _ = wallColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return [
+            .wall: wall, .ceiling: ceiling, .trim: trim, .skirting: skirting, .wood: wood,
+            .tile: Room3DBuilder.material(UIColor(white: 0.93, alpha: 1), roughness: 0.18),
+            .metal: Room3DBuilder.material(UIColor(white: 0.74, alpha: 1), roughness: 0.3, metalness: 0.85),
+            .pipe: Room3DBuilder.material(UIColor(white: 0.9, alpha: 1), roughness: 0.35, metalness: 0.15),
+            .enamel: Room3DBuilder.material(UIColor(white: 0.95, alpha: 1), roughness: 0.3),
+            .dark: Room3DBuilder.material(UIColor(white: 0.16, alpha: 1), roughness: 0.6),
+            .shade: Room3DBuilder.material(UIColor(red: r * 0.62, green: g * 0.62, blue: b * 0.62, alpha: 1), roughness: 0.9),
+            .glass: Room3DBuilder.material(UIColor(red: 0.5, green: 0.58, blue: 0.63, alpha: 1), roughness: 0.06, metalness: 0.45),
+            .glow: Room3DBuilder.glowMaterial(0.25)
+        ]
+    }
+
+    // MARK: Детали отдельными телами
+
+    /// Все детали плана телами сцены. `ceiling` — высота стен сцены, `cut` — плоскость разреза (в интерьере = потолок);
+    /// выше разреза ничего не строится. Плинтус, потолочный плинтус, арки, подоконники проёмов, ниши в стенах и точки
+    /// света строит сама сцена (`skirting`, `cornice`, `arch`, `sill`, `wallBlocks`, `spots`); `skip` — уже построенные.
+    static func parts(plan: FloorPlan, ceiling: Double, cut: Double, skip: Set<UUID> = [], spots: Bool = false,
+                      skirting: (height: Double, depth: Double) = (0.08, 0.015)) -> [Part] {
+        guard !plan.features.isEmpty else { return [] }
+        let walls = plan.features.contains { $0.wall != nil } ? PlanWalls.numbered(plan) : []
+        var out: [Part] = []
+        for f in plan.features where !skip.contains(f.id) {
+            out += parts(PlanFeatureShape.oriented(f, walls: walls), plan: plan, ceiling: ceiling, cut: cut, spots: spots, skirting: skirting)
+        }
+        return out
+    }
+
+    private static func ok(_ value: Double?) -> Double? { value.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }
+
+    /// Низ и верх детали в сцене: высоты плана; что до потолка плана — до потолка сцены; потолочное с заданным низом
+    /// сдвигается вместе с потолком (высота стен сцены 2,2…8 м).
+    private static func span(_ f: PlanFeature, plan: FloorPlan, ceiling: Double) -> (bottom: Double, top: Double) {
+        var (lo, hi) = PlanFeatureShape.span(f, ceiling: ceiling)
+        let shift = ceiling - plan.ceilingHeight
+        let spec = PlanFeatureShape.spec(f.kind)
+        if spec.mount == .ceiling, f.bottom != nil, abs(shift) > 0.001 { lo += shift; hi += shift }
+        if spec.mount != .ceiling, abs(hi - plan.ceilingHeight) < 0.03 { hi = ceiling }
+        return (max(0, min(ceiling, lo)), max(0, min(ceiling, hi)))
+    }
+
+    private static func parts(_ f: PlanFeature, plan: FloorPlan, ceiling: Double, cut: Double, spots: Bool,
+                              skirting: (height: Double, depth: Double)) -> [Part] {
+        guard let rect = PlanFeatureShape.rect(f) else { return [] }
+        let full = span(f, plan: plan, ceiling: ceiling)
+        // До потолка — впритык к его плите (она на 1 см выше стен), без светлой щели над коробом или балкой.
+        let lo = full.bottom, hi = cut >= ceiling - 0.001 && full.top >= ceiling - 0.001 ? ceiling + 0.012 : min(full.top, cut)
+        guard hi - lo > 0.003 else { return [] }
+        let ax = rect.axisX, ay = rect.axisY
+        let size = PlanFeatureShape.extent(f)
+        func box(_ center: PlanPoint, _ width: Double, _ depth: Double, _ bottom: Double, _ top: Double,
+                 _ surface: Surface, _ name: String) -> Part? {
+            let top = min(top, hi)
+            guard top - bottom > 0.002, width > 0.001, depth > 0.001 else { return nil }
+            let r = PlanRect(center: center, width: width, depth: depth, rotation: rect.rotation)
+            return .prism(r.corners, bottom: bottom, top: top, surface: surface, name: name)
+        }
+        var out: [Part] = []
+        switch f.kind {
+        case .box, .protrusion, .ledge, .tileLedge, .pilasterTrim, .radiatorBox, .other:
+            let surface: Surface = f.kind == .tileLedge ? .tile : (f.kind == .pilasterTrim || f.kind == .radiatorBox ? .trim : .wall)
+            out.append(.prism(rect.corners, bottom: lo, top: hi, surface: surface, name: surface == .wall || surface == .tile ? "wall" : "trim"))
+            if f.kind == .radiatorBox {
+                // Экран радиатора: тёмная решётка спереди, перекрытая белыми рейками.
+                let face = rect.center + ay * (rect.depth / 2 + 0.002)
+                let g0 = lo + min(0.1, (hi - lo) * 0.2), g1 = hi - min(0.06, (hi - lo) * 0.12)
+                if let p = box(face, rect.width - 0.08, 0.004, g0, g1, .dark, "trim") { out.append(p) }
+                var y = g0 + 0.015
+                while y < g1 - 0.01 {
+                    if let p = box(face + ay * 0.003, rect.width - 0.08, 0.004, y, y + 0.012, .trim, "trim") { out.append(p) }
+                    y += 0.03
+                }
+            }
+            // Плинтус по открытым сторонам короба, выступа и уступа на полу.
+            if lo < 0.02, f.kind != .pilasterTrim, f.kind != .tileLedge {
+                let c = rect.corners
+                let h = min(skirting.height, hi), d = skirting.depth
+                for (a, b, n) in [(c[1], c[2], ax), (c[2], c[3], ay), (c[3], c[0], ax * -1)] {
+                    out.append(.prism([a, b, b + n * d, a + n * d], bottom: 0, top: h, surface: .skirting, name: "trim"))
+                }
+            }
+        case .niche:
+            // Ниша, которую не удалось вырезать в стене (стена тонкая, ниша не у стены): тень задней стенки на стене.
+            let face = rect.center + ay * (rect.depth / 2 + 0.002)
+            if let p = box(face, rect.width, 0.004, lo, hi, .shade, "wall") { out.append(p) }
+        case .beam, .crossbar, .ceilingBox, .ceilingLevel:
+            out.append(.prism(rect.corners, bottom: lo, top: hi, surface: .ceiling, name: "ceiling"))
+        case .molding:
+            out.append(.prism(rect.corners, bottom: lo, top: hi, surface: .trim, name: "trim"))
+        case .curtainRail:
+            // Карниз: профиль у потолка и два ряда бегунков.
+            out.append(.prism(rect.corners, bottom: lo, top: hi, surface: .trim, name: "trim"))
+        case .transom:
+            // Фрамуга: белая рама 4 см и стекло.
+            let frame = min(0.04, (hi - lo) / 4, rect.width / 4)
+            if let p = box(rect.center, rect.width, rect.depth, lo, lo + frame, .trim, "frame") { out.append(p) }
+            if let p = box(rect.center, rect.width, rect.depth, hi - frame, hi, .trim, "frame") { out.append(p) }
+            for side in [-1.0, 1.0] {
+                if let p = box(rect.center + ax * (side * (rect.width - frame) / 2), frame, rect.depth, lo + frame, hi - frame, .trim, "frame") { out.append(p) }
+            }
+            if let p = box(rect.center, rect.width - 2 * frame, rect.depth * 0.4, lo + frame, hi - frame, .glass, "glass") { out.append(p) }
+        case .windowSill:
+            out.append(.prism(rect.corners, bottom: lo, top: hi, surface: .trim, name: "frame"))
+        case .step, .podium:
+            out.append(.prism(rect.corners, bottom: 0, top: hi, surface: .floor, name: "floor"))
+        case .threshold:
+            out.append(.prism(rect.corners, bottom: 0, top: max(hi, 0.008), surface: .metal, name: "threshold"))
+        case .rail, .cornerProfile, .panelJoint:
+            let surface: Surface = f.kind == .rail ? .wood : (f.kind == .panelJoint ? .dark : .trim)
+            for p in PlanFeatureShape.points(f) {
+                if let part = box(p, size.along, size.across, lo, hi, surface, "trim") { out.append(part) }
+            }
+        case .pipe, .riser:
+            for p in PlanFeatureShape.points(f) {
+                out.append(.cylinder(p, radius: max(0.006, size.along / 2), bottom: lo, top: hi, surface: .pipe, name: "trim"))
+            }
+        case .radiator:
+            // Секции по 8 см и коллекторы сверху и снизу.
+            for p in PlanFeatureShape.points(f) {
+                let n = max(3, Int((size.along / 0.08).rounded()))
+                let pitch = size.along / Double(n)
+                for i in 0..<n {
+                    let c = p + ax * (-size.along / 2 + pitch * (Double(i) + 0.5))
+                    if let part = box(c, pitch * 0.82, size.across, lo, hi, .enamel, "trim") { out.append(part) }
+                }
+                let k = min(0.04, (hi - lo) / 6)
+                if let part = box(p, size.along, size.across * 0.45, lo + k, lo + 2 * k, .enamel, "trim") { out.append(part) }
+                if let part = box(p, size.along, size.across * 0.45, hi - 2 * k, hi - k, .enamel, "trim") { out.append(part) }
+            }
+        case .vent:
+            // Решётка: белая рамка, тёмный проём, жалюзи.
+            for p in PlanFeatureShape.points(f) {
+                if let part = box(p, size.along, size.across, lo, hi, .enamel, "trim") { out.append(part) }
+                let face = p + ay * (size.across / 2 + 0.002)
+                let inset = min(0.015, (hi - lo) / 5)
+                if let part = box(face, size.along - 2 * inset, 0.004, lo + inset, hi - inset, .dark, "trim") { out.append(part) }
+                let slats = max(2, Int(((hi - lo) - 2 * inset) / 0.035))
+                for j in 1...slats {
+                    let y = lo + inset + Double(j) * ((hi - lo) - 2 * inset) / Double(slats + 1)
+                    if let part = box(face + ay * 0.003, size.along - 2 * inset, 0.004, y - 0.004, y + 0.004, .enamel, "trim") { out.append(part) }
+                }
+            }
+        case .socket, .lightSwitch:
+            for p in PlanFeatureShape.points(f) {
+                if let part = box(p, size.along, size.across, lo, hi, .enamel, "trim") { out.append(part) }
+                let face = p + ay * (size.across / 2)
+                let mid = (lo + hi) / 2, side = min(size.along, hi - lo)
+                if f.kind == .socket {
+                    out.append(.puck(face, facing: ay, radius: side * 0.3, y: mid, thickness: 0.004, surface: .trim, name: "trim"))
+                } else if let part = box(face + ay * 0.003, side * 0.6, 0.006, mid - side * 0.3, mid + side * 0.3, .trim, "trim") {
+                    out.append(part)
+                }
+            }
+        case .spotlight:
+            // В сцене точки света ставит сетка светильников (`spots`); здесь — только для показа без сцены.
+            guard spots else { break }
+            for p in PlanFeatureShape.points(f) {
+                out.append(.cylinder(p, radius: max(0.02, size.along / 2), bottom: hi - 0.006, top: hi, surface: .glow, name: "lamp"))
+            }
+        case .lamp:
+            let wallMounted = f.wall != nil && lo < ceiling - 0.7
+            for p in PlanFeatureShape.points(f) {
+                if wallMounted {
+                    // Бра: основание на стене и светящийся плафон.
+                    let h = min(0.25, max(0.1, hi - lo))
+                    let w = min(0.3, max(0.08, size.along))
+                    if let part = box(p - ay * (rect.depth / 2 - 0.01), w * 0.6, 0.02, lo, lo + h, .metal, "lamp") { out.append(part) }
+                    if let part = box(p, w, min(0.15, max(0.05, size.across)), lo + h * 0.15, lo + h * 0.85, .glow, "lamp") { out.append(part) }
+                } else {
+                    // Люстра: чашка на потолке, подвес и абажур со светящимся низом; плоская — светящийся диск.
+                    let top = min(hi, cut), radius = max(0.05, size.along / 2)
+                    guard top > lo + 0.005 else { continue }
+                    out.append(.cylinder(p, radius: 0.06, bottom: top - 0.02, top: top, surface: .enamel, name: "lamp"))
+                    if top - lo < 0.14 {
+                        out.append(.cylinder(p, radius: radius, bottom: lo, top: top - 0.02, surface: .glow, name: "lamp"))
+                    } else {
+                        let shade = min(0.25, (top - lo) * 0.6)
+                        out.append(.cylinder(p, radius: 0.004, bottom: lo + shade, top: top - 0.02, surface: .dark, name: "lamp"))
+                        out.append(.cone(p, bottomRadius: radius, topRadius: radius * 0.35, bottom: lo, top: lo + shade, surface: .enamel, name: "lamp"))
+                        out.append(.cylinder(p, radius: radius * 0.85, bottom: lo + 0.004, top: lo + 0.012, surface: .glow, name: "lamp"))
+                    }
+                }
+            }
+        case .skirting, .cornice, .arch:
+            break // строит сама сцена: плинтус и карниз — по стенам, арку — в проёме
+        }
+        return out
+    }
+
+    /// Узел цилиндра, конуса или кружка (призмы сцена строит сама — с рисунком отделки в метрах).
+    static func node(_ part: Part, look: (Surface) -> SCNMaterial) -> SCNNode? {
+        switch part {
+        case let .cylinder(p, radius, bottom, top, surface, _):
+            guard top - bottom > 0.001 else { return nil }
+            let shape = SCNCylinder(radius: CGFloat(radius), height: CGFloat(top - bottom))
+            shape.radialSegmentCount = radius < 0.03 ? 16 : 32
+            shape.materials = [look(surface)]
+            let node = SCNNode(geometry: shape)
+            node.position = SCNVector3(Float(p.x), Float((bottom + top) / 2), Float(p.y))
+            return node
+        case let .cone(p, bottomRadius, topRadius, bottom, top, surface, _):
+            guard top - bottom > 0.001 else { return nil }
+            let shape = SCNCone(topRadius: CGFloat(topRadius), bottomRadius: CGFloat(bottomRadius), height: CGFloat(top - bottom))
+            shape.radialSegmentCount = 32
+            shape.materials = [look(surface)]
+            let node = SCNNode(geometry: shape)
+            node.position = SCNVector3(Float(p.x), Float((bottom + top) / 2), Float(p.y))
+            return node
+        case let .puck(p, facing, radius, y, thickness, surface, _):
+            let shape = SCNCylinder(radius: CGFloat(radius), height: CGFloat(thickness))
+            shape.radialSegmentCount = 20
+            shape.materials = [look(surface)]
+            let node = SCNNode(geometry: shape)
+            let axis = simd_normalize(SIMD3<Float>(Float(facing.x), 0, Float(facing.y)))
+            node.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: axis)
+            let c = p + facing * (thickness / 2)
+            node.position = SCNVector3(Float(c.x), Float(y), Float(c.y))
+            return node
+        case let .prism(polygon, bottom, top, surface, _):
+            guard polygon.count >= 3, top - bottom > 0.002 else { return nil }
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: polygon[0].x, y: polygon[0].y))
+            for point in polygon.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
+            path.close()
+            let shape = SCNShape(path: path, extrusionDepth: CGFloat(top - bottom))
+            shape.materials = [look(surface)]
+            let node = SCNNode(geometry: shape)
+            node.eulerAngles.x = .pi / 2
+            node.position.y = Float((bottom + top) / 2)
+            return node
+        }
+    }
+
+    // MARK: Что сцена строит сама
+
+    /// Плинтус по скану или фото: высота и толщина; nil — плинтуса в деталях нет (обычный 8 см).
+    static func skirting(_ plan: FloorPlan) -> (height: Double, depth: Double)? {
+        guard let f = plan.features.first(where: { $0.kind == .skirting }) else { return nil }
+        return (min(0.25, max(0.03, ok(f.height) ?? 0.08)), min(0.03, max(0.008, ok(f.depth) ?? 0.015)))
+    }
+
+    /// Потолочный плинтус (карниз, молдинг у потолка): высота и вынос; nil — обычный 6 × 3 см.
+    static func cornice(_ plan: FloorPlan) -> (height: Double, depth: Double)? {
+        guard let f = plan.features.first(where: { $0.kind == .cornice }) else { return nil }
+        return (min(0.25, max(0.02, ok(f.height) ?? 0.06)), min(0.2, max(0.01, ok(f.depth) ?? 0.03)))
+    }
+
+    /// Деталь вида `kind` у проёма: связанная с ним (`opening`) или стоящая в нём (по месту на плане).
+    private static func feature(_ kind: PlanFeature.Kind, at gap: WallBody.Gap, in plan: FloorPlan, along: Double, across: Double) -> PlanFeature? {
+        let items = plan.features.filter { $0.kind == kind }
+        guard !items.isEmpty else { return nil }
+        if let linked = items.first(where: { $0.opening == gap.opening.id }) { return linked }
+        let width = gap.innerStart.distance(to: gap.innerEnd)
+        guard width > 1e-6 else { return nil }
+        let u = (gap.innerEnd - gap.innerStart) * (1 / width)
+        return items.first { f in
+            // Привязанная к другому (существующему) проёму — не эта.
+            if let other = f.opening, plan.segments.contains(where: { $0.id == other }) { return false }
+            guard let c = f.center else { return false }
+            let s = (c - gap.innerStart).dot(u), off = (c - gap.innerStart).dot(gap.outward)
+            return s >= -along && s <= width + along && off >= -across && off <= gap.thickness + across
+        }
+    }
+
+    /// Арка этого проёма (проём без двери).
+    static func arch(at gap: WallBody.Gap, in plan: FloorPlan) -> PlanFeature? {
+        feature(.arch, at: gap, in: plan, along: 0.2, across: 0.5)
+    }
+
+    /// Подоконник этого окна по скану или фото.
+    static func sill(at gap: WallBody.Gap, in plan: FloorPlan) -> PlanFeature? {
+        feature(.windowSill, at: gap, in: plan, along: 0.3, across: 0.6)
+    }
+
+    /// Скруглённый верх арки: стена между прямоугольным проёмом и дугой — на всю толщину стены в проёме (дуга — это и
+    /// откос арки). `top` — верх проёма от пола; пята — `arch.bottom`, иначе верх минус подъём; подъём не известен —
+    /// полукруг. Подъём не меньше половины ширины — полукруг (эллипс), меньше — лучковая арка (дуга окружности).
+    static func archInfill(_ arch: PlanFeature, gap: WallBody.Gap, top: Double, material: SCNMaterial) -> SCNNode? {
+        let width = gap.innerStart.distance(to: gap.innerEnd)
+        guard width > 0.3, top > 0.8 else { return nil }
+        let a = width / 2
+        // Высота детали — подъём дуги над пятой (`bottom`). Арка из команды или с фото без пяты бывает записана высотой
+        // всего проёма (от пола): подъём тогда не известен — полукруг.
+        let whole = (arch.bottom ?? 0) < 0.3 && (ok(arch.height) ?? 0) > 1.2
+        var rise = min((whole ? nil : ok(arch.height)) ?? a, top - 0.6, width)
+        let spring = min((whole ? nil : ok(arch.bottom)).map { max(0.3, $0) } ?? top - rise, top - 0.02)
+        rise = min(rise, top - spring - 0.002)
+        guard rise > 0.02 else { return nil }
+        var curve: [CGPoint] = []
+        let steps = 32
+        if rise >= a * 0.9 {
+            for i in 0...steps {
+                let t = Double.pi * Double(i) / Double(steps)
+                curve.append(CGPoint(x: a * cos(t), y: spring + rise * sin(t)))
+            }
+        } else {
+            let r = (a * a + rise * rise) / (2 * rise), cy = spring + rise - r
+            let half = asin(min(1, a / r))
+            for i in 0...steps {
+                let t = Double.pi / 2 - half + 2 * half * Double(i) / Double(steps)
+                curve.append(CGPoint(x: r * cos(t), y: cy + r * sin(t)))
+            }
+        }
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: -a, y: top))
+        path.addLine(to: CGPoint(x: a, y: top))
+        for point in curve { path.addLine(to: point) }
+        path.close()
+        let shape = SCNShape(path: path, extrusionDepth: CGFloat(gap.thickness))
+        shape.materials = [material]
+        let node = SCNNode(geometry: shape)
+        let u = (gap.innerEnd - gap.innerStart) * (1 / width)
+        node.eulerAngles.y = -Float(atan2(u.y, u.x))
+        let c = gap.innerStart + u * a + gap.outward * (gap.thickness / 2)
+        node.position = SCNVector3(Float(c.x), 0, Float(c.y))
+        return node
+    }
+
+    /// Кусок стены с нишами: вокруг ниши стена на всю толщину, за нишей — тоньше на её глубину (настоящее углубление:
+    /// откосы, низ, верх и задняя стенка). nil — ниш на этом куске нет. `cut` — высота стен сцены. `skirting` — отрезки
+    /// лицевой линии под плинтус (ниша от пола его прерывает), `niches` — вырезанные ниши.
+    static func wallBlocks(_ piece: WallBody.Piece, plan: FloorPlan, cut: Double)
+        -> (blocks: [(polygon: [PlanPoint], bottom: Double, top: Double)], skirting: [(PlanPoint, PlanPoint)], niches: [UUID])? {
+        let niches = plan.features.filter { $0.kind == .niche && $0.center != nil }
+        guard !niches.isEmpty else { return nil }
+        let s0 = piece.innerStart, s1 = piece.innerEnd
+        let length = s0.distance(to: s1)
+        guard length > 0.1 else { return nil }
+        let d = (s1 - s0) * (1 / length), o = piece.outward
+        let t = (piece.outerStart - s0).dot(o)
+        guard t > 0.04 else { return nil }
+        var cuts: [(a: Double, b: Double, lo: Double, hi: Double, depth: Double, id: UUID)] = []
+        for f in niches {
+            guard let c = f.center else { continue }
+            let s = (c - s0).dot(d), off = (c - s0).dot(o)   // off > 0 — в толще стены
+            guard s >= 0, s <= length, off > -0.25, off < t + 0.1 else { continue }
+            let w = ok(f.width) ?? PlanFeatureShape.extent(f).along
+            let a = max(0.02, s - w / 2), b = min(length - 0.02, s + w / 2)
+            let vertical = PlanFeatureShape.span(f, ceiling: plan.ceilingHeight)
+            let lo = max(0, vertical.bottom), hi = min(cut, vertical.top)
+            let depth = min(ok(f.depth) ?? PlanFeatureShape.spec(.niche).across, t - 0.015)
+            guard b - a > 0.05, hi - lo > 0.05, depth > 0.015, !cuts.contains(where: { $0.a < b && a < $0.b }) else { continue }
+            cuts.append((a, b, lo, hi, depth, f.id))
+        }
+        guard !cuts.isEmpty else { return nil }
+        cuts.sort { $0.a < $1.a }
+        func inner(_ s: Double) -> PlanPoint { s <= 0 ? s0 : (s >= length ? s1 : s0 + d * s) }
+        func outer(_ s: Double) -> PlanPoint { s <= 0 ? piece.outerStart : (s >= length ? piece.outerEnd : s0 + d * s + o * t) }
+        var blocks: [(polygon: [PlanPoint], bottom: Double, top: Double)] = []
+        var skirting: [(PlanPoint, PlanPoint)] = []
+        var at = 0.0, skirtFrom = 0.0
+        for n in cuts {
+            if n.a > at + 0.001 { blocks.append(([inner(at), inner(n.a), outer(n.a), outer(at)], 0, cut)) }
+            let middle = [inner(n.a), inner(n.b), outer(n.b), outer(n.a)]
+            if n.lo > 0.003 { blocks.append((middle, 0, n.lo)) }
+            if n.hi < cut - 0.003 { blocks.append((middle, n.hi, cut)) }
+            blocks.append(([inner(n.a) + o * n.depth, inner(n.b) + o * n.depth, outer(n.b), outer(n.a)], n.lo, n.hi))
+            if n.lo < 0.1 { skirting.append((inner(skirtFrom), inner(n.a))); skirtFrom = n.b }
+            at = n.b
+        }
+        if at < length - 0.001 { blocks.append(([inner(at), inner(length), outer(length), outer(at)], 0, cut)) }
+        skirting.append((inner(skirtFrom), inner(length)))
+        return (blocks, skirting, cuts.map(\.id))
+    }
+
+    /// Точки света со скана или фото (места точечных светильников); пусто — сцена ставит сетку светильников.
+    static func spots(_ plan: FloorPlan) -> [PlanPoint] {
+        plan.features.filter { $0.kind == .spotlight }.flatMap { PlanFeatureShape.points($0) }
+    }
+
+    /// Низ потолка в точке: под балкой, коробом или перепадом потолка — их низ, иначе `ceiling`.
+    static func ceilingUnderside(at p: PlanPoint, plan: FloorPlan, ceiling: Double) -> Double {
+        var y = ceiling
+        for f in plan.features where [.beam, .crossbar, .ceilingBox, .ceilingLevel].contains(f.kind) {
+            guard let rect = PlanFeatureShape.rect(f), rect.contains(p) else { continue }
+            y = min(y, span(f, plan: plan, ceiling: ceiling).bottom)
+        }
+        return y
     }
 }

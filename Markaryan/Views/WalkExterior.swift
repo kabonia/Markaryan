@@ -18,6 +18,13 @@ import SceneKit
         var floors: [SCNNode] = []
     }
 
+    /// Категория узлов улицы (фасад, кровля, терраса, участок, деревья, забор, ворота): только её (и копии переходов 360°,
+    /// `Live360Viewer.overlayBit`) светит вечерний свет у входа и в подшивке. Лампы без теней — с общей маской они
+    /// светили комнаты сквозь фасад. Бит 3 свободен: 0 — общий, 4 — потолки (`WalkthroughStage.ceilingBit`),
+    /// 5…31 кроме 19 — комнаты (`WalkthroughStage.roomBitPool`), 19 — зритель 360°. Солнце, небо и общий свет — со всеми
+    /// битами: фасад и участок днём освещены как раньше.
+    nonisolated static let exteriorBit = 1 << 3
+
     /// Этаж над первым: его комнаты и стены в общих координатах дома и отметка пола, м.
     struct Level {
         let map: WalkMap
@@ -203,6 +210,28 @@ import SceneKit
         let glowWarm = material(1, 0.86, 0.6, roughness: 0.4)
         glowWarm.emission.contents = UIColor(red: 1, green: 0.8, blue: 0.5, alpha: 1)
         glowWarm.emission.intensity = 0.15
+        // Окна и двери с типом — снаружи такие же, как из комнаты: рама окна — цвет и ширина профиля снаружи
+        // (`Room3DBuilder.windowLook`), полотно входной двери — по материалу (`Room3DBuilder.doorLeafLook`).
+        var windowTrims: [String: SCNMaterial] = [:]
+        func windowTrim(_ spec: WindowSpec?) -> (material: SCNMaterial, face: Double)? {
+            guard let spec else { return nil }
+            let look = Room3DBuilder.windowLook(spec)
+            let key = "\(spec.profile.rawValue)|\(spec.colorOutside ?? "")"
+            if let made = windowTrims[key] { return (made, look.face) }
+            let made = Room3DBuilder.material(look.outside, roughness: look.outsideRoughness, metalness: look.outsideMetalness)
+            windowTrims[key] = made
+            return (made, look.face)
+        }
+        var doorLeaves: [DoorMaterial: SCNMaterial] = [:]
+        func doorLeaf(_ spec: DoorSpec?) -> SCNMaterial {
+            guard let spec else { return leaf }
+            if spec.material == .glass { return facadeGlass }
+            if let made = doorLeaves[spec.material] { return made }
+            let look = Room3DBuilder.doorLeafLook(spec)
+            let made = Room3DBuilder.material(look.color, roughness: look.roughness, metalness: look.metalness)
+            doorLeaves[spec.material] = made
+            return made
+        }
 
         let thickness = WalkSite.wallThickness
         let heights = map.rooms.map { max(2.2, min($0.plan.ceilingHeight, 8)) }
@@ -276,7 +305,8 @@ import SceneKit
             for (index, room) in floorMap.rooms.enumerated() {
                 let body = floorBodies.flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? WallBody(plan: room.plan)
                 let wallHeight = floorHeights[index]
-                for piece in body.pieces where !piece.shared {
+                // Перегородки внутри комнаты (`inner`) — не фасад.
+                for piece in body.pieces where !piece.shared && !piece.inner {
                     let a = piece.outerStart, b = piece.outerEnd
                     guard outside(a, b, piece.outward) else { continue }
                     let entrance = ground && atEntrance(a, b, piece.outward)
@@ -320,11 +350,15 @@ import SceneKit
                     if stacked, exposed(s, e, o) {
                         put(prism(quad(s, e, o, -0.02, 0.07), from: eaveTop - 0.02, to: capTop + 0.05, fascia, name: "parapet"))
                     }
-                    // Наличники: стойки, перемычка, отлив под окном, импост у широкого окна.
-                    let jamb: PlanPoint = unit * 0.07
-                    put(prism(quad(s, s + jamb, o, 0, 0.06), from: sill, to: top, trim))
-                    put(prism(quad(e - jamb, e, o, 0, 0.06), from: sill, to: top, trim))
-                    put(prism(quad(s, e, o, 0, 0.06), from: top - 0.07, to: top, trim))
+                    // Наличники: стойки, перемычка, отлив под окном, импост у широкого окна. Окно с типом — рама его
+                    // профиля снаружи (цвет, ширина); без типа — графит 7 см.
+                    let typedFrame = opening.kind == .window ? windowTrim(opening.window) : nil
+                    let frameMaterial = typedFrame?.material ?? trim
+                    let frameFace = typedFrame?.face ?? 0.07
+                    let jamb: PlanPoint = unit * frameFace
+                    put(prism(quad(s, s + jamb, o, 0, 0.06), from: sill, to: top, frameMaterial))
+                    put(prism(quad(e - jamb, e, o, 0, 0.06), from: sill, to: top, frameMaterial))
+                    put(prism(quad(s, e, o, 0, 0.06), from: top - frameFace, to: top, frameMaterial))
                     if opening.kind == .window, top - sill > 0.1 {
                         // Стекло снаружи — в плоскости чуть снаружи внутреннего стекла комнаты.
                         let pane = SCNPlane(width: CGFloat(max(0.05, width - 0.12)), height: CGFloat(top - sill - 0.08))
@@ -347,7 +381,7 @@ import SceneKit
                         if width > 1.15 {
                             let m: PlanPoint = (s + e) * 0.5
                             let half: PlanPoint = unit * 0.025
-                            put(prism(quad(m - half, m + half, o, -0.06, 0.02), from: sill, to: top, trim))
+                            put(prism(quad(m - half, m + half, o, -0.06, 0.02), from: sill, to: top, frameMaterial))
                         }
                         // Под окном первого этажа — низкая клумба: не выше подоконника, вид из окна открыт.
                         if ground, width > 0.6 {
@@ -371,9 +405,19 @@ import SceneKit
                         let hinge = s + o * 0.04
                         pivot.position = SCNVector3(Float(hinge.x), 0, Float(hinge.y))
                         pivot.eulerAngles.y = Float(atan2(-direction.y, direction.x))
-                        pivot.addChildNode(box(width - 0.04, top - 0.02, 0.045, leaf, x: (width - 0.04) / 2, y: (top - 0.02) / 2, z: 0, chamfer: 0.006))
+                        // Полотно — по типу двери, как из комнаты; стеклянное — стекло фасада, отдельно от фасада (он у дома
+                        // в несколько этажей сливается в одну геометрию и теряет имя и порядок прозрачных).
+                        let glassLeaf = opening.door?.material == .glass
+                        let panel = box(width - 0.04, top - 0.02, 0.045, doorLeaf(opening.door), x: (width - 0.04) / 2, y: (top - 0.02) / 2, z: 0,
+                                        chamfer: 0.006)
+                        if glassLeaf {
+                            panel.name = "facadeGlass"
+                            panel.castsShadow = false
+                            panel.renderingOrder = 1001
+                        }
+                        pivot.addChildNode(panel)
                         pivot.addChildNode(box(0.03, 0.14, 0.11, trim, x: width - 0.14, y: 1.02, z: 0, chamfer: 0.01))
-                        node.addChildNode(pivot)
+                        if glassLeaf { panes.addChildNode(pivot) } else { node.addChildNode(pivot) }
                         // Порог: от внутренней грани стены и на 22 см наружу — без щели под коробкой двери.
                         put(prism(quad(gap.innerStart, gap.innerEnd, o, 0, gap.thickness + 0.22), from: -0.06, to: -0.002, stone, name: "threshold"))
                     }
@@ -766,17 +810,40 @@ import SceneKit
             node.light?.color = UIColor(red: 1, green: 0.84, blue: 0.62, alpha: 1)
             node.light?.attenuationStartDistance = 0.5
             node.light?.attenuationEndDistance = reach
+            node.light?.categoryBitMask = WalkExteriorBuilder.exteriorBit | Live360Viewer.overlayBit
             node.position = SCNVector3(Float(x), Float(y), Float(z))
+            lamps.addChildNode(node)
+        }
+        /// Встроенный светильник подшивки: тёплый луч вниз на крыльцо и въезд (как споты в комнатах), без теней.
+        func downlight(_ p: PlanPoint, y: Double) {
+            let offset = p - site.center
+            let node = SCNNode()
+            node.light = SCNLight()
+            node.light?.type = .spot
+            node.light?.intensity = 220
+            node.light?.color = UIColor(red: 1, green: 0.84, blue: 0.62, alpha: 1)
+            node.light?.spotInnerAngle = 35
+            node.light?.spotOuterAngle = 90
+            node.light?.attenuationStartDistance = 0.4
+            node.light?.attenuationEndDistance = 5
+            node.light?.castsShadow = false
+            node.light?.categoryBitMask = WalkExteriorBuilder.exteriorBit | Live360Viewer.overlayBit
+            node.position = SCNVector3(Float(offset.dot(site.along)), Float(y), Float(offset.dot(site.out)))
+            node.eulerAngles.x = -.pi / 2
             lamps.addChildNode(node)
         }
         lamp(shift, postHeight - 0.3, (near + far) / 2, intensity: 520, reach: 9)
         lamp(0, 1.1, far + 3.2, intensity: 260, reach: 8)
         if !soffitLights.isEmpty, let first = upper.first {
+            // Мягкий тёплый свет на саму подшивку (снизу она светлая) и пятна света вниз от каждого светильника.
             let mean = soffitLights.reduce(PlanPoint(x: 0, y: 0)) { $0 + $1 } * (1 / Double(soffitLights.count))
             let offset = mean - site.center
-            lamp(offset.dot(site.along), first.base - 0.6, offset.dot(site.out), intensity: 360, reach: 7)
+            lamp(offset.dot(site.along), first.base - 0.6, offset.dot(site.out), intensity: 240, reach: 7)
+            for p in soffitLights { downlight(p, y: first.base - 0.265 - 0.03) }
         }
         frame.addChildNode(lamps)
+        // Всё построенное — ещё и в категорию улицы: его светит вечерний свет у входа (общий бит 0 остаётся).
+        root.enumerateHierarchy { node, _ in node.categoryBitMask |= WalkExteriorBuilder.exteriorBit }
 
         return Built(root: root, glow: [glowWarm], lamps: lamps, eave: eave, floors: floorNodes)
     }

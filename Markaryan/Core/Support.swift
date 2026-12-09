@@ -58,6 +58,9 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
     @Published private(set) var tickets: [SupportTicket] = []
     @Published private(set) var loading = false
     @Published var error: String?
+    /// Позвать оператора из кода (голосом «позови оператора», из ответа помощника): «Помощник поддержки» открывает
+    /// обращение с перепиской и сбрасывает флаг. Ставьте через `callOperator(note:)` — он же откроет чат поддержки.
+    @Published var openOperator = false
     /// Когда человек последний раз открывал каждое обращение — чтобы показать «новый ответ».
     private var seenRaw: String {
         get { UserDefaults.standard.string(forKey: "supportSeen") ?? "{}" }
@@ -85,9 +88,11 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         if let list = try? JSONDecoder().decode(List.self, from: data) { tickets = list.tickets }
     }
 
-    /// Новое обращение. Возвращает созданное или nil (текст ошибки — в `error`).
-    func create(topic: String, feature: String?, text: String, contact: String, photo: UIImage?) async -> SupportTicket? {
-        var body: [String: Any] = ["topic": topic, "text": text, "contact": contact, "screen": HelperCenter.shared.screen,
+    /// Новое обращение. Возвращает созданное или nil (текст ошибки — в `error`). `screen` — экран для менеджера
+    /// (по умолчанию тот, что открыт сейчас).
+    func create(topic: String, feature: String?, text: String, contact: String, photo: UIImage?, screen: String? = nil) async -> SupportTicket? {
+        let place = String((screen ?? HelperCenter.shared.screen).prefix(80))
+        var body: [String: Any] = ["topic": topic, "text": text, "contact": contact, "screen": place,
                                    "appVersion": Brand.appVersion, "device": UIDevice.current.model, "language": AppLanguage.code]
         if let feature { body["feature"] = feature }
         if let jpeg = photo.flatMap(Self.jpeg) { body["photo"] = jpeg.base64EncodedString() }
@@ -139,5 +144,159 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
             if let data = resized.jpegData(compressionQuality: quality), data.count < 1_400_000 { return data }
         }
         return nil
+    }
+}
+
+// MARK: - Оператор из «Помощника поддержки»
+
+/// Черновик обращения к оператору из переписки с помощником: тема и функция по смыслу, последний вопрос, короткая
+/// переписка и снимок экрана, если человек присылал его помощнику. Показывает SupportComposeView (можно поправить).
+struct SupportOperatorDraft: Identifiable {
+    let id = UUID()
+    var topic: String
+    var feature: String?
+    var text: String
+    var photo: UIImage?
+    /// Экран для менеджера: «Помощник поддержки · <экран, где был вопрос>».
+    var screen: String
+}
+
+extension SupportCenter {
+    /// Позвать оператора откуда угодно (голосовая команда «позови оператора», кнопка в ответе помощника):
+    /// открывает «Помощника поддержки» (если он ещё не на экране) и сразу — обращение с перепиской.
+    /// `note` — что человек сказал о проблеме: станет вопросом в обращении.
+    func callOperator(note: String? = nil) {
+        let helper = HelperCenter.shared
+        if let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
+            helper.messages.append(HelperMessage(role: .user, text: note))
+        }
+        openOperator = true
+        if !helper.chatOnScreen { helper.isOpen = true }
+    }
+
+    /// Черновик обращения из текущей переписки помощника поддержки.
+    func operatorDraft() -> SupportOperatorDraft {
+        let helper = HelperCenter.shared
+        let failure = helper.freshFailure.map { f in
+            (f.action.map { "«\($0.tr)»: " } ?? "") + f.text
+        }
+        return Self.operatorDraft(messages: helper.messages, screen: helper.workScreen, failure: failure)
+    }
+
+    /// Сразу отправить обращение по черновику (без формы) — например, голосом «позови оператора, скажи что …».
+    /// Версия приложения, устройство и язык уходят так же, как у обычного обращения (`create`).
+    func createFromAssistant(_ draft: SupportOperatorDraft, contact: String = "") async -> SupportTicket? {
+        let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count >= 3 else { error = "Опишите, что случилось.".tr; return nil }
+        return await create(topic: draft.topic, feature: draft.feature, text: text, contact: contact, photo: draft.photo, screen: draft.screen)
+    }
+
+    /// Черновик: «последний вопрос + сбой + переписка (до 1500 знаков)»; весь текст — до 1950 знаков (сервер берёт 2000).
+    static func operatorDraft(messages: [HelperMessage], screen: String, failure: String?) -> SupportOperatorDraft {
+        let asked = messages.filter { $0.role == .user }.map(\.text).filter { !$0.isEmpty }
+        let question = asked.last { !isOperatorRequest($0) } ?? ""
+        let topic = operatorTopic(asked, failed: failure != nil)
+        let feature = operatorFeature(asked, screen: screen, topic: topic)
+        var text = squash(question, limit: 400)
+        if let failure, !failure.isEmpty {
+            text += (text.isEmpty ? "" : "\n\n") + "Ошибка в приложении:".tr + " " + squash(failure, limit: 220)
+        }
+        let header = "Переписка с помощником:".tr
+        let room = min(1500, 1950 - text.count - header.count - 4)
+        let log = transcript(messages, limit: room)
+        if !log.isEmpty { text += (text.isEmpty ? "" : "\n\n") + header + "\n" + log }
+        let photo = messages.last { $0.role == .user && $0.image != nil }?.image
+        let place = String(("Помощник поддержки".tr + " · " + screen).prefix(80))
+        return SupportOperatorDraft(topic: topic, feature: feature, text: text, photo: photo, screen: place)
+    }
+
+    /// Короткая переписка с конца: «Я: …» / «Помощник: …», каждая реплика до 300 знаков, всё — до `limit`.
+    static func transcript(_ messages: [HelperMessage], limit: Int) -> String {
+        guard limit > 40 else { return "" }
+        let me = "Я".tr, bot = "Помощник".tr
+        var lines: [String] = []
+        var total = 0
+        for message in messages.reversed() {
+            let clean = HelperCenter.visible(message.text)
+                .split(separator: "\n").filter { !$0.hasPrefix("✓") }.joined(separator: " ")
+            var body = squash(clean, limit: 300)
+            if body.isEmpty, message.image != nil { body = "[" + "Фото прикреплено".tr + "]" }
+            guard !body.isEmpty else { continue }
+            let line = (message.role == .user ? me : bot) + ": " + body
+            if total + line.count + 1 > limit { break }
+            lines.append(line)
+            total += line.count + 1
+        }
+        return lines.reversed().joined(separator: "\n")
+    }
+
+    /// Просьба позвать человека: «позови оператора», «хочу живого человека», «соедините с менеджером».
+    nonisolated static func isOperatorRequest(_ text: String) -> Bool {
+        let t = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        // Явная просьба: «позови оператора», «соедините с человеком», «хочу живого человека».
+        let explicit = ["живого человека", "живой человек", "живым человеком", "real person", "live agent", "persona real", "真人", "转人工"]
+        if explicit.contains(where: { t.contains($0) }) { return true }
+        let who = ["оператор", "менеджер", "человек", "сотрудник", "operator", "human", "agent", "operador", "人工", "客服"]
+        let call = ["позов", "позвать", "зови", "соедин", "свяж", "нужен", "нужна", "хочу", "дайте", "переключ", "подключ",
+                    "call", "connect", "talk to", "speak to", "want", "need", "llama", "hablar", "quiero", "呼叫", "联系", "找", "要"]
+        guard who.contains(where: { t.contains($0) }) else { return false }
+        if call.contains(where: { t.contains($0) }) { return true }
+        // Короткая реплика из одного-трёх слов: «оператор», «менеджера пожалуйста».
+        return t.split(whereSeparator: { $0 == " " || $0 == "," || $0 == "!" || $0 == "." }).count <= 3
+    }
+
+    /// Тема по смыслу переписки: «оплатил, но не получил» → paid, оплата → payment, сбой → broken, иначе howto.
+    nonisolated static func operatorTopic(_ texts: [String], failed: Bool) -> String {
+        let t = texts.joined(separator: " ").lowercased()
+        func has(_ words: [String]) -> Bool { words.contains { t.contains($0) } }
+        let money = has(["оплат", "заплат", "кредит", "списа", "деньг", "возврат", "подписк", "тариф", "баланс", "покупк", "пополн",
+                         "refund", "pay", "charge", "credit", "subscription", "billing", "purchase", "reembolso", "pago", "cobro",
+                         "退款", "付款", "扣费", "订阅", "积分", "余额"])
+        let noResult = has(["не получил", "нет результата", "результата нет", "без результата", "не пришл", "не пришёл", "не пришел", "пропал", "не выдал",
+                            "didn't get", "did not get", "no result", "not received", "never got", "no recibí", "sin resultado",
+                            "没有收到", "没有结果"])
+        if money && noResult { return "paid" }
+        if money { return "payment" }
+        let broken = has(["не работает", "не работа", "ошибк", "слома", "вылета", "вылет", "завис", "не грузит", "не загруж", "не открыва",
+                          "не сохраня", "не получается", "не получилось", "баг", "глюк", "краш", "пусто", "чёрный экран", "черный экран",
+                          "error", "crash", "broken", "bug", "doesn't work", "not working", "freez", "stuck",
+                          "no funciona", "falla", "错误", "崩溃", "不能用", "打不开"])
+        if broken || failed { return "broken" }
+        return "howto"
+    }
+
+    /// Функция из списка поддержки: по словам человека, для оплаты — «Оплата и баланс», иначе по экрану, где был вопрос.
+    static func operatorFeature(_ texts: [String], screen: String, topic: String) -> String? {
+        if let named = featureNamed(in: texts.joined(separator: " ")) { return named }
+        if topic == "payment" || topic == "paid" { return features.first { $0.lowercased().hasPrefix("оплата") } }
+        return featureNamed(in: screen)
+    }
+
+    /// Функция из списка поддержки, о которой говорит текст (nil — непонятно).
+    private static func featureNamed(in text: String) -> String? {
+        let t = text.lowercased()
+        func pick(_ prefix: String) -> String? { features.first { $0.lowercased().hasPrefix(prefix) } }
+        let rules: [([String], String)] = [
+            (["обмер дома", "3d‑обмер", "3d-обмер", "дом по фото", "house scan"], "3d"),
+            (["счёт по фото", "счет по фото", "в пачке", "посчитать по фото", "photo count"], "счёт по фото"),
+            (["по документам", "чертеж", "чертёж", "drawings"], "смета по документам"),
+            (["цены по рынку", "рыночн", "market price"], "цены по рынку"),
+            (["визуализ", "рендер", "render"], "визуализация"),
+            (["дизайн", "design"], "дизайн"),
+            (["скан", "лидар", "lidar", "scan"], "скан комнаты"),
+            (["калькулятор", "смет", "calculator", "estimate"], "калькуляторы"),
+            (["помощник", "голос", "assistant", "voice"], "помощник"),
+        ]
+        for (words, prefix) in rules where words.contains(where: { t.contains($0) }) {
+            if let feature = pick(prefix) { return feature }
+        }
+        return nil
+    }
+
+    /// Одна строка без лишних пробелов, не длиннее `limit` (с «…»).
+    nonisolated static func squash(_ text: String, limit: Int) -> String {
+        let one = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        guard one.count > limit else { return one }
+        return String(one.prefix(max(0, limit - 1))) + "…"
     }
 }

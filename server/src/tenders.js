@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import { normalizePlace } from './market.js';
 
 const dir = () => path.join(config.dataDir, 'tenders');
 const contractorsFile = () => path.join(config.dataDir, 'contractors.json');
@@ -33,24 +34,39 @@ function saveContractors(all) {
   fs.writeFileSync(`${contractorsFile()}.tmp`, JSON.stringify(all));
   fs.renameSync(`${contractorsFile()}.tmp`, contractorsFile());
 }
-const phoneDigits = (p) => String(p ?? '').replace(/\D/g, '').replace(/^8(\d{10})$/, '7$1');
-const contractorId = (phone) => crypto.createHash('sha256').update(`smetapro-contractor:${phoneDigits(phone)}`).digest('base64url').slice(0, 12);
+/** Цифры телефона: 8XXXXXXXXXX и 9XXXXXXXXX (без кода страны) → 7XXXXXXXXXX — один подрядчик, один номер, один рейтинг. */
+export const phoneDigits = (p) => String(p ?? '').replace(/\D/g, '').replace(/^8(\d{10})$/, '7$1').replace(/^(9\d{9})$/, '7$1');
+/** Российский номер (7 + 10 цифр) или иностранный, набранный с «+» (11–15 цифр). */
+const validPhone = (raw, digits) => /^7\d{10}$/.test(digits) || (String(raw ?? '').trim().startsWith('+') && /^[1-9]\d{10,14}$/.test(digits));
+export const contractorId = (phone) => crypto.createHash('sha256').update(`smetapro-contractor:${phoneDigits(phone)}`).digest('base64url').slice(0, 12);
 
-/** Рейтинг по замерам: доля проверок в норме по всем приёмкам подрядчика. */
-export function rating(cid) {
-  const c = contractors()[cid];
+/** Специальности для каталога — те же коды, что у Trade в приложении (Core/Craftsmen.swift). */
+export const TRADES = [
+  ['general', 'Ремонт под ключ'], ['demolition', 'Демонтаж'], ['mason', 'Кладка'], ['concrete', 'Бетон и фундамент'],
+  ['plasterer', 'Штукатурка'], ['drywall', 'Гипсокартон'], ['tiler', 'Плитка'], ['painter', 'Малярные работы'], ['floorer', 'Полы'],
+  ['electrician', 'Электрика'], ['plumber', 'Сантехника'], ['windows', 'Окна'], ['doors', 'Двери'], ['carpenter', 'Столярные работы'],
+  ['roofer', 'Кровля'], ['facade', 'Фасад'], ['heating', 'Отопление'], ['furniture', 'Мебель'], ['cleaning', 'Уборка'],
+];
+const TRADE_KEYS = new Set(TRADES.map(([k]) => k));
+
+function ratingOf(c) {
   if (!c || !c.reviews?.length) return null;
   const checks = c.reviews.reduce((s, r) => s + r.checks, 0), ok = c.reviews.reduce((s, r) => s + r.ok, 0);
   return { objects: c.reviews.length, checks, ok, share: checks ? ok / checks : null, defects: c.reviews.reduce((s, r) => s + r.defects, 0) };
 }
 
+/** Рейтинг по замерам: доля проверок в норме по всем приёмкам подрядчика. */
+export function rating(cid) { return ratingOf(contractors()[cid]); }
+
 // ---------- приложение заказчика ----------
 
 export function create(installId, body) {
-  const lines = (Array.isArray(body?.lines) ? body.lines : []).slice(0, 80).map((l, i) => ({
-    i, name: clean(l?.name, 160), unit: clean(l?.unit, 16), quantity: Math.max(0, Number(l?.quantity) || 0),
+  // Сначала отбор, потом номер строки: цены подрядчика хранятся по порядку строк тендера, номер i совпадает с позицией.
+  const received = (Array.isArray(body?.lines) ? body.lines : []).map((l) => ({
+    name: clean(l?.name, 160), unit: clean(l?.unit, 16), quantity: Math.max(0, Number(l?.quantity) || 0),
     market: Number.isFinite(Number(l?.market)) && Number(l.market) > 0 ? Number(l.market) : null,
   })).filter((l) => l.name && l.quantity > 0);
+  const lines = received.slice(0, 80).map((l, i) => ({ i, ...l }));
   if (lines.length < 1) throw new ApiError(400, 'В смете нет строк с объёмами.');
   const mine = fs.existsSync(dir()) ? fs.readdirSync(dir()).length : 0;
   if (mine > 50_000) throw new ApiError(503, 'Тендеры временно недоступны.');
@@ -60,7 +76,7 @@ export function create(installId, body) {
     lines, bids: [], winner: null, closed: false,
   };
   writeTender(tender);
-  return { id: tender.id, url: `${base()}/t/${tender.id}` };
+  return { id: tender.id, url: `${base()}/t/${tender.id}`, lines: lines.length, received: received.length };
 }
 
 function ownerView(t) {
@@ -68,7 +84,7 @@ function ownerView(t) {
   return {
     id: t.id, url: `${base()}/t/${t.id}`, title: t.title, city: t.city, createdAt: t.createdAt, closed: t.closed, winner: t.winner,
     lines: t.lines,
-    bids: t.bids.map((b) => ({ ...b, rating: rating(b.contractorId), contractorUrl: `${base()}/c/${b.contractorId}`, works: all[b.contractorId]?.reviews?.length || 0 })),
+    bids: t.bids.map((b) => ({ ...b, rating: ratingOf(all[b.contractorId]), contractorUrl: `${base()}/c/${b.contractorId}`, works: all[b.contractorId]?.reviews?.length || 0 })),
   };
 }
 
@@ -127,7 +143,8 @@ export function bid(id, form, ip) {
   const recent = (recentBids.get(ip) || []).filter((x) => now - x < 3_600_000);
   if (recent.length >= 10) throw new ApiError(429, 'Слишком много отправок — попробуйте через час.');
   const phone = phoneDigits(form.get('phone'));
-  if (phone.length < 10) throw new ApiError(400, 'Укажите телефон — заказчик свяжется с вами.');
+  if (!phone) throw new ApiError(400, 'Укажите телефон — заказчик свяжется с вами.');
+  if (!validPhone(form.get('phone'), phone)) throw new ApiError(400, 'Укажите телефон полностью: +7 и 10 цифр.');
   const name = clean(form.get('name'), 80);
   if (!name) throw new ApiError(400, 'Укажите имя или название бригады.');
   const prices = t.lines.map((l) => {
@@ -138,8 +155,10 @@ export function bid(id, form, ip) {
   if (priced < Math.ceil(t.lines.length / 2)) throw new ApiError(400, 'Укажите цену хотя бы для половины строк.');
   const total = t.lines.reduce((s, l, k) => s + (prices[k] ?? 0) * l.quantity, 0);
   const cid = contractorId(phone);
+  const trades = [...new Set(form.getAll('trade').map(String))].filter((k) => TRADE_KEYS.has(k)).slice(0, 8);
   const entry = {
     id: crypto.randomBytes(6).toString('base64url'), contractorId: cid, name, company: clean(form.get('company'), 120), phone: `+${phone}`,
+    trades,
     prices, total: Math.round(total), missing: t.lines.length - priced, days: Math.max(0, Math.round(Number(form.get('days')) || 0)) || null,
     warrantyMonths: Math.max(0, Math.round(Number(form.get('warranty')) || 0)) || null, start: clean(form.get('start'), 20) || null,
     comment: clean(form.get('comment'), 1500), at: new Date().toISOString(),
@@ -150,7 +169,52 @@ export function bid(id, form, ip) {
   t.bids.push(entry);
   writeTender(t);
   recent.push(now); recentBids.set(ip, recent);
-  return { total: entry.total, missing: entry.missing };
+  // Каталог «Проверено замерами»: только с явной галочки согласия (152‑ФЗ). Без галочки — подрядчик из каталога уходит.
+  const listed = ['1', 'on', 'yes'].includes(String(form.get('listed') || ''));
+  const all = contractors();
+  if (listed) {
+    const c = all[cid] ||= { name, company: entry.company, reviews: [] };
+    c.listed = { at: c.listed?.at || new Date().toISOString(), city: t.city, trades, name, company: entry.company, phone: entry.phone };
+    saveContractors(all);
+  } else if (all[cid]?.listed) {
+    delete all[cid].listed;
+    saveContractors(all);
+  }
+  return { total: entry.total, missing: entry.missing, listed };
+}
+
+// ---------- каталог «Проверено замерами» (для приложения заказчика) ----------
+
+const directoryCalls = new Map();
+
+/**
+ * Подрядчики города, которые сами согласились быть в каталоге и прошли хотя бы одну приёмку по замерам.
+ * Порядок — по доле проверок в норме, потом по числу проверок. Не больше 10. Рейтинг — по замерам, не по отзывам.
+ */
+export function directory({ city, trade, installId } = {}) {
+  if (installId) {
+    const now = Date.now();
+    const recent = (directoryCalls.get(installId) || []).filter((x) => now - x < 3_600_000);
+    if (recent.length >= 60) throw new ApiError(429, 'Слишком много запросов — попробуйте через час.');
+    recent.push(now); directoryCalls.set(installId, recent);
+    if (directoryCalls.size > 20_000) directoryCalls.delete(directoryCalls.keys().next().value);
+  }
+  const want = normalizePlace(city);
+  if (!want) return { contractors: [] };
+  const wantTrade = TRADE_KEYS.has(String(trade || '')) ? String(trade) : '';
+  const out = [];
+  for (const [cid, c] of Object.entries(contractors())) {
+    const l = c?.listed;
+    const r = ratingOf(c);
+    if (!l || !r || normalizePlace(l.city) !== want) continue;
+    if (wantTrade && !(l.trades || []).includes(wantTrade)) continue;
+    out.push({
+      id: cid, name: l.name || c.name, company: l.company || c.company || null, phone: l.phone, trades: l.trades || [],
+      rating: r, contractorUrl: `${base()}/c/${cid}`, listedAt: l.at,
+    });
+  }
+  out.sort((a, b) => (b.rating.share ?? 0) - (a.rating.share ?? 0) || b.rating.checks - a.rating.checks);
+  return { contractors: out.slice(0, 10) };
 }
 
 const style = `<style>body{margin:0;font:16px/1.45 -apple-system,system-ui,sans-serif;background:#F3F0E8;color:#16241F}
@@ -161,7 +225,9 @@ h1{margin:6px 0 4px;font:700 25px Georgia,serif}main{max-width:820px;margin:0 au
 .name{flex:1}.qty{color:#66645C;font-size:14px;white-space:nowrap}input,textarea{font:inherit;border:1px solid #d8d1c2;border-radius:12px;padding:10px;background:#fff;width:100%;box-sizing:border-box}
 .price{width:120px;text-align:right}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{font-size:13px;color:#66645C}
 button{width:100%;font:700 17px -apple-system,sans-serif;color:#fff;background:linear-gradient(#187C63,#0D5E4B);border:0;border-radius:16px;padding:16px;margin-top:12px}
-.total{font:700 22px Georgia,serif}.muted{color:#66645C;font-size:13px}.ok{color:#1E8F54;font-weight:700}a{color:#0F6B55}</style>`;
+.total{font:700 22px Georgia,serif}.muted{color:#66645C;font-size:13px}.ok{color:#1E8F54;font-weight:700}a{color:#0F6B55}
+input[type=checkbox]{width:auto;margin:0 8px 0 0;vertical-align:middle}.check{display:flex;align-items:flex-start;gap:4px;font-size:15px;color:#16241F;margin:4px 0 8px}
+.trades{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.chip{border:1px solid #d8d1c2;border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;color:#16241F}</style>`;
 
 export function page(id) {
   const t = readTender(id);
@@ -176,7 +242,10 @@ ${t.about ? `<div class="card">${esc(t.about).replace(/\n/g, '<br>')}</div>` : '
 <div class="card"><div class="grid"><div><label>Имя или бригада*</label><input name="name" required></div><div><label>Компания</label><input name="company"></div>
 <div><label>Телефон*</label><input name="phone" inputmode="tel" required></div><div><label>Срок работ, дней</label><input name="days" inputmode="numeric"></div>
 <div><label>Можем начать</label><input name="start" type="date"></div><div><label>Гарантия, мес.</label><input name="warranty" inputmode="numeric"></div></div>
-<label>Комментарий: что входит, что нет</label><textarea name="comment" rows="3"></textarea>
+<label>Комментарий: что входит, что нет</label><textarea name="comment" rows="3"></textarea></div>
+<div class="card"><label>Мои специальности</label><div class="trades">${TRADES.map(([k, title]) => `<label class="chip"><input type="checkbox" name="trade" value="${k}">${esc(title)}</label>`).join('')}</div>
+<label class="check" style="margin-top:14px"><input type="checkbox" name="listed" value="1"><span>Показывать моё имя, телефон и рейтинг по замерам другим заказчикам СметаПро в моём городе</span></label>
+<p class="muted">Необязательно. В каталог «Проверено замерами» попадают имя, компания, телефон, специальности и рейтинг по замерам приёмки — чтобы заказчики вашего города могли вам позвонить. Показываем только после первой приёмки. Убрать себя — отправьте любое предложение без этой галочки.</p>
 <button ${t.closed ? 'disabled' : ''}>Отправить предложение</button></div></form>
 <p class="muted">Подготовлено в приложении СметаПро.</p></main>
 <script>const f=document.querySelector('form');function sum(){let s=0;document.querySelectorAll('.price').forEach(i=>{const v=parseFloat((i.value||'').replace(/\\s/g,'').replace(',','.'));if(v>0)s+=v*parseFloat(i.dataset.q)});document.getElementById('total').textContent=Math.round(s).toLocaleString('ru-RU')+' ₽'}f.addEventListener('input',sum)</script>
@@ -202,9 +271,11 @@ export function contractorPage(cid) {
   const r = rating(cid);
   if (!c || !r) throw new ApiError(404, 'У подрядчика ещё нет приёмок.');
   const share = r.share == null ? '—' : `${Math.round(r.share * 100)} %`;
+  const listed = c.listed ? `<div class="card muted">В каталоге «Проверено замерами» с ${esc(String(c.listed.at || '').slice(0, 10))}${c.listed.city ? ` · ${esc(c.listed.city)}` : ''}. Чтобы убрать себя из каталога, отправьте любое предложение в тендере без галочки «Показывать моё имя…».</div>` : '';
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.name)} — рейтинг по замерам</title>${style}</head>
 <body><header><small>РЕЙТИНГ ПО ЗАМЕРАМ</small><h1>${esc(c.name)}</h1><div>${esc(c.company || '')}</div></header><main>
 <div class="card"><div class="total">${share} проверок в норме</div><p class="muted">${r.checks} проверок на ${r.objects} объектах · замечаний ${r.defects}. Проверки — лидаром iPhone по нормам СП 71.13330 при приёмке работ заказчиком, не отзывы.</p></div>
+${listed}
 ${c.reviews.slice(-10).reverse().map((x) => `<div class="card row"><div class="name">${esc(x.city || 'Объект')} · ${esc(x.at.slice(0, 10))}</div><div>${x.ok} из ${x.checks} в норме</div></div>`).join('')}
 <p class="muted">Подготовлено в приложении СметаПро.</p></main></body></html>`;
 }

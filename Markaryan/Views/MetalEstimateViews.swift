@@ -17,13 +17,31 @@ struct MetalParams: Codable, Equatable {
     var filling = "profwall"
     var paint = true
     var vat = false
+    /// Налоговый режим исполнителя (`TaxMode.rawValue`); nil — сохранено раньше: по флагу `vat`.
+    var taxMode: String? = nil
     var contingency = 5.0
+
+    init() {}
+
+    /// Сохранённые раньше параметры открываются без потерь: каждое поле читается отдельно, нет поля — значение по умолчанию.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback }
+        type = v(.type, "canopy"); length = v(.length, 6); width = v(.width, 4); height = v(.height, 2.7)
+        roof = v(.roof, "single"); cover = v(.cover, "polycarb"); walls = v(.walls, "profwall"); floor = v(.floor, true)
+        gates = v(.gates, 1); wickets = v(.wickets, 1); doors = v(.doors, 1); filling = v(.filling, "profwall"); paint = v(.paint, true)
+        vat = v(.vat, false); taxMode = v(.taxMode, nil as String?); contingency = v(.contingency, 5)
+    }
+
+    /// Режим налогов сметы: выбранный, у старых параметров — «НДС 22 % сверху» по флагу `vat`.
+    var tax: TaxMode { TaxMode(parsing: taxMode) ?? (vat ? .vatOnTop : .noVAT) }
 
     func payload(city: String, region: UserRegion?) -> [String: Any] {
         var body: [String: Any] = [
             "type": type, "length": length, "width": width, "height": height, "roof": roof, "cover": cover, "walls": walls,
             "floor": floor, "gates": gates, "wickets": wickets, "doors": doors, "filling": filling, "paint": paint, "city": city,
-            "options": ["vat": vat, "contingencyPct": contingency],
+            // Старый сервер читает только `vat` (22 % сверху), новый — `taxMode`.
+            "options": ["vat": tax == .vatOnTop, "taxMode": tax.serverValue, "contingencyPct": contingency],
         ]
         if let lat = region?.latitude, let lon = region?.longitude { body["lat"] = lat; body["lon"] = lon }
         return body
@@ -107,7 +125,7 @@ struct MetalEstimateParamsView: View {
                 }
                 ParamCard("Защита и начисления", icon: "shield.lefthalf.filled", palette: .green) {
                     Toggle("Грунтовка и окраска металла", isOn: $p.paint)
-                    Toggle("НДС 22 %", isOn: $p.vat)
+                    taxPicker
                     Stepper("Непредвиденные: \(Int(p.contingency)) %", value: $p.contingency, in: 0...20)
                 }
 
@@ -135,6 +153,27 @@ struct MetalEstimateParamsView: View {
         .onChange(of: widthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.width = min(x, 48) } }
         .onChange(of: heightText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.height = min(x, 12) } }
         .task { await store.ensureRegion() }
+    }
+
+    /// Налоги вместо переключателя НДС: самозанятый, УСН с НДС 5 / 7 %, НДС 22 % сверху или в том числе (как в смете дома).
+    private var taxPicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Налоги").foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                Picker("Налоги", selection: Binding(get: { p.tax }, set: { mode in
+                    p.taxMode = mode.rawValue
+                    p.vat = mode == .vatOnTop
+                }).animation()) {
+                    ForEach(TaxMode.allCases) { mode in Text(mode.title.tr).tag(mode) }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .tint(Theme.accent)
+            }
+            Text(p.tax.estimateHint.tr).font(.caption).foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var canCalculate: Bool {

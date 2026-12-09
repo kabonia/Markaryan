@@ -124,6 +124,8 @@ struct WalkHouse {
             let flat = group.flattenedClone()
             flat.name = groupName
             flat.castsShadow = false
+            // Стекло — после непрозрачного, как стекло комнат (1000) и фасада (1001): сплющенная копия порядок теряет.
+            if groupName == "glass" { flat.renderingOrder = 1000 }
             room.addChildNode(flat)
         }
         return room
@@ -193,7 +195,9 @@ extension WalkHouse {
     }
 
     /// Проверочная точка прогулки (скриншоты CI): door — у двери между комнатами, stair — у низа лестницы,
-    /// well — у проёма на втором этаже, window — перед самым широким окном, garden — в саду перед входом.
+    /// well — у проёма на втором этаже, window — перед самым широким окном, garden — в саду перед входом (за террасой,
+    /// дом целиком), street — у калитки лицом на улицу, yard — из угла участка, facade — перед фасадом (остановки
+    /// маршрута `WalkSite.pose`).
     func debugPose(_ name: String) -> (level: Int, pose: WalkPose)? {
         guard let ground = floors.first else { return nil }
         let map = ground.map
@@ -245,10 +249,22 @@ extension WalkHouse {
             if map.room(at: p) == nil { p = best.mid + best.n * 1.0 }
             return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(best.n * -1), pitch: -0.04))
         case "garden":
+            // За террасой и перголой, под открытым небом: в кадре газон, дом и консоль над входом, а не подшивка вблизи.
             guard let site = WalkSite(map: map) else { return nil }
-            let distance = min(4, max(1.5, site.frontReach - 0.6))
+            let distance = max(1.5, min(site.frontReach - 1.5, site.terraceDepth + WalkSite.wallThickness + 5.0))
             let p = site.center + site.out * distance
-            return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(site.out * -1), pitch: 0.05))
+            return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(site.out * -1), pitch: 0.10))
+        case "street":
+            // У калитки, лицом на улицу: тротуар, дорога, фонари, участки соседей, лес.
+            guard let site = WalkSite(map: map) else { return nil }
+            let p = site.gate - site.out * 1.0
+            return (ground.level, WalkPose(x: p.x, y: p.y, yaw: facing(site.out), pitch: 0.02))
+        case "yard":
+            guard let site = WalkSite(map: map) else { return nil }
+            return (ground.level, site.pose(.yard, map: map))
+        case "facade":
+            guard let site = WalkSite(map: map) else { return nil }
+            return (ground.level, site.pose(.facade, map: map))
         default:
             return nil
         }
@@ -399,7 +415,8 @@ struct WalkHouseView: View {
 
 extension WalkHouseView {
     /// Прогулка по квартире или дому: этажей несколько — по всему дому (с этажа `level`), один — как раньше.
-    /// `debugStart` — проверочная точка для скриншотов: door, stair, well, window или garden (`WalkHouse.debugPose`).
+    /// `debugStart` — проверочная точка для скриншотов: door, stair, well, window, garden, street, yard или facade
+    /// (`WalkHouse.debugPose`).
     @MainActor @ViewBuilder static func any(_ apartment: Apartment, level: Int? = nil, debugStart: String? = nil) -> some View {
         if let house = WalkHouse(apartment: apartment) {
             WalkHouseView(house: house, title: apartment.name, level: level, start: debugStart.flatMap { house.debugPose($0) })

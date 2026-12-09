@@ -36,6 +36,8 @@ struct HouseParams: Codable, Equatable {
     /// 0 — counted from the area.
     var bathrooms = 0
     var vat = false
+    /// Налоговый режим исполнителя (`TaxMode.rawValue`); nil — сохранено раньше: по флагу `vat`.
+    var taxMode: String? = nil
     var contingency = 5.0
 
     init() {}
@@ -67,7 +69,11 @@ struct HouseParams: Codable, Equatable {
         finish = v(.finish, "rough"); electric = v(.electric, true); water = v(.water, true)
         sewer = v(.sewer, "septic"); heating = v(.heating, "gas"); well = v(.well, false)
         bathrooms = v(.bathrooms, 0); vat = v(.vat, false); contingency = v(.contingency, 5)
+        taxMode = v(.taxMode, nil as String?)
     }
+
+    /// Режим налогов сметы: выбранный, у старых параметров — «НДС 22 % сверху» по флагу `vat`.
+    var tax: TaxMode { TaxMode(parsing: taxMode) ?? (vat ? .vatOnTop : .noVAT) }
 
     var heights: [Double] { Array(floorHeights.prefix(floors)) }
     var area: Double { length * width * Double(floors) }
@@ -153,10 +159,15 @@ struct HouseParams: Codable, Equatable {
             "sound": ["partitions": soundPartitions, "slabs": soundSlabs],
             "finish": finish, "city": city,
             "engineering": ["electric": electric, "water": water, "sewer": sewer, "heating": heating, "well": well],
-            "options": ["vat": vat, "contingencyPct": contingency],
+            // Старый сервер читает только `vat` (22 % сверху), новый — `taxMode`.
+            "options": ["vat": tax == .vatOnTop, "taxMode": tax.serverValue, "contingencyPct": contingency],
         ]
         if bathrooms > 0 { body["bathrooms"] = bathrooms }
         if let lat = region?.latitude, let lon = region?.longitude { body["lat"] = lat; body["lon"] = lon }
+        // Область — для коэффициента города, которого нет в таблице сервера (как `RegionPriceFactor` на телефоне).
+        if let region, !region.region.isEmpty, region.city.trimmingCharacters(in: .whitespacesAndNewlines) == city.trimmingCharacters(in: .whitespacesAndNewlines) {
+            body["region"] = region.region
+        }
         return body
     }
 
@@ -271,6 +282,8 @@ struct HouseEstimateParamsView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var result: DocEstimateResult?
+    /// Последний расчёт: после возврата со сметы — «Кого позвать» и «Вызвать мастера» здесь же.
+    @State private var lastResult: DocEstimateResult?
     @State private var aiSent = false
     @State private var sendingAI = false
     @FocusState private var focused: String?
@@ -363,7 +376,7 @@ struct HouseEstimateParamsView: View {
                     Stepper(p.bathrooms == 0 ? "Санузлов: по площади" : "Санузлов: \(p.bathrooms)", value: $p.bathrooms, in: 0...6)
                 }
                 ParamCard("Налоги и резерв", icon: "percent", palette: .slate) {
-                    Toggle("НДС 22 %", isOn: $p.vat)
+                    taxPicker
                     Stepper("Непредвиденные: \(Int(p.contingency)) %", value: $p.contingency, in: 0...20)
                 }
 
@@ -379,6 +392,7 @@ struct HouseEstimateParamsView: View {
                     }
                     .buttonStyle(PremiumPressStyle()).disabled(!canCalculate || aiSent || sendingAI)
                     aiNote
+                    if let lastResult, result == nil { HouseCrewSection(result: lastResult, title: houseTitle) { result = lastResult } }
                 }
                 // Как будет выглядеть дом с выбранными фасадом и кровлей — здесь же.
                 HouseVisualCard(params: p)
@@ -419,6 +433,11 @@ struct HouseEstimateParamsView: View {
         return line
     }
 
+    /// «Дом 12×10 м, 2 эт.» — заголовок задания мастеру.
+    private var houseTitle: String {
+        String(format: "Дом %@×%@ м, этажей: %lld".tr, CalculationEngine.format(p.length), CalculationEngine.format(p.width), p.floors)
+    }
+
     private var canCalculate: Bool {
         (CalculationEngine.parse(lengthText) ?? 0) >= 4 && (CalculationEngine.parse(widthText) ?? 0) >= 4 && !p.needsRigidBase
     }
@@ -433,6 +452,7 @@ struct HouseEstimateParamsView: View {
         defer { busy = false }
         do {
             result = try await HouseEstimateAPI.estimate(p, city: store.projectCity, region: store.userRegion)
+            lastResult = result
             Haptics.success()
             store.track("house_estimate")
         } catch {
@@ -449,7 +469,8 @@ struct HouseEstimateParamsView: View {
         do {
             _ = try await DocEstimateCenter.shared.start(title: "Дом \(CalculationEngine.format(p.length))×\(CalculationEngine.format(p.width))", city: store.projectCity,
                                                          text: p.description, docs: [],
-                                                         options: .init(vat: p.vat, vatPct: 22, deliveryPct: 0, contingencyPct: p.contingency, deliveryMode: "lines"))
+                                                         options: .init(vat: p.tax == .vatOnTop, vatPct: p.tax.rate > 0 ? p.tax.rate : 22, deliveryPct: 0,
+                                                                        contingencyPct: p.contingency, deliveryMode: "lines", taxMode: p.tax.serverValue))
             aiSent = true
             Haptics.success()
         } catch {
@@ -459,6 +480,61 @@ struct HouseEstimateParamsView: View {
 
     private func numberField(_ title: String, text: Binding<String>, id: String) -> some View {
         NumberInputField(title: title, text: text, id: id, focused: $focused)
+    }
+
+    /// Налоги вместо переключателя НДС: самозанятый, УСН с НДС 5 / 7 %, НДС 22 % сверху или в том числе.
+    private var taxPicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Налоги").foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                Picker("Налоги", selection: Binding(get: { p.tax }, set: { mode in
+                    p.taxMode = mode.rawValue
+                    p.vat = mode == .vatOnTop
+                }).animation()) {
+                    ForEach(TaxMode.allCases) { mode in Text(mode.title.tr).tag(mode) }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .tint(Theme.accent)
+            }
+            Text(p.tax.estimateHint.tr).font(.caption).foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// После расчёта дома: итог со ссылкой на смету, «Кого позвать» по специальностям и «Вызвать мастера» на весь дом.
+struct HouseCrewSection: View {
+    let result: DocEstimateResult
+    let title: String
+    let open: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button { Haptics.tap(); open() } label: {
+                HStack(spacing: 12) {
+                    GradientIconTile("doc.text.fill", palette: .green, size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Смета готова").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(CalculationEngine.money(result.totals.typical.total)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+                }
+                .padding(14)
+                .softCard(radius: 20)
+            }
+            .buttonStyle(PremiumCardPressStyle())
+            WhoToCallCard(scopes: CrewScopes.from(doc: result, title: title), city: result.city)
+            CallMasterButton(scope: wholeScope)
+        }
+    }
+
+    /// Весь дом одной бригаде: разделы сметы с объёмами работ, без цен.
+    private var wholeScope: WorkScope {
+        let lines = result.sections.map { ScopeLine(name: $0.title, quantity: nil, unit: "") }
+        return WorkScope(trade: .general, title: title, lines: lines, place: result.city.isEmpty ? nil : result.city)
     }
 }
 
@@ -474,12 +550,22 @@ struct HeightRow: View {
                 Text(title).font(.subheadline)
                 Spacer()
                 Button { set(value - 0.1) } label: { Image(systemName: "minus.circle.fill") }.disabled(value <= range.lowerBound + 0.001)
+                    .accessibilityLabel(Text(String(format: "Уменьшить: %@".tr, title)))
                 Text(Units.length(value, digits: 1)).font(.subheadline.weight(.semibold)).monospacedDigit().frame(minWidth: 56)
+                    .accessibilityHidden(true)
                 Button { set(value + 0.1) } label: { Image(systemName: "plus.circle.fill") }.disabled(value >= range.upperBound - 0.001)
+                    .accessibilityLabel(Text(String(format: "Увеличить: %@".tr, title)))
             }
             .buttonStyle(.plain).foregroundStyle(Theme.orange)
             Slider(value: Binding(get: { value }, set: { set($0) }), in: range, step: 0.1).tint(Theme.orange)
                 .accessibilityLabel(title).accessibilityValue(Units.length(value, digits: 1))
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: set(value + 0.1)
+                    case .decrement: set(value - 0.1)
+                    @unknown default: break
+                    }
+                }
         }
     }
 

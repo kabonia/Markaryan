@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// 5‑day forecast for Sochi with a simple verdict for outdoor works (concrete, masonry, roofing).
-/// Data: Open‑Meteo (free, no key, no personal data — fixed city coordinates, location is never requested).
+/// 5‑day forecast at the object with a simple verdict for outdoor works (concrete, masonry, roofing).
+/// Point: the object's address picked from suggestions → the chosen city → Brand.city (Sochi).
+/// Data: Open‑Meteo (free, no key, no personal data — only the point is sent, location is never requested here).
 struct SiteWeatherDay: Identifiable, Equatable {
     let date: Date
     let maxTemp: Double
@@ -46,10 +47,23 @@ struct SiteWeatherDay: Identifiable, Equatable {
     }
 }
 
+/// Где смотреть погоду: точка объекта, город пользователя или город приложения.
+struct SiteWeatherPlace: Equatable {
+    let latitude: Double
+    let longitude: Double
+    /// Подпись в заголовке карточки (уже переведённая).
+    let name: String
+
+    /// Сочи — как раньше, когда нет ни точки объекта, ни города.
+    static let fallback = SiteWeatherPlace(latitude: 43.5855, longitude: 39.7231, name: Brand.city.tr)
+}
+
 @MainActor final class SiteWeatherModel: ObservableObject {
     @Published var days: [SiteWeatherDay] = []
     @Published var failed = false
     private var loadedAt: Date?
+    private var loadedPlace: SiteWeatherPlace?
+    private var requested: SiteWeatherPlace?
 
     private struct Response: Decodable {
         struct Daily: Decodable {
@@ -63,9 +77,13 @@ struct SiteWeatherDay: Identifiable, Equatable {
         let daily: Daily
     }
 
-    func load(force: Bool = false) async {
-        if !force, let loadedAt, Date().timeIntervalSince(loadedAt) < 1800, !days.isEmpty { return }
-        guard let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=43.5855&longitude=39.7231&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=Europe%2FMoscow&forecast_days=5") else { return }
+    func load(_ place: SiteWeatherPlace, force: Bool = false) async {
+        if !force, place == loadedPlace, let loadedAt, Date().timeIntervalSince(loadedAt) < 1800, !days.isEmpty { return }
+        if place != loadedPlace { days = []; failed = false }
+        requested = place
+        let latitude = String(format: "%.4f", place.latitude), longitude = String(format: "%.4f", place.longitude)
+        // Время — местное для точки (timezone=auto): дни недели совпадают с календарём на стройке.
+        guard let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(latitude)&longitude=\(longitude)&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=5") else { return }
         do {
             var request = URLRequest(url: url)
             request.timeoutInterval = 10
@@ -73,7 +91,7 @@ struct SiteWeatherDay: Identifiable, Equatable {
             let daily = try JSONDecoder().decode(Response.self, from: data).daily
             let parser = DateFormatter()
             parser.locale = Locale(identifier: "en_US_POSIX")
-            parser.timeZone = TimeZone(identifier: "Europe/Moscow")
+            parser.timeZone = .current
             parser.dateFormat = "yyyy-MM-dd"
             var result: [SiteWeatherDay] = []
             for index in daily.time.indices {
@@ -81,23 +99,39 @@ struct SiteWeatherDay: Identifiable, Equatable {
                 func value(_ array: [Double?]) -> Double { index < array.count ? (array[index] ?? 0) : 0 }
                 result.append(SiteWeatherDay(date: date, maxTemp: value(daily.temperature_2m_max), minTemp: value(daily.temperature_2m_min), precipitation: value(daily.precipitation_sum), rainChance: value(daily.precipitation_probability_max), wind: value(daily.wind_speed_10m_max)))
             }
+            // Пока грузили, объект или город сменились — этот ответ уже не нужен.
+            guard place == requested else { return }
             days = result
             failed = result.isEmpty
             loadedAt = .now
+            loadedPlace = place
         } catch {
+            guard place == requested else { return }
             failed = days.isEmpty
         }
     }
 }
 
 struct SiteWeatherCard: View {
+    @EnvironmentObject private var store: AppStore
     @StateObject private var model = SiteWeatherModel()
+
+    /// Точка объекта (адрес выбран из подсказок) → город пользователя → Сочи.
+    private var place: SiteWeatherPlace {
+        if let latitude = store.passport.latitude, let longitude = store.passport.longitude {
+            return SiteWeatherPlace(latitude: latitude, longitude: longitude, name: store.projectDisplayName)
+        }
+        if let region = store.userRegion, let latitude = region.latitude, let longitude = region.longitude {
+            return SiteWeatherPlace(latitude: latitude, longitude: longitude, name: region.city.tr)
+        }
+        return .fallback
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("ПОГОДА НА СТРОЙКЕ · СОЧИ", systemImage: "cloud.sun.fill")
-                    .font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted)
+                Label(String(format: "Погода на стройке · %@".tr, place.name).uppercased(), systemImage: "cloud.sun.fill")
+                    .font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted).lineLimit(1)
                 Spacer()
                 if model.days.isEmpty && !model.failed { ProgressView().controlSize(.small).tint(Theme.orange) }
             }
@@ -131,12 +165,12 @@ struct SiteWeatherCard: View {
                 HStack {
                     Text("Прогноз недоступен без интернета.").font(.footnote).foregroundStyle(Theme.muted)
                     Spacer()
-                    Button("Повторить") { Task { await model.load(force: true) } }.font(.footnote.weight(.semibold))
+                    Button("Повторить") { Task { await model.load(place, force: true) } }.font(.footnote.weight(.semibold))
                 }
             }
         }
         .padding(18)
         .panelCard(22)
-        .task { await model.load() }
+        .task(id: place) { await model.load(place) }
     }
 }

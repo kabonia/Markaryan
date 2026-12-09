@@ -99,8 +99,8 @@ struct FloorPlanCanvas: View {
                     glass.move(to: p(gap.innerStart + gap.outward * (gap.thickness / 2)))
                     glass.addLine(to: p(gap.innerEnd + gap.outward * (gap.thickness / 2)))
                     context.stroke(glass, with: .color(Color(red: 0.36, green: 0.62, blue: 0.92)), lineWidth: 2)
-                } else if gap.opening.kind == .opening || (gap.opening.kind == .door && gap.innerStart.distance(to: gap.innerEnd) > 1.9) {
-                    // Проём (и «дверь» шире 1,9 м — портал или раздвижная): пунктир по линии стены — комната видна целиком.
+                } else if gap.opening.kind == .opening || (gap.opening.kind == .door && gap.opening.door == nil && gap.innerStart.distance(to: gap.innerEnd) > 1.9) {
+                    // Проём (и «дверь» без типа шире 1,9 м — портал): пунктир по линии стены — комната видна целиком.
                     var dash = Path()
                     for k in [0.0, 1.0] {
                         dash.move(to: p(gap.innerStart + gap.outward * (gap.thickness * k)))
@@ -108,47 +108,18 @@ struct FloorPlanCanvas: View {
                     }
                     context.stroke(dash, with: .color(ink.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 } else if gap.opening.kind == .door && !compact {
-                    // Leaf opens into the room from the hinge at the start of the door — the same as on the drawings and in 3D.
-                    let hinge = gap.innerStart.distance(to: gap.opening.start) <= gap.innerEnd.distance(to: gap.opening.start) ? gap.innerStart : gap.innerEnd
-                    let latch = hinge == gap.innerStart ? gap.innerEnd : gap.innerStart
-                    // Створка не шире 1 м (скан мог захватить наличник); 1,3–1,9 м — две створки.
-                    let span = hinge.distance(to: latch)
-                    let double = span > 1.3
-                    let leafLength = double ? span / 2 : min(1.0, span)
-                    let latchPoint = double || span <= 1.0 ? (double ? hinge + (latch - hinge) * 0.5 : latch) : hinge + (latch - hinge) * (leafLength / span)
-                    let a = p(hinge), c = p(latchPoint)
-                    let leafEnd = p(hinge + gap.outward * -leafLength)
-                    let radius = hypot(c.x - a.x, c.y - a.y)
-                    let start = atan2(c.y - a.y, c.x - a.x), finish = atan2(leafEnd.y - a.y, leafEnd.x - a.x)
-                    var sweep = finish - start
-                    if sweep > .pi { sweep -= 2 * .pi } else if sweep < -.pi { sweep += 2 * .pi }
-                    var leaf = Path(); leaf.move(to: a); leaf.addLine(to: leafEnd)
-                    var arc = Path()
-                    arc.addLines((0...16).map { step in
-                        let angle = start + sweep * CGFloat(step) / 16
-                        return CGPoint(x: a.x + cos(angle) * radius, y: a.y + sin(angle) * radius)
-                    })
-                    context.stroke(leaf, with: .color(Theme.paperAccent), lineWidth: 1.2)
-                    context.stroke(arc, with: .color(Theme.paperAccent.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
-                    if double {
-                        // Вторая створка — зеркально от другого края.
-                        let a2 = p(latch), leafEnd2 = p(latch + gap.outward * -leafLength)
-                        let start2 = atan2(c.y - a2.y, c.x - a2.x), finish2 = atan2(leafEnd2.y - a2.y, leafEnd2.x - a2.x)
-                        var sweep2 = finish2 - start2
-                        if sweep2 > .pi { sweep2 -= 2 * .pi } else if sweep2 < -.pi { sweep2 += 2 * .pi }
-                        var leaf2 = Path(); leaf2.move(to: a2); leaf2.addLine(to: leafEnd2)
-                        var arc2 = Path()
-                        arc2.addLines((0...16).map { step in
-                            let angle = start2 + sweep2 * CGFloat(step) / 16
-                            return CGPoint(x: a2.x + cos(angle) * radius, y: a2.y + sin(angle) * radius)
-                        })
-                        context.stroke(leaf2, with: .color(Theme.paperAccent), lineWidth: 1.2)
-                        context.stroke(arc2, with: .color(Theme.paperAccent.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
-                    }
+                    // Распашная — створка и дуга (в комнату или наружу), раздвижная и пенал — своими знаками, как на чертежах.
+                    drawDoor(context, gap: gap, viewport: viewport)
                 }
             }
             // Колонны и пилоны — несущие, как стены: поверх стен, тем же цветом.
             drawColumns(context, viewport: viewport)
+            // Детали помещения в настоящем размере: короба и выступы, ниши, балки и короба потолка (пунктиром — выше
+            // плоскости разреза), арки, ступени и подиумы, трубы и стояки, радиаторы, розетки, точки света.
+            if !plan.features.isEmpty {
+                PlanFeatureMarks.draw(context, features: plan.features, walls: PlanWalls.numbered(plan), scale: viewport.scale,
+                                      color: wall, compact: compact) { p($0) }
+            }
             // Wall lengths
             if showDimensions && !compact {
                 let center = pt((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2)
@@ -165,7 +136,7 @@ struct FloorPlanCanvas: View {
                     if angle > .pi / 2 { angle -= .pi } else if angle < -.pi / 2 { angle += .pi }
                     label.x = min(max(label.x, 7), size.width - 7)
                     label.y = min(max(label.y, 7), size.height - 7)
-                    let text = Text(String(format: "%.2f м", wall.length).replacingOccurrences(of: ".", with: ",")).font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundColor(dim)
+                    let text = Text(Units.length(wall.length)).font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundColor(dim)
                     context.drawLayer { layer in
                         layer.translateBy(x: label.x, y: label.y)
                         layer.rotate(by: .radians(angle))
@@ -259,7 +230,7 @@ struct PlanMeasurementsView: View {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     PlanStat(value: "\(PlanWalls.numbered(plan).count)", title: "Стены")
                     PlanStat(value: "\(plan.windows.count)", title: "Окна")
-                    PlanStat(value: "\(plan.doors.count)", title: "Двери")
+                    PlanStat(value: "\(plan.doorLeaves.count)", title: "Двери")
                 }
                 ForEach(groups, id: \.self) { group in
                     MeasurementGroupCard(title: group, rows: rows.filter { $0.group == group })
@@ -346,6 +317,26 @@ struct PlanMaterialsView: View {
 }
 
 extension FloorPlanCanvas {
+    /// Дверь знаком `DoorGlyph` (тот же, что в студии и на чертежах): створка и дуга открывания, раздвижное полотно
+    /// со стрелкой, пенал штрихом в стене; входная — толще.
+    func drawDoor(_ context: GraphicsContext, gap: WallBody.Gap, viewport: PlanViewport) {
+        for part in DoorGlyph.parts(gap) {
+            var path = Path()
+            path.addLines(part.points.map { point -> CGPoint in
+                let s = viewport.screen(point)
+                return CGPoint(x: s.x, y: s.y)
+            })
+            switch part.stroke {
+            case .leaf: context.stroke(path, with: .color(Theme.paperAccent), lineWidth: 1.2)
+            case .heavyLeaf: context.stroke(path, with: .color(Theme.paperAccent), lineWidth: 1.8)
+            case .swing: context.stroke(path, with: .color(Theme.paperAccent.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
+            case .slide: context.stroke(path, with: .color(Theme.paperAccent), lineWidth: 2)
+            case .arrow: context.stroke(path, with: .color(Theme.paperAccent.opacity(0.8)), lineWidth: 0.8)
+            case .pocket: context.stroke(path, with: .color(Theme.paperAccent.opacity(0.8)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+        }
+    }
+
     /// Янтарный «?» у колонны, размер которой скан видел не со всех сторон.
     private static let checkAmber = Color(red: 0.96, green: 0.72, blue: 0.25)
 

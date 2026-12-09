@@ -2,9 +2,37 @@ import SwiftUI
 import QuickLook
 import Photos
 
+/// Порядок карточек комнат на вкладке «Дизайн» (запоминается).
+private enum DesignRoomSort: String, CaseIterable, Identifiable {
+    case recent, name, area
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .recent: return "Сначала новые"
+        case .name: return "По названию"
+        case .area: return "По площади"
+        }
+    }
+    func sorted(_ plans: [FloorPlan]) -> [FloorPlan] {
+        switch self {
+        case .recent: return plans.sorted { ($0.editedAt ?? $0.createdAt) > ($1.editedAt ?? $1.createdAt) }
+        case .name: return plans.sorted { $0.name.tr.localizedStandardCompare($1.name.tr) == .orderedAscending }
+        case .area: return plans.sorted { $0.netFloorArea > $1.netFloorArea }
+        }
+    }
+}
+
 struct FloorPlansView: View {
     @EnvironmentObject private var store: AppStore
     @State private var planToDelete: FloorPlan?
+    /// «Переименовать» из меню карточки комнаты.
+    @State private var planToRename: FloorPlan?
+    @State private var roomName = ""
+    /// Поиск по комнатам — когда их больше шести.
+    @State private var roomQuery = ""
+    @AppStorage("design.roomSort") private var roomSortRaw = DesignRoomSort.recent.rawValue
+
+    private var roomSort: DesignRoomSort { DesignRoomSort(rawValue: roomSortRaw) ?? .recent }
 
     var body: some View {
         ScrollView {
@@ -28,6 +56,11 @@ struct FloorPlansView: View {
             Button("Отмена", role: .cancel) { planToDelete = nil }
         } message: {
             Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
+        }
+        .alert("Переименовать комнату", isPresented: Binding(get: { planToRename != nil }, set: { if !$0 { planToRename = nil } })) {
+            TextField("Название комнаты", text: $roomName)
+            Button("Сохранить") { renamePlan() }
+            Button("Отмена", role: .cancel) { planToRename = nil }
         }
         .navigationTitle("Дизайн").helperScreen("Дизайн").featureIntro(.design)
         .navigationBarTitleDisplayMode(.large)
@@ -66,11 +99,23 @@ struct FloorPlansView: View {
 
     /// Мои квартиры и комнаты — галерея больших карточек, у каждой «Открыть студию».
     private var myRooms: some View {
-        let singles = store.floorPlans.filter { $0.apartmentID == nil }
+        let allSingles = store.floorPlans.filter { $0.apartmentID == nil }
+        let allApartments = store.apartments
+        let total = allSingles.count + allApartments.count
+        // Поле поиска — только когда карточек больше шести; скрытое поле ничего не фильтрует.
+        let query = total > 6 ? roomQuery.trimmingCharacters(in: .whitespaces) : ""
+        let singles = roomSort.sorted(allSingles.filter { roomMatches($0.name, query) })
+        let apartments = allApartments.filter { roomMatches($0.name, query) }
         return VStack(alignment: .leading, spacing: 14) {
             SectionHeader("Мои проекты", actionTitle: "Студия") { openLatestStudio() }
+            if total > 1 {
+                roomTools(search: total > 6)
+            }
+            if !query.isEmpty && singles.isEmpty && apartments.isEmpty {
+                ContentUnavailableView.search(text: query)
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
-                ForEach(Array(store.apartments.enumerated()), id: \.element.id) { index, apartment in
+                ForEach(Array(apartments.enumerated()), id: \.element.id) { index, apartment in
                     ProjectGalleryCard(title: apartment.name, subtitle: apartmentSubtitle(apartment),
                                        tag: "Квартира целиком", cover: coverURL(apartment.rooms),
                                        openStudio: { AssistantBus.shared.openStudio(apartmentID: apartment.id) }) {
@@ -93,22 +138,83 @@ struct FloorPlansView: View {
                     }
                     .contextMenu {
                         Button { AssistantBus.shared.openStudio(planID: plan.id) } label: { Label("Открыть в студии", systemImage: "cube.transparent") }
+                        Button {
+                            roomName = plan.name.tr
+                            planToRename = plan
+                        } label: { Label("Переименовать", systemImage: "pencil") }
+                        Button { duplicate(plan) } label: { Label("Дублировать", systemImage: "plus.square.on.square") }
                         Button(role: .destructive) { planToDelete = plan } label: { Label("Удалить комнату", systemImage: "trash") }
                     }
-                    .appearStagger(index: store.apartments.count + index)
+                    .appearStagger(index: apartments.count + index)
                 }
             }
             PinesExampleCard { AssistantBus.shared.openStudio(demo: true, mode: .plan) }
         }
     }
 
+    /// Поиск (когда комнат много) и порядок карточек.
+    private func roomTools(search: Bool) -> some View {
+        HStack(spacing: 10) {
+            if search {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                    TextField("Поиск комнаты", text: $roomQuery)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                    if !roomQuery.isEmpty {
+                        Button { roomQuery = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.faint) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Очистить")
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 40)
+                .fieldSurface()
+            } else {
+                Spacer(minLength: 0)
+            }
+            Menu {
+                Picker("Сортировка", selection: $roomSortRaw) {
+                    ForEach(DesignRoomSort.allCases) { Text($0.title.tr).tag($0.rawValue) }
+                }
+            } label: {
+                Label(roomSort.title.tr, systemImage: "arrow.up.arrow.down")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .lineLimit(1)
+                    .padding(.horizontal, 12).frame(minHeight: 40)
+                    .background(Theme.accentTint, in: Capsule())
+            }
+            .accessibilityLabel(String(format: "Сортировка: %@".tr, roomSort.title.tr))
+        }
+    }
+
+    private func roomMatches(_ name: String, _ query: String) -> Bool {
+        guard !query.isEmpty else { return true }
+        return name.localizedCaseInsensitiveContains(query) || name.tr.localizedCaseInsensitiveContains(query)
+    }
+
+    private func renamePlan() {
+        guard let plan = planToRename else { return }
+        planToRename = nil
+        let clean = roomName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean != plan.name.tr, let index = store.floorPlans.firstIndex(where: { $0.id == plan.id }) else { return }
+        store.floorPlans[index].name = clean
+        Haptics.success()
+    }
+
+    /// Копия комнаты с размерами, проёмами, отделкой и работами — рядом с оригиналом (рендеры остаются у оригинала).
+    private func duplicate(_ plan: FloorPlan) {
+        withAnimation(.snappy) { _ = store.duplicateRoom(plan.id) }
+        Haptics.success()
+    }
+
     private func apartmentSubtitle(_ apartment: Apartment) -> String {
         let area = apartment.rooms.reduce(0) { $0 + $1.netFloorArea }
-        return "\(apartment.rooms.count) \(ApartmentView.roomsWord(apartment.rooms.count)) · \(CalculationEngine.format((area * 10).rounded() / 10)) м²"
+        return "\(apartment.rooms.count) \(ApartmentView.roomsWord(apartment.rooms.count)) · \(Units.area(area))"
     }
 
     private func planSubtitle(_ plan: FloorPlan) -> String {
-        let area = "\(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) м²"
+        let area = Units.area(plan.netFloorArea)
         let concepts = plan.proposals.isEmpty ? "Дизайн ещё не создан".tr : String(format: "Концепций: %lld".tr, plan.proposals.count)
         return area + " · " + concepts
     }

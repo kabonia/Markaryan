@@ -1,6 +1,7 @@
 import Foundation
 
-// Скан → точный план: углы ровно 90°, стены сходятся в углах, колонны и пилоны (PlanCleanup, ColumnFinder). Run: sh Tests/run.sh
+// Скан → точный план: углы ровно 90°, стены сходятся в углах, колонны и пилоны (PlanCleanup, ColumnFinder),
+// детали помещения по сетке лидара (ScanFeatureFinder) и список деталей (PlanFeatures). Run: sh Tests/run.sh
 var failures = 0
 var passed = 0
 func check(_ ok: Bool, _ message: String) {
@@ -375,5 +376,524 @@ check(bigFound.count == 4, "400k points: same 4 columns, got \(bigFound.count)")
 check(seconds < 5, "400k points in \(seconds) s")
 print(String(format: "ColumnFinder: 400k points in %.2f s (scene %.2f s)", seconds, bigStart.timeIntervalSince(started)))
 
-print(failures == 0 ? "Scan cleanup and column tests passed: \(passed)" : "Scan cleanup and column tests: \(failures) problems")
+
+// MARK: - ScanFeatureFinder: детали помещения по сетке лидара
+
+FeatureText.decimalComma = true
+
+/// Сетка для тестов в координатах комнаты: x, y — план, z — высота над полом. Прямоугольники клетками по два
+/// треугольника, нормали ARKit — в сторону комнаты; вершины дрожат по нормали до ±2 мм, как шум лидара.
+struct TestMesh {
+    var vertices: [SIMD3<Float>] = []
+    var normals: [SIMD3<Float>] = []
+    var faces: [UInt32] = []
+    var seed: UInt64 = 11
+
+    mutating func jitter() -> Double {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        return (Double(seed >> 11) / Double(UInt64(1) << 53) - 0.5) * 0.004
+    }
+
+    /// Прямоугольник o + a·u + b·v (u, v от 0 до 1) клетками около `step`; `skip` (центр клетки) — дыра.
+    mutating func quad(_ o: SIMD3<Double>, _ a: SIMD3<Double>, _ b: SIMD3<Double>, normal n: SIMD3<Double>, step: Double = 0.05,
+                       skip: (SIMD3<Double>) -> Bool = { _ in false }) {
+        let na = max(1, Int(((a * a).sum().squareRoot() / step).rounded(.up))), nb = max(1, Int(((b * b).sum().squareRoot() / step).rounded(.up)))
+        let da = a / Double(na), db = b / Double(nb)
+        for i in 0..<na {
+            for j in 0..<nb {
+                let p00 = o + da * Double(i) + db * Double(j)
+                if skip(p00 + da * 0.5 + db * 0.5) { continue }
+                let base = UInt32(vertices.count)
+                for corner in [p00, p00 + da, p00 + db, p00 + da + db] {
+                    let q = corner + n * jitter()
+                    vertices.append(SIMD3<Float>(Float(q.x), Float(q.z), Float(q.y)))
+                    normals.append(SIMD3<Float>(Float(n.x), Float(n.z), Float(n.y)))
+                }
+                faces += [base, base + 1, base + 2, base + 1, base + 3, base + 2]
+            }
+        }
+    }
+
+    /// Грани бруска x0…x1, y0…y1, h0…h1: "-x", "+x", "-y", "+y" — боковые (по нормали), "+h" — верх, "-h" — низ.
+    mutating func block(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double, _ h0: Double, _ h1: Double, _ sides: [String], step: Double = 0.05) {
+        for side in sides {
+            switch side {
+            case "-x": quad(v3(x0, y0, h0), v3(0, y1 - y0, 0), v3(0, 0, h1 - h0), normal: v3(-1, 0, 0), step: step)
+            case "+x": quad(v3(x1, y0, h0), v3(0, y1 - y0, 0), v3(0, 0, h1 - h0), normal: v3(1, 0, 0), step: step)
+            case "-y": quad(v3(x0, y0, h0), v3(x1 - x0, 0, 0), v3(0, 0, h1 - h0), normal: v3(0, -1, 0), step: step)
+            case "+y": quad(v3(x0, y1, h0), v3(x1 - x0, 0, 0), v3(0, 0, h1 - h0), normal: v3(0, 1, 0), step: step)
+            case "+h": quad(v3(x0, y0, h1), v3(x1 - x0, 0, 0), v3(0, y1 - y0, 0), normal: v3(0, 0, 1), step: step)
+            case "-h": quad(v3(x0, y0, h0), v3(x1 - x0, 0, 0), v3(0, y1 - y0, 0), normal: v3(0, 0, -1), step: step)
+            default: break
+            }
+        }
+    }
+
+    /// Прямоугольная комната W × D высотой C: стены, пол, потолок; `hole(поверхность, точка)` — что сетка не видит.
+    mutating func shell(_ w: Double, _ d: Double, _ c: Double, wallStep: Double = 0.05, hole: @escaping (String, SIMD3<Double>) -> Bool) {
+        quad(v3(0, 0, 0), v3(w, 0, 0), v3(0, 0, c), normal: v3(0, 1, 0), step: wallStep) { hole("top", $0) }
+        quad(v3(0, d, 0), v3(w, 0, 0), v3(0, 0, c), normal: v3(0, -1, 0), step: wallStep) { hole("bottom", $0) }
+        quad(v3(0, 0, 0), v3(0, d, 0), v3(0, 0, c), normal: v3(1, 0, 0), step: wallStep) { hole("left", $0) }
+        quad(v3(w, 0, 0), v3(0, d, 0), v3(0, 0, c), normal: v3(-1, 0, 0), step: wallStep) { hole("right", $0) }
+        quad(v3(0, 0, 0), v3(w, 0, 0), v3(0, d, 0), normal: v3(0, 0, 1)) { hole("floor", $0) }
+        quad(v3(0, 0, c), v3(w, 0, 0), v3(0, d, 0), normal: v3(0, 0, -1)) { hole("ceiling", $0) }
+    }
+
+    /// Кусок сетки в координатах скана: комната повёрнута и сдвинута `placement`, пол на высоте `floorY`.
+    func chunk(placement: PlanPlacement? = nil, floorY: Float = 0) -> LidarChunk {
+        let p = placement ?? PlanPlacement(x: 0, y: 0, rotation: 0)
+        let c = Float(cos(p.rotation)), s = Float(sin(p.rotation))
+        return LidarChunk(vertices: vertices, normals: normals, faces: faces,
+                          transform: [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, Float(p.x), floorY, Float(p.y), 1])
+    }
+}
+func v3(_ x: Double, _ y: Double, _ h: Double) -> SIMD3<Double> { SIMD3(x, y, h) }
+func within(_ v: Double, _ a: Double, _ b: Double) -> Bool { v >= a && v <= b }
+func kinds(_ list: [PlanFeature]) -> String { list.map(\.kind.rawValue).joined(separator: ", ") }
+func nearFeature(_ list: [PlanFeature], _ kind: PlanFeature.Kind, _ x: Double, _ y: Double, _ radius: Double = 0.4) -> PlanFeature? {
+    list.first { $0.kind == kind && ($0.center.map { $0.distance(to: pt(x, y)) < radius } ?? false) }
+}
+func wallNumberAt(_ plan: FloorPlan, _ x: Double, _ y: Double) -> Int? {
+    PlanWalls.numbered(plan).min { PlanMath.distance(pt(x, y), toSegment: $0.start, $0.end) < PlanMath.distance(pt(x, y), toSegment: $1.start, $1.end) }?.number
+}
+
+// 1. Пустая комната 4 × 3: дверь, окно с откосами и стеклом в глубине, стол (предмет скана) — ни одной детали.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var entry = PlanSegment(kind: .door, start: pt(1.9, 3), end: pt(1.0, 3), height: 2.05)
+    entry.elevation = 0
+    var window = PlanSegment(kind: .window, start: pt(1.5, 0), end: pt(2.7, 0), height: 1.4)
+    window.elevation = 0.9
+    let table = PlanObject(name: "Стол", center: pt(2.6, 1.6), width: 1.2, depth: 0.8, rotation: 0, height: 0.75)
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, p in
+        switch surface {
+        case "bottom": return within(p.x, 1.0, 1.9) && p.z < 2.05
+        case "top": return within(p.x, 1.5, 2.7) && within(p.z, 0.9, 2.3)
+        case "floor": return within(p.x, 2.0, 3.2) && within(p.y, 1.2, 2.0)
+        default: return false
+        }
+    }
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(1.2, 0, 0), v3(0, 0, 1.4), normal: v3(0, 1, 0))     // стекло
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(1.2, 0, 0), v3(0, 0.2, 0), normal: v3(0, 0, 1))     // подоконник
+    mesh.quad(v3(1.5, -0.2, 2.3), v3(1.2, 0, 0), v3(0, 0.2, 0), normal: v3(0, 0, -1))    // верхний откос
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(0, 0.2, 0), v3(0, 0, 1.4), normal: v3(1, 0, 0))
+    mesh.quad(v3(2.7, -0.2, 0.9), v3(0, 0.2, 0), v3(0, 0, 1.4), normal: v3(-1, 0, 0))
+    mesh.block(2.0, 1.2, 3.2, 2.0, 0, 0.75, ["-x", "+x", "-y", "+y", "+h"])
+    let plain = room(outline, walls(outline) + [entry, window], objects: [table])
+    let found = ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: plain, floorY: 0)
+    check(found.isEmpty, "plain room: no details, got [\(kinds(found))]")
+}
+
+// 2. Комната 6 × 5: короб 30 × 25 в углу, уступ 150 × 20 × 80 у стены, поперечина через всю комнату, балка, подиум,
+// арка в проёме левой стены, обычная дверь (не арка).
+let archCurve = { (y: Double) -> Double in 1.8 + 0.3 * max(0, 1 - pow((y - 1.45) / 0.45, 2)).squareRoot() }
+let detailHall = [pt(0, 0), pt(6, 0), pt(6, 5), pt(0, 5)]
+var detailDoor = PlanSegment(kind: .door, start: pt(1.3, 5), end: pt(0.5, 5), height: 2.05)
+detailDoor.elevation = 0
+var archOpening = PlanSegment(kind: .opening, start: pt(0, 1.9), end: pt(0, 1.0), height: 2.1)
+archOpening.elevation = 0
+let detailPlan = room(detailHall, walls(detailHall) + [detailDoor, archOpening])
+var hallMesh = TestMesh()
+hallMesh.shell(6, 5, 2.7, wallStep: 0.025) { surface, p in
+    let corner = p.x > 5.7 && p.y < 0.25
+    switch surface {
+    case "top": return p.x > 5.7
+    case "right": return p.y < 0.25 || (within(p.y, 2.0, 2.25) && p.z > 2.45)
+    case "left": return (within(p.y, 2.0, 2.25) && p.z > 2.45) || (within(p.y, 1.0, 1.9) && p.z < archCurve(p.y))
+    case "bottom": return (within(p.x, 0.5, 1.3) && p.z < 2.05) || (within(p.x, 2.0, 3.5) && p.z < 0.8)
+    case "floor": return corner || (within(p.x, 2.0, 3.5) && p.y > 4.8) || (within(p.x, 4.0, 5.5) && within(p.y, 3.0, 4.5))
+    case "ceiling": return corner || within(p.y, 2.0, 2.25) || (within(p.x, 1.0, 3.0) && within(p.y, 3.5, 3.7))
+    default: return false
+    }
+}
+hallMesh.block(5.7, 0, 6, 0.25, 0, 2.7, ["+y", "-x"])                               // короб в углу
+hallMesh.block(2.0, 4.8, 3.5, 5, 0, 0.8, ["-y", "-x", "+x", "+h"])                  // уступ
+hallMesh.block(0, 2.0, 6, 2.25, 2.45, 2.7, ["-y", "+y", "-h"])                      // поперечина
+hallMesh.block(1.0, 3.5, 3.0, 3.7, 2.55, 2.7, ["-y", "+y", "-x", "+x", "-h"])       // балка
+hallMesh.block(4.0, 3.0, 5.5, 4.5, 0, 0.15, ["-x", "+x", "-y", "+y", "+h"])         // подиум
+
+func checkHall(_ found: [PlanFeature], _ plan: FloorPlan, _ name: String) {
+    check(found.count == 6, "\(name): six details, got [\(kinds(found))]")
+    let box = found.first { $0.kind == .box }
+    check(box != nil, "\(name): corner box found")
+    if let box, let c = box.center {
+        near(box.width ?? 0, 0.30, 0.03, "\(name): box width")
+        near(box.depth ?? 0, 0.25, 0.025, "\(name): box depth")
+        near(box.height ?? 0, 2.7, 0.03, "\(name): box height")
+        near(c.x, 5.85, 0.03, "\(name): box centre x")
+        near(c.y, 0.125, 0.03, "\(name): box centre y")
+        near(abs(remainder(box.rotation, 2 * Double.pi)), 0, 1e-6, "\(name): box turned with its wall")
+        check(box.wall == wallNumberAt(plan, 3, 0), "\(name): box on the top wall")
+        check(box.source == .lidar, "\(name): source lidar")
+    }
+    let ledge = found.first { $0.kind == .ledge }
+    check(ledge != nil, "\(name): ledge found")
+    if let ledge, let c = ledge.center {
+        near(ledge.width ?? 0, 1.5, 0.03, "\(name): ledge width")
+        near(ledge.depth ?? 0, 0.2, 0.02, "\(name): ledge depth")
+        near(ledge.height ?? 0, 0.8, 0.03, "\(name): ledge height")
+        near(ledge.bottom ?? -1, 0, 1e-9, "\(name): ledge stands on the floor")
+        near(c.x, 2.75, 0.03, "\(name): ledge centre x")
+        near(c.y, 4.9, 0.03, "\(name): ledge centre y")
+        check(ledge.wall == wallNumberAt(plan, 3, 5), "\(name): ledge on the bottom wall")
+        near(abs(remainder(ledge.rotation - Double.pi, 2 * Double.pi)), 0, 1e-6, "\(name): ledge faces the room (+y local = −y plan)")
+    }
+    let crossbar = found.first { $0.kind == .crossbar }
+    check(crossbar != nil, "\(name): crossbar found")
+    if let crossbar, let c = crossbar.center {
+        near(crossbar.length ?? 0, 6, 0.05, "\(name): crossbar length")
+        near(crossbar.depth ?? 0, 0.25, 0.03, "\(name): crossbar width across")
+        near(crossbar.height ?? 0, 0.25, 0.02, "\(name): crossbar drop")
+        near(crossbar.bottom ?? 0, 2.45, 0.02, "\(name): crossbar underside")
+        near(c.y, 2.125, 0.03, "\(name): crossbar centre y")
+        near(abs(sin(crossbar.rotation)), 0, 1e-6, "\(name): crossbar along x")
+    }
+    let beam = found.first { $0.kind == .beam }
+    check(beam != nil, "\(name): beam found")
+    if let beam, let c = beam.center {
+        near(beam.length ?? 0, 2, 0.04, "\(name): beam length")
+        near(beam.depth ?? 0, 0.2, 0.03, "\(name): beam width")
+        near(beam.height ?? 0, 0.15, 0.02, "\(name): beam drop")
+        near(c.x, 2, 0.03, "\(name): beam centre x")
+        near(c.y, 3.6, 0.03, "\(name): beam centre y")
+        check(beam.wall == nil, "\(name): beam is not at a wall")
+    }
+    let podium = found.first { $0.kind == .podium }
+    check(podium != nil, "\(name): podium found")
+    if let podium, let c = podium.center {
+        near(podium.width ?? 0, 1.5, 0.03, "\(name): podium width")
+        near(podium.depth ?? 0, 1.5, 0.03, "\(name): podium depth")
+        near(podium.height ?? 0, 0.15, 0.02, "\(name): podium height")
+        near(c.x, 4.75, 0.03, "\(name): podium centre x")
+        near(c.y, 3.75, 0.03, "\(name): podium centre y")
+    }
+    let arch = found.first { $0.kind == .arch }
+    check(arch != nil, "\(name): arch found")
+    if let arch, let c = arch.center {
+        check(arch.opening == archOpening.id, "\(name): arch belongs to its opening")
+        near(arch.width ?? 0, 0.9, 1e-6, "\(name): arch span = opening")
+        near(arch.height ?? 0, 0.3, 0.06, "\(name): arch rise")
+        near(arch.bottom ?? 0, 1.8, 0.06, "\(name): arch spring")
+        near(c.x, 0, 1e-6, "\(name): arch centre on the wall line")
+        near(c.y, 1.45, 1e-6, "\(name): arch centre in the middle of the opening")
+        check(arch.wall == wallNumberAt(plan, 0, 2.5), "\(name): arch on the left wall")
+    }
+    check(found.allSatisfy { $0.center != nil }, "\(name): every detail has a place")
+}
+
+let hallStart = Date()
+let hallFound = ScanFeatureFinder.find(chunks: [hallMesh.chunk()], plan: detailPlan, floorY: 0)
+let hallSeconds = Date().timeIntervalSince(hallStart)
+checkHall(hallFound, detailPlan, "details")
+var placedDetails = detailPlan
+placedDetails.placement = PlanPlacement(x: 2.5, y: -1.0, rotation: 0.6)
+checkHall(ScanFeatureFinder.find(chunks: [hallMesh.chunk(placement: placedDetails.placement, floorY: -1.4)], plan: placedDetails, floorY: -1.4), placedDetails, "placed details")
+let hallPoints = ScanFeatureFinder.meshPoints([hallMesh.chunk()]).count
+print(String(format: "ScanFeatureFinder: %d points in %.2f s", hallPoints, hallSeconds))
+
+// Уже известная колонна на месте короба и предмет на подиуме — их не повторяем.
+var knownPlan = detailPlan
+knownPlan.columns = [PlanColumn(center: pt(5.85, 0.125), width: 0.3, depth: 0.25, attached: true)]
+knownPlan.objects = [PlanObject(name: "Кровать", center: pt(4.75, 3.75), width: 1.6, depth: 1.6, rotation: 0, height: 0.5)]
+let knownFound = ScanFeatureFinder.find(chunks: [hallMesh.chunk()], plan: knownPlan, floorY: 0)
+check(!knownFound.contains { $0.kind == .box } && !knownFound.contains { $0.kind == .podium }, "known column and object are not details: [\(kinds(knownFound))]")
+check(knownFound.contains { $0.kind == .ledge } && knownFound.contains { $0.kind == .beam }, "other details still found")
+
+// Точки сетки: крупный треугольник делится на части, площадь сохраняется; прореживание — площадь растёт.
+do {
+    let big = LidarChunk(vertices: [SIMD3(0, 0, 0), SIMD3(0.4, 0, 0), SIMD3(0, 0.4, 0)], normals: [SIMD3<Float>](repeating: SIMD3(0, 0, 1), count: 3),
+                         faces: [0, 2, 1], transform: LidarMesher.identity)
+    let parts = ScanFeatureFinder.meshPoints([big])
+    check(parts.count == 64, "mesh points: a triangle with a 57 cm side in 8 × 8 parts, got \(parts.count)")
+    near(Double(parts.reduce(0) { $0 + $1.area }), 0.08, 1e-5, "mesh points: area kept")
+    check(parts.allSatisfy { abs($0.nz - 1) < 1e-5 && $0.x > 0 && $0.y > 0 && $0.x + $0.y < 0.4 }, "mesh points: inside, ARKit normal side")
+    let thin = ScanFeatureFinder.meshPoints([big], limit: 5)
+    check(thin.count == 5, "mesh points: thinned to the limit")
+    near(Double(thin.reduce(0) { $0 + $1.area }), 0.08, 1e-5, "mesh points: thinned area kept")
+}
+
+// 3. Комната 5 × 4 без двери: ниша, стояк ⌀ 11 см у стены, ступень через всю комнату, галтель 8 см под потолком
+// на трёх стенах, короб на потолке вдоль нижней стены.
+do {
+    let outline = [pt(0, 0), pt(5, 0), pt(5, 4), pt(0, 4)]
+    let plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    mesh.shell(5, 4, 2.7) { surface, p in
+        switch surface {
+        case "top": return (within(p.x, 1.0, 1.6) && within(p.z, 1.0, 1.5)) || p.z > 2.62
+        case "left", "right": return (p.y < 3.6 && p.z > 2.62) || (p.y > 3.1 && p.z < 0.12) || (p.y > 3.6 && p.z > 2.4)
+        case "bottom": return p.z > 2.4 || p.z < 0.12
+        case "floor": return p.y > 3.1
+        case "ceiling": return p.y > 3.6 || p.y < 0.08 || p.x < 0.08 || p.x > 4.92
+        default: return false
+        }
+    }
+    mesh.quad(v3(1.0, -0.2, 1.0), v3(0.6, 0, 0), v3(0, 0, 0.5), normal: v3(0, 1, 0))      // дно ниши
+    mesh.quad(v3(1.0, -0.2, 1.0), v3(0.6, 0, 0), v3(0, 0.2, 0), normal: v3(0, 0, 1))
+    mesh.quad(v3(1.0, -0.2, 1.5), v3(0.6, 0, 0), v3(0, 0.2, 0), normal: v3(0, 0, -1))
+    mesh.quad(v3(1.0, -0.2, 1.0), v3(0, 0.2, 0), v3(0, 0, 0.5), normal: v3(1, 0, 0))
+    mesh.quad(v3(1.6, -0.2, 1.0), v3(0, 0.2, 0), v3(0, 0, 0.5), normal: v3(-1, 0, 0))
+    for k in 0..<24 {                                                                         // стояк
+        let a0 = Double(k) * Double.pi / 12, a1 = Double(k + 1) * Double.pi / 12, am = (a0 + a1) / 2
+        mesh.quad(v3(4.88 + 0.055 * cos(a0), 1.5 + 0.055 * sin(a0), 0), v3(0.055 * (cos(a1) - cos(a0)), 0.055 * (sin(a1) - sin(a0)), 0),
+                  v3(0, 0, 2.7), normal: v3(cos(am), sin(am), 0))
+    }
+    mesh.block(0, 3.1, 5, 4.0, 0, 0.12, ["-y", "+h"])                                         // ступень
+    mesh.block(0, 3.6, 5, 4.0, 2.4, 2.7, ["-y", "-h"])                                        // короб на потолке
+    let h = 1 / 2.0.squareRoot()
+    mesh.quad(v3(0, 0, 2.62), v3(5, 0, 0), v3(0, 0.08, 0.08), normal: v3(0, h, -h), step: 0.02)       // галтель
+    mesh.quad(v3(0, 0, 2.62), v3(0, 3.6, 0), v3(0.08, 0, 0.08), normal: v3(h, 0, -h), step: 0.02)
+    mesh.quad(v3(5, 0, 2.62), v3(0, 3.6, 0), v3(-0.08, 0, 0.08), normal: v3(-h, 0, -h), step: 0.02)
+    let found = ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: plan, floorY: 0)
+    check(found.count == 7, "room 3: seven details, got [\(kinds(found))]")
+    if let niche = found.first(where: { $0.kind == .niche }), let c = niche.center {
+        near(niche.width ?? 0, 0.6, 0.03, "niche width")
+        near(niche.height ?? 0, 0.5, 0.03, "niche height")
+        near(niche.depth ?? 0, 0.2, 0.02, "niche depth")
+        near(niche.bottom ?? 0, 1.0, 0.03, "niche bottom")
+        near(c.x, 1.3, 0.03, "niche centre x")
+        near(c.y, -0.1, 0.03, "niche centre behind the wall line")
+        check(niche.wall == wallNumberAt(plan, 2.5, 0), "niche on the top wall")
+        check(!niche.needsCheck, "small clear niche needs no check")
+    } else { check(false, "niche found") }
+    if let riser = found.first(where: { $0.kind == .riser }), let c = riser.center {
+        near(riser.width ?? 0, 0.11, 0.03, "riser diameter")
+        near(c.x, 4.88, 0.04, "riser centre x")
+        near(c.y, 1.5, 0.03, "riser centre y")
+        near(riser.height ?? 0, 2.7, 0.03, "riser floor to ceiling")
+        check(riser.wall == wallNumberAt(plan, 5, 2), "riser at the right wall")
+    } else { check(false, "riser found") }
+    if let step = found.first(where: { $0.kind == .step }), let c = step.center {
+        near(step.height ?? 0, 0.12, 0.02, "step height")
+        near(min(step.width ?? 0, step.depth ?? 0), 0.9, 0.03, "step depth")
+        near(max(step.width ?? 0, step.depth ?? 0), 5, 0.03, "step runs across the room")
+        near(c.y, 3.55, 0.03, "step centre y")
+    } else { check(false, "step found") }
+    let cornices = found.filter { $0.kind == .cornice }
+    check(cornices.count == 3 && Set(cornices.compactMap(\.wall)).count == 3, "cornice: one per wall run on three walls, got \(cornices.count)")
+    for cornice in cornices {
+        near(cornice.height ?? 0, 0.08, 0.03, "cornice profile height")
+        near(cornice.depth ?? 0, 0.08, 0.03, "cornice profile depth")
+        check(cornice.needsCheck && cornice.center != nil, "cornice: placed, size to check")
+        let expected = cornice.wall == wallNumberAt(plan, 2.5, 0) ? 5.0 : 3.6
+        near(cornice.length ?? 0, expected, 0.15, "cornice run length on wall \(cornice.wall ?? 0)")
+        near(cornice.bottom ?? 0, 2.62, 0.04, "cornice bottom")
+    }
+    if let box = found.first(where: { $0.kind == .ceilingBox }), let c = box.center {
+        near(box.length ?? 0, 5, 0.05, "ceiling box length")
+        near(box.depth ?? 0, 0.4, 0.03, "ceiling box width")
+        near(box.height ?? 0, 0.3, 0.02, "ceiling box drop")
+        near(c.y, 3.8, 0.03, "ceiling box centre y")
+        check(box.wall == wallNumberAt(plan, 2.5, 4), "ceiling box along the bottom wall")
+    } else { check(false, "ceiling box found") }
+}
+
+// 4. Высокая комната 6 × 5 × 7,5 м: лидар достаёт до 5 м — стены видны до 5 м, потолка нет; балка на 6,8 м видна
+// только посередине и только низом. Короб в углу и стояк видны до 5 м, уступ — целиком, колонна посреди — до 5 м.
+do {
+    let outline = [pt(0, 0), pt(6, 0), pt(6, 5), pt(0, 5)]
+    let tallWalls = outline.indices.map { PlanSegment(kind: .wall, start: outline[$0], end: outline[($0 + 1) % 4], height: 7.5) }
+    let plan = FloorPlan(name: "Атриум", source: .lidar, segments: tallWalls, objects: [], floorPolygon: outline, ceilingHeight: 7.5, modelFilename: nil)
+    var mesh = TestMesh()
+    mesh.shell(6, 5, 5.0) { surface, p in
+        let corner = p.x > 5.7 && p.y < 0.25
+        switch surface {
+        case "top": return p.x > 5.7
+        case "right": return p.y < 0.25
+        case "bottom": return within(p.x, 2.0, 3.5) && p.z < 0.8
+        case "floor": return corner || (within(p.x, 2.0, 3.5) && p.y > 4.8) || (within(p.x, 2.8, 3.2) && within(p.y, 1.0, 1.4))
+        case "ceiling": return true
+        default: return false
+        }
+    }
+    mesh.block(5.7, 0, 6, 0.25, 0, 5.0, ["+y", "-x"])                                // короб в углу, виден до 5 м
+    mesh.block(2.0, 4.8, 3.5, 5, 0, 0.8, ["-y", "-x", "+x", "+h"])                   // уступ
+    mesh.block(2.0, 2.35, 4.0, 2.65, 6.8, 7.0, ["-y", "+y", "-h"])                   // балка 6,8 м: видна середина, низ
+    mesh.block(2.8, 1.0, 3.2, 1.4, 0, 5.0, ["-x", "+x", "-y", "+y"])                 // колонна, видна до 5 м
+    for k in 0..<24 {                                                                  // стояк, виден до 5 м
+        let a0 = Double(k) * Double.pi / 12, a1 = Double(k + 1) * Double.pi / 12, am = (a0 + a1) / 2
+        mesh.quad(v3(5.88 + 0.055 * cos(a0), 3.5 + 0.055 * sin(a0), 0), v3(0.055 * (cos(a1) - cos(a0)), 0.055 * (sin(a1) - sin(a0)), 0),
+                  v3(0, 0, 5.0), normal: v3(cos(am), sin(am), 0))
+    }
+    let chunk = mesh.chunk(placement: PlanPlacement(x: 1.5, y: -2, rotation: 0.4), floorY: -1.2)
+    var placed = plan
+    placed.placement = PlanPlacement(x: 1.5, y: -2, rotation: 0.4)
+    // Верх колонны выше дальности лидара: верхний пояс — под верхом видимых стен (короб в углу и стояк — тоже
+    // сплошные тела от пола, их ColumnFinder может принять за пилоны; здесь проверяем их как детали).
+    let columns = ColumnFinder.find(in: ColumnFinder.surfacePoints([chunk]), plan: placed, floorY: -1.2)
+    let column = columns.first { $0.center.distance(to: pt(3, 1.2)) < 0.05 }
+    check(column != nil, "tall room: the column seen up to 5 m is found, got \(columns.map(\.center))")
+    placed.columns = column.map { [$0] } ?? []
+    let found = ScanFeatureFinder.find(chunks: [chunk], plan: placed, floorY: -1.2)
+    check(found.count == 4, "tall room: box, ledge, beam, riser — no guesses, got [\(kinds(found))]")
+    check(!found.contains { [.cornice, .ceilingLevel, .crossbar, .step, .podium, .protrusion].contains($0.kind) }, "tall room: nothing from the unseen ceiling")
+    let note = ScanFeatureFinder.beyondReachNote
+    if let box = found.first(where: { $0.kind == .box }), let c = box.center {
+        near(box.height ?? 0, 7.5, 1e-9, "tall room: the box goes up to the ceiling")
+        near(box.width ?? 0, 0.3, 0.03, "tall room: box width")
+        near(box.depth ?? 0, 0.25, 0.03, "tall room: box depth")
+        near(c.x, 5.85, 0.03, "tall room: box centre x")
+        check(box.needsCheck && box.note == note, "tall room: box above the lidar reach — check, size by camera")
+    } else { check(false, "tall room: corner box found") }
+    if let ledge = found.first(where: { $0.kind == .ledge }) {
+        near(ledge.height ?? 0, 0.8, 0.03, "tall room: ledge height as seen")
+        check(ledge.note == nil, "tall room: a low ledge has no reach note")
+    } else { check(false, "tall room: ledge found") }
+    if let beam = found.first(where: { $0.kind == .beam }), let c = beam.center {
+        near(beam.bottom ?? 0, 6.8, 0.03, "tall room: beam underside where the mesh saw it")
+        near(beam.height ?? 0, 0.7, 0.03, "tall room: beam drop down from the plan ceiling")
+        near(beam.width ?? 0, 2.0, 0.05, "tall room: only the seen part of the beam")
+        near(beam.depth ?? 0, 0.3, 0.03, "tall room: beam width across")
+        near(c.y, 2.5, 0.03, "tall room: beam centre y")
+        check(beam.needsCheck && beam.note == note, "tall room: beam — check, size by camera")
+    } else { check(false, "tall room: beam found") }
+    if let riser = found.first(where: { $0.kind == .riser }), let c = riser.center {
+        near(riser.height ?? 0, 7.5, 1e-9, "tall room: riser floor to ceiling")
+        near(c.y, 3.5, 0.03, "tall room: riser centre y")
+        check(riser.needsCheck && riser.note == note, "tall room: riser — check, size by camera")
+    } else { check(false, "tall room: riser found") }
+
+    // Пустая высокая комната: стены до 5 м, ни потолка, ни деталей.
+    var empty = TestMesh()
+    empty.shell(6, 5, 5.0) { surface, _ in surface == "ceiling" }
+    let nothing = ScanFeatureFinder.find(chunks: [empty.chunk()], plan: plan, floorY: 0)
+    check(nothing.isEmpty, "tall empty room: no details, got [\(kinds(nothing))]")
+}
+
+// Во время скана: каждые 2,5 с по живой сетке (до 80 000 точек) и неполной комнате — быстро и без выдумок.
+do {
+    let started = Date()
+    let live = ScanFeatureFinder.find(chunks: [hallMesh.chunk()], plan: detailPlan, floorY: 0, pointLimit: 80_000)
+    let seconds = Date().timeIntervalSince(started)
+    check(ScanFeatureFinder.meshPoints([hallMesh.chunk()], limit: 80_000).count <= 80_000, "live: at most 80 000 points")
+    check(seconds < 1, "live: 80k points in \(seconds) s")
+    check(live.allSatisfy { [.box, .ledge, .crossbar, .beam, .podium, .arch].contains($0.kind) }, "live: only real details, got [\(kinds(live))]")
+    check(live.count >= 4, "live: most details already seen, got [\(kinds(live))]")
+    print(String(format: "ScanFeatureFinder: live call on 80k points in %.3f s", seconds))
+
+    // Скан только начался: видна одна стена до 1,6 м и пол, потолка нет — деталей нет.
+    var start = TestMesh()
+    start.quad(v3(0, 0, 0), v3(6, 0, 0), v3(0, 0, 1.6), normal: v3(0, 1, 0))
+    start.quad(v3(0, 0, 0), v3(6, 0, 0), v3(0, 2, 0), normal: v3(0, 0, 1))
+    start.block(5.7, 0, 6, 0.25, 0, 1.6, ["+y", "-x"])
+    let early = ScanFeatureFinder.find(chunks: [start.chunk()], plan: detailPlan, floorY: 0, pointLimit: 80_000)
+    check(early.isEmpty, "live: a scan that just started gives no details yet, got [\(kinds(early))]")
+
+    // Предварительный план без контура пола и без одной стены.
+    var partial = detailPlan
+    partial.floorPolygon = []
+    partial.segments.removeAll { $0.kind == .wall && abs($0.start.x - 6) < 1e-9 && abs($0.end.x - 6) < 1e-9 }
+    let rough = ScanFeatureFinder.find(chunks: [hallMesh.chunk()], plan: partial, floorY: 0, pointLimit: 80_000)
+    check(rough.allSatisfy { [.box, .ledge, .crossbar, .beam, .podium, .arch].contains($0.kind) }, "live: incomplete room — only real details, got [\(kinds(rough))]")
+}
+
+// MARK: - Список деталей: слияние, сводка, размеры
+
+do {
+    let ledge = PlanFeature(kind: .ledge, wall: 2, center: pt(2.75, 4.9), rotation: .pi, width: 1.5, depth: 0.2, height: 0.8, bottom: 0, source: .lidar, confidence: 0.8)
+    let photoBox = PlanFeature(kind: .radiatorBox, wall: 2, center: pt(2.9, 4.85), rotation: .pi, width: 1.3, source: .photo, confidence: 0.6, needsCheck: true)
+    var list = PlanFeatures.merge([ledge], adding: [photoBox])
+    check(list.count == 1 && list[0].id == ledge.id, "merge: photo of the same ledge is not a second detail")
+    check(list[0].kind == .radiatorBox, "merge: the photo tells it is a radiator box")
+    near(list[0].width ?? 0, 1.5, 1e-9, "merge: lidar size wins")
+    check(list[0].center == ledge.center && list[0].wall == 2, "merge: lidar place wins")
+
+    // Фото со своим местом и стеной (проекция на план) — место сохраняется.
+    let photoRail = PlanFeature(kind: .skirting, wall: 1, center: pt(3, 0.01), height: 0.08, length: 5.6, source: .photo, confidence: 0.7)
+    let spots = PlanFeature(kind: .spotlight, center: pt(2, 2), count: 6, source: .photo)
+    list = PlanFeatures.merge(list, adding: [photoRail, spots])
+    check(list.count == 3, "merge: new kinds are added")
+    check(list.contains { $0.kind == .skirting && $0.center == pt(3, 0.01) && $0.wall == 1 }, "merge: photo item keeps its centre and wall")
+    list = PlanFeatures.merge(list, adding: [PlanFeature(kind: .spotlight, center: pt(2.4, 2.1), count: 4, source: .photo)])
+    check(list.count == 3 && list.first { $0.kind == .spotlight }?.count == 6, "merge: the same spotlights from another photo — one group, more of the two")
+
+    // Лидар вместо фото: размеры и место лидара, id прежний.
+    let photoOnly = PlanFeature(kind: .box, wall: 1, center: pt(5.8, 0.2), width: 0.35, source: .photo)
+    let lidarBox = PlanFeature(kind: .box, wall: 1, center: pt(5.85, 0.125), width: 0.3, depth: 0.25, height: 2.7, bottom: 0, source: .lidar)
+    let replaced = PlanFeatures.merge([photoOnly], adding: [lidarBox])
+    check(replaced.count == 1 && replaced[0].id == photoOnly.id && replaced[0].source == .lidar && replaced[0].depth == 0.25 && replaced[0].center == lidarBox.center,
+          "merge: lidar replaces the photo guess, id kept")
+
+    // Своё не трогаем: добавленное человеком и подтверждённое.
+    let manual = PlanFeature(kind: .box, wall: 1, center: pt(5.85, 0.125), width: 0.32, depth: 0.26, source: .manual)
+    check(PlanFeatures.merge([manual], adding: [lidarBox]).first?.width == 0.32, "merge: manual detail stays")
+
+    // Метка человека на балке (точка касания, без размеров) + балка лидара: метка остаётся, размеры и место — лидара.
+    let beamMark = PlanFeature(kind: .beam, title: "Балка над диваном", center: pt(2.1, 2.45), source: .manual, needsCheck: true, note: "проверить высоту")
+    let lidarBeam = PlanFeature(kind: .beam, center: pt(2.0, 2.5), rotation: 0.02, width: 2.4, depth: 0.3, height: 0.25, length: 2.4, bottom: 2.45,
+                                source: .lidar, confidence: 0.8)
+    let marked = PlanFeatures.merge([beamMark], adding: [lidarBeam])
+    check(marked.count == 1 && marked[0].id == beamMark.id, "merge: the mark and the lidar beam are one detail")
+    check(marked[0].kind == .beam && marked[0].title == "Балка над диваном" && marked[0].note == "проверить высоту" && marked[0].source == .manual,
+          "merge: the mark keeps its kind, title, note and source")
+    check(marked[0].width == 2.4 && marked[0].depth == 0.3 && marked[0].height == 0.25 && marked[0].length == 2.4 && marked[0].bottom == 2.45,
+          "merge: sizes the mark lacks come from the lidar")
+    check(marked[0].center == lidarBeam.center && marked[0].rotation == 0.02 && !marked[0].needsCheck, "merge: lidar place, measured — no check")
+    // Метка со своими размерами: размеры человека; выше дальности лидара — «проверить» остаётся.
+    var highMark = PlanFeature(kind: .beam, center: pt(2.1, 2.45), width: 3, source: .photo, needsCheck: true)
+    highMark.confirmed = true
+    var highBeam = lidarBeam
+    highBeam.bottom = 6.8
+    highBeam.needsCheck = true
+    highBeam.note = ScanFeatureFinder.beyondReachNote
+    let high = PlanFeatures.merge([highMark], adding: [highBeam])
+    check(high.count == 1 && high[0].width == 3 && high[0].bottom == 6.8 && high[0].confirmed && high[0].source == .photo, "merge: a confirmed mark keeps its size, gets the rest")
+    check(high[0].needsCheck && high[0].note == ScanFeatureFinder.beyondReachNote, "merge: above the lidar reach — still to check")
+    // Фото не двигает метку человека и не снимает «проверить».
+    let photoBeam = PlanFeature(kind: .beam, center: pt(2.3, 2.4), width: 2.2, source: .photo)
+    let byPhoto = PlanFeatures.merge([beamMark], adding: [photoBeam])
+    check(byPhoto.count == 1 && byPhoto[0].center == beamMark.center && byPhoto[0].width == 2.2 && byPhoto[0].needsCheck, "merge: a photo find only fills sizes")
+
+    // Арки — по проёму.
+    let doorA = UUID(), doorB = UUID()
+    let archA = PlanFeature(kind: .arch, wall: 4, width: 0.9, source: .photo, opening: doorA)
+    let archLidar = PlanFeature(kind: .arch, wall: 4, center: pt(0, 1.45), rotation: -.pi / 2, width: 0.9, height: 0.3, bottom: 1.8, source: .lidar, opening: doorA)
+    let archOther = PlanFeature(kind: .arch, wall: 4, center: pt(0, 3.45), rotation: -.pi / 2, width: 0.8, height: 0.25, bottom: 1.85, source: .lidar, opening: doorB)
+    let arches = PlanFeatures.merge([archA], adding: [archLidar, archOther])
+    check(arches.count == 2 && arches[0].id == archA.id && arches[0].height == 0.3 && arches[0].opening == doorA, "merge: arch matched by its opening")
+
+    // Сводка и размеры.
+    let summaryList = [
+        PlanFeature(kind: .box, width: 0.3, depth: 0.25), PlanFeature(kind: .box, width: 0.3, depth: 0.25),
+        PlanFeature(kind: .beam, width: 2, depth: 0.2, height: 0.15, length: 2), PlanFeature(kind: .arch, width: 0.9, height: 0.3),
+        PlanFeature(kind: .step, height: 0.12), PlanFeature(kind: .skirting, wall: 1, length: 6), PlanFeature(kind: .skirting, wall: 2, length: 8),
+        PlanFeature(kind: .spotlight, count: 6),
+    ]
+    let text = PlanFeatures.summary(summaryList)
+    check(text == "2 короба 30×25 см, балка 20 см, арка, ступень 12 см, плинтус 14 м, 6 точечных светильников", "summary: \(text)")
+    check(PlanFeatures.summary([]).isEmpty, "summary: empty list")
+    check(PlanFeatures.summary([PlanFeature(kind: .riser, width: 0.11), PlanFeature(kind: .riser, width: 0.11), PlanFeature(kind: .riser, width: 0.11),
+                                PlanFeature(kind: .riser, width: 0.11), PlanFeature(kind: .riser, width: 0.11)]) == "5 стояков 11 см", "summary: many")
+    check(summaryList[2].sizeText == "20×15 см, 2 м", "size: beam \(summaryList[2].sizeText)")
+    check(summaryList[3].sizeText == "90 см, подъём 30 см", "size: arch \(summaryList[3].sizeText)")
+    check(PlanFeature(kind: .niche, width: 0.6, depth: 0.2, height: 0.5).sizeText == "60×50 см, глубина 20 см", "size: niche")
+    check(PlanFeature(kind: .cornice, height: 0.08, length: 3.6).sizeText == "3,6 м, высота 8 см", "size: cornice")
+    check(PlanFeature(kind: .box).displayTitle == "Короб" && PlanFeature(kind: .box, title: "Короб под стояк").displayTitle == "Короб под стояк", "title")
+    check(PlanFeature(kind: .beam).group == .ceiling && PlanFeature(kind: .riser).group == .engineering, "groups")
+
+    // Номер стены по месту и направлению.
+    let numbered = PlanWalls.numbered(detailPlan)
+    let top = numbered.first { abs($0.start.y) < 1e-9 && abs($0.end.y) < 1e-9 }?.number
+    check(PlanFeatures.wallNumber(at: pt(5.85, 0.125), in: detailPlan) == top, "wall number at a point")
+    check(PlanFeatures.wallNumber(at: pt(3, 2.5), in: detailPlan) == nil, "wall number: far from walls — none")
+    // Короб в углу смотрит от верхней стены — его стена верхняя, хотя правая тоже рядом.
+    check(PlanFeatures.wallNumber(at: pt(5.9, 0.1), facing: pt(0, 1), walls: numbered) == top, "wall number: by facing")
+}
+
+// Переводы координат: комната повёрнута и сдвинута (normalize), PlanCleanup — детали едут со стенами, номера стен новые.
+do {
+    let skew = [pt(0.02, 0), pt(6, 0.03), pt(6.01, 5), pt(0, 4.98)]
+    var plan = room(skew, walls(skew))
+    plan.features = [PlanFeature(kind: .box, wall: 1, center: pt(5.85, 0.14), rotation: 0, width: 0.3, depth: 0.25, height: 2.7, bottom: 0, source: .lidar)]
+    let (clean, _) = PlanCleanup.clean(plan)
+    if let box = clean.features.first, let c = box.center {
+        check(clean.features.count == 1, "cleanup keeps details")
+        check(clean.contains(c), "cleanup: box inside the clean room")
+        near(box.width ?? 0, 0.3, 1e-9, "cleanup: sizes untouched")
+        check(box.wall != nil, "cleanup: wall number kept")
+    } else { check(false, "cleanup keeps the box with its place") }
+}
+
+print(failures == 0 ? "Scan cleanup, column and detail tests passed: \(passed)" : "Scan cleanup, column and detail tests: \(failures) problems")
 if failures > 0 { exit(1) }

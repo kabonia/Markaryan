@@ -125,25 +125,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The microphone is used for voice commands: \"add to project…\", tasks, expenses and notes."
+            "value": "The microphone is used by the voice assistant: say what to do — “remove the rug”, “calculate tiles”, “open the estimate”."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El micrófono se usa para comandos de voz: «añadir al proyecto…», tareas, gastos y notas."
+            "value": "El micrófono lo usa el asistente de voz: di qué hacer — «quita la alfombra», «calcula los azulejos», «abre el presupuesto»."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Микрофон нужен для голосовых команд: «добавь в объект…», задачи, траты и записи."
+            "value": "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету»."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "麦克风用于语音命令：“添加到项目……”、任务、支出和记录。"
+            "value": "麦克风用于语音助手：说出要做什么——“移走地毯”“计算瓷砖”“打开预算”。"
           }
         }
       }
@@ -183,25 +183,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speech recognition turns a voice command into a task, expense or project note."
+            "value": "Speech recognition turns your words into text so the assistant can understand your request and do it in the app."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El reconocimiento de voz convierte un comando de voz en una tarea, un gasto o una nota del proyecto."
+            "value": "El reconocimiento de voz convierte tus palabras en texto para que el asistente entienda la petición y la haga en la app."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Распознавание речи превращает голосовую команду в задачу, трату или запись объекта."
+            "value": "Распознавание речи превращает ваши слова в текст, чтобы помощник понял просьбу и выполнил её в приложении."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "语音识别会将语音命令转换为项目的任务、支出或记录。"
+            "value": "语音识别会把你的话转成文字，让助手理解请求并在应用中完成。"
           }
         }
       }

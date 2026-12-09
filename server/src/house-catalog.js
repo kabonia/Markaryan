@@ -189,3 +189,35 @@ export const CATALOG = [
 ];
 
 export const BY_CODE = new Map(CATALOG.map((item) => [item.code, item]));
+
+// ---- regional coefficients (guide, January 2026) ----
+// Used only where a city has no collected prices yet: the base guide above is a Moscow level, labour in other cities is
+// cheaper, materials differ less (chains price almost nationally; remote regions add logistics). The app has the same
+// table (StudioPriceBook.swift, RegionPriceFactor) so the phone and the server agree.
+// [name, labour, materials]: the city by its exact name, else its region by a word of the region's name; else 0.70 / 1.00.
+export const CITY_FACTORS = [
+  ['москва', 1.0, 1.0], ['санкт-петербург', 0.95, 1.0], ['сочи', 0.85, 1.0], ['краснодар', 0.85, 1.0],
+  ['новосибирск', 0.8, 1.0], ['екатеринбург', 0.8, 1.0], ['казань', 0.8, 1.0], ['нижний новгород', 0.8, 1.0],
+  ['челябинск', 0.8, 1.0], ['красноярск', 0.8, 1.0], ['самара', 0.8, 1.0], ['уфа', 0.8, 1.0], ['ростов-на-дону', 0.8, 1.0],
+  ['омск', 0.8, 1.0], ['воронеж', 0.8, 1.0], ['пермь', 0.8, 1.0], ['волгоград', 0.8, 1.0], ['тюмень', 0.8, 1.0],
+  ['калининград', 0.8, 1.0], ['симферополь', 0.8, 1.05], ['севастополь', 0.8, 1.05],
+  ['владивосток', 0.85, 1.1], ['хабаровск', 0.8, 1.1],
+  ['мурманск', 1.0, 1.15], ['архангельск', 0.85, 1.1], ['сургут', 1.05, 1.15], ['ханты-мансийск', 1.05, 1.15], ['нижневартовск', 1.05, 1.15],
+  ['новый уренгой', 1.2, 1.25], ['салехард', 1.2, 1.25], ['норильск', 1.2, 1.25], ['якутск', 1.1, 1.25], ['магадан', 1.15, 1.25],
+  ['петропавловск-камчатский', 1.15, 1.25], ['южно-сахалинск', 1.1, 1.2], ['анадырь', 1.2, 1.3],
+];
+export const REGION_FACTORS = [
+  ['московская', 0.9, 1.0], ['ленинградская', 0.85, 1.0], ['краснодарский', 0.75, 1.0],
+  ['ханты-мансийский', 1.05, 1.15], ['ямало-ненецкий', 1.2, 1.25], ['саха', 1.1, 1.25], ['якутия', 1.1, 1.25], ['камчатский', 1.15, 1.25],
+  ['магаданская', 1.15, 1.25], ['сахалинская', 1.1, 1.2], ['чукотский', 1.2, 1.3], ['мурманская', 1.0, 1.15],
+  ['приморский', 0.75, 1.1], ['хабаровский', 0.75, 1.1],
+];
+const placeKey = (v) => String(v ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[\u2010-\u2015]/g, '-').replace(/\s+/g, ' ').trim()
+  .replace(/^(г\.\s*|город\s+)/u, '');
+/** { labor, materials } for a city (and its region when known): the exact city first, then a word of the region. */
+export function regionFactor(city, region = '') {
+  const c = placeKey(city);
+  const r = placeKey(region);
+  const hit = CITY_FACTORS.find(([name]) => c === name) || (r ? REGION_FACTORS.find(([name]) => r.includes(name)) : null);
+  return hit ? { labor: hit[1], materials: hit[2] } : { labor: 0.7, materials: 1.0 };
+}

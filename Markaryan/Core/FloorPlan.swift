@@ -30,8 +30,50 @@ struct FloorPlan: Codable, Identifiable {
     var level: Int? = nil
     /// Колонны и пилоны: от пола до потолка, их не двигает дизайн (см. `PlanColumn`).
     var columns: [PlanColumn] = []
+    /// Детали помещения со скана и от человека: короба, балки, арки, ступени, плинтусы… (см. `PlanFeature`).
+    var features: [PlanFeature] = []
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
+    /// Перегородки — стены внутри комнаты, а не по контуру пола (голосом «добавь стену», правка плана): у них две стороны
+    /// под отделку, и проёмы в них видно с обеих сторон. Без контура пола (`floorPolygon`) перегородок нет.
+    var partitions: [PlanSegment] { floorPolygon.count >= 3 ? walls.filter(isPartition) : [] }
+    /// Стены по контуру комнаты (все, кроме перегородок).
+    var outlineWalls: [PlanSegment] {
+        guard floorPolygon.count >= 3 else { return walls }
+        return walls.filter { !isPartition($0) }
+    }
+    /// Стена внутри контура пола: середина дальше 10 см от контура, четверти длины — внутри и не на контуре
+    /// (к контуру перегородка подходит только концами).
+    func isPartition(_ wall: PlanSegment) -> Bool {
+        guard wall.kind == .wall, floorPolygon.count >= 3, wall.length >= 0.3 else { return false }
+        let polygon = floorPolygon
+        func gap(_ point: PlanPoint) -> Double {
+            polygon.indices.map { PlanMath.distance(point, toSegment: polygon[$0], polygon[($0 + 1) % polygon.count]) }.min() ?? 0
+        }
+        let middle = (wall.start + wall.end) * 0.5
+        guard PlanMath.contains(polygon, middle), gap(middle) > 0.1 else { return false }
+        for t in [0.25, 0.75] {
+            let point = wall.start + (wall.end - wall.start) * t
+            guard PlanMath.contains(polygon, point), gap(point) > 0.02 else { return false }
+        }
+        return true
+    }
+    /// Двери, проёмы и окна в перегородках (оба конца у линии перегородки и в её длине).
+    var partitionOpenings: [PlanSegment] {
+        let inner = partitions
+        guard !inner.isEmpty else { return [] }
+        return segments.filter { opening in
+            guard opening.kind != .wall else { return false }
+            return inner.contains { wall in
+                let length = max(1e-9, wall.length)
+                let direction = (wall.end - wall.start) * (1 / length), normal = PlanPoint(x: -direction.y, y: direction.x)
+                return [opening.start, opening.end].allSatisfy { point in
+                    let relative = point - wall.start
+                    return abs(relative.dot(normal)) < 0.25 && relative.dot(direction) > -0.05 && relative.dot(direction) < length + 0.05
+                }
+            }
+        }
+    }
     /// Двери и проёмы без дверей вместе — для геометрии (проходы, плинтус, прогулка, чертежи).
     /// Считать двери штуками — по `doorLeaves`.
     var doors: [PlanSegment] { segments.filter { $0.kind == .door || $0.kind == .opening } }
@@ -43,7 +85,12 @@ struct FloorPlan: Codable, Identifiable {
     /// Проёмы без дверей (арки, проходы).
     var doorlessOpenings: [PlanSegment] { segments.filter { $0.kind == .opening } }
     /// Где плинтус прерывается, м: двери, проёмы без дверей и окна в пол.
-    var skirtingBreaks: Double { segments.filter { $0.kind == .door || $0.kind == .opening || $0.isFloorWindow }.reduce(0) { $0 + $1.length } }
+    /// В перегородке плинтус прерывается с обеих сторон.
+    var skirtingBreaks: Double {
+        let breaks = segments.filter { $0.kind == .door || $0.kind == .opening || $0.isFloorWindow }.reduce(0) { $0 + $1.length }
+        let inner = partitionOpenings.filter { $0.kind == .door || $0.kind == .opening || $0.isFloorWindow }
+        return breaks + inner.reduce(0) { $0 + $1.length }
+    }
 
     var bounds: (minX: Double, minY: Double, maxX: Double, maxY: Double) {
         let points = segments.flatMap { [$0.start, $0.end] } + floorPolygon
@@ -92,16 +139,28 @@ struct FloorPlan: Codable, Identifiable {
         }
         return width * depth
     }
-    var perimeter: Double { walls.reduce(0) { $0 + $1.length } }
-    var openingsArea: Double { (doors + windows).reduce(0) { $0 + $1.length * $1.height } }
+    /// Длина стен под отделку, м: стены по контуру и обе стороны перегородок.
+    var perimeter: Double { walls.reduce(0) { $0 + $1.length } + partitions.reduce(0) { $0 + $1.length } }
+    /// Двери и окна, м²; проём в перегородке вычитается с обеих её сторон.
+    var openingsArea: Double { (doors + windows + partitionOpenings).reduce(0) { $0 + $1.length * $1.height } }
     /// Пол под колоннами и пилонами, м² (внутри контура комнаты).
     var columnsFloorArea: Double { columns.reduce(0) { $0 + $1.area } }
     /// Стороны колонн, видные из комнаты, м: добавляются к плинтусу и к стенам под отделку.
     var columnsPerimeter: Double { columns.reduce(0) { $0 + $1.exposedPerimeter } }
-    /// Пол без колонн — для напольных покрытий, м².
-    var netFloorArea: Double { max(0, area - columnsFloorArea) }
-    /// Net wall area for paint/plaster: perimeter × height minus doors and windows, plus the sides of the columns.
-    var netWallArea: Double { max(0, perimeter * ceilingHeight - openingsArea) + columnsPerimeter * ceilingHeight }
+    /// Что детали помещения (короба, ниши, балки, арки, ступени…) добавляют к расчёту — см. `PlanFeatures.extras`.
+    var featureExtras: PlanFeatures.Extras { PlanFeatures.extras(self) }
+    /// Пол без колонн, коробов и уступов у стен — для напольных покрытий, м².
+    var netFloorArea: Double {
+        guard !features.isEmpty else { return max(0, area - columnsFloorArea) }
+        return max(0, area - columnsFloorArea - featureExtras.floorTaken)
+    }
+    /// Net wall area for paint/plaster: perimeter × height minus doors and windows, plus the sides of the columns;
+    /// with room details — plus the sides of boxes, the tops of ledges and the reveals of niches, minus arches.
+    var netWallArea: Double {
+        guard !features.isEmpty else { return max(0, perimeter * ceilingHeight - openingsArea) + columnsPerimeter * ceilingHeight }
+        let extras = featureExtras
+        return max(0, perimeter * ceilingHeight - openingsArea - extras.wallOpenings) + columnsPerimeter * ceilingHeight + extras.wallArea
+    }
     var volume: Double { area * ceilingHeight }
 }
 
@@ -125,6 +184,7 @@ extension FloorPlan {
         editedAt = try c.decodeIfPresent(Date.self, forKey: .editedAt)
         level = try c.decodeIfPresent(Int.self, forKey: .level)
         columns = try c.decodeIfPresent([PlanColumn].self, forKey: .columns) ?? []
+        features = (try? c.decodeIfPresent([PlanFeature].self, forKey: .features)) ?? []
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
@@ -147,6 +207,7 @@ enum FloorPlanBuilder {
             plan.floorPolygon = plan.floorPolygon.map(rotate)
             plan.objects = plan.objects.map { var o = $0; o.center = rotate(o.center); o.rotation += angle; return o }
             plan.columns = plan.columns.map { $0.moved(turn: angle, shift: PlanPoint(x: 0, y: 0)) }
+            plan.features = plan.features.map { $0.mapped(rotate, turn: angle) }
         }
         let b = plan.bounds
         let shift = PlanPoint(x: -b.minX, y: -b.minY)
@@ -154,7 +215,10 @@ enum FloorPlanBuilder {
         plan.floorPolygon = plan.floorPolygon.map { $0 + shift }
         plan.objects = plan.objects.map { var o = $0; o.center = o.center + shift; return o }
         plan.columns = plan.columns.map { var column = $0; column.center = column.center + shift; return column }
+        plan.features = plan.features.map { feature in feature.mapped({ point in point + shift }) }
         plan.placement = (plan.placement ?? .identity).undoing(rotation: angle, thenShift: shift)
+        // Стена 1 без дверей — верхняя: после поворота она может стать другой.
+        if !plan.features.isEmpty { plan.features = PlanFeatures.renumbered(plan.features, in: plan) }
         return plan
     }
 
@@ -221,7 +285,7 @@ enum FloorPlanBuilder {
             var result = PlanSegment(kind: kind, start: flat(start), end: flat(end), height: Double(surface.dimensions.y))
             if kind != .wall {
                 // Real height of the window sill (or of the door threshold) from the scan.
-                result.elevation = min(3, max(0, Double(center.y - surface.dimensions.y / 2 - floorLevel)))
+                result.elevation = min(8, max(0, Double(center.y - surface.dimensions.y / 2 - floorLevel)))
             }
             return result
         }

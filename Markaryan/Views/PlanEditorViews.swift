@@ -34,6 +34,8 @@ struct FurnitureEditorView: View {
     @State private var loaded = false
     @State private var confirmDiscard = false
     @State private var sizing: Int?
+    /// «Подобрать товар» для предмета с этим номером.
+    @State private var shopping: Int?
     @State private var query = ""
     /// Подсказка о жестах поверх 3D — один раз, при первом входе в студию.
     @AppStorage("coach.roomStudio") private var coachSeen = false
@@ -99,6 +101,8 @@ struct FurnitureEditorView: View {
         }
         .background(Theme.background)
         .navigationTitle("Студия комнаты").helperScreen("Студия комнаты")
+        .assistantScreen("furniture", title: "Студия комнаты".tr, tools: Self.assistantTools,
+                         details: { assistantDetails }, handle: { action in voiceHandle(action) })
         .featureIntro(.roomStudio)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(expanded ? .hidden : .visible, for: .navigationBar)
@@ -117,6 +121,11 @@ struct FurnitureEditorView: View {
         .sheet(isPresented: Binding(get: { sizing != nil }, set: { if !$0 { sizing = nil } })) {
             if let index = sizing, furniture.indices.contains(index) {
                 NavigationStack { sizeSheet(index) }.presentationDetents([.medium])
+            }
+        }
+        .sheet(isPresented: Binding(get: { shopping != nil }, set: { if !$0 { shopping = nil } })) {
+            if let index = shopping, let plan, furniture.indices.contains(index) {
+                shopSheet(index, plan: plan)
             }
         }
         .sheet(isPresented: $showCatalog) {
@@ -1257,12 +1266,61 @@ struct FurnitureEditorView: View {
                 }
             }
         }
+        shopRow(selected)
         if furniture[selected].asset != nil {
             Text("Своя модель из файла: цвета и материалы — как в файле. «Размер» растянет её под вашу мебель.")
                 .font(.caption).foregroundStyle(Theme.muted)
         } else {
             colorRow(selected)
             materialRow(selected)
+        }
+    }
+
+    /// «Подобрать товар»: поиск в магазинах, «Я выбрал товар», размеры в план. Выбранный товар — здесь же, с ценой.
+    private func shopRow(_ selected: Int) -> some View {
+        let product: FurnitureProduct? = furniture[selected].product
+        let title: String = product?.title ?? "Подобрать товар".tr
+        var parts: [String] = []
+        if let product {
+            if let store = product.store, !store.isEmpty { parts.append(store) }
+            if let price = product.price { parts.append(CalculationEngine.money(price)) }
+        } else {
+            parts.append("Ozon, Wildberries, Яндекс Маркет, Hoff и магазины рядом".tr)
+        }
+        let detail: String = parts.joined(separator: " · ")
+        return Button { Haptics.tap(); shopping = selected } label: {
+            HStack(spacing: 10) {
+                Image(systemName: product == nil ? "cart.badge.plus" : "checkmark.seal.fill")
+                    .font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    if !detail.isEmpty {
+                        Text(detail).font(.caption).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text(product == nil ? "Подобрать товар".tr : "Товар выбран — изменить".tr))
+    }
+
+    /// Лист «Подобрать товар»: правка из листа — один шаг «Отменить»; в концепцию — кнопкой «Сохранить» вверху.
+    private func shopSheet(_ index: Int, plan: FloorPlan) -> some View {
+        let fallback: DesignFurniture = furniture[index]
+        let item = Binding<DesignFurniture>(get: { furniture.indices.contains(index) ? furniture[index] : fallback },
+                                            set: { value in change { if furniture.indices.contains(index) { furniture[index] = value } } })
+        return FurnitureShopSheet(item: item, roomName: plan.name, roomKind: proposal?.roomKind,
+                                  context: FurnitureFitContext(plan: plan, furniture: furniture, index: index)) { updated in
+            if let product = updated.product, product != fallback.product {
+                notice = String(format: "Товар выбран: %@".tr, product.title) + ". " + "Сохраните, чтобы товар остался в концепции".tr
+            } else if updated.product == nil, fallback.product != nil {
+                notice = "Выбор товара убран".tr
+            }
         }
     }
 
@@ -1465,6 +1523,14 @@ struct PlanEditorView: View {
     @State private var opening: OpeningDraft?
     @State private var confirmDiscard = false
     @State private var wallToRemove: Int?
+    /// Окно или дверь, чей тип и цену выбирают («Тип и цена»).
+    @State private var typing: TypeTarget? = nil
+    @State private var showOpenings = false
+
+    struct TypeTarget: Identifiable {
+        /// id проёма.
+        let id: UUID
+    }
 
     struct OpeningDraft: Identifiable {
         let id = UUID()
@@ -1479,6 +1545,8 @@ struct PlanEditorView: View {
         let detail: String
         let icon: String
         let spec: PlanEditor.OpeningSpec
+        /// «ПВХ · 2‑кам. · Г+П/О · ≈ 40 500 ₽» или «Тип не выбран»; у проёма без двери — nil.
+        var typeLine: String? = nil
     }
 
     var body: some View {
@@ -1488,6 +1556,8 @@ struct PlanEditorView: View {
         }
         .background(Theme.background)
         .navigationTitle("Правка плана").helperScreen("Правка плана")
+        .assistantScreen("planEditor", title: "Правка плана".tr, tools: Self.assistantTools,
+                         details: { assistantDetails }, handle: { action in voiceHandle(action) })
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -1525,8 +1595,17 @@ struct PlanEditorView: View {
                 OpeningFormView(walls: draft.map { PlanWalls.numbered($0) } ?? [], initial: item.spec, isNew: item.segmentID == nil,
                                 onSave: { spec in try saveOpening(item.segmentID, spec) },
                                 onDelete: { if let id = item.segmentID { removeOpening(id) } },
-                                ceiling: draft?.ceilingHeight ?? 2.7)
+                                ceiling: draft?.ceilingHeight ?? 2.7, plan: draft)
             }
+        }
+        .sheet(item: $typing) { target in
+            if let plan = draft {
+                // Тип пишется в черновик одной правкой: «Отменить последнюю правку» его снимает.
+                OpeningTypeSheet(plan: Binding(get: { draft ?? plan }, set: { writeType($0) }), segmentID: target.id)
+            }
+        }
+        .sheet(isPresented: $showOpenings) {
+            OpeningsListView(plans: draft.map { [$0] } ?? [], onSave: { writeType($0) })
         }
         .onAppear { if draft == nil { draft = store.floorPlans.first { $0.id == planID } } }
     }
@@ -1555,8 +1634,18 @@ struct PlanEditorView: View {
                 Button { straighten() } label: { SecondaryActionLabel(title: "Выпрямить углы", icon: "square.dashed") }
                     .buttonStyle(PremiumPressStyle())
 
-                Text("ДВЕРИ И ОКНА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted).padding(.top, 6)
                 let rows = openingRows(plan)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("ДВЕРИ И ОКНА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                    Spacer(minLength: 8)
+                    if rows.contains(where: { $0.spec.kind != .opening }) {
+                        Button { Haptics.tap(); showOpenings = true } label: {
+                            Text("Все окна и двери").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 32)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 6)
                 if rows.isEmpty {
                     Text("На плане нет дверей и окон. Добавьте их, чтобы мебель не закрывала проходы и окна.").font(.caption).foregroundStyle(Theme.muted)
                 }
@@ -1654,15 +1743,28 @@ struct PlanEditorView: View {
     }
 
     private func openingRows(_ plan: FloorPlan) -> [OpeningRow] {
-        plan.segments.filter { $0.kind != .wall }.compactMap { segment in
+        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        return plan.segments.filter { $0.kind != .wall }.compactMap { segment in
             guard let spec = PlanEditor.spec(of: segment.id, in: plan) else { return nil }
             let title = segment.kind == .window ? "Окно" : (segment.kind == .door ? "Дверь" : "Проём")
             // Всё, что нужно знать: где (стена, от угла) и какой (ширина, высота, от пола).
             var detail = String(format: "Стена %lld · от угла %@ м".tr, spec.wall, PlanEditor.meters(spec.from))
             detail += "\n" + String(format: "Ширина %@ · высота %@ м".tr, PlanEditor.meters(spec.width), PlanEditor.meters(spec.height))
             if segment.kind == .window { detail += String(format: " · от пола %@ м".tr, PlanEditor.meters(spec.sill)) }
-            return OpeningRow(id: segment.id, title: title, detail: detail, icon: segment.kind == .window ? "window.vertical.closed" : (segment.kind == .door ? "door.left.hand.open" : "rectangle.portrait.dashed"), spec: spec)
+            return OpeningRow(id: segment.id, title: title, detail: detail, icon: segment.kind == .window ? "window.vertical.closed" : (segment.kind == .door ? "door.left.hand.open" : "rectangle.portrait.dashed"), spec: spec,
+                              typeLine: Self.typeLine(segment, factor: factor))
         }
+    }
+
+    /// Тип и цена проёма одной строкой; у проёма без двери — nil.
+    static func typeLine(_ segment: PlanSegment, factor: Double) -> String? {
+        guard segment.kind == .window || segment.kind == .door else { return nil }
+        guard let label = OpeningLabels.typeLabel(segment, localized: true) else { return "Тип не выбран".tr }
+        let total = OpeningCatalog.lines(for: segment, wallThickness: 0, factor: factor).reduce(0) { $0 + $1.total }
+        guard total > 0 else { return label }
+        // Цена не с сервера — с пометкой «ориентир 2026» (подробно — в листе «Тип и цена»).
+        let guide: String = "ориентир 2026".tr
+        return label + " · ≈ " + CalculationEngine.money(total) + ", " + guide
     }
 
     /// Дверь, окно или проём: все размеры двумя строками; у проёма — «Это окно» / «Это дверь» одним нажатием.
@@ -1674,6 +1776,10 @@ struct PlanEditorView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(item.detail.tr).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                        if let typeLine = item.typeLine {
+                            Text(typeLine).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).monospacedDigit()
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "pencil").font(.caption).foregroundStyle(Theme.muted).padding(.top, 4)
@@ -1683,6 +1789,15 @@ struct PlanEditorView: View {
                 .panelCard(14)
             }
             .buttonStyle(PremiumCardPressStyle())
+            if item.spec.kind == .window || item.spec.kind == .door {
+                Button { Haptics.tap(); typing = TypeTarget(id: item.id) } label: {
+                    Label("Тип и цена", systemImage: "slider.horizontal.3")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity).frame(minHeight: 44)
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(PremiumPressStyle())
+            }
             if item.spec.kind == .opening {
                 HStack(spacing: 8) {
                     Button { convert(item, to: .window) } label: { SecondaryActionLabel(title: "Это окно", icon: "window.vertical.closed") }
@@ -1793,9 +1908,19 @@ struct PlanEditorView: View {
     private func removeOpening(_ id: UUID) {
         guard let current = draft else { return }
         history.append(current)
+        let kind = current.segments.first { $0.id == id }?.kind
         draft = PlanEditor.removeOpening(current, id: id)
         error = nil
-        notice = "Проём удалён."
+        notice = kind == .window ? "Окно удалено." : (kind == .door ? "Дверь удалена." : "Проём удалён.")
+    }
+
+    /// Тип окна или двери из листа «Тип и цена» (или списка всех окон и дверей) — одна правка черновика.
+    private func writeType(_ plan: FloorPlan) {
+        guard let current = draft else { return }
+        history.append(current)
+        draft = plan
+        error = nil
+        notice = "Тип и цена сохранены."
     }
 
     private func removeObject(_ id: UUID, name: String) {
@@ -1833,6 +1958,11 @@ struct OpeningFormView: View {
     let onDelete: () -> Void
     /// Высота потолка комнаты — чтобы окно в пол и высокие проёмы вставали без подбора цифр.
     var ceiling: Double = 2.7
+    /// Комната — для подсказок в разделе «Тип» (санузел, детская); nil — без них.
+    var plan: FloorPlan? = nil
+    /// Подоконник ниже этого (м) — окно в пол: тот же порог, что у `PlanSegment.isFloorWindow` (смета без подоконника,
+    /// плинтус с разрывом, чертежи), иначе окно с подоконником 5–9 см в форме было обычным, а в смете — в пол.
+    private static let floorSill = 0.1
 
     @State private var floorWindow = false
     /// Форма заполнена из плана — только после этого смена типа меняет размеры.
@@ -1844,6 +1974,9 @@ struct OpeningFormView: View {
     @State private var height = ""
     @State private var sill = ""
     @State private var hingeAtEnd = false
+    /// Тип окна и двери: сохраняются вместе с размерами (смена «Что это» берёт тип своего вида).
+    @State private var window: WindowSpec? = nil
+    @State private var door: DoorSpec? = nil
     @State private var error: String?
     @State private var loaded = false
 
@@ -1876,6 +2009,7 @@ struct OpeningFormView: View {
             } footer: {
                 Text(String(format: "«От начала» — по ходу нумерации стен, как на плане. Можно вводить в сантиметрах: 80 — это 0,8 м. Потолок здесь — %@ м.".tr, PlanEditor.meters(ceiling)))
             }
+            if kind == .window || kind == .door { typeSection }
             if let error {
                 Section { Label(error.tr, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.danger) }
             }
@@ -1886,7 +2020,7 @@ struct OpeningFormView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .tint(Theme.accent)
-        .navigationTitle(isNew ? (initial.kind == .window ? "Новое окно" : "Новая дверь") : "Проём")
+        .navigationTitle(title.tr)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
@@ -1899,16 +2033,49 @@ struct OpeningFormView: View {
             let current = PlanEditor.parseMeters(height) ?? 0
             // Высокий проём, ставший окном, — это окно в пол: высоту не трогаем, подоконника нет.
             if newKind == .window && current > 1.9 { floorWindow = true; sill = PlanEditor.meters(0) }
-            if newKind == .window && current <= 1.9 && (PlanEditor.parseMeters(sill) ?? 0) < 0.05 && !floorWindow { sill = PlanEditor.meters(0.85) }
+            if newKind == .window && current <= 1.9 && (PlanEditor.parseMeters(sill) ?? 0) < Self.floorSill && !floorWindow { sill = PlanEditor.meters(0.85) }
             if oldKind == .window && newKind != .window && current < 1.8 { height = PlanEditor.meters(min(2.1, ceiling - 0.05)) }
         }
         .onChange(of: floorWindow) { _, on in
             guard ready else { return }
             if on { sill = PlanEditor.meters(0) }
-            else if (PlanEditor.parseMeters(sill) ?? 0) < 0.05 {
+            else if (PlanEditor.parseMeters(sill) ?? 0) < Self.floorSill {
                 let tall = PlanEditor.parseMeters(height) ?? 1.5
                 sill = PlanEditor.meters(max(0, min(0.85, ceiling - tall)))
             }
+        }
+    }
+
+    /// Заголовок по тому, что выбрано сейчас в «Что это».
+    private var title: String {
+        switch kind {
+        case .window: return isNew ? "Новое окно" : "Окно"
+        case .door: return isNew ? "Новая дверь" : "Дверь"
+        case .opening, .wall: return isNew ? "Новый проём" : "Проём"
+        }
+    }
+
+    /// «Тип»: профиль и стеклопакет окна или вид и материал двери, с ценой по ориентиру.
+    private var typeSection: some View {
+        let label = kind == .window ? window.map { OpeningLabels.window($0, localized: true) } : door.map { OpeningLabels.door($0, localized: true) }
+        return Section {
+            NavigationLink {
+                OpeningTypeEditor(kind: kind, width: PlanEditor.parseMeters(width) ?? initial.width,
+                                  height: PlanEditor.parseMeters(height) ?? initial.height,
+                                  sill: kind == .window ? (floorWindow ? 0 : (PlanEditor.parseMeters(sill) ?? initial.sill)) : 0,
+                                  plan: plan, window: $window, door: $door)
+            } label: {
+                HStack {
+                    Text("Тип и цена")
+                    Spacer(minLength: 8)
+                    Text(label ?? "Тип не выбран".tr).foregroundStyle(label == nil ? Theme.muted : Theme.accent)
+                        .lineLimit(2).multilineTextAlignment(.trailing)
+                }
+            }
+        } header: {
+            Text("Тип")
+        } footer: {
+            Text("Профиль, стеклопакет и створки окна, вид и материал двери — с ценой по ориентиру 2026.")
         }
     }
 
@@ -1932,8 +2099,10 @@ struct OpeningFormView: View {
         width = PlanEditor.meters(initial.width)
         height = PlanEditor.meters(initial.height)
         sill = PlanEditor.meters(initial.sill)
-        floorWindow = initial.kind == .window && initial.sill < 0.05
+        floorWindow = initial.kind == .window && initial.sill < Self.floorSill
         hingeAtEnd = initial.hingeAtEnd
+        window = initial.window
+        door = initial.door
         DispatchQueue.main.async { ready = true }
     }
 
@@ -1947,12 +2116,23 @@ struct OpeningFormView: View {
         if kind == .window, tall <= ceiling + 0.001, bottom + tall > ceiling + 0.001 {
             bottom = max(0, ceiling - tall)
             sill = PlanEditor.meters(bottom)
-            if bottom < 0.05 { floorWindow = true }
+            if bottom < Self.floorSill { floorWindow = true }
             error = String(format: "Подоконник опущен до %@ м, чтобы окно поместилось под потолок %@ м. Нажмите «Готово» ещё раз.".tr, sill, PlanEditor.meters(ceiling))
             return
         }
+        // Всё, чего в форме нет (тип окна или двери), остаётся из исходного проёма.
+        var spec = initial
+        spec.kind = kind
+        spec.wall = wall
+        spec.from = start
+        spec.width = size
+        spec.height = tall
+        spec.sill = bottom
+        spec.hingeAtEnd = kind == .door && hingeAtEnd
+        spec.window = kind == .window ? window : nil
+        spec.door = kind == .door ? door : nil
         do {
-            try onSave(PlanEditor.OpeningSpec(kind: kind, wall: wall, from: start, width: size, height: tall, sill: bottom, hingeAtEnd: kind == .door && hingeAtEnd))
+            try onSave(spec)
             dismiss()
         } catch {
             self.error = error.localizedDescription; HelperCenter.shared.failed(error)
@@ -2140,5 +2320,269 @@ struct LockedPriceNote: View {
         renderer.pointOfView = pointOfView
         renderer.autoenablesDefaultLighting = view.autoenablesDefaultLighting
         return renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
+    }
+}
+
+// MARK: - Голос в «Студии комнаты»: убрать, сдвинуть, повернуть, поменять размер предмета по названию
+
+extension FurnitureEditorView {
+    static let assistantTools: [AssistantTool] = [
+        AssistantTool("furniture.remove", "Убрать предмет из комнаты по названию («убери ковёр»)",
+                      args: ["name": "string — что убрать: ковёр, диван, тумба…"]),
+        AssistantTool("furniture.move", "Сдвинуть предмет: по направлению на метры или к ориентиру («двинь диван к окну», «стол влево на полметра»)",
+                      args: ["name": "string? — какой предмет; нет — выбранный", "direction": "string? — left, right, forward, back, center, wall",
+                             "meters": "number? — на сколько метров", "toward": "string? — к чему: окно, дверь, стена, угол, центр или название предмета"]),
+        AssistantTool("furniture.rotate", "Повернуть предмет на угол", args: ["name": "string? — какой предмет; нет — выбранный",
+                                                                              "degrees": "number — градусы, по часовой; 90 по умолчанию"]),
+        AssistantTool("furniture.resize", "Поменять размер предмета (метры)",
+                      args: ["name": "string? — какой предмет; нет — выбранный", "width": "number? — ширина, м", "depth": "number? — глубина, м",
+                             "height": "number? — высота, м"]),
+        AssistantTool("furniture.undo", "Отменить последнюю правку мебели"),
+    ]
+
+    /// Что видит помощник: комната, предметы с размерами, выбранный, стены и замечания расстановки.
+    @MainActor var assistantDetails: String {
+        guard let plan else { return "Студия комнаты: концепция удалена." }
+        func m(_ value: Double) -> String { PlanEditor.meters(value) }
+        var lines = ["Студия комнаты «\(plan.name.tr)», концепция «\(proposal?.title.tr ?? "")». Правки остаются после кнопки «Сохранить»."]
+        if let selected, furniture.indices.contains(selected) {
+            let item = furniture[selected]
+            lines.append("Выбран: \(item.name.tr) \(m(item.width))×\(m(item.depth)) м.")
+        }
+        lines.append(furniture.isEmpty ? "Предметов нет." : "Предметы: " + furniture.enumerated().map { index, item in
+            "\(index + 1)) \(item.name.tr) \(m(item.width))×\(m(item.depth)) м" + (item.wall.map { " у стены \($0)" } ?? "")
+        }.joined(separator: "; ") + ".")
+        lines.append("Стены по часовой от входа: " + AssistantPlanVoice.wallLines(plan).joined(separator: "; ") + ".")
+        if !issues.isEmpty { lines.append("Замечания: " + issues.prefix(6).map { $0.message.tr }.joined(separator: "; ") + ".") }
+        return AssistantScreenText.clip(lines.joined(separator: "\n"))
+    }
+
+    /// Предмет по названию (выбранный, если подходит или названия нет).
+    @MainActor private func voiceIndex(_ name: String?) -> Int? {
+        let query = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = selected.flatMap { furniture.indices.contains($0) ? $0 : nil }
+        if query.isEmpty || ["этот", "эту", "это", "его", "её", "ее", "it", "this"].contains(query.lowercased()) { return current }
+        if let current, FurnitureEditor.match(query, in: [furniture[current]]) != nil { return current }
+        return FurnitureEditor.match(query, in: furniture)
+    }
+
+    @MainActor func voiceHandle(_ action: AssistantAction) -> AssistantOutcome? {
+        guard let plan, loaded else { return AssistantScreenText.failed("Студия комнаты ещё открывается".tr) }
+        if action.name == "furniture.undo" {
+            guard !history.isEmpty else { return AssistantScreenText.failed("Нечего отменять".tr) }
+            undo()
+            return AssistantScreenText.done("Отменено".tr)
+        }
+        guard Self.assistantTools.contains(where: { $0.name == action.name }) else { return nil }
+        guard let index = voiceIndex(action.string("name")) else {
+            let name = action.string("name") ?? ""
+            if name.isEmpty { return AssistantScreenText.failed("Сначала выберите предмет".tr) }
+            let names = furniture.map { $0.name.tr.lowercased() }
+            return AssistantScreenText.failed(String(format: "Не вижу здесь: %@".tr, name),
+                                              detail: names.isEmpty ? "В комнате нет предметов".tr : String(format: "Есть: %@".tr, names.joined(separator: ", ")))
+        }
+        let name = furniture[index].name.tr
+        let walls = PlanWalls.numbered(plan)
+        switch action.name {
+        case "furniture.remove":
+            change {
+                furniture.remove(at: index)
+                selected = nil
+            }
+            Haptics.success()
+            return AssistantScreenText.done(String(format: "Убрано: %@.".tr, name.lowercased()), detail: "Чтобы оставить, нажмите «Сохранить»".tr)
+        case "furniture.move":
+            guard let target = AssistantPlanVoice.target(index, items: furniture, plan: plan, direction: action.string("direction"),
+                                                         meters: action.number("meters"), toward: action.string("toward"),
+                                                         unit: { AssistantPlanVoice.direction($0, forward: PlanPoint(x: 0, y: -1)) }) else {
+                return AssistantScreenText.failed("Куда подвинуть?".tr, detail: "Скажите: влево, вправо, вперёд, назад, к окну, к стене или в угол".tr)
+            }
+            guard let moved = AssistantPlanVoice.moved(furniture[index], to: target, plan: plan, snap: snap) else {
+                return AssistantScreenText.failed("Дальше стена — двигать некуда".tr)
+            }
+            change {
+                furniture[index] = moved
+                selected = index
+            }
+            return AssistantScreenText.done(String(format: "Сдвинуто: %@".tr, name),
+                                            detail: String(format: "до стены %@ м".tr, PlanEditor.meters(ProStudioController.wallGap(moved, plan: plan))))
+        case "furniture.rotate":
+            let degrees = action.number("degrees") ?? 90
+            guard degrees.isFinite, abs(degrees) >= 0.5 else { return AssistantScreenText.failed("На сколько повернуть?".tr) }
+            let quarter = abs(degrees.truncatingRemainder(dividingBy: 90)) < 0.5
+            change {
+                furniture[index] = FurnitureEditor.rotated(furniture[index], by: degrees, walls: walls, snap: quarter)
+                selected = index
+            }
+            return AssistantScreenText.done(String(format: "Повёрнуто: %@ на %lld°".tr, name, Int(degrees.rounded())))
+        case "furniture.resize":
+            func size(_ value: Double?) -> Double? {
+                guard let value, value.isFinite, value > 0 else { return nil }
+                let metres = value > 12 ? value / 100 : value
+                return (max(0.05, min(6, metres)) * 100).rounded() / 100
+            }
+            let w = size(action.number("width")), d = size(action.number("depth")), h = size(action.number("height"))
+            guard w != nil || d != nil || h != nil else {
+                return AssistantScreenText.failed("Какой размер?".tr, detail: "Скажите, например: ширина 1,8 метра".tr)
+            }
+            change {
+                if let w { furniture[index].width = w }
+                if let d { furniture[index].depth = d }
+                if let h { furniture[index].height = h }
+                selected = index
+            }
+            let item = furniture[index]
+            return AssistantScreenText.done(String(format: "Новый размер: %@".tr, name),
+                                            detail: PlanEditor.meters(item.width) + " × " + PlanEditor.meters(item.depth) + " " + "м".tr)
+        default:
+            return nil
+        }
+    }
+}
+
+// MARK: - Голос в «Правке плана»: стены, проёмы, потолок, углы, предметы скана
+
+extension PlanEditorView {
+    static let assistantTools: [AssistantTool] = [
+        AssistantTool("plan.addWall", "Добавить стену‑перегородку поперёк комнаты",
+                      args: ["axis": "string? — x или y; нет — поперёк короткой стороны", "at": "number? — где: доля 0…1 вдоль комнаты, по умолчанию 0,5"]),
+        AssistantTool("plan.removeWall", "Убрать стену по номеру (её двери и окна уйдут вместе с ней)", args: ["number": "int — номер стены"]),
+        AssistantTool("plan.setWallLength", "Задать длину стены (дальняя часть комнаты сдвинется вдоль неё)",
+                      args: ["number": "int — номер стены", "meters": "number — длина, м"]),
+        AssistantTool("plan.setCeilingHeight", "Задать высоту потолка", args: ["meters": "number — высота, м"]),
+        AssistantTool("plan.addOpening", "Добавить дверь, окно, арку или проём без двери",
+                      args: ["kind": "string — door, window, arch или opening", "wall": "int? — номер стены; нет — самая длинная свободная",
+                             "width": "number? — ширина, м"]),
+        AssistantTool("plan.removeOpening", "Убрать дверь, окно, арку или проём",
+                      args: ["kind": "string? — door, window, arch или opening", "wall": "int? — номер стены"]),
+        AssistantTool("plan.straighten", "Выпрямить углы плана, которые чуть кривые"),
+        AssistantTool("plan.removeObject", "Убрать предмет, который нашёл сканер (мебель, технику)", args: ["name": "string — что убрать"]),
+        AssistantTool("plan.undo", "Отменить последнюю правку плана"),
+        AssistantTool("plan.save", "Сохранить правки плана и закрыть экран"),
+    ]
+
+    /// Что видит помощник: стены с номерами и длинами, проёмы, потолок, предметы скана, колонны и детали помещения.
+    @MainActor var assistantDetails: String {
+        guard let plan = draft else { return "Правка плана: план загружается." }
+        func m(_ value: Double) -> String { PlanEditor.meters(value) }
+        var lines = ["Правка плана «\(plan.name.tr)»: черновик, правки остаются после кнопки «Сохранить» (несохранённых правок: \(history.count)). "
+                     + "Площадь \(m(plan.area)) м², потолок \(m(plan.ceilingHeight)) м."]
+        lines.append("Стены по часовой от входа: " + AssistantPlanVoice.wallLines(plan).joined(separator: "; ") + ".")
+        let openings = plan.segments.filter { $0.kind != .wall }.compactMap { segment -> String? in
+            guard let spec = PlanEditor.spec(of: segment.id, in: plan) else { return nil }
+            let kind = segment.kind == .window ? "окно" : (segment.kind == .door ? "дверь" : "проём без двери")
+            return "\(kind) \(m(spec.width))×\(m(spec.height)) м на стене \(spec.wall), от угла \(m(spec.from)) м"
+        }
+        if !openings.isEmpty { lines.append("Двери и окна: " + openings.joined(separator: "; ") + ".") }
+        if !plan.objects.isEmpty {
+            lines.append("Предметы со скана: " + plan.objects.map { "\($0.name.tr) \(m($0.width))×\(m($0.depth)) м" }.joined(separator: "; ") + ".")
+        }
+        lines += AssistantPlanVoice.columnsAndFeatures(plan)
+        if let error { lines.append("Последняя ошибка: \(error.tr)") }
+        return AssistantScreenText.clip(lines.joined(separator: "\n"))
+    }
+
+    /// Одна правка черновика голосом (как кнопки экрана); ошибка — понятным текстом.
+    @MainActor private func voiceApply(_ title: String, _ edit: (FloorPlan) throws -> FloorPlan) -> AssistantOutcome {
+        guard let current = draft else { return AssistantScreenText.failed("План ещё загружается".tr) }
+        do {
+            let edited = try edit(current)
+            history.append(current)
+            draft = edited
+            error = nil
+            notice = title
+            Haptics.success()
+            return AssistantScreenText.done(title, detail: "Чтобы оставить, нажмите «Сохранить»".tr)
+        } catch {
+            self.error = error.localizedDescription
+            notice = nil
+            Haptics.warning()
+            return AssistantScreenText.failed(error.localizedDescription.tr)
+        }
+    }
+
+    @MainActor func voiceHandle(_ action: AssistantAction) -> AssistantOutcome? {
+        guard Self.assistantTools.contains(where: { $0.name == action.name }) else { return nil }
+        guard let current = draft else { return AssistantScreenText.failed("План ещё загружается".tr) }
+        let walls = PlanWalls.numbered(current)
+        func askWall(_ question: String) -> AssistantOutcome {
+            AssistantScreenText.failed(question, detail: String(format: "Скажите номер стены от 1 до %lld".tr, walls.count))
+        }
+        switch action.name {
+        case "plan.addWall":
+            var share = action.number("at") ?? 0.5
+            if share > 1 { share /= max(0.5, max(current.width, current.depth)) }
+            share = min(0.9, max(0.1, share))
+            let axis = action.string("axis").flatMap { ["x", "y"].contains($0.lowercased()) ? $0.lowercased() : nil }
+            return voiceApply("Стена добавлена".tr) { try PlanEditor.partition($0, axis: axis, at: share).plan }
+        case "plan.removeWall":
+            guard let number = action.int("number"), number > 0 else { return askWall("Какую стену убрать?".tr) }
+            return voiceApply(String(format: "Стена %lld убрана.".tr, number)) { try PlanEditor.removeWall($0, number: number) }
+        case "plan.setWallLength":
+            guard let number = action.int("number"), number > 0 else { return askWall("Какую стену поменять?".tr) }
+            guard let meters = action.number("meters"), meters > 0 else { return AssistantScreenText.failed("Какая длина?".tr) }
+            let length = meters > 50 ? meters / 100 : meters
+            return voiceApply(String(format: "Стена %lld: %@ м.".tr, number, PlanEditor.meters(length))) {
+                try PlanEditor.setWallLength($0, wall: number, to: length)
+            }
+        case "plan.setCeilingHeight":
+            guard let meters = action.number("meters"), meters > 0 else { return AssistantScreenText.failed("Какая высота потолка?".tr) }
+            let height = meters > 10 ? meters / 100 : meters
+            return voiceApply(String(format: "Потолок: %@ м.".tr, PlanEditor.meters(height))) { try PlanEditor.setCeilingHeight($0, to: height) }
+        case "plan.addOpening":
+            switch AssistantPlanVoice.newOpening(kind: action.string("kind") ?? "door", in: current, wall: action.int("wall"), width: action.number("width")) {
+            case .failure(let problem):
+                return AssistantScreenText.failed(problem.localizedDescription)
+            case .success(let opening):
+                return voiceApply(String(format: "%@ — на стене %lld.".tr, opening.name.tr, opening.side.number)) { try AssistantPlanVoice.adding(opening, to: $0) }
+            }
+        case "plan.removeOpening":
+            let found = AssistantPlanVoice.openings(kind: action.string("kind"), in: current, wall: action.int("wall"))
+            guard !found.isEmpty else { return AssistantScreenText.failed("Такого проёма здесь нет".tr) }
+            guard found.count == 1 else {
+                let numbers = Array(Set(found.map { $0.side.number })).sorted().map { String($0) }.joined(separator: ", ")
+                return AssistantScreenText.failed("Какой именно?".tr, detail: String(format: "Есть на стенах %@ — скажите номер стены".tr, numbers))
+            }
+            let target = found[0]
+            return voiceApply(AssistantPlanVoice.removedTitle(target.opening.segment.kind).tr) { AssistantPlanVoice.removing(target, from: $0) }
+        case "plan.straighten":
+            do {
+                let result = try PlanEditor.straightened(current)
+                error = nil
+                guard result.corners > 0 else { notice = "Углы уже прямые."; return AssistantScreenText.done("Углы уже прямые.".tr) }
+                history.append(current)
+                draft = result.plan
+                let text = String(format: "Выпрямлено углов: %lld.".tr, result.corners)
+                notice = text
+                Haptics.success()
+                return AssistantScreenText.done(text, detail: "Чтобы оставить, нажмите «Сохранить»".tr)
+            } catch {
+                self.error = error.localizedDescription
+                notice = nil
+                return AssistantScreenText.failed(error.localizedDescription.tr)
+            }
+        case "plan.removeObject":
+            let name = action.string("name") ?? ""
+            let objects = current.objects
+            guard !objects.isEmpty else { return AssistantScreenText.failed("Предметов со скана нет".tr) }
+            guard let index = FurnitureEditor.match(name, in: ProStudioController.scannedFurniture(current))
+                    ?? AssistantScreenText.match(name, in: objects.map { $0.name.tr }), objects.indices.contains(index) else {
+                return AssistantScreenText.failed(String(format: "Не вижу здесь: %@".tr, name),
+                                                  detail: String(format: "Есть: %@".tr, objects.map { $0.name.tr.lowercased() }.joined(separator: ", ")))
+            }
+            let object = objects[index]
+            removeObject(object.id, name: object.name)
+            return AssistantScreenText.done(String(format: "Убрано: %@.".tr, object.name.tr), detail: "Чтобы оставить, нажмите «Сохранить»".tr)
+        case "plan.undo":
+            guard !history.isEmpty else { return AssistantScreenText.failed("Нечего отменять".tr) }
+            undo()
+            return AssistantScreenText.done("Отменено".tr)
+        case "plan.save":
+            guard !history.isEmpty else { return AssistantScreenText.done("Правок нет — сохранять нечего".tr) }
+            save()
+            return AssistantScreenText.done("План сохранён".tr)
+        default:
+            return nil
+        }
     }
 }

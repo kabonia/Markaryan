@@ -1,9 +1,13 @@
 import SwiftUI
 import PhotosUI
 import UIKit
-import AVFoundation
 
-// MARK: - Helper: one AI assistant for the whole app
+// MARK: - Helper: текстовый помощник поддержки (Профиль → Поддержка)
+//
+// Везде в приложении — только голосовой помощник (шар, AssistantBus.listen()). Текстовый помощник живёт в «Поддержке»:
+// отвечает, как пользоваться приложением и где что найти, помогает, если что‑то не работает, объясняет оплату и кредиты,
+// а если не справился — зовёт оператора (обращение SupportCenter → Telegram). Ещё HelperCenter знает открытый экран,
+// извиняется после ошибок (отчёт уходит разработчикам) и показывает экскурсию.
 
 struct HelperMessage: Identifiable {
     enum Role { case user, helper }
@@ -11,13 +15,16 @@ struct HelperMessage: Identifiable {
     let role: Role
     var text: String
     var image: UIImage? = nil
+    /// Помощник предложил позвать оператора (⟦operator⟧): под ответом — кнопка «Позвать оператора».
+    var offersOperator = false
 }
 
-/// The in-app helper: knows which screen is open, answers with a cheap fast model, sees photos,
-/// shows the tour and apologises when something breaks (the report goes to the developers).
+/// Помощник поддержки: знает открытый экран и недавние сбои, отвечает быстрой моделью, видит снимки экрана,
+/// показывает экскурсию и извиняется, когда что‑то сломалось (отчёт уходит разработчикам).
 @MainActor final class HelperCenter: ObservableObject {
     static let shared = HelperCenter()
 
+    /// Лист «Помощник поддержки» поверх приложения (RootView показывает SupportAssistantView).
     @Published var isOpen = false
     @Published private(set) var screen = "Главная"
     @Published private(set) var screenDetails = ""
@@ -33,31 +40,61 @@ struct HelperMessage: Identifiable {
     private var lastReports: [String: Date] = [:]
     /// Функция, которую попросили открыть («открой 3D‑студию»): главная открывает её через общий пульт функций.
     @Published var pendingFeature: String?
-    /// Отвечать голосом (вопрос задан голосом или включено в чате).
+    /// Читать ответы вслух (вопрос задан голосом в чате или включено в меню чата).
     @Published var speaks = false
-    private let voice = AVSpeechSynthesizer()
+    /// Растёт, когда чат должен закрыться (помощник открывает функцию или экскурсию): SupportAssistantChat закрывается.
+    @Published private(set) var closeRequest = 0
+    /// Сколько экранов чата поддержки сейчас на экране (переходом в «Поддержке» или листом). Не 0 — `open()` не ставит
+    /// `isOpen`, чтобы не открыть второй лист поверх уже открытого чата.
+    var chatScreens = 0
+    var chatOnScreen: Bool { chatScreens > 0 }
+    /// Последние экраны (без повторов подряд): с чем человек работал до «Поддержки».
+    private(set) var recentScreens: [String] = []
+    /// Недавние сбои — помощник объясняет их, а обращение к оператору прикладывает последний.
+    struct Failure { let screen: String; let action: String?; let text: String; let at: Date }
+    private(set) var recentFailures: [Failure] = []
+    private var speech: Task<Void, Never>?
 
     func setScreen(_ title: String, details: String = "") {
         screen = title
         screenDetails = details
-    }
-
-    /// Questions that make sense on the current screen.
-    var suggestions: [String] {
-        let s = screen.lowercased()
-        if s.contains("бетон") || s.contains("плит") || s.contains("фундамент") || s.contains("свай") {
-            return ["Сколько бетона нужно на 1 м² плиты 20 см?", "Какую марку бетона взять для фундамента?", "Какой запас бетона закладывать?"]
+        if recentScreens.last != title {
+            recentScreens.append(title)
+            if recentScreens.count > 6 { recentScreens.removeFirst(recentScreens.count - 6) }
         }
-        if s.contains("кладк") || s.contains("блок") { return ["Сколько клея на куб газобетона?", "Нужен ли армопояс?", "Какой толщины делать шов?"] }
-        if s.contains("плитк") { return ["Какой зуб шпателя выбрать?", "Сколько клея на м² плитки 60×60?", "Какой запас плитки брать?"] }
-        if s.contains("смет") { return ["Почему такая цена за м²?", "Что можно удешевить без потери качества?", "Какие работы часто забывают в смете?"] }
-        if s.contains("дизайн") || s.contains("визуал") { return ["Как сделать хорошее фото для дизайна?", "Какой стиль подойдёт маленькой комнате?", "Сколько стоит такой ремонт?"] }
-        if s.contains("замер") || s.contains("ar") { return ["Как точнее замерить комнату?", "Почему AR ошибается в размерах?"] }
-        return ["С чего начать ремонт?", "Как посчитать материалы на комнату?", "Сколько стоит ремонт м² под ключ?"]
     }
 
+    /// Экраны «вокруг» поддержки — не то, с чем был вопрос.
+    private static let serviceScreens: Set<String> = ["Профиль", "Поддержка", "Помощь", "Помощник поддержки"]
+
+    /// Экран, с которым человек работал до «Поддержки» (для ответа и обращения к оператору).
+    var workScreen: String { recentScreens.last { !Self.serviceScreens.contains($0) } ?? screen }
+
+    /// Последний сбой за полчаса — о нём, скорее всего, и вопрос.
+    var freshFailure: Failure? {
+        guard let last = recentFailures.last, Date().timeIntervalSince(last.at) < 1800 else { return nil }
+        return last
+    }
+
+    /// Вопросы‑подсказки поддержки (уже переведены): сначала про свежий сбой и баланс.
+    var suggestions: [String] {
+        var list: [String] = []
+        if let failure = freshFailure {
+            if let action = failure.action, !action.isEmpty {
+                list.append(String(format: "Почему не получилось «%@»?".tr, action.tr))
+            } else {
+                list.append("Что‑то не работает — что делать?".tr)
+            }
+        }
+        if let me = BillingCenter.shared.me, me.enabled, needsTopUp || me.credits <= 0 { list.append("Как пополнить баланс?".tr) }
+        list += ["Списались кредиты, а результата нет?".tr, "Как сделать смету по чертежам?".tr,
+                 "Как отсканировать комнату?".tr, "Где мои файлы и PDF?".tr]
+        return Array(list.prefix(4))
+    }
+
+    /// Открыть «Помощника поддержки» (лист поверх приложения) и, если нужно, сразу задать вопрос.
     func open(asking question: String? = nil) {
-        isOpen = true
+        if !chatOnScreen { isOpen = true }
         if let question { Task { await ask(question) } }
     }
 
@@ -65,34 +102,32 @@ struct HelperMessage: Identifiable {
 
     private var systemPrompt: String {
         """
-        Ты — ИИ‑помощник приложения «\(Brand.name)» для людей, которые строят и ремонтируют: опытный прораб, сметчик и дизайнер.
-        Отвечай по‑русски, коротко и дружелюбно: сначала прямой ответ с цифрами, потом 2–4 пункта. Без воды.
-        Давай нормы и расходы (бетон, арматура, клей, смеси, плитка, краска) с единицами и запасом; цены — только как ориентир‑диапазон.
-        Если вопрос про то, как сделать что‑то в приложении, объясни, где это: вкладки «Главная», «Смета» (смета по документам — АР, КР, ТЗ, Excel или список работ; калькуляторы; типовая смета по рыночным ценам),
-        «Дизайн» (скан помещения лидаром, планировка, стиль, визуализация, чертежи), «Проект» (объекты, бюджет, задачи, фото), «Профиль» (тарифы и баланс, город, настройки). Баланс кредитов и пополнение — справа вверху на главной.
-        На главной: дизайн по фото, AR‑рулетка, «Сколько в пачке» (счёт по фото), визуализация дома и участка.
-        Внизу по центру экрана — голосовой шар помощника: человек может просто сказать команду («поставь диван у окна», «посчитай плитку»), и приложение выполнит её по шагам.
-        Помещения бывают любые: квартира, дом, гараж, магазин, офис, кафе — подстраивайся.
-        Для несущих конструкций напоминай, что решение принимает проектировщик.
+        Ты — помощник поддержки приложения «\(Brand.name)» для тех, кто строит и ремонтирует: сметы, скан помещений, дизайн, 3D и прогулки, объекты и бюджет.
+        Ты отвечаешь в разделе «Профиль → Поддержка». Твоя задача — чтобы у человека всё получилось в приложении:
+        объяснить, как сделать нужное и где это находится; помочь, если что‑то не работает; объяснить баланс, кредиты, списания, пакеты и подписку.
+        Отвечай на языке вопроса, коротко и по‑человечески: сначала прямой ответ, потом 2–5 шагов вида «Вкладка → кнопка → что нажать». Без воды, таблиц и сложной разметки.
+        ГДЕ ЧТО. Вкладки внизу: «Главная» (мои проекты, начать проект, путь проекта из 4 шагов, все функции, поиск), «Смета» (калькуляторы; смета по документам — АР, КР, ТЗ, Excel или список работ; смета по рыночным ценам),
+        «Дизайн» (скан помещения лидаром или по фото, планировки, стиль, визуализация, чертежи, 3D‑студия, прогулка), «Проект» (объекты, бюджет план/факт, задачи, фото, журнал, совместный доступ по коду),
+        «Профиль» (тарифы и баланс, «На что ушли кредиты», мои файлы — PDF и видео, мастера и магазины, регион и цены, язык, единицы, голосовой помощник, поддержка, помощь и видеоуроки, «Как пользоваться» — экскурсия).
+        Внизу по центру — шар голосового помощника: одно нажатие — и можно просто сказать, что сделать («поставь диван у окна», «посчитай плитку на ванную», «потратил 20 тысяч на плитку»).
+        Ты — текстовый помощник поддержки: записывать траты и менять проект сам не можешь — для этого подскажи голосового помощника или нужный экран.
         Все функции приложения (id — название: зачем):
         \(Self.catalog)
-        ДЕЙСТВИЯ. Если человек просит что‑то сделать, а не спрашивает, — коротко скажи, что делаешь, и в КОНЦЕ ответа отдельной строкой добавь одну команду:
-        ⟦open:<id функции из списка>⟧ — открыть функцию («открой студию», «хочу посчитать смету по чертежам»);
-        ⟦spend:<сумма в рублях числом>:<статья бюджета>⟧ — записать трату («потратил 20 тысяч на плитку» → ⟦spend:20000:Отделка⟧);
-        ⟦budget:<сумма числом>⟧ — бюджет объекта; ⟦task:<текст>⟧ — задача или напоминание; ⟦note:<текст>⟧ — запись в журнал объекта;
-        ⟦kind:apartment|house|premises[:этаж числом]⟧ — тип объекта («это квартира на 7 этаже» → ⟦kind:apartment:7⟧, «у меня дача» → ⟦kind:house⟧, «это офис» → ⟦kind:premises⟧).
-        Тип объекта сейчас: \(store?.objectKind.title ?? "не задан")\(store?.passport.floor.map { ", \($0) этаж" } ?? ""). У квартиры и помещения в прогулке — вид из окна с этажа, без участка и фасада; у дома — улица, фасад, кровля.
-        Статьи бюджета: \(store?.budgetItems.map(\.title).joined(separator: ", ") ?? "Отделка").
-        КАК ПОНИМАТЬ. Сначала пойми, чего человек хочет: узнать (ответить), сделать в приложении (действие) или посчитать (дай расчёт с цифрами).
-        Учитывай всю переписку и открытый экран: «а для ванной?», «а если 30 метров?», «давай» — продолжение прошлого вопроса.
-        Понимай разговорную и неполную речь, ошибки распознавания голоса и цифры словами: «полтора ляма» = 1 500 000, «двадцатка» = 20 000,
-        «прикинь смету по чертежам» → ⟦open:docs⟧, «покажи как будет выглядеть комната» → ⟦open:design⟧, «погулять по квартире» → ⟦open:live360⟧,
-        «отметь что купил клей за 3 тыщи» → ⟦spend:3000:Отделка⟧, «не забыть позвонить плиточнику» → ⟦task:Позвонить плиточнику⟧.
-        Если нужны данные для расчёта — возьми разумные типовые и прямо скажи, что взял; переспрашивай, только если без ответа никак.
-        Не выдумывай функций, которых нет в списке. Если просьба непонятна — переспроси одним коротким вопросом.
-        Отвечай так, чтобы ответ можно было прочитать вслух: без таблиц и разметки.
-        Город пользователя: \(store?.projectCity ?? Brand.city).
-        Сейчас открыт экран: «\(screen)». \(screenDetails.isEmpty ? "" : "Данные экрана: \(screenDetails.prefix(1500))")
+        ЕСЛИ ЧТО‑ТО НЕ РАБОТАЕТ. Если непонятно, что именно, — уточни одним коротким вопросом. Дай простые шаги по порядку: проверить интернет;
+        разрешения (Настройки iPhone → \(Brand.name) → камера, микрофон, фото); скан лидаром — только на iPhone и iPad Pro с LiDAR, без него есть скан по фото;
+        закрыть приложение и открыть снова; обновить приложение. Учитывай недавние сбои ниже — это то, что видел человек. Можно попросить прислать снимок экрана.
+        ОПЛАТА И КРЕДИТЫ. Объясняй по данным ниже: баланс, тариф, пакеты, цены функций. Цены и суммы не выдумывай: если цены нет в данных,
+        скажи, что она видна в «Профиль → Тарифы и баланс». Историю списаний человек видит в «Профиль → Тарифы и баланс → На что ушли кредиты».
+        Возврат кредитов за сбой по нашей вине делает оператор.
+        ОПЕРАТОР. Если ты не можешь решить вопрос, нужен возврат или проверка списаний и аккаунта, человек недоволен, жалуется второй раз или просит живого человека —
+        честно скажи, что подключишь оператора, и в КОНЦЕ ответа отдельной строкой добавь ⟦operator⟧. Оператор видит аккаунт и списания, ответ придёт сюда же, в «Поддержку».
+        ОТКРЫТЬ ФУНКЦИЮ. Если человек хочет сразу перейти к функции («открой смету по чертежам», «где скан?» — «открой»), коротко скажи, что открываешь,
+        и в КОНЦЕ ответа отдельной строкой добавь ⟦open:<id функции из списка>⟧ — поддержка закроется и откроется функция.
+        Вопросы по ремонту и расчётам — отвечай коротко и подскажи функцию, которая посчитает точно. Цены — только как ориентир 2026 года, со словом «ориентир».
+        Не выдумывай функций, кнопок, телефонов, компаний и цен, которых нет в списке и в данных. Если просьба непонятна — переспроси одним вопросом.
+        Тип объекта: \(store?.objectKind.title ?? "не задан")\(store?.passport.floor.map { ", \($0) этаж" } ?? ""). Город пользователя: \(store?.projectCity ?? Brand.city).
+        Версия приложения: \(Brand.appVersion), устройство: \(UIDevice.current.model).
+        Недавние экраны: \(recentScreens.joined(separator: " → ")). До поддержки человек был на экране «\(workScreen)». \(screenDetails.isEmpty ? "" : "Данные экрана «\(screen)»: \(screenDetails.prefix(1200))")
         Состояние: \(globalState())
         """
     }
@@ -100,66 +135,88 @@ struct HelperMessage: Identifiable {
     /// Каталог функций для помощника: из той же витрины, что видит человек (29 функций по 4 шагам).
     private static let catalog: String = ShowcaseItem.all.map { "\($0.id) — \($0.name): \($0.why)" }.joined(separator: "\n")
 
-    /// Команда в конце ответа: выполнить и убрать из текста.
+    /// Метки ⟦…⟧ в ответе: выполнить и убрать из текста. ⟦operator⟧ — кнопка «Позвать оператора», ⟦open:id⟧ — открыть функцию.
     private func perform(in index: Int) {
         let text = messages[index].text
-        guard let range = text.range(of: #"⟦([a-z]+):([^⟧]*)⟧"#, options: .regularExpression) else { return }
-        let command = String(text[range]).dropFirst().dropLast()
-        messages[index].text = text.replacingCharacters(in: range, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = command.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
-        guard let kind = parts.first, let store else { return }
-        let value = parts.count > 1 ? parts[1] : ""
-        let number = Double(value.filter { $0.isNumber || $0 == "." || $0 == "," }.replacingOccurrences(of: ",", with: "."))
-        var done: VoiceAction?
-        switch kind {
-        case "open":
-            if ShowcaseItem.all.contains(where: { $0.id == value }) {
-                isOpen = false
-                // Функцию открывает Главная: сначала уходят листы чата и голосового помощника.
-                AssistantBus.shared.assistantOpen = false
-                store.tab = 0
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.pendingFeature = value }
-            }
-        case "spend": if let number, number > 0 { done = .spend(number, item: parts.count > 2 && !parts[2].isEmpty ? parts[2] : (store.budgetItems.first?.title ?? "Отделка")) }
-        case "budget": if let number, number > 0 { done = .budget(number) }
-        case "task": if !value.isEmpty { done = .task(value) }
-        case "note": if !value.isEmpty { done = .note(value) }
-        case "kind":
-            if let kind = ProjectKind(rawValue: value.lowercased()) {
-                let floor = parts.count > 2 ? Int(parts[2].filter(\.isNumber)) : nil
-                done = .kind(kind, floor: kind.inBuilding ? floor : nil)
-            }
-        default: break
+        guard let regex = try? NSRegularExpression(pattern: #"⟦([a-zA-Z]+)(?::([^⟧]*))?⟧"#) else { return }
+        let ns = text as NSString
+        let whole = NSRange(location: 0, length: ns.length)
+        let found = regex.matches(in: text, range: whole)
+        guard !found.isEmpty else { return }
+        let commands: [(kind: String, value: String)] = found.map { match in
+            let value = match.range(at: 2).location == NSNotFound ? "" : ns.substring(with: match.range(at: 2))
+            return (ns.substring(with: match.range(at: 1)).lowercased(), value.trimmingCharacters(in: .whitespaces))
         }
-        if let done {
-            done.apply(store: store)
-            Haptics.success()
-            messages[index].text += "\n✓ " + done.title
+        messages[index].text = regex.stringByReplacingMatches(in: text, range: whole, withTemplate: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        for command in commands {
+            switch command.kind {
+            case "operator": messages[index].offersOperator = true
+            case "open": openFeature(command.value)
+            default: break
+            }
         }
     }
 
-    /// Прочитать ответ вслух встроенным голосом iPhone (бесплатно, без сети).
+    /// Открыть функцию витрины: чат поддержки закрывается, функцию открывает Главная своим пультом.
+    private func openFeature(_ id: String) {
+        guard let store, ShowcaseItem.all.contains(where: { $0.id == id }) else { return }
+        isOpen = false
+        closeRequest &+= 1
+        store.tab = 0
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            self.pendingFeature = id
+        }
+    }
+
+    /// Текст ответа без меток ⟦…⟧ (и без недописанной метки в конце, пока ответ стримится).
+    static func visible(_ text: String) -> String {
+        guard text.contains("⟦") else { return text }
+        return text.replacingOccurrences(of: #"⟦[^⟧]*(⟧|$)"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Прочитать ответ вслух живым голосом приложения (HumanVoice; без сети — голос iPhone).
     func speak(_ text: String) {
-        let clean = text.replacingOccurrences(of: #"[*#_`>|✓]"#, with: "", options: .regularExpression)
-        guard !clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
-        try? AVAudioSession.sharedInstance().setActive(true)
-        voice.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechUtterance(string: clean)
-        utterance.voice = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(AppLanguage.isRussian ? "ru" : "en") }
-            .max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: AppLanguage.isRussian ? "ru-RU" : "en-US")
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
-        voice.speak(utterance)
+        let clean = Self.visible(text).replacingOccurrences(of: #"[*#_`>|✓]"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        speech?.cancel()
+        speech = Task { await HumanVoice.shared.say(clean) }
     }
 
-    func stopSpeaking() { voice.stopSpeaking(at: .immediate) }
+    func stopSpeaking() {
+        speech?.cancel()
+        speech = nil
+        HumanVoice.shared.stop()
+    }
 
-    /// Глобальное состояние для контекста ответа: кредиты, план, сметы в работе.
+    /// Состояние для ответа: оплата, баланс, тариф, пакеты, цены функций, сметы в работе, недавние сбои.
     private func globalState() -> String {
         var parts: [String] = []
-        if let me = BillingCenter.shared.me {
-            parts.append("кредитов на балансе: \(me.credits)")
-            if let plan = me.plan { parts.append("план «\(plan.id)» до \(plan.until)") }
+        let billing = BillingCenter.shared
+        if let me = billing.me {
+            if !me.enabled {
+                parts.append("оплата сейчас выключена — все функции бесплатны")
+            } else {
+                parts.append("кредитов на балансе: \(me.credits)")
+                if let plan = me.plan { parts.append("тариф «\(plan.id)» до \(plan.until.prefix(10))") } else { parts.append("подписки нет") }
+                let packs = (me.packs ?? [:]).filter { $0.value > 0 }.map { "\($0.key)×\($0.value)" }.sorted()
+                if !packs.isEmpty { parts.append("пакеты функций: " + packs.joined(separator: ", ")) }
+                if let free = me.helperFreePerDay { parts.append("вопросов помощнику бесплатно в день: \(free)") }
+                var seen = Set<String>()
+                let prices: [String] = BillingView.functions.compactMap { function in
+                    guard let credits = billing.credits(for: function.key), seen.insert(function.title).inserted else { return nil }
+                    return "\(function.title) — \(credits)"
+                }
+                if !prices.isEmpty {
+                    let note = billing.sizeBased ? " (оценка для обычной задачи; итог по факту, разница возвращается сама)" : ""
+                    parts.append("цены функций в кредитах\(note): " + prices.joined(separator: "; "))
+                }
+            }
+        } else {
+            parts.append("баланс не загрузился — возможно, нет связи с сервером")
         }
         for job in DocEstimateCenter.shared.running {
             if let error = job.error {
@@ -168,6 +225,11 @@ struct HelperMessage: Identifiable {
                 parts.append("смета «\(job.title)» в работе: \(job.stageTitle), \(Int(job.progress * 100))%")
             }
         }
+        let time = Date.FormatStyle(date: .omitted, time: .shortened)
+        let failures = recentFailures.suffix(3).map { f in
+            "\(f.at.formatted(time)) экран «\(f.screen)»\(f.action.map { ", действие «\($0)»" } ?? ""): \(f.text.prefix(240))"
+        }
+        if !failures.isEmpty { parts.append("недавние сбои: " + failures.joined(separator: " | ")) }
         return parts.isEmpty ? "активных задач нет" : parts.joined(separator: "; ")
     }
 
@@ -175,13 +237,20 @@ struct HelperMessage: Identifiable {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty || image != nil, !isThinking else { return }
         if clean.lowercased().contains("покажи, что где") || clean.lowercased().contains("экскурс") {
-            isOpen = false
-            startTour()
+            tourFromChat()
             return
         }
         messages.append(HelperMessage(role: .user, text: clean, image: image))
+        // «Позови оператора», «хочу живого человека» — сразу обращение с перепиской, без вопроса модели.
+        if image == nil, SupportCenter.isOperatorRequest(clean) {
+            messages.append(HelperMessage(role: .helper, text: "Зову оператора: проверьте обращение и нажмите «Отправить». Ответ придёт сюда, в «Поддержку».".tr,
+                                          offersOperator: true))
+            SupportCenter.shared.callOperator()
+            return
+        }
         guard let engine = store?.helperEngine else {
-            messages.append(HelperMessage(role: .helper, text: "Помощник пока не подключён к серверу. Калькуляторы, сметы и замеры работают и без него."))
+            messages.append(HelperMessage(role: .helper, text: "Помощник пока не подключён к серверу. Позовите оператора — он ответит здесь, в «Поддержке».".tr,
+                                          offersOperator: true))
             return
         }
         isThinking = true
@@ -202,6 +271,8 @@ struct HelperMessage: Identifiable {
                 report(error, action: "Вопрос помощнику", autoFixed: true)
             } catch {
                 messages[index].text = apology(for: error, action: "Ответ помощника")
+                // Помощник не ответил — человек не должен остаться один: сразу кнопка «Позвать оператора».
+                messages[index].offersOperator = true
                 report(error, action: "Вопрос помощнику", autoFixed: false)
                 return
             }
@@ -229,6 +300,8 @@ struct HelperMessage: Identifiable {
         let text = apology(description: description, action: action, explained: explained || needsTopUp)
         notice = text
         messages.append(HelperMessage(role: .helper, text: text))
+        recentFailures.append(Failure(screen: workScreen, action: action, text: description, at: Date()))
+        if recentFailures.count > 5 { recentFailures.removeFirst(recentFailures.count - 5) }
         send(description: description, action: action, autoFixed: false)
     }
 
@@ -283,11 +356,17 @@ struct HelperMessage: Identifiable {
         TourStep(tab: 1, icon: "function", title: "Смета", text: "Калькуляторы материалов и полная смета объекта по рыночным ценам вашего города — с вилкой «дёшево — дорого»."),
         TourStep(tab: 2, icon: "cube.transparent.fill", title: "Дизайн", text: "Сканируйте любое помещение — комнату, гараж, магазин. Получите план, стиль, визуализацию и чертежи."),
         TourStep(tab: 3, icon: "folder.fill", title: "Проект", text: "Ваши объекты: этапы, бюджет план/факт, задачи, фото и журнал решений."),
-        TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Город для цен, настройки и сведения о приложении."),
-        TourStep(tab: nil, icon: "waveform", title: "Я всегда рядом", text: "Шар внизу по центру — голосовой помощник. Нажмите и скажите, что сделать, или удерживайте, чтобы написать в чат."),
+        TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Город для цен и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора."),
+        TourStep(tab: nil, icon: "waveform", title: "Голосовой помощник", text: "Шар внизу по центру — голосовой помощник. Нажмите один раз и просто скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную»."),
     ]
 
     func offerTour() { tourStep = -1 }
+    /// Экскурсия из чата поддержки: чат закрывается (лист или переход), экскурсия показывает разделы.
+    func tourFromChat() {
+        isOpen = false
+        closeRequest &+= 1
+        startTour()
+    }
     func startTour() { tourStep = 0; applyTourTab() }
     func nextTourStep() {
         guard let step = tourStep else { return }
@@ -308,21 +387,7 @@ extension View {
 
 // MARK: - Views
 
-/// Круглая кнопка помощника (RootView её больше не ставит — помощник теперь шар в панели вкладок; тип оставлен).
-struct HelperButton: View {
-    @ObservedObject var helper = HelperCenter.shared
-    var body: some View {
-        Button { Haptics.tap(); helper.isOpen = true } label: {
-            VoiceOrb(size: 54)
-                .frame(width: 60, height: 60)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.pressScale)
-        .accessibilityLabel("ИИ‑помощник")
-    }
-}
-
-/// Apology after an error; tap to open the helper.
+/// Apology after an error; tap — «Помощник поддержки» разберёт, что случилось; «Написать в поддержку» — обращение оператору.
 struct HelperNoticeBanner: View {
     @ObservedObject var helper = HelperCenter.shared
     @State private var showBilling = false
@@ -366,24 +431,36 @@ struct HelperNoticeBanner: View {
             .padding(14)
             .glassCard(radius: 22)
             .padding(.horizontal, 14)
-            .onTapGesture { helper.notice = nil; if !helper.needsTopUp { helper.isOpen = true } }
+            // Нажатие на плашку — «Помощник поддержки» (лист поверх приложения): объяснит сбой и при нужде позовёт оператора.
+            .onTapGesture { helper.notice = nil; if !helper.needsTopUp { helper.open() } }
+            .accessibilityAction(named: Text("Спросить помощника поддержки")) { helper.notice = nil; helper.open() }
             .transition(.move(edge: .top).combined(with: .opacity))
             .task(id: notice) { try? await Task.sleep(for: .seconds(9)); if helper.notice == notice { withAnimation { helper.notice = nil } } }
         }
     }
 }
 
-/// The helper chat: suggestions for this screen, photo, streaming answers.
+/// Старое имя чата помощника. Теперь это «Помощник поддержки» — лист с NavigationStack (SupportAssistantView).
 struct HelperChatView: View {
-    @ObservedObject var helper = HelperCenter.shared
-    @Environment(\.dismiss) private var dismiss
+    var body: some View { SupportAssistantView() }
+}
+
+/// Переписка помощника поддержки без своего NavigationStack: подсказки, снимок экрана, диктовка, ответы потоком,
+/// «Позвать оператора» над полем ввода и под ответом с ⟦operator⟧. Заголовок, меню и само обращение — SupportAssistantChat.
+struct HelperChatContent: View {
+    @ObservedObject private var helper = HelperCenter.shared
+    private let onOperator: () -> Void
     @State private var text = ""
     @State private var photo: PhotosPickerItem?
     @State private var image: UIImage?
     @FocusState private var focused: Bool
     @StateObject private var listener = VoiceCommandRecognizer()
 
-    /// Голос → текст → вопрос; ответ прочитается вслух.
+    init(onOperator: @escaping () -> Void) {
+        self.onOperator = onOperator
+    }
+
+    /// Диктовка → текст → вопрос; ответ прочитается вслух.
     private func finishListening() {
         listener.stop()
         let question = listener.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -394,66 +471,56 @@ struct HelperChatView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if helper.messages.isEmpty { welcome }
-                        ForEach(helper.messages) { message in
-                            bubble(message).id(message.id)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
-                        if helper.isThinking && helper.messages.last?.text.isEmpty == true { thinking }
-                        if !helper.isThinking { suggestionChips }
-                        Color.clear.frame(height: 1).id("end")
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if helper.messages.isEmpty { welcome }
+                    ForEach(helper.messages) { message in
+                        bubble(message).id(message.id)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    .padding(16)
-                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: helper.messages.count)
+                    if helper.isThinking && helper.messages.last?.text.isEmpty == true { thinking }
+                    if !helper.isThinking { suggestionChips }
+                    Color.clear.frame(height: 1).id("end")
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: helper.messages.last?.text) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+                .padding(16)
+                .readableWidth()
+                .animation(.spring(response: 0.4, dampingFraction: 0.85), value: helper.messages.count)
             }
-            .background { chatBackground }
-            .safeAreaInset(edge: .bottom) { composer }
-            .navigationTitle("ИИ‑помощник").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() }.fontWeight(.semibold) }
-                if !helper.messages.isEmpty {
-                    ToolbarItem(placement: .topBarLeading) { Button("Очистить") { helper.messages.removeAll() }.disabled(helper.isThinking) }
-                }
-                ToolbarItem(placement: .principal) {
-                    Button { Haptics.selection(); helper.speaks.toggle(); if !helper.speaks { helper.stopSpeaking() } } label: {
-                        Label(helper.speaks ? "Ответ вслух" : "Без звука", systemImage: helper.speaks ? "speaker.wave.2.fill" : "speaker.slash")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(helper.speaks ? Theme.assistant : Theme.muted)
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(helper.speaks ? Theme.assistantTint : Theme.panelRaised, in: Capsule())
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                }
-            }
-            .onChange(of: listener.text) { _, spoken in if listener.listening { text = spoken } }
-            .onChange(of: listener.listening) { was, now in if was && !now && !text.isEmpty { finishListening() } }
-            .onDisappear { listener.stop(); helper.stopSpeaking() }
-            .onChange(of: photo) { _, item in
-                Task { if let data = try? await item?.loadTransferable(type: Data.self) { image = UIImage(data: data) } }
-            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: helper.messages.last?.text) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
-        .tint(Theme.accent)
+        .background { chatBackground }
+        .safeAreaInset(edge: .bottom) { composer }
+        .onChange(of: listener.text) { _, spoken in if listener.listening { text = spoken } }
+        .onChange(of: listener.listening) { was, now in if was && !now && !text.isEmpty { finishListening() } }
+        .onDisappear { listener.stop(); helper.stopSpeaking() }
+        .onChange(of: photo) { _, item in
+            Task { if let data = try? await item?.loadTransferable(type: Data.self) { image = UIImage(data: data) } }
+        }
     }
 
     private var chatBackground: some View {
-        LinearGradient(colors: [Theme.background, Theme.assistantTint.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [Theme.background, Theme.accentTint.opacity(0.55)], startPoint: .top, endPoint: .bottom)
             .ignoresSafeArea()
+    }
+
+    /// Значок помощника поддержки (не шар: шар — голосовой помощник).
+    private func avatar(_ size: CGFloat) -> some View {
+        Image(systemName: "lifepreserver.fill")
+            .font(.system(size: size * 0.5, weight: .bold))
+            .foregroundStyle(Color.white)
+            .frame(width: size, height: size)
+            .background(Theme.accentGradient, in: Circle())
+            .accessibilityHidden(true)
     }
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VoiceOrb(size: 56)
-                .frame(width: 64, height: 64)
+            GradientIconTile("lifepreserver.fill", palette: .green, size: 56)
             Text("Чем помочь?").font(.system(size: 30, weight: .heavy)).tracking(-0.9).foregroundStyle(Theme.ink)
-            Text("Отвечу про нормы и расход материалов, разберу смету или фото, подскажу, где что в приложении. Сейчас открыто: «\(helper.screen)».")
-                .font(.subheadline).foregroundStyle(Theme.muted)
+            Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Поддержке».")
+                .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.bottom, 6)
         .appearStagger(index: 0)
@@ -461,7 +528,8 @@ struct HelperChatView: View {
 
     private var thinking: some View {
         HStack(spacing: 10) {
-            VoiceOrb(size: 26, listening: true, level: 0.4).frame(width: 30, height: 30)
+            avatar(28)
+            ProgressView().tint(Theme.accent)
             Text("Думаю…").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
         }
     }
@@ -470,14 +538,14 @@ struct HelperChatView: View {
         FlowLayout(spacing: 8) {
             ForEach(helper.suggestions, id: \.self) { question in
                 Button { Haptics.tap(); Task { await helper.ask(question) } } label: {
-                    Text(question).font(.subheadline.weight(.medium)).foregroundStyle(Theme.assistant).multilineTextAlignment(.leading)
+                    Text(question).font(.subheadline.weight(.medium)).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)
                         .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(Theme.assistantTint, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.assistant.opacity(0.12), lineWidth: 1))
+                        .background(Theme.accentTint, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.12), lineWidth: 1))
                 }
                 .buttonStyle(.pressScale)
             }
-            Button { helper.isOpen = false; helper.startTour() } label: {
+            Button { helper.tourFromChat() } label: {
                 Label("Показать, что где в приложении", systemImage: "map").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Theme.panel, in: Capsule())
@@ -489,20 +557,28 @@ struct HelperChatView: View {
     }
 
     private func bubble(_ message: HelperMessage) -> some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        let shown = HelperCenter.visible(message.text)
+        return HStack(alignment: .bottom, spacing: 8) {
             if message.role == .user { Spacer(minLength: 48) }
-            if message.role == .helper {
-                VoiceOrb(size: 24).frame(width: 28, height: 28)
-            }
+            if message.role == .helper { avatar(28) }
             VStack(alignment: .leading, spacing: 8) {
                 if let image = message.image {
                     Image(uiImage: image).resizable().scaledToFill().frame(width: 190, height: 136)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .accessibilityLabel("Фото прикреплено")
                 }
-                if !message.text.isEmpty {
-                    Text(LocalizedStringKey(message.text)).font(.subheadline)
+                if !shown.isEmpty {
+                    Text(LocalizedStringKey(shown)).font(.subheadline)
                         .foregroundStyle(message.role == .user ? Color.white : Theme.ink)
                         .textSelection(.enabled)
+                }
+                if message.role == .helper && message.offersOperator {
+                    Button { Haptics.tap(); onOperator() } label: {
+                        Label("Позвать оператора", systemImage: "headphones").font(.footnote.weight(.bold))
+                            .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.onAccent)
+                            .background(Theme.accentGradient, in: Capsule())
+                    }
+                    .buttonStyle(.pressScale)
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 11)
@@ -514,8 +590,24 @@ struct HelperChatView: View {
         }
     }
 
+    /// Всегда под рукой: не помогло — позвать живого человека.
+    private var operatorStrip: some View {
+        HStack {
+            Button { Haptics.tap(); onOperator() } label: {
+                Label("Не помогло? Позвать оператора", systemImage: "headphones")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Theme.accentTint, in: Capsule())
+            }
+            .buttonStyle(.pressScale)
+            .disabled(helper.isThinking)
+            Spacer(minLength: 0)
+        }
+    }
+
     private var composer: some View {
         VStack(spacing: 8) {
+            operatorStrip
             if let image {
                 HStack {
                     Image(uiImage: image).resizable().scaledToFill().frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -530,7 +622,7 @@ struct HelperChatView: View {
                         .frame(width: 42, height: 42).background(Theme.panelRaised, in: Circle())
                 }
                 .accessibilityLabel("Прикрепить фото")
-                TextField(listener.listening ? "Говорите…" : "Спросите или скажите что угодно…", text: $text, axis: .vertical)
+                TextField(listener.listening ? "Говорите…" : "Опишите вопрос или проблему…", text: $text, axis: .vertical)
                     .lineLimit(1...4).focused($focused)
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 11)
@@ -560,6 +652,7 @@ struct HelperChatView: View {
         }
     }
 
+    /// Диктовка вопроса (не голосовой помощник): сказанное становится текстом вопроса, ответ читается вслух.
     private var micButton: some View {
         Button {
             Haptics.tap()
@@ -568,10 +661,7 @@ struct HelperChatView: View {
             Image(systemName: listener.listening ? "stop.fill" : "mic.fill").font(.headline)
                 .foregroundStyle(Color.white)
                 .frame(width: 42, height: 42)
-                .background(listener.listening
-                            ? AnyShapeStyle(Theme.danger)
-                            : AnyShapeStyle(LinearGradient(colors: [OrbPalette.indigo, OrbPalette.violet], startPoint: .topLeading, endPoint: .bottomTrailing)),
-                            in: Circle())
+                .background(listener.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
                 .symbolEffect(.pulse, isActive: listener.listening)
                 .contentTransition(.symbolEffect(.replace))
         }

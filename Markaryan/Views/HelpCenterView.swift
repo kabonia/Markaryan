@@ -3,12 +3,14 @@ import SwiftUI
 // MARK: - Помощь: видеоуроки, помощник, пошаговые инструкции, частые вопросы, поддержка
 
 /// Центр помощи (из Профиля). Видео — те же ролики «Как это работает», что в живой витрине; инструкции — шаги
-/// функций витрины; «Попробовать» открывает функцию на Главной (HelperCenter.pendingFeature).
+/// функций витрины; «Попробовать» открывает функцию на Главной (HelperCenter.pendingFeature). «Спросить помощника» —
+/// «Помощник поддержки» (текстовый, как в «Поддержке»): здесь спрашивают, как пользоваться, а не командуют голосом.
 struct HelpCenterView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var support = SupportCenter.shared
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var query = ""
+    /// Вопрос «Помощнику поддержки» ("" — просто открыть чат).
+    @State private var askSupport: String?
     @State private var lesson: ShowcaseItem?
     @State private var showAll = false
     @State private var openFAQ: String?
@@ -52,6 +54,7 @@ struct HelpCenterView: View {
             }
         }
         .navigationDestination(isPresented: $showAll) { AllFeaturesView() }
+        .navigationDestination(item: $askSupport) { question in SupportAssistantChat(question: question.isEmpty ? nil : question) }
         .fullScreenCover(item: $lesson) { item in
             ShowcaseHowto(item: item) {
                 lesson = nil
@@ -101,7 +104,8 @@ struct HelpCenterView: View {
 
     // MARK: Помощник
 
-    private static let examples = ["Сколько плитки на санузел 4 м²?", "Как снять колонну?", "Почему выросла смета?"]
+    /// Вопросы «как в приложении…» — на них отвечает помощник поддержки (считать и командовать — голосом, шар внизу).
+    private static let examples = ["Как сделать смету по чертежам?", "Как снять колонну?", "Почему выросла смета?"]
 
     private var assistantCard: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -110,13 +114,13 @@ struct HelpCenterView: View {
                 Text("Спросить помощника").font(.title3.weight(.heavy)).tracking(-0.4)
             }
             .foregroundStyle(Color.white)
-            Text("Отвечает по вашему проекту: смета, материалы, сроки, как пользоваться.")
+            Text("Ответит сразу: как пользоваться приложением, где что найти и что делать, если что‑то не работает. Не справится — позовёт оператора.")
                 .font(.subheadline).foregroundStyle(Color.white.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
-            Button { askAssistant() } label: {
+            Button { askAssistant(nil) } label: {
                 HStack {
-                    Text(Self.examples[0].tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text("Опишите вопрос или проблему…").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                     Spacer(minLength: 8)
-                    Image(systemName: "mic.fill").font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
+                    Image(systemName: "arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
                         .frame(width: 38, height: 38).background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .padding(.leading, 16).padding(.trailing, 6).frame(height: 50)
@@ -126,8 +130,8 @@ struct HelpCenterView: View {
             .accessibilityLabel("Спросить помощника")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(Self.examples.dropFirst(), id: \.self) { text in
-                        Button { askAssistant() } label: {
+                    ForEach(Self.examples, id: \.self) { text in
+                        Button { askAssistant(text.tr) } label: {
                             Text(text.tr).font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
                                 .padding(.horizontal, 12).padding(.vertical, 8)
                                 .background(Color.white.opacity(0.16), in: Capsule())
@@ -148,15 +152,10 @@ struct HelpCenterView: View {
         .shadow(color: Theme.sky.opacity(0.3), radius: 22, y: 14)
     }
 
-    /// На iPhone профиль — лист: сначала закрываем его, потом открываем голосовой лист помощника.
-    private func askAssistant() {
+    /// «Помощник поддержки» переходом здесь же, в «Помощи» (профиль остаётся открытым); подсказка — сразу вопрос.
+    private func askAssistant(_ question: String?) {
         Haptics.tap()
-        if sizeClass == .compact && store.tab == 4 {
-            store.tab = 0
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AssistantBus.shared.assistantOpen = true }
-        } else {
-            AssistantBus.shared.assistantOpen = true
-        }
+        askSupport = question ?? ""
     }
 
     // MARK: Инструкции
@@ -437,7 +436,7 @@ struct HelpFAQ: Identifiable {
         HelpFAQ(id: "kind", question: "Квартира или дом — на что влияет?",
                 answer: "Тип объекта меняет прогулку и рендеры: у квартиры за окнами — вид с вашего этажа, без участка и фасада; у дома — улица, фасад и кровля. Поменять: Проект → Паспорт → Тип объекта, или скажите «это квартира на 7 этаже»."),
         HelpFAQ(id: "voice", question: "Как выключить ответы голосом?",
-                answer: "Профиль → «Отвечать голосом». Помощник будет отвечать только текстом."),
+                answer: "Профиль → «Голосовой помощник» → «Отвечать голосом». Ответы останутся на экране, без звука."),
         HelpFAQ(id: "paid", question: "Оплатил, но не получил результат",
                 answer: "Напишите в поддержку: менеджер видит списания и вернёт кредиты, если функция не сработала.")
     ]

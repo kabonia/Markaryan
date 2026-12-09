@@ -29,7 +29,7 @@ enum ScreenshotRoute {
         if route == "root" {
             RootView()
         } else if route == "helper" {
-            HelperChatView()
+            SupportAssistantView()
         } else if route == "tour" {
             RootView().onAppear { HelperCenter.shared.startTour() }
         } else if route == "home" {
@@ -97,8 +97,9 @@ enum ScreenshotRoute {
             WalkHouseView.any(DemoContent.villa())
         } else if route.hasPrefix("walk-house-") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
-            // «walk-house-door», «-stair», «-well», «-window», «-garden» — дом «в соснах» сразу в проверочной точке:
-            // порог под дверью, лестница до второго этажа, проём с перилами, окно, сад перед фасадом.
+            // «walk-house-door», «-stair», «-well», «-window», «-garden», «-street», «-yard», «-facade» — дом «в соснах»
+            // сразу в проверочной точке (`WalkHouse.debugPose`): порог под дверью, лестница до второго этажа, проём
+            // с перилами, окно, сад перед домом, улица от калитки, двор из угла участка, фасад.
             WalkHouseView.any(DemoContent.villa(), debugStart: String(route.dropFirst("walk-house-".count)))
         } else if route == "walk-cine" {
             // Кино‑прогулка по всему дому «в соснах» (оба этажа, проём лестницы, настоящий фасад).

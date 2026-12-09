@@ -47,7 +47,7 @@ enum WallFinishCatalog {
         .init(id: "microcement", name: "Микроцемент", kind: .stone, hex: "#C8C2B8", repeatSize: CGSize(width: 2, height: 2),
               roughness: 0.75, english: "seamless microcement walls"),
         .init(id: "marble", name: "Мрамор", kind: .stone, hex: "#ECEAE6", repeatSize: CGSize(width: 1.6, height: 1.6),
-              roughness: 0.2, english: "polished white marble walls"),
+              roughness: 0.2, english: "polished marble walls"),
     ]
 
     static func finish(_ id: String?) -> WallFinish? {

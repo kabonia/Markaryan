@@ -272,7 +272,7 @@ struct FlatnessScanView: View {
 
     var body: some View {
         ZStack {
-            FlatnessARView(camera: camera).ignoresSafeArea()
+            FlatnessARView(camera: camera).ignoresSafeArea().hidesAssistantOrb()
             // Прицел: какую часть кадра меряем.
             if result == nil {
                 RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.85), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))

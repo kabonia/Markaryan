@@ -340,3 +340,280 @@ struct PlanViewport {
         PlanPoint(x: (x - offsetX) / scale + originX, y: (y - offsetY) / scale + originY)
     }
 }
+
+// MARK: - Предмет по названию: голос и поиск
+
+extension FurnitureEditor {
+    /// Синонимы предметов: основы слов (русские — началом слова, английские — целым словом) и виды каталога.
+    static let synonymGroups: [(kinds: Set<String>, stems: [String])] = [
+        (["decor"], ["ковер", "ковр", "коврик", "палас", "дорожк", "rug", "rugs", "carpet", "mat"]),
+        (["sofa"], ["диван", "софа", "софу", "софы", "кушетк", "тахт", "sofa", "couch", "settee"]),
+        (["bed"], ["кроват", "постел", "ложе", "bed", "beds"]),
+        (["chair"], ["кресл", "armchair"]),
+        (["chair"], ["стул", "табурет", "chair", "chairs", "stool"]),
+        (["chair"], ["пуф", "банкетк", "pouf", "ottoman", "bench"]),
+        (["table", "desk"], ["стол", "столик", "столешниц", "table", "tables"]),
+        (["desk"], ["desk", "workstation"]),
+        (["storage"], ["шкаф", "гардероб", "wardrobe", "closet", "cabinet"]),
+        (["storage"], ["комод", "dresser", "drawers"]),
+        (["storage"], ["стеллаж", "полк", "этажерк", "shelf", "shelves", "bookcase", "rack"]),
+        (["storage"], ["тумб", "nightstand", "bedside"]),
+        (["tv"], ["телевиз", "телик", "тв", "tv", "television"]),
+        (["kitchen"], ["кухн", "гарнитур", "kitchen"]),
+        (["appliance"], ["холодильн", "fridge", "refrigerator"]),
+        (["appliance"], ["плит", "варочн", "stove", "cooker", "hob"]),
+        (["appliance"], ["духовк", "духов", "oven"]),
+        (["appliance"], ["посудомо", "dishwasher"]),
+        (["toilet"], ["унитаз", "toilet"]),
+        (["sink"], ["раковин", "умывальн", "мойк", "sink", "basin"]),
+        (["shower"], ["душ", "душев", "shower"]),
+        (["bathtub"], ["ванна", "ванну", "ванны", "ванной", "bathtub", "bath", "tub"]),
+        (["washer"], ["стиральн", "стиралк", "washer", "washing"]),
+        (["mirror"], ["зеркал", "mirror"]),
+        (["plant"], ["растен", "цветок", "цветы", "цветоч", "фикус", "пальм", "монстер", "plant", "plants"]),
+        (["light"], ["ламп", "люстр", "светильн", "торшер", "бра", "lamp", "light", "chandelier", "sconce"]),
+        (["stairs"], ["лестниц", "stairs", "staircase"]),
+        (["decor"], ["картин", "постер", "picture", "painting", "poster"]),
+        (["decor"], ["ваз", "vase"]),
+        (["boiler"], ["водонагрев", "бойлер", "boiler"]),
+        (["towel"], ["полотенцесуш", "towel"]),
+    ]
+
+    /// Слова, которые не помогают найти предмет: «этот», «мой», «the».
+    static let nameStopWords: Set<String> = ["этот", "эту", "это", "эта", "этого", "этой", "тот", "ту", "та", "мой", "мою", "моя", "твой", "твою", "твоя", "наш",
+                                             "нашу", "который", "которая", "the", "a", "an", "this", "that", "my", "our", "в", "на", "у", "с", "и"]
+    static let smallWords = ["маленьк", "мелк", "малый", "малая", "небольш", "компактн", "узк", "small", "little", "tiny", "narrow"]
+
+    /// Слова названия: нижний регистр, «ё» → «е», без знаков.
+    static func nameWords(_ text: String) -> [String] {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        let cleaned = String(lower.map { $0.isLetter || $0.isNumber ? $0 : " " })
+        return cleaned.split(separator: " ").map(String.init).filter { !nameStopWords.contains($0) }
+    }
+
+    /// Основа русского слова: «дивана» → «диван», «кроватью» → «кроват».
+    static func nameStem(_ word: String) -> String {
+        let ends = ["иями", "ями", "ами", "ого", "его", "ому", "ему", "ыми", "ими", "ой", "ей", "ую", "юю", "ая", "яя", "ое", "ее", "ые",
+                    "ие", "ый", "ий", "ом", "ем", "ам", "ям", "ах", "ях", "ов", "ев", "ью", "а", "я", "о", "е", "у", "ю", "ы", "и", "ь", "й"]
+        for end in ends where word.hasSuffix(end) && word.count - end.count >= 3 { return String(word.dropLast(end.count)) }
+        return word
+    }
+
+    /// Группы синонимов, к которым относится слово.
+    static func groups(of word: String) -> Set<Int> {
+        let latin = word.unicodeScalars.first.map { $0.isASCII } ?? false
+        var out = Set<Int>()
+        for (index, group) in synonymGroups.enumerated() {
+            let hit = group.stems.contains { stem in
+                let stemLatin = stem.unicodeScalars.first.map { $0.isASCII } ?? false
+                guard stemLatin == latin else { return false }
+                if latin { return word == stem || word == stem + "s" || word == stem + "es" }
+                if stem.count <= 3 { return word == stem || word.hasPrefix(stem) && word.count <= stem.count + 3 }
+                return word.hasPrefix(stem)
+            }
+            if hit { out.insert(index) }
+        }
+        return out
+    }
+
+    static func sameWord(_ a: String, _ b: String) -> Bool {
+        let x = nameStem(a), y = nameStem(b)
+        if x == y { return true }
+        return x.count >= 4 && y.count >= 4 && (x.hasPrefix(y) || y.hasPrefix(x))
+    }
+
+    /// Насколько предмет подходит под названные слова: общая группа синонимов — 3, каждое общее слово — 2,
+    /// вид каталога — 1. 0 — не он: названный предмет («диван») другого вида.
+    static func score(_ query: [String], _ item: DesignFurniture) -> Int {
+        let own = nameWords(item.name)
+        let queryGroups = query.reduce(into: Set<Int>()) { $0.formUnion(groups(of: $1)) }
+        let ownGroups = own.reduce(into: Set<Int>()) { $0.formUnion(groups(of: $1)) }
+        let kind = item.kind.lowercased()
+        let kindGroups = Set(synonymGroups.indices.filter { synonymGroups[$0].kinds.contains(kind) || synonymGroups[$0].kinds.contains(item.model) })
+        var total = 0
+        let shared = !queryGroups.isDisjoint(with: ownGroups)
+        if shared { total += 3 }
+        let words = query.filter { word in own.contains { sameWord(word, $0) } }.count
+        total += 2 * words
+        if !queryGroups.isEmpty, !queryGroups.isDisjoint(with: kindGroups) { total += 1 }
+        if query.contains(kind) || query.contains(item.model) { total += 3 }
+        // Назвали предмет («кресло»), а у этого предмета своя группа и она другая — не он, даже если совпал вид.
+        if !queryGroups.isEmpty, !ownGroups.isEmpty, !shared, words == 0 { return 0 }
+        if !queryGroups.isEmpty, ownGroups.isEmpty, words == 0, queryGroups.isDisjoint(with: kindGroups) { return 0 }
+        return total
+    }
+
+    /// Предмет по названию, как его сказали: «ковёр», «палас», «большой шкаф», «диван у окна», "sofa".
+    /// Сначала точное название, потом синонимы и основы слов; из равных — самый большой («маленький» — самый маленький).
+    static func match(_ name: String, in items: [DesignFurniture]) -> Int? {
+        let query = nameWords(name)
+        guard !query.isEmpty, !items.isEmpty else { return nil }
+        let small = query.contains { word in smallWords.contains { word.hasPrefix($0) } }
+        func area(_ i: Int) -> Double { items[i].width * items[i].depth }
+        func better(_ a: Int, than b: Int) -> Bool { small ? area(a) < area(b) : area(a) > area(b) }
+        let wanted = query.joined(separator: " ")
+        let exact = items.indices.filter { nameWords(items[$0].name).joined(separator: " ") == wanted }
+        if let first = exact.first { return exact.reduce(first) { better($1, than: $0) ? $1 : $0 } }
+        var best: (index: Int, score: Int)? = nil
+        for index in items.indices {
+            let value = score(query, items[index])
+            guard value > 0 else { continue }
+            if let current = best, value < current.score || value == current.score && !better(index, than: current.index) { continue }
+            best = (index, value)
+        }
+        return best?.index
+    }
+
+    /// Запись каталога для замены («замени стол на круглый», «поменяй диван на угловой», «на кресло»): по словам запроса;
+    /// только признак («круглый») — запись того же вида, что заменяемый предмет. Ничего похожего — nil.
+    static func catalogEntry(for query: String, replacing item: DesignFurniture? = nil) -> FurnitureCatalog.Entry? {
+        let words = nameWords(query)
+        guard !words.isEmpty else { return nil }
+        let entries = FurnitureCatalog.all.filter { entry in item.map { entry.name != $0.name } ?? true }
+        if let exact = entries.first(where: { $0.kind == query.lowercased() }) { return exact }
+        let named = words.reduce(into: Set<Int>()) { $0.formUnion(groups(of: $1)) }
+        var pool = entries
+        if named.isEmpty, let item {
+            // Только признак: среди записей того же вида (и той же группы, если она есть у предмета).
+            let own = nameWords(item.name).reduce(into: Set<Int>()) { $0.formUnion(groups(of: $1)) }
+            pool = entries.filter { entry in
+                entry.kind == item.kind || !own.isEmpty && !own.isDisjoint(with: nameWords(entry.name).reduce(into: Set<Int>()) { $0.formUnion(groups(of: $1)) })
+            }
+            let featured = pool.filter { entry in words.contains { word in nameWords(entry.name).contains { sameWord(word, $0) } } }
+            return closest(featured.isEmpty ? pool : featured, to: item)
+        }
+        let scored = pool.map { (entry: $0, score: score(words, $0.item)) }.filter { $0.score > 0 }
+        guard let top = scored.map(\.score).max() else { return nil }
+        return closest(scored.filter { $0.score == top }.map(\.entry), to: item)
+    }
+
+    /// Из равных записей — ближе к заменяемому предмету: больше общих слов в названии («обеденный стол» → «Обеденный стол
+    /// круглый», а не журнальный), потом ближе по размеру; без предмета — первая по каталогу.
+    static func closest(_ entries: [FurnitureCatalog.Entry], to item: DesignFurniture?) -> FurnitureCatalog.Entry? {
+        guard let item, entries.count > 1 else { return entries.first }
+        let own = nameWords(item.name)
+        func kinship(_ entry: FurnitureCatalog.Entry) -> Int { nameWords(entry.name).filter { word in own.contains { sameWord(word, $0) } }.count }
+        func gap(_ entry: FurnitureCatalog.Entry) -> Double {
+            abs(entry.width * entry.depth - item.width * item.depth) + abs((entry.height ?? 0) - (item.height ?? entry.height ?? 0))
+        }
+        return entries.min { a, b in
+            let ka = kinship(a), kb = kinship(b)
+            if ka != kb { return ka > kb }
+            return gap(a) < gap(b) - 1e-9
+        }
+    }
+
+    /// Куда сдвинуть предмет голосом. direction: "left"/"right" — по плану −x/+x, "forward"/"back" — куда предмет смотрит
+    /// или назад, "center" — в середину комнаты, "wall" — спиной к ближайшей стене; toward: «окно», «дверь», «стена»,
+    /// «угол» или название другого предмета из `others` (window, door, wall, corner — тоже). meters — на сколько
+    /// (nil — 0,5 м, а к цели — до неё). Стоит у стены — привязка как при перетаскивании (`move`).
+    /// nil — двигать некуда: цели нет или предмет не помещается в комнате.
+    static func moved(_ item: DesignFurniture, direction: String?, meters: Double?, toward: String?, plan: FloorPlan,
+                      others: [DesignFurniture] = []) -> DesignFurniture? {
+        let walls = PlanWalls.numbered(plan)
+        let center = PlanPoint(x: item.x, y: item.y)
+        let step = meters.flatMap { $0.isFinite && $0 > 0 ? min(20, $0) : nil }
+        let gap = LayoutRules.wallGap
+        var target: PlanPoint? = nil
+        var snap = true
+
+        func nearestWall(_ point: PlanPoint) -> WallSide? {
+            walls.min { PlanMath.distance(point, toSegment: $0.start, $0.end) < PlanMath.distance(point, toSegment: $1.start, $1.end) }
+        }
+        func againstWall(_ side: WallSide, along: Double) -> PlanPoint {
+            let half = item.width / 2 + gap
+            let position = side.length >= 2 * half ? min(max(along, half), side.length - half) : side.length / 2
+            return side.point(position, offset: item.depth / 2 + gap)
+        }
+
+        if let toward = toward?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !toward.isEmpty {
+            if toward.hasPrefix("окн") || toward.hasPrefix("окош") || toward == "window" {
+                // Под ближайшее окно, спиной к его стене.
+                let options = walls.flatMap { side in side.windows.map { (side, $0.middle) } }
+                guard let best = options.min(by: { $0.0.point($0.1).distance(to: center) < $1.0.point($1.1).distance(to: center) }) else { return nil }
+                target = againstWall(best.0, along: best.1)
+            } else if toward.hasPrefix("двер") || toward.hasPrefix("вход") || toward == "door" || toward == "entrance" {
+                // Рядом с дверью, не загораживая её: сбоку от проёма, где больше места.
+                let options = walls.flatMap { side in side.doors.map { (side, $0) } }
+                guard let best = options.min(by: { $0.0.point($0.1.middle).distance(to: center) < $1.0.point($1.1.middle).distance(to: center) }) else { return nil }
+                let side = best.0, door = best.1
+                let before = door.from, after = side.length - door.to
+                let along = after >= before ? door.to + 0.2 + item.width / 2 : door.from - 0.2 - item.width / 2
+                target = againstWall(side, along: along)
+            } else if toward.hasPrefix("стен") || toward == "wall" {
+                guard let side = nearestWall(center) else { return nil }
+                target = againstWall(side, along: side.project(center).along)
+            } else if toward.hasPrefix("угол") || toward.hasPrefix("угл") || toward == "corner" {
+                // Ближайший угол: к концу ближайшей к нему стены.
+                var best: (side: WallSide, atStart: Bool, distance: Double)? = nil
+                for side in walls {
+                    for atStart in [true, false] {
+                        let corner = atStart ? side.start : side.end
+                        let d = corner.distance(to: center)
+                        if best == nil || d < best!.distance - 1e-9 { best = (side, atStart, d) }
+                    }
+                }
+                guard let best else { return nil }
+                target = againstWall(best.side, along: best.atStart ? 0 : best.side.length)
+            } else if let index = match(toward, in: others) {
+                // Рядом с другим предметом: сбоку от него по его ширине, где помещается.
+                let other = others[index]
+                let r = other.rotation * .pi / 180
+                let axis = PlanPoint(x: cos(r), y: sin(r))
+                let distance = other.width / 2 + item.width / 2 + 0.1
+                let space = LayoutSpace(plan: plan)
+                let candidates = [1.0, -1.0].map { PlanPoint(x: other.x, y: other.y) + axis * (distance * $0) }
+                let fits = candidates.filter { point in
+                    var probe = item
+                    probe.x = point.x; probe.y = point.y; probe.rotation = other.rotation
+                    return space.isInsideWalls(probe.footprint)
+                }
+                guard let spot = (fits.isEmpty ? candidates : fits).min(by: { $0.distance(to: center) < $1.distance(to: center) }) else { return nil }
+                target = spot
+                snap = other.wall != nil
+            } else {
+                return nil
+            }
+            // «К окну на 50 см» — только на столько в ту сторону.
+            if let step, let goal = target {
+                let way = goal - center, length = way.length
+                if length > step { target = center + way * (step / length); snap = false }
+            }
+        } else if let direction = direction?.lowercased() {
+            let r = item.rotation * .pi / 180
+            let front = PlanPoint(x: -sin(r), y: cos(r))
+            let distance = step ?? 0.5
+            switch direction {
+            case "left": target = center + PlanPoint(x: -distance, y: 0)
+            case "right": target = center + PlanPoint(x: distance, y: 0)
+            case "forward": target = center + front * distance
+            case "back": target = center + front * (-distance)
+            case "center", "centre", "middle":
+                let b = plan.bounds
+                target = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
+                snap = false
+            case "wall":
+                guard let side = nearestWall(center) else { return nil }
+                target = againstWall(side, along: side.project(center).along)
+            default: return nil
+            }
+        } else if let step {
+            // Только «на 30 см» — вперёд, куда предмет смотрит.
+            let r = item.rotation * .pi / 180
+            target = center + PlanPoint(x: -sin(r), y: cos(r)) * step
+        }
+        guard let goal = target else { return nil }
+
+        // Не помещается — отступаем к исходному месту по 5 см.
+        let space = LayoutSpace(plan: plan)
+        func fits(_ candidate: DesignFurniture) -> Bool { candidate.isCeiling || space.isInsideWalls(candidate.footprint) }
+        let path = goal - center
+        let steps = max(1, Int((path.length / 0.05).rounded(.up)))
+        for k in stride(from: steps, through: 1, by: -1) {
+            let point = center + path * (Double(k) / Double(steps))
+            let candidate = move(item, to: point, walls: walls, snap: snap)
+            if fits(candidate) { return candidate }
+        }
+        return nil
+    }
+}

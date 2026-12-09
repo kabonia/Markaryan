@@ -136,6 +136,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 }
 
+/// Быстрые действия на значке: холодный запуск приносит действие в параметрах сцены, уже открытое приложение —
+/// через делегат сцены (QuickActionSceneDelegate в MarkaryanApp.swift).
+extension AppDelegate {
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let shortcut = options.shortcutItem {
+            Task { @MainActor in QuickActions.handle(shortcut) }
+        }
+        let configuration = UISceneConfiguration(name: connectingSceneSession.configuration.name, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = QuickActionSceneDelegate.self
+        return configuration
+    }
+}
+
 /// One look for the system parts: navigation bars with serif titles on the ivory page, lists on the same page,
 /// emerald segmented controls — so system screens do not look different from the app's own.
 enum AppAppearance {

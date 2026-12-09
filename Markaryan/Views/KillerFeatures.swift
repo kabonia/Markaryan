@@ -219,7 +219,7 @@ struct QuoteCheckView: View {
         guard let base = AIServerConfig.baseURL, let market = AIServerConfig.marketURL else { error = "Проверка работает через сервер приложения."; return }
         error = nil
         city = store.projectCity
-        stage = "Читаем смету…"
+        stage = "Читаем смету…".tr
         defer { stage = nil }
         let schema: [String: Any] = (try? JSONSerialization.jsonObject(with: Data(#"""
         {"type":"object","properties":{
@@ -245,7 +245,10 @@ struct QuoteCheckView: View {
             let data = try await ServerAIClient(base: base).structured(system: system, turns: turns, toolName: "quote", toolDescription: "Строки сметы подрядчика", schema: schema, maxTokens: 8000)
             let parsed = try JSONDecoder().decode(QuoteReading.self, from: data)
             guard !parsed.lines.isEmpty else { error = "Не нашли строк сметы на фото — снимите ровнее и ближе."; return }
-            stage = "Сверяем \(parsed.lines.count) позиций с рынком \(city)…"
+            let count = parsed.lines.count
+            stage = AppLanguage.isRussian
+                ? "Сверяем \(count) \(ShoppingText.plural(count, "позицию", "позиции", "позиций")) с рынком \(city)…"
+                : String(format: "Сверяем %lld позиций с рынком %@…".tr, count, city)
             let items = parsed.lines.prefix(40).map { MarketEstimateRequestItem(name: $0.name, kind: $0.kind, unit: $0.unit, quantity: $0.quantity) }
             let estimate = try await ServerAIClient(base: market).priceEstimate(city: city, items: Array(items))
             verdicts = parsed.lines.map { line in

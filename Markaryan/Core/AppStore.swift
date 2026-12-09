@@ -1,6 +1,132 @@
 import SwiftUI
 import Combine
 import UIKit
+import CryptoKit
+
+/// Резервная копия объекта — один файл «.smetapro» (JSON): объект целиком, его фото, сканы комнат и список покупок.
+/// Открывается на любом iPhone новым объектом (AppStore.importBackup); ничего существующего не перезаписывает.
+struct SmetaProBackup: Codable {
+    static let currentVersion = 1
+    static let fileExtension = "smetapro"
+    /// Тип файла объявлен в Info.plist (UTExportedTypeDeclarations).
+    static let typeIdentifier = "com.sochiart.markaryan.backup"
+    /// Сколько байт фото и сканов кладём в копию: файл больше не открылся бы на iPhone с малой памятью.
+    static let fileBudget = 150_000_000
+
+    var version: Int
+    var exportedAt: Date
+    var appVersion: String
+    var workspace: ProjectWorkspace
+    /// Фото объекта: имя файла → содержимое (в JSON — base64).
+    var photos: [String: Data]
+    /// Сканы комнат (3D‑модели): имя файла → содержимое.
+    var scans: [String: Data]
+    /// Список покупок объекта (JSON ShoppingList), если он есть.
+    var shopping: Data?
+
+    enum CodingKeys: String, CodingKey { case version, exportedAt, appVersion, workspace, photos, scans, shopping }
+
+    enum Failure: LocalizedError {
+        case notFound, damaged, newer
+        var errorDescription: String? {
+            switch self {
+            case .notFound: return "Объект не найден.".tr
+            case .damaged, .newer: return "Файл повреждён или создан более новой версией СметаПро".tr
+            }
+        }
+    }
+
+    /// Готовый файл: где лежит, сколько весит и сколько файлов не поместилось (они остаются на iPhone).
+    struct Export: Identifiable {
+        var url: URL
+        var bytes: Int
+        var skipped: Int
+        var id: String { url.path }
+    }
+
+    /// Распакованная копия: объект и новые имена записанных файлов (имя в копии → имя на этом iPhone).
+    struct Unpacked {
+        var workspace: ProjectWorkspace
+        var photos: [String: String]
+        var scans: [String: String]
+        var shopping: Data?
+    }
+
+    /// Собрать и записать файл копии (на любом потоке).
+    static func write(_ workspace: ProjectWorkspace, photoFolder: URL, scanFolder: URL) throws -> Export {
+        var budget = fileBudget
+        var skipped = 0
+        var photos: [String: Data] = [:]
+        // Новые фото — первыми: если всё не помещается, в копии остаются последние.
+        for photo in workspace.projectPhotos.sorted(by: { $0.createdAt > $1.createdAt }) {
+            guard let data = try? Data(contentsOf: photoFolder.appendingPathComponent(photo.filename)) else { continue }
+            guard data.count <= budget else { skipped += 1; continue }
+            photos[photo.filename] = data
+            budget -= data.count
+        }
+        var scans: [String: Data] = [:]
+        for plan in workspace.floorPlans {
+            guard let file = plan.modelFilename, scans[file] == nil,
+                  let data = try? Data(contentsOf: scanFolder.appendingPathComponent(file)) else { continue }
+            guard data.count <= budget else { skipped += 1; continue }
+            scans[file] = data
+            budget -= data.count
+        }
+        let shopping = try? Data(contentsOf: ShoppingListStore().url(for: workspace.id.uuidString))
+        let backup = SmetaProBackup(version: currentVersion, exportedAt: Date(), appVersion: Brand.appVersion, workspace: workspace,
+                                    photos: photos, scans: scans, shopping: shopping)
+        let data = try JSONEncoder().encode(backup)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Backup", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = workspace.displayName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let url = folder.appendingPathComponent(name + "." + fileExtension)
+        try data.write(to: url, options: .atomic)
+        return Export(url: url, bytes: data.count, skipped: skipped)
+    }
+
+    /// Прочитать файл копии и записать его фото и сканы под новыми именами (на любом потоке).
+    /// Имена из файла — только ключи: путь каждого нового файла строится заново.
+    static func unpack(_ url: URL, photoFolder: URL, scanFolder: URL) throws -> Unpacked {
+        guard let data = try? Data(contentsOf: url) else { throw Failure.damaged }
+        let backup: SmetaProBackup
+        do {
+            backup = try JSONDecoder().decode(SmetaProBackup.self, from: data)
+        } catch let failure as Failure {
+            throw failure
+        } catch {
+            throw Failure.damaged
+        }
+        var photos: [String: String] = [:]
+        for (old, content) in backup.photos {
+            let name = "project-\(UUID().uuidString).jpg"
+            if (try? content.write(to: photoFolder.appendingPathComponent(name), options: [.atomic, .completeFileProtection])) != nil { photos[old] = name }
+        }
+        var scans: [String: String] = [:]
+        for (old, content) in backup.scans {
+            let ext = (old as NSString).pathExtension.filter { $0.isLetter || $0.isNumber }
+            let name = "restored-\(UUID().uuidString)" + (ext.isEmpty ? "" : "." + ext)
+            if (try? content.write(to: scanFolder.appendingPathComponent(name), options: [.atomic, .completeFileProtection])) != nil { scans[old] = name }
+        }
+        return Unpacked(workspace: backup.workspace, photos: photos, scans: scans, shopping: backup.shopping)
+    }
+}
+
+extension SmetaProBackup {
+    /// Версия новее этой программы — понятная ошибка; повреждённые фото, сканы и список не мешают восстановить объект.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let version = (try? c.decode(Int.self, forKey: .version)) ?? 0
+        guard version >= 1 else { throw Failure.damaged }
+        guard version <= Self.currentVersion else { throw Failure.newer }
+        self.version = version
+        exportedAt = (try? c.decode(Date.self, forKey: .exportedAt)) ?? Date()
+        appVersion = (try? c.decode(String.self, forKey: .appVersion)) ?? ""
+        workspace = try c.decode(ProjectWorkspace.self, forKey: .workspace)
+        photos = (try? c.decode([String: Data].self, forKey: .photos)) ?? [:]
+        scans = (try? c.decode([String: Data].self, forKey: .scans)) ?? [:]
+        shopping = (try? c.decodeIfPresent(Data.self, forKey: .shopping)) ?? nil
+    }
+}
 
 @MainActor final class AppStore: ObservableObject {
     static let productionServerURL = "https://pastura.2-26-100-30.sslip.io"
@@ -15,9 +141,19 @@ import UIKit
     @Published var milestones: [ProjectMilestone] = ProjectMilestone.defaults { didSet { scheduleSave(milestones, key: "milestones"); persistActiveWorkspace() } }
     @Published var budgetItems: [ProjectBudgetItem] = ProjectBudgetItem.defaults { didSet { scheduleSave(budgetItems, key: "budgetItems"); persistActiveWorkspace() } }
     @Published var projectPhotos: [ProjectPhoto] = [] { didSet { scheduleSave(projectPhotos, key: "projectPhotos"); persistActiveWorkspace() } }
-    @Published var projectTasks: [ProjectTask] = [] { didSet { scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace(); TaskReminders.sync(projectTasks) } }
+    @Published var projectTasks: [ProjectTask] = [] { didSet { scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace(); syncReminders() } }
     @Published var lastInputs: [String: [String: String]] = [:] { didSet { scheduleSave(lastInputs, key: "lastInputs") } }
-    @Published var floorPlans: [FloorPlan] = [] { didSet { scheduleSave(floorPlans, key: "floorPlans"); persistActiveWorkspace(); kindDataChanged() } }
+    @Published var floorPlans: [FloorPlan] = [] {
+        didSet {
+            scheduleSave(floorPlans, key: "floorPlans")
+            if !isRestoringWorkspace { plansDirty = true }
+            persistActiveWorkspace(); kindDataChanged()
+        }
+    }
+    /// Команда открытого объекта: прораб, дизайнер, мастера, магазины, УК (хранится в ProjectWorkspace.team).
+    @Published var projectTeam: [ObjectTeamMember] = [] { didSet { persistActiveWorkspace() } }
+    /// Итог восстановления объекта из файла или ошибка резервной копии — показывает корень приложения.
+    @Published var backupNotice: String?
     /// Plan to open right after a scan or AR contour is saved.
     @Published var planToOpen: FloorPlan.ID?
     /// An apartment to show after a multi-room scan.
@@ -49,9 +185,17 @@ import UIKit
     private let locationService = LocationService()
     /// Number of meaningful results (saved calculation, PDF, sent request). Used to ask for an App Store rating at a good moment.
     @Published private(set) var meaningfulActions = UserDefaults.standard.integer(forKey: "meaningfulActions")
-    private var pendingSaves: [String: () -> Void] = [:]
+    /// Отложенные записи: ключ → кодирование и запись (выполняются на `saveQueue`, не на главном потоке).
+    private var pendingSaves: [String: () -> Bool] = [:]
     private var saveTask: Task<Void, Never>?
+    /// Одна очередь на все записи: порядок записей одного ключа сохраняется.
+    private let saveQueue = DispatchQueue(label: "smetapro.store.save", qos: .utility)
     private var isRestoringWorkspace = false
+    /// Открытый объект на момент последних отметок правок (совместный доступ): с ним сравнивается следующая отметка.
+    private var stampedWorkspace: ProjectWorkspace?
+    /// Комнаты менялись после последней отметки.
+    private var plansDirty = false
+    private var stampTask: Task<Void, Never>?
     /// Тип объекта распознался заново (данные изменились): «Похоже, это дом — …». Показывает ObjectKindAskChip.
     @Published var kindNotice: String?
     private var kindRefreshTask: Task<Void, Never>?
@@ -121,6 +265,7 @@ import UIKit
             }
         }
         migrateProjectKinds()
+        migrateWorkspaceExtras()
         Task { [weak self] in await self?.refreshAICapabilities() }
     }
 
@@ -141,9 +286,14 @@ import UIKit
     }
 
     /// Списки (комнаты, расчёты, фото…) читаются поштучно: одна испорченная запись не обнуляет весь список.
+    /// Пропущенное при чтении (и внутри объекта — комната, задача; LossyDecoding) — повод сохранить копию исходных данных.
     private static func readList<E: Decodable>(_ key: String) -> [E]? {
         guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
-        if let all = try? JSONDecoder().decode([E].self, from: data) { return all }
+        LossyDecoding.dropped = 0
+        if let all = try? JSONDecoder().decode([E].self, from: data) {
+            if LossyDecoding.dropped > 0 { backup(data, key: key, reason: nil) }
+            return all
+        }
         guard let items = try? JSONDecoder().decode([LossyItem<E>].self, from: data) else {
             backup(data, key: key, reason: nil)
             return nil
@@ -157,32 +307,79 @@ import UIKit
         init(from decoder: Decoder) throws { value = try? E(from: decoder) }
     }
 
-    /// Копия сохранённых данных, которые не удалось прочитать: Application Support/Backups/<ключ>-<время>.json.
+    /// Копия сохранённых данных, которые не удалось прочитать: Application Support/Backups/<ключ>-<хеш>.json.
+    /// Те же данные — тот же файл (не копится при каждом запуске); по ключу хранятся 5 последних копий.
     private static func backup(_ data: Data, key: String, reason: Error?) {
         guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
         let folder = base.appendingPathComponent("Backups", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        try? data.write(to: folder.appendingPathComponent("\(key)-\(stamp).json"), options: [.atomic, .completeFileProtection])
+        let hash = SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let file = folder.appendingPathComponent("\(key)-\(hash).json")
+        if !FileManager.default.fileExists(atPath: file.path) {
+            try? data.write(to: file, options: [.atomic, .completeFileProtection])
+        }
+        pruneBackups(in: folder, key: key, keep: 5)
         if let reason { print("[storage] \(key): не прочиталось (\(reason)); копия сохранена") }
     }
+
+    /// Оставить `keep` самых новых копий ключа (и старые копии с временем в имени).
+    private static func pruneBackups(in folder: URL, key: String, keep: Int) {
+        let prefix = key + "-"
+        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        let mine = files.filter { $0.lastPathComponent.hasPrefix(prefix) && $0.pathExtension == "json" }
+        guard mine.count > keep else { return }
+        func date(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+        for url in mine.sorted(by: { date($0) > date($1) }).dropFirst(keep) { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Запомнить запись: JSON собирается и пишется позже и не на главном потоке (печать в паспорте не подтормаживает).
     private func scheduleSave<T: Encodable>(_ value: T, key: String) {
-        pendingSaves[key] = { [weak self] in
-            do { UserDefaults.standard.set(try JSONEncoder().encode(value), forKey: key) }
-            catch { self?.storageError = "Не удалось сохранить изменения на устройстве." }
-        }
+        pendingSaves[key] = Self.saveJob(value, key: key)
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }
-            self?.flush()
+            self?.flush(wait: false)
         }
     }
-    /// Writes all pending changes immediately (called when the app goes to background).
-    func flush() {
-        let saves = pendingSaves
+
+    /// Кодирование и запись одного ключа — без обращения к AppStore, поэтому выполняется на любой очереди.
+    nonisolated private static func saveJob<T: Encodable>(_ value: T, key: String) -> () -> Bool {
+        let box = HouseBuildBox(value: value)
+        return {
+            guard let data = try? JSONEncoder().encode(box.value) else { return false }
+            UserDefaults.standard.set(data, forKey: key)
+            return true
+        }
+    }
+
+    /// Записать всё отложенное. `wait` (по умолчанию — уход в фон, Siri, удаление объекта) — дождаться записи:
+    /// данные уже на диске, когда iOS остановит приложение. Плановая запись после правок — без ожидания.
+    func flush(wait: Bool = true) {
+        if stampTask != nil { flushStamps() }
+        saveTask?.cancel()
+        saveTask = nil
+        let jobs = Array(pendingSaves.values)
         pendingSaves.removeAll()
-        saves.values.forEach { $0() }
+        guard !jobs.isEmpty else {
+            if wait { saveQueue.sync {} }
+            return
+        }
+        // Без вложенного `weak self` в @Sendable‑замыкании (ссылка на захваченную var — ошибка компиляции):
+        // хранилище живёт всё время работы приложения.
+        Self.run(jobs, on: saveQueue, wait: wait) { [self] in
+            Task { @MainActor in self.storageError = "Не удалось сохранить изменения на устройстве.".tr }
+        }
+    }
+
+    nonisolated private static func run(_ jobs: [() -> Bool], on queue: DispatchQueue, wait: Bool, failed: @escaping @Sendable () -> Void) {
+        let box = HouseBuildBox(value: jobs)
+        let work: @Sendable () -> Void = {
+            var ok = true
+            for job in box.value where !job() { ok = false }
+            if !ok { failed() }
+        }
+        if wait { queue.sync(execute: work) } else { queue.async(execute: work) }
     }
 
     // MARK: Multiple project workspaces
@@ -195,6 +392,7 @@ import UIKit
     func selectProject(_ id: UUID) {
         guard id != activeProjectID, let workspace = projectWorkspaces.first(where: { $0.id == id }) else { return }
         persistActiveWorkspace()
+        flushStamps()
         activeProjectID = id
         UserDefaults.standard.set(id.uuidString, forKey: "activeProjectID")
         restoreWorkspace(workspace)
@@ -209,6 +407,8 @@ import UIKit
     @discardableResult
     func createProject(name: String, address: String, kind: ProjectKind?, floor: Int?) -> UUID {
         persistActiveWorkspace()
+        // Правки прежнего объекта за последние полсекунды — отметить до переключения (совместный доступ).
+        flushStamps()
         var passport = ObjectPassport()
         passport.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Новый объект" : name.trimmingCharacters(in: .whitespacesAndNewlines)
         passport.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -226,7 +426,11 @@ import UIKit
 
     /// Текущее состояние объекта (с последними правками).
     func workspaceSnapshot(_ id: UUID) -> ProjectWorkspace? {
-        if id == activeProjectID { persistActiveWorkspace() }
+        if id == activeProjectID {
+            persistActiveWorkspace()
+            // Отметки правок — сейчас, а не через полсекунды: снимок уходит соавторам и сливается по ним.
+            flushStamps()
+        }
         return projectWorkspaces.first { $0.id == id }
     }
 
@@ -254,7 +458,11 @@ import UIKit
             projectWorkspaces.append(workspace)
         }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-        if workspace.id == activeProjectID { restoreWorkspace(workspace) }
+        // «Мой бюджет» соавтора — и в копию для Siri и Live Activity (ObjectBudget читает UserDefaults).
+        if let limit = workspace.budgetLimit { ObjectBudget.setLimit(limit, for: workspace.id) }
+        // Работы комнат соавтора — и в копию UserDefaults, которую ещё читают экраны на один выпуск (список покупок).
+        mirrorRoomWorks(workspace)
+        if workspace.id == activeProjectID { restoreWorkspace(workspace) } else { syncReminders() }
     }
 
     // MARK: Объекты по желанию: работа «без объекта», перенос в объект, удаление
@@ -302,6 +510,7 @@ import UIKit
         projectWorkspaces.removeAll { $0.id == id }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         flush()
+        syncReminders()
         BudgetActivityCenter.shared.refresh()
     }
 
@@ -315,9 +524,16 @@ import UIKit
     func moveFloorPlan(_ planID: FloorPlan.ID, to target: UUID) {
         guard target != activeProjectID, let plan = floorPlans.first(where: { $0.id == planID }),
               projectWorkspaces.contains(where: { $0.id == target }) else { return }
+        // Работы комнаты (расчёт материалов) переезжают вместе с ней: у прежнего объекта их уберёт отметка удаления.
+        let works = roomWorks(for: planID)
         floorPlans.removeAll { $0.id == planID }
         if let index = projectWorkspaces.firstIndex(where: { $0.id == target }) {
             projectWorkspaces[index].floorPlans.append(plan)
+            if let works {
+                var all = projectWorkspaces[index].roomWorks ?? [:]
+                all[planID.uuidString] = works
+                projectWorkspaces[index].roomWorks = all
+            }
         }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
     }
@@ -332,27 +548,69 @@ import UIKit
         projectPhotos = workspace.projectPhotos
         floorPlans = workspace.floorPlans
         projectTasks = workspace.tasks
+        projectTeam = workspace.team ?? []
         isRestoringWorkspace = false
+        // Отметки правок считаются от этого состояния: пришедшее с сервера или открытое — не «наши правки».
+        stampTask?.cancel()
+        stampTask = nil
+        stampedWorkspace = projectWorkspaces.first { $0.id == workspace.id } ?? workspace
+        plansDirty = false
         kindNotice = nil
         publishObjectSetting()
         scheduleKindRefresh()
     }
 
+    /// Поля открытого объекта (паспорт, комнаты, задачи, команда…) — в его рабочее место. Остальное (цены объекта,
+    /// «Мой бюджет», работы комнат, отметки совместного доступа) остаётся как было: собираем от сохранённого объекта.
     private func persistActiveWorkspace() {
         guard !isRestoringWorkspace, let activeProjectID,
               let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
-        projectWorkspaces[index] = ProjectWorkspace(
-            id: activeProjectID,
-            passport: passport,
-            checklistDone: checklistDone,
-            diary: diary,
-            milestones: milestones,
-            budgetItems: budgetItems,
-            projectPhotos: projectPhotos,
-            floorPlans: floorPlans,
-            tasks: projectTasks
-        )
+        var workspace = projectWorkspaces[index]
+        workspace.passport = passport
+        workspace.checklistDone = checklistDone
+        workspace.diary = diary
+        workspace.milestones = milestones
+        workspace.budgetItems = budgetItems
+        workspace.projectPhotos = projectPhotos
+        workspace.floorPlans = floorPlans
+        workspace.tasks = projectTasks
+        workspace.team = projectTeam.isEmpty && workspace.team == nil ? nil : projectTeam
+        projectWorkspaces[index] = workspace
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        scheduleStamps()
+    }
+
+    // MARK: Совместный доступ: отметки правок (кто и когда менял позицию, что удалили)
+
+    private func scheduleStamps() {
+        stampTask?.cancel()
+        stampTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.flushStamps()
+        }
+    }
+
+    /// Что изменилось в открытом объекте с прошлой отметки: новые и изменённые позиции получают время правки,
+    /// удалённые — «надгробие». По ним совместный доступ сливает правки без потерь (ProjectWorkspace.merged).
+    private func flushStamps() {
+        stampTask?.cancel()
+        stampTask = nil
+        guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
+        let current = projectWorkspaces[index]
+        guard let old = stampedWorkspace, old.id == activeProjectID else {
+            stampedWorkspace = current
+            plansDirty = false
+            return
+        }
+        var next = current
+        next.recordChanges(from: old, plansChanged: plansDirty)
+        plansDirty = false
+        if next.stamps != current.stamps || next.deletedIDs != current.deletedIDs || next.roomWorks != current.roomWorks {
+            projectWorkspaces[index] = next
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        }
+        stampedWorkspace = next
     }
 
     // MARK: Тип объекта: квартира, дом, помещение (Core/ProjectKind.swift)
@@ -578,12 +836,15 @@ import UIKit
         let name = passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? "Мой объект" : name
     }
-    var projectCity: String {
-        // Город для цен — выбранный регион; адрес объекта (улица, дом) городом не считается.
-        if let city = userRegion?.city.trimmingCharacters(in: .whitespacesAndNewlines), !city.isEmpty { return city }
-        let address = passport.address.trimmingCharacters(in: .whitespacesAndNewlines)
-        return address.isEmpty ? Brand.city : address
+    /// Город, который выбрал человек (регион цен); nil — не выбран. Для текста на экране: «Город не выбран» + «Выбрать».
+    var projectCityOrNil: String? {
+        guard let city = userRegion?.city.trimmingCharacters(in: .whitespacesAndNewlines), !city.isEmpty else { return nil }
+        return city
     }
+    /// Город для цен и запросов: выбранный, иначе Brand.city — только как внутренний запасной вариант, на экране
+    /// не показывать «ваш город». Адрес объекта (улица, дом) сюда не попадает никогда: он уходил бы в публичные
+    /// страницы тендеров и в запросы цен.
+    var projectCity: String { projectCityOrNil ?? Brand.city }
     var projectProgress: Double {
         milestones.isEmpty ? 0 : Double(milestones.filter(\.completed).count) / Double(milestones.count)
     }
@@ -618,13 +879,54 @@ import UIKit
 
     // MARK: Project photos
 
+    /// Фото в объект: уменьшается до 2560 px по длинной стороне и пишется не на главном потоке — снимок 24/48 Мп
+    /// больше не «замораживает» экран и не отклоняется как слишком большой. В списке фото появляется, когда файл записан.
     func addProjectPhoto(_ image: UIImage, caption: String) throws {
-        guard let data = image.jpegData(compressionQuality: 0.82) else { throw ProjectPhotoError.encoding }
-        guard data.count <= 8_000_000 else { throw ProjectPhotoError.tooLarge }
-        let id = UUID(), filename = "project-\(id.uuidString).jpg"
         let folder = try Self.projectImageFolder()
-        try data.write(to: folder.appendingPathComponent(filename), options: [.atomic, .completeFileProtection])
-        projectPhotos.insert(ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename), at: 0)
+        let id = UUID(), filename = "project-\(id.uuidString).jpg"
+        let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename)
+        let object = activeProjectID
+        let input = HouseBuildBox(value: image)
+        let url = folder.appendingPathComponent(filename)
+        Task { [weak self] in
+            let saved = await Task.detached(priority: .userInitiated) { Self.writePhoto(input.value, to: url) }.value
+            self?.photoSaved(photo, ok: saved, object: object)
+        }
+    }
+
+    /// Файл записан: фото — в тот объект, где его добавляли (даже если уже открыли другой).
+    private func photoSaved(_ photo: ProjectPhoto, ok: Bool, object: UUID?) {
+        guard ok else {
+            storageError = "Не удалось сохранить фото на iPhone. Проверьте свободное место и попробуйте ещё раз.".tr
+            return
+        }
+        if object == nil || object == activeProjectID {
+            projectPhotos.insert(photo, at: 0)
+        } else if let object, let index = projectWorkspaces.firstIndex(where: { $0.id == object }) {
+            projectWorkspaces[index].projectPhotos.insert(photo, at: 0)
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        } else if let folder = try? Self.projectImageFolder() {
+            // Объект успели удалить — файл не нужен.
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(photo.filename))
+        }
+    }
+
+    /// Уменьшить (2560 px), сжать (JPEG 0,8) и записать — на любом потоке.
+    nonisolated private static func writePhoto(_ image: UIImage, to url: URL) -> Bool {
+        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let longSide = max(pixels.width, pixels.height)
+        guard longSide > 0 else { return false }
+        var output = image
+        if longSide > 2560 {
+            let k = 2560 / longSide
+            let size = CGSize(width: max(1, (pixels.width * k).rounded()), height: max(1, (pixels.height * k).rounded()))
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = 1
+            output = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        }
+        // 8 МБ — только страховка: 2560 px в JPEG 0,8 весят 0,5–2 МБ.
+        guard let data = output.jpegData(compressionQuality: 0.8), data.count <= 8_000_000 else { return false }
+        return (try? data.write(to: url, options: [.atomic, .completeFileProtection])) != nil
     }
     func projectPhotoURL(_ photo: ProjectPhoto) -> URL? {
         guard let folder = try? Self.projectImageFolder() else { return nil }
@@ -635,10 +937,358 @@ import UIKit
         for index in offsets { if let url = projectPhotoURL(projectPhotos[index]) { try? FileManager.default.removeItem(at: url) } }
         projectPhotos.remove(atOffsets: offsets)
     }
-    private static func projectImageFolder() throws -> URL {
+    nonisolated private static func projectImageFolder() throws -> URL {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MarkaryanProjectPhotos", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
+    }
+
+    // MARK: Напоминания о задачах — всех объектов
+
+    /// Напоминания по срокам задач всех объектов (раньше — только открытого: смена объекта стирала напоминания
+    /// остальных). Когда объектов несколько, в напоминании и название объекта. Ближайшие сроки — первыми.
+    private func syncReminders() {
+        let today = Calendar.current.startOfDay(for: Date())
+        let named = objects.count > 1
+        var open: [ProjectTask] = []
+        for workspace in projectWorkspaces {
+            let isActive = workspace.id == activeProjectID
+            let tasks = isActive ? projectTasks : workspace.tasks
+            let name = isActive ? projectDisplayName : workspace.displayName
+            for task in tasks where task.status != .done {
+                guard let due = task.dueDate, due >= today else { continue }
+                var reminder = task
+                if named, workspace.id != Self.looseWorkID { reminder.title = task.title + " · " + name }
+                open.append(reminder)
+            }
+        }
+        open.sort { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+        TaskReminders.sync(open)
+    }
+
+    // MARK: Работы комнат (расчёт материалов) — в объекте
+
+    /// Работы комнаты для расчёта материалов: из объекта; ещё не перенесённые — из UserDefaults «roomWorks.<id>».
+    func roomWorks(for planID: UUID) -> RoomWorks? {
+        if let index = workspaceIndex(containingPlan: planID), let works = projectWorkspaces[index].roomWorks?[planID.uuidString] {
+            return works
+        }
+        return Self.legacyRoomWorks(planID)
+    }
+
+    /// Сохранить работы комнаты в её объект: синхронизируются с соавторами, попадают в резервную копию и удаляются
+    /// вместе с комнатой. Копия в UserDefaults — на один выпуск, для экранов, которые ещё читают старый ключ.
+    func setRoomWorks(_ works: RoomWorks?, for planID: UUID) {
+        let key = planID.uuidString
+        if let works, let data = try? JSONEncoder().encode(works) {
+            UserDefaults.standard.set(data, forKey: "roomWorks." + key)
+        } else if works == nil {
+            UserDefaults.standard.removeObject(forKey: "roomWorks." + key)
+        }
+        guard let index = workspaceIndex(containingPlan: planID), projectWorkspaces[index].roomWorks?[key] != works else { return }
+        var all = projectWorkspaces[index].roomWorks ?? [:]
+        all[key] = works
+        projectWorkspaces[index].roomWorks = all
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        if projectWorkspaces[index].id == activeProjectID { scheduleStamps() }
+    }
+
+    /// Старое место работ комнаты (до переноса в объект).
+    nonisolated static func legacyRoomWorks(_ planID: UUID) -> RoomWorks? {
+        guard let data = UserDefaults.standard.data(forKey: "roomWorks." + planID.uuidString) else { return nil }
+        return try? JSONDecoder().decode(RoomWorks.self, from: data)
+    }
+
+    /// Объект, в котором эта комната (сначала открытый).
+    private func workspaceIndex(containingPlan planID: UUID) -> Int? {
+        if let activeProjectID, floorPlans.contains(where: { $0.id == planID }) {
+            return projectWorkspaces.firstIndex { $0.id == activeProjectID }
+        }
+        return projectWorkspaces.firstIndex { $0.floorPlans.contains { $0.id == planID } }
+    }
+
+    /// Копия работ комнат в UserDefaults для новых комнат (копия объекта, восстановление из файла).
+    private func mirrorRoomWorks(_ workspace: ProjectWorkspace) {
+        for (planID, works) in workspace.roomWorks ?? [:] {
+            if let data = try? JSONEncoder().encode(works) { UserDefaults.standard.set(data, forKey: "roomWorks." + planID) }
+        }
+    }
+
+    // MARK: «Мой бюджет» объекта — в объекте (одинаковый у всех участников)
+
+    /// «Мой бюджет» объекта, ₽ (0 — не указан).
+    func budgetLimit(for id: UUID?) -> Double {
+        guard let id else { return 0 }
+        if let value = projectWorkspaces.first(where: { $0.id == id })?.budgetLimit { return value }
+        return ObjectBudget.limit(id)
+    }
+
+    /// Указать «Мой бюджет»: в объекте (уходит соавторам) и копией в UserDefaults (её читают Siri и Live Activity).
+    func setBudgetLimit(_ value: Double, for id: UUID?) {
+        guard let id, let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
+        let clean = max(0, value)
+        ObjectBudget.setLimit(clean, for: id)
+        guard projectWorkspaces[index].budgetLimit != clean else { return }
+        projectWorkspaces[index].budgetLimit = clean
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        if id == activeProjectID { scheduleStamps() }
+        BudgetActivityCenter.shared.refresh()
+    }
+
+    // MARK: Платежи по договору — в объекте (график этапов, отметки оплаты — траты бюджета)
+
+    /// График платежей открытого объекта; пусто — графика нет.
+    var paymentStages: [PaymentStage] { activeWorkspace?.paymentStages ?? [] }
+    /// Сумма договора открытого объекта, ₽ (0 — не указана).
+    var paymentContractSum: Double { activeWorkspace?.paymentContractSum ?? 0 }
+
+    /// Составить, изменить или убрать (пустой список) график платежей открытого объекта. Хранится в объекте: уходит
+    /// соавторам и в резервную копию. `contractSum` nil — сумма договора прежняя.
+    func setPaymentStages(_ stages: [PaymentStage], contractSum: Double? = nil) {
+        guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
+        let nextStages: [PaymentStage]? = stages.isEmpty ? nil : stages
+        let nextSum: Double? = stages.isEmpty ? nil : (contractSum.map { max(0, $0) } ?? projectWorkspaces[index].paymentContractSum)
+        guard projectWorkspaces[index].paymentStages != nextStages || projectWorkspaces[index].paymentContractSum != nextSum else { return }
+        projectWorkspaces[index].paymentStages = nextStages
+        projectWorkspaces[index].paymentContractSum = nextSum
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        scheduleStamps()
+    }
+
+    /// Оплачено по этапу открытого объекта, ₽; nil — этап ещё не оплачен.
+    func paymentPaid(_ stage: PaymentStage) -> Double? {
+        let id = ProjectWorkspace.paymentBudgetID(stage)
+        guard let item = budgetItems.first(where: { $0.id == id }), item.actual > 0 else { return nil }
+        return item.actual
+    }
+
+    /// Отметить оплату этапа: трата «Оплата по договору: <этап>» в «Статьях и тратах» (факт бюджета) — по ней этап
+    /// считается оплаченным. Повторная отметка меняет сумму.
+    func markPaymentPaid(_ stage: PaymentStage, amount: Double) {
+        let value = (max(0, amount) * 100).rounded() / 100
+        guard inObject, value > 0 else { return }
+        let id = ProjectWorkspace.paymentBudgetID(stage)
+        if let index = budgetItems.firstIndex(where: { $0.id == id }) {
+            if budgetItems[index].actual != value { budgetItems[index].actual = value }
+        } else {
+            budgetItems.append(ProjectBudgetItem(id: id, title: String(format: "Оплата по договору: %@".tr, stage.title.tr), actual: value))
+        }
+    }
+
+    /// Снять отметку оплаты этапа: его трата уходит из бюджета.
+    func unmarkPaymentPaid(_ stage: PaymentStage) {
+        let id = ProjectWorkspace.paymentBudgetID(stage)
+        guard budgetItems.contains(where: { $0.id == id }) else { return }
+        budgetItems.removeAll { $0.id == id }
+    }
+
+    /// Каждый запуск, пока есть что переносить: «Мой бюджет» и работы комнат из UserDefaults этого iPhone — в объекты.
+    private func migrateWorkspaceExtras() {
+        var changed = false
+        for index in projectWorkspaces.indices {
+            let id = projectWorkspaces[index].id
+            if projectWorkspaces[index].budgetLimit == nil {
+                let limit = ObjectBudget.limit(id)
+                if limit > 0 {
+                    projectWorkspaces[index].budgetLimit = limit
+                    changed = true
+                }
+            }
+            var works = projectWorkspaces[index].roomWorks ?? [:]
+            var found = false
+            for plan in projectWorkspaces[index].floorPlans where works[plan.id.uuidString] == nil {
+                if let legacy = Self.legacyRoomWorks(plan.id) {
+                    works[plan.id.uuidString] = legacy
+                    found = true
+                }
+            }
+            if found {
+                projectWorkspaces[index].roomWorks = works
+                changed = true
+            }
+        }
+        guard changed else { return }
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        // Перенос — не правка: отметки совместного доступа считаются от уже перенесённого.
+        stampedWorkspace = activeWorkspace
+    }
+
+    // MARK: Копии: комната и объект
+
+    /// Копия комнаты в том же объекте («Кухня — копия»): скан, размеры, концепции и работы. Отдельной комнатой —
+    /// на плане квартиры копия не ложится поверх оригинала. Готовые рендеры и презентации остаются у оригинала.
+    @discardableResult
+    func duplicateRoom(_ id: UUID) -> UUID? {
+        guard let index = floorPlans.firstIndex(where: { $0.id == id }) else { return nil }
+        let plan = floorPlans[index]
+        var copy = clonedPlan(plan)
+        copy.name = String(format: "%@ — копия".tr, plan.name)
+        copy.apartmentID = nil
+        copy.apartmentName = nil
+        copy.placement = nil
+        floorPlans.insert(copy, at: min(index + 1, floorPlans.count))
+        if let works = roomWorks(for: id) { setRoomWorks(works, for: copy.id) }
+        return copy.id
+    }
+
+    /// Копия объекта рядом с оригиналом, сразу открыта. «Как шаблон» — без факта трат, фото, журнала и адреса;
+    /// полная — с фото (свои файлы) и журналом. Этапы и задачи — заново (без сроков и отметок). 5 секунд — «Отменить».
+    @discardableResult
+    func duplicateObject(_ id: UUID, asTemplate: Bool) -> UUID? {
+        guard id != Self.looseWorkID, let source = workspaceSnapshot(id) else { return nil }
+        let name = String(format: "%@ — копия".tr, source.displayName)
+        let copy = source.copy(asTemplate ? .template : .full, name: name, plan: { clonedPlan($0) }, photo: { copiedPhoto($0) })
+        let position = (projectWorkspaces.firstIndex { $0.id == id } ?? projectWorkspaces.count - 1) + 1
+        projectWorkspaces.insert(copy, at: min(max(0, position), projectWorkspaces.count))
+        mirrorRoomWorks(copy)
+        if let limit = copy.budgetLimit { ObjectBudget.setLimit(limit, for: copy.id) }
+        if !asTemplate, var list = ShoppingListStore().load(id.uuidString) {
+            list.projectKey = copy.id.uuidString
+            list.title = copy.displayName
+            try? ShoppingListStore().save(list)
+        }
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        selectProject(copy.id)
+        let copyID = copy.id
+        UndoCenter.shared.offer("Объект скопирован".tr) { [weak self] in self?.discardCopy(copyID, returnTo: id) }
+        return copyID
+    }
+
+    /// «Отменить» сразу после копии: убрать копию и только её собственные файлы (фото, сканы, список покупок) и вернуться
+    /// к оригиналу. Без каскада deleteObject: рендеры 360° ищутся по геометрии комнат, а она у копии та же, что
+    /// у оригинала, — каскад стёр бы рендеры оригинала.
+    private func discardCopy(_ copyID: UUID, returnTo original: UUID) {
+        guard copyID != Self.looseWorkID, let copy = workspaceSnapshot(copyID) else { return }
+        if activeProjectID == copyID {
+            if projectWorkspaces.contains(where: { $0.id == original }) {
+                selectProject(original)
+            } else if let next = objects.first(where: { $0.id != copyID }) {
+                selectProject(next.id)
+            } else {
+                workWithoutObject()
+            }
+        }
+        if let folder = try? Self.projectImageFolder() {
+            for photo in copy.projectPhotos { try? FileManager.default.removeItem(at: folder.appendingPathComponent(photo.filename)) }
+        }
+        if let folder = try? Self.planModelFolder() {
+            for file in copy.floorPlans.compactMap(\.modelFilename) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
+        }
+        for plan in copy.floorPlans {
+            for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        for key in DataDeletion.defaultsKeys(project: copyID) { UserDefaults.standard.removeObject(forKey: key) }
+        ShoppingListStore().delete(copyID.uuidString)
+        projectWorkspaces.removeAll { $0.id == copyID }
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        flush()
+        syncReminders()
+        BudgetActivityCenter.shared.refresh()
+    }
+
+    /// Комната с новым id (и у концепций): удаление оригинала не задевает копию. Скан — в свой файл;
+    /// презентации и рендеры принадлежат оригиналу и в копию не попадают.
+    private func clonedPlan(_ plan: FloorPlan) -> FloorPlan {
+        var copy = plan
+        copy.id = UUID()
+        copy.createdAt = Date()
+        copy.proposals = plan.proposals.map { proposal in
+            var fresh = proposal
+            fresh.id = UUID()
+            fresh.presentation = nil
+            return fresh
+        }
+        copy.modelFilename = nil
+        if let file = plan.modelFilename, let folder = try? Self.planModelFolder() {
+            let ext = (file as NSString).pathExtension
+            let name = "copy-\(copy.id.uuidString)" + (ext.isEmpty ? "" : "." + ext)
+            if (try? FileManager.default.copyItem(at: folder.appendingPathComponent(file), to: folder.appendingPathComponent(name))) != nil {
+                copy.modelFilename = name
+            }
+        }
+        return copy
+    }
+
+    /// Фото объекта — своим файлом (удаление одного объекта не стирает фото другого).
+    private func copiedPhoto(_ photo: ProjectPhoto) -> ProjectPhoto? {
+        guard let folder = try? Self.projectImageFolder() else { return nil }
+        let id = UUID(), filename = "project-\(id.uuidString).jpg"
+        do {
+            try FileManager.default.copyItem(at: folder.appendingPathComponent(photo.filename), to: folder.appendingPathComponent(filename))
+        } catch { return nil }
+        return ProjectPhoto(id: id, createdAt: photo.createdAt, caption: photo.caption, filename: filename)
+    }
+
+    // MARK: Резервная копия объекта (файл .smetapro)
+
+    /// Резервная копия объекта: файл «<Объект>.smetapro» во временной папке — его сохраняют в «Файлы» или отправляют.
+    /// Сборка и запись — не на главном потоке.
+    func exportBackup(_ id: UUID) async throws -> SmetaProBackup.Export {
+        guard let workspace = workspaceSnapshot(id) else { throw SmetaProBackup.Failure.notFound }
+        let photoFolder = try Self.projectImageFolder()
+        let scanFolder = try Self.planModelFolder()
+        let input = HouseBuildBox(value: workspace)
+        let result = try await Task.detached(priority: .userInitiated) {
+            HouseBuildBox(value: try SmetaProBackup.write(input.value, photoFolder: photoFolder, scanFolder: scanFolder))
+        }.value
+        return result.value
+    }
+
+    /// Восстановить объект из файла: всегда новым объектом с новыми id (ничего не перезаписывается) и сразу открыть.
+    /// Возвращает название восстановленного объекта.
+    @discardableResult
+    func importBackup(from url: URL) async throws -> String {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let photoFolder = try Self.projectImageFolder()
+        let scanFolder = try Self.planModelFolder()
+        let unpacked = try await Task.detached(priority: .userInitiated) {
+            HouseBuildBox(value: try SmetaProBackup.unpack(url, photoFolder: photoFolder, scanFolder: scanFolder))
+        }.value.value
+        let source = unpacked.workspace
+        var restored = source.copy(.restore, name: source.passport.name, plan: { plan in
+            var copy = plan
+            copy.id = UUID()
+            copy.proposals = plan.proposals.map { proposal in
+                var fresh = proposal
+                fresh.id = UUID()
+                fresh.presentation = nil
+                return fresh
+            }
+            copy.modelFilename = plan.modelFilename.flatMap { unpacked.scans[$0] }
+            return copy
+        }, photo: { photo in
+            guard let filename = unpacked.photos[photo.filename] else { return nil }
+            return ProjectPhoto(id: UUID(), createdAt: photo.createdAt, caption: photo.caption, filename: filename)
+        })
+        if restored.passport.kind == nil { restored.passport = detectedPassport(restored) }
+        persistActiveWorkspace()
+        projectWorkspaces.append(restored)
+        mirrorRoomWorks(restored)
+        if let limit = restored.budgetLimit { ObjectBudget.setLimit(limit, for: restored.id) }
+        if let shopping = unpacked.shopping, var list = try? JSONDecoder().decode(ShoppingList.self, from: shopping) {
+            list.projectKey = restored.id.uuidString
+            try? ShoppingListStore().save(list)
+        }
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        selectProject(restored.id)
+        flush()
+        return restored.displayName
+    }
+
+    /// Файл .smetapro открыли из «Файлов», почты или мессенджера («Открыть в СметаПро»): восстановить и сообщить.
+    func restoreBackupFile(_ url: URL) async {
+        do {
+            let name = try await importBackup(from: url)
+            backupNotice = String(format: "Объект «%@» восстановлен".tr, name)
+            tab = 3
+            Haptics.success()
+        } catch {
+            backupNotice = (error as? LocalizedError)?.errorDescription ?? SmetaProBackup.Failure.damaged.localizedDescription
+            Haptics.warning()
+        }
+        // Копия, которую iOS положила во «Входящие» приложения, больше не нужна.
+        if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
     }
 
     // MARK: Server
@@ -703,6 +1353,7 @@ import UIKit
 
     /// - Parameter silent: background refresh (launch) never shows alerts; only a manual refresh reports the result.
     func refreshPriceBook(silent: Bool = false) async {
+        installPriceHooks()
         guard let region = userRegion else {
             if !silent { showRegionPicker = true }
             return
@@ -725,11 +1376,13 @@ import UIKit
             let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
             let market = try decoder.decode(PriceBook.self, from: data)
             guard !market.lines.isEmpty else { throw PriceBookError.empty }
-            // Market lines replace the base guide line by line; lines without market data stay as a marked guide.
+            // Market lines replace the base guide line by line; lines without market data stay as a marked guide
+            // (with the region coefficient: Voronezh is not priced like Moscow).
             let byCode = Dictionary(market.lines.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
-            let baseCodes = Set(PriceBook.default.lines.map(\.code))
+            let regional = Self.regionalBase(for: region)
+            let baseCodes = Set(regional.lines.map(\.code))
             var book = market
-            book.lines = PriceBook.default.lines.map { base in
+            book.lines = regional.lines.map { base in
                 guard var line = byCode[base.code] else { return base }
                 // A side without market data (e.g. only material offers were found) keeps the base guide rate.
                 let sides = line.marketData ?? []
@@ -740,23 +1393,32 @@ import UIKit
             applyPriceBook(book)
             if !silent { priceSyncMessage = "Рыночные цены: \(book.city ?? region.city), \(book.marketLineCount) из \(book.lines.count) позиций, от \(book.updatedAt.formatted(date: .abbreviated, time: .omitted))." }
         } catch {
-            // Never keep prices of another city after the city was changed.
-            if priceBook.city != nil, priceBook.city != region.city, priceBook.coverage != "nearby" { useBasePrices(for: region) }
+            // Never keep prices of another city after the city was changed; the guide follows the region coefficient.
+            if priceBook.isBase || (priceBook.city != nil && priceBook.city != region.city && priceBook.coverage != "nearby") { useBasePrices(for: region) }
             if !silent { priceSyncMessage = "Не удалось обновить цены: \(error.localizedDescription)" }
         }
     }
 
-    private func useBasePrices(for _: UserRegion) {
-        var book = PriceBook.default
-        book.coverage = "base"
-        priceBook = book
+    /// Базовый прайс (ориентир) с коэффициентом региона: работы — свой коэффициент или таблица, материалы — таблица.
+    private func useBasePrices(for region: UserRegion) {
+        priceBook = Self.regionalBase(for: region)
         lastPriceSync = .now
+        installPriceHooks()
+    }
+
+    /// Ориентир для города: Москва — как есть («base»), другие — × коэффициент региона («base-regional»).
+    static func regionalBase(for region: UserRegion?) -> PriceBook {
+        PriceBook.regional(labor: RegionPriceFactor.factor(regionName: region?.region, city: region?.city),
+                           materials: RegionPriceFactor.materials(regionName: region?.region, city: region?.city))
     }
 
     // MARK: Partner contractors (advertising)
 
-    func partners(category: String) async -> [Partner] {
-        guard userRegion != nil, let url = marketURL("/v1/partners", query: regionQuery + [URLQueryItem(name: "category", value: category)]) else { return [] }
+    /// Партнёры региона по категории; `trade` — только для этой специальности (сервер отдаёт и партнёров без списка специальностей).
+    func partners(category: String, trade: Trade? = nil) async -> [Partner] {
+        var query = regionQuery + [URLQueryItem(name: "category", value: category)]
+        if let trade { query.append(URLQueryItem(name: "trade", value: trade.rawValue)) }
+        guard userRegion != nil, let url = marketURL("/v1/partners", query: query) else { return [] }
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
         guard let result = try? await session.data(for: request), (result.1 as? HTTPURLResponse)?.statusCode == 200 else { return [] }
@@ -778,13 +1440,15 @@ import UIKit
         }.count
         priceBook = book
         lastPriceSync = .now
+        installPriceHooks()
         if changed > 0 { priceAlert = "Обновлён прайс: изменено позиций — \(changed). Пересчитайте смету." }
     }
 
     /// Lightweight connectivity check for the settings screen.
     func checkServer(_ base: String? = nil) async -> String {
         let root = (base ?? serverBase).trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard root.lowercased().hasPrefix("http"), let url = URL(string: root + "/v1/public/price-book") else { return "Адрес должен начинаться с https://" }
+        // /health есть на любом нашем сервере; /v1/public/price-book не существует и всегда давал 404.
+        guard root.lowercased().hasPrefix("http"), let url = URL(string: root + "/health") else { return "Адрес должен начинаться с https://" }
         do {
             var request = URLRequest(url: url); request.timeoutInterval = 10
             let started = Date()
@@ -890,6 +1554,12 @@ import UIKit
     func deletePlan(_ plan: FloorPlan) {
         DataDeletionCenter.purge(plan: plan, projectName: objectName(activeProjectID))
         floorPlans.removeAll { $0.id == plan.id }
+        // Работы комнаты (расчёт материалов) уходят вместе с ней.
+        if let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }),
+           projectWorkspaces[index].roomWorks?[plan.id.uuidString] != nil {
+            projectWorkspaces[index].roomWorks?[plan.id.uuidString] = nil
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        }
         DataDeletionCenter.announce()
     }
     static func planModelFolder() throws -> URL {
@@ -986,5 +1656,226 @@ import UIKit
         let payload: [String: Any] = ["name": name, "createdAt": ISO8601DateFormatter().string(from: .now), "appVersion": Brand.appVersion]
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
         Task { _ = try? await postJSON(url, body: body, timeout: 10) }
+    }
+}
+
+// MARK: - Prices (W2A)
+// Прайс работ (StudioPriceBook.swift): регион, уровень, ваши цены, черновые, электрика, сантехника, логистика,
+// окна и двери, график и проверка сметы — для открытого объекта.
+
+extension AppStore {
+    /// Цены открытого объекта: уровень, свой коэффициент, что включать в смету, логистика, график, закрытые подсказки
+    /// и цены только этого объекта (ProjectWorkspace.priceSettings). Без объекта — по умолчанию.
+    var objectPriceSettings: ObjectPriceSettings {
+        get { projectWorkspaces.first(where: { $0.id == activeProjectID })?.priceSettings ?? ObjectPriceSettings() }
+        set {
+            guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }),
+                  projectWorkspaces[index].priceSettings != newValue else { return }
+            projectWorkspaces[index].priceSettings = newValue
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+            // Отметка правки — соавторы не перезапишут новые цены объекта при слиянии.
+            scheduleStamps()
+            installPriceHooks()
+        }
+    }
+
+    /// «Цены: Воронеж, ориентир ×0,8» — чип в заголовке смет (уже переведено).
+    var priceRegionLabel: String { RegionPriceFactor.label(regionName: userRegion?.region, city: userRegion?.city) }
+
+    /// Коэффициент работ объекта: свой для объекта → свой на iPhone → таблица региона (1 — Москва).
+    var objectLaborFactor: Double { objectPriceSettings.laborFactor(regionName: userRegion?.region, city: userRegion?.city) }
+
+    /// Ваши цены работ: «Мой прайс» на этом iPhone и поверх — цены этого объекта.
+    var workPriceOverrides: [String: WorkPriceOverride] {
+        var map = WorkPriceOverrides.all
+        for item in objectPriceSettings.overrides ?? [] { map[item.code] = item }
+        return map
+    }
+
+    /// Цена работы за единицу с источником («ваша цена», «рынок города», «ориентир») — для прайса и строк смет.
+    func workPrice(_ code: String) -> WorksPriceBook.Resolved {
+        WorksPriceBook.price(code, tier: objectPriceSettings.tier ?? .standard, factor: objectLaborFactor, overrides: workPriceOverrides)
+    }
+
+    /// Параметры живой сметы студии для открытого объекта: уровень, регион, ваши цены, черновые работы, электрика
+    /// и сантехника по точкам, подъём и вывоз мусора. `settings` — посчитать с другими настройками (сравнение, превью).
+    func studioEstimateOptions(_ settings: ObjectPriceSettings? = nil) -> StudioEstimate.Options {
+        var inputs = priceInputs()
+        if let settings { inputs.settings = settings }
+        return Self.studioOptions(inputs.settings, region: inputs.region, city: inputs.city, floor: inputs.floor, works: inputs.works)
+    }
+
+    /// Что смете нужно от открытого объекта (только значения — их можно читать из хуков StudioPriceBook).
+    private func priceInputs() -> (settings: ObjectPriceSettings, region: String?, city: String?, floor: Int?, works: [String: RoomWorks]) {
+        (objectPriceSettings, userRegion?.region, userRegion?.city, passport.floor,
+         projectWorkspaces.first(where: { $0.id == activeProjectID })?.roomWorks ?? [:])
+    }
+
+    nonisolated static func studioOptions(_ settings: ObjectPriceSettings, region: String?, city: String?, floor: Int?,
+                                          works: [String: RoomWorks]) -> StudioEstimate.Options {
+        func saved(_ plan: FloorPlan) -> RoomWorks? { works[plan.id.uuidString] ?? legacyRoomWorks(plan.id) }
+        let itemized = settings.electricItemized == true
+        return StudioEstimate.Options(settings: settings, regionName: region, city: city, floor: floor, overrides: WorkPriceOverrides.all,
+                                      roomWorks: { saved($0) },
+                                      electrics: { plan, proposal in
+                                          ElectricPlanner.workQuantities(plan: plan, proposal: proposal, room: RoomKind.detect(plan: plan, proposal: proposal),
+                                                                         itemized: itemized, pointsOverride: saved(plan)?.electricPointsOverride)
+                                      })
+    }
+
+    /// Ставит цены приложения в чистые расчёты: рынок города для работ (WorksPriceBook.market) и для окон и дверей
+    /// (StudioPriceBook.openingMarket) — только стороны строк с рыночными данными не старше 45 дней; и параметры
+    /// живой сметы открытого объекта для `StudioEstimate.make(_:)` без параметров. Вызывается при обновлении прайса.
+    func installPriceHooks() {
+        let book = priceBook
+        let fresh = !book.isBase && book.coverage != "import" && Date().timeIntervalSince(book.updatedAt) < 45 * 86_400
+        var labor: [String: Double] = [:]
+        var openings: [String: StudioPriceBook.Price] = [:]
+        if fresh {
+            for line in book.lines {
+                let sides = line.marketData ?? []
+                if sides.contains("labor"), line.laborRate > 0 { labor[line.code] = line.laborRate }
+                if line.scopes.contains("openings"), !sides.isEmpty {
+                    openings[line.code] = StudioPriceBook.Price(material: sides.contains("material") ? line.materialRate : 0,
+                                                                labor: sides.contains("labor") ? line.laborRate : 0)
+                }
+            }
+        }
+        let codes = WorksPriceBook.marketCodes
+        WorksPriceBook.market = labor.isEmpty ? nil : { code in labor[codes[code] ?? code] }
+        StudioPriceBook.openingMarket = openings.isEmpty ? nil : { code in openings[code] }
+        StudioEstimate.defaultOptionsProvider = { [weak self] in
+            // Смета строится и в фоне (PDF): там — без настроек объекта, как раньше.
+            guard Thread.isMainThread, let self else { return nil }
+            let inputs = MainActor.assumeIsolated { self.priceInputs() }
+            return AppStore.studioOptions(inputs.settings, region: inputs.region, city: inputs.city, floor: inputs.floor, works: inputs.works)
+        }
+    }
+
+    /// Свой коэффициент работ на этом iPhone (0,5–1,5; nil — по таблице региона): базовый прайс пересчитывается сразу.
+    func setRegionPriceOverride(_ value: Double?) {
+        RegionPriceFactor.userOverride = value
+        if priceBook.isBase { priceBook = Self.regionalBase(for: userRegion) } else { objectWillChange.send() }
+        installPriceHooks()
+    }
+
+    /// Своя цена работы: в «Мой прайс» (все объекты) или только для этого объекта. Обе цены nil — убрать свою цену.
+    func setWorkPrice(_ item: WorkPriceOverride, objectOnly: Bool = false) {
+        if objectOnly {
+            var settings = objectPriceSettings
+            var list = (settings.overrides ?? []).filter { $0.code != item.code }
+            if item.labor != nil || item.material != nil {
+                var stamped = item
+                stamped.updatedAt = .now
+                list.append(stamped)
+            }
+            settings.overrides = list.isEmpty ? nil : list
+            objectPriceSettings = settings
+        } else {
+            WorkPriceOverrides.set(item)
+            objectWillChange.send()
+            installPriceHooks()
+        }
+    }
+
+    /// «Мой прайс» из файла CSV (Excel, Numbers): цены найденных работ и новые свои работы. Возвращает (цен, новых работ).
+    @discardableResult
+    func importWorkPrices(_ text: String) -> (prices: Int, added: Int) {
+        let result = WorksPriceCSV.apply(WorksPriceCSV.importRows(WorksPriceCSV.parse(text)))
+        objectWillChange.send()
+        installPriceHooks()
+        return result
+    }
+
+    /// «Мой прайс» в CSV: ваши цены и ориентир × регион для остального.
+    func exportWorkPricesCSV() -> String {
+        WorksPriceCSV.export(overrides: workPriceOverrides, factor: objectLaborFactor)
+    }
+
+    /// Поле «Цена работы» калькулятора: ваша цена → рынок города → ориентир × регион × уровень; nil — работы нет в прайсе.
+    func calculatorLaborPrice(_ kind: CalculationKind) -> Double? {
+        guard let code = kind.laborCode else { return nil }
+        let value = workPrice(code).value
+        return value > 0 ? value : nil
+    }
+
+    /// График работ по смете: бригада, начало и субботы — из настроек объекта, день мастера × коэффициент региона.
+    func workSchedule(_ estimate: StudioEstimate) -> WorkSchedule {
+        let settings = objectPriceSettings
+        return WorkSchedule.make(estimate, crewSize: settings.crew, start: settings.startDate ?? Date(), workSaturdays: settings.workSaturdays ?? false,
+                                 dayRate: (WorkSchedule.moscowDayRate * objectLaborFactor).rounded())
+    }
+
+    /// Эконом / Стандарт / Премиум для комнат открытого объекта.
+    func compareTiers(_ rooms: [(plan: FloorPlan, proposal: DesignProposal?)]) -> [TierSummary] {
+        StudioEstimate.compareTiers(rooms, options: studioEstimateOptions(), crewSize: objectPriceSettings.crew)
+    }
+
+    /// «Выбрать этот вариант»: уровень объекта.
+    func chooseTier(_ tier: WorkTier?) {
+        var settings = objectPriceSettings
+        settings.tier = tier
+        objectPriceSettings = settings
+    }
+
+    /// Проверка сметы: забытые работы (закрытые «Не нужно» не показываются).
+    func estimateHints(_ rooms: [(plan: FloorPlan, proposal: DesignProposal?)], estimate: StudioEstimate, sockets: [UUID: Int] = [:]) -> [EstimateHint] {
+        EstimateLint.check(rooms: rooms, estimate: estimate, settings: objectPriceSettings, roomWorks: { self.roomWorks(for: $0.id) }, sockets: sockets)
+    }
+
+    /// «Добавить»: включить работу в комнате и в смете объекта (черновые, электрика, логистика).
+    func applyEstimateHint(_ hint: EstimateHint) {
+        guard let fix = hint.fix else { return }
+        switch fix {
+        case .waterproofing(let id), .puttyForPaint(let id), .primer(let id), .selfLeveling(let id):
+            let plan = floorPlans.first { $0.id == id }
+            var works = roomWorks(for: id) ?? RoomWorks.suggested(for: RoomKind.detect(plan: plan, proposal: nil))
+            EstimateLint.apply(fix, to: &works)
+            setRoomWorks(works, for: id)
+        case .electrics, .logistics, .rough, .openings:
+            break
+        }
+        var settings = objectPriceSettings
+        EstimateLint.apply(fix, to: &settings)
+        objectPriceSettings = settings
+        installPriceHooks()
+    }
+
+    /// «Не нужно»: подсказка больше не показывается на этом объекте.
+    func dismissEstimateHint(_ hint: EstimateHint) {
+        var settings = objectPriceSettings
+        EstimateLint.dismiss(hint, in: &settings)
+        objectPriceSettings = settings
+    }
+
+    /// Перенести живую смету в бюджет объекта: суммы по этапам — плановые суммы статей (у дома и помещения — их статьи).
+    /// Возвращает число статей.
+    @discardableResult
+    func applyStudioEstimateToBudget(_ estimate: StudioEstimate) -> Int {
+        let kind = objectKind
+        let sections = EstimateBreakdown.make(estimate, plans: floorPlans).budgetSections
+        return applyEstimateToBudget(sections.map { (title: Self.budgetTitle($0.title, kind: kind), amount: $0.amount) })
+    }
+
+    /// Статья бюджета для этапа ремонта: у квартиры — как есть, у дома и помещения — их статьи (ProjectKind.budgetTitles).
+    nonisolated static func budgetTitle(_ stage: String, kind: ProjectKind) -> String {
+        switch kind {
+        case .apartment:
+            return stage
+        case .house:
+            switch stage {
+            case "Электрика", "Сантехника": return "Инженерия"
+            case "Двери и окна": return "Коробка"
+            case "Доставка и вывоз мусора": return "Доставка и техника"
+            default: return "Отделка"
+            }
+        case .premises:
+            switch stage {
+            case "Электрика": return "Электрика и слаботочка"
+            case "Двери и окна": return "Отделка"
+            case "Мебель и техника": return "Вывеска и оборудование"
+            default: return stage
+            }
+        }
     }
 }

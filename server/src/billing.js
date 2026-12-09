@@ -18,6 +18,12 @@ export const HELPER_FREE_PER_DAY = Number(process.env.BILLING_HELPER_FREE || 20)
  */
 export const FREE_PER_DAY = { helper: HELPER_FREE_PER_DAY };
 /**
+ * Чья бесплатная квота дня: голосовой помощник (assistant) — это тот же помощник, только голосом и с действиями в
+ * приложении, поэтому он тратит общую с помощником квоту (BILLING_HELPER_FREE в день на всё вместе), а не свою.
+ */
+export const FREE_POOL = { assistant: 'helper' };
+const freeKind = (kind) => FREE_POOL[kind] ?? kind;
+/**
  * Подарочные кредиты — только подлинному приложению на настоящем iPhone (App Attest: скриптом их не набрать), не больше
  * WELCOME_PER_IP новых установок с одного адреса за 30 дней и не больше дневного лимита на всех (дальше — на следующий день).
  */
@@ -62,6 +68,7 @@ export const creditsFor = (usd) => Math.max(0, Math.ceil((Number(usd) || 0) * RU
  */
 export const PRICES = {
   helper: 1,          // помощник после HELPER_FREE_PER_DAY бесплатных (0,05 ₽; меньше 1 кредита нельзя)
+  assistant: 1,       // голосовой помощник: как помощник (общая бесплатная квота дня, потом 1 кредит; ≈ 0,1–0,5 ₽)
   chat: 2,            // вопрос сильной модели: 6 ₽ → 20 ₽, +233 % (1 кредит — уже +67 %, ниже правила)
   material: 1,        // «свой материал»: 2,5 ₽ → 10 ₽, +300 % (меньше 1 кредита нельзя)
   priceEstimate25: 7, // цены по рынку со ссылками: лист до 25 строк ≈ 27 ₽ → 70 ₽, +159 %
@@ -270,14 +277,15 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
   if (overdrawn(acc)) {
     throw new ApiError(402, 'Функции ИИ для этого аккаунта приостановлены: расходы превысили оплату (например, после возврата денег за покупку). Напишите в поддержку — разберёмся.');
   }
-  if (FREE_PER_DAY[kind]) {
+  const pool = freeKind(kind);
+  if (FREE_PER_DAY[pool]) {
     // Бесплатная квота на сегодня (помощник, «Улучшить до 4K», примерка) — пока не кончился и общий лимит суток.
     const date = new Date().toISOString().slice(0, 10);
     if (acc.freeDay !== date) { acc.freeDay = date; acc.freeUsed = {}; }
     acc.freeUsed ||= {};
     const day = today(s);
-    if ((acc.freeUsed[kind] || 0) < FREE_PER_DAY[kind] && day.freeCalls < FREE_CALLS_PER_DAY) {
-      acc.freeUsed[kind] = (acc.freeUsed[kind] || 0) + 1;
+    if ((acc.freeUsed[pool] || 0) < FREE_PER_DAY[pool] && day.freeCalls < FREE_CALLS_PER_DAY) {
+      acc.freeUsed[pool] = (acc.freeUsed[pool] || 0) + 1;
       day.freeCalls += 1;
       remember(acc, { kind, used: {}, free: true, op, ref });
       log({ installId, type: 'free', kind, credits: 0, ...what });
@@ -467,7 +475,7 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
     log({ installId, type: 'pack-refund', kind, used: last.used, balance: acc.credits, ...tag });
   }
   // Бесплатная попытка из дневной квоты не сгорает, если функция не сработала (её расход — наш, он ограничен).
-  if (last?.free && acc.freeUsed?.[kind] > 0) acc.freeUsed[kind] -= 1;
+  if (last?.free && acc.freeUsed?.[freeKind(kind)] > 0) acc.freeUsed[freeKind(kind)] -= 1;
   const keep = last?.free ? 0 : creditsFor(costUsd);
   const back = Math.max(0, (amount || 0) - keep);
   // Платили пакетом, а ИИ успел потратить больше, чем стоили кредиты вызова, — разница кредитами, если они есть.
@@ -600,7 +608,7 @@ export function history(installId, limit = 5) {
 
 /** Названия функций в истории (приложение показывает свои переводы по `kind`, это — запасной вариант). */
 export const KIND_TITLES = {
-  helper: 'Помощник', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
+  helper: 'Помощник', assistant: 'Голосовой помощник', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
   imageEdit: 'Фото‑рендер', image: 'Картинка по описанию', json: 'Дизайн‑концепция', smeta: 'Смета по документам',
   houseRoof: 'Крыша по фото', houseScan: '3D‑обмер дома', photo3d: 'Фото‑3D скан', walk: 'Кино‑прогулка',
   enhance: 'Улучшение до 4K', finish: 'Примерка отделки',
@@ -708,16 +716,18 @@ export function groupOperations(entries, { now = Date.now() } = {}) {
   return rows;
 }
 
-/** Помощник — одной строкой за день (десятки вопросов не прячут рендеры и сметы). */
+/** Помощник и голосовой помощник — каждый одной строкой за день (десятки вопросов не прячут рендеры и сметы). */
+const MERGED_DAILY = new Set(['helper', 'assistant']);
 function mergeHelper(rows) {
   const out = [], days = new Map();
   for (const row of rows) {
-    if (row.type !== 'spend' || row.kind !== 'helper' || row.status === 'running') { out.push(row); continue; }
+    if (row.type !== 'spend' || !MERGED_DAILY.has(row.kind) || row.status === 'running') { out.push(row); continue; }
     const day = row.at.slice(0, 10);
-    const merged = days.get(day);
+    const key = `${row.kind}-${day}`;
+    const merged = days.get(key);
     if (!merged) {
-      const first = { ...row, id: `helper-${day}`, count: 1, lastAt: row.at };
-      days.set(day, first); out.push(first);
+      const first = { ...row, id: key, count: 1, lastAt: row.at };
+      days.set(key, first); out.push(first);
       continue;
     }
     // Строки идут от новых к старым: время строки дня — самый ранний вопрос (так страницы не делят день на две строки).
@@ -785,8 +795,8 @@ export function compensate(installId, credits, ref) {
 
 // ---------- подарок разработчикам ----------
 /**
- * Разовый подарок разработчикам и тестировщикам: DEV_GIFT_CREDITS кредитов (500) один раз на установку за каждую раздачу
- * DEV_GIFT_REF («dev-500-1»; новая метка — новая раздача). Учёт как у компенсации поддержки (баланс + freeRub),
+ * Разовый подарок разработчикам и тестировщикам: DEV_GIFT_CREDITS кредитов (1000) один раз на установку за каждую раздачу
+ * DEV_GIFT_REF («testers-1000-2026-12»; новая метка — новая раздача: прежние получатели получают снова). Учёт как у компенсации поддержки (баланс + freeRub),
  * в журнале — тип 'dev'. Проверка и запись — синхронно, в одном такте: два одновременных запроса не дадут дважды.
  * Кому:
  * - номер установки или номер аккаунта (SP‑XXXX‑XXXX, виден в приложении) из DEV_INSTALL_IDS — всегда, без лимитов;
@@ -794,7 +804,7 @@ export function compensate(installId, credits, ref) {
  *   AppTransaction среды Sandbox нашего приложения (payments.testflightProof) у запроса с сессией App Attest.
  *   Заголовку X-App-Channel не верим: его переписывает любой прокси. Одна AppTransaction (proof.id — Apple ID
  *   тестировщика) — один подарок за раздачу, сколько бы установок её ни прислали; не больше DEV_GIFT_PER_IP (5)
- *   с одного адреса и DEV_GIFT_MAX (50) на раздачу.
+ *   с одного адреса и DEV_GIFT_MAX (200) на раздачу.
  * DEV_GIFT: off — выключено; list (по умолчанию) — только по списку; on — список и TestFlight.
  */
 export const devGiftMode = () => {
@@ -807,8 +817,8 @@ const envInt = (name, fallback, max) => Math.max(0, Math.min(max, Math.floor(Num
 export function devGift(installId, { proof = null, ip = '' } = {}) {
   const mode = devGiftMode();
   if (mode === 'off' || !installId) return 0;
-  const n = envInt('DEV_GIFT_CREDITS', 500, 5000);
-  const ref = String(process.env.DEV_GIFT_REF || 'dev-500-1').trim() || 'dev-500-1';
+  const n = envInt('DEV_GIFT_CREDITS', 1000, 5000);
+  const ref = String(process.env.DEV_GIFT_REF || 'testers-1000-2026-12').trim() || 'testers-1000-2026-12';
   if (!n) return 0;
   const s = load();
   const acc = account(installId);
@@ -821,7 +831,7 @@ export function devGift(installId, { proof = null, ip = '' } = {}) {
   const round = (s.devGift[ref] ||= { count: 0, ips: {}, ids: {} });
   if (tester) {
     if (round.ids[tester.id]) return 0; // эта AppTransaction уже получила подарок — другой установкой
-    if (round.count >= envInt('DEV_GIFT_MAX', 50, 100_000)) return 0;
+    if (round.count >= envInt('DEV_GIFT_MAX', 200, 100_000)) return 0;
     if (ip && (round.ips[ip] || 0) >= envInt('DEV_GIFT_PER_IP', 5, 1000)) return 0;
     round.ids[tester.id] = installId;
     round.count += 1;

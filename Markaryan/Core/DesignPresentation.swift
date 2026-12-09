@@ -140,11 +140,15 @@ enum DesignPresentationPDF {
                 header("Обмерный план", "Существующее положение · размеры в мм")
                 image(measured, in: CGRect(x: margin, y: 80, width: 540, height: page.height - 124), fill: false, radius: 0)
                 var statY: CGFloat = 92
-                let stats = [("Площадь", "\(CalculationEngine.format((content.plan.area * 100).rounded() / 100)) м²"), ("Периметр", "\(CalculationEngine.format((content.plan.perimeter * 100).rounded() / 100)) м"), ("Высота потолка", "\(CalculationEngine.format((content.plan.ceilingHeight * 100).rounded() / 100)) м"), ("Площадь стен за вычетом проёмов", "\(CalculationEngine.format((content.plan.netWallArea * 10).rounded() / 10)) м²"), ("Окна / двери", "\(content.plan.windows.count) / \(content.plan.doors.count)")]
+                let stats = [("Площадь", "\(CalculationEngine.format((content.plan.area * 100).rounded() / 100)) м²"), ("Периметр", "\(CalculationEngine.format((content.plan.perimeter * 100).rounded() / 100)) м"), ("Высота потолка", "\(CalculationEngine.format((content.plan.ceilingHeight * 100).rounded() / 100)) м"), ("Площадь стен за вычетом проёмов", "\(CalculationEngine.format((content.plan.netWallArea * 10).rounded() / 10)) м²"), ("Окна / двери", "\(content.plan.windows.count) / \(content.plan.doorLeaves.count)")]
                 for (label, value) in stats {
                     text(label.uppercased(), CGRect(x: 600, y: statY, width: 206, height: 12), .systemFont(ofSize: 7.5, weight: .bold), muted)
                     text(value, CGRect(x: 600, y: statY + 12, width: 206, height: 22), .systemFont(ofSize: 16, weight: .bold))
                     statY += 46
+                }
+                // Выбранные типы окон и дверей — одной строкой: «Окна: ПВХ · 2‑кам. · Г+П/О · Двери: Межкомнатная · Экошпон».
+                if let types = Self.openingTypes(content.plan) {
+                    statY += text(types, CGRect(x: 600, y: statY, width: 206, height: 60), .systemFont(ofSize: 9, weight: .semibold), ink, lineSpacing: 2) + 10
                 }
                 text("Размеры — по лидар‑скану, мм. Перед заказом мебели и сантехники проверьте ключевые размеры рулеткой.", CGRect(x: 600, y: statY + 4, width: 206, height: 60), .systemFont(ofSize: 8), muted, lineSpacing: 2)
                 footer()
@@ -241,6 +245,19 @@ enum DesignPresentationPDF {
 
         }
         return url
+    }
+
+    /// «Окна: ПВХ · 2‑кам. · Г+П/О · Двери: Межкомнатная · Экошпон» — только выбранные типы; ничего не выбрано — nil.
+    static func openingTypes(_ plan: FloorPlan) -> String? {
+        func unique(_ labels: [String]) -> String {
+            labels.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "; ")
+        }
+        let windows = unique(plan.windows.compactMap { $0.window.map { OpeningLabels.window($0) } })
+        let doors = unique(plan.doorLeaves.compactMap { $0.door.map { OpeningLabels.door($0) } })
+        var parts: [String] = []
+        if !windows.isEmpty { parts.append("Окна: " + windows) }
+        if !doors.isEmpty { parts.append("Двери: " + doors) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 

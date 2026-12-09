@@ -62,8 +62,20 @@ enum StudioPriceBook {
         return item.kind
     }
 
-    /// Предмет, ₽ (до сотен); своя 3D‑модель из файла — 0 (цены нет).
+    /// Цена выбранного товара (₽ за штуку), если пользователь её указал («Я выбрал товар»); nil — ориентир каталога.
+    static func chosenPrice(_ item: DesignFurniture) -> Double? {
+        guard let price = item.product?.price, price.isFinite, price > 0 else { return nil }
+        return price
+    }
+
+    /// Подпись цены предмета для экранов (`.tr`): «цена товара» — выбранный товар, иначе «ориентир».
+    static func furniturePriceLabel(_ item: DesignFurniture) -> String {
+        chosenPrice(item) != nil ? "цена товара" : WorksPriceBook.Source.guide.title
+    }
+
+    /// Предмет, ₽: цена выбранного товара как есть; иначе ориентир (до сотен); своя 3D‑модель из файла без товара — 0 (цены нет).
     static func furniture(_ item: DesignFurniture) -> Double {
+        if let chosen = chosenPrice(item) { return chosen }
         if item.asset != nil { return 0 }
         let kind = priceKind(item)
         let base: Double
@@ -106,16 +118,25 @@ struct StudioEstimate: Equatable {
         var id: String
         var roomID: UUID
         var room: String
-        /// Ключи: "Полы", "Стены", "Потолок", "Плинтус", "Мебель" (`.tr` — в экранах).
+        /// Ключи: "Демонтаж", "Черновые работы", "Электрика", "Сантехника", "Полы", "Стены", "Потолок", "Плинтус",
+        /// "Окна", "Двери", "Мебель", "Доставка и вывоз мусора", "Свои работы" (`.tr` — в экранах; порядок — `groupOrder`).
         var group: String
         var title: String
         var quantity: Double
-        /// "м²", "м", "шт."
+        /// "м²", "м", "шт.", "пог. м", "точка", "компл.", "т", "мешок", "рейс"
         var unit: String
         var material: Double
         var labor: Double
         var furniture: Double
+        /// Код работы в прайсе работ (`WorksPriceBook`): по нему ваша цена и график; nil — мебель, окно или дверь целиком.
+        var code: String? = nil
+        /// Этап ремонта; nil — по группе (`workStage`).
+        var stage: WorkStage? = nil
+        /// Откуда цена работы: ваша, рынок города или ориентир; nil — ориентир студии.
+        var source: WorksPriceBook.Source? = nil
         var total: Double { material + labor + furniture }
+        /// Этап для итогов и бюджета: свой или по группе.
+        var workStage: WorkStage { stage ?? WorkStage.forGroup(group) }
     }
 
     var lines: [Line] = []
@@ -129,31 +150,192 @@ struct StudioEstimate: Equatable {
     /// Запас на подрезку: пол и стены +10 % материала.
     static let waste = 1.1
 
-    static func make(_ rooms: [(plan: FloorPlan, proposal: DesignProposal?)]) -> StudioEstimate {
+    /// Строки на весь объект (щит, коллектор, подъём и вывоз мусора, уборка) — не в комнате.
+    static let objectRoomID = UUID(uuidString: "00000000-0000-4000-8000-00000000E57A")!
+    static let objectRoomName = "Весь объект"
+
+    /// Порядок групп: по ходу ремонта, мебель и логистика — в конце.
+    static let groupOrder = ["Демонтаж", "Черновые работы", "Электрика", "Сантехника", "Полы", "Стены", "Потолок", "Плинтус",
+                             "Окна", "Двери", "Мебель", "Доставка и вывоз мусора", "Свои работы"]
+
+    /// Что ещё, кроме отделки и мебели по дизайну, идёт в смету. Всё по умолчанию — как раньше, плюс окна и двери
+    /// с выбранным типом (без типа строк нет — итог старых проектов не меняется).
+    struct Options {
+        /// Уровень: работы ×0,8 / ×1 / ×1,35, материалы классом ниже или выше. nil — как в дизайне.
+        var tier: WorkTier? = nil
+        /// Коэффициент региона для работ и для материалов (`RegionPriceFactor`; 1 — Москва).
+        var laborFactor: Double = 1
+        var materialsFactor: Double = 1
+        /// Ваши цены по кодам работ (`WorkPriceOverrides.all` и цены объекта).
+        var overrides: [String: WorkPriceOverride] = [:]
+        /// Окна и двери с выбранным типом (каталог проёмов, дверь между комнатами — один раз).
+        var openings = true
+        /// Демонтаж и черновые работы по RoomWorks комнаты (нет сохранённых — типовые по виду комнаты).
+        var rough = false
+        /// Сохранённые работы комнаты (расчёт материалов); nil — типовые.
+        var roomWorks: ((FloorPlan) -> RoomWorks?)? = nil
+        /// Электрика по точкам: объёмы работ комнаты (`ElectricPlanner.workQuantities`); nil — без электрики.
+        var electrics: ((FloorPlan, DesignProposal?) -> [WorkQuantity])? = nil
+        /// Сантехника по точкам — по сантехнике дизайна.
+        var plumbing = false
+        /// Подъём материалов и вывоз мусора; nil — без логистики.
+        var logistics: LogisticsSettings? = nil
+
+        init(tier: WorkTier? = nil, laborFactor: Double = 1, materialsFactor: Double = 1, overrides: [String: WorkPriceOverride] = [:],
+             openings: Bool = true, rough: Bool = false, roomWorks: ((FloorPlan) -> RoomWorks?)? = nil,
+             electrics: ((FloorPlan, DesignProposal?) -> [WorkQuantity])? = nil, plumbing: Bool = false, logistics: LogisticsSettings? = nil) {
+            self.tier = tier
+            self.laborFactor = laborFactor.isFinite && laborFactor > 0 ? laborFactor : 1
+            self.materialsFactor = materialsFactor.isFinite && materialsFactor > 0 ? materialsFactor : 1
+            self.overrides = overrides
+            self.openings = openings
+            self.rough = rough
+            self.roomWorks = roomWorks
+            self.electrics = electrics
+            self.plumbing = plumbing
+            self.logistics = logistics
+        }
+
+        /// Настройки объекта → параметры сметы: уровень, коэффициент (свой или региона), ваши цены, что включать.
+        /// `electrics` даёт приложение (ElectricPlanner есть не во всех сборках тестов).
+        init(settings: ObjectPriceSettings, regionName: String?, city: String?, floor: Int?, overrides: [String: WorkPriceOverride] = [:],
+             roomWorks: ((FloorPlan) -> RoomWorks?)? = nil, electrics: ((FloorPlan, DesignProposal?) -> [WorkQuantity])? = nil) {
+            var merged = overrides
+            for item in settings.overrides ?? [] { merged[item.code] = item }
+            self.init(tier: settings.tier, laborFactor: settings.laborFactor(regionName: regionName, city: city),
+                      materialsFactor: RegionPriceFactor.materials(regionName: regionName, city: city), overrides: merged, openings: true,
+                      rough: settings.includeRough ?? false, roomWorks: roomWorks,
+                      electrics: settings.includeElectrics == true ? electrics : nil, plumbing: settings.includePlumbing ?? false,
+                      logistics: settings.includeLogistics == true ? settings.logisticsSettings(floor: floor) : nil)
+        }
+    }
+
+    /// Параметры по умолчанию для `make(_:)` без параметров (экран студии): даёт приложение по настройкам открытого
+    /// объекта (AppStore.installPriceHooks). nil — как раньше (тесты, демо).
+    static var defaultOptionsProvider: (() -> Options?)? = nil
+    static var defaultOptions: Options? {
+        get { defaultOptionsProvider?() }
+        set {
+            if let value = newValue { defaultOptionsProvider = { value } } else { defaultOptionsProvider = nil }
+        }
+    }
+
+    static func make(_ rooms: [(plan: FloorPlan, proposal: DesignProposal?)], options: Options? = nil) -> StudioEstimate {
+        let o = options ?? defaultOptions ?? Options()
+        let pricer = WorkPricer(tier: o.tier, laborFactor: o.laborFactor, materialsFactor: o.materialsFactor, overrides: o.overrides)
         var lines: [Line] = []
+        var electricRooms = 0
+        var wetRooms = 0
+        var materialsKg = 0.0, debrisKg = 0.0, floorArea = 0.0
         for (plan, proposal) in rooms {
+            let id = plan.id, name = plan.name
+            let roomKind = RoomKind.detect(plan: plan, proposal: proposal)
+            let works: RoomWorks? = o.rough || o.logistics != nil ? (o.roomWorks?(plan) ?? RoomWorks.suggested(for: roomKind)) : nil
+            if o.rough, let works {
+                for (index, q) in works.workQuantities(plan, scope: .rough).enumerated() {
+                    if let line = pricer.line(q, id: "\(id)-r\(index)-\(q.code)", roomID: id, room: name) { lines.append(line) }
+                }
+            }
+            if let electrics = o.electrics {
+                let quantities = electrics(plan, proposal)
+                if !quantities.isEmpty { electricRooms += 1 }
+                for (index, q) in quantities.enumerated() {
+                    if let line = pricer.line(q, id: "\(id)-e\(index)-\(q.code)", roomID: id, room: name) { lines.append(line) }
+                }
+            }
+            if o.logistics != nil {
+                floorArea += plan.netFloorArea
+                if let works {
+                    materialsKg += RoomMaterials.weightKg(RoomMaterials.calculate(plan, works: works))
+                    debrisKg += works.debrisKg(plan)
+                } else {
+                    materialsKg += plan.netFloorArea * 25
+                }
+            }
             guard let proposal else { continue }
             let s = RoomMaterials.surfaces(plan)
-            let id = plan.id, name = plan.name
             let floor = StudioPriceBook.floor(proposal.floor.pattern.isEmpty ? nil : proposal.floor.pattern)
-            lines.append(Line(id: "\(id)-floor", roomID: id, room: name, group: "Полы", title: proposal.floor.material.isEmpty ? "Пол" : proposal.floor.material,
-                              quantity: s.floor, unit: "м²", material: s.floor * waste * floor.material, labor: s.floor * floor.labor, furniture: 0))
+            lines.append(pricer.finish(id: "\(id)-floor", roomID: id, room: name, group: "Полы", title: proposal.floor.material.isEmpty ? "Пол" : proposal.floor.material,
+                                       quantity: s.floor, unit: "м²", price: floor, waste: waste, code: StudioPriceBook.floorCode(proposal.floor.pattern)))
             let walls = StudioPriceBook.walls(pattern: proposal.walls.pattern)
-            lines.append(Line(id: "\(id)-walls", roomID: id, room: name, group: "Стены", title: proposal.walls.material.isEmpty ? "Стены" : proposal.walls.material,
-                              quantity: s.wallsNet, unit: "м²", material: s.wallsNet * waste * walls.material, labor: s.wallsNet * walls.labor, furniture: 0))
-            let ceiling = StudioPriceBook.ceiling
-            lines.append(Line(id: "\(id)-ceiling", roomID: id, room: name, group: "Потолок", title: proposal.ceiling.material.isEmpty ? "Потолок" : proposal.ceiling.material,
-                              quantity: s.ceiling, unit: "м²", material: s.ceiling * ceiling.material, labor: s.ceiling * ceiling.labor, furniture: 0))
+            lines.append(pricer.finish(id: "\(id)-walls", roomID: id, room: name, group: "Стены", title: proposal.walls.material.isEmpty ? "Стены" : proposal.walls.material,
+                                       quantity: s.wallsNet, unit: "м²", price: walls, waste: waste, code: StudioPriceBook.wallsCode(proposal.walls.pattern)))
+            lines.append(pricer.finish(id: "\(id)-ceiling", roomID: id, room: name, group: "Потолок", title: proposal.ceiling.material.isEmpty ? "Потолок" : proposal.ceiling.material,
+                                       quantity: s.ceiling, unit: "м²", price: StudioPriceBook.ceiling, waste: 1, code: "finish.ceiling.paint"))
             let run = max(0, s.perimeter - s.doorsWidth)
-            let skirting = StudioPriceBook.skirting
-            lines.append(Line(id: "\(id)-skirting", roomID: id, room: name, group: "Плинтус", title: "Плинтус",
-                              quantity: run, unit: "м", material: run * skirting.material, labor: run * skirting.labor, furniture: 0))
+            lines.append(pricer.finish(id: "\(id)-skirting", roomID: id, room: name, group: "Плинтус", title: "Плинтус",
+                                       quantity: run, unit: "м", price: StudioPriceBook.skirting, waste: 1, code: "finish.skirting"))
             for (index, item) in proposal.furniture.enumerated() {
+                // Выбранный товар — по его цене (без уровня отделки), как «ваша цена»; остальное — ориентир × уровень.
+                let chosen = StudioPriceBook.chosenPrice(item)
                 lines.append(Line(id: "\(id)-f\(index)", roomID: id, room: name, group: "Мебель", title: item.name,
-                                  quantity: 1, unit: "шт.", material: 0, labor: 0, furniture: StudioPriceBook.furniture(item)))
+                                  quantity: 1, unit: "шт.", material: 0, labor: 0, furniture: chosen ?? StudioPriceBook.furniture(item) * (o.tier?.materialFactor ?? 1),
+                                  source: chosen != nil ? .user : nil))
+            }
+            if o.plumbing {
+                let quantities = PlumbingPlanner.workQuantities(for: proposal.furniture, pointsOverride: works?.plumbingPoints)
+                if !quantities.isEmpty { wetRooms += 1 }
+                for (index, q) in quantities.enumerated() {
+                    if let line = pricer.line(q, id: "\(id)-p\(index)-\(q.code)", roomID: id, room: name) { lines.append(line) }
+                }
             }
         }
+        if o.openings { lines += openingLines(rooms.map(\.plan), options: o) }
+        // На весь объект: щит — если есть электрика, коллектор — если есть сантехника, подъём и мусор, уборка.
+        var objectWork: [WorkQuantity] = []
+        if electricRooms > 0 { objectWork.append(WorkQuantity(code: "el.panel", quantity: 1, basis: "щит на объект")) }
+        if wetRooms > 0 { objectWork.append(WorkQuantity(code: "pl.collector", quantity: 1, basis: "один на объект")) }
+        if let logistics = o.logistics {
+            let estimate = LogisticsEstimate.make(materialsKg: materialsKg, debrisKg: debrisKg, area: floorArea, settings: logistics)
+            objectWork += estimate.quantities(settings: logistics)
+        }
+        for (index, q) in objectWork.enumerated() {
+            if let line = pricer.line(q, id: "object-\(index)-\(q.code)", roomID: objectRoomID, room: objectRoomName) { lines.append(line) }
+        }
         return StudioEstimate(lines: lines)
+    }
+
+    /// Окна и двери с выбранным типом: одна строка на проём («ОК‑1 · ПВХ (металлопластик) · 1300×1400»), материалы —
+    /// изделие и комплектация, работа — монтаж. Дверь между двумя комнатами — один раз (тип той стороны, где он выбран).
+    static func openingLines(_ plans: [FloorPlan], options o: Options) -> [Line] {
+        var skip = Set<OpeningTwins.Place>()
+        var thickness: [OpeningTwins.Place: Double] = [:]
+        for match in OpeningTwins.matches(in: plans) {
+            let first = plans[match.first.plan].segments[match.first.segment]
+            let second = plans[match.second.plan].segments[match.second.segment]
+            let firstTyped = first.window != nil || first.door != nil
+            let secondTyped = second.window != nil || second.door != nil
+            skip.insert(firstTyped || !secondTyped ? match.second : match.first)
+            if let wall = match.thickness { thickness[match.first] = wall; thickness[match.second] = wall }
+        }
+        var lines: [Line] = []
+        var windowNumber = 0, doorNumber = 0
+        for (p, plan) in plans.enumerated() {
+            for (index, segment) in plan.segments.enumerated() where segment.kind == .window || segment.kind == .door {
+                let place = OpeningTwins.Place(plan: p, segment: index)
+                guard !skip.contains(place) else { continue }
+                let isWindow = segment.kind == .window
+                if isWindow { windowNumber += 1 } else { doorNumber += 1 }
+                let priced = StudioPriceBook.openingLines(for: segment, wallThickness: thickness[place] ?? 0, factor: o.laborFactor,
+                                                          materialsFactor: o.materialsFactor, overrides: o.overrides)
+                guard !priced.lines.isEmpty else { continue }
+                let material = priced.lines.reduce(0) { $0 + $1.material }
+                let labor = priced.lines.reduce(0) { $0 + $1.labor }
+                let width = Int((segment.length * 100).rounded()) * 10, height = Int((segment.height * 100).rounded()) * 10
+                let title: String
+                if let window = segment.window, isWindow {
+                    title = "ОК‑\(windowNumber) · \(window.profile.title) · \(width)×\(height)"
+                } else if let door = segment.door {
+                    let mark = door.kind == .entrance ? "ДВх" : (door.kind == .balcony ? "ДБ" : "Д")
+                    title = "\(mark)‑\(doorNumber) · \(door.material.title) · \(width)"
+                } else {
+                    continue
+                }
+                lines.append(Line(id: "\(plan.id)-o-\(segment.id)", roomID: plan.id, room: plan.name, group: isWindow ? "Окна" : "Двери", title: title,
+                                  quantity: 1, unit: "шт.", material: material, labor: labor, furniture: 0, code: nil, stage: .windowsDoors, source: priced.source))
+            }
+        }
+        return lines
     }
 
     /// Суммы по комнатам — в порядке комнат.
@@ -167,12 +349,56 @@ struct StudioEstimate: Equatable {
         return order.compactMap { id in sums[id].map { (roomID: id, name: $0.0, total: $0.1) } }
     }
 
-    /// Суммы по видам работ: полы, стены, потолок, плинтус, мебель.
+    /// Суммы по видам работ — в порядке `groupOrder` (демонтаж, черновые, электрика, сантехника, полы, стены, потолок,
+    /// плинтус, окна, двери, мебель, логистика); пустые группы пропускаются.
     func byGroup() -> [(group: String, total: Double)] {
-        ["Полы", "Стены", "Потолок", "Плинтус", "Мебель"].compactMap { group in
+        let known = Self.groupOrder
+        let extra = lines.map(\.group).filter { !known.contains($0) }
+        var seen = Set<String>()
+        return (known + extra).compactMap { group in
+            guard seen.insert(group).inserted else { return nil }
             let sum = lines.filter { $0.group == group }.reduce(0) { $0 + $1.total }
             return sum > 0 ? (group: group, total: sum) : nil
         }
+    }
+
+    /// Группа строки работы по коду: шпаклёвка — «Стены», потолки — «Потолок», откосы — «Окна», остальное — по этапу.
+    static func group(for rate: WorkRate) -> String {
+        if rate.id.hasPrefix("finish.putty") || rate.id.hasPrefix("finish.paint") || rate.id.hasPrefix("finish.wallpaper") || rate.id.hasPrefix("finish.tile.wall") { return "Стены" }
+        if rate.id.hasPrefix("finish.ceiling") || rate.id.hasPrefix("rough.ceiling") { return "Потолок" }
+        if rate.id.hasPrefix("finish.skirting") { return "Плинтус" }
+        if rate.id.hasPrefix("finish.panels") || rate.id.hasPrefix("finish.glassfiber") { return "Стены" }
+        if rate.id.hasPrefix("finish.tile") || rate.id.hasPrefix("finish.laminate") || rate.id.hasPrefix("finish.vinyl") || rate.id.hasPrefix("finish.parquet")
+            || rate.id.hasPrefix("finish.microcement") || rate.id.hasPrefix("finish.grout") { return "Полы" }
+        if rate.id.hasPrefix("door.") { return "Двери" }
+        return rate.stage.group
+    }
+}
+
+/// Цена строки работы: ваша цена → рынок города → ориентир × регион × уровень; материалы — ориентир × регион × класс.
+struct WorkPricer {
+    var tier: WorkTier?
+    var laborFactor: Double
+    var materialsFactor: Double
+    var overrides: [String: WorkPriceOverride]
+
+    func line(_ q: WorkQuantity, id: String, roomID: UUID, room: String) -> StudioEstimate.Line? {
+        guard let rate = WorksPriceBook.rate(q.code), q.quantity > 0 else { return nil }
+        let labor = WorksPriceBook.price(q.code, tier: tier ?? .standard, factor: laborFactor, overrides: overrides)
+        let materialRate = overrides[q.code]?.material ?? (rate.material ?? 0) * materialsFactor * (tier?.materialFactor ?? 1)
+        return StudioEstimate.Line(id: id, roomID: roomID, room: room, group: StudioEstimate.group(for: rate), title: rate.title, quantity: q.quantity, unit: rate.unit,
+                                   material: q.quantity * materialRate, labor: q.quantity * labor.value, furniture: 0, code: q.code, stage: rate.stage, source: labor.source)
+    }
+
+    /// Отделка по дизайну: цены студии (как раньше) × регион × уровень; ваша цена по коду работы заменяет ставку.
+    func finish(id: String, roomID: UUID, room: String, group: String, title: String, quantity: Double, unit: String,
+                price: StudioPriceBook.Price, waste: Double, code: String) -> StudioEstimate.Line {
+        let own = overrides[code]
+        let laborRate = own?.labor ?? price.labor * laborFactor * (tier?.laborFactor ?? 1)
+        let materialRate = own?.material ?? price.material * materialsFactor * (tier?.materialFactor ?? 1)
+        let source: WorksPriceBook.Source? = own?.labor != nil ? .user : nil
+        return StudioEstimate.Line(id: id, roomID: roomID, room: room, group: group, title: title, quantity: quantity, unit: unit,
+                                   material: quantity * waste * materialRate, labor: quantity * laborRate, furniture: 0, code: code, stage: .finish, source: source)
     }
 }
 
@@ -257,5 +483,1277 @@ enum StudioMatch {
             if let hit = names.first(where: { entry in parts.contains { entry.name.lowercased().contains($0) } }) { return hit.id }
         }
         return nil
+    }
+}
+
+// MARK: - Прайс работ: уровни, регион, этапы, ставки, ваши цены (W2A)
+// Чистый Foundation (собирается в тестах Studio, DemoVilla, HouseStack, Capture, HouseAssembly). Строки — русские ключи:
+// экраны показывают их через `.tr`; готовые фразы с числами (`RegionPriceFactor.label`) переводятся здесь (`PriceText`).
+
+/// Перевод ключа без `.tr` (L10n.swift не входит в тестовые сборки): Localizable.xcstrings, иначе сам ключ.
+enum PriceText {
+    static func tr(_ key: String) -> String { Bundle.main.localizedString(forKey: key, value: key, table: nil) }
+    /// «0,8» — коэффициент по‑русски (локаль приложения).
+    static func factor(_ value: Double) -> String { CalculationEngine.format((value * 100).rounded() / 100) }
+}
+
+/// Уровень ремонта: работы ×0,8 / ×1 / ×1,35 (бригада попроще — опытнее), материалы классом ниже или выше.
+enum WorkTier: String, Codable, CaseIterable, Identifiable {
+    case economy, standard, premium
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .economy: return "Эконом"
+        case .standard: return "Стандарт"
+        case .premium: return "Премиум"
+        }
+    }
+    var laborFactor: Double {
+        switch self {
+        case .economy: return 0.8
+        case .standard: return 1
+        case .premium: return 1.35
+        }
+    }
+    /// Материалы и мебель относительно выбранных в дизайне: эконом ≈ −25 %, премиум ≈ +60 %.
+    var materialFactor: Double {
+        switch self {
+        case .economy: return 0.75
+        case .standard: return 1
+        case .premium: return 1.6
+        }
+    }
+    /// Чем отличаются варианты (ориентир 2026).
+    var summary: String {
+        switch self {
+        case .economy: return "Ламинат 32 класса, обои или покраска, отечественная плитка, механизмы розеток 200–300 ₽"
+        case .standard: return "Ламинат 33–34 класса или кварцвинил, покраска по Q3, керамогранит, механизмы 400–900 ₽"
+        case .premium: return "Инженерная доска или паркет, декоративная штукатурка, крупный формат, механизмы от 1 500 ₽"
+        }
+    }
+    /// Неизвестное значение из новой версии — «Стандарт».
+    init(from decoder: Decoder) throws { self = Self(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .standard }
+}
+
+/// Региональный коэффициент к московскому ориентиру (ориентир, январь 2026): работы в регионах дешевле, материалы
+/// отличаются меньше (сети держат почти единые цены, дальние регионы добавляют логистику). Та же таблица — на сервере
+/// (server/src/house-catalog.js, CITY_FACTORS), чтобы телефон и сервер считали одинаково.
+enum RegionPriceFactor {
+    struct Pair: Codable, Hashable {
+        var labor: Double
+        var materials: Double
+    }
+
+    /// Город → (работы, материалы). Москва — 1,0; Петербург 0,95; Сочи и Краснодар 0,85; города‑миллионники 0,8; Север дороже.
+    static let cities: [(name: String, labor: Double, materials: Double)] = [
+        ("москва", 1.0, 1.0), ("санкт-петербург", 0.95, 1.0), ("сочи", 0.85, 1.0), ("краснодар", 0.85, 1.0),
+        ("новосибирск", 0.8, 1.0), ("екатеринбург", 0.8, 1.0), ("казань", 0.8, 1.0), ("нижний новгород", 0.8, 1.0),
+        ("челябинск", 0.8, 1.0), ("красноярск", 0.8, 1.0), ("самара", 0.8, 1.0), ("уфа", 0.8, 1.0), ("ростов-на-дону", 0.8, 1.0),
+        ("омск", 0.8, 1.0), ("воронеж", 0.8, 1.0), ("пермь", 0.8, 1.0), ("волгоград", 0.8, 1.0), ("тюмень", 0.8, 1.0),
+        ("калининград", 0.8, 1.0), ("симферополь", 0.8, 1.05), ("севастополь", 0.8, 1.05),
+        ("владивосток", 0.85, 1.1), ("хабаровск", 0.8, 1.1),
+        ("мурманск", 1.0, 1.15), ("архангельск", 0.85, 1.1), ("сургут", 1.05, 1.15), ("ханты-мансийск", 1.05, 1.15), ("нижневартовск", 1.05, 1.15),
+        ("новый уренгой", 1.2, 1.25), ("салехард", 1.2, 1.25), ("норильск", 1.2, 1.25), ("якутск", 1.1, 1.25), ("магадан", 1.15, 1.25),
+        ("петропавловск-камчатский", 1.15, 1.25), ("южно-сахалинск", 1.1, 1.2), ("анадырь", 1.2, 1.3),
+    ]
+    /// Слово в названии региона → коэффициент (если города нет в таблице).
+    static let regions: [(word: String, labor: Double, materials: Double)] = [
+        ("московская", 0.9, 1.0), ("ленинградская", 0.85, 1.0), ("краснодарский", 0.75, 1.0),
+        ("ханты-мансийский", 1.05, 1.15), ("ямало-ненецкий", 1.2, 1.25), ("саха", 1.1, 1.25), ("якутия", 1.1, 1.25), ("камчатский", 1.15, 1.25),
+        ("магаданская", 1.15, 1.25), ("сахалинская", 1.1, 1.2), ("чукотский", 1.2, 1.3), ("мурманская", 1.0, 1.15),
+        ("приморский", 0.75, 1.1), ("хабаровский", 0.75, 1.1),
+    ]
+    /// Остальные города: работы 0,7, материалы как в Москве.
+    static let other = Pair(labor: 0.7, materials: 1.0)
+    static let moscow = Pair(labor: 1, materials: 1)
+    /// Свой коэффициент работ на этом iPhone (Регион → «Свой коэффициент»), 0,5–1,5; nil — по таблице.
+    static let overrideKey = "regionPriceFactor.override"
+
+    static func key(_ text: String?) -> String {
+        var s = (text ?? "").lowercased().replacingOccurrences(of: "ё", with: "е")
+        for dash in ["\u{2010}", "\u{2011}", "\u{2012}", "\u{2013}", "\u{2014}", "\u{2015}"] { s = s.replacingOccurrences(of: dash, with: "-") }
+        s = s.split(whereSeparator: { $0 == " " || $0 == "\u{00a0}" }).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        for prefix in ["г. ", "г.", "город "] where s.hasPrefix(prefix) { s = String(s.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces) }
+        return s
+    }
+
+    /// Коэффициенты по таблице: город, потом регион; ничего не известно — Москва (ориентир без поправки).
+    static func pair(regionName: String?, city: String?) -> Pair {
+        let c = key(city), r = key(regionName)
+        if c.isEmpty && r.isEmpty { return moscow }
+        if let hit = cities.first(where: { $0.name == c }) { return Pair(labor: hit.labor, materials: hit.materials) }
+        if !r.isEmpty {
+            if let hit = cities.first(where: { $0.name == r }) { return Pair(labor: hit.labor, materials: hit.materials) }
+            if let hit = regions.first(where: { r.contains($0.word) }) { return Pair(labor: hit.labor, materials: hit.materials) }
+        }
+        return other
+    }
+
+    /// Свой коэффициент работ (на этом iPhone); nil — по таблице.
+    static var userOverride: Double? {
+        get {
+            guard let value = UserDefaults.standard.object(forKey: overrideKey) as? Double, value.isFinite, value > 0 else { return nil }
+            return min(1.5, max(0.5, value))
+        }
+        set {
+            if let value = newValue, value.isFinite, value > 0 { UserDefaults.standard.set(min(1.5, max(0.5, value)), forKey: overrideKey) }
+            else { UserDefaults.standard.removeObject(forKey: overrideKey) }
+        }
+    }
+
+    /// Коэффициент работ: свой или по таблице (1 — Москва).
+    static func factor(regionName: String?, city: String?) -> Double {
+        userOverride ?? pair(regionName: regionName, city: city).labor
+    }
+
+    /// Коэффициент материалов по таблице (свой коэффициент меняет только работы).
+    static func materials(regionName: String?, city: String?) -> Double {
+        pair(regionName: regionName, city: city).materials
+    }
+
+    /// «Цены: Воронеж, ориентир ×0,8» · «Цены: Воронеж, свой коэффициент ×0,9» · «Цены: ориентир по Москве, 2026».
+    /// Уже переведено — показывать как есть.
+    static func label(regionName: String?, city: String?) -> String {
+        let place = (city ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (regionName ?? "") : (city ?? "")
+        let name = place.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let own = userOverride {
+            return String(format: PriceText.tr("Цены: %@, свой коэффициент ×%@"), name.isEmpty ? PriceText.tr("ваш город") : name, PriceText.factor(own))
+        }
+        if name.isEmpty { return PriceText.tr("Цены: ориентир по Москве, 2026") }
+        return String(format: PriceText.tr("Цены: %@, ориентир ×%@"), name, PriceText.factor(pair(regionName: regionName, city: city).labor))
+    }
+
+    /// «Как считаем цены в вашем городе» — пояснение к чипу.
+    static let explanation = "Сначала — ваши цены из «Моего прайса». Потом — цены вашего города, которые сервер нашёл в объявлениях за последние 45 дней. Если их нет — московский ориентир на январь 2026 с коэффициентом региона: работы в регионах дешевле, материалы почти как в Москве. Свой коэффициент можно задать в настройках региона."
+}
+
+/// Этап ремонта: так идут работы и так называются статьи бюджета квартиры (ProjectKind.budgetTitles).
+enum WorkStage: String, Codable, CaseIterable, Identifiable {
+    case demolition, rough, electrical, plumbing, windowsDoors, finish, furniture, logistics, custom
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .demolition: return "Демонтаж"
+        case .rough: return "Черновые работы"
+        case .electrical: return "Электрика"
+        case .plumbing: return "Сантехника"
+        case .windowsDoors: return "Двери и окна"
+        case .finish: return "Отделка"
+        case .furniture: return "Мебель и техника"
+        case .logistics: return "Доставка и вывоз мусора"
+        case .custom: return "Свои работы"
+        }
+    }
+    /// Статья бюджета квартиры (совпадает с ProjectKind.apartment.budgetTitles); свои работы — в «Отделку».
+    var budgetTitle: String { self == .custom ? "Отделка" : title }
+    /// Группа строк сметы студии для работ этого этапа.
+    var group: String {
+        switch self {
+        case .windowsDoors: return "Окна"
+        case .finish: return "Отделка"
+        case .furniture: return "Мебель"
+        default: return title
+        }
+    }
+    var icon: String {
+        switch self {
+        case .demolition: return "hammer"
+        case .rough: return "square.stack.3d.up"
+        case .electrical: return "bolt"
+        case .plumbing: return "drop"
+        case .windowsDoors: return "door.left.hand.closed"
+        case .finish: return "paintbrush"
+        case .furniture: return "sofa"
+        case .logistics: return "shippingbox"
+        case .custom: return "person.crop.circle"
+        }
+    }
+    /// Этап по группе строки сметы студии.
+    static func forGroup(_ group: String) -> WorkStage {
+        switch group {
+        case "Полы", "Стены", "Потолок", "Плинтус", "Отделка": return .finish
+        case "Окна", "Двери": return .windowsDoors
+        case "Мебель": return .furniture
+        case "Свои работы": return .custom
+        default: return allCases.first { $0.title == group } ?? .finish
+        }
+    }
+    init(from decoder: Decoder) throws { self = Self(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .custom }
+}
+
+/// Ставка работы (только работа, без материалов), ₽ за единицу, Москва, январь 2026: обычная и вилка рынка.
+/// `material` — ориентир материалов на единицу для сметы (грунт, смесь, кабель, трубы), если работа их требует.
+struct WorkRate: Codable, Identifiable, Hashable {
+    /// Стабильный код: «rough.plaster.gypsum», «el.point», «win.install» (по нему ваша цена, импорт и рынок).
+    var id: String
+    var title: String
+    var stage: WorkStage
+    /// "м²", "пог. м", "шт.", "точка", "компл.", "т", "мешок", "рейс"
+    var unit: String
+    var low: Double
+    var typical: Double
+    var high: Double
+    /// Выработка одного человека за день, единиц (для графика); 0 — не занимает дней.
+    var perDay: Double
+    var material: Double? = nil
+    var note: String? = nil
+    /// Своя работа пользователя (из импорта или добавлена вручную).
+    var custom: Bool? = nil
+
+    init(id: String, title: String, stage: WorkStage, unit: String, low: Double, typical: Double, high: Double, perDay: Double,
+         material: Double? = nil, note: String? = nil, custom: Bool? = nil) {
+        self.id = id; self.title = title; self.stage = stage; self.unit = unit
+        self.low = low; self.typical = typical; self.high = high; self.perDay = perDay
+        self.material = material; self.note = note; self.custom = custom
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, title, stage, unit, low, typical, high, perDay, material, note, custom }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = (try? c.decode(String.self, forKey: .title)) ?? id
+        stage = (try? c.decode(WorkStage.self, forKey: .stage)) ?? .custom
+        unit = (try? c.decode(String.self, forKey: .unit)) ?? "шт."
+        typical = (try? c.decode(Double.self, forKey: .typical)) ?? 0
+        low = (try? c.decode(Double.self, forKey: .low)) ?? typical
+        high = (try? c.decode(Double.self, forKey: .high)) ?? typical
+        perDay = (try? c.decode(Double.self, forKey: .perDay)) ?? 0
+        material = (try? c.decodeIfPresent(Double.self, forKey: .material)) ?? nil
+        note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? nil
+        custom = (try? c.decodeIfPresent(Bool.self, forKey: .custom)) ?? nil
+    }
+
+    /// «за м²», «за пог. м», «за шт.», «за точку», «за компл.» (ключ для `.tr`).
+    var unitLabel: String { WorksPriceBook.unitLabel(unit) }
+}
+
+/// Своя цена работы (и, если есть, материала) по коду — «Мой прайс». Заменяет ориентир везде, где строится смета.
+struct WorkPriceOverride: Codable, Hashable {
+    var code: String
+    var title: String
+    var unit: String
+    var labor: Double?
+    var material: Double?
+    var note: String? = nil
+    var updatedAt: Date? = nil
+}
+
+enum WorksPriceBook {
+    /// Когда заложены ориентиры.
+    static let baseDate = "2026-01"
+    static let baseLabel = "Ориентир, Москва, янв. 2026"
+
+    /// Откуда цена работы в строке.
+    enum Source: String, Codable {
+        /// «ваша цена» — из «Моего прайса».
+        case user
+        /// Цены города, собранные сервером (до 45 дней).
+        case market
+        /// Ориентир × регион × уровень.
+        case guide
+        var title: String {
+            switch self {
+            case .user: return "ваша цена"
+            case .market: return "рынок города"
+            case .guide: return "ориентир"
+            }
+        }
+    }
+
+    struct Resolved: Equatable {
+        var value: Double
+        var source: Source
+        var low: Double
+        var high: Double
+    }
+
+    /// Рыночная цена работы города по коду (сервер, не старше 45 дней). Ставит приложение (AppStore.installPriceHooks).
+    static var market: ((String) -> Double?)? = nil
+    /// Код работы → код строки рыночного прайса города (PriceBook), где единицы совпадают. Остальные коды сервер
+    /// может прислать как есть («rough.plaster.gypsum»).
+    static let marketCodes: [String: String] = [
+        "win.install": "winInstall", "win.slopes": "winSlopes", "win.sill": "winSill", "win.ebb": "winDrip",
+        "door.install.interior": "doorInstall", "door.install.entrance": "doorEntranceInstall", "demo.door": "doorDismantle",
+    ]
+
+    // swiftlint:disable line_length
+    /// Ориентир по Москве на январь 2026, только работа (typical, low, high), выработка на человека в день и материалы на единицу.
+    static let base: [WorkRate] = [
+        // Демонтаж
+        WorkRate(id: "demo.wallpaper", title: "Снятие обоев", stage: .demolition, unit: "м²", low: 100, typical: 150, high: 200, perDay: 40),
+        WorkRate(id: "demo.laminate", title: "Демонтаж ламината или линолеума", stage: .demolition, unit: "м²", low: 150, typical: 200, high: 300, perDay: 40),
+        WorkRate(id: "demo.tile", title: "Демонтаж плитки", stage: .demolition, unit: "м²", low: 350, typical: 450, high: 600, perDay: 15),
+        WorkRate(id: "demo.screed", title: "Демонтаж стяжки до 50 мм", stage: .demolition, unit: "м²", low: 450, typical: 600, high: 800, perDay: 8),
+        WorkRate(id: "demo.plaster", title: "Сбивка штукатурки", stage: .demolition, unit: "м²", low: 300, typical: 400, high: 550, perDay: 12),
+        WorkRate(id: "demo.partition", title: "Демонтаж перегородки из ГКЛ или пазогребня", stage: .demolition, unit: "м²", low: 450, typical: 600, high: 800, perDay: 10),
+        WorkRate(id: "demo.partition.brick", title: "Демонтаж кирпичной перегородки", stage: .demolition, unit: "м²", low: 900, typical: 1_200, high: 1_600, perDay: 5),
+        WorkRate(id: "demo.door", title: "Демонтаж двери с коробкой", stage: .demolition, unit: "шт.", low: 700, typical: 1_000, high: 1_500, perDay: 6),
+        WorkRate(id: "demo.window", title: "Демонтаж окна", stage: .demolition, unit: "шт.", low: 800, typical: 1_200, high: 2_000, perDay: 4),
+        WorkRate(id: "demo.fixture", title: "Демонтаж сантехприбора", stage: .demolition, unit: "шт.", low: 700, typical: 1_000, high: 1_500, perDay: 6),
+        // Черновые
+        WorkRate(id: "rough.primer", title: "Грунтовка, 1 слой", stage: .rough, unit: "м²", low: 40, typical: 60, high: 90, perDay: 150, material: 15),
+        WorkRate(id: "rough.plaster.gypsum", title: "Гипсовая штукатурка по маякам до 20 мм", stage: .rough, unit: "м²", low: 550, typical: 700, high: 900, perDay: 18, material: 260),
+        WorkRate(id: "rough.plaster.machine", title: "Машинная штукатурка по маякам до 20 мм", stage: .rough, unit: "м²", low: 500, typical: 600, high: 750, perDay: 50, material: 240),
+        WorkRate(id: "rough.plaster.extra", title: "Штукатурка: каждые 10 мм сверх 20 мм", stage: .rough, unit: "м²", low: 150, typical: 200, high: 250, perDay: 60, material: 150),
+        WorkRate(id: "rough.plaster.cement", title: "Цементная штукатурка по маякам", stage: .rough, unit: "м²", low: 650, typical: 800, high: 1_000, perDay: 15, material: 220),
+        WorkRate(id: "rough.screed.semidry", title: "Полусухая стяжка до 60 мм", stage: .rough, unit: "м²", low: 500, typical: 650, high: 800, perDay: 33, material: 450),
+        WorkRate(id: "rough.screed.wet", title: "Стяжка ЦПС до 60 мм", stage: .rough, unit: "м²", low: 550, typical: 700, high: 900, perDay: 20, material: 450),
+        WorkRate(id: "rough.selfLeveling", title: "Наливной пол до 10 мм", stage: .rough, unit: "м²", low: 220, typical: 300, high: 400, perDay: 50, material: 300),
+        WorkRate(id: "rough.waterproofing", title: "Обмазочная гидроизоляция в 2 слоя с лентой", stage: .rough, unit: "м²", low: 350, typical: 450, high: 600, perDay: 20, material: 350),
+        WorkRate(id: "rough.partition.gkl", title: "Перегородка из ГКЛ", stage: .rough, unit: "м²", low: 900, typical: 1_100, high: 1_400, perDay: 6, material: 900),
+        WorkRate(id: "rough.partition.block", title: "Перегородка из пазогребня или газобетона", stage: .rough, unit: "м²", low: 800, typical: 950, high: 1_200, perDay: 6, material: 1_100),
+        WorkRate(id: "rough.gkl.sheathing", title: "Обшивка стен ГКЛ по каркасу", stage: .rough, unit: "м²", low: 700, typical: 900, high: 1_100, perDay: 8, material: 600),
+        WorkRate(id: "rough.ceiling.gkl", title: "Потолок из ГКЛ", stage: .rough, unit: "м²", low: 950, typical: 1_200, high: 1_500, perDay: 6, material: 700),
+        // Отделка
+        WorkRate(id: "finish.putty.wallpaper", title: "Шпаклёвка под обои (2 слоя)", stage: .finish, unit: "м²", low: 320, typical: 400, high: 500, perDay: 20, material: 90),
+        WorkRate(id: "finish.putty.paint", title: "Шпаклёвка под покраску (3 слоя, шлифовка)", stage: .finish, unit: "м²", low: 500, typical: 650, high: 850, perDay: 12, material: 160),
+        WorkRate(id: "finish.paint", title: "Покраска стен в 2 слоя", stage: .finish, unit: "м²", low: 300, typical: 380, high: 480, perDay: 50, material: 150),
+        WorkRate(id: "finish.wallpaper", title: "Поклейка обоев", stage: .finish, unit: "м²", low: 300, typical: 380, high: 480, perDay: 30, material: 450),
+        WorkRate(id: "finish.glassfiber", title: "Стеклохолст", stage: .finish, unit: "м²", low: 250, typical: 300, high: 380, perDay: 35, material: 120),
+        WorkRate(id: "finish.panels", title: "Декоративные панели, кирпич или камень на стены", stage: .finish, unit: "м²", low: 1_200, typical: 1_600, high: 2_200, perDay: 6),
+        WorkRate(id: "finish.tile.floor", title: "Плитка на пол до 60×60", stage: .finish, unit: "м²", low: 1_400, typical: 1_800, high: 2_300, perDay: 8, material: 1_900),
+        WorkRate(id: "finish.tile.wall", title: "Плитка на стены", stage: .finish, unit: "м²", low: 1_600, typical: 2_000, high: 2_600, perDay: 6, material: 1_900),
+        WorkRate(id: "finish.tile.large", title: "Керамогранит 60×120 и больше", stage: .finish, unit: "м²", low: 2_400, typical: 2_900, high: 3_600, perDay: 5, material: 3_500),
+        WorkRate(id: "finish.tile.cut45", title: "Запил плитки под 45°", stage: .finish, unit: "пог. м", low: 900, typical: 1_200, high: 1_600, perDay: 10),
+        WorkRate(id: "finish.grout.epoxy", title: "Эпоксидная затирка", stage: .finish, unit: "м²", low: 350, typical: 500, high: 700, perDay: 15, material: 400),
+        WorkRate(id: "finish.microcement", title: "Микроцемент", stage: .finish, unit: "м²", low: 1_800, typical: 2_400, high: 3_200, perDay: 6),
+        WorkRate(id: "finish.laminate", title: "Укладка ламината или замковой доски", stage: .finish, unit: "м²", low: 350, typical: 450, high: 600, perDay: 25, material: 1_300),
+        WorkRate(id: "finish.vinyl", title: "Кварцвинил на клей", stage: .finish, unit: "м²", low: 600, typical: 750, high: 950, perDay: 18, material: 2_200),
+        WorkRate(id: "finish.parquet", title: "Штучный паркет", stage: .finish, unit: "м²", low: 1_100, typical: 1_500, high: 2_200, perDay: 8, material: 4_500),
+        WorkRate(id: "finish.skirting", title: "Плинтус напольный", stage: .finish, unit: "пог. м", low: 220, typical: 300, high: 450, perDay: 40, material: 350),
+        WorkRate(id: "finish.skirting.ceiling", title: "Плинтус потолочный", stage: .finish, unit: "пог. м", low: 320, typical: 420, high: 550, perDay: 25, material: 250),
+        WorkRate(id: "finish.skirting.hidden", title: "Скрытый алюминиевый плинтус", stage: .finish, unit: "пог. м", low: 900, typical: 1_200, high: 1_600, perDay: 10, material: 900),
+        WorkRate(id: "finish.ceiling.paint", title: "Шпаклёвка и покраска потолка", stage: .finish, unit: "м²", low: 400, typical: 500, high: 650, perDay: 20, material: 300),
+        WorkRate(id: "finish.ceiling.stretch", title: "Натяжной потолок под ключ (ПВХ, матовый)", stage: .finish, unit: "м²", low: 600, typical: 750, high: 1_000, perDay: 25),
+        WorkRate(id: "finish.ceiling.light", title: "Светильник или обвод в натяжном потолке", stage: .finish, unit: "шт.", low: 300, typical: 450, high: 600, perDay: 12),
+        // Электрика
+        WorkRate(id: "el.point", title: "Электроточка под ключ", stage: .electrical, unit: "точка", low: 1_700, typical: 2_200, high: 2_800, perDay: 8, material: 1_300,
+                 note: "штроба, кабель, подрозетник, установка механизма"),
+        WorkRate(id: "el.chase.concrete", title: "Штроба в бетоне", stage: .electrical, unit: "пог. м", low: 400, typical: 500, high: 650, perDay: 25),
+        WorkRate(id: "el.chase.brick", title: "Штроба в кирпиче", stage: .electrical, unit: "пог. м", low: 280, typical: 350, high: 450, perDay: 35),
+        WorkRate(id: "el.cable", title: "Прокладка кабеля", stage: .electrical, unit: "пог. м", low: 60, typical: 90, high: 130, perDay: 80, material: 130),
+        WorkRate(id: "el.box", title: "Установка подрозетника", stage: .electrical, unit: "шт.", low: 350, typical: 500, high: 650, perDay: 20, material: 30),
+        WorkRate(id: "el.mechanism", title: "Установка розетки или выключателя", stage: .electrical, unit: "шт.", low: 300, typical: 400, high: 550, perDay: 30, material: 650),
+        WorkRate(id: "el.spot", title: "Установка точечного светильника", stage: .electrical, unit: "шт.", low: 400, typical: 500, high: 700, perDay: 20),
+        WorkRate(id: "el.chandelier", title: "Установка люстры или бра", stage: .electrical, unit: "шт.", low: 1_200, typical: 1_800, high: 2_500, perDay: 5),
+        WorkRate(id: "el.power32", title: "Силовая линия 32 А", stage: .electrical, unit: "точка", low: 2_800, typical: 3_500, high: 4_500, perDay: 3, material: 2_500),
+        WorkRate(id: "el.panel", title: "Сборка щита до 24 модулей", stage: .electrical, unit: "компл.", low: 9_000, typical: 14_000, high: 20_000, perDay: 1, material: 15_000,
+                 note: "бокс, вводной автомат, УЗО и дифавтоматы"),
+        WorkRate(id: "el.floorHeating", title: "Тёплый пол", stage: .electrical, unit: "м²", low: 500, typical: 700, high: 900, perDay: 15),
+        // Сантехника
+        WorkRate(id: "pl.point", title: "Сантехточка: разводка воды и канализации", stage: .plumbing, unit: "точка", low: 3_500, typical: 4_500, high: 6_000, perDay: 2.5, material: 1_800,
+                 note: "трубы и фитинги ПП или PEX, канализация 50 и 110 мм"),
+        WorkRate(id: "pl.toilet", title: "Установка унитаза", stage: .plumbing, unit: "шт.", low: 2_500, typical: 3_000, high: 4_000, perDay: 3),
+        WorkRate(id: "pl.toilet.wall", title: "Инсталляция и подвесной унитаз", stage: .plumbing, unit: "компл.", low: 6_000, typical: 8_000, high: 10_000, perDay: 1.5),
+        WorkRate(id: "pl.sink", title: "Установка раковины или мойки", stage: .plumbing, unit: "шт.", low: 2_500, typical: 3_000, high: 4_000, perDay: 3),
+        WorkRate(id: "pl.bathtub", title: "Установка ванны", stage: .plumbing, unit: "шт.", low: 4_500, typical: 6_000, high: 8_000, perDay: 1.5),
+        WorkRate(id: "pl.shower", title: "Душевой поддон или трап", stage: .plumbing, unit: "шт.", low: 6_000, typical: 9_000, high: 12_000, perDay: 1),
+        WorkRate(id: "pl.mixer", title: "Установка смесителя", stage: .plumbing, unit: "шт.", low: 1_500, typical: 1_800, high: 2_500, perDay: 5),
+        WorkRate(id: "pl.towel", title: "Установка полотенцесушителя", stage: .plumbing, unit: "шт.", low: 3_000, typical: 4_000, high: 6_000, perDay: 2),
+        WorkRate(id: "pl.boiler", title: "Установка водонагревателя", stage: .plumbing, unit: "шт.", low: 3_000, typical: 4_000, high: 5_000, perDay: 2),
+        WorkRate(id: "pl.appliance", title: "Подключение стиральной или посудомоечной машины", stage: .plumbing, unit: "шт.", low: 1_500, typical: 2_000, high: 2_500, perDay: 4),
+        WorkRate(id: "pl.collector", title: "Коллектор со счётчиками", stage: .plumbing, unit: "компл.", low: 6_000, typical: 9_000, high: 12_000, perDay: 1, material: 12_000),
+        // Окна и двери (коды — как в каталоге окон и дверей, OpeningCatalog: ваша цена работает и там)
+        WorkRate(id: "win.install", title: "Монтаж окна по ГОСТ 30971", stage: .windowsDoors, unit: "м²", low: 2_000, typical: 2_200, high: 3_500, perDay: 2.7, material: 650),
+        WorkRate(id: "win.slopes", title: "Откосы ПВХ‑сэндвич", stage: .windowsDoors, unit: "пог. м", low: 1_000, typical: 1_200, high: 1_800, perDay: 8, material: 800),
+        WorkRate(id: "win.slopes.plaster", title: "Штукатурные откосы", stage: .windowsDoors, unit: "пог. м", low: 600, typical: 750, high: 950, perDay: 6, material: 300),
+        WorkRate(id: "win.sill", title: "Установка подоконника", stage: .windowsDoors, unit: "пог. м", low: 600, typical: 1_000, high: 1_200, perDay: 8, material: 1_300),
+        WorkRate(id: "win.ebb", title: "Установка отлива", stage: .windowsDoors, unit: "пог. м", low: 300, typical: 500, high: 600, perDay: 10, material: 600),
+        WorkRate(id: "door.install.interior", title: "Установка межкомнатной двери", stage: .windowsDoors, unit: "шт.", low: 4_000, typical: 4_500, high: 7_000, perDay: 2),
+        WorkRate(id: "door.install.sliding", title: "Установка раздвижной двери", stage: .windowsDoors, unit: "шт.", low: 5_000, typical: 6_000, high: 9_000, perDay: 1.5),
+        WorkRate(id: "door.install.pocket", title: "Установка двери‑пенала", stage: .windowsDoors, unit: "шт.", low: 10_000, typical: 15_000, high: 18_000, perDay: 0.7),
+        WorkRate(id: "door.install.ext", title: "Установка доборов", stage: .windowsDoors, unit: "шт.", low: 700, typical: 1_200, high: 1_500, perDay: 4),
+        WorkRate(id: "door.install.entrance", title: "Установка входной двери", stage: .windowsDoors, unit: "шт.", low: 5_000, typical: 5_500, high: 9_000, perDay: 1),
+        // Логистика
+        WorkRate(id: "log.lift", title: "Подъём материалов на лифте", stage: .logistics, unit: "т", low: 600, typical: 900, high: 1_200, perDay: 0),
+        WorkRate(id: "log.stairs", title: "Подъём материалов без лифта, за этаж", stage: .logistics, unit: "т", low: 150, typical: 250, high: 350, perDay: 0),
+        WorkRate(id: "log.bags", title: "Вынос строительного мусора", stage: .logistics, unit: "мешок", low: 50, typical: 80, high: 120, perDay: 0, material: 15),
+        WorkRate(id: "log.container", title: "Вывоз мусора: контейнер 8 м³", stage: .logistics, unit: "рейс", low: 12_000, typical: 16_000, high: 22_000, perDay: 0),
+        WorkRate(id: "log.gazelle", title: "Вывоз мусора: Газель", stage: .logistics, unit: "рейс", low: 4_000, typical: 6_000, high: 8_000, perDay: 0),
+        WorkRate(id: "log.cleaning", title: "Уборка после ремонта", stage: .logistics, unit: "м²", low: 150, typical: 200, high: 300, perDay: 40),
+    ]
+    // swiftlint:enable line_length
+
+    private static let baseByID: [String: WorkRate] = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
+    /// Свои работы пользователя (импорт CSV, добавленные вручную): UserDefaults «customWorkRates.v1».
+    static let customKey = "customWorkRates.v1"
+    private static var customCache: [WorkRate]?
+    static var customRates: [WorkRate] {
+        get {
+            if let customCache { return customCache }
+            var list: [WorkRate] = []
+            if let data = UserDefaults.standard.data(forKey: customKey), let items = try? JSONDecoder().decode([LossyRate].self, from: data) {
+                list = items.compactMap(\.rate)
+            }
+            customCache = list
+            return list
+        }
+        set {
+            let clean = newValue.map { rate -> WorkRate in var r = rate; r.custom = true; r.stage = .custom; return r }
+            customCache = clean
+            if let data = try? JSONEncoder().encode(clean) { UserDefaults.standard.set(data, forKey: customKey) }
+        }
+    }
+    private struct LossyRate: Decodable {
+        let rate: WorkRate?
+        init(from decoder: Decoder) throws { rate = try? WorkRate(from: decoder) }
+    }
+
+    /// Все ставки: ориентир и свои работы.
+    static var all: [WorkRate] { base + customRates }
+
+    static func rate(_ code: String) -> WorkRate? { baseByID[code] ?? customRates.first { $0.id == code } }
+
+    /// Цена работы за единицу: ваша цена → рынок города → ориентир × регион × уровень.
+    /// `overrides` — `WorkPriceOverrides.all` (и цены объекта); по умолчанию пусто, чтобы расчёт был чистым.
+    static func price(_ code: String, tier: WorkTier = .standard, factor: Double = 1, overrides: [String: WorkPriceOverride] = [:]) -> Resolved {
+        let found = Self.rate(code)
+        if let own = overrides[code]?.labor, own.isFinite, own >= 0 {
+            return Resolved(value: own, source: .user, low: own, high: own)
+        }
+        if let city = market?(code), city.isFinite, city > 0 {
+            let value = city * tier.laborFactor
+            return Resolved(value: value, source: .market, low: value, high: value)
+        }
+        guard let found else { return Resolved(value: 0, source: .guide, low: 0, high: 0) }
+        // Свою работу человек задал сам: регион и уровень её не меняют.
+        let k = found.custom == true ? 1 : (factor.isFinite && factor > 0 ? factor : 1) * tier.laborFactor
+        return Resolved(value: (found.typical * k).rounded(), source: found.custom == true ? .user : .guide, low: (found.low * k).rounded(), high: (found.high * k).rounded())
+    }
+
+    /// «за м²», «за пог. м», «за шт.», «за точку», «за компл.»…
+    static func unitLabel(_ unit: String) -> String {
+        switch unit {
+        case "м²": return "за м²"
+        case "пог. м", "м.п.", "м": return "за пог. м"
+        case "шт.", "шт": return "за шт."
+        case "точка": return "за точку"
+        case "компл.": return "за компл."
+        case "т": return "за т"
+        case "мешок": return "за мешок"
+        case "рейс": return "за рейс"
+        case "смена": return "за смену"
+        default: return "за " + unit
+        }
+    }
+
+    /// Ставки по этапам (для экрана «Прайс работ»): этапы в порядке ремонта, свои работы — последними.
+    static func grouped(_ rates: [WorkRate] = all) -> [(stage: WorkStage, rates: [WorkRate])] {
+        WorkStage.allCases.compactMap { stage in
+            let list = rates.filter { $0.stage == stage }
+            return list.isEmpty ? nil : (stage: stage, rates: list)
+        }
+    }
+}
+
+/// Ваши цены работ на этом iPhone («Мой прайс»): UserDefaults «worksPriceOverrides.v1», код → цена.
+enum WorkPriceOverrides {
+    static let key = "worksPriceOverrides.v1"
+    private static var cache: [String: WorkPriceOverride]?
+
+    static var all: [String: WorkPriceOverride] {
+        get {
+            if let cache { return cache }
+            var map: [String: WorkPriceOverride] = [:]
+            if let data = UserDefaults.standard.data(forKey: key), let items = try? JSONDecoder().decode([String: WorkPriceOverride].self, from: data) {
+                map = items.filter { $0.value.labor != nil || $0.value.material != nil }
+            }
+            cache = map
+            return map
+        }
+        set {
+            let clean = newValue.filter { $0.value.labor != nil || $0.value.material != nil }
+            cache = clean
+            if let data = try? JSONEncoder().encode(clean) { UserDefaults.standard.set(data, forKey: key) }
+        }
+    }
+
+    /// Задать или убрать (nil в обеих ценах) свою цену.
+    static func set(_ item: WorkPriceOverride) {
+        var map = all
+        var stamped = item
+        stamped.updatedAt = Date()
+        map[item.code] = item.labor == nil && item.material == nil ? nil : stamped
+        all = map
+    }
+
+    static func remove(_ code: String) { var map = all; map[code] = nil; all = map }
+    static func removeAll() { all = [:] }
+
+    /// «+10 % ко всем» и «коэффициент бригады»: все ставки (ваши или ориентир × регион) × `factor`, как ваши цены.
+    static func scaleAll(by factor: Double, regionFactor: Double = 1, rates: [WorkRate] = WorksPriceBook.all) {
+        guard factor.isFinite, factor > 0 else { return }
+        var map = all
+        for rate in rates {
+            let current = WorksPriceBook.price(rate.id, factor: regionFactor, overrides: map).value
+            guard current > 0 else { continue }
+            var item = map[rate.id] ?? WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil)
+            item.labor = (current * factor).rounded()
+            item.updatedAt = Date()
+            map[rate.id] = item
+        }
+        all = map
+    }
+}
+
+// MARK: - Мой прайс: CSV «код;работа;ед.;цена;заметка» (UTF‑8 с BOM, «;» — открывается в Excel и Numbers)
+
+enum WorksPriceCSV {
+    static let header = "код;работа;ед.;цена;заметка"
+
+    struct Row: Equatable {
+        var code: String
+        var title: String
+        var unit: String
+        var price: Double?
+        var note: String
+    }
+
+    struct ImportResult: Equatable {
+        /// Цены, найденные в справочнике (по коду или названию).
+        var overrides: [WorkPriceOverride]
+        /// Не найдено в справочнике — новые свои работы.
+        var added: [WorkRate]
+        /// Строки без цены и без названия.
+        var skipped: Int
+    }
+
+    /// Прайс в CSV: ориентир × регион или ваша цена.
+    static func export(rates: [WorkRate] = WorksPriceBook.all, overrides: [String: WorkPriceOverride] = [:], factor: Double = 1) -> String {
+        var lines = ["\u{FEFF}" + header]
+        for rate in rates {
+            let price = WorksPriceBook.price(rate.id, factor: factor, overrides: overrides).value
+            // Цена без разделителя тысяч: «1,200» (английская локаль) при обратном импорте прочиталось бы как 1,2 ₽.
+            lines.append([rate.id, rate.title, rate.unit, String(Int(price.rounded())), overrides[rate.id]?.note ?? rate.note ?? ""].map(cell).joined(separator: ";"))
+        }
+        return lines.joined(separator: "\r\n") + "\r\n"
+    }
+
+    private static func cell(_ text: String) -> String {
+        let clean = text.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
+        guard clean.contains(";") || clean.contains("\"") || clean.hasPrefix("=") || clean.hasPrefix("+") || clean.hasPrefix("-") || clean.hasPrefix("@") else { return clean }
+        // Формула в Excel не исполнится: впереди апостроф; кавычки удваиваются.
+        let safe = ["=", "+", "-", "@"].contains(where: { clean.hasPrefix($0) }) && Double(clean.replacingOccurrences(of: ",", with: ".")) == nil ? "'" + clean : clean
+        return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
+    /// Строки файла: разделитель «;», «,» или табуляция (по заголовку), кавычки, BOM; первая строка — заголовок, если в ней нет цены.
+    static func parse(_ text: String) -> [Row] {
+        var body = text
+        if body.hasPrefix("\u{FEFF}") { body.removeFirst() }
+        let rawLines = body.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let first = rawLines.first else { return [] }
+        let separator: Character = first.contains(";") ? ";" : (first.contains("\t") ? "\t" : ",")
+        var rows: [Row] = []
+        for (index, line) in rawLines.enumerated() {
+            let cells = split(line, by: separator)
+            guard cells.count >= 2 else { continue }
+            let lower = cells.map { $0.lowercased() }
+            if index == 0 && (lower.contains("код") || lower.contains("работа") || lower.contains("code")) { continue }
+            func at(_ i: Int) -> String { i < cells.count ? cells[i].trimmingCharacters(in: .whitespaces) : "" }
+            // Две колонки: «работа;цена». Иначе — «код;работа;ед.;цена;заметка».
+            if cells.count == 2 {
+                rows.append(Row(code: "", title: at(0), unit: "", price: CalculationEngine.parse(at(1).replacingOccurrences(of: "₽", with: "")), note: ""))
+            } else {
+                rows.append(Row(code: at(0), title: at(1), unit: at(2), price: CalculationEngine.parse(at(3).replacingOccurrences(of: "₽", with: "")), note: at(4)))
+            }
+        }
+        return rows
+    }
+
+    private static func split(_ line: String, by separator: Character) -> [String] {
+        var cells: [String] = []
+        var current = ""
+        var quoted = false
+        let iterator = Array(line)
+        var i = 0
+        while i < iterator.count {
+            let ch = iterator[i]
+            if quoted {
+                if ch == "\"" {
+                    if i + 1 < iterator.count && iterator[i + 1] == "\"" { current.append("\""); i += 1 } else { quoted = false }
+                } else {
+                    current.append(ch)
+                }
+            } else if ch == "\"" {
+                quoted = true
+            } else if ch == separator {
+                cells.append(current); current = ""
+            } else {
+                current.append(ch)
+            }
+            i += 1
+        }
+        cells.append(current)
+        return cells.map { $0.hasPrefix("'") ? String($0.dropFirst()) : $0 }
+    }
+
+    /// Название для сравнения: строчные, ё → е, без знаков препинания и двойных пробелов.
+    static func normalize(_ title: String) -> String {
+        let lower = title.lowercased().replacingOccurrences(of: "ё", with: "е")
+        let letters = lower.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
+        return String(letters).split(separator: " ").joined(separator: " ")
+    }
+
+    /// Сопоставить строки файла со справочником: по коду, потом по названию. Не найденные — свои работы («Свои работы»).
+    static func importRows(_ rows: [Row], rates: [WorkRate] = WorksPriceBook.all) -> ImportResult {
+        let byCode = Dictionary(rates.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let byTitle = Dictionary(rates.map { (normalize($0.title), $0) }, uniquingKeysWith: { first, _ in first })
+        var result = ImportResult(overrides: [], added: [], skipped: 0)
+        var usedCustom = Set(rates.map(\.id))
+        for row in rows {
+            guard let price = row.price, price >= 0, !(row.code.isEmpty && row.title.isEmpty) else { result.skipped += 1; continue }
+            if let rate = byCode[row.code] ?? byTitle[normalize(row.title)] {
+                result.overrides.append(WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: price, material: nil,
+                                                          note: row.note.isEmpty ? nil : row.note, updatedAt: Date()))
+                continue
+            }
+            let base = row.code.isEmpty ? "own." + normalize(row.title).replacingOccurrences(of: " ", with: "-") : row.code
+            var code = String(base.prefix(60))
+            var n = 2
+            while usedCustom.contains(code) { code = "\(base.prefix(56))-\(n)"; n += 1 }
+            usedCustom.insert(code)
+            result.added.append(WorkRate(id: code, title: row.title.isEmpty ? row.code : row.title, stage: .custom, unit: row.unit.isEmpty ? "шт." : row.unit,
+                                         low: price, typical: price, high: price, perDay: 0, note: row.note.isEmpty ? nil : row.note, custom: true))
+        }
+        return result
+    }
+
+    /// Применить импорт: цены — в «Мой прайс», новые работы — в свои работы. Возвращает (цен, новых работ).
+    @discardableResult
+    static func apply(_ result: ImportResult) -> (prices: Int, added: Int) {
+        var map = WorkPriceOverrides.all
+        for item in result.overrides { map[item.code] = item }
+        for rate in result.added {
+            map[rate.id] = WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: rate.typical, material: nil, note: rate.note, updatedAt: Date())
+        }
+        WorkPriceOverrides.all = map
+        if !result.added.isEmpty {
+            var custom = WorksPriceBook.customRates
+            let known = Set(custom.map(\.id))
+            custom += result.added.filter { !known.contains($0.id) }
+            WorksPriceBook.customRates = custom
+        }
+        return (result.overrides.count, result.added.count)
+    }
+}
+
+// MARK: - Настройки цен объекта (ProjectWorkspace.priceSettings)
+
+/// Как вывозить мусор.
+enum DebrisTransport: String, Codable, CaseIterable, Identifiable {
+    case container, gazelle
+    var id: String { rawValue }
+    var title: String { self == .container ? "Контейнер 8 м³" : "Газель" }
+    /// Мешков по 40–50 кг за рейс: контейнер 8 м³ — около 160, Газель — около 35.
+    var bagsPerTrip: Int { self == .container ? 160 : 35 }
+    var code: String { self == .container ? "log.container" : "log.gazelle" }
+    init(from decoder: Decoder) throws { self = Self(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .container }
+}
+
+/// Подъём и вывоз: этаж, лифт, транспорт.
+struct LogisticsSettings: Equatable {
+    var floor: Int = 1
+    /// Лифт, в который входят мешки и листы (грузовой или большой пассажирский).
+    var lift: Bool = true
+    var transport: DebrisTransport = .container
+    /// Уборка после ремонта.
+    var cleaning: Bool = true
+}
+
+/// Цены объекта: уровень, свой коэффициент, что включать в смету, логистика, график, закрытые подсказки и цены объекта.
+/// Все поля Optional и читаются по одному (`try?`): новое поле или значение из новой версии не теряет объект.
+struct ObjectPriceSettings: Codable, Hashable {
+    var tier: WorkTier? = nil
+    /// Свой коэффициент работ для этого объекта (0,5–1,5); nil — свой на iPhone или по таблице региона.
+    var factorOverride: Double? = nil
+    /// «С черновыми работами»: демонтаж, грунт, штукатурка, стяжка, гидроизоляция, шпаклёвка.
+    var includeRough: Bool? = nil
+    /// «Электрика по точкам».
+    var includeElectrics: Bool? = nil
+    /// «Посчитать по видам работ» (штроба, кабель, подрозетник, механизм) вместо «точки под ключ».
+    var electricItemized: Bool? = nil
+    /// «Сантехника по точкам».
+    var includePlumbing: Bool? = nil
+    /// «Подъём материалов и вывоз мусора».
+    var includeLogistics: Bool? = nil
+    /// Есть лифт для материалов; nil — есть, если этаж выше второго.
+    var freightLift: Bool? = nil
+    /// Этаж, если его нет в паспорте объекта.
+    var floor: Int? = nil
+    var debrisTransport: DebrisTransport? = nil
+    /// График: бригада 1–6 человек, начало, работать ли по субботам.
+    var crewSize: Int? = nil
+    var startDate: Date? = nil
+    var workSaturdays: Bool? = nil
+    /// «Не нужно» в проверке сметы: id подсказок.
+    var dismissedHints: [String]? = nil
+    /// Цены только этого объекта (поверх «Моего прайса»).
+    var overrides: [WorkPriceOverride]? = nil
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case tier, factorOverride, includeRough, includeElectrics, electricItemized, includePlumbing, includeLogistics, freightLift, floor
+        case debrisTransport, crewSize, startDate, workSaturdays, dismissedHints, overrides
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tier = (try? c.decodeIfPresent(WorkTier.self, forKey: .tier)) ?? nil
+        factorOverride = (try? c.decodeIfPresent(Double.self, forKey: .factorOverride)) ?? nil
+        includeRough = (try? c.decodeIfPresent(Bool.self, forKey: .includeRough)) ?? nil
+        includeElectrics = (try? c.decodeIfPresent(Bool.self, forKey: .includeElectrics)) ?? nil
+        electricItemized = (try? c.decodeIfPresent(Bool.self, forKey: .electricItemized)) ?? nil
+        includePlumbing = (try? c.decodeIfPresent(Bool.self, forKey: .includePlumbing)) ?? nil
+        includeLogistics = (try? c.decodeIfPresent(Bool.self, forKey: .includeLogistics)) ?? nil
+        freightLift = (try? c.decodeIfPresent(Bool.self, forKey: .freightLift)) ?? nil
+        floor = (try? c.decodeIfPresent(Int.self, forKey: .floor)) ?? nil
+        debrisTransport = (try? c.decodeIfPresent(DebrisTransport.self, forKey: .debrisTransport)) ?? nil
+        crewSize = (try? c.decodeIfPresent(Int.self, forKey: .crewSize)) ?? nil
+        startDate = (try? c.decodeIfPresent(Date.self, forKey: .startDate)) ?? nil
+        workSaturdays = (try? c.decodeIfPresent(Bool.self, forKey: .workSaturdays)) ?? nil
+        dismissedHints = (try? c.decodeIfPresent([String].self, forKey: .dismissedHints)) ?? nil
+        overrides = (try? c.decodeIfPresent([WorkPriceOverride].self, forKey: .overrides)) ?? nil
+    }
+
+    /// Коэффициент работ объекта: свой для объекта → свой на iPhone → таблица региона.
+    func laborFactor(regionName: String?, city: String?) -> Double {
+        if let own = factorOverride, own.isFinite, own > 0 { return min(1.5, max(0.5, own)) }
+        return RegionPriceFactor.factor(regionName: regionName, city: city)
+    }
+
+    /// Бригада для графика: 1–6 человек, по умолчанию 2.
+    var crew: Int { min(6, max(1, crewSize ?? 2)) }
+
+    /// Логистика: этаж из паспорта (или свой), лифт — если не сказано иначе, есть выше второго этажа.
+    func logisticsSettings(floor passportFloor: Int?) -> LogisticsSettings {
+        let level = max(1, floor ?? passportFloor ?? 1)
+        return LogisticsSettings(floor: level, lift: freightLift ?? (level > 2), transport: debrisTransport ?? .container, cleaning: true)
+    }
+
+    /// Цены объекта по коду.
+    var overrideMap: [String: WorkPriceOverride] { Dictionary((overrides ?? []).map { ($0.code, $0) }, uniquingKeysWith: { _, last in last }) }
+
+    /// Подсказка закрыта («Не нужно»).
+    func isDismissed(_ hintID: String) -> Bool { (dismissedHints ?? []).contains(hintID) }
+}
+
+// MARK: - Подъём материалов и вывоз мусора
+
+/// Тонны материалов к подъёму и мусора к выносу; мешки по 45 кг; рейсы контейнера или Газели.
+struct LogisticsEstimate: Equatable {
+    var materialTons: Double
+    var debrisTons: Double
+    var debrisBags: Int
+    var trips: Int
+    var area: Double
+
+    static func make(materialsKg: Double, debrisKg: Double, area: Double, settings: LogisticsSettings) -> LogisticsEstimate {
+        let bags = debrisKg > 1 ? Int((debrisKg / 45).rounded(.up)) : 0
+        let trips = bags > 0 ? Int((Double(bags) / Double(settings.transport.bagsPerTrip)).rounded(.up)) : 0
+        return LogisticsEstimate(materialTons: max(0, materialsKg) / 1000, debrisTons: max(0, debrisKg) / 1000, debrisBags: bags, trips: trips, area: max(0, area))
+    }
+
+    /// Подъём: на лифте — т × ставка; без лифта — т × этажей (первый этаж — один пролёт); вынос мешков, рейсы, уборка.
+    func quantities(settings: LogisticsSettings) -> [WorkQuantity] {
+        var out: [WorkQuantity] = []
+        let tons = (materialTons * 100).rounded(.up) / 100
+        if tons > 0 {
+            if settings.lift || settings.floor <= 1 {
+                out.append(WorkQuantity(code: "log.lift", quantity: tons, basis: "материалов ≈ \(CalculationEngine.format(tons)) т"))
+            } else {
+                out.append(WorkQuantity(code: "log.stairs", quantity: tons * Double(settings.floor - 1), basis: "\(CalculationEngine.format(tons)) т × \(settings.floor - 1) этаж."))
+            }
+        }
+        if debrisBags > 0 {
+            out.append(WorkQuantity(code: "log.bags", quantity: Double(debrisBags), basis: "мусора ≈ \(CalculationEngine.format((debrisTons * 10).rounded() / 10)) т"))
+            out.append(WorkQuantity(code: settings.transport.code, quantity: Double(max(1, trips))))
+        }
+        if settings.cleaning && area > 0 { out.append(WorkQuantity(code: "log.cleaning", quantity: area)) }
+        return out
+    }
+
+    /// «Шумные работы в Москве: будни 9–19, перерыв 13–15» — правила для подсказки (Закон г. Москвы № 42).
+    static let noiseNote = "Шумные работы в Москве: будни 9–19, перерыв 13–15, в выходные — нельзя. В вашем регионе проверьте местные правила."
+}
+
+// MARK: - Сантехника по точкам
+
+/// Прибор из дизайна и что он требует: точки (ХВС, ГВС, канализация) и установку.
+struct PlumbingFixture: Equatable {
+    var model: String
+    var title: String
+    var points: Int
+    var install: [String]
+}
+
+enum PlumbingPlanner {
+    /// Раковина 3 точки, унитаз 2, ванна и душ 3, стиральная и посудомоечная 2, кухонная мойка 3, водонагреватель 2,
+    /// водяной полотенцесушитель 2. Своя 3D‑модель без вида — пропускается.
+    static func fixtures(for furniture: [DesignFurniture]) -> [PlumbingFixture] {
+        furniture.compactMap { item -> PlumbingFixture? in
+            let name = item.name.lowercased()
+            switch item.model {
+            case "sink": return PlumbingFixture(model: "sink", title: "Раковина", points: 3, install: ["pl.sink", "pl.mixer"])
+            case "toilet":
+                let wall = name.contains("инсталляц") || name.contains("подвесн")
+                return PlumbingFixture(model: "toilet", title: wall ? "Инсталляция и подвесной унитаз" : "Унитаз", points: 2, install: [wall ? "pl.toilet.wall" : "pl.toilet"])
+            case "bathtub": return PlumbingFixture(model: "bathtub", title: "Ванна", points: 3, install: ["pl.bathtub", "pl.mixer"])
+            case "shower": return PlumbingFixture(model: "shower", title: "Душ", points: 3, install: ["pl.shower", "pl.mixer"])
+            case "washer": return PlumbingFixture(model: "washer", title: "Стиральная машина", points: 2, install: ["pl.appliance"])
+            case "kitchen": return PlumbingFixture(model: "kitchen", title: "Кухонная мойка", points: 3, install: ["pl.sink", "pl.mixer"])
+            case "boiler": return PlumbingFixture(model: "boiler", title: "Водонагреватель", points: 2, install: ["pl.boiler"])
+            case "towel": return PlumbingFixture(model: "towel", title: "Полотенцесушитель", points: 2, install: ["pl.towel"])
+            case "appliance" where name.contains("посудомо"):
+                return PlumbingFixture(model: "dishwasher", title: "Посудомоечная машина", points: 2, install: ["pl.appliance"])
+            default: return nil
+            }
+        }
+    }
+
+    static func points(for furniture: [DesignFurniture]) -> Int { fixtures(for: furniture).reduce(0) { $0 + $1.points } }
+
+    /// Строки прайса: сантехточки и установка каждого прибора. Коллектор (один на объект) добавляет смета.
+    static func workQuantities(for furniture: [DesignFurniture], pointsOverride: Int? = nil) -> [WorkQuantity] {
+        let list = fixtures(for: furniture)
+        let points = pointsOverride.map { max(0, $0) } ?? list.reduce(0) { $0 + $1.points }
+        var counts: [String: Int] = [:]
+        var order: [String] = []
+        for code in list.flatMap(\.install) {
+            if counts[code] == nil { order.append(code) }
+            counts[code, default: 0] += 1
+        }
+        var out: [WorkQuantity] = []
+        if points > 0 { out.append(WorkQuantity(code: "pl.point", quantity: Double(points), basis: list.map(\.title).joined(separator: ", "))) }
+        for code in order { out.append(WorkQuantity(code: code, quantity: Double(counts[code] ?? 0))) }
+        return out
+    }
+}
+
+// MARK: - Окна и двери: рынок города и ваши цены поверх каталога
+
+extension StudioPriceBook {
+    /// Цена города по коду рыночной строки прайса (PriceBook, appliesTo "openings": winPvc, winInstall…), ₽ за единицу.
+    /// Ставит приложение из рыночного прайса города; nil — только ориентир каталога.
+    static var openingMarket: ((String) -> Price?)? = nil
+
+    /// Код каталога окон и дверей → код рыночной строки (только точные совпадения изделия; другие профили — ориентир).
+    static let openingMarketCodes: [String: String] = [
+        "win.pvc.triple": "winPvc", "win.install": "winInstall", "win.sill": "winSill", "win.slopes": "winSlopes",
+        "win.ebb": "winDrip", "win.net": "winMosquito", "door.interior.ecoVeneer": "doorInterior", "door.install.interior": "doorInstall",
+        "door.ext.ecoVeneer": "doorExtension", "door.entrance.steel": "doorEntrance", "door.install.entrance": "doorEntranceInstall",
+    ]
+    static let windowInstallBase = 2_200.0
+    static let doorInstallBase = 4_500.0
+
+    /// Строки одного окна или двери с рынком города и вашими ценами: точный код рынка заменяет ставку; монтаж по рынку
+    /// задаёт поправку (0,6–1,5) другим работам этого семейства; остальное — ориентир × коэффициент. Ваша цена — поверх всего.
+    static func openingLines(for segment: PlanSegment, wallThickness: Double, factor: Double, materialsFactor: Double? = nil,
+                             overrides: [String: WorkPriceOverride] = [:]) -> (lines: [OpeningPriceLine], source: WorksPriceBook.Source?) {
+        let k = factor.isFinite && factor > 0 ? factor : 1
+        let km = materialsFactor.map { $0.isFinite && $0 > 0 ? $0 : 1 } ?? k
+        let base = OpeningCatalog.lines(for: segment, wallThickness: wallThickness, factor: 1)
+        guard !base.isEmpty else { return ([], nil) }
+        let market = openingMarket
+        let windowRatio = market?("winInstall").map { min(1.5, max(0.6, $0.labor / windowInstallBase)) }
+        let doorRatio = market?("doorInstall").map { min(1.5, max(0.6, $0.labor / doorInstallBase)) }
+        var usedMarket = false, usedOwn = false
+        let lines = base.map { line -> OpeningPriceLine in
+            var out = line
+            let exact = openingMarketCodes[line.code].flatMap { market?($0) }
+            if let exact {
+                if exact.material > 0 { out.materialRate = exact.material } else { out.materialRate = line.materialRate * km }
+                if exact.labor > 0 { out.laborRate = exact.labor } else { out.laborRate = line.laborRate * k }
+                usedMarket = true
+            } else {
+                out.materialRate = line.materialRate * km
+                let ratio = line.code.hasPrefix("win.") ? windowRatio : (line.code.hasPrefix("door.") && !line.code.contains("entrance") ? doorRatio : nil)
+                if let ratio, line.laborRate > 0 { out.laborRate = line.laborRate * ratio; usedMarket = true } else { out.laborRate = line.laborRate * k }
+            }
+            if let own = overrides[line.code] {
+                if let labor = own.labor { out.laborRate = labor; usedOwn = true }
+                if let material = own.material { out.materialRate = material; usedOwn = true }
+            }
+            return out
+        }
+        return (lines, usedOwn ? .user : (usedMarket ? .market : .guide))
+    }
+
+    /// Код работы для пола по дизайну: плитка и камень — плитка, микроцемент, остальное — доска или ламинат.
+    static func floorCode(_ pattern: String?) -> String {
+        let p = pattern ?? ""
+        if p.hasPrefix("tile") || p == "marble" { return "finish.tile.floor" }
+        if p == "microcement" || p == "concrete" { return "finish.microcement" }
+        return "finish.laminate"
+    }
+
+    /// Код работы для стен по дизайну: обои, плитка, панели и кирпич, иначе покраска.
+    static func wallsCode(_ pattern: String?) -> String {
+        let p = pattern ?? ""
+        if p.hasPrefix("wallpaper") { return "finish.wallpaper" }
+        if p.hasPrefix("tile") { return "finish.tile.wall" }
+        if p.hasPrefix("brick") || p.hasPrefix("stone") || p.hasPrefix("panel") { return "finish.panels" }
+        return "finish.paint"
+    }
+}
+
+// MARK: - Итоги по комнатам и этапам, перенос в бюджет
+
+struct EstimateBreakdown: Equatable {
+    struct RoomTotal: Identifiable, Equatable {
+        var id: UUID
+        var name: String
+        var netArea: Double
+        var works: Double
+        var materials: Double
+        var furniture: Double
+        var total: Double { works + materials + furniture }
+        /// ₽ работ за м² пола; 0 — площади нет (строки на весь объект).
+        var worksPerM2: Double { netArea > 0.01 ? works / netArea : 0 }
+    }
+    struct StageTotal: Identifiable, Equatable {
+        var stage: WorkStage
+        var works: Double
+        var materials: Double
+        var furniture: Double
+        var lines: [StudioEstimate.Line]
+        var id: String { stage.rawValue }
+        var total: Double { works + materials + furniture }
+    }
+
+    var rooms: [RoomTotal]
+    var stages: [StageTotal]
+    var total: Double { stages.reduce(0) { $0 + $1.total } }
+
+    /// Площади комнат — из планов (`netFloorArea`); строки «Весь объект» — отдельной строкой без площади.
+    static func make(_ estimate: StudioEstimate, plans: [FloorPlan]) -> EstimateBreakdown {
+        let areas = Dictionary(plans.map { ($0.id, $0.netFloorArea) }, uniquingKeysWith: { first, _ in first })
+        var roomOrder: [UUID] = []
+        var rooms: [UUID: RoomTotal] = [:]
+        var stages: [WorkStage: StageTotal] = [:]
+        for line in estimate.lines {
+            if rooms[line.roomID] == nil {
+                roomOrder.append(line.roomID)
+                rooms[line.roomID] = RoomTotal(id: line.roomID, name: line.room, netArea: areas[line.roomID] ?? 0, works: 0, materials: 0, furniture: 0)
+            }
+            rooms[line.roomID]?.works += line.labor
+            rooms[line.roomID]?.materials += line.material
+            rooms[line.roomID]?.furniture += line.furniture
+            let stage = line.workStage
+            var total = stages[stage] ?? StageTotal(stage: stage, works: 0, materials: 0, furniture: 0, lines: [])
+            total.works += line.labor
+            total.materials += line.material
+            total.furniture += line.furniture
+            total.lines.append(line)
+            stages[stage] = total
+        }
+        return EstimateBreakdown(rooms: roomOrder.compactMap { rooms[$0] },
+                                 stages: WorkStage.allCases.compactMap { stages[$0] }.filter { $0.total > 0.5 })
+    }
+
+    /// Разделы для бюджета объекта (`AppStore.applyEstimateToBudget`): названия — статьи бюджета квартиры.
+    var budgetSections: [(title: String, amount: Double)] {
+        var order: [String] = []
+        var sums: [String: Double] = [:]
+        for stage in stages {
+            let title = stage.stage.budgetTitle
+            if sums[title] == nil { order.append(title) }
+            sums[title, default: 0] += stage.total
+        }
+        return order.map { (title: $0, amount: sums[$0] ?? 0) }
+    }
+}
+
+// MARK: - График работ и бригадо-дни
+
+struct WorkSchedule: Equatable {
+    struct Stage: Identifiable, Equatable {
+        var stage: WorkStage
+        /// Человеко-дней работы.
+        var crewDays: Double
+        /// Рабочих дней бригадой.
+        var days: Int
+        /// Ожидание высыхания после этапа, календарных дней.
+        var waitDays: Int
+        var start: Date
+        var end: Date
+        var id: String { stage.rawValue }
+    }
+
+    var stages: [Stage]
+    var crewDays: Double
+    var start: Date
+    var end: Date
+    var crewSize: Int
+    /// Сколько стоили бы работы, если платить по дням (день мастера × коэффициент региона).
+    var dayRateCost: Double
+    var dayRate: Double
+
+    /// Календарных дней от начала до конца (включительно).
+    var calendarDays: Int { max(1, Int((end.timeIntervalSince(start) / 86_400).rounded()) + 1) }
+    /// «≈ 9 недель».
+    var weeks: Int { max(1, Int((Double(calendarDays) / 7).rounded(.up))) }
+
+    /// День мастера в Москве (ориентир 2026), ₽.
+    static let moscowDayRate = 5_500.0
+
+    /// Ожидание высыхания (ориентир): гипсовая штукатурка 6 дн., цементная 10, полусухая стяжка 10, ЦПС 28,
+    /// наливной пол 5, гидроизоляция 1.
+    static func dryingDays(_ code: String) -> Int {
+        switch code {
+        case "rough.plaster.gypsum", "rough.plaster.machine": return 6
+        case "rough.plaster.cement": return 10
+        case "rough.screed.semidry": return 10
+        case "rough.screed.wet": return 28
+        case "rough.selfLeveling": return 5
+        case "rough.waterproofing": return 1
+        default: return 0
+        }
+    }
+
+    /// Человеко-дней на строку: по выработке ставки; окно ≈ 0,7, дверь ≈ 0,5; мебель и логистика — 0.
+    static func crewDays(_ line: StudioEstimate.Line) -> Double {
+        if let code = line.code, let rate = WorksPriceBook.rate(code) {
+            return rate.perDay > 0 ? line.quantity / rate.perDay : 0
+        }
+        switch line.group {
+        case "Окна": return 0.7 * line.quantity
+        case "Двери": return 0.5 * line.quantity
+        default: return 0
+        }
+    }
+
+    /// Порядок: демонтаж → электрика ∥ сантехника → черновые (с ожиданием высыхания) → отделка → окна и двери → уборка.
+    /// Рабочие дни — пн–пт (суббота по желанию), бригада делит работу, электрик и сантехник работают параллельно.
+    static func make(_ estimate: StudioEstimate, crewSize: Int = 2, start: Date = Date(), workSaturdays: Bool = false,
+                     dayRate: Double = moscowDayRate, calendar: Calendar = Calendar(identifier: .gregorian)) -> WorkSchedule {
+        let crew = max(1, crewSize)
+        var byStage: [WorkStage: (days: Double, wait: Int)] = [:]
+        for line in estimate.lines {
+            let stage = line.workStage
+            var item = byStage[stage] ?? (days: 0, wait: 0)
+            item.days += crewDays(line)
+            if let code = line.code { item.wait = max(item.wait, dryingDays(code)) }
+            byStage[stage] = item
+        }
+        func isWorkday(_ date: Date) -> Bool {
+            let weekday = calendar.component(.weekday, from: date)   // 1 — воскресенье, 7 — суббота
+            return weekday != 1 && (workSaturdays || weekday != 7)
+        }
+        func firstWorkday(from date: Date) -> Date {
+            var d = calendar.startOfDay(for: date)
+            for _ in 0..<14 where !isWorkday(d) { d = calendar.date(byAdding: .day, value: 1, to: d) ?? d }
+            return d
+        }
+        /// Последний день из `count` рабочих, начиная с `date` (включительно).
+        func lastWorkday(from date: Date, count: Int) -> Date {
+            var d = firstWorkday(from: date)
+            var left = max(1, count) - 1
+            while left > 0 {
+                d = calendar.date(byAdding: .day, value: 1, to: d) ?? d
+                if isWorkday(d) { left -= 1 }
+            }
+            return d
+        }
+        func next(after date: Date, wait: Int) -> Date {
+            firstWorkday(from: calendar.date(byAdding: .day, value: 1 + max(0, wait), to: date) ?? date)
+        }
+        var stages: [Stage] = []
+        var cursor = firstWorkday(from: start)
+        func run(_ stage: WorkStage, workers: Int, at begin: Date) -> Stage? {
+            guard let item = byStage[stage], item.days > 0.01 else { return nil }
+            let days = max(1, Int((item.days / Double(max(1, workers)) - 1e-9).rounded(.up)))
+            return Stage(stage: stage, crewDays: item.days, days: days, waitDays: item.wait, start: begin, end: lastWorkday(from: begin, count: days))
+        }
+        let order: [[WorkStage]] = [[.demolition], [.electrical, .plumbing], [.rough], [.finish, .custom], [.windowsDoors], [.logistics]]
+        for group in order {
+            let begin = cursor
+            var last: Date?
+            var wait = 0
+            for stage in group {
+                // Электрик и сантехник — по одному специалисту, параллельно; остальное — вся бригада.
+                guard let item = run(stage, workers: stage == .electrical || stage == .plumbing ? 1 : crew, at: begin) else { continue }
+                stages.append(item)
+                last = max(last ?? item.end, item.end)
+                wait = max(wait, item.waitDays)
+            }
+            if let last { cursor = next(after: last, wait: wait) }
+        }
+        let total = stages.reduce(0) { $0 + $1.crewDays }
+        let end = stages.map(\.end).max() ?? firstWorkday(from: start)
+        return WorkSchedule(stages: stages, crewDays: total, start: stages.first?.start ?? firstWorkday(from: start), end: end, crewSize: crew,
+                            dayRateCost: (total * dayRate).rounded(), dayRate: dayRate)
+    }
+
+    /// Файл календаря (.ics) с этапами на весь день — «Добавить в календарь» через «Поделиться», без доступа к календарю.
+    func ics(title: String, calendar: Calendar = Calendar(identifier: .gregorian)) -> String {
+        let day = DateFormatter()
+        day.calendar = calendar
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.timeZone = calendar.timeZone
+        day.dateFormat = "yyyyMMdd"
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.timeZone = TimeZone(identifier: "UTC")
+        stamp.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        func escape(_ text: String) -> String {
+            text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: ";", with: "\\;").replacingOccurrences(of: ",", with: "\\,").replacingOccurrences(of: "\n", with: "\\n")
+        }
+        var out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SmetaPro//Schedule//RU", "CALSCALE:GREGORIAN"]
+        for item in stages {
+            let after = calendar.date(byAdding: .day, value: 1, to: item.end) ?? item.end
+            out += ["BEGIN:VEVENT", "UID:\(item.stage.rawValue)-\(Int(item.start.timeIntervalSince1970))@smetapro", "DTSTAMP:\(stamp.string(from: Date()))",
+                    "DTSTART;VALUE=DATE:\(day.string(from: item.start))", "DTEND;VALUE=DATE:\(day.string(from: after))",
+                    "SUMMARY:\(escape(title + ": " + PriceText.tr(item.stage.title)))", "END:VEVENT"]
+        }
+        out.append("END:VCALENDAR")
+        return out.joined(separator: "\r\n") + "\r\n"
+    }
+}
+
+// MARK: - Сравнение Эконом / Стандарт / Премиум
+
+struct TierSummary: Identifiable, Equatable {
+    var tier: WorkTier
+    var estimate: StudioEstimate
+    var area: Double
+    var weeks: Int
+    var id: String { tier.rawValue }
+    var total: Double { estimate.total }
+    var works: Double { estimate.works }
+    var materials: Double { estimate.materials + estimate.furniture }
+    var perM2: Double { area > 0.01 ? total / area : 0 }
+}
+
+extension StudioEstimate {
+    /// Три варианта сразу (чистые функции): итог, работы, материалы, ₽/м², срок.
+    static func compareTiers(_ rooms: [(plan: FloorPlan, proposal: DesignProposal?)], options: Options? = nil, crewSize: Int = 2) -> [TierSummary] {
+        let area = rooms.reduce(0) { $0 + $1.plan.netFloorArea }
+        return WorkTier.allCases.map { tier in
+            var o = options ?? defaultOptions ?? Options()
+            o.tier = tier
+            let estimate = make(rooms, options: o)
+            let weeks = WorkSchedule.make(estimate, crewSize: crewSize, start: Date(timeIntervalSince1970: 1_767_571_200)).weeks
+            return TierSummary(tier: tier, estimate: estimate, area: area, weeks: weeks)
+        }
+    }
+}
+
+// MARK: - Проверка сметы: забытые работы
+
+struct EstimateHint: Identifiable, Equatable {
+    /// Что делает «Добавить».
+    enum Fix: Equatable {
+        case waterproofing(UUID)
+        case puttyForPaint(UUID)
+        case primer(UUID)
+        case selfLeveling(UUID)
+        case electrics
+        case logistics
+        case rough
+        /// Открыть список окон и дверей (тип, откосы, доборы).
+        case openings
+    }
+    /// Стабильный id для «Не нужно»: «wet-tiles:<id комнаты>».
+    var id: String
+    var title: String
+    var detail: String
+    var roomID: UUID?
+    var fix: Fix?
+}
+
+enum EstimateLint {
+    /// Классические пропуски (без ИИ): плитка в санузле без гидроизоляции, покраска по шпаклёвке под обои, ламинат на свежую
+    /// стяжку, мало розеток на кухне, плита без отдельной линии, окна без откосов и подоконника, двери без доборов
+    /// в толстой стене, демонтаж без вывоза мусора, штукатурка и шпаклёвка без грунта. Закрытые («Не нужно») не показываются.
+    static func check(rooms: [(plan: FloorPlan, proposal: DesignProposal?)], estimate: StudioEstimate, settings: ObjectPriceSettings = ObjectPriceSettings(),
+                      roomWorks: (FloorPlan) -> RoomWorks? = { _ in nil }, sockets: [UUID: Int] = [:]) -> [EstimateHint] {
+        var hints: [EstimateHint] = []
+        let codes = Set(estimate.lines.compactMap(\.code))
+        var anyDemolition = false
+        let plans = rooms.map(\.plan)
+        for (plan, proposal) in rooms {
+            let kind = RoomKind.detect(plan: plan, proposal: proposal)
+            let saved = roomWorks(plan)
+            let works = saved ?? RoomWorks.suggested(for: kind)
+            let name = plan.name
+            let tiledFloor = works.floorTiles || (proposal?.floor.pattern.hasPrefix("tile") ?? false)
+            if kind == .bathroom, tiledFloor, !works.waterproofing {
+                hints.append(EstimateHint(id: "wet-tiles:\(plan.id)", title: "Плитка в санузле без гидроизоляции",
+                                          detail: name + ": " + "пол и заход на стены 20 см, душевая зона — на 1,8 м.", roomID: plan.id, fix: .waterproofing(plan.id)))
+            }
+            let painted = (works.paintWalls && works.wallpaper != true) || (proposal.map { $0.walls.pattern.isEmpty } ?? false)
+            if painted, works.putty == .wallpaper {
+                hints.append(EstimateHint(id: "paint-putty:\(plan.id)", title: "Под покраску нужна шпаклёвка в 3 слоя",
+                                          detail: name + ": " + "шпаклёвка под обои (2 слоя) даст видимые неровности под краской.", roomID: plan.id, fix: .puttyForPaint(plan.id)))
+            }
+            if works.laminate && !works.floorTiles && works.screed && !works.selfLeveling {
+                hints.append(EstimateHint(id: "fresh-screed:\(plan.id)", title: "Ламинат на свежую стяжку — добавьте время на высыхание",
+                                          detail: name + ": " + "полусухая стяжка сохнет 7–14 дней, ЦПС — до 28; наливной пол выровняет основание.", roomID: plan.id, fix: .selfLeveling(plan.id)))
+            }
+            if (works.plaster || works.resolvedPutty != .off), works.primerCoats == 0 {
+                hints.append(EstimateHint(id: "primer:\(plan.id)", title: "Нет грунтовки перед штукатуркой и шпаклёвкой",
+                                          detail: name + ": " + "без грунта смесь отслаивается и трескается.", roomID: plan.id, fix: .primer(plan.id)))
+            }
+            if kind == .kitchen, let count = sockets[plan.id], count < 4 {
+                hints.append(EstimateHint(id: "kitchen-sockets:\(plan.id)", title: "Мало розеток на кухне",
+                                          detail: name + ": " + "над столешницей нужно 3–4 розетки, плюс техника (рекомендация, не норма).", roomID: plan.id, fix: .electrics))
+            }
+            let furniture = proposal?.furniture ?? []
+            if furniture.contains(where: { $0.model == "kitchen" || $0.model == "boiler" }), !codes.contains("el.power32"), settings.includeElectrics != true {
+                hints.append(EstimateHint(id: "power-line:\(plan.id)", title: "Для плиты нужна отдельная линия",
+                                          detail: name + ": " + "варочной панели — линия 32 А кабелем 3×6, водонагревателю — своя группа с УЗО.", roomID: plan.id, fix: .electrics))
+            }
+            for segment in plan.windows {
+                guard let spec = segment.window, !spec.slopes || (!spec.sill && !segment.isFloorWindow) else { continue }
+                hints.append(EstimateHint(id: "window-finish:\(segment.id)", title: "Окна без откосов и подоконника",
+                                          detail: name + ": " + "после замены окна нужны откосы и подоконник, иначе видна пена и мостики холода.", roomID: plan.id, fix: .openings))
+                break
+            }
+            if let thick = plan.doorLeaves.first(where: { segment in
+                guard let door = segment.door, door.kind != .entrance, door.extensionCm == nil else { return false }
+                return (OpeningTwins.wallThickness(of: segment.id, in: plans) ?? 0) > 0.085
+            }) {
+                hints.append(EstimateHint(id: "door-ext:\(thick.id)", title: "Дверям нужны доборы",
+                                          detail: name + ": " + "стена толще коробки двери (70–75 мм) — без доборов останется щель.", roomID: plan.id, fix: .openings))
+            }
+            if (works.demolishFloor ?? .keep) != .keep || (works.demolishWalls ?? .keep) != .keep { anyDemolition = true }
+        }
+        if anyDemolition && settings.includeLogistics != true && !codes.contains("log.bags") {
+            hints.append(EstimateHint(id: "debris", title: "Демонтаж без вывоза мусора",
+                                      detail: "Мусора от демонтажа — тонны, а вынос мешков и контейнер стоят денег.", roomID: nil, fix: .logistics))
+        }
+        return hints.filter { !settings.isDismissed($0.id) }
+    }
+
+    /// «Добавить» для работ комнаты: включает нужную работу.
+    static func apply(_ fix: EstimateHint.Fix, to works: inout RoomWorks) {
+        switch fix {
+        case .waterproofing: works.waterproofing = true
+        case .puttyForPaint: works.putty = .paint
+        case .primer: works.primerCoats = nil
+        case .selfLeveling: works.selfLeveling = true
+        case .electrics, .logistics, .rough, .openings: break
+        }
+    }
+
+    /// «Добавить» для настроек объекта: электрика, логистика, черновые.
+    static func apply(_ fix: EstimateHint.Fix, to settings: inout ObjectPriceSettings) {
+        switch fix {
+        case .electrics: settings.includeElectrics = true
+        case .logistics: settings.includeLogistics = true
+        case .waterproofing, .puttyForPaint, .primer, .selfLeveling, .rough: settings.includeRough = true
+        case .openings: break
+        }
+    }
+
+    /// «Не нужно»: подсказка больше не показывается на этом объекте.
+    static func dismiss(_ hint: EstimateHint, in settings: inout ObjectPriceSettings) {
+        var list = settings.dismissedHints ?? []
+        if !list.contains(hint.id) { list.append(hint.id) }
+        settings.dismissedHints = list
     }
 }

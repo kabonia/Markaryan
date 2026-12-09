@@ -34,6 +34,31 @@ struct RoomWorks: Codable, Equatable {
     var paintCeiling = false
     var laminate = false
     var skirting = false
+    // Работы (прайс работ, W2A). Optional: старые сохранения читаются, nil — разумное значение по остальным полям.
+    /// Что снять с пола перед ремонтом.
+    var demolishFloor: DemolitionFloor? = nil
+    /// Что снять со стен.
+    var demolishWalls: DemolitionWalls? = nil
+    /// Слоёв грунта на стенах; nil — по работам (перед штукатуркой, шпаклёвкой и финишем).
+    var primerCoats: Int? = nil
+    /// Шпаклёвка стен; nil — под покраску, если стены красят, под обои — если клеят обои.
+    var putty: PuttyFinish? = nil
+    /// Обои на стенах (вместо покраски).
+    var wallpaper: Bool? = nil
+    /// Раппорт рисунка обоев, см (0 — без подгонки).
+    var wallpaperRapportCm: Double? = nil
+    /// Откосы окон без выбранного типа (у окна с типом откосы считает каталог окон).
+    var slopes: SlopeKind? = nil
+    /// Потолок: покраска, натяжной, ГКЛ.
+    var ceiling: CeilingKind? = nil
+    /// Штукатурка машинная (бригада со станцией) вместо ручной.
+    var plasterMachine: Bool? = nil
+    /// Стяжка мокрая (ЦПС) вместо полусухой.
+    var screedWet: Bool? = nil
+    /// Сантехточек — своя цифра вместо счёта по сантехнике дизайна.
+    var plumbingPoints: Int? = nil
+    /// Электроточек — своя цифра вместо счёта по плану электрики.
+    var electricPointsOverride: Int? = nil
 
     /// Разумные работы по типу комнаты: санузел — плитка, гидроизоляция, цементная штукатурка; жилая — стяжка, покраска, ламинат.
     static func suggested(for room: RoomKind) -> RoomWorks {
@@ -55,6 +80,201 @@ struct RoomWorks: Codable, Equatable {
     }
 }
 
+/// Что снять с пола. Неизвестное значение из новой версии читается как «ничего» (RoomWorks не теряется).
+enum DemolitionFloor: String, Codable, CaseIterable, Identifiable {
+    case keep = "none", laminate, tile, screed
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .keep: return "Не нужно"
+        case .laminate: return "Ламинат или линолеум"
+        case .tile: return "Сбить плитку"
+        case .screed: return "Стяжку до 50 мм"
+        }
+    }
+    init(from decoder: Decoder) throws { self = Self(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .keep }
+}
+
+/// Что снять со стен.
+enum DemolitionWalls: String, Codable, CaseIterable, Identifiable {
+    case keep = "none", wallpaper, tile, plaster
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .keep: return "Не нужно"
+        case .wallpaper: return "Снять обои"
+        case .tile: return "Сбить плитку"
+        case .plaster: return "Сбить штукатурку"
+        }
+    }
+    init(from decoder: Decoder) throws { self = Self(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .keep }
+}
+
+/// Шпаклёвка стен: под обои — 2 слоя, под покраску — 3 слоя с шлифовкой (Q3).
+enum PuttyFinish: String, Codable, CaseIterable, Identifiable {
+    case off = "none", wallpaper, paint
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .off: return "Без шпаклёвки"
+        case .wallpaper: return "Шпаклёвка под обои"
+        case .paint: return "Шпаклёвка под покраску"
+        }
+    }
+    init(from decoder: Decoder) throws { self = Self(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .off }
+}
+
+/// Откосы окон.
+enum SlopeKind: String, Codable, CaseIterable, Identifiable {
+    case off = "none", plaster, pvc
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .off: return "Без откосов"
+        case .plaster: return "Штукатурные откосы"
+        case .pvc: return "Откосы ПВХ‑сэндвич"
+        }
+    }
+    init(from decoder: Decoder) throws { self = Self(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .off }
+}
+
+/// Потолок.
+enum CeilingKind: String, Codable, CaseIterable, Identifiable {
+    case paint, stretch, gypsum
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .paint: return "Покраска"
+        case .stretch: return "Натяжной"
+        case .gypsum: return "Гипсокартон"
+        }
+    }
+    init(from decoder: Decoder) throws { self = Self(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .paint }
+}
+
+/// Объём одной работы для прайса работ: код (`WorksPriceBook`, StudioPriceBook.swift), количество в единицах работы
+/// и откуда оно взялось. Цены здесь нет — её даёт прайс (ориентир × регион × уровень или ваша цена).
+struct WorkQuantity: Codable, Hashable {
+    var code: String
+    var quantity: Double
+    /// «пол 12,0 м² + заход 2,8 м²» — пояснение для строки сметы.
+    var basis: String = ""
+}
+
+extension RoomWorks {
+    /// Шпаклёвка, если её не выбрали явно: под покраску, когда стены красят, под обои — когда клеят обои.
+    var resolvedPutty: PuttyFinish { putty ?? (paintWalls ? .paint : (wallpaper == true ? .wallpaper : .off)) }
+    var resolvedCeiling: CeilingKind { ceiling ?? .paint }
+
+    /// Что считать: всё (расчёт комнаты: черновые и чистовые работы) или только то, чего нет в смете дизайна
+    /// (демонтаж, грунт, штукатурка, стяжка, гидроизоляция, шпаклёвка, откосы, ГКЛ‑потолок) — пол, стены, потолок
+    /// и плинтус там уже посчитаны по дизайну.
+    enum LaborScope { case all, rough }
+
+    /// Объёмы работ комнаты по точной геометрии (`RoomMaterials.surfaces`): пол и потолок по контуру, стены без проёмов,
+    /// гидроизоляция — пол + заход 20 см + душевая зона 2 × 1,2 м на 1,8 м, откосы — (2 × высота + ширина) окна,
+    /// плинтус — периметр без дверей и окон в пол, штукатурка — до 20 мм и шаг +10 мм сверх.
+    func workQuantities(_ plan: FloorPlan, scope: LaborScope = .all) -> [WorkQuantity] {
+        let s = RoomMaterials.surfaces(plan)
+        var out: [WorkQuantity] = []
+        func add(_ code: String, _ quantity: Double, _ basis: String = "") {
+            guard quantity.isFinite, quantity > 0.0001 else { return }
+            out.append(WorkQuantity(code: code, quantity: quantity, basis: basis))
+        }
+        let tiledWalls = wallTiles ? RoomMaterials.tiledAreaWalls(plan, self) : 0
+        let openWalls = max(0, s.wallsNet - tiledWalls)
+
+        // Демонтаж
+        switch demolishFloor ?? .keep {
+        case .keep: break
+        case .laminate: add("demo.laminate", s.floor)
+        case .tile: add("demo.tile", s.floor)
+        case .screed: add("demo.screed", s.floor)
+        }
+        switch demolishWalls ?? .keep {
+        case .keep: break
+        case .wallpaper: add("demo.wallpaper", s.wallsNet)
+        case .tile: add("demo.tile", s.wallsNet)
+        case .plaster: add("demo.plaster", s.wallsNet)
+        }
+
+        // Черновые
+        let putty = resolvedPutty
+        let wallCoats = primerCoats ?? ((plaster ? 1 : 0) + (putty != .off ? 1 : 0) + (paintWalls || wallpaper == true ? 1 : 0))
+        let floorCoats = (screed ? 1 : 0) + (selfLeveling ? 1 : 0) + (floorTiles || waterproofing ? 1 : 0)
+        let ceilingCoats = paintCeiling && resolvedCeiling == .paint ? 2 : 0
+        let primer = s.wallsNet * Double(max(0, wallCoats)) + s.floor * Double(floorCoats) + s.ceiling * Double(ceilingCoats)
+        add("rough.primer", primer, "слоёв: стены \(max(0, wallCoats)), пол \(floorCoats), потолок \(ceilingCoats)")
+        if plaster {
+            let code = plasterCement ? "rough.plaster.cement" : (plasterMachine == true ? "rough.plaster.machine" : "rough.plaster.gypsum")
+            add(code, s.wallsNet)
+            let steps = max(0, Int(((plasterThicknessMM - 20) / 10).rounded(.up)))
+            if steps > 0 { add("rough.plaster.extra", s.wallsNet * Double(steps), "+\(steps * 10) мм сверх 20 мм") }
+        }
+        if screed { add(screedWet == true ? "rough.screed.wet" : "rough.screed.semidry", s.floor) }
+        if selfLeveling { add("rough.selfLeveling", s.floor) }
+        if waterproofing {
+            let area = s.floor + s.perimeter * 0.2 + (showerZone ? 2 * 1.2 * 1.8 : 0)
+            add("rough.waterproofing", area, "пол + заход 20 см\(showerZone ? " + душевая зона" : "")")
+        }
+        if resolvedCeiling == .gypsum { add("rough.ceiling.gkl", s.ceiling) }
+        switch putty {
+        case .off: break
+        case .wallpaper: add("finish.putty.wallpaper", openWalls)
+        case .paint: add("finish.putty.paint", openWalls)
+        }
+        // Откосы — только у окон без выбранного типа: у окна с типом их считает каталог окон и дверей.
+        if let slopes, slopes != .off {
+            let run = plan.windows.filter { $0.window == nil }.reduce(0) { $0 + 2 * max(0, $1.height) + $1.length }
+            add(slopes == .pvc ? "win.slopes" : "win.slopes.plaster", run)
+        }
+        guard scope == .all else { return out }
+
+        // Чистовые (в смете дизайна их считают пол, стены, потолок и плинтус)
+        if floorTiles {
+            let large = max(floorTileWidthMM, floorTileLengthMM) >= 1_200
+            add(large ? "finish.tile.large" : "finish.tile.floor", s.floor)
+        } else if laminate {
+            add("finish.laminate", s.floor)
+        }
+        if wallTiles { add("finish.tile.wall", tiledWalls) }
+        if wallpaper == true { add("finish.wallpaper", openWalls) } else if paintWalls { add("finish.paint", openWalls) }
+        switch resolvedCeiling {
+        case .paint: if paintCeiling { add("finish.ceiling.paint", s.ceiling) }
+        case .stretch: add("finish.ceiling.stretch", s.ceiling)
+        case .gypsum: add("finish.ceiling.paint", s.ceiling)
+        }
+        if skirting { add("finish.skirting", max(0, s.perimeter - plan.skirtingBreaks), "периметр без дверей") }
+        // Потолочный плинтус, который нашёл скан, — меняется вместе с потолком.
+        let ceilingWorks = (paintCeiling && resolvedCeiling == .paint) || resolvedCeiling != .paint
+        if ceilingWorks, !plan.features.isEmpty {
+            let cornice = plan.featureExtras.cornice
+            if cornice > 0.01 { add("finish.skirting.ceiling", cornice, "потолочный плинтус по скану") }
+        }
+        return out
+    }
+
+    /// Строительный мусор от демонтажа, кг: плитка с клеем ≈ 28 кг/м², штукатурка 20 мм ≈ 30, стяжка 50 мм ≈ 100,
+    /// ламинат ≈ 9, обои ≈ 0,5; плюс обрезки и упаковка ≈ 5 кг на м² пола.
+    func debrisKg(_ plan: FloorPlan) -> Double {
+        let s = RoomMaterials.surfaces(plan)
+        var kg = s.floor * 5
+        switch demolishFloor ?? .keep {
+        case .keep: break
+        case .laminate: kg += s.floor * 9
+        case .tile: kg += s.floor * 28
+        case .screed: kg += s.floor * 100
+        }
+        switch demolishWalls ?? .keep {
+        case .keep: break
+        case .wallpaper: kg += s.wallsNet * 0.5
+        case .tile: kg += s.wallsNet * 28
+        case .plaster: kg += s.wallsNet * 30
+        }
+        return kg
+    }
+}
+
 struct MaterialLine: Identifiable, Equatable {
     var id: String { name }
     var name: String
@@ -66,6 +286,10 @@ struct MaterialLine: Identifiable, Equatable {
     var pack: String?
     /// Откуда норма: «5,5 кг/м² (гребёнка 10 мм)».
     var norm: String
+    /// Запас, уже учтённый в `quantity`, %: «нужно 7,3 м² + запас 10 %». nil — без запаса (или он в раскладке).
+    var wastePct: Double? = nil
+    /// Сколько нужно без запаса.
+    var netQuantity: Double { quantity / (1 + (wastePct ?? 0) / 100) }
 }
 
 struct MaterialGroup: Identifiable, Equatable {
@@ -93,12 +317,19 @@ enum RoomMaterials {
 
     /// Колонны и пилоны: пол и потолок под ними не отделываются, их стороны — как стены (в площади стен),
     /// плинтус, демпферная и гидроизоляционная лента идут и вокруг них (в периметре).
+    /// `doorsWidth` — где прерывается плинтус: двери, проёмы без дверей и окна в пол (`skirtingBreaks`);
+    /// `doors` — двери с полотном штуками (`doorLeaves`), без арок и проходов.
+    /// Детали помещения (`plan.features`, кроме неподтверждённых с фото): короба и уступы на полу — пол под ними
+    /// не отделывается, их открытые боковины — стены (`wallsNet`) и плинтус (`perimeter`); короба до потолка забирают
+    /// потолок, боковины балок, поперечин и коробов на потолке — добавляются к нему; арки — проёмы (`openings`).
+    /// Без деталей — ровно как раньше.
     static func surfaces(_ plan: FloorPlan) -> RoomSurfaces {
-        let doorsWidth = plan.doors.reduce(0) { $0 + $1.length }
+        let x = plan.features.isEmpty ? PlanFeatures.Extras() : plan.featureExtras
         let perimeter = plan.perimeter + plan.columnsPerimeter
-        return RoomSurfaces(floor: plan.netFloorArea, ceiling: plan.netFloorArea, perimeter: perimeter, height: plan.ceilingHeight,
-                            wallsGross: perimeter * plan.ceilingHeight, openings: plan.openingsArea, wallsNet: plan.netWallArea,
-                            doorsWidth: doorsWidth, doors: plan.doors.count, windows: plan.windows.count)
+        let ceiling = x.isEmpty ? plan.netFloorArea : max(0, plan.netFloorArea + x.floorTaken - x.ceilingTaken + x.ceilingArea)
+        return RoomSurfaces(floor: plan.netFloorArea, ceiling: ceiling, perimeter: perimeter + x.skirting, height: plan.ceilingHeight,
+                            wallsGross: perimeter * plan.ceilingHeight + x.wallArea, openings: plan.openingsArea + x.wallOpenings,
+                            wallsNet: plan.netWallArea, doorsWidth: plan.skirtingBreaks, doors: plan.doorLeaves.count, windows: plan.windows.count)
     }
 
     /// Стороны колонн и пилонов, видные из комнаты, м: у пилона нет стороны у стены, круглая — одна сторона по окружности.
@@ -114,6 +345,22 @@ enum RoomMaterials {
             if !column.attached { sides.append(column.width) }
         }
         return sides
+    }
+
+    /// Концы перегородок, которые не упираются в стену (у каждого — два наружных угла и торец).
+    static func partitionFreeEnds(_ plan: FloorPlan) -> Int {
+        let outline = plan.outline
+        guard outline.count >= 3 else { return 0 }
+        func onOutline(_ point: PlanPoint) -> Bool {
+            outline.indices.contains { PlanMath.distance(point, toSegment: outline[$0], outline[($0 + 1) % outline.count]) < 0.05 }
+        }
+        let walls = plan.walls
+        func touchesWall(_ point: PlanPoint, except id: UUID) -> Bool {
+            walls.contains { $0.id != id && PlanMath.distance(point, toSegment: $0.start, $0.end) < 0.05 }
+        }
+        return plan.partitions.reduce(0) { total, wall in
+            total + [wall.start, wall.end].filter { !onOutline($0) && !touchesWall($0, except: wall.id) }.count
+        }
     }
 
     /// Наружные углы колонн и пилонов (под уголки штукатурки): у отдельной колонны 4, у пилона 2, у круглой нет.
@@ -167,6 +414,7 @@ enum RoomMaterials {
 
     static func calculate(_ plan: FloorPlan, works w: RoomWorks) -> [MaterialGroup] {
         let s = surfaces(plan)
+        let details = plan.features.isEmpty ? PlanFeatures.Extras() : plan.featureExtras
         var groups: [MaterialGroup] = []
         let joint = w.jointMM / 1000
 
@@ -184,7 +432,7 @@ enum RoomMaterials {
             let buyArea = Double(buy) * tile.width * tile.length
             tiled.append(MaterialLine(name: "Плитка \(tile.title) — \(surface)", quantity: buyArea, unit: "м²",
                                       packs: packs(buyArea, per: perBox), pack: "коробка ≈ \(fmt(perBox, 2)) м²",
-                                      norm: "\(buy) шт по раскладке (\(pieces) + 10 % запас; подрезок \(cut))"))
+                                      norm: "\(buy) шт по раскладке (\(pieces) + 10 % запас; подрезок \(cut))", wastePct: 10))
             tiledArea += area
             if max(tile.width, tile.length) >= 0.3 { tilesForClips += buy }
             let adhesive = adhesiveRate(longSide: max(tile.width, tile.length))
@@ -235,19 +483,29 @@ enum RoomMaterials {
         // ---------- Штукатурка по маякам ----------
         if w.plaster {
             let rate = (w.plasterCement ? 1.7 : 0.85) * w.plasterThicknessMM   // кг/м² на мм: цементная 17, гипсовая 8,5 кг/м² на 10 мм
-            let kg = s.wallsNet * rate
+            // Запас 5 % на потери смеси (замес, падение, неровности стен).
+            let kg = s.wallsNet * rate * 1.05
             let walls = PlanWalls.numbered(plan)
             let rows = max(1, Int((s.height / 3.0).rounded(.up)))
             let beacons = walls.reduce(0) { $0 + (Int(($1.length / 1.3).rounded(.up)) + 1) * rows }
             let beaconSize = w.plasterThicknessMM >= 12 ? 10 : 6
             // Наружные углы колонн и пилонов — тоже под уголок, на всю высоту.
             let columnCorners = columnOuterCorners(plan)
-            let cornerBeads = s.doors * 2 + s.windows * 3 + 4 + columnCorners * rows
-            let cornerNorm = columnCorners > 0 ? "двери ×2, окна ×3, углы колонн и пилонов на всю высоту, остальные наружные углы — уточните" : "двери ×2, окна ×3, наружные углы — уточните"
+            // Уголки — у каждого дверного проёма, с полотном или без (`plan.doors`), а не только у дверей штуками.
+            // Углы коробов, выступов, уступов, ниш и балок — по их длине, планками по 3 м.
+            let detailCorners = Int((details.outerCorners / 3 - 1e-9).rounded(.up))
+            // Свободный конец перегородки (не у стены) — два наружных угла на всю высоту; проём в перегородке — с двух сторон.
+            let partitionCorners = partitionFreeEnds(plan) * 2 * rows + plan.partitionOpenings.filter { $0.kind != .window }.count * 2
+            let cornerBeads = plan.doors.count * 2 + s.windows * 3 + 4 + columnCorners * rows + max(0, detailCorners) + partitionCorners
+            var cornerNorm = columnCorners > 0 ? "двери ×2, окна ×3, углы колонн и пилонов на всю высоту, остальные наружные углы — уточните" : "двери ×2, окна ×3, наружные углы — уточните"
+            if detailCorners > 0 {
+                cornerNorm = columnCorners > 0 ? "двери ×2, окна ×3, углы колонн, пилонов, коробов, ниш и балок, остальные наружные углы — уточните"
+                    : "двери ×2, окна ×3, углы коробов, ниш и балок, остальные наружные углы — уточните"
+            }
             groups.append(MaterialGroup(title: "Штукатурка стен по маякам", lines: [
                 MaterialLine(name: w.plasterCement ? "Цементная штукатурка" : "Гипсовая штукатурка", quantity: kg, unit: "кг",
                              packs: packs(kg, per: w.plasterCement ? 25 : 30), pack: w.plasterCement ? "мешок 25 кг" : "мешок 30 кг",
-                             norm: "\(fmt(rate * 10, 1)) кг/м² на 10 мм × \(fmt(w.plasterThicknessMM, 0)) мм, стены \(fmt(s.wallsNet)) м² без проёмов"),
+                             norm: "\(fmt(rate * 10, 1)) кг/м² на 10 мм × \(fmt(w.plasterThicknessMM, 0)) мм + 5 %, стены \(fmt(s.wallsNet)) м² без проёмов", wastePct: 5),
                 MaterialLine(name: "Маяки штукатурные \(beaconSize) мм, 3 м", quantity: Double(beacons), unit: "шт", packs: nil, pack: nil,
                              norm: "шаг ≤ 1,3 м по каждой стене, \(rows) ряд(а) по высоте"),
                 MaterialLine(name: "Грунт перед штукатуркой", quantity: s.wallsNet * 0.15, unit: "л", packs: packs(s.wallsNet * 0.15, per: 10), pack: "канистра 10 л", norm: "0,15 л/м²"),
@@ -260,13 +518,15 @@ enum RoomMaterials {
         if w.screed {
             let kg = s.floor * w.screedThicknessMM * 2.0          // ЦПС ≈ 2 кг/м² на 1 мм
             let rows = Int((plan.depth / 1.3).rounded(.up)) + 1
-            let beaconMeters = Double(rows) * plan.width
+            // По площади, а не по габариту: у Г‑образной комнаты пустой угол маяков не требует. Ряды через 1,3 м
+            // (площадь / 1,3 — их длина) и ещё один ряд у стены по ширине комнаты.
+            let beaconMeters = s.floor / 1.3 + plan.width
             let volume = s.floor * w.screedThicknessMM / 1000
             groups.append(MaterialGroup(title: "Стяжка пола", lines: [
                 MaterialLine(name: "Пескобетон / ЦПС М150", quantity: kg, unit: "кг", packs: packs(kg, per: 40), pack: "мешок 40 кг",
                              norm: "2 кг/м² на 1 мм × \(fmt(w.screedThicknessMM, 0)) мм, пол \(fmt(s.floor)) м²"),
                 MaterialLine(name: "Маяки для стяжки 10 мм, 3 м", quantity: Double(Int((beaconMeters / 3).rounded(.up))), unit: "шт", packs: nil, pack: nil,
-                             norm: "\(rows) ряд(ов) через ≤ 1,3 м"),
+                             norm: "площадь / 1,3 м + ряд у стены, до \(rows) ряд(ов) через ≤ 1,3 м"),
                 MaterialLine(name: "Демпферная лента", quantity: s.perimeter * 1.05, unit: "м", packs: packs(s.perimeter * 1.05, per: 25), pack: "рулон 25 м", norm: "по периметру"),
                 MaterialLine(name: "Фиброволокно", quantity: volume * 0.9, unit: "кг", packs: nil, pack: nil, norm: "0,9 кг на 1 м³ раствора"),
                 MaterialLine(name: "Плёнка полиэтиленовая 200 мкм", quantity: s.floor * 1.15, unit: "м²", packs: nil, pack: nil, norm: "с нахлёстом 15 %"),
@@ -282,26 +542,49 @@ enum RoomMaterials {
         }
 
         // ---------- Покраска ----------
-        let paintArea = (w.paintWalls ? max(0, s.wallsNet - (w.wallTiles ? tiledAreaWalls(plan, w) : 0)) : 0) + (w.paintCeiling ? s.ceiling : 0)
+        // Запас один раз, в строке: шпаклёвка +7 %, грунт и краска +10 % (впитывание, валик, остатки в ведре).
+        let openWalls = max(0, s.wallsNet - (w.wallTiles ? tiledAreaWalls(plan, w) : 0))
+        let papered = w.wallpaper == true
+        let paintArea = (w.paintWalls && !papered ? openWalls : 0) + (w.paintCeiling && w.resolvedCeiling == .paint ? s.ceiling : 0)
         if paintArea > 0 {
-            let putty = paintArea * 1.2
-            let liters = paintArea * 0.24
+            let putty = paintArea * 1.2 * 1.07
+            let primer = paintArea * 0.12 * 1.1
+            let liters = paintArea * 0.24 * 1.1
             let paint = [
-                MaterialLine(name: "Шпаклёвка финишная", quantity: putty, unit: "кг", packs: packs(putty, per: 20), pack: "мешок 20 кг", norm: "1,2 кг/м² (слой ~1 мм)"),
-                MaterialLine(name: "Грунт под покраску", quantity: paintArea * 0.12, unit: "л", packs: packs(paintArea * 0.12, per: 10), pack: "канистра 10 л", norm: "0,12 л/м²"),
+                MaterialLine(name: "Шпаклёвка финишная", quantity: putty, unit: "кг", packs: packs(putty, per: 20), pack: "мешок 20 кг", norm: "1,2 кг/м² (слой ~1 мм) + 7 %", wastePct: 7),
+                MaterialLine(name: "Грунт под покраску", quantity: primer, unit: "л", packs: packs(primer, per: 10), pack: "канистра 10 л", norm: "0,12 л/м² + 10 %", wastePct: 10),
                 MaterialLine(name: "Краска интерьерная", quantity: liters, unit: "л", packs: packs(liters, per: 9), pack: "ведро 9 л",
-                             norm: "0,12 л/м² × 2 слоя, площадь \(fmt(paintArea)) м²"),
+                             norm: "0,12 л/м² × 2 слоя + 10 %, площадь \(fmt(paintArea)) м²", wastePct: 10),
                 MaterialLine(name: "Сетка (серпянка) и шкурка", quantity: 1, unit: "набор", packs: nil, pack: nil, norm: "по углам и стыкам"),
             ]
             groups.append(MaterialGroup(title: "Шпаклёвка и покраска", lines: paint))
+        }
+
+        // ---------- Обои: полосами, а не по площади ----------
+        if papered, openWalls > 0 {
+            let roll = wallpaperRoll(plan, rapportCm: w.wallpaperRapportCm ?? 0)
+            var lines = [
+                MaterialLine(name: "Обои 1,06 × 10,05 м", quantity: Double(roll.rolls), unit: "рулон", packs: roll.rolls, pack: "рулон 1,06 × 10,05 м",
+                             norm: "полос \(roll.strips) по \(fmt(roll.stripLength, 2)) м, из рулона — \(roll.perRoll)"),
+                MaterialLine(name: "Клей для флизелиновых обоев", quantity: Double(max(1, Int((Double(roll.rolls) / 6).rounded(.up)))), unit: "пачка", packs: nil, pack: nil,
+                             norm: "пачка на 5–6 рулонов"),
+            ]
+            if w.resolvedPutty == .wallpaper {
+                let putty = openWalls * 0.8 * 1.07
+                lines.append(MaterialLine(name: "Шпаклёвка под обои", quantity: putty, unit: "кг", packs: packs(putty, per: 20), pack: "мешок 20 кг",
+                                          norm: "0,8 кг/м² в 2 слоя + 7 %", wastePct: 7))
+            }
+            let primer = openWalls * 0.12 * 1.1
+            lines.append(MaterialLine(name: "Грунт под обои", quantity: primer, unit: "л", packs: packs(primer, per: 10), pack: "канистра 10 л", norm: "0,12 л/м² + 10 %", wastePct: 10))
+            groups.append(MaterialGroup(title: "Обои", lines: lines))
         }
 
         // ---------- Пол: ламинат и плинтус ----------
         var floor: [MaterialLine] = []
         if w.laminate && !w.floorTiles {
             let area = s.floor * 1.07
-            floor.append(MaterialLine(name: "Ламинат", quantity: area, unit: "м²", packs: packs(area, per: 2.0), pack: "упаковка ≈ 2 м²", norm: "площадь + 7 % на подрезку"))
-            floor.append(MaterialLine(name: "Подложка", quantity: s.floor * 1.05, unit: "м²", packs: packs(s.floor * 1.05, per: 10), pack: "рулон 10 м²", norm: "+5 %"))
+            floor.append(MaterialLine(name: "Ламинат", quantity: area, unit: "м²", packs: packs(area, per: 2.0), pack: "упаковка ≈ 2 м²", norm: "площадь + 7 % на подрезку", wastePct: 7))
+            floor.append(MaterialLine(name: "Подложка", quantity: s.floor * 1.05, unit: "м²", packs: packs(s.floor * 1.05, per: 10), pack: "рулон 10 м²", norm: "+5 %", wastePct: 5))
         }
         if w.skirting {
             // Периметр уже с колоннами и пилонами; у каждой прямоугольной — ещё 4 угла плинтуса (у круглой — гибкий плинтус).
@@ -310,12 +593,62 @@ enum RoomMaterials {
             let skirtingNorm = plan.columns.isEmpty ? "периметр без дверей + 5 %" : "периметр без дверей, вокруг колонн и пилонов + 5 %"
             let cornersNorm = boxColumns > 0 ? "по углам комнаты, колонн и пилонов и у дверей" : "по углам комнаты и у дверей"
             floor.append(MaterialLine(name: "Плинтус напольный", quantity: length, unit: "м", packs: packs(length, per: 2.5), pack: "планка 2,5 м",
-                                      norm: skirtingNorm))
-            floor.append(MaterialLine(name: "Углы и заглушки плинтуса", quantity: Double(max(4, plan.walls.count) + s.doors * 2 + boxColumns * 4), unit: "шт", packs: nil, pack: nil,
+                                      norm: skirtingNorm, wastePct: 5))
+            // Заглушки — по две у каждого разрыва плинтуса: двери, проёмы без дверей, окна в пол (в перегородке — с двух сторон).
+            let innerBreaks = plan.partitionOpenings.filter { $0.kind == .door || $0.kind == .opening || $0.isFloorWindow }.count
+            let breaks = plan.doors.count + plan.windows.filter(\.isFloorWindow).count + innerBreaks
+            floor.append(MaterialLine(name: "Углы и заглушки плинтуса", quantity: Double(max(4, plan.walls.count) + breaks * 2 + boxColumns * 4), unit: "шт", packs: nil, pack: nil,
                                       norm: cornersNorm))
         }
         if !floor.isEmpty { groups.append(MaterialGroup(title: "Напольное покрытие", lines: floor)) }
+
+        // ---------- Детали помещения: то, что нашёл скан (карниз, края ступеней, арки) ----------
+        var extra: [MaterialLine] = []
+        let ceilingWorks = (w.paintCeiling && w.resolvedCeiling == .paint) || w.resolvedCeiling != .paint
+        if ceilingWorks && details.cornice > 0.01 {
+            let length = details.cornice * 1.05
+            extra.append(MaterialLine(name: "Потолочный плинтус", quantity: length, unit: "м", packs: packs(length, per: 2), pack: "планка 2 м",
+                                      norm: "по стенам с карнизом + 5 %", wastePct: 5))
+        }
+        if (w.laminate || w.floorTiles) && details.nosing > 0.01 {
+            let length = details.nosing * 1.05
+            extra.append(MaterialLine(name: "Профиль на край ступени и подиума", quantity: length, unit: "м", packs: packs(length, per: 2.7), pack: "профиль 2,7 м",
+                                      norm: "открытые края ступеней, подиумов и порогов + 5 %", wastePct: 5))
+        }
+        if (w.plaster || w.resolvedPutty != .off) && details.archEdge > 0.01 {
+            let length = details.archEdge * 1.05
+            extra.append(MaterialLine(name: "Арочный уголок", quantity: length, unit: "м", packs: packs(length, per: 3), pack: "уголок 3 м",
+                                      norm: "по дуге арки с двух сторон стены + 5 %", wastePct: 5))
+        }
+        if !extra.isEmpty { groups.append(MaterialGroup(title: "Детали помещения", lines: extra)) }
         return groups
+    }
+
+    /// Обои полосами: полос = ⌈стены без дверей и окон / ширина рулона⌉, из рулона — ⌊длина рулона / (высота + раппорт)⌋,
+    /// рулонов = ⌈полос / полос из рулона⌉. Над и под окнами идут обрезки — отдельно их не считаем.
+    static func wallpaperRoll(_ plan: FloorPlan, rapportCm: Double, rollWidth: Double = 1.06, rollLength: Double = 10.05)
+        -> (strips: Int, perRoll: Int, rolls: Int, stripLength: Double) {
+        let run = max(0, plan.perimeter + plan.columnsPerimeter - (plan.doors + plan.windows + plan.partitionOpenings).reduce(0) { $0 + $1.length })
+        let strip = max(0.5, plan.ceilingHeight) + max(0, rapportCm) / 100
+        let strips = Int((run / rollWidth - 1e-9).rounded(.up))
+        let perRoll = max(1, Int((rollLength / strip + 1e-9).rounded(.down)))
+        return (strips, perRoll, Int((Double(strips) / Double(perRoll) - 1e-9).rounded(.up)), strip)
+    }
+
+    /// Масса материалов к подъёму, кг: смеси в кг, плитка ≈ 20 кг/м², ламинат ≈ 8,5 кг/м², краска ≈ 1,3 кг/л, грунт ≈ 1,1 кг/л.
+    static func weightKg(_ groups: [MaterialGroup]) -> Double {
+        groups.flatMap(\.lines).reduce(0) { total, line in
+            switch line.unit {
+            case "кг": return total + line.quantity
+            case "л": return total + line.quantity * (line.name.hasPrefix("Краска") ? 1.3 : 1.1)
+            case "м²":
+                if line.name.hasPrefix("Плитка") { return total + line.quantity * 20 }
+                if line.name.hasPrefix("Ламинат") { return total + line.quantity * 8.5 }
+                return total
+            case "рулон": return total + line.quantity * 1.5
+            default: return total
+            }
+        }
     }
 
     /// Площадь стен под плиткой (чтобы не красить то, что облицовано).

@@ -56,7 +56,6 @@ struct FloorPlanDetailView: View {
     @State private var showFinish = false
     @State private var edits = ""
     @State private var showEdits = false
-    @State private var showAssistant = false
     @State private var savedPictures = false
     @State private var editPlan = false
     @State private var furnitureTarget: FurnitureTarget?
@@ -66,6 +65,8 @@ struct FloorPlanDetailView: View {
     /// Расчёт материалов раскрыт прямо на странице комнаты.
     @AppStorage("roomMaterialsOpen") private var materialsOpen = true
     @State private var movingToObject = false
+    /// «Окна и двери»: типы, цены по ориентиру и ведомость для замерщика.
+    @State private var showOpenings = false
 
     /// The concept whose furniture is being moved by hand.
     struct FurnitureTarget: Identifiable {
@@ -116,7 +117,9 @@ struct FloorPlanDetailView: View {
             else { ContentUnavailableView("План удалён", systemImage: "trash") }
         }
         .screenBackground(mesh: false)
-        .navigationTitle(plan?.name ?? "План").helperScreen(plan?.name ?? "План")
+        // Помощник знает все детали комнаты (короба, балки, арки, ступени, розетки…) — можно спросить голосом.
+        .navigationTitle(plan?.name ?? "План")
+        .helperScreen(plan?.name ?? "План", details: plan.flatMap { $0.features.isEmpty ? nil : PlanFeatureText.listing($0.features) } ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { moreMenu } }
         .sheet(isPresented: $showDesignSheet) {
@@ -150,9 +153,7 @@ struct FloorPlanDetailView: View {
             }
         }
         .sheet(item: $comparison) { item in NavigationStack { EngineComparisonView(comparison: item) } }
-        .navigationDestination(isPresented: $showAssistant) {
-            if let plan, let proposal { AIAssistantView(context: assistantContext(proposal, plan: plan)) }
-        }
+        .sheet(isPresented: $showOpenings) { if let plan { OpeningsListView(plans: [plan]) } }
         .navigationDestination(isPresented: $showFinish) { FinishTryOnView(title: plan?.name ?? "Примерка отделки") }
         .fullScreenCover(isPresented: $show3D) {
             if let plan {
@@ -291,6 +292,10 @@ struct FloorPlanDetailView: View {
             RoomMaterialsView(plan: plan, embedded: true)
                 .transition(.opacity.combined(with: .move(edge: .top)))
         }
+        openingsCard(plan)
+        // Детали помещения: короба, балки, арки, ступени, плинтусы, рейки, розетки, точки света — со скана и вручную.
+        NavigationLink { PlanFeaturesScreen(planID: planID) } label: { PlanFeaturesCard(features: plan.features) }
+            .buttonStyle(PremiumCardPressStyle())
         // Три равных плитки: цифры, правка плана и комната в 3D — без похода в меню «Ещё».
         LazyVGrid(columns: toolColumns(3), spacing: 8) {
             NavigationLink { PlanMeasurementsView(plan: plan) } label: { ToolTileLabel(title: "Все обмеры", icon: "list.bullet.rectangle") }
@@ -305,6 +310,51 @@ struct FloorPlanDetailView: View {
             Label("Редактор плана списком", systemImage: "list.bullet.rectangle.portrait").font(.footnote.weight(.semibold))
         }
         .foregroundStyle(Theme.accent)
+    }
+
+    /// Окна и двери комнаты: сколько и почём по ориентиру; касание — типы, цены и ведомость для замерщика.
+    @ViewBuilder private func openingsCard(_ plan: FloorPlan) -> some View {
+        let windows: Int = plan.windowsOnly.count
+        let doors: Int = plan.doorLeaves.count
+        if windows + doors > 0 {
+            Button { Haptics.tap(); showOpenings = true } label: {
+                HStack(spacing: 14) {
+                    GradientIconTile("window.vertical.closed", palette: .blue, size: 50)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Окна и двери").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
+                        Text(openingsSummary(plan, windows: windows, doors: doors))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary).monospacedDigit()
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Text("Тип, цена и ведомость для замерщика")
+                            .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                }
+                .padding(14)
+                .softCard()
+            }
+            .buttonStyle(PremiumCardPressStyle())
+        }
+    }
+
+    /// «2 окна, 1 дверь · ≈ 106 400 ₽, ориентир 2026»: цена окон и дверей с монтажом по ориентиру региона (не с сервера).
+    private func openingsSummary(_ plan: FloorPlan, windows: Int, doors: Int) -> String {
+        var counts: [String] = []
+        if windows > 0 {
+            counts.append(AppLanguage.isRussian ? "\(windows) " + CraftText.plural(windows, "окно", "окна", "окон") : String(format: "Окна: %lld".tr, windows))
+        }
+        if doors > 0 {
+            counts.append(AppLanguage.isRussian ? "\(doors) " + CraftText.plural(doors, "дверь", "двери", "дверей") : String(format: "Двери: %lld".tr, doors))
+        }
+        var text = counts.joined(separator: ", ")
+        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        let total = OpeningCatalog.lines(for: [plan], factor: factor).reduce(0) { $0 + $1.total }
+        if total > 0 {
+            let guide: String = "ориентир 2026".tr
+            text += " · ≈ " + CalculationEngine.money(total) + ", " + guide
+        }
+        return text
     }
 
     /// Step 2: the style and the concept; furniture, corrections in plain words and another style one tap away.
@@ -681,9 +731,8 @@ struct FloorPlanDetailView: View {
             if let plan {
                 Button { sharePlan(plan) } label: { Label("Поделиться планом", systemImage: "square.and.arrow.up") }
             }
-            if proposal != nil {
-                Button { showAssistant = true } label: { Label("Обсудить концепцию с ИИ", systemImage: "bubble.left.and.text.bubble.right") }
-            }
+            // Обсудить комнату и концепцию — голосом: помощник видит этот план, его детали и концепцию.
+            Button { Haptics.tap(); AssistantBus.shared.listen() } label: { Label("Спросить голосом", systemImage: "waveform") }
             if let plan, let proposal, hasPresentation, canRender {
                 Button { step = .result; Task { await buildPresentation(proposal, plan: plan) } } label: {
                     Label("Пересобрать презентацию", systemImage: "arrow.triangle.2.circlepath")
@@ -784,18 +833,12 @@ struct FloorPlanDetailView: View {
         }
     }
 
-    private func assistantContext(_ proposal: DesignProposal, plan: FloorPlan) -> AIAssistantContext {
-        let lines = proposal.materials.enumerated().map { index, material in
-            AIAssistantLine(id: "material-\(index)", section: "Материалы концепции", title: "\(material.name) (\(material.where))", quantity: 0, unit: material.amount, material: 0, labor: 0, total: 0)
-        }
-        return AIAssistantContext(estimateType: "Дизайн: \(proposal.title)", objectName: plan.name, area: plan.area, floors: nil, reservePercent: nil, materialTotal: nil, laborTotal: nil, total: proposal.budgetMax > 0 ? proposal.budgetMax : nil, lines: lines)
-    }
-
-    /// Text the user sends to a partner contractor: room sizes, the chosen concept and its budget.
+    /// Text the user sends to a partner contractor: room sizes and the chosen concept. No budget guide: the market
+    /// price is shown only to the user, so it does not anchor the contractor's quote.
     private func partnerSummary(_ plan: FloorPlan, proposal: DesignProposal) -> String {
-        var text = "Здравствуйте! Нужен ремонт помещения «\(plan.name)»: \(CalculationEngine.format((plan.area * 10).rounded() / 10)) м², потолок \(CalculationEngine.format((plan.ceilingHeight * 100).rounded() / 100)) м. Концепция: \(proposal.title) (\(proposal.style))."
-        if proposal.budgetMax > 0 { text += " Ориентир бюджета: \(CalculationEngine.money(proposal.budgetMin)) – \(CalculationEngine.money(proposal.budgetMax))." }
-        return text + " Подскажите вашу цену?"
+        String(format: "Здравствуйте! Нужен ремонт помещения «%@»: %@ м², потолок %@ м. Концепция: %@ (%@). Подскажите вашу цену?".tr,
+               plan.name.tr, CalculationEngine.format((plan.area * 10).rounded() / 10),
+               CalculationEngine.format((plan.ceilingHeight * 100).rounded() / 100), proposal.title.tr, proposal.style)
     }
 
     @MainActor private func planImage(_ plan: FloorPlan, proposal: DesignProposal?, wallNumbers: Bool = false) -> UIImage? {

@@ -4,12 +4,28 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-test('material quantity = work × norm × (1 + waste), pieces rounded up', async () => {
+test('material quantity = work × norm × (1 + waste), fractional per work', async () => {
   const { materialQuantity } = await import('../src/smeta.js');
   assert.equal(materialQuantity(100, 0.3, 5, 'м³'), 31.5);
-  assert.equal(materialQuantity(10, 1.25, 10, 'шт'), 14);
+  assert.equal(materialQuantity(10, 1.25, 10, 'шт'), 13.75); // pieces are rounded up once, in the purchase list
   assert.equal(materialQuantity(10, 0, 10, 'м²'), 0);
   assert.equal(materialQuantity(10, 1, 400, 'м²'), 14); // waste is capped at 40 %
+  assert.equal(materialQuantity(3, 0.001, 0, 'т'), 0.003); // small fractions of a ton survive until they are summed
+});
+
+test('a pack used by several works is rounded up once for the purchase, not once per work', async () => {
+  const { materialQuantity, aggregateMaterials } = await import('../src/smeta.js');
+  // Грунт: 0,3 упаковки на каждую из шести работ — это 2 упаковки, а не 6.
+  const works = Array.from({ length: 6 }, (_, i) => ({ id: String(i + 1), materials: [{ name: 'Грунт глубокого проникновения 10 л', unit: 'упак', quantity: materialQuantity(1, 0.3, 0, 'упак') }] }));
+  const [primer] = aggregateMaterials(works);
+  assert.equal(primer.quantity, 2);
+  assert.equal(primer.usedIn.length, 6);
+  // Bags of plaster in two works: 2,4 + 1,2 bags → 4 bags to buy.
+  const bags = aggregateMaterials([
+    { id: 'a', materials: [{ name: 'Штукатурка гипсовая 30 кг', unit: 'мешок', quantity: materialQuantity(8, 0.3, 0, 'мешок') }] },
+    { id: 'b', materials: [{ name: 'Штукатурка гипсовая 30 кг', unit: 'мешок', quantity: materialQuantity(4, 0.3, 0, 'мешок') }] },
+  ]);
+  assert.equal(bags[0].quantity, 4);
 });
 
 test('same material over several works becomes one purchase line', async () => {
@@ -24,15 +40,49 @@ test('same material over several works becomes one purchase line', async () => {
   assert.deepEqual(concrete.usedIn, ['1', '2']);
 });
 
-test('totals: delivery on materials, contingency on direct costs, VAT 22 % on top', async () => {
+test('totals: delivery on materials, contingency on direct costs, no tax by default', async () => {
   const { totals } = await import('../src/smeta.js');
   const p = (x) => ({ low: x, typical: x, high: x });
-  const t = totals([{ works: p(100_000), materials: p(200_000), machines: p(50_000) }], { vat: true, deliveryPct: 5, contingencyPct: 10 });
+  const t = totals([{ works: p(100_000), materials: p(200_000), machines: p(50_000) }], { deliveryPct: 5, contingencyPct: 10 });
   assert.equal(t.typical.delivery, 10_000);
   assert.equal(t.typical.contingency, 36_000);
   assert.equal(t.typical.subtotal, 396_000);
-  assert.equal(Math.round(t.typical.vat), 87_120);
-  assert.equal(Math.round(t.typical.total), 483_120);
+  assert.equal(t.typical.vat, 0);
+  assert.equal(t.typical.total, 396_000);
+  assert.equal(t.typical.taxMode, 'none');
+});
+
+test('totals: VAT 22 % on top does not tax retail materials twice; «в том числе», УСН 5 % / 7 %, самозанятый', async () => {
+  const { totals, taxOptions } = await import('../src/smeta.js');
+  const p = (x) => ({ low: x, typical: x, high: x });
+  const sections = [{ works: p(100_000), materials: p(244_000), machines: p(0) }];
+  const opts = { deliveryMode: 'lines', deliveryPct: 0, contingencyPct: 0 };
+  // Old apps send vat: true — VAT on top, materials net of the VAT already in the shop price.
+  const onTop = totals(sections, { ...opts, vat: true }).typical;
+  assert.equal(onTop.taxMode, 'vat_on_top');
+  assert.equal(Math.round(onTop.materials), 200_000);
+  assert.equal(onTop.materialsRetail, 244_000);
+  assert.equal(Math.round(onTop.subtotal), 300_000);
+  assert.equal(Math.round(onTop.vat), 66_000);
+  assert.equal(Math.round(onTop.total), 366_000);
+  // «НДС в том числе»: the total stays, the VAT inside is shown.
+  const included = totals(sections, { ...opts, taxMode: 'vat_included' }).typical;
+  assert.equal(included.vat, 0);
+  assert.equal(included.total, 344_000);
+  assert.equal(Math.round(included.vatIncluded), Math.round(344_000 * 22 / 122));
+  // УСН с НДС 5 % / 7 %: no input VAT deduction — materials at retail, the reduced VAT on top.
+  const usn5 = totals(sections, { ...opts, taxMode: 'usn5' }).typical;
+  assert.equal(usn5.materials, 244_000);
+  assert.equal(Math.round(usn5.vat), Math.round(344_000 * 0.05));
+  assert.equal(Math.round(totals(sections, { ...opts, taxMode: 'usn7' }).typical.vat), Math.round(344_000 * 0.07));
+  // Самозанятый и «без НДС» — без налога сверху.
+  assert.equal(totals(sections, { ...opts, taxMode: 'npd' }).typical.total, 344_000);
+  assert.equal(totals(sections, { ...opts, taxMode: 'none', vat: true }).typical.vat, 0); // an explicit mode wins over the old flag
+  // Clean options keep the old pair for old apps.
+  assert.deepEqual(taxOptions({ vat: true }), { taxMode: 'vat_on_top', vat: true, vatPct: 22 });
+  assert.deepEqual(taxOptions({ taxMode: 'usn7' }), { taxMode: 'usn7', vat: true, vatPct: 7 });
+  assert.deepEqual(taxOptions({ taxMode: 'vatIncluded22' }), { taxMode: 'vat_included', vat: false, vatPct: 22 });
+  assert.deepEqual(taxOptions({}), { taxMode: 'none', vat: false, vatPct: 22 });
 });
 
 test('whole job: two readers, merge, norms, prices, audit additions, sections and totals', async () => {
