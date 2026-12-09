@@ -529,6 +529,10 @@ struct HomeView: View {
                 NavigationLink { ReceiptScanView() } label: {
                     HomeToolRow(icon: "receipt.fill", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Color.orange, badge: "НОВОЕ", palette: .orange)
                 }
+                // Кино‑рендер отдельной строкой: в карусели его не находили. Открывает витрину — пример видео, кадры, шаги и цена.
+                Button { watch = ShowcaseStart(item: "walk") } label: {
+                    HomeToolRow(icon: "film.stack", title: "Кино‑прогулка", text: "Видео‑рендер вашего ремонта, как в кино: пример ролика и кадров, как снять своё и сколько стоит.", accent: Theme.assistant, badge: "НОВОЕ", palette: .violet)
+                }
                 NavigationLink { IdeasGalleryView() } label: {
                     HomeToolRow(icon: "photo.on.rectangle.angled", title: "Галерея идей", text: "Фотореалистичные кадры и стили — «Сделать так у себя» по фото комнаты.", accent: Theme.assistant, palette: .pink, last: true)
                 }
