@@ -1,0 +1,338 @@
+// Смета по документам — цена по содержанию (позициям), а не по листам: сортировка листов до списания, оценка перед
+// запуском, второе чтение только спорных листов, правки главного сметчика, кэш норм, проверка только важных цен.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+const { config } = await import('../src/config.js');
+config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smeta-quote-'));
+process.env.BILLING_ENABLED = '1';
+const smeta = await import('../src/smeta.js');
+const billing = await import('../src/billing.js');
+const pricing = await import('../src/pricing.js');
+const ID = (n) => `00000000-0000-4000-a000-${String(n).padStart(12, '0')}`;
+const picture = (c = 'x') => c.repeat(200);
+const isSecond = (system) => system.includes('второй, независимый');
+const sheetsOf = (messages) => messages.map((m) => Number(/Лист (\d+)\./.exec(m.text)?.[1])).filter(Boolean);
+
+test('triage: a text-layer table is counted for free, a title page is skipped, the rest — one cheap vision call', async () => {
+  const table = ['Спецификация элементов заполнения проёмов', 'Поз.\tОбозначение\tНаименование\tКол.\tЕд.',
+    ...Array.from({ length: 12 }, (_, i) => `${i + 1}\tОК-${i + 1}\tОкно ПВХ 1200×1400 мм\t${i + 2}\tшт`)].join('\n');
+  const input = smeta.cleanInput({
+    city: 'Сочи',
+    text: 'Демонтаж перегородок 12 м²\nШтукатурка стен 140 м²\nПокраска потолка 60 м²',
+    docs: [{ name: 'АР.pdf', kind: 'ar', pages: [
+      { image: picture(), text: 'Титульный лист\nЖилой дом\nСостав проекта\nРаздел 1 АР' },
+      { image: picture(), text: table },
+      { image: picture(), text: '' },
+      { image: picture(), text: '' },
+    ] }],
+  });
+  const calls = [];
+  smeta.setAgents({
+    json: async ({ name, messages, model, effort }) => {
+      calls.push({ name, sheets: messages.length, model, effort });
+      return { pages: [{ sheet: 1, kind: 'notes', useful: false, positions: 0 }, { sheet: 2, kind: 'drawing', useful: true, positions: 20 }] };
+    },
+  });
+  const triage = await smeta.triagePages(input);
+  assert.deepEqual(calls.map((c) => [c.name, c.sheets, c.effort]), [['triage', 2, 'low']]); // only the two sheets without text
+  assert.deepEqual(triage.pages.map((p) => [p.mode, p.positions, p.by]), [['skip', 0, 'text'], ['text', 12, 'text'], ['skip', 0, 'vision'], ['drawing', 20, 'vision']]);
+  assert.deepEqual(triage.texts.map((t) => [t.kind, t.positions]), [['table', 3]]);
+  const q = smeta.quoteOf(triage);
+  assert.equal(q.positions, 12 + 20 + 3);
+  assert.equal(q.pages, 4);
+  assert.equal(q.usefulPages, 2);
+  assert.equal(q.skippedPages, 2);
+  assert.equal(q.drawingPages, 1);
+  assert.ok(q.max >= Math.ceil(q.credits * 1.3) && q.max > q.credits);
+  // A plan with an explication in its text layer (dimensions around): read from the picture, the rows still count.
+  const plan = [...Array.from({ length: 6 }, (_, i) => `Помещение ${i + 1}\t${12 + i},5\tм²`), ...['3000', '1200', '4500', '6000', '2400', '900', '1500', '3600', '12000']].join('\n');
+  smeta.setAgents({ json: async () => ({ pages: [{ sheet: 1, kind: 'drawing', useful: true, positions: 4 }] }) });
+  const mixed = await smeta.triagePages(smeta.cleanInput({ city: 'Сочи', docs: [{ name: 'План.pdf', kind: 'ar', pages: [{ image: picture(), text: plan }] }] }));
+  assert.deepEqual(mixed.pages.map((p) => [p.mode, p.positions]), [['drawing', 6]]);
+  // Triage failed (not a lack of money): every sheet is read, as before — a missed sheet costs accuracy.
+  smeta.setAgents({ json: async () => { throw new Error('timeout'); } });
+  const blind = await smeta.triagePages(input);
+  assert.deepEqual(blind.pages.map((p) => p.mode), ['skip', 'text', 'drawing', 'drawing']);
+  smeta.setAgents();
+});
+
+test('quote: the price follows positions, not sheets', () => {
+  const page = (positions, mode = 'drawing', i = 0) => ({ doc: 0, page: i, kind: mode === 'skip' ? 'title' : 'drawing', useful: mode !== 'skip', positions: mode === 'skip' ? 0 : positions, mode });
+  // A sheet with 10 positions and a sheet with 100: by sheets they cost the same (18), by content — not.
+  const ten = smeta.quoteOf({ pages: [page(10)], texts: [] });
+  const hundred = smeta.quoteOf({ pages: [page(100)], texts: [] });
+  assert.equal(ten.positions, 10);
+  assert.ok(hundred.credits >= 3 * ten.credits, `${ten.credits} → ${hundred.credits}`);
+  assert.ok(hundred.minutes > ten.minutes);
+  // 20 sheets, 5 of them with volumes (15 each): the 15 title / contents / notes sheets add nothing.
+  const set = Array.from({ length: 20 }, (_, i) => page(15, i < 5 ? 'drawing' : 'skip', i));
+  const twenty = smeta.quoteOf({ pages: set, texts: [] });
+  const five = smeta.quoteOf({ pages: set.slice(0, 5), texts: [] });
+  assert.equal(twenty.credits, five.credits);
+  assert.equal(twenty.usefulPages, 5);
+  assert.equal(twenty.skippedPages, 15);
+  assert.equal(twenty.sheets, 5);
+  assert.ok(twenty.credits < billing.price('smeta', { pages: 20 }) / 3, `${twenty.credits} vs ${billing.price('smeta', { pages: 20 })} по листам`);
+  // A table read as text is far cheaper than a drawing with the same positions.
+  const text = smeta.quoteOf({ pages: [], texts: [{ doc: 0, kind: 'table', positions: 100, rows: 100, chars: 6000, descriptive: false }] });
+  assert.ok(text.credits < hundred.credits);
+  assert.equal(text.credits, pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 100 })));
+  // A stopped estimate with saved volumes: only prices are left.
+  const resume = smeta.quoteOf({ pages: [page(100)], texts: [] }, { resumeWorks: 100 });
+  assert.ok(resume.credits < hundred.credits / 2 && resume.resume);
+});
+
+test('second reading: only doubtful sheets by default; all — every chunk; off — never', async () => {
+  const input = smeta.cleanInput({ city: 'Сочи', docs: [{ name: 'АР.pdf', kind: 'ar', pages: [1, 2, 3, 4].map(() => ({ image: picture(), text: '' })) }] });
+  const triage = { pages: [0, 1, 2, 3].map((p) => ({ doc: 0, page: p, kind: 'drawing', useful: true, positions: 5, mode: 'drawing' })), texts: [] };
+  const plan = smeta.readingPlan(input, triage);
+  assert.equal(plan.length, 2); // two sheets per reader
+  const runWith = async (mode) => {
+    process.env.SMETA_SECOND_READ = mode;
+    const second = [];
+    smeta.setAgents({
+      json: async ({ system, messages, model }) => {
+        const sheets = sheetsOf(messages);
+        if (isSecond(system)) { second.push({ sheets, model }); return { items: [{ section: 'Стены', name: 'Кладка', unit: 'м²', quantity: 50, sheet: sheets[0], how: 'dims', confidence: 'high' }] }; }
+        // Sheets 1–2: from a table; sheet 4: a dimension had to be assumed.
+        if (sheets.includes(1)) return { items: [{ section: 'Окна', name: 'Окна ПВХ', unit: 'шт', quantity: 12, sheet: 1, how: 'table', confidence: 'high' }] };
+        return { items: [{ section: 'Стены', name: 'Кладка', unit: 'м²', quantity: 48, sheet: 4, how: 'dims', confidence: 'medium' }, { section: 'Полы', name: 'Стяжка', unit: 'м²', quantity: 80, sheet: 3, how: 'table', confidence: 'high' }] };
+      },
+    });
+    const readings = await smeta.read(input, triage);
+    smeta.setAgents();
+    return { second, readings };
+  };
+  try {
+    const doubtful = await runWith('doubtful');
+    assert.deepEqual(doubtful.second.map((s) => s.sheets), [[4]]); // only sheet 4, not its pair, not sheets 1–2
+    assert.equal(doubtful.second[0].model, 'openai/gpt-6.2-sol'); // another maker's model
+    const all = await runWith('all');
+    assert.deepEqual(all.second.map((s) => s.sheets).sort(), [[1, 2], [3, 4]]);
+    const off = await runWith('off');
+    assert.equal(off.second.length, 0);
+    assert.equal(off.readings.length, 2);
+  } finally { delete process.env.SMETA_SECOND_READ; }
+  // A chunk that failed or came back empty where volumes were expected is re-read whole.
+  assert.equal(smeta.doubt(plan[0], { failed: true }), 'all');
+  assert.equal(smeta.doubt(plan[0], { items: [] }), 'all');
+  assert.equal(smeta.doubt(plan[0], { items: [{ how: 'table', confidence: 'high', sheet: 1 }] }), null);
+});
+
+test('lead estimator: A and B side by side, the patch is applied by code (groups, fixes, drops, additions)', () => {
+  const { rows } = smeta.mergeRows([
+    { chunk: 0, agent: 'A', doc: 'АР', items: [
+      { section: 'Стены', name: 'Кладка наружных стен из газобетона D500', unit: 'м2', quantity: 100, how: 'dims', confidence: 'medium', sheet: 1 },
+      { section: 'Полы', name: 'Стяжка цементная 50 мм', unit: 'м²', quantity: 80, how: 'table', confidence: 'high' },
+    ] },
+    { chunk: 0, agent: 'B', doc: 'АР', items: [
+      { section: 'Стены', name: 'Кладка стен наружных газобетон D500', unit: 'м²', quantity: 110 },
+      { section: 'Фундамент', name: 'Гидроизоляция фундамента', unit: 'м²', quantity: 40 },
+    ] },
+  ]);
+  assert.deepEqual(rows.map((r) => [r.id, r.a, r.b]), [['r1', 100, 110], ['r2', 80, null], ['r3', null, 40]]);
+  // Nothing from the lead estimator: A and B disagree by 10 % — the first reading, low confidence, a note.
+  const open = smeta.applyPatch(rows, {});
+  assert.equal(open.works[0].quantity, 100);
+  assert.equal(open.works[0].confidence, 'low');
+  assert.ok(open.notes[0].includes('100 и 110'));
+  assert.equal(open.works.find((w) => w.name.startsWith('Гидроизоляция')).quantity, 40);
+
+  const lines = [
+    { id: 'r1', section: 'Стены', name: 'Кладка 1 этаж', unit: 'м²', a: 60, b: null, basis: 'АР‑3', conf: 'high' },
+    { id: 'r2', section: 'Стены', name: 'Кладка 2 этаж', unit: 'м²', a: 40, b: null, basis: 'АР‑4', conf: 'high' },
+    { id: 'r3', section: 'Полы', name: 'Стяжка', unit: 'м²', a: 80, b: 120, basis: '', conf: 'medium' },
+    { id: 'r4', section: 'Прочее', name: 'ИТОГО по разделу', unit: '', a: 0, b: null, basis: '', conf: 'low' },
+    { id: 'r5', section: 'Кровля', name: 'Мембрана', unit: 'м²', a: 150, b: 200, basis: '', conf: 'medium' },
+  ];
+  const { works, notes } = smeta.applyPatch(lines, {
+    groups: [{ ids: ['r1', 'r2'], name: 'Кладка стен из газобетона D500 300 мм' }],
+    fixes: [{ id: 'r3', quantity: 118, basis: 'пересчёт по экспликации' }, { id: 'r2', quantity: 101 }], // r2 is now r1
+    drops: [{ id: 'r4', reason: 'итог' }],
+    additions: [{ section: 'Стены', name: 'Армирование кладки', unit: 'м.п.', quantity: 30, basis: 'АР‑3' }],
+  });
+  assert.deepEqual(works.map((w) => [w.id, w.name, w.quantity]), [
+    ['1.1', 'Кладка стен из газобетона D500 300 мм', 101],
+    ['1.2', 'Армирование кладки', 30],
+    ['2.1', 'Стяжка', 118],
+    ['3.1', 'Мембрана', 150],
+  ]);
+  assert.equal(works[2].basis, 'пересчёт по экспликации');
+  assert.equal(works[3].confidence, 'low');
+  assert.equal(notes.length, 1); // only the membrane is left open
+});
+
+test('norms: a work normed once is taken from the cache (any spelling of the unit), only new works go to the AI', async () => {
+  const asked = [];
+  smeta.setAgents({
+    json: async ({ name, messages }) => {
+      const ids = [...messages[0].text.matchAll(/"id":"([^"]+)"/g)].map((m) => m[1]);
+      asked.push(ids);
+      assert.equal(name, 'norms');
+      return { works: ids.map((id) => ({ id, laborName: 'Кладка газобетона', materials: [{ name: 'Блок газобетон D500', unit: 'м³', norm: 0.3, waste: 5 }], machines: [] })) };
+    },
+  });
+  const first = await smeta.norms([{ id: '1.1', section: 'Стены', name: 'Кладка газобетон D500 300 мм', unit: 'м²', quantity: 100, basis: '' }], { city: 'Сочи' });
+  assert.equal(first[0].materials[0].quantity, 31.5);
+  const again = await smeta.norms([
+    { id: '4.2', section: 'Стены', name: 'кладка  газобетон D500 300 мм', unit: 'м2', quantity: 50, basis: '' },
+    { id: '4.3', section: 'Стены', name: 'Перемычки', unit: 'шт', quantity: 6, basis: '' },
+  ], { city: 'Москва' });
+  assert.deepEqual(asked, [['1.1'], ['4.3']]); // the masonry is not asked again
+  assert.equal(again[0].materials[0].quantity, 15.75);
+  assert.equal(again[0].laborName, 'Кладка газобетона');
+  assert.ok(fs.existsSync(path.join(config.dataDir, 'smeta-norms.json')));
+  smeta.setAgents();
+});
+
+test('price auditor: only rule-flagged lines and the biggest lines (80 % of the sum) go to the AI', async () => {
+  const p = (typical, low = typical * 0.9, high = typical * 1.1) => ({ low, typical, high, example: '', sources: [{ title: 'x', url: 'https://x.ru' }], missing: false });
+  const priced = {
+    works: [
+      { id: 'big', name: 'Монолит', laborName: 'Монолит', unit: 'м³', quantity: 100, price: p(50_000) },
+      ...Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, name: 'Покраска', laborName: 'Покраска', unit: 'м²', quantity: 1, price: p(1_000) })),
+      { id: 'spread', name: 'Шпаклёвка', laborName: 'Шпаклёвка', unit: 'м²', quantity: 1, price: p(1_000, 100, 5_000) },
+      { id: 'outlier', name: 'Грунтовка', laborName: 'Грунтовка', unit: 'м²', quantity: 1, price: p(30_000) },
+    ],
+    materials: [{ key: 'a', name: 'Арматура А500С Ø12', unit: 'т', quantity: 1, price: p(80) }],
+    machines: [],
+  };
+  const sent = [];
+  let searched = 0;
+  smeta.setAgents({
+    json: async ({ name, messages }) => { assert.equal(name, 'price_audit'); sent.push(...JSON.parse(messages[0].text.split('\n').slice(1).join('\n')).map((l) => l.ref)); return { flags: [] }; },
+    prices: async () => { searched += 1; return { items: [] }; },
+  });
+  const r = await smeta.verifyPrices(priced, { city: 'Сочи' });
+  assert.deepEqual(sent.sort(), ['m:0', 'w:big', 'w:outlier', 'w:spread']); // not the 40 ordinary lines
+  assert.equal(r.checked, 4);
+  assert.equal(r.flagged, 0);
+  assert.equal(searched, 0); // nothing doubtful — no second search
+  smeta.setAgents();
+});
+
+const pipeline = (calls) => async ({ name, messages }) => {
+  calls.push(name);
+  if (name === 'triage') return { pages: messages.map((_, i) => ({ sheet: i + 1, kind: i === 0 ? 'title' : 'drawing', useful: i > 0, positions: i > 0 ? 6 : 0 })) };
+  if (name === 'vor') return { object: 'Дом', facts: [], items: [{ section: 'Стены', name: 'Кладка стен', unit: 'м²', quantity: 100, how: 'table', confidence: 'high', sheet: sheetsOf(messages)[0] }] };
+  if (name === 'vor_patch') return { object: { name: 'Дом' } };
+  if (name === 'norms') {
+    const ids = [...messages[0].text.matchAll(/"id":"([^"]+)"/g)].map((m) => m[1]);
+    return { works: ids.map((id) => ({ id, laborName: 'Кладка', materials: [{ name: 'Блок', unit: 'м³', norm: 0.3, waste: 0 }], machines: [] })) };
+  }
+  if (name === 'logistics') return { machines: [], deliveries: [], crewTools: [] };
+  if (name === 'audit') return { verdict: 'ок', issues: [], additions: [] };
+  if (name === 'price_audit') return { flags: [] };
+  throw new Error(name);
+};
+const prices = async ({ items }) => ({ items: items.map(() => ({ typical: 100, low: 90, high: 120, sources: [{ title: 'x', url: 'https://x.ru' }] })) });
+
+test('quote → start: nothing is charged for the quote, «Запустить» charges it, the sorting is not done twice', async () => {
+  const calls = [];
+  smeta.setAgents({ json: pipeline(calls), prices });
+  const me = ID(1);
+  const body = { title: 'Коттедж', city: 'Сочи', docs: [{ name: 'АР.pdf', kind: 'ar', pages: [picture('a'), picture('b'), picture('c')].map((image) => ({ image, text: '' })) }] };
+  const first = smeta.quote(body, me);
+  assert.equal(first.status, 'quote');
+  const ready = await smeta.wait(first.id, me);
+  assert.equal(ready.status, 'quoted', ready.error);
+  assert.equal(ready.quote.positions, 12);
+  assert.equal(ready.quote.usefulPages, 2);
+  assert.equal(ready.quote.skippedPages, 1);
+  assert.equal(ready.quote.usd, undefined); // the cost in $ stays on the server
+  assert.ok(ready.quote.credits > 0 && ready.quote.max > ready.quote.credits);
+  assert.throws(() => smeta.quoted(first.id, ID(2)), (e) => e.status === 404); // someone else's quote
+  const { quote } = smeta.quoted(first.id, me);
+  assert.ok(quote.usd > 0);
+  const running = smeta.start(first.id, me, { credits: quote.credits });
+  assert.equal(running.status, 'running');
+  const done = await smeta.wait(first.id, me);
+  assert.equal(done.status, 'done', done.error);
+  assert.equal(calls.filter((c) => c === 'triage').length, 1);
+  assert.equal(calls.filter((c) => c === 'vor').length, 1); // the title page is not read: 2 useful sheets → 1 reader
+  assert.ok(done.result.assumptions.some((a) => a.includes('Листов без объёмов работ') && a.includes(': 1')));
+  // A repeated «Запустить» does not start (or charge) it again.
+  assert.equal(smeta.quoted(first.id, me).quote, null);
+  assert.equal(smeta.start(first.id, me, { credits: 99 }).status, 'done');
+  assert.equal(calls.filter((c) => c === 'vor').length, 1);
+  // Only a title page: nothing to read — the quote says so instead of a price.
+  const empty = smeta.quote({ city: 'Сочи', docs: [{ name: 'Титул.pdf', kind: 'ar', pages: [{ image: picture(), text: 'Титульный лист\nСодержание тома' }] }] }, me);
+  const answer = await smeta.wait(empty.id, me);
+  assert.equal(answer.status, 'failed');
+  assert.match(answer.error, /не нашлось листов с объёмами/);
+  smeta.setAgents();
+});
+
+test('billing: «Запустить» charges the quote; by fact — extra only up to «не больше», cheaper — the rest comes back', () => {
+  const id = ID(3);
+  billing.account(id, '', { attested: true });
+  billing.compensate(id, 500, 'test-topup');
+  const units = { v2: true, credits: 20, cap: 26, pages: 3, sheets: 3, positions: 60 };
+  const paid = billing.chargeCall(id, 'smeta', units);
+  assert.equal(paid.credits, 20);
+  assert.equal(paid.extraCredits, 6); // max − credits, not half of the price
+  assert.ok(paid.budgetUsd * pricing.RUB_PER_USD <= ((20 + 6) * billing.CREDIT_FLOOR_RUB) / 2 + 1e-6);
+  // Far more expensive by fact — never above the cap shown before the start.
+  assert.equal(paid.credits + billing.settle(id, 'smeta', units, 5, paid.extraCredits, paid), 26);
+  // Cheaper by fact — the difference comes back.
+  const again = billing.chargeCall(id, 'smeta', units);
+  assert.equal(again.credits + billing.settle(id, 'smeta', units, 0.3, again.extraCredits, again), pricing.creditsForUsd('smeta', 0.3));
+});
+
+test('packs: «до 10 листов» counts only sheets with volumes; sheets beyond the pack — their share of this estimate', () => {
+  const quote = { v2: true, credits: 47, cap: 62, pages: 5, sheets: 5, positions: 75 };
+  // 20 sheets, 5 with volumes: by sheets it would be 8 pack sheets + 10 × 8 credits; by content — the pack covers it.
+  const a = ID(4);
+  billing.account(a, '', { attested: true });
+  billing.grant(a, 'pack_smeta', 'yookassa', 'yk:smeta-useful-1');
+  assert.deepEqual(billing.packQuote(a, 'smeta', quote), { credits: 0 });
+  const paid = billing.chargeCall(a, 'smeta', quote);
+  assert.equal(paid.credits, 0);
+  assert.equal(paid.pack, true);
+  assert.equal(billing.account(a).packs.smeta, 0);
+  assert.equal(billing.account(a).packs.smetaPage, 8 - 3);
+  // 12 sheets with volumes: the pack covers 10, the other 2 — 2/12 of this estimate's price.
+  const b = ID(5);
+  billing.account(b, '', { attested: true });
+  billing.grant(b, 'pack_smeta', 'yookassa', 'yk:smeta-useful-2');
+  billing.compensate(b, 100, 'test-topup');
+  const big = { ...quote, pages: 12, sheets: 12 };
+  assert.deepEqual(billing.packQuote(b, 'smeta', big), { credits: Math.ceil((47 * 2) / 12) });
+  assert.equal(billing.chargeCall(b, 'smeta', big).credits, Math.ceil((47 * 2) / 12));
+  // Old apps (pages only) keep the old pack rule.
+  const c = ID(6);
+  billing.account(c, '', { attested: true });
+  billing.grant(c, 'pack_smeta', 'yookassa', 'yk:smeta-useful-3');
+  billing.compensate(c, 200, 'test-topup');
+  assert.equal(billing.chargeCall(c, 'smeta', { pages: 20 }).credits, 10 * billing.PRICES.smetaPage);
+});
+
+test('server: quote → quoted → start over HTTP; old apps still start at once', async (t) => {
+  const port = 18_799;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smeta-http-'));
+  const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, BILLING_ENABLED: '', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', OPENROUTER_API_KEY: '' }, stdio: 'pipe' });
+  t.after(() => child.kill());
+  await new Promise((resolve) => child.stdout.once('data', resolve));
+  const base = `http://127.0.0.1:${port}/v1/ai/smeta`;
+  const headers = { 'X-Install-ID': '0123456789abcdef0456', 'Content-Type': 'application/json' };
+  // A list of works: counted by its lines, no AI needed for the quote.
+  const text = 'Демонтаж перегородок 12 м²\nШтукатурка стен 140 м²\nПокраска потолка 60 м²\nУкладка ламината 45 м²';
+  const created = await (await fetch(base, { method: 'POST', headers, body: JSON.stringify({ city: 'Сочи', text, quote: true }) })).json();
+  assert.ok(['quote', 'quoted'].includes(created.status));
+  const quoted = await (await fetch(`${base}/${created.id}/wait`, { headers })).json();
+  assert.equal(quoted.status, 'quoted', quoted.error);
+  assert.equal(quoted.quote.positions, 4);
+  assert.ok(quoted.quote.credits > 0);
+  const started = await (await fetch(`${base}/${created.id}/start`, { method: 'POST', headers, body: '{}' })).json();
+  assert.ok(['running', 'failed'].includes(started.status)); // no AI keys here: it fails later, the quote is spent
+  const repeat = await fetch(`${base}/${created.id}/start`, { method: 'POST', headers, body: '{}' });
+  assert.equal(repeat.status, 200);
+  const old = await (await fetch(base, { method: 'POST', headers, body: JSON.stringify({ city: 'Сочи', text }) })).json();
+  assert.ok(['running', 'failed'].includes(old.status));
+  assert.equal(old.quote, undefined);
+});

@@ -1,11 +1,22 @@
 // «Смета по документам»: an estimate of any size from drawings (АР, КР), a specification (ТЗ), an existing estimate
 // or just a list of works. Several AI agents work like an estimating department:
-//   1. two independent «readers» (different models) take quantities off every sheet, with formulas;
-//   2. the «lead estimator» merges both readings into one bill of quantities (ВОР) and recalculates disagreements;
-//   3. «norm» agents (one per section, in parallel) list materials with consumption norms and waste, and machines;
-//   4. market prices of every work, material and machine in the user's city (web search, sources);
-//   5. the «auditor» checks for missing works, unit errors, double counting and odd prices; its additions are priced too;
-//   6. totals: works, materials, machines, delivery, contingency, VAT, the market range.
+//   0. triage — every sheet is sorted before anything is paid: tables and lists are counted by their text (free), the
+//      rest by a cheap vision model (several sheets per call): drawing / table / notes / title, useful or not, how many
+//      positions it will give. The price is quoted from that — by content (positions), not by the number of sheets;
+//      title pages, contents and general notes without volumes are not read at all (and cost nothing);
+//   1. reading: drawings — one strong vision reader per 2 sheets; a second, independent reader (another maker's model)
+//      only re-reads the sheets where the first one had to assume (SMETA_SECOND_READ=doubtful | all | off);
+//      tables with a text layer, Excel and lists — one mid model on the TEXT only (quantities are explicit there);
+//   2. the «lead estimator» gets a compact table of all lines (A and B readings side by side) and returns only a PATCH:
+//      duplicates to merge, quantities to fix, lines to drop; the code applies it — the bill of quantities (ВОР) is never
+//      rewritten by the model;
+//   3. «norm» agents list materials with consumption norms and waste, and machines (a work normed once is cached 60 days);
+//   4. market prices of every work and material in the user's city (web search, sources);
+//   5. the «auditor» checks for missing works, unit errors and double counting; its additions are normed and priced too,
+//      then the rental plan (machines by shifts, delivery trips) is made once for all works;
+//   6. the price auditor checks only what matters: lines flagged by rules (no price, no source, unit outliers, a wide
+//      spread, kg/t mix-ups) and the biggest lines that make 80 % of the total;
+//   7. totals: works, materials, machines, delivery, contingency, VAT, the market range.
 // A job runs for minutes, so the app creates it, follows the progress and long-polls for the end (background session).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -16,28 +27,56 @@ import * as ai from './ai.js';
 import { priceEstimate } from './estimate.js';
 import { xlsxToText } from './xlsx.js';
 import * as billing from './billing.js';
+import * as pricing from './pricing.js';
+import { record } from './costs.js';
 
 const AI_TIMEOUT = 420_000;
 const MAX_PAGES = 100;
 const PAGES_PER_READER = 2;
 // Who does what — the price and accuracy of an estimate are decided here (env overrides, no app update needed):
-//   readers — two independent models of different makers read every sheet (one's mistake is caught by the other);
-//     together they cost about one Opus;
-//   lead estimator — the strongest model, recalculates every disagreement from the dimensions (one call per estimate);
+//   triage — a cheap vision model, low effort, several sheets per call, a tiny answer (≈ $0,0003 a sheet);
+//   readers — the first model reads every useful sheet (drawings — high effort, scanned tables — medium); the second, of
+//     another maker, re-reads only doubtful sheets; tables and lists as text — a mid model, low effort;
+//   lead estimator — the strongest model, answers with a short patch (one call per estimate);
 //   norms, auditors — a mid model; price search — a cheap model with web search (the web results are the costly part).
 const env = process.env;
 const list = (v, d) => (v || d).split(',').map((x) => x.trim()).filter(Boolean);
+const int = (v, d, min, max) => { const x = Number.parseInt(v ?? '', 10); return Number.isFinite(x) ? Math.min(Math.max(x, min), max) : d; };
 const READER_MODELS = list(env.SMETA_READER_MODELS, 'google/gemini-4-carbon,openai/gpt-6.2-sol');
-const READERS = Math.min(Math.max(Number.parseInt(env.SMETA_READERS || '2', 10) || 2, 1), 2);
-const READER_EFFORT = env.SMETA_READER_EFFORT || 'high'; // arithmetic off the drawings: the readers think thoroughly
+const READER_EFFORT = env.SMETA_READER_EFFORT || 'high'; // arithmetic off the drawings: the reader thinks thoroughly
+const TABLE_EFFORT = env.SMETA_TABLE_EFFORT || 'medium'; // a scanned table: the quantities are written, nothing to compute
+const TEXT_MODEL = env.SMETA_TEXT_MODEL || 'anthropic/claude-sonnet-5.5';
+const TEXT_EFFORT = env.SMETA_TEXT_EFFORT || 'low';
+const TEXT_ROWS = int(env.SMETA_TEXT_ROWS, 120, 20, 400);
+const TRIAGE_MODEL = env.SMETA_TRIAGE_MODEL || 'anthropic/claude-haiku-5.5';
+const TRIAGE_PAGES = int(env.SMETA_TRIAGE_PAGES, 4, 1, 8);
 const EFFORT = env.SMETA_EFFORT || 'medium';
 const MERGE_MODEL = env.SMETA_MERGE_MODEL || 'anthropic/claude-opus-5.5';
 const CHECK_MODEL = env.SMETA_CHECK_MODEL || 'anthropic/claude-sonnet-5.5';
-/** Price search for estimates from documents: several sources per line, its own cache (prices found once are reused for 7 days). */
-const QUALITY = { model: env.SMETA_PRICE_MODEL || 'deepseek/deepseek-v4.1-flash-1017', maxResults: 5, strict: true, cacheTag: 'q:', batch: 8, maxTokens: 8000 };
+/** Without drawings (tables, Excel, lists) there is nothing to recalculate from dimensions: the patch is made by a mid model. */
+const MERGE_TEXT_MODEL = env.SMETA_MERGE_TEXT_MODEL || CHECK_MODEL;
+const NORMS_DAYS = int(env.SMETA_NORMS_DAYS, 60, 0, 365);
+/** The price auditor: the biggest lines up to 80 % of the total, not more than this many (plus the lines flagged by rules). */
+const VERIFY_TOP = int(env.SMETA_VERIFY_TOP, 60, 0, 1000);
+const VERIFY_MAX = 150;
+/** Second reading: doubtful — only sheets where the first reader assumed or failed (default); all — every chunk; off — never. */
+export function secondReadMode() {
+  const mode = String(env.SMETA_SECOND_READ || '').trim().toLowerCase();
+  if (['doubtful', 'all', 'off'].includes(mode)) return mode;
+  return env.SMETA_READERS === '1' ? 'off' : 'doubtful'; // the old switch: SMETA_READERS=1 — one reader only
+}
+/**
+ * Price search for estimates from documents: its own cache (prices found once are reused for 7 days); 10 web results per
+ * request cost the same as 5 (Exa: up to 10 in the price of a request); lines a batch missed are searched again in pairs.
+ */
+const QUALITY = { model: env.SMETA_PRICE_MODEL || 'deepseek/deepseek-v4.1-flash-1017', maxResults: 10, strict: true, cacheTag: 'q:', batch: 8, retryBatch: 2, maxTokens: 8000 };
 /** An empty AI balance stops the estimate instead of leaving empty lines; everything else keeps the old «best effort». */
 const unlessBroke = (fallback) => (error) => { if (isOutOfFunds(error)) throw error; return typeof fallback === 'function' ? fallback(error) : fallback; };
 const KEEP_DAYS = 14;
+/** A quote waits for «Запустить» this long (the documents are kept on the server meanwhile). */
+const QUOTE_HOURS = 24;
+/** The free quote may spend at most this much on triage (≈ 100 sheets of drawings). */
+const QUOTE_BUDGET_USD = 0.25;
 
 // ---------- deterministic helpers (tested) ----------
 
@@ -51,6 +90,17 @@ const round = (x, unit = '') => {
 /** Four decimals: small fractions of a ton or of a pack per work must not vanish before they are summed. */
 const fine = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x * 10_000) / 10_000 : 0);
 const keyOf = (name, unit) => `${String(name).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim()}|${String(unit).toLowerCase().replace(/\s/g, '')}`;
+/** One spelling per unit: «м2», «кв.м» → «м²»; «п.м.», «пог. м» → «м.п.»; «тн» → «т». */
+export function unitKey(unit) {
+  const u = String(unit ?? '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, '');
+  if (/^(м2|м²|кв\.?м\.?|м\.?кв\.?)$/.test(u)) return 'м²';
+  if (/^(м3|м³|куб\.?м\.?|м\.?куб\.?)$/.test(u)) return 'м³';
+  if (/^(м\.?п\.?|п\.?м\.?|пог\.?м\.?|мп|пм)$/.test(u)) return 'м.п.';
+  if (/^(т|тн|тонн[аы]?)\.?$/.test(u)) return 'т';
+  if (/^шт\.?$/.test(u)) return 'шт';
+  if (/^(компл|комплект|к-т)\.?$/.test(u)) return 'компл';
+  return u.replace(/\.$/, '');
+}
 
 /**
  * Material quantity of one work: amount of work × norm per unit × (1 + waste). Stays fractional: a pack, bag or piece is
@@ -131,6 +181,164 @@ export function totals(sections, options = {}, extra = null) {
   return { typical: make('typical'), low: make('low'), high: make('high') };
 }
 
+// ---------- triage: what is on every sheet and how many positions it gives (before anything is paid) ----------
+
+const LETTERS = 'a-zа-яё';
+const UNIT = String.raw`(?:м²|м³|м2|м3|кв\.?\s?м|куб\.?\s?м|м\.?\s?кв|м\.?\s?куб|м\.\s?п|п\.?\s?м|пог\.?\s?м|мп|пм|шт|тн|тонн|т|кг|компл|комплект|к-т|л|м|маш\.?\s?-?\s?ч|чел\.?\s?-?\s?ч|рейс|точ(?:ка|ки|ек)|ед|упак|мешок|мешков|рулон|100\s?м[²³23]?)`;
+const NUMBER = String.raw`\d{1,3}(?:[  ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?`;
+const UNIT_CELL = new RegExp(`^${UNIT}\\.?$`, 'i');
+const NUMBER_CELL = new RegExp(`^(?:${NUMBER})$`);
+/** «м² 108,5», «108,5 м²», «т 1,25», «12 шт» — a unit next to a number (not «300 мм», not «D500»). */
+const QTY = new RegExp(`(?<![${LETTERS}])${UNIT}\\.?\\s*[|;:]?\\s*(?:${NUMBER})(?![\\d${LETTERS}])|(?<![\\d.,${LETTERS}])(?:${NUMBER})\\s*${UNIT}\\.?(?![${LETTERS}²³])`, 'i');
+const SKIP_ROW = /^(?:итого|всего|в том числе|раздел|наименование|n п\/п|№ п\/п|ндс|примечани)/i;
+const LIST_ROW = /^\s*(?:\d{1,3}(?:\.\d{1,3})*[.)]?|[-–—•*·])\s+[a-zа-яё]/i;
+/** Title pages, contents, lists of drawings — no volumes (unless the sheet also holds a schedule). */
+const TITLE_PAGE = /(титульный лист|содержание (тома|проекта|альбома)|состав проект|лист согласования|ведомость рабочих чертежей|ведомость ссылочных|ведомость основных комплектов)/i;
+const VOLUME_WORDS = /(спецификац|экспликац|ведомость (отделк|про[её]м|полов|перемыч|объ[её]м|материал|элемент|деталей|арматур)|объ[её]мы? работ|смет|расход)/i;
+const DEFAULT_POSITIONS = 12;
+const TRIAGE_KINDS = ['drawing', 'table', 'notes', 'title', 'other'];
+const words = (line) => line.split(/\s+/).filter(Boolean).length;
+
+/**
+ * Lines of a text (a sheet's text layer, Excel, a list) that are positions of an estimate: a unit next to a number,
+ * or a table row (tab-separated) with a name and a number; `items` — list lines without a quantity («1. Демонтаж…»).
+ */
+export function countRows(text) {
+  let rows = 0, items = 0, lines = 0;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.length < 4 || (line.match(/[a-zа-яё]/gi) || []).length < 3) continue;
+    lines += 1;
+    if (line.length > 400 || SKIP_ROW.test(line.replace(/^[\d.\s]+/, ''))) continue;
+    const cells = line.split('\t').map((c) => c.trim()).filter(Boolean);
+    const tableRow = cells.length >= 3 && cells.some((c) => NUMBER_CELL.test(c.replace(/\s/g, ''))) && cells.some((c) => (c.match(/[a-zа-яё]/gi) || []).length >= 5);
+    if (tableRow || (QTY.test(line) && words(line) <= 30)) rows += 1;
+    else if (LIST_ROW.test(line) && words(line) >= 2 && line.length <= 200) items += 1;
+  }
+  return { rows, items, lines };
+}
+
+/** A document of text (Excel, a list, a description): a table of positions or a description in words. */
+export function textInfo(text) {
+  const { rows, items } = countRows(text);
+  const chars = String(text || '').length;
+  if (rows + items >= 3) return { kind: 'table', positions: rows + items, rows: rows + items, chars, descriptive: false };
+  // A description («дом 10×12 из газобетона…») becomes many works: a guess by its length, the fact settles it.
+  const positions = chars < 120 ? Math.max(3, rows + items) : Math.min(150, Math.max(12, Math.round(12 + chars / 40)));
+  return { kind: 'notes', positions, rows: rows + items, chars, descriptive: true };
+}
+
+/** A sheet's text layer is a table that can be read as text (rows with quantities on their own lines). */
+function textTable(text) {
+  const { rows, lines } = countRows(text);
+  return rows >= 5 && rows >= 0.3 * lines ? rows : 0;
+}
+/** Bare numbers on their own lines — dimensions of a drawing (3000, 1200, 12,40): such a sheet is read from its picture. */
+const DIMENSION = /^\s*[+-]?\d{2,5}(?:[.,]\d{1,3})?\s*$/;
+const drawingLike = (text) => String(text || '').split(/\r?\n/).filter((line) => DIMENSION.test(line)).length >= 8;
+
+const TRIAGE_SYSTEM = `Ты — сметчик, который сортирует листы проекта перед расчётом сметы. Для КАЖДОГО листа ответь:
+• kind: drawing — чертёж (план, разрез, фасад, узел, схема) с размерами; table — таблица с объёмами (спецификация, ведомость, экспликация, смета, ВОР); notes — текст (общие указания, пояснения); title — титул, содержание, ведомость рабочих чертежей, штамп без данных; other — фото, 3D‑вид, визуализация;
+• useful — есть ли на листе объёмы работ или данные, из которых их считают (размеры, площади, количества, марки). Титул, содержание, ведомость чертежей, общие указания без цифр, 3D‑виды — false. Сомневаешься — true;
+• positions — сколько строк сметы даст лист: таблица — число строк с количествами; чертёж — сколько разных работ по нему посчитает сметчик (кладка, перемычки, штукатурка, стяжка, окна по типам…). Целое число, оценка.
+sheet — номер из подписи [Лист N]. Только JSON.`;
+
+const TRIAGE_SCHEMA = {
+  type: 'object',
+  properties: {
+    pages: { type: 'array', items: { type: 'object', properties: { sheet: { type: 'number' }, kind: { type: 'string', enum: TRIAGE_KINDS }, useful: { type: 'boolean' }, positions: { type: 'number' } } } },
+  },
+};
+
+const KIND_SHORT = { ar: 'АР', kr: 'КР', tz: 'ТЗ', smeta: 'смета / ВОР', other: 'прочее' };
+
+function applyTriage(entry, answer) {
+  if (!answer) return Object.assign(entry, { positions: Math.max(DEFAULT_POSITIONS, entry.rows || 0), by: 'default' });
+  const kind = TRIAGE_KINDS.includes(answer.kind) ? answer.kind : 'drawing';
+  const positions = Math.min(400, Math.max(0, Math.round(Number(answer.positions) || 0)));
+  if (answer.useful === false && !(entry.rows >= 3)) return Object.assign(entry, { kind, useful: false, positions: 0, mode: 'skip' });
+  // The rows with quantities found in the text layer are positions too, whatever the model counted.
+  return Object.assign(entry, { kind, useful: true, positions: Math.max(1, positions || (kind === 'table' ? 10 : DEFAULT_POSITIONS), entry.rows || 0), mode: kind === 'table' ? 'table' : 'drawing' });
+}
+
+/**
+ * Sorts every sheet: a text-layer table — counted for free; a title page by its text — skipped; the rest — the cheap
+ * vision model, TRIAGE_PAGES sheets per call. Text documents and the list of works are counted by their lines.
+ * Returns {pages: [{doc, page, kind, useful, positions, mode: drawing | table | text | skip, by}], texts: [...]}.
+ */
+export async function triagePages(input, onProgress = () => {}) {
+  const pages = [];
+  const ask = [];
+  input.docs.forEach((doc, d) => doc.pages.forEach((page, p) => {
+    const entry = { doc: d, page: p, kind: 'drawing', useful: true, positions: 0, mode: 'drawing', by: 'vision' };
+    const rows = textTable(page.text);
+    // A plan with an explication or a schedule on it: the table alone would lose the volumes from the dimensions.
+    if (rows && !drawingLike(page.text)) Object.assign(entry, { kind: 'table', positions: rows, mode: 'text', by: 'text' });
+    else if (TITLE_PAGE.test(page.text) && !VOLUME_WORDS.test(page.text) && !countRows(page.text).rows) Object.assign(entry, { kind: 'title', useful: false, mode: 'skip', by: 'text' });
+    else ask.push(Object.assign(entry, { rows: countRows(page.text).rows }));
+    pages.push(entry);
+  }));
+  const batches = [];
+  for (let i = 0; i < ask.length; i += TRIAGE_PAGES) batches.push(ask.slice(i, i + TRIAGE_PAGES));
+  let done = 0;
+  await mapLimit(batches, 4, async (batch) => {
+    try {
+      const answer = await retry(() => askJSON({
+        system: TRIAGE_SYSTEM, schema: TRIAGE_SCHEMA, name: 'triage', maxTokens: 1_500, model: TRIAGE_MODEL, anyModel: true, effort: 'low',
+        messages: batch.map((e, i) => {
+          const doc = input.docs[e.doc], page = doc.pages[e.page];
+          return { role: 'user', text: `[Лист ${i + 1}] Документ «${doc.name}» (${KIND_SHORT[doc.kind] || 'прочее'}), страница ${e.page + 1}.${page.text ? ` Текстовый слой (начало): ${page.text.slice(0, 1_200)}` : ''}`, image: page.image };
+        }),
+      }));
+      const answers = Array.isArray(answer?.pages) ? answer.pages : [];
+      batch.forEach((e, i) => applyTriage(e, answers.find((a) => Number(a?.sheet) === i + 1) || answers[i]));
+    } catch (error) {
+      if (isOutOfFunds(error)) throw error;
+      // Not sorted — read everything, as before: a missed sheet costs accuracy, a read one only money.
+      batch.forEach((e) => applyTriage(e, null));
+    } finally { done += 1; onProgress(done / batches.length); }
+  });
+  const texts = [
+    ...input.docs.map((doc, d) => (!doc.pages.length && doc.text.trim() ? { doc: d, ...textInfo(doc.text) } : null)).filter(Boolean),
+    ...(input.text ? [{ doc: -1, ...textInfo(input.text) }] : []),
+  ];
+  return { pages, texts };
+}
+
+/**
+ * The quote: positions, sheets with volumes and without, the price in credits (typical and the cap) and minutes.
+ * `resumeWorks` — volumes and norms of the same documents are saved (a stopped estimate): only prices are left to do.
+ */
+export function quoteOf(triage, { resumeWorks = 0 } = {}) {
+  const sum = (items) => items.reduce((t, x) => t + (x.positions || 0), 0);
+  const useful = triage.pages.filter((p) => p.useful);
+  const drawing = useful.filter((p) => p.mode === 'drawing');
+  const scan = useful.filter((p) => p.mode === 'table');
+  const textPages = useful.filter((p) => p.mode === 'text');
+  const perDoc = new Map();
+  for (const p of textPages) perDoc.set(p.doc, (perDoc.get(p.doc) || 0) + p.positions);
+  const textChunks = [...perDoc.values()].reduce((t, rows) => t + Math.ceil(rows / TEXT_ROWS), 0)
+    + triage.texts.reduce((t, x) => t + (x.descriptive ? 1 : Math.ceil(x.rows / TEXT_ROWS)), 0);
+  const units = resumeWorks ? { resumeWorks } : {
+    drawingPages: drawing.length, drawingPositions: sum(drawing), scanPages: scan.length, scanPositions: sum(scan),
+    textChunks, textPositions: sum(textPages) + sum(triage.texts), descriptions: triage.texts.filter((x) => x.descriptive).length,
+  };
+  const usd = pricing.smetaUsd(units);
+  const credits = pricing.creditsForUsd('smeta', usd);
+  const textChars = triage.texts.reduce((t, x) => t + x.chars, 0);
+  return {
+    positions: resumeWorks || sum(useful) + sum(triage.texts),
+    pages: triage.pages.length, usefulPages: useful.length, skippedPages: triage.pages.length - useful.length,
+    drawingPages: drawing.length, tablePages: scan.length + textPages.length,
+    // Sheets for a pack «до 10 листов»: only sheets with volumes, text — every 6 000 characters.
+    sheets: useful.length + Math.ceil(textChars / billing.TEXT_PER_PAGE),
+    credits, max: pricing.smetaCap(credits), minutes: pricing.smetaMinutes(units),
+    usd: Math.round(usd * 10_000) / 10_000, ...(resumeWorks ? { resume: true } : {}),
+  };
+}
+/** What the app sees of a quote (the cost in $ stays on the server). */
+const publicQuote = ({ usd, ...rest }) => rest;
+
 // ---------- agents ----------
 
 const DOC_KINDS = {
@@ -149,8 +357,15 @@ const READER_SYSTEM = `Ты — ведущий инженер‑сметчик �
 • По КР: бетон по маркам (м³), арматура по классам и диаметрам (т) из спецификаций, опалубка (м²), металлоконструкции (т), гидроизоляция, утепление, подготовка, обратная засыпка.
 • Объёмы считай по размерам на листах, пиши формулу (например «(12,4+8,2)×2×3,0 − 14,6 проёмы = 108,0 м²»). Спецификации и ведомости переноси как есть, со ссылкой на лист.
 • Единицы — как в сметном деле: м³, м², м.п., т, шт, компл.
-• Ничего не выдумывай. Если размер не читается — quantity 0 и причина в formula. Если документ — простой перечень работ, оцени объёмы только из данных в тексте.
+• name — точная сметная формулировка работы с материалом, маркой, толщиной (например «Кладка наружных стен из газобетонных блоков D500 толщиной 300 мм на клею»); одна работа — одна строка.
+• sheet — номер листа из подписи «Лист N»; how — откуда объём: table — из спецификации, ведомости, таблицы; dims — посчитан по размерам; estimate — оценка.
+• confidence: high — объём из таблицы или по формуле, где все размеры чётко читаются; medium — какой‑то размер пришлось принять или домерить; low — оценка или лист читается плохо.
+• Ничего не выдумывай. Если размер не читается — quantity 0, confidence low и причина в formula. Если документ — простой перечень работ, оцени объёмы только из данных в тексте.
 • В facts выпиши ключевые исходные данные: размеры в осях, высоты этажей, марки бетона, классы арматуры, толщины, материалы стен, кровли, утеплителя.`;
+/** The second reader does not see the first one's answer: an independent reading catches the other's mistakes. */
+const SECOND_NOTE = '\nТы — второй, независимый сметчик: эти листы уже читал другой агент, его ответ тебе не показан. Перечитай и посчитай заново сам.';
+/** Tables and lists as text: the quantities are written — transfer, do not recompute. */
+const TABLE_NOTE = 'Это таблица или перечень с явными количествами: перенеси каждую строку с объёмом отдельной позицией (quantity — из таблицы, how table, confidence high), ничего не пересчитывай и не пропускай; заголовки разделов и итоги не переноси.';
 
 const READ_SCHEMA = {
   type: 'object',
@@ -164,21 +379,22 @@ const READ_SCHEMA = {
         properties: {
           section: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' },
           quantity: { type: 'number' }, formula: { type: 'string' }, source: { type: 'string', description: 'лист / таблица' },
+          sheet: { type: 'number' }, how: { type: 'string', enum: ['table', 'dims', 'estimate'] }, confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
         },
       },
     },
   },
 };
 
-const MERGE_SYSTEM = `Ты — главный сметчик. Тебе даны два независимых чтения одних и тех же документов (агенты A и B) и исходные данные.
-Сведи их в одну итоговую ВОР:
-• объедини одинаковые позиции, убери двойной счёт (одна работа — одна строка в своём разделе);
-• если A и B расходятся больше чем на 3 % — пересчитай по исходным размерам и формулам, выбери верное, опиши в discrepancies;
-• позиция, которую нашёл только один агент, остаётся, если она обоснована ссылкой на лист или формулой;
-• confidence: high — объём из спецификации или чёткой формулы; medium — посчитан по размерам; low — оценка;
-• не добавляй работ, которых нет в документах (это сделает аудитор позже);
-• name — точная сметная формулировка работы с указанием материала/марки/толщины (например «Кладка наружных стен из газобетонных блоков D500 толщиной 300 мм на клею»);
-• id — короткий уникальный код (например «3.2»), раздел.номер.`;
+const MERGE_SYSTEM = `Ты — главный сметчик. Тебе дана сводная таблица позиций, которые агенты‑сметчики сняли с документов:
+id; раздел; наименование; ед.; A — объём первого чтения; B — объём второго, независимого чтения (пусто — второго чтения не было); основание (формула, лист); уверенность (h, m, l); лист.
+Верни ТОЛЬКО правки — всё, чего нет в правках, останется как есть:
+• groups — одна и та же работа в нескольких строках (на разных листах, в спецификации и на плане, в двух документах): ids и итоговый quantity (разные этажи или участки одной работы — сумма; двойной счёт — один верный объём), name — общая формулировка;
+• fixes — исправление строки: quantity, если A и B расходятся больше чем на 3 % (пересчитай по формулам и размерам и выбери верный) или есть явная ошибка единиц или порядка; name — точная сметная формулировка с материалом, маркой, толщиной, если в строке её нет; section, unit — если неверны; пустая строка и 0 — без изменений;
+• drops — строки, которые не являются работой сметы (заголовки, итоги, бессмысленные дубли);
+• additions — только работы, которые есть в документах, но не попали в таблицу (пропущенные по технологии работы добавит аудитор — не додумывай);
+• discrepancies — коротко, где A и B расходились и что выбрано; assumptions — допущения расчёта;
+• object — что за объект: название, тип, площадь, этажность, кратко.`;
 
 const MERGE_SCHEMA = {
   type: 'object',
@@ -187,16 +403,10 @@ const MERGE_SCHEMA = {
       type: 'object',
       properties: { name: { type: 'string' }, type: { type: 'string' }, area: { type: 'number' }, floors: { type: 'number' }, summary: { type: 'string' } },
     },
-    works: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          id: { type: 'string' }, section: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' },
-          quantity: { type: 'number' }, basis: { type: 'string' }, confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
-        },
-      },
-    },
+    groups: { type: 'array', items: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } }, name: { type: 'string' }, quantity: { type: 'number' }, basis: { type: 'string' } } } },
+    fixes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, section: { type: 'string' }, unit: { type: 'string' }, quantity: { type: 'number' }, basis: { type: 'string' } } } },
+    drops: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, reason: { type: 'string' } } } },
+    additions: { type: 'array', items: { type: 'object', properties: { section: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, quantity: { type: 'number' }, basis: { type: 'string' } } } },
     assumptions: { type: 'array', items: { type: 'string' } },
     discrepancies: { type: 'array', items: { type: 'string' } },
   },
@@ -278,7 +488,7 @@ const AUDIT_SCHEMA = {
 let askJSON = (params) => ai.smetaJson({ ...params, timeoutMs: AI_TIMEOUT });
 let askPrices = priceEstimate;
 export function setAgents({ json, prices } = {}) {
-  askJSON = json || ((params) => ai.json({ ...params, timeoutMs: AI_TIMEOUT }));
+  askJSON = json || ((params) => ai.smetaJson({ ...params, timeoutMs: AI_TIMEOUT }));
   askPrices = prices || priceEstimate;
 }
 
@@ -288,76 +498,334 @@ const retry = async (fn, times = 2) => {
   throw last;
 };
 
-/** Pages of all documents in reading chunks (each chunk = a few pages of one document with its text layer). */
-export function chunks(input) {
-  const result = [];
-  for (const doc of input.docs) {
-    const kind = DOC_KINDS[doc.kind] || DOC_KINDS.other;
-    if (!doc.pages.length) { if (doc.text) result.push({ doc, kind, pages: [], text: doc.text }); continue; }
-    for (let i = 0; i < doc.pages.length; i += PAGES_PER_READER) result.push({ doc, kind, pages: doc.pages.slice(i, i + PAGES_PER_READER), first: i + 1 });
+const json = (value) => JSON.stringify(value);
+const NOTHING_TO_READ = 'В документах не нашлось листов с объёмами работ: похоже, это титул, содержание или общие данные. Добавьте планы, разрезы, спецификации, ведомости или перечень работ.';
+
+/** Text split into chunks of at most `rows` positions (and 40 000 characters); the table header goes with every chunk. */
+function splitRows(text, rows = TEXT_ROWS, maxChars = 40_000) {
+  const lines = String(text || '').split(/\r?\n/);
+  const header = lines.filter((l) => l.trim()).slice(0, 2).join('\n');
+  const parts = [];
+  let current = [], count = 0, chars = 0;
+  for (const line of lines) {
+    const isRow = countRows(line).rows > 0;
+    if ((isRow && count >= rows) || chars + line.length > maxChars) {
+      parts.push(current.join('\n'));
+      current = parts.length ? [header] : [];
+      count = 0; chars = header.length;
+    }
+    current.push(line);
+    chars += line.length + 1;
+    if (isRow) count += 1;
   }
-  if (input.text) result.push({ doc: { name: 'Описание и перечень работ' }, kind: 'перечень работ / ТЗ от заказчика', pages: [], text: input.text });
-  return result;
+  if (current.join('').trim()) parts.push(current.join('\n'));
+  return parts.filter((p) => p.trim());
+}
+
+/**
+ * What the readers get, from the triage: vision chunks (2 useful sheets of one document and one mode: drawings — high
+ * effort, scanned tables — medium) and text chunks (text-layer tables, Excel, lists — up to TEXT_ROWS positions each).
+ */
+export function readingPlan(input, triage) {
+  const plan = [];
+  const byDoc = new Map();
+  for (const p of triage.pages) if (p.useful) byDoc.set(p.doc, [...(byDoc.get(p.doc) || []), p]);
+  for (const [d, entries] of byDoc) {
+    const doc = input.docs[d];
+    const kind = DOC_KINDS[doc.kind] || DOC_KINDS.other;
+    // Text-layer tables: their text only, with the sheet numbers.
+    const textual = entries.filter((e) => e.mode === 'text');
+    if (textual.length) {
+      const text = textual.map((e) => `Лист ${e.page + 1}:\n${doc.pages[e.page].text}`).join('\n\n');
+      for (const part of splitRows(text)) plan.push({ doc, kind, mode: 'text', table: true, text: part, pages: [], expected: countRows(part).rows });
+    }
+    let run = [];
+    const flush = () => {
+      for (let i = 0; i < run.length; i += PAGES_PER_READER) {
+        const group = run.slice(i, i + PAGES_PER_READER);
+        plan.push({ doc, kind, mode: 'vision', table: group[0].mode === 'table', effort: group[0].mode === 'table' ? TABLE_EFFORT : READER_EFFORT,
+          pages: group.map((e) => ({ ...doc.pages[e.page], number: e.page + 1 })), expected: group.reduce((t, e) => t + e.positions, 0) });
+      }
+      run = [];
+    };
+    for (const e of entries.filter((x) => x.mode !== 'text')) {
+      if (run.length && (run[run.length - 1].mode !== e.mode || run[run.length - 1].page !== e.page - 1)) flush();
+      run.push(e);
+    }
+    flush();
+  }
+  const textDoc = (doc, kind, info, text) => {
+    if (info.descriptive) plan.push({ doc, kind, mode: 'text', table: false, text: text.slice(0, 50_000), pages: [], expected: info.positions });
+    else for (const part of splitRows(text)) plan.push({ doc, kind, mode: 'text', table: true, text: part, pages: [], expected: countRows(part).rows });
+  };
+  for (const t of triage.texts) {
+    if (t.doc >= 0) textDoc(input.docs[t.doc], DOC_KINDS[input.docs[t.doc].kind] || DOC_KINDS.other, t, input.docs[t.doc].text);
+    else textDoc({ name: 'Описание и перечень работ' }, 'перечень работ / ТЗ от заказчика', t, input.text);
+  }
+  return plan.map((chunk, index) => ({ ...chunk, index }));
 }
 
 function readerMessages(chunk, input) {
   const head = `Объект: ${input.title || 'не указан'}. Город: ${input.city}.\nДокумент «${chunk.doc.name}» — ${chunk.kind}.`;
-  if (!chunk.pages.length) return [{ role: 'user', text: `${head}\n\n${chunk.text.slice(0, 50_000)}` }];
+  if (chunk.mode === 'text') return [{ role: 'user', text: `${head}${chunk.table ? `\n${TABLE_NOTE}` : ''}\n\n${chunk.text.slice(0, 50_000)}` }];
   return chunk.pages.map((page, i) => ({
     role: 'user',
-    text: `${i === 0 ? `${head}\n` : ''}Лист ${chunk.first + i}.${page.text ? ` Текстовый слой листа:\n${page.text.slice(0, 12_000)}` : ''}`,
+    text: `${i === 0 ? `${head}${chunk.table ? `\n${TABLE_NOTE}` : ''}\n` : ''}Лист ${page.number}.${page.text ? ` Текстовый слой листа:\n${page.text.slice(0, 12_000)}` : ''}`,
     image: page.image,
   }));
 }
 
-const json = (value) => JSON.stringify(value);
+/**
+ * Does a chunk need the second, independent reader? Failed or empty where volumes were expected — the whole chunk;
+ * lines estimated or computed from dimensions with an assumption (confidence below high) — only their sheets.
+ * Returns null (no), 'all' or the sheet numbers to re-read.
+ */
+export function doubt(chunk, reading) {
+  if (!reading || reading.failed) return 'all';
+  const items = reading.items || [];
+  if (!items.length) return chunk.expected > 0 ? 'all' : null;
+  const bad = items.filter((it) => it.confidence === 'low' || it.how === 'estimate' || (it.how === 'dims' && it.confidence !== 'high'));
+  if (!bad.length) return null;
+  if (chunk.mode !== 'vision') return 'all';
+  const numbers = chunk.pages.map((p) => p.number);
+  const sheets = [...new Set(bad.map((it) => Number(it.sheet)).filter((n) => numbers.includes(n)))];
+  return !sheets.length || sheets.length === numbers.length ? 'all' : sheets;
+}
 
-async function read(input, onProgress) {
-  const list = chunks(input);
+export async function read(input, triage, onProgress = () => {}) {
+  const plan = readingPlan(input, triage);
+  if (!plan.length) throw new ApiError(422, NOTHING_TO_READ);
   const [modelA, modelB] = [READER_MODELS[0], READER_MODELS[1] || READER_MODELS[0]];
-  // Two readers by default (SMETA_READERS=1 — only the first: half the price of this stage, no cross-check).
-  const tasks = list.flatMap((chunk) => [{ chunk, model: modelA, agent: 'A' }, ...(READERS > 1 ? [{ chunk, model: modelB, agent: 'B' }] : [])]);
-  let done = 0;
-  const results = await mapLimit(tasks, 2, async (task) => {
+  const mode = secondReadMode();
+  let done = 0, total = plan.length;
+  const one = async (chunk, agent) => {
+    const text = chunk.mode === 'text';
+    const params = {
+      system: agent === 'B' ? READER_SYSTEM + SECOND_NOTE : READER_SYSTEM, messages: readerMessages(chunk, input), schema: READ_SCHEMA, name: 'vor',
+      maxTokens: 16_000, anyModel: true,
+      // A: text — the mid model, low effort for tables (medium for a description); drawings — the strong vision model.
+      // B: another maker's model; text — medium effort.
+      model: agent === 'A' ? (text ? TEXT_MODEL : modelA) : modelB,
+      effort: text ? (agent === 'A' && chunk.table ? TEXT_EFFORT : EFFORT) : chunk.effort,
+    };
     try {
-      return { agent: task.agent, doc: task.chunk.doc.name, ...(await retry(() => askJSON({ system: READER_SYSTEM, messages: readerMessages(task.chunk, input), schema: READ_SCHEMA, name: 'vor', maxTokens: 16_000, model: task.model, anyModel: true, effort: READER_EFFORT }))) };
-    } catch (error) { if (isOutOfFunds(error)) throw error; return { agent: task.agent, doc: task.chunk.doc.name, items: [], facts: [], failed: true }; }
-    finally { done += 1; onProgress(done / tasks.length); }
-  });
+      return { chunk: chunk.index, agent, doc: chunk.doc.name, vision: !text, ...(await retry(() => askJSON(params))) };
+    } catch (error) { if (isOutOfFunds(error)) throw error; return { chunk: chunk.index, agent, doc: chunk.doc.name, vision: !text, items: [], facts: [], failed: true }; }
+    finally { done += 1; onProgress(Math.min(1, done / total)); }
+  };
+  const first = await mapLimit(plan, 2, (chunk) => one(chunk, 'A'));
+  const again = mode === 'off' ? [] : plan.map((chunk, i) => ({ chunk, pages: mode === 'all' ? 'all' : doubt(chunk, first[i]) })).filter((x) => x.pages);
+  total += again.length;
+  // Only the doubtful sheets of a chunk are read again (the other sheet of the pair is not paid twice).
+  const second = await mapLimit(again, 2, ({ chunk, pages }) => one(pages === 'all' ? chunk : { ...chunk, pages: chunk.pages.filter((p) => pages.includes(p.number)) }, 'B'));
+  const results = [...first, ...second];
   if (results.every((r) => r.failed || !(r.items || []).length)) throw new ApiError(502, 'Не удалось прочитать документы. Проверьте, что листы читаемы, и попробуйте ещё раз.', { retryable: true });
   return results;
 }
 
-async function merge(input, readings) {
-  const pack = (agent) => readings.filter((r) => r.agent === agent).map((r) => ({ doc: r.doc, object: r.object, facts: r.facts, items: r.items }));
-  const text = `Объект: ${input.title || '—'}, город ${input.city}.${input.text ? `\nПожелания заказчика: ${input.text.slice(0, 4000)}` : ''}\n\nАГЕНТ A:\n${json(pack('A'))}\n\nАГЕНТ B:\n${READERS > 1 ? json(pack('B')) : 'второго чтения нет — сверь объёмы агента A с размерами и фактами сам, явные ошибки исправь и опиши в discrepancies'}`;
-  const merged = await retry(() => askJSON({ system: MERGE_SYSTEM, messages: [{ role: 'user', text: text.slice(0, 180_000) }], schema: MERGE_SCHEMA, name: 'vor_final', maxTokens: 32_000, model: MERGE_MODEL, anyModel: true, effort: EFFORT }));
-  const works = (merged.works || []).map((w, i) => ({
-    id: str(w.id, 12) || String(i + 1), section: str(w.section, 60) || 'Прочее', name: str(w.name, 220), unit: str(w.unit, 20),
-    quantity: round(num(w.quantity), w.unit), basis: str(w.basis, 400), confidence: ['high', 'medium', 'low'].includes(w.confidence) ? w.confidence : 'medium',
-  })).filter((w) => w.name);
-  if (!works.length) throw new ApiError(502, 'В документах не нашлось работ для сметы.');
-  return { object: merged.object || {}, works, assumptions: (merged.assumptions || []).map((a) => str(a, 400)), discrepancies: (merged.discrepancies || []).map((a) => str(a, 400)) };
+// ---------- the lead estimator: a compact table in, a patch out ----------
+
+const nameWords = (name) => new Set(String(name).toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter((w) => w.length >= 3).map((w) => w.slice(0, 6)));
+const similarity = (a, b) => {
+  const x = nameWords(a), y = nameWords(b);
+  if (!x.size || !y.size) return 0;
+  let common = 0;
+  for (const w of x) if (y.has(w)) common += 1;
+  return common / (x.size + y.size - common);
+};
+const confOf = (v) => (['high', 'medium', 'low'].includes(v) ? v : 'medium');
+const fmt = (x) => (x ? String(Math.round(x * 1000) / 1000).replace('.', ',') : '');
+
+/**
+ * Lines for the lead estimator: every reading's items; where a chunk was read twice, the second reading is matched to
+ * the first (same unit, similar name) — one line with A and B; unmatched B lines stay on their own.
+ */
+export function mergeRows(readings) {
+  const rows = [];
+  const facts = new Set();
+  const objects = [];
+  let n = 0;
+  const row = (it, reading, a, b) => ({
+    id: `r${(n += 1)}`, section: str(it.section, 60) || 'Прочее', name: str(it.name, 220), unit: str(it.unit, 20), a, b,
+    basis: str([it.formula, it.source].filter(Boolean).join('; '), 400), conf: confOf(it.confidence), how: it.how, sheet: num(it.sheet) || undefined, doc: reading.doc,
+  });
+  const chunksSeen = [...new Set(readings.map((r) => r.chunk))].sort((x, y) => x - y);
+  for (const index of chunksSeen) {
+    const okA = readings.find((r) => r.chunk === index && r.agent === 'A' && !r.failed);
+    const okB = readings.find((r) => r.chunk === index && r.agent === 'B' && !r.failed);
+    const [first, second] = okA ? [okA, okB] : [okB, null];
+    if (!first) continue;
+    for (const r of [first, second].filter(Boolean)) {
+      for (const f of r.facts || []) if (facts.size < 80) facts.add(str(f, 200));
+      if (r.object && objects.length < 4) objects.push(str(r.object, 300));
+    }
+    const itemsA = (first.items || []).filter((it) => str(it.name));
+    const itemsB = (second?.items || []).filter((it) => str(it.name));
+    const pairs = [];
+    itemsA.forEach((a, i) => itemsB.forEach((b, j) => {
+      if (unitKey(a.unit) !== unitKey(b.unit)) return;
+      const s = similarity(a.name, b.name);
+      if (s >= 0.35) pairs.push({ i, j, s });
+    }));
+    pairs.sort((x, y) => y.s - x.s);
+    const pairOf = new Map(), takenB = new Set();
+    for (const p of pairs) if (!pairOf.has(p.i) && !takenB.has(p.j)) { pairOf.set(p.i, p.j); takenB.add(p.j); }
+    itemsA.forEach((it, i) => rows.push(row(it, first, num(it.quantity), second ? (pairOf.has(i) ? num(itemsB[pairOf.get(i)].quantity) : null) : null)));
+    itemsB.forEach((it, j) => { if (!takenB.has(j)) rows.push(row(it, second, null, num(it.quantity))); });
+  }
+  return { rows, facts: [...facts], objects };
 }
 
-async function norms(works, input) {
+/**
+ * Applies the lead estimator's patch to the lines, deterministically: drops, groups (duplicates → one line), fixes,
+ * additions. A disagreement of A and B (> 3 %) the patch left open keeps the first reading, marked low confidence.
+ * Ids become «раздел.номер» in the order the sections appear.
+ */
+export function applyPatch(rows, patch = {}) {
+  const lines = new Map();
+  for (const r of rows) {
+    const a = r.a || 0, b = r.b || 0;
+    const both = r.a != null && r.b != null;
+    const disagree = both && Math.abs(a - b) > 0.03 * Math.max(a, b);
+    lines.set(r.id, { id: r.id, section: r.section || 'Прочее', name: r.name, unit: r.unit, quantity: round(a || b, r.unit), basis: r.basis || '',
+      confidence: both && !disagree && a ? (r.conf === 'low' ? 'medium' : r.conf) : r.conf, disagree, a, b });
+  }
+  const alias = new Map();
+  const find = (id) => {
+    let x = String(id ?? '');
+    for (let i = 0; i < 20 && alias.has(x); i += 1) x = alias.get(x);
+    return lines.has(x) ? x : null;
+  };
+  for (const d of patch.drops || []) { const id = find(d?.id); if (id) lines.delete(id); }
+  for (const g of patch.groups || []) {
+    const ids = [...new Set((Array.isArray(g?.ids) ? g.ids : []).map(find).filter(Boolean))];
+    if (!ids.length) continue;
+    const [keep, ...rest] = ids;
+    const line = lines.get(keep);
+    const sum = ids.reduce((t, id) => t + (lines.get(id).quantity || 0), 0);
+    line.quantity = round(num(g.quantity) || sum, line.unit);
+    if (str(g.name)) line.name = str(g.name, 220);
+    line.basis = str(g.basis, 400) || ids.map((id) => lines.get(id).basis).filter(Boolean).join('; ').slice(0, 400);
+    if (num(g.quantity)) line.disagree = false;
+    for (const id of rest) { lines.delete(id); alias.set(id, keep); }
+  }
+  for (const f of patch.fixes || []) {
+    const id = find(f?.id);
+    if (!id) continue;
+    const line = lines.get(id);
+    if (str(f.unit)) line.unit = str(f.unit, 20);
+    if (num(f.quantity)) { line.quantity = round(num(f.quantity), line.unit); line.disagree = false; }
+    if (str(f.name)) line.name = str(f.name, 220);
+    if (str(f.section)) line.section = str(f.section, 60);
+    if (str(f.basis)) line.basis = str(f.basis, 400);
+  }
+  let added = 0;
+  for (const a of patch.additions || []) {
+    if (!str(a?.name)) continue;
+    added += 1;
+    lines.set(`n${added}`, { id: `n${added}`, section: str(a.section, 60) || 'Прочее', name: str(a.name, 220), unit: str(a.unit, 20), quantity: round(num(a.quantity), a.unit), basis: str(a.basis, 400), confidence: 'medium' });
+  }
+  const notes = [];
+  for (const line of lines.values()) {
+    if (!line.disagree) continue;
+    line.confidence = 'low';
+    notes.push(str(`«${line.name}»: чтения разошлись (${fmt(line.a)} и ${fmt(line.b)} ${line.unit}) — взято первое, проверьте по чертежу.`, 400));
+  }
+  const sections = [];
+  const count = new Map();
+  const works = [];
+  for (const line of lines.values()) {
+    if (!line.name) continue;
+    if (!sections.includes(line.section)) sections.push(line.section);
+    const s = sections.indexOf(line.section) + 1;
+    count.set(s, (count.get(s) || 0) + 1);
+    works.push({ id: `${s}.${count.get(s)}`, section: line.section, name: line.name, unit: line.unit, quantity: line.quantity, basis: line.basis, confidence: confOf(line.confidence) });
+  }
+  // Sections stay together in the order they appeared.
+  works.sort((x, y) => sections.indexOf(x.section) - sections.indexOf(y.section));
+  return { works, notes };
+}
+
+async function merge(input, readings) {
+  const { rows, facts, objects } = mergeRows(readings);
+  if (!rows.length) throw new ApiError(502, 'В документах не нашлось работ для сметы.');
+  const drawings = readings.some((r) => r.vision);
+  const table = rows.map((r) => [r.id, r.section, r.name, r.unit, fmt(r.a), r.b == null ? '' : fmt(r.b), r.basis.slice(0, 160), r.conf[0], r.sheet || ''].join('\t')).join('\n');
+  const text = `Объект: ${input.title || '—'}, город ${input.city}.${input.text ? `\nПожелания заказчика: ${input.text.slice(0, 4000)}` : ''}`
+    + `${objects.length ? `\nАгенты об объекте: ${objects.join(' | ')}` : ''}${facts.length ? `\nИсходные данные: ${facts.join('; ')}` : ''}`
+    + `\n\nТАБЛИЦА (id\tраздел\tнаименование\tед.\tA\tB\tоснование\tуверенность\tлист):\n${table}`;
+  let patch = {};
+  try {
+    patch = await retry(() => askJSON({ system: MERGE_SYSTEM, messages: [{ role: 'user', text: text.slice(0, 180_000) }], schema: MERGE_SCHEMA, name: 'vor_patch', maxTokens: 12_000, model: drawings ? MERGE_MODEL : MERGE_TEXT_MODEL, anyModel: true, effort: EFFORT })) || {};
+  } catch (error) {
+    if (isOutOfFunds(error)) throw error;
+    patch = { failed: true };
+  }
+  const { works, notes } = applyPatch(rows, patch);
+  if (!works.length) throw new ApiError(502, 'В документах не нашлось работ для сметы.');
+  const object = patch.object && typeof patch.object === 'object' ? patch.object : { summary: objects[0] || '' };
+  return {
+    object, works,
+    assumptions: [...(patch.assumptions || []).map((a) => str(a, 400)), ...(patch.failed ? ['Главный сметчик не ответил: ведомость сведена без его проверки — возможны дубли; аудитор проверил смету отдельно.'] : [])].filter(Boolean),
+    discrepancies: [...(patch.discrepancies || []).map((a) => str(a, 400)), ...notes].filter(Boolean),
+  };
+}
+
+// ---------- norms (cached: a work normed once is not asked again for NORMS_DAYS) ----------
+
+const normsFile = () => path.join(config.dataDir, 'smeta-norms.json');
+let normsMemo = null, normsDir = null;
+function normsCache() {
+  if (normsMemo && normsDir === config.dataDir) return normsMemo;
+  normsDir = config.dataDir;
+  try { normsMemo = JSON.parse(fs.readFileSync(normsFile(), 'utf8')) || {}; } catch { normsMemo = {}; }
+  return normsMemo;
+}
+function saveNorms(cache) {
+  const keys = Object.keys(cache);
+  if (keys.length > 20_000) keys.sort((a, b) => cache[a].at - cache[b].at).slice(0, keys.length - 20_000).forEach((k) => delete cache[k]);
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  fs.writeFileSync(`${normsFile()}.tmp`, JSON.stringify(cache));
+  fs.renameSync(`${normsFile()}.tmp`, normsFile());
+}
+/** A work is the same for the cache whatever its spelling: «Кладка  стен», «кладка стен»; «м2», «м²», «кв.м». */
+const normKey = (w) => keyOf(w.name, unitKey(w.unit));
+const cleanMaterials = (list) => (Array.isArray(list) ? list : []).map((m) => ({ name: str(m?.name, 160), unit: str(m?.unit, 20), norm: num(m?.norm), waste: num(m?.waste) })).filter((m) => m.name && m.norm);
+const cleanMachines = (list) => (Array.isArray(list) ? list : []).map((m) => ({ name: str(m?.name, 120), unit: str(m?.unit, 20), norm: num(m?.norm) })).filter((m) => m.name && m.norm);
+
+export async function norms(works, input) {
+  const cache = normsCache();
+  const fresh = (entry) => entry && NORMS_DAYS > 0 && Date.now() - entry.at < NORMS_DAYS * 86_400_000;
+  const byId = new Map();
+  for (const w of works) { const hit = cache[normKey(w)]; if (fresh(hit)) byId.set(w.id, { ...hit, id: w.id, cached: true }); }
+  const todo = works.filter((w) => !byId.has(w.id));
   const bySection = new Map();
-  for (const w of works) bySection.set(w.section, [...(bySection.get(w.section) || []), w]);
-  const groups = [...bySection.values()].flatMap((list) => { const out = []; for (let i = 0; i < list.length; i += 12) out.push(list.slice(i, i + 12)); return out; });
+  for (const w of todo) bySection.set(w.section, [...(bySection.get(w.section) || []), w]);
+  const groups = [...bySection.values()].flatMap((items) => { const out = []; for (let i = 0; i < items.length; i += 12) out.push(items.slice(i, i + 12)); return out; });
   const answers = await mapLimit(groups, 2, (group) => retry(() => askJSON({
     system: NORMS_SYSTEM,
-    messages: [{ role: 'user', text: `Город: ${input.city}. Работы раздела «${group[0].section}»:\n${json(group.map(({ id, name, unit, quantity, basis }) => ({ id, name, unit, quantity, basis })))}` }],
+    messages: [{ role: 'user', text: `Город: ${input.city}. Работы раздела «${group[0].section}»:\n${json(group.map(({ id, name, unit, quantity, basis }) => ({ id, name, unit, quantity, basis: str(basis, 160) })))}` }],
     schema: NORMS_SCHEMA, name: 'norms', maxTokens: 16_000, model: CHECK_MODEL, anyModel: true, effort: EFFORT,
   })).catch(unlessBroke({ works: [] })));
-  const byId = new Map(answers.flatMap((a) => a.works || []).map((w) => [String(w.id), w]));
+  const wanted = new Set(todo.map((w) => w.id));
+  for (const n of answers.flatMap((a) => a.works || [])) if (wanted.has(String(n.id))) byId.set(String(n.id), n);
   // A work the group answer skipped gets its norms on its own: no work may go without materials by accident.
-  const skipped = works.filter((w) => !byId.has(w.id));
+  const skipped = todo.filter((w) => !byId.has(w.id));
   const single = await mapLimit(skipped, 2, (w) => retry(() => askJSON({
     system: NORMS_SYSTEM,
-    messages: [{ role: 'user', text: `Город: ${input.city}. Работа раздела «${w.section}»:\n${json([{ id: w.id, name: w.name, unit: w.unit, quantity: w.quantity, basis: w.basis }])}` }],
+    messages: [{ role: 'user', text: `Город: ${input.city}. Работа раздела «${w.section}»:\n${json([{ id: w.id, name: w.name, unit: w.unit, quantity: w.quantity, basis: str(w.basis, 160) }])}` }],
     schema: NORMS_SCHEMA, name: 'norms', maxTokens: 8_000, model: CHECK_MODEL, anyModel: true, effort: EFFORT,
   })).catch(unlessBroke({ works: [] })));
-  single.flatMap((a) => a.works || []).forEach((w) => byId.set(String(w.id), w));
+  single.flatMap((a) => a.works || []).forEach((n) => { if (wanted.has(String(n.id))) byId.set(String(n.id), n); });
+  // Norms per unit of work do not depend on the quantity or the city: kept for the next estimates.
+  let changed = false;
+  for (const w of todo) {
+    const n = byId.get(w.id);
+    if (!n || n.cached) continue;
+    const entry = { at: Date.now(), laborName: str(n.laborName, 200), materials: cleanMaterials(n.materials), machines: cleanMachines(n.machines) };
+    if (entry.laborName || entry.materials.length) { cache[normKey(w)] = entry; changed = true; }
+  }
+  if (changed) { try { saveNorms(cache); } catch (error) { console.warn('[smeta] нормы не сохранились:', error.message); } }
   return works.map((w) => {
     const n = byId.get(w.id) || {};
     return {
@@ -398,26 +866,38 @@ export async function logistics(works, input) {
 const machineHint = (city, unit) => `аренда в г. ${city}: найди 3+ реальных предложения — Авито (avito.ru, частники), сайты компаний аренды спецтехники, доски объявлений; typical — медиана; учти минимальный заказ и подачу; цена за ${unit}`;
 const deliveryHint = (city) => `перевозка по г. ${city} и району: найди 3+ реальных предложения — Авито (avito.ru, частники), грузоперевозчики, поставщики с доставкой; typical — медиана за один рейс`;
 
-async function price(works, input, onProgress, plan = null) {
+/**
+ * Market prices of the lines. `machines: false` — works and materials only (the first pass, before the audit);
+ * `previous` — the first pass: its lines are not searched again (found ones are in it, missed ones were already
+ * searched one by one), only the new lines are (the auditor's works, their materials, machines and trips).
+ */
+async function price(works, input, onProgress, plan = null, { machines: withMachines = true, previous = null } = {}) {
   const materials = aggregateMaterials(works);
   // Without a plan (it could not be made) — the old way: machines summed from the norms of every work.
-  const machines = plan ? plan.machines : aggregateMaterials(works.map((w) => ({ id: w.id, materials: w.machines })));
-  const deliveries = plan ? plan.deliveries : [];
+  const machines = !withMachines ? [] : plan ? plan.machines : aggregateMaterials(works.map((w) => ({ id: w.id, materials: w.machines })));
+  const deliveries = withMachines && plan ? plan.deliveries : [];
   const items = [
     ...works.map((w) => ({ name: `${w.laborName} — только работа, без материалов`, kind: 'work', unit: w.unit, quantity: w.quantity, ref: { type: 'work', id: w.id } })),
     ...materials.map((m) => ({ name: m.name, kind: 'material', unit: m.unit, quantity: m.quantity, ref: { type: 'material', key: m.key } })),
     ...machines.map((m) => ({ name: `Аренда: ${m.name} (с оператором)`, kind: 'work', unit: m.unit, quantity: m.quantity, ref: { type: 'machine', key: m.key }, ...(plan ? { hint: machineHint(input.city, m.unit) } : {}) })),
     ...deliveries.map((d) => ({ name: d.name, kind: 'work', unit: d.unit, quantity: d.quantity, ref: { type: 'delivery', key: d.key }, hint: deliveryHint(input.city) })),
   ];
+  const refOf = (it) => (it.ref.type === 'work' ? `w:${it.ref.id}` : `${it.ref.type}:${it.ref.key}`);
+  const known = new Map();
+  if (previous) {
+    for (const w of previous.works) known.set(`w:${w.id}`, w.price);
+    for (const m of previous.materials) known.set(`material:${m.key}`, m.price);
+  }
+  const todo = items.filter((it) => !known.has(refOf(it)));
   const parts = [];
-  for (let i = 0; i < items.length; i += 20) parts.push(items.slice(i, i + 20));
+  for (let i = 0; i < todo.length; i += 20) parts.push(todo.slice(i, i + 20));
   let done = 0;
   const priced = (await mapLimit(parts, 2, async (part) => {
     try { return (await askPrices({ city: input.city, items: part, maxItems: 20 }, QUALITY)).items; }
     catch (error) { if (isOutOfFunds(error)) throw error; return part.map(() => ({ missing: true })); }
     finally { done += 1; onProgress(done / parts.length); }
   })).flat();
-  const prices = new Map(items.map((it, i) => [it.ref.type === 'work' ? `w:${it.ref.id}` : `${it.ref.type}:${it.ref.key}`, priced[i] || { missing: true }]));
+  const prices = new Map(todo.map((it, i) => [refOf(it), priced[i] || { missing: true }]));
   // A price without a single link to an offer is the model's own estimate: marked, and searched again by the price auditor.
   const pick = (p) => {
     const sources = Array.isArray(p?.sources) ? p.sources.slice(0, 3) : [];
@@ -425,17 +905,19 @@ async function price(works, input, onProgress, plan = null) {
     return { low: num(p?.low) || typical, typical, high: num(p?.high) || typical, example: str(p?.example, 160), sources, missing: !typical,
       ...(typical && !sources.length ? { estimated: true, note: 'Оценка: ссылка на предложение не найдена' } : {}) };
   };
+  const priceOf = (ref) => (known.has(ref) ? known.get(ref) : pick(prices.get(ref)));
   return {
-    works: works.map((w) => ({ ...w, price: pick(prices.get(`w:${w.id}`)) })),
-    materials: materials.map((m) => ({ ...m, price: pick(prices.get(`material:${m.key}`)) })),
-    machines: machines.map((m) => ({ ...m, price: pick(prices.get(`machine:${m.key}`)) })),
-    deliveries: deliveries.map((d) => ({ ...d, price: pick(prices.get(`delivery:${d.key}`)) })),
+    works: works.map((w) => ({ ...w, price: priceOf(`w:${w.id}`) })),
+    materials: materials.map((m) => ({ ...m, price: priceOf(`material:${m.key}`) })),
+    machines: machines.map((m) => ({ ...m, price: priceOf(`machine:${m.key}`) })),
+    deliveries: deliveries.map((d) => ({ ...d, price: priceOf(`delivery:${d.key}`) })),
     planned: Boolean(plan),
   };
 }
 
 const PRICE_AUDIT_SYSTEM = `Ты — эксперт по ценам строительного рынка РФ (материалы, работы, аренда техники) на текущий год.
-Проверь КАЖДУЮ строку: цена за единицу должна соответствовать именно этой единице (м³, м², т, шт, мешок, маш.‑ч…), рынку указанного города,
+Тебе даны крупные строки сметы и строки, на которые указали правила проверки (поле check — почему строка на проверке).
+Проверь: цена за единицу должна соответствовать именно этой единице (м³, м², т, шт, мешок, маш.‑ч…), рынку указанного города,
 для работ — только труд без материалов; без ошибок порядка (за упаковку вместо м², за кг вместо т, за весь объём вместо единицы).
 Верни ТОЛЬКО проблемные строки и строки без цены (missing): ref как в запросе, problem — что не так по‑русски (коротко, конкретно),
 low/typical/high — твоя экспертная рыночная цена за единицу в рублях для этого города. Корректные строки не возвращай.`;
@@ -447,32 +929,85 @@ const PRICE_AUDIT_SCHEMA = {
   },
 };
 
-/** Every price line checked by an expert agent; doubtful lines searched again with the reason, still doubtful — expert price. */
-export async function verifyPrices(priced, input, onProgress = () => {}) {
+/**
+ * Lines for the price auditor: rule flags (no price, no link to an offer, a spread wider than 3×, a unit price 10× off
+ * its siblings of the same unit, a price per kg given for a ton and back) and the biggest lines that make 80 % of the
+ * total (at most VERIFY_TOP). Returns {lines, candidates, reasons: ref → why}.
+ */
+export function priceChecks(priced, input) {
   const lines = [
     ...priced.works.map((w) => ({ ref: `w:${w.id}`, kind: 'work', name: `${w.laborName || w.name} — только работа`, unit: w.unit, quantity: w.quantity, target: w })),
     ...priced.materials.map((m, i) => ({ ref: `m:${i}`, kind: 'material', name: m.name, unit: m.unit, quantity: m.quantity, target: m })),
     ...priced.machines.map((m, i) => ({ ref: `t:${i}`, kind: 'work', name: `Аренда: ${m.name} (с оператором)`, unit: m.unit, quantity: m.quantity, target: m })),
     ...(priced.deliveries || []).map((d, i) => ({ ref: `d:${i}`, kind: 'work', name: d.name, unit: d.unit, quantity: d.quantity, target: d })),
-  ];
-  const byRef = new Map(lines.map((l) => [l.ref, l]));
-  const groups = [];
-  for (let i = 0; i < lines.length; i += 50) groups.push(lines.slice(i, i + 50));
-  const flags = (await mapLimit(groups, 2, (group) => retry(() => askJSON({
-    system: PRICE_AUDIT_SYSTEM,
-    messages: [{ role: 'user', text: `Город: ${input.city}.\n${json(group.map((l) => ({ ref: l.ref, name: l.name, unit: l.unit, quantity: l.quantity, low: l.target.price.low, typical: l.target.price.typical, high: l.target.price.high, missing: l.target.price.missing, example: l.target.price.example, sources: l.target.price.sources.length })))}` }],
-    schema: PRICE_AUDIT_SCHEMA, name: 'price_audit', maxTokens: 16_000, model: CHECK_MODEL, anyModel: true, effort: EFFORT,
-  })).then((a) => a.flags || []).catch(unlessBroke([])))).flat().filter((f) => byRef.has(f.ref));
-  // Prices without a link are searched again too (the auditor's own price stays if nothing better turns up).
-  const flaggedRefs = new Set(flags.map((f) => f.ref));
+  ].map((l) => ({ ...l, sum: (l.target.price.missing ? 0 : l.target.price.typical) * (l.quantity || 0) }));
+  const reasons = new Map();
+  const flag = (l, why) => { if (!reasons.has(l.ref)) reasons.set(l.ref, why); };
+  const siblings = new Map();
   for (const l of lines) {
     const p = l.target.price;
-    if (!flaggedRefs.has(l.ref) && !p.missing && p.typical && !p.sources.length) {
-      flags.push({ ref: l.ref, problem: `нет ссылки на предложение — найди магазин или прайс в г. ${input.city} со ссылкой на страницу с ценой`, low: p.low, typical: p.typical, high: p.high });
+    if (p.missing || !p.typical) continue;
+    const key = `${l.kind}|${unitKey(l.unit)}`;
+    siblings.set(key, [...(siblings.get(key) || []), p.typical]);
+  }
+  const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  for (const l of lines) {
+    const p = l.target.price;
+    const unit = unitKey(l.unit);
+    if (p.missing || !p.typical) { flag(l, 'нет цены'); continue; }
+    if (!p.sources.length) flag(l, `нет ссылки на предложение — найди магазин или прайс в г. ${input.city} со ссылкой на страницу с ценой`);
+    if (p.low && p.high > p.low * 3) flag(l, 'разброс цен больше чем втрое — уточни цену именно за эту единицу');
+    const same = siblings.get(`${l.kind}|${unit}`) || [];
+    if (same.length >= 4) {
+      const m = median(same);
+      if (p.typical > m * 10 || p.typical < m / 10) flag(l, `цена за ${l.unit} в 10 раз отличается от соседних строк с той же единицей — проверь единицу и порядок`);
     }
+    if (unit === 'т' && l.kind === 'material' && p.typical < 2_000) flag(l, 'цена за тонну слишком мала — похоже на цену за килограмм');
+    if (unit === 'кг' && p.typical > 20_000) flag(l, 'цена за килограмм слишком велика — похоже на цену за тонну');
+  }
+  const total = lines.reduce((t, l) => t + l.sum, 0);
+  const top = new Set();
+  let covered = 0;
+  for (const l of [...lines].sort((a, b) => b.sum - a.sum)) {
+    if (top.size >= VERIFY_TOP || covered >= total * 0.8 || !l.sum) break;
+    top.add(l.ref);
+    covered += l.sum;
+  }
+  // Lines without a price first, then by sum; not more than VERIFY_MAX.
+  const candidates = lines.filter((l) => reasons.has(l.ref) || top.has(l.ref))
+    .sort((a, b) => Number(Boolean(b.target.price.missing)) - Number(Boolean(a.target.price.missing)) || b.sum - a.sum).slice(0, VERIFY_MAX);
+  return { lines, candidates, reasons, top };
+}
+
+/**
+ * The price auditor checks the lines that matter (see priceChecks), not every line; doubtful lines are searched again
+ * with the reason; still doubtful — the expert price, marked. Lines without a price or a link are searched again
+ * always (the biggest VERIFY_TOP of those without a link).
+ */
+export async function verifyPrices(priced, input, onProgress = () => {}) {
+  const { lines, candidates, reasons } = priceChecks(priced, input);
+  const byRef = new Map(lines.map((l) => [l.ref, l]));
+  const groups = [];
+  for (let i = 0; i < candidates.length; i += 50) groups.push(candidates.slice(i, i + 50));
+  const flags = (await mapLimit(groups, 2, (group) => retry(() => askJSON({
+    system: PRICE_AUDIT_SYSTEM,
+    messages: [{ role: 'user', text: `Город: ${input.city}.\n${json(group.map((l) => ({ ref: l.ref, name: l.name, unit: l.unit, quantity: l.quantity, low: l.target.price.low, typical: l.target.price.typical, high: l.target.price.high, missing: l.target.price.missing, example: l.target.price.example, sources: l.target.price.sources.length, check: reasons.get(l.ref) || 'крупная строка сметы' })))}` }],
+    schema: PRICE_AUDIT_SCHEMA, name: 'price_audit', maxTokens: 16_000, model: CHECK_MODEL, anyModel: true, effort: EFFORT,
+  })).then((a) => a.flags || []).catch(unlessBroke([])))).flat().filter((f) => byRef.has(f.ref));
+  // Prices without a link are searched again too (the auditor's own price stays if nothing better turns up) — the
+  // biggest of them; the rest keep their mark «оценка». Lines still without a price the auditor did not answer — too.
+  const flaggedRefs = new Set(flags.map((f) => f.ref));
+  const noLink = lines.filter((l) => !flaggedRefs.has(l.ref) && !l.target.price.missing && l.target.price.typical && !l.target.price.sources.length)
+    .sort((a, b) => b.sum - a.sum).slice(0, VERIFY_TOP);
+  for (const l of noLink) {
+    const p = l.target.price;
+    flags.push({ ref: l.ref, problem: `нет ссылки на предложение — найди магазин или прайс в г. ${input.city} со ссылкой на страницу с ценой`, low: p.low, typical: p.typical, high: p.high });
+  }
+  for (const l of lines.filter((x) => !flaggedRefs.has(x.ref) && x.target.price.missing).slice(0, VERIFY_TOP)) {
+    flags.push({ ref: l.ref, problem: `нет цены — найди реальное предложение в г. ${input.city} именно за ${l.unit}` });
   }
   onProgress(0.5);
-  if (!flags.length) return { checked: lines.length, flagged: 0 };
+  if (!flags.length) return { checked: candidates.length, flagged: 0 };
   // Search again with the reason as a hint.
   const again = await askPrices({ city: input.city, maxItems: flags.length, items: flags.map((f) => { const l = byRef.get(f.ref); return { name: l.name, kind: l.kind, unit: l.unit, quantity: l.quantity, hint: f.problem }; }) }, QUALITY).catch(unlessBroke({ items: [] }));
   flags.forEach((f, i) => {
@@ -488,13 +1023,14 @@ export async function verifyPrices(priced, input, onProgress = () => {}) {
     }
   });
   onProgress(1);
-  return { checked: lines.length, flagged: flags.length };
+  return { checked: candidates.length, flagged: flags.length };
 }
 
 async function audit(input, vor, priced) {
+  // Compact: works with their price and the names of their materials; the purchase list with prices.
   const brief = {
     object: vor.object,
-    works: priced.works.map((w) => ({ id: w.id, section: w.section, name: w.name, unit: w.unit, quantity: w.quantity, price: w.price.typical, materials: w.materials.map((m) => `${m.name} ${m.quantity} ${m.unit}`) })),
+    works: priced.works.map((w) => ({ id: w.id, section: w.section, name: w.name, unit: w.unit, quantity: w.quantity, price: w.price.typical, m: w.materials.map((m) => m.name).join('; ').slice(0, 300) })),
     materials: priced.materials.map((m) => ({ name: m.name, unit: m.unit, quantity: m.quantity, price: m.price.typical })),
   };
   try {
@@ -532,7 +1068,7 @@ export function assemble(priced) {
 
 /** Ranges of the rental plan for the totals: machines and delivery trips. */
 export function planTotals(priced) {
-  const range = (list) => list.reduce((t, l) => ({ low: t.low + l.price.low * l.quantity, typical: t.typical + l.price.typical * l.quantity, high: t.high + l.price.high * l.quantity }), { low: 0, typical: 0, high: 0 });
+  const range = (items) => items.reduce((t, l) => ({ low: t.low + l.price.low * l.quantity, typical: t.typical + l.price.typical * l.quantity, high: t.high + l.price.high * l.quantity }), { low: 0, typical: 0, high: 0 });
   return { machines: range(priced.machines), delivery: range(priced.deliveries) };
 }
 
@@ -543,6 +1079,8 @@ const jobDir = () => path.join(config.dataDir, 'smeta-jobs');
 const jobFile = (id) => path.join(jobDir(), `${id}.json`);
 const save = (job) => { fs.mkdirSync(jobDir(), { recursive: true }); fs.writeFileSync(jobFile(job.id), JSON.stringify(job)); };
 const waiters = new Map();
+/** Still working: a quote being counted or an estimate being made. */
+const busy = (status) => status === 'running' || status === 'quote';
 
 function load(id) {
   if (jobs.has(id)) return jobs.get(id);
@@ -550,13 +1088,14 @@ function load(id) {
     const job = JSON.parse(fs.readFileSync(jobFile(id), 'utf8'));
     // A job that was running when the server restarted cannot continue.
     if (job.status === 'running') Object.assign(job, { status: 'failed', error: 'Сервер перезапускался во время расчёта. Запустите смету ещё раз.' });
+    if (job.status === 'quote') Object.assign(job, { status: 'failed', error: 'Сервер перезапускался, пока считались позиции. Посчитайте их ещё раз.' });
     return job;
   } catch { return null; }
 }
 
 function update(job, patch) {
   Object.assign(job, patch, { updatedAt: new Date().toISOString() });
-  if (job.status !== 'running') { save(job); for (const resolve of waiters.get(job.id) || []) resolve(); waiters.delete(job.id); }
+  if (!busy(job.status)) { save(job); for (const resolve of waiters.get(job.id) || []) resolve(); waiters.delete(job.id); }
 }
 
 /** Cleans the app's upload: documents with page pictures and text, the list of works, the city and options. */
@@ -594,6 +1133,26 @@ function loadStages(key) {
 const saveStages = (key, data) => { fs.mkdirSync(stageDir(), { recursive: true }); fs.writeFileSync(path.join(stageDir(), `${key}.json`), JSON.stringify({ ...data, at: new Date().toISOString() })); };
 const dropStages = (key) => fs.rmSync(path.join(stageDir(), `${key}.json`), { force: true });
 
+// The documents of a quote wait for «Запустить» (memory, and a copy on disk for a restart): nothing is uploaded twice.
+const inputDir = () => path.join(config.dataDir, 'smeta-inputs');
+const inputFile = (id) => path.join(inputDir(), `${id}.json`);
+const inputs = new Map();
+function keepInput(id, input) {
+  // In memory only until the copy is on disk: a quote nobody starts must not hold tens of MB of pictures.
+  inputs.set(id, { input, at: Date.now() });
+  try { fs.mkdirSync(inputDir(), { recursive: true }); } catch { /* memory is enough */ }
+  fs.promises.writeFile(inputFile(id), JSON.stringify(input))
+    .then(() => { if (inputs.get(id)?.input === input) inputs.delete(id); })
+    .catch((error) => console.warn('[smeta] документы оценки не сохранились:', error.message));
+}
+function inputOf(id) {
+  const kept = inputs.get(id);
+  if (kept) return kept.input;
+  try { return JSON.parse(fs.readFileSync(inputFile(id), 'utf8')); } catch { return null; }
+}
+const hasInput = (id) => inputs.has(id) || fs.existsSync(inputFile(id));
+function dropInput(id) { inputs.delete(id); fs.rmSync(inputFile(id), { force: true }); }
+
 const usd = (x) => Math.round(x * 10_000) / 10_000;
 
 /** Runs a job; every AI answer inside is counted (job.cost, $ by stage — for the owner, not shown in the app). */
@@ -606,7 +1165,23 @@ export async function run(job, input) {
     job.cost = { usd: usd(meter.total), calls: meter.calls, stages: Object.fromEntries(Object.entries(meter.stages).map(([k, v]) => [k, usd(v)])) };
     save(job);
     console.log(`[smeta] ${job.id} «${job.title || ''}» ${job.status}: $${job.cost.usd} за ${meter.calls} запросов ${JSON.stringify(job.cost.stages)}`);
+    // По журналу уточняется модель цены (pricing.SMETA_USD): оценка до запуска против факта, позиции, листы.
+    const q = job.quote;
+    record({ kind: 'smeta', usd: job.cost.usd, calls: meter.calls, credits: job.credits || 0, ok: job.status === 'done', estimated: Boolean(meter.estimated), ...(meter.widened ? { widened: meter.widened } : {}),
+      ...(q ? { est: q.usd, quote: q.credits, positions: q.positions, pages: q.usefulPages, skipped: q.skippedPages } : {}),
+      ...(job.result ? { works: job.result.sections.reduce((t, s) => t + s.items.length, 0) } : {}) });
   }
+}
+
+/**
+ * Работ вышло больше, чем насчитала оценка (плотные листы): смета не обрывается на полпути без цен — бюджет ИИ растёт
+ * под фактическое число работ, перерасход — за счёт сервера (человек платит не больше потолка), не больше двойного бюджета.
+ */
+function widenBudget(meter, works) {
+  if (!Number.isFinite(meter.budget)) return;
+  const rest = pricing.SMETA_USD.base + works * pricing.SMETA_USD.position;
+  const want = Math.min(meter.total + rest * 1.2, meter.budget * 2);
+  if (want > meter.budget) { meter.widened = usd((meter.widened || 0) + want - meter.budget); meter.budget = want; }
 }
 
 async function runJob(job, input, meter) {
@@ -620,49 +1195,53 @@ async function runJob(job, input, meter) {
     const saved = loadStages(key);
     let vor;
     let works;
+    let triage = job.triage;
     if (saved) {
       stage('resume', 'Продолжаем: объёмы и нормы уже посчитаны в прошлый раз', 0.5);
       ({ vor, works } = saved);
+      widenBudget(meter, works.length);
     } else {
-      stage('read', READERS > 1 ? 'Два агента читают документы и снимают объёмы' : 'Сметчик читает документы и снимает объёмы');
-      const readings = await read(input, (p) => update(job, { progress: p }));
+      if (!triage) {
+        // Old apps start without a quote: the sheets are sorted here (the same cheap step, inside the paid job).
+        stage('read', 'Сортируем листы: где объёмы, а где титул и общие данные');
+        meter.stage = 'triage';
+        triage = await triagePages(input, (p) => update(job, { progress: p * 0.3 }));
+        job.triage = triage;
+      }
+      const second = secondReadMode();
+      stage('read', second === 'all' ? 'Два агента читают документы и снимают объёмы' : 'Сметчик читает листы с объёмами; спорные — перечитывает второй агент');
+      const readings = await read(input, triage, (p) => update(job, { progress: p }));
       stage('merge', 'Главный сметчик сводит ведомость объёмов', 0.5);
       vor = await merge(input, readings);
+      widenBudget(meter, vor.works.length);
       stage('norms', 'Нормы расхода материалов и техника по каждой работе', 0.5);
       works = await norms(vor.works, input);
       saveStages(key, { vor, works });
     }
     const notes = [];
-    const makePlan = async () => {
-      try {
-        const plan = await logistics(works, input);
-        notes.length = 0;
-        if (plan.crewTools.length) notes.push(`Мелкая механизация входит в работу бригады, отдельно не считалась: ${plan.crewTools.join(', ')}.`);
-        return plan;
-      } catch (error) {
-        if (isOutOfFunds(error)) throw error;
-        notes.length = 0;
-        notes.push('План аренды техники и доставок не составился — техника посчитана по нормам работ, доставка — 4 % от материалов.');
-        return null;
-      }
-    };
-    stage('logistics', 'Снабженец: аренда техники по сменам и рейсы доставки', 0.5);
-    let plan = await makePlan();
-    stage('prices', `Рыночные цены в г. ${input.city}: работы, материалы, техника, доставка`);
-    let priced = await price(works, input, (p) => update(job, { progress: p }), plan);
+    const skipped = triage ? triage.pages.filter((p) => !p.useful).length : 0;
+    if (skipped) notes.push(`Листов без объёмов работ (титул, содержание, общие данные): ${skipped} — их не читали${job.quote ? ' и не брали за них плату' : ''}.`);
+    stage('prices', `Рыночные цены в г. ${input.city}: работы и материалы`);
+    const first = await price(works, input, (p) => update(job, { progress: p }), null, { machines: false });
     stage('audit', 'Аудитор проверяет смету', 0.5);
-    const check = await audit(input, vor, priced);
+    const check = await audit(input, vor, first);
     const additions = (check.additions || []).map((a, i) => ({
       id: `A${i + 1}`, section: str(a.section, 60) || 'Прочее', name: str(a.name, 220), unit: str(a.unit, 20), quantity: round(num(a.quantity), a.unit),
       basis: `Добавлено проверкой: ${str(a.basis, 300)}`, confidence: 'low', added: true,
     })).filter((a) => a.name && a.quantity);
-    if (additions.length) {
-      stage('additions', 'Считаем работы, добавленные аудитором', 0.3);
-      works = [...works, ...(await norms(additions, input))];
-      plan = await makePlan();
-      priced = await price(works, input, () => {}, plan);
+    // The auditor's works, then the rental plan — once, for all works — and the prices of what is new.
+    stage('additions', additions.length ? 'Работы, добавленные аудитором; аренда техники по сменам и рейсы доставки' : 'Снабженец: аренда техники по сменам и рейсы доставки', 0.3);
+    if (additions.length) works = [...works, ...(await norms(additions, input))];
+    let plan = null;
+    try {
+      plan = await logistics(works, input);
+      if (plan.crewTools.length) notes.push(`Мелкая механизация входит в работу бригады, отдельно не считалась: ${plan.crewTools.join(', ')}.`);
+    } catch (error) {
+      if (isOutOfFunds(error)) throw error;
+      notes.push('План аренды техники и доставок не составился — техника посчитана по нормам работ, доставка — 4 % от материалов.');
     }
-    stage('verify', 'Ценовой аудитор проверяет каждую цену', 0);
+    const priced = await price(works, input, () => {}, plan, { previous: first });
+    stage('verify', 'Ценовой аудитор проверяет крупные и сомнительные цены', 0);
     const priceCheck = await verifyPrices(priced, input, (p) => update(job, { progress: p }));
     const sections = assemble(priced);
     // Without a plan the delivery falls back to the percent (the note in the assumptions says so).
@@ -681,8 +1260,9 @@ async function runJob(job, input, meter) {
     lap(); current = null;
     console.warn(`[smeta] ${job.id}: этапы, с ${JSON.stringify(timings)}`);
     update(job, { status: 'done', stage: 'done', stageTitle: 'Готово', progress: 1, result, timings });
-    // Смета вышла дороже цены (много листов, сложные чертежи) — доплата из запаса, о котором известно до запуска.
-    // По размеру задачи (новые сборки) — итог по факту с наценкой +100 %: дешевле оценки — разница возвращается.
+    // Смета вышла дороже цены (много листов, сложные чертежи) — доплата из запаса, о котором известно до запуска
+    // (по оценке позиций — не выше потолка). По размеру задачи (новые сборки) — итог по факту с наценкой +100 %:
+    // дешевле оценки — разница возвращается.
     billing.settle(job.installId, 'smeta', job.units, meter.total, job.extraCredits || 0, { credits: job.credits || 0, pack: Boolean(job.pack), unmetered: Boolean(meter.unmetered), op: job.op, ref: job.id });
   } catch (error) {
     lap(); current = null;
@@ -700,6 +1280,7 @@ async function runJob(job, input, meter) {
   }
 }
 
+/** Old apps: the job starts at once (the price — by sheets, as the app shows it). */
 export function create(body, installId, { credits = 0, budgetUsd = Infinity, extraCredits = 0, units, pack = false, op } = {}) {
   const input = cleanInput(body);
   const job = { id: crypto.randomUUID(), installId, status: 'running', stage: 'queued', stageTitle: 'В очереди', progress: 0, createdAt: new Date().toISOString(), credits, title: input.title, pages: input.docs.reduce((t, d) => t + d.pages.length, 0),
@@ -709,7 +1290,72 @@ export function create(body, installId, { credits = 0, budgetUsd = Infinity, ext
   return view(job);
 }
 
-const view = (job) => ({ id: job.id, status: job.status, stage: job.stage, stageTitle: job.stageTitle, progress: Math.round((job.progress || 0) * 100) / 100, error: job.error, result: job.status === 'done' ? job.result : undefined });
+/**
+ * «Считаем позиции…» (new apps): nothing is charged; the sheets are sorted and counted (status quote → quoted with
+ * `quote`), the documents wait on the server for «Запустить» (`start`) — the sorting is not done or paid twice.
+ */
+export function quote(body, installId) {
+  const input = cleanInput(body);
+  const job = { id: crypto.randomUUID(), installId, status: 'quote', stage: 'triage', stageTitle: 'Считаем позиции в документах', progress: 0, createdAt: new Date().toISOString(),
+    title: input.title, pages: input.docs.reduce((t, d) => t + d.pages.length, 0) };
+  jobs.set(job.id, job);
+  runQuote(job, input);
+  return view(job);
+}
+
+async function runQuote(job, input) {
+  const meter = newMeter(QUOTE_BUDGET_USD);
+  meter.stage = 'triage';
+  try {
+    const triage = await withCost(meter, () => triagePages(input, (p) => update(job, { progress: Math.round(p * 90) / 100 })));
+    const saved = loadStages(inputKey(input));
+    const q = quoteOf(triage, { resumeWorks: saved?.works?.length || 0 });
+    if (!q.positions || (!q.usefulPages && !triage.texts.length)) throw new ApiError(422, NOTHING_TO_READ);
+    job.triage = triage;
+    keepInput(job.id, input);
+    update(job, { status: 'quoted', stage: 'quoted', stageTitle: 'Позиции посчитаны', progress: 1, quote: q });
+  } catch (error) {
+    update(job, { status: 'failed', error: isOutOfFunds(error) ? 'ИИ на сервере временно без баланса — посчитайте позиции чуть позже.' : error instanceof ApiError ? publicMessage(error) : 'Не удалось посчитать позиции. Попробуйте ещё раз.' });
+    if (!(error instanceof ApiError) && !isOutOfFunds(error)) console.error('[smeta] quote', error);
+  } finally {
+    job.triageCost = usd(meter.total);
+    save(job);
+    // Оценка бесплатна для человека: её расход — наш (в журнале отдельной строкой).
+    record({ kind: 'smetaQuote', usd: job.triageCost, calls: meter.calls, credits: 0, ok: job.status === 'quoted', pages: job.pages, ...(job.quote ? { positions: job.quote.positions, est: job.quote.usd } : {}) });
+  }
+}
+
+/**
+ * The quote of a job for «Запустить»: {status, quote, title}; quote is null when the job is no longer waiting (already
+ * started, done or failed) — then nothing is charged again. A quote older than QUOTE_HOURS or without its documents — 410.
+ */
+export function quoted(id, installId) {
+  const job = load(String(id));
+  if (!job || job.installId !== installId) throw new ApiError(404, 'Смета не найдена.');
+  if (job.status !== 'quoted') return { status: job.status, quote: null, title: job.title };
+  if (Date.now() - Date.parse(job.updatedAt || job.createdAt) > QUOTE_HOURS * 3_600_000 || !hasInput(job.id)) {
+    throw new ApiError(410, 'Оценка устарела — посчитайте позиции ещё раз.');
+  }
+  return { status: job.status, quote: job.quote, title: job.title };
+}
+
+/** «Запустить»: the job charged by its quote runs with the sorting already made. A started job is not started twice. */
+export function start(id, installId, { credits = 0, budgetUsd = Infinity, extraCredits = 0, units, pack = false, op } = {}) {
+  const job = load(String(id));
+  if (!job || job.installId !== installId) throw new ApiError(404, 'Смета не найдена.');
+  if (job.status !== 'quoted') return view(job);
+  const input = inputOf(job.id);
+  if (!input) throw new ApiError(410, 'Оценка устарела — посчитайте позиции ещё раз.');
+  dropInput(job.id);
+  Object.assign(job, { status: 'running', stage: 'queued', stageTitle: 'В очереди', progress: 0, startedAt: new Date().toISOString(), credits,
+    budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : undefined, extraCredits, units, pack, op });
+  jobs.set(job.id, job);
+  run(job, input);
+  return view(job);
+}
+
+const view = (job) => ({ id: job.id, status: job.status, stage: job.stage, stageTitle: job.stageTitle, progress: Math.round((job.progress || 0) * 100) / 100, error: job.error,
+  result: job.status === 'done' ? job.result : undefined, quote: job.quote ? publicQuote(job.quote) : undefined });
 
 export function status(id, installId) {
   const job = load(String(id));
@@ -717,11 +1363,11 @@ export function status(id, installId) {
   return view(job);
 }
 
-/** Long poll: answers when the job ends or after `ms` (the app asks again; the background session keeps the request). */
+/** Long poll: answers when the job ends (or its quote is ready) or after `ms` (the app asks again). */
 export async function wait(id, installId, ms = 240_000) {
   const job = load(String(id));
   if (!job || job.installId !== installId) throw new ApiError(404, 'Смета не найдена.');
-  if (job.status === 'running') {
+  if (busy(job.status)) {
     await new Promise((resolve) => {
       const timer = setTimeout(resolve, ms);
       waiters.set(job.id, [...(waiters.get(job.id) || []), () => { clearTimeout(timer); resolve(); }]);
@@ -730,19 +1376,19 @@ export async function wait(id, installId, ms = 240_000) {
   return view(job);
 }
 
-// Old finished jobs are removed.
+// Old finished jobs are removed; documents of quotes nobody started — after QUOTE_HOURS (from memory — after 2 hours).
 setInterval(() => {
-  try {
-    for (const file of fs.readdirSync(jobDir())) {
-      const full = path.join(jobDir(), file);
-      if (Date.now() - fs.statSync(full).mtimeMs > KEEP_DAYS * 86_400_000) fs.unlinkSync(full);
-    }
-  } catch { /* no jobs yet */ }
-  try {
-    for (const file of fs.readdirSync(stageDir())) {
-      const full = path.join(stageDir(), file);
-      if (Date.now() - fs.statSync(full).mtimeMs > 7 * 86_400_000) fs.rmSync(full, { force: true });
-    }
-  } catch { /* nothing kept */ }
-  for (const [id, job] of jobs) if (job.status !== 'running' && Date.now() - Date.parse(job.updatedAt || job.createdAt) > 3_600_000) jobs.delete(id);
+  const sweep = (dir, ms) => {
+    try {
+      for (const file of fs.readdirSync(dir)) {
+        const full = path.join(dir, file);
+        if (Date.now() - fs.statSync(full).mtimeMs > ms) fs.rmSync(full, { force: true });
+      }
+    } catch { /* nothing kept */ }
+  };
+  sweep(jobDir(), KEEP_DAYS * 86_400_000);
+  sweep(stageDir(), 7 * 86_400_000);
+  sweep(inputDir(), QUOTE_HOURS * 3_600_000);
+  for (const [id, kept] of inputs) if (Date.now() - kept.at > 2 * 3_600_000) inputs.delete(id);
+  for (const [id, job] of jobs) if (!busy(job.status) && Date.now() - Date.parse(job.updatedAt || job.createdAt) > 3_600_000) jobs.delete(id);
 }, 3_600_000).unref();

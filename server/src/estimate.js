@@ -173,8 +173,12 @@ export async function priceEstimate(body, opts = {}) {
     });
     (await mapLimit(batches, useHermes ? 1 : 6, tryAsk)).forEach((found, b) => keep(batches[b], found));
     // Second pass: every line still without a price on its own — a single item is found far more reliably.
+    // opts.retryBatch (смета по документам — 2): повтор парами, вдвое меньше запросов на строки, не найденные пачкой.
     const retry = left.splice(0, left.length);
-    (await mapLimit(retry, useHermes ? 1 : 8, (it) => tryAsk([it]))).forEach((found, i) => keep([retry[i]], found));
+    const again = [];
+    const pair = useHermes ? 1 : Math.min(Math.max(Number(opts.retryBatch) || 1, 1), 4);
+    for (let i = 0; i < retry.length; i += pair) again.push(retry.slice(i, i + pair));
+    (await mapLimit(again, useHermes ? 1 : 8, tryAsk)).forEach((found, i) => keep(again[i], found));
     if (priced) writeCache(cache);
     // What was found stays in the cache (a rerun does not pay for it again); the estimate itself stops, no empty lines.
     const broke = errors.find(isOutOfFunds);
