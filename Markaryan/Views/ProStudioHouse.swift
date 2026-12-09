@@ -339,7 +339,7 @@ extension ProStudioController {
         let outside = housePreset == .outside
         roomsNode.isHidden = outside
         marker.isHidden = outside
-        houseStage.layout(active: level, preset: housePreset, furniture: layers.furniture, animated: animated)
+        houseStage.layout(active: level, preset: housePreset, furniture: furnitureShown, animated: animated)   // и «Скрыть мебель»
     }
 
     private func frameHouseAnimated(_ animated: Bool) {
