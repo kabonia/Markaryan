@@ -137,7 +137,8 @@ struct DocEstimateNewView: View {
     @State private var title = ""
     @State private var text = ""
     @State private var docs: [DocAttachment] = []
-    @State private var vat = false
+    /// Налоговый режим исполнителя; по умолчанию — из реквизитов КП (последний выбранный).
+    @State private var tax: TaxMode = ProposalProfileStore.shared.profile.taxMode
     @State private var delivery = 4.0
     /// Доставка процентом от материалов вместо расчёта рейсов (когда доставка уже заложена в ценах или считается иначе).
     @State private var deliveryPercent = false
@@ -161,7 +162,9 @@ struct DocEstimateNewView: View {
                 field("Название объекта") { TextField("Например: Жилой дом 10×12, Сочи", text: $title).foregroundStyle(Theme.ink) }
                 HStack(spacing: 12) {
                     GradientIconTile("location.fill", palette: .blue, size: 38)
-                    Text("Цены: \(store.projectCity)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    // Город не выбран — не выдаём запасной город за «ваш»: говорим, по какому городу пойдут цены.
+                    Text(store.projectCityOrNil.map { String(format: "Цены: %@".tr, $0) } ?? String(format: "Город не выбран — цены по г. %@".tr, store.projectCity))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     NavigationLink("Изменить") { RegionPickerView() }.font(.subheadline.weight(.semibold)).tint(Theme.accent)
                 }
@@ -211,7 +214,7 @@ struct DocEstimateNewView: View {
 
                 SectionHeader("Налоги и накладные").padding(.top, 6)
                 VStack(spacing: 12) {
-                    Toggle("НДС 22 %", isOn: $vat).foregroundStyle(Theme.ink)
+                    taxPicker
                     Toggle("Доставка — % от материалов", isOn: $deliveryPercent.animation()).foregroundStyle(Theme.ink)
                     if deliveryPercent {
                         Stepper("Доставка материалов: \(Int(delivery)) %", value: $delivery, in: 0...15).foregroundStyle(Theme.ink)
@@ -245,6 +248,26 @@ struct DocEstimateNewView: View {
         }
         .onChange(of: photos) { _, items in Task { await addPhotos(items) } }
     }
+
+    /// Налоговый режим вместо переключателя НДС: что попадёт в итог и как это напечатается в КП.
+    private var taxPicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Налоги").foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                Picker("Налоги", selection: $tax.animation()) {
+                    ForEach(TaxMode.allCases) { mode in Text(mode.title.tr).tag(mode) }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .tint(Theme.accent)
+            }
+            Text(taxHint.tr).font(.caption).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var taxHint: String { tax.estimateHint }
 
     /// Цена до нажатия: сама смета, доплата за листы сверх двух и сколько ждать.
     private var priceNote: some View {
@@ -314,8 +337,11 @@ struct DocEstimateNewView: View {
         busy = true; error = nil
         defer { busy = false }
         do {
+            // Старый сервер понимает только `vat` (22 % сверху); новый — `taxMode`.
             _ = try await DocEstimateCenter.shared.start(title: title.trimmingCharacters(in: .whitespaces), city: store.projectCity, text: text, docs: docs,
-                                                          options: .init(vat: vat, vatPct: 22, deliveryPct: deliveryPercent ? delivery : 0, contingencyPct: contingency, deliveryMode: deliveryPercent ? "percent" : "lines"))
+                                                          options: .init(vat: tax == .vatOnTop, vatPct: tax.rate > 0 ? tax.rate : 22, deliveryPct: deliveryPercent ? delivery : 0,
+                                                                         contingencyPct: contingency, deliveryMode: deliveryPercent ? "percent" : "lines", taxMode: tax.serverValue))
+            ProposalProfileStore.shared.profile.taxMode = tax
             Haptics.success()
             dismiss()
         } catch {
@@ -347,6 +373,7 @@ struct DocEstimateResultView: View {
     @State private var expanded: Set<String> = []
     @State private var moreOpen = false
     @State private var appeared = false
+    @State private var exportFailed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var t: DocTotals { result.totals.typical }
@@ -373,6 +400,7 @@ struct DocEstimateResultView: View {
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
                 .animation(.spring(response: 0.4, dampingFraction: 0.88), value: tab)
                 exportRow
+                DocCrewCard(result: result)
                 SectionHeader("Что дальше").padding(.top, 6)
                 EstimateToObjectButtons(result: result)
                 moreActions
@@ -417,7 +445,7 @@ struct DocEstimateResultView: View {
         [("Работы", t.works, Theme.accent),
          ("Материалы", t.materials, Theme.sky),
          ("Техника и доставка", t.machines + t.delivery, IconPalette.orange.deep),
-         ("Резерв и НДС", t.contingency + t.vat, IconPalette.violet.deep)].filter { $0.1 > 0 }
+         ("Резерв и НДС", t.contingency + result.vatOnTop, IconPalette.violet.deep)].filter { $0.1 > 0 }
     }
 
     /// Итог кольцом и легенда — как на макете сметы.
@@ -456,10 +484,20 @@ struct DocEstimateResultView: View {
             }
             Text("Рынок: \(CalculationEngine.money(result.totals.low.total)) – \(CalculationEngine.money(result.totals.high.total))")
                 .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+            if result.tax.hasVAT {
+                Text(String(format: "Налоги: %@".tr, taxSummary)).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
+            }
         }
         .padding(20)
         .softCard(radius: Theme.Radius.hero, raised: true)
         .accessibilityElement(children: .combine)
+    }
+
+    /// «НДС 22 % сверху — 120 000 ₽» / «НДС 22 % в том числе — 98 000 ₽».
+    private var taxSummary: String {
+        let tax = result.tax
+        let amount = tax.addsOnTop ? result.vatOnTop : result.includedVAT(tax)
+        return tax.title.tr + (amount > 0.5 ? " — " + CalculationEngine.money(amount) : "")
     }
 
     private var donut: some View {
@@ -500,14 +538,34 @@ struct DocEstimateResultView: View {
         return "рублей".tr
     }
 
-    /// Выгрузки: КП в PDF — главное действие, таблица — второе.
+    /// Выгрузки: КП в PDF — главное действие; таблица для Excel и другие форматы — рядом.
     private var exportRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             PrimaryButton(title: "Отправить смету в PDF", icon: "square.and.arrow.up") { proposalOpen = true }
-            Button { if let url = DocEstimateExport.csv(result) { shareFile = SharedFile(url: url) } } label: { SecondaryActionLabel(title: "Таблица CSV", icon: "tablecells") }
+            HStack(spacing: 10) {
+                Button { share(DocEstimateExport.csv(result)) } label: { SecondaryActionLabel(title: "Excel (CSV)", icon: "tablecells") }
+                    .buttonStyle(PremiumPressStyle())
+                Menu {
+                    Button { share(DocEstimateExport.pdf(result)) } label: { Label("Смета PDF — таблица с ценами", systemImage: "doc.richtext") }
+                    Button { share(DocEstimateExport.pdf(result, showPrices: false)) } label: { Label("Объём работ без цен (PDF)", systemImage: "list.bullet.rectangle") }
+                    ShareLink(item: DocEstimateExport.scopeText(result)) { Label("Объём работ текстом", systemImage: "text.alignleft") }
+                } label: {
+                    SecondaryActionLabel(title: "Экспорт", icon: "ellipsis.circle")
+                }
                 .buttonStyle(PremiumPressStyle())
-            Text("КП — коммерческое предложение для заказчика. Таблица CSV открывается в Excel, Numbers и Google Таблицах.")
+            }
+            if exportFailed { Text("Не удалось сохранить файл. Попробуйте ещё раз.").font(.caption).foregroundStyle(Theme.danger) }
+            Text("КП — коммерческое предложение для заказчика. Таблица открывается в Excel, Numbers и Google Таблицах. «Объём работ без цен» — чтобы мастер назвал свою цену.")
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func share(_ url: URL?) {
+        if let url {
+            exportFailed = false
+            shareFile = SharedFile(url: url)
+        } else {
+            exportFailed = true
         }
     }
 
@@ -519,11 +577,9 @@ struct DocEstimateResultView: View {
                 TenderStartButton(title: result.title, about: result.object?.summary ?? "") {
                     result.sections.flatMap(\.items).map { TenderLineDraft(name: $0.name, unit: $0.unit, quantity: $0.quantity, market: $0.price?.typical) }
                 }
-                ContractorLinkButton(title: result.title, text: {
-                    (["СМЕТА · \(result.city.uppercased())", "\(result.title)", "Итого: \(CalculationEngine.money(t.total))", ""]
-                     + result.sections.map { "\($0.title): \(CalculationEngine.money($0.total))" }).joined(separator: "\n")
-                })
-                PartnerOfferSection(category: "house", summary: "Здравствуйте! Смета «\(result.title)» по рыночным ценам: \(CalculationEngine.money(t.total)). Подскажите вашу цену?")
+                // Подрядчику — объём работ без цен: рыночная цена видна только вам, чтобы не подстраивать под неё предложение.
+                ContractorLinkButton(title: result.title, text: { DocEstimateExport.scopeText(result) })
+                PartnerOfferWithEstimate(category: "house", summary: partnerRequest, reference: t.works)
             }
             .padding(.top, 12)
         } label: {
@@ -537,6 +593,17 @@ struct DocEstimateResultView: View {
         }
         .tint(Theme.accent)
         .padding(16).softCard()
+    }
+
+    /// Запрос подрядчику: объект, город и разделы работ — без рыночной суммы.
+    private var partnerRequest: String {
+        let sections = result.sections.filter { $0.title != "Техника и доставка" }.prefix(6).map(\.title).joined(separator: ", ")
+        let city = result.city.trimmingCharacters(in: .whitespaces)
+        var text: String = city.isEmpty
+            ? String(format: "Здравствуйте! Посчитайте, пожалуйста, стоимость работ по объекту «%@»".tr, result.title)
+            : String(format: "Здравствуйте! Посчитайте, пожалуйста, стоимость работ по объекту «%@», г. %@".tr, result.title, city)
+        text += sections.isEmpty ? "." : ": " + sections + "."
+        return text + " " + "Пришлю объёмы по каждой работе.".tr
     }
 
     private func auditCard(_ audit: DocEstimateResult.Audit) -> some View {
@@ -661,7 +728,8 @@ struct DocEstimateResultView: View {
                 result.options?.deliveryAsPercent == false
                     ? "Техника — по реальной аренде: смены и минимальный заказ, подача и перебазировка; мелкий инструмент — в работе бригады. Доставка — рейсами по закупке. Цены техники и рейсов — медиана нескольких предложений (Авито, частники, компании)."
                     : "Доставка \(CalculationEngine.format(result.options?.deliveryPct ?? 4)) % от материалов.",
-                "Непредвиденные \(CalculationEngine.format(result.options?.contingencyPct ?? 5)) %\(result.options?.vat == true ? ", НДС 22 %" : "").",
+                "Непредвиденные \(CalculationEngine.format(result.options?.contingencyPct ?? 5)) %. Налоги: \(result.tax.title)"
+                    + (result.tax == .vatOnTop && result.options?.taxMode != nil ? " (материалы по рознице — без повторного НДС)." : "."),
             ])
         }
     }
@@ -699,6 +767,19 @@ extension DocEstimateResult {
         return DocEstimateResult(title: facts.name, city: "Сочи", createdAt: "2026-12-01",
                                  object: .init(name: facts.name, type: "Жилой дом", area: facts.area, floors: 2, summary: nil),
                                  sections: sections, totals: .init(typical: typical, low: low, high: high))
+    }
+}
+
+extension TaxMode {
+    /// Что режим значит для итога сметы — подпись под выбором налогов (смета по документам, смета дома).
+    var estimateHint: String {
+        switch self {
+        case .noVAT: "Итог без НДС. Основание можно вписать в реквизитах КП."
+        case .selfEmployed: "Итог без НДС; в КП — строка о налоге на профессиональный доход."
+        case .usn5, .usn7: "НДС по пониженной ставке начисляется сверху итога; вычета НДС поставщиков нет."
+        case .vatOnTop: "Материалы по розничной цене уже содержат НДС — не начисляем повторно"
+        case .vatIncluded: "Итог не меняется — в КП покажем, сколько в нём НДС."
+        }
     }
 }
 
@@ -771,6 +852,147 @@ struct DocSourcesRow: View {
     }
 }
 
+// MARK: - «Кого позвать»: работы сметы по специальностям
+
+/// Работы сметы по специальностям мастеров: сколько работ и цена работы по рынку — её видите только вы,
+/// мастеру уходит объём без цен. «Позвать» открывает запрос мастеру с объёмами этой специальности.
+struct DocCrewCard: View {
+    let result: DocEstimateResult
+    @State private var calling: CallScope?
+
+    struct CallScope: Identifiable {
+        let id = UUID()
+        let scope: WorkScope
+    }
+
+    struct Crew: Identifiable {
+        let trade: Trade
+        var works: [DocWork] = []
+        var labor: Double = 0
+        var id: String { trade.rawValue }
+    }
+
+    /// Работы по специальностям: по названию работы, если оно не говорит — по разделу; «Техника и доставка» — не мастерам.
+    static func grouped(_ r: DocEstimateResult) -> [Crew] {
+        var order: [Trade] = []
+        var map: [Trade: Crew] = [:]
+        for section in r.sections where section.title != "Техника и доставка" {
+            let sectionTrade = Trade.classify(section.title)
+            for work in section.items where work.quantity > 0 {
+                let own = Trade.classify(work.name)
+                let trade = own == .general ? sectionTrade : own
+                if map[trade] == nil {
+                    order.append(trade)
+                    map[trade] = Crew(trade: trade)
+                }
+                map[trade]?.works.append(work)
+                map[trade]?.labor += max(0, work.laborSum ?? 0)
+            }
+        }
+        // Сначала самые дорогие по работе, «другие работы» — в конце.
+        return order.compactMap { map[$0] }.sorted { a, b in
+            if (a.trade == .general) != (b.trade == .general) { return b.trade == .general }
+            return a.labor > b.labor
+        }
+    }
+
+    private var crews: [Crew] { Self.grouped(result) }
+
+    /// Цена работы этих работ — ориентир, не рынок города: вся смета по ориентиру (`isGuidePrices`) или хоть у одной
+    /// работы с ценой работы цена оценочная (`price.estimated`: книги цен города нет). В «Вызвать мастера» — «Ориентир 2026».
+    private func isGuide(_ works: [DocWork]) -> Bool {
+        result.isGuidePrices || works.contains { $0.price?.estimated == true && ($0.laborSum ?? 0) > 0 }
+    }
+
+    private func scope(_ crew: Crew) -> WorkScope {
+        WorkScope(trade: crew.trade, title: result.title, lines: crew.works.map { ScopeLine(name: $0.name, quantity: $0.quantity, unit: $0.unit) },
+                  place: result.city.isEmpty ? nil : result.city, marketLabor: crew.labor > 0.5 ? crew.labor : nil,
+                  marketLaborIsGuide: crew.labor > 0.5 && isGuide(crew.works) ? true : nil)
+    }
+
+    /// Вся смета одному мастеру или бригаде.
+    private var wholeScope: WorkScope {
+        let list = crews
+        let works = list.flatMap(\.works)
+        let lines = works.map { ScopeLine(name: $0.name, quantity: $0.quantity, unit: $0.unit) }
+        let labor = list.reduce(0) { $0 + $1.labor }
+        return WorkScope(trade: .general, title: result.title, lines: lines, place: result.city.isEmpty ? nil : result.city, marketLabor: labor > 0.5 ? labor : nil,
+                         marketLaborIsGuide: labor > 0.5 && isGuide(works) ? true : nil)
+    }
+
+    var body: some View {
+        let list = crews
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    GradientIconTile("person.2.fill", palette: .violet, size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Кого позвать").font(.cardTitle).foregroundStyle(Theme.ink)
+                        Text("Работы по специальностям").font(.caption).foregroundStyle(Theme.muted)
+                    }
+                }
+                VStack(spacing: 0) {
+                    ForEach(Array(list.prefix(8))) { crew in
+                        row(crew)
+                        if crew.id != list.prefix(8).last?.id { Divider().padding(.leading, 48) }
+                    }
+                }
+                Text(priceNote.tr).font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                CallMasterButton(scope: wholeScope)
+                NavigationLink { QuoteCheckView() } label: {
+                    Label("Мастер прислал смету? Сравнить предложение", systemImage: "checkmark.shield").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(16)
+            .softCard()
+            .sheet(item: $calling) { item in CallMasterSheet(scope: item.scope) }
+        }
+    }
+
+    /// Ориентир — вся смета или все специальности с ценой работы; часть — «рынок города или ориентир 2026».
+    private var priceNote: String {
+        let priced = crews.filter { $0.labor > 0.5 }
+        let guides = priced.filter { isGuide($0.works) }.count
+        if result.isGuidePrices || (guides > 0 && guides == priced.count) {
+            return "Цена работы — ориентир и видна только вам: мастеру уходит объём без цен, чтобы он назвал свою."
+        }
+        if guides > 0 {
+            return "Цена работы — по рынку вашего города, где его нет — ориентир 2026; видна только вам: мастеру уходит объём без цен, чтобы он назвал свою."
+        }
+        return "Цена работы — по рынку вашего города и видна только вам: мастеру уходит объём без цен, чтобы он назвал свою."
+    }
+
+    private func row(_ crew: Crew) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: crew.trade.icon).font(.body.weight(.semibold)).foregroundStyle(Theme.accent)
+                .frame(width: 36, height: 36)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(crew.trade == .general ? "Другие работы".tr : crew.trade.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(subtitle(crew)).font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 8)
+            Button { Haptics.tap(); calling = CallScope(scope: scope(crew)) } label: {
+                Text("Позвать").font(.caption.weight(.bold)).padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.accent)
+                    .tapArea(6, .vertical)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Позвать".tr + ": " + (crew.trade == .general ? "Другие работы".tr : crew.trade.title.tr))
+        }
+        .padding(.vertical, 8)
+    }
+
+    /// «3 работы · ≈ 38 000 ₽».
+    private func subtitle(_ crew: Crew) -> String {
+        let n = crew.works.count
+        let count = AppLanguage.isRussian ? "\(n) " + RussianAmount.plural(n, "работа", "работы", "работ") : String(format: "Работ: %lld".tr, n)
+        return crew.labor > 0.5 ? count + " · ≈ " + CalculationEngine.money(crew.labor) : count
+    }
+}
 
 // MARK: - Сравнение двух смет: итог и разделы — что подорожало, что добавилось, что исчезло.
 

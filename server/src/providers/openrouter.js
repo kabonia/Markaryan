@@ -72,19 +72,21 @@ export function modelOrder(requested, anyModel = false) {
  */
 function body({ system, messages, maxTokens, effort, requireParameters = false, model, tier, anyModel = false }) {
   const helper = tier === 'helper' && config.openrouter.helperModels.length > 0;
-  const [primary, ...fallbacks] = helper ? config.openrouter.helperModels : modelOrder(model, anyModel);
+  // Голосовой помощник: свои быстрые модели и своё (низкое) размышление — ответ голосом ждут, общий OPENROUTER_EFFORT не действует.
+  const assistant = tier === 'assistant' && config.openrouter.assistantModels.length > 0;
+  const [primary, ...fallbacks] = assistant ? config.openrouter.assistantModels : helper ? config.openrouter.helperModels : modelOrder(model, anyModel);
   const result = {
     model: primary,
     messages: toMessages(system, messages),
     // The helper is a small, cheap model: no large reasoning budget on top of the answer.
-    max_tokens: helper
+    max_tokens: helper || assistant
       ? Math.min(4_000, Math.max(300, Number(maxTokens) || 1_200) + 1_000)
       : Math.min(64_000, Math.max(1_000, Number(maxTokens) || 2_000) + 16_000),
   };
   if (isOpenRouter()) {
-    if (fallbacks.length) result.models = fallbacks;
+    if (fallbacks.length) result.models = fallbacks.slice(0, 3);
     result.usage = { include: true }; // the answer carries its price: estimates count what they spend
-    result.reasoning = { effort: config.openrouter.effort || effort, exclude: true };
+    result.reasoning = { effort: assistant ? (config.openrouter.assistantEffort || effort) : (config.openrouter.effort || effort), exclude: true };
     const provider = {};
     if (requireParameters) provider.require_parameters = true; // only endpoints that really enforce the JSON schema
     if (config.openrouter.dataCollection === 'deny') provider.data_collection = 'deny';
@@ -213,17 +215,19 @@ export async function chat({ system, messages, maxTokens = 2000, onDelta, tier }
  * Structured answer: the JSON schema is enforced by the model; if a route rejects the schema, plain JSON is repaired.
  * `model` — the model the app picked (see modelOrder); `meta.model` receives the model that really answered.
  */
-export async function json({ system, messages, schema, name = 'result', maxTokens = 8000, model, meta, timeoutMs, effort = 'high', anyModel = false }) {
+export async function json({ system, messages, schema, name = 'result', maxTokens = 8000, model, meta, timeoutMs, effort = 'high', anyModel = false, tier }) {
   const strictSystem = `${system}\n\nОтветь ТОЛЬКО одним JSON‑объектом по схеме, без текста вокруг.`;
   const schemaChars = JSON.stringify(schema || {}).length;
+  // Короткий ответ голосового помощника: хватает и 600 токенов.
+  const minOut = tier === 'assistant' ? 600 : 1_000;
   const strict = capToBudget({
-    ...body({ system: strictSystem, messages, maxTokens, effort, requireParameters: true, model, anyModel }),
+    ...body({ system: strictSystem, messages, maxTokens, effort, requireParameters: true, model, anyModel, tier }),
     response_format: { type: 'json_schema', json_schema: { name, strict: true, schema: strictSchema(schema) } },
-  }, { minOut: 1_000, extraChars: schemaChars });
+  }, { minOut, extraChars: schemaChars });
   let response = await request(url(), { method: 'POST', headers: headers(), body: JSON.stringify(strict) }, timeoutMs);
   if (response.status === 400) {
     await readJSON(response);
-    const loose = capToBudget({ ...body({ system: strictSystem, messages, maxTokens, effort, model, anyModel }), response_format: { type: 'json_object' } }, { minOut: 1_000, extraChars: schemaChars });
+    const loose = capToBudget({ ...body({ system: strictSystem, messages, maxTokens, effort, model, anyModel, tier }), response_format: { type: 'json_object' } }, { minOut, extraChars: schemaChars });
     response = await request(url(), { method: 'POST', headers: headers(), body: JSON.stringify(loose) }, timeoutMs);
   }
   const result = await readJSON(response);
@@ -239,3 +243,85 @@ export async function json({ system, messages, schema, name = 'result', maxToken
 }
 
 export const supportsVision = () => true;
+
+// ---------- озвучка (POST /audio/speech) ----------
+// Ответ — сами байты звука (mp3), ошибка — JSON. Языка в запросе нет: модель берёт его из текста или голоса, ElevenLabs —
+// ещё и из provider.options.elevenlabs.language_code. Цены в ответе нет (только X-Generation-Id): расход считается
+// по цене за знак — оценка (estimated) в data/costs.log.
+
+/** Голоса по умолчанию по семейству моделей: женский и мужской; у MAI‑Voice голос задаёт язык. */
+const SPEECH_VOICES = {
+  elevenlabs: { female: 'jessica', male: 'eric' },
+  google: { female: 'Kore', male: 'Charon' },
+  microsoft: {
+    female: { ru: 'ru-RU-Masha', en: 'en-US-Harper', es: 'es-MX-Valeria', zh: 'zh-CN-Mei' },
+    male: { ru: 'ru-RU-Lev', en: 'en-US-Grant', es: 'es-MX-Alejo', zh: 'zh-CN-Wei' },
+  },
+};
+/** Ориентир цены за знак, $, по семейству (прайс OpenRouter, декабрь 2026); неизвестное — как дорогое. */
+const SPEECH_CHAR_USD = { elevenlabs: 4e-5, microsoft: 1.5e-5, google: 2e-5 };
+const family = (model) => String(model).split('/')[0].toLowerCase();
+
+/**
+ * Голос из OPENROUTER_TTS_VOICE_FEMALE / OPENROUTER_TTS_VOICE_MALE: через запятую «модель=голос» или «семейство=голос»
+ * (например elevenlabs=matilda). Иначе — голос по умолчанию семейства.
+ */
+export function speechVoice(model, voice, language = 'ru') {
+  const env = process.env[voice === 'male' ? 'OPENROUTER_TTS_VOICE_MALE' : 'OPENROUTER_TTS_VOICE_FEMALE'] || '';
+  for (const entry of env.split(',').map((s) => s.trim()).filter(Boolean)) {
+    const at = entry.lastIndexOf('=');
+    if (at <= 0) continue;
+    const key = entry.slice(0, at).trim().toLowerCase(), value = entry.slice(at + 1).trim();
+    if (value && (key === String(model).toLowerCase() || key === family(model))) return value;
+  }
+  const preset = SPEECH_VOICES[family(model)]?.[voice === 'male' ? 'male' : 'female'];
+  if (typeof preset === 'string') return preset;
+  if (preset && family(model) === 'microsoft') {
+    // Голос по языку + суффикс из названия модели: «…/mai-voice-<версия>-flash» → «ru-RU-Masha:MAI-Voice-<версия>-Flash».
+    const suffix = String(model).split('/')[1].split('-').map((p) => (p === 'mai' ? 'MAI' : /^\d/.test(p) ? p : p[0].toUpperCase() + p.slice(1))).join('-');
+    return `${preset[language] || preset.ru}:${suffix}`;
+  }
+  return null;
+}
+
+/** Интонация: у Eleven v3 — тег в начале текста (он не произносится), у Gemini — инструкция. */
+const V3_TAGS = { good: '[happy]', excited: '[excited]', sorry: '[sighs]' };
+const INSTRUCTIONS = {
+  neutral: 'Speak naturally and warmly, like a friendly person in a live conversation.',
+  good: 'Speak warmly and cheerfully, like a friendly person in a live conversation.',
+  excited: 'Speak with lively, joyful energy, like a friendly person sharing good news.',
+  sorry: 'Speak softly and apologetically, like a caring person.',
+};
+
+/**
+ * Одна попытка озвучки моделью `model`. Возвращает {audio: Buffer, type}. Ошибка доступа или денег помечена
+ * `stopProvider` — другие модели OpenRouter пробовать бессмысленно.
+ */
+export async function speech({ model, text, voice = 'female', emotion = 'neutral', speed = 1, language = 'ru', timeoutMs = 9_000, signal } = {}) {
+  const id = speechVoice(model, voice, language);
+  if (!id) throw new ApiError(502, `OpenRouter: для модели озвучки ${model} не задан голос.`);
+  const fam = family(model);
+  const gemini = fam === 'google';
+  let input = text;
+  if (fam === 'elevenlabs' && /eleven-v3/.test(model) && V3_TAGS[emotion] && process.env.TTS_AUDIO_TAGS !== '0') input = `${V3_TAGS[emotion]} ${text}`;
+  const payload = { model, input, voice: id, response_format: gemini ? 'wav' : 'mp3' };
+  // Скорость: у ElevenLabs 0,7–1,2; у Gemini её нет — не передаём.
+  const rate = Math.round(Math.min(fam === 'elevenlabs' ? 1.2 : 2, Math.max(fam === 'elevenlabs' ? 0.7 : 0.5, Number(speed) || 1)) * 100) / 100;
+  if (!gemini && rate !== 1) payload.speed = rate;
+  if (gemini) payload.instructions = INSTRUCTIONS[emotion] || INSTRUCTIONS.neutral;
+  const provider = {};
+  if (fam === 'elevenlabs' && /^[a-z]{2}$/.test(language)) provider.options = { elevenlabs: { language_code: language } };
+  if (config.openrouter.dataCollection === 'deny') provider.data_collection = 'deny';
+  if (Object.keys(provider).length) payload.provider = provider;
+  const response = await request(`${config.openrouter.base}/audio/speech`, { method: 'POST', headers: headers(), body: JSON.stringify(payload), signal }, timeoutMs);
+  const type = String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!response.ok || type.startsWith('application/json') || type.startsWith('text/')) {
+    const error = failure(response.ok ? 502 : response.status, await readJSON(response));
+    if ([401, 402, 403].includes(response.status)) error.stopProvider = true;
+    throw error;
+  }
+  const audio = Buffer.from(await response.arrayBuffer());
+  if (audio.length < 200) throw new ApiError(502, 'OpenRouter: пустой ответ озвучки.', { retryable: true });
+  addCost({ cost: [...text].length * (SPEECH_CHAR_USD[fam] ?? 8e-5) }, { estimated: true });
+  return { audio, type: type.startsWith('audio/') ? type : (gemini ? 'audio/wav' : 'audio/mpeg') };
+}

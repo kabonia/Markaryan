@@ -62,9 +62,10 @@ export function frameUsd(model, resolution = '2K', { promptChars = 0, references
 
 /**
  * Ответ модели (с размышлением), токенов — по средним из data/costs.log: дизайн‑концепция и план (размышление «среднее») ≈ 5 500,
- * разбор фото (размышление «высокое») ≈ 5 000, вопрос ≈ 1 800, помощник ≈ 600, «свой материал» и крыша по фото ≈ 1 500.
+ * разбор фото (размышление «высокое») ≈ 5 000, вопрос ≈ 1 800, помощник ≈ 600, «свой материал» и крыша по фото ≈ 1 500,
+ * голосовой помощник (фраза + действия JSON, размышление «низкое») ≈ 700 — оценка до замеров по data/costs.log.
  */
-export const EXPECTED_OUT = { json: 5_500, vision: 5_000, chat: 1_800, helper: 600, material: 1_500, houseRoof: 1_500 };
+export const EXPECTED_OUT = { json: 5_500, vision: 5_000, chat: 1_800, helper: 600, assistant: 700, material: 1_500, houseRoof: 1_500 };
 /** Токены запроса — как в providers/openrouter.js: русский текст ≈ 2,5 знака на токен, картинка ≈ 1 600 токенов. */
 export const inputTokens = (chars = 0, images = 0) => Math.ceil((Number(chars) || 0) / 2.5) + (Number(images) || 0) * 1_600;
 

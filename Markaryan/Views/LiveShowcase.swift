@@ -316,10 +316,10 @@ struct ShowcaseItem: Identifiable, Hashable {
                      why: "Траты, задачи и бюджет голосом без открытия приложения; виджет с быстрыми действиями", visual: .pines, filter: .check,
                      tryTitle: "Настроить Siri", howto: "v-acceptance",
                      steps: ["Скажите Siri команду", "Трата или задача — в объект", "Виджет: голос, скан, смета в одно касание"]),
-        ShowcaseItem(id: "helper", step: .object, name: "Помощник", title: "Спросите или скажите голосом",
-                     why: "«Потратил 20 тысяч на плитку» — и записано; любой вопрос по ремонту", visual: .photo("couple"), filter: .check,
-                     tryTitle: "Открыть помощника", howto: "v-acceptance",
-                     steps: ["Скажите или напишите", "Трата, задача или вопрос", "Ответ и запись в объект"]),
+        ShowcaseItem(id: "helper", step: .object, name: "Голосовой помощник", title: "Скажите — и готово",
+                     why: "«Убери ковёр», «добавь стену», «потратил 20 тысяч на плитку» — помощник делает это в приложении и отвечает живым голосом", visual: .photo("couple"), filter: .check,
+                     tryTitle: "Поговорить с помощником", howto: "v-acceptance",
+                     steps: ["Одно касание по шару", "Скажите, что сделать", "Готово — и ответ голосом"]),
     ]
 }
 

@@ -116,6 +116,26 @@ let poses = DemoVilla.tourPoses(ground)
 check(poses.count == 8 && ground.rooms[poses[0].room].name == "Холл", "ракурсы примера: \(poses.count)")
 for item in poses { check(ground.rooms[item.room].plan.contains(item.pose.point) && ground.clearance(item.pose.point) >= WalkMap.radius * 0.85, "ракурс вне комнаты: \(ground.rooms[item.room].name)") }
 
+// Стены прогулки: проём между комнатами — половина перегородки (6 см), даже если сосед примыкает к стене лишь частью
+// (Детская 1 → Семейная гостиная: стена детской длиннее перегородки) — внутренний порог и полотно, а не входная дверь;
+// двери наружу (вход, ворота гаража) — во всю толщину наружной стены.
+for level in [0, 1] {
+    let layout = ApartmentLayout(villa, level: level)
+    let bodies = layout.wallBodies()
+    check(bodies.count == layout.rooms.count, "этаж \(level + 1): стен \(bodies.count) на \(layout.rooms.count) комнат")
+    for (index, room) in layout.rooms.enumerated() where bodies.indices.contains(index) {
+        for gap in bodies[index].gaps where gap.opening.kind != .window {
+            let middle = (gap.opening.start + gap.opening.end) * 0.5
+            let inner = layout.rooms.indices.contains { other in
+                other != index && layout.rooms[other].plan.doors.contains { (($0.start + $0.end) * 0.5 - middle).length < 0.2 }
+            }
+            let expected = inner ? DemoVilla.inset : WallBody.standardThickness
+            check(abs(gap.thickness - expected) < 0.005,
+                  "\(room.name): проём \(r2(gap.opening.length)) м — толщина стены \(r3(gap.thickness)), нужно \(expected) (\(inner ? "между комнатами" : "наружу"))")
+        }
+    }
+}
+
 // Проёма лестницы «ковром» больше нет: он — настоящая дыра в перекрытии.
 check(!rooms.contains { $0.proposals.contains { $0.furniture.contains { $0.name.hasPrefix("Проём лестниц") } } }, "«Проём лестницы» остался")
 

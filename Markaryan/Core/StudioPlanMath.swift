@@ -6,7 +6,8 @@ enum StudioPlanMath {
     /// Стену `number` тянут на `delta`. Длину меняет предыдущая по номеру стена P (её конец сдвигается вдоль неё),
     /// поэтому стена уходит параллельно себе. nil — стена почти вдоль P: её длину правят числом.
     static func wallDrag(plan: FloorPlan, wall number: Int, by delta: PlanPoint) -> (previous: Int, length: Double)? {
-        let sides = PlanWalls.numbered(plan)
+        // Контур комнаты — без перегородок (они не в кольце стен; у перегородки нет «предыдущей» стены).
+        let sides = PlanWalls.numbered(plan).filter { !$0.isPartition }
         guard let index = sides.firstIndex(where: { $0.number == number }), sides.count >= 3 else { return nil }
         let wall = sides[index]
         let previous = sides[(index - 1 + sides.count) % sides.count]

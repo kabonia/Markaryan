@@ -89,3 +89,82 @@ export async function generateImage({ prompt, size = '1024x1024' }) {
 }
 
 export const supportsVision = () => Boolean(config.yandex.visionModel);
+
+// ---------- SpeechKit: озвучка (API v3, REST) ----------
+// POST {YANDEX_TTS_BASE}/tts/v3/utteranceSynthesis, авторизация Api-Key. Ответ — поток JSON‑сообщений (обычно по одному
+// на строку): {"result":{"audioChunk":{"data":"<base64>"},…}}; ошибка посреди потока — {"error":{…}}. Части звука склеиваются.
+// Docs: https://yandex.cloud/ru/docs/speechkit/tts-v3/api-ref/rest/Synthesizer/utteranceSynthesis
+
+/** Голоса SpeechKit по языку: русский — alena/filipp (переопределяются в .env), английский — john; других языков нет. */
+function speechVoice(voice, language) {
+  const t = config.yandex.tts;
+  if (language === 'en') return { voice: 'john', role: '' };
+  if (language && language !== 'ru') return null;
+  return voice === 'male' ? { voice: t.male, role: t.maleRole } : { voice: t.female, role: t.femaleRole };
+}
+
+/**
+ * Достаёт из ответа SpeechKit все JSON‑объекты верхнего уровня (по строкам, «склеенные» без переводов строк,
+ * в массиве или с переносами внутри) и собирает звук. Ошибка в потоке — исключение.
+ */
+export function parseSpeechChunks(text) {
+  const objects = [];
+  let depth = 0, start = -1, inString = false, escaped = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{') { if (depth === 0) start = i; depth += 1; }
+    else if (ch === '}' && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start >= 0) {
+        try { objects.push(JSON.parse(text.slice(start, i + 1))); } catch { /* битый кусок пропускаем */ }
+        start = -1;
+      }
+    }
+  }
+  const parts = [];
+  for (const object of objects) {
+    const error = object?.error;
+    if (error) throw new ApiError(502, `SpeechKit: ${error.message || error.grpcCode || 'ошибка озвучки'}`, { retryable: true });
+    const data = (object?.result ?? object)?.audioChunk?.data;
+    if (typeof data === 'string' && data) parts.push(Buffer.from(data, 'base64'));
+  }
+  return Buffer.concat(parts);
+}
+
+export async function speech({ text, voice = 'female', emotion = 'neutral', speed = 1, language = 'ru', timeoutMs = 9_000, signal } = {}) {
+  const picked = speechVoice(voice, language);
+  if (!picked) throw new ApiError(502, `SpeechKit: нет голоса для языка ${language}.`);
+  // Роль (эмоция) — только у голосов, которые её знают: alena — neutral/good. Извинение — нейтрально, радость — good.
+  const role = picked.role && emotion === 'sorry' ? 'neutral' : picked.role;
+  const hints = [{ voice: picked.voice }, ...(role ? [{ role }] : []), { speed: Math.round(Math.min(1.5, Math.max(0.8, Number(speed) || 1)) * 100) / 100 }];
+  const body = {
+    text,
+    hints,
+    outputAudioSpec: { containerAudio: { containerAudioType: 'MP3' } },
+    loudnessNormalizationType: 'LUFS',
+    // Длинная фраза (больше ~250 знаков) — SpeechKit сам делит её на части.
+    unsafeMode: true,
+  };
+  const response = await request(`${config.yandex.tts.base}/tts/v3/utteranceSynthesis`, {
+    method: 'POST', headers: headers({ Accept: 'application/json' }), body: JSON.stringify(body), signal,
+  }, timeoutMs);
+  if (!response.ok) {
+    const result = await readJSON(response);
+    if (response.status === 401 || response.status === 403) {
+      const error = new ApiError(502, 'SpeechKit: доступ отклонён. Проверьте API‑ключ, folder id и роль ai.speechkit-tts.user.');
+      error.stopProvider = true;
+      throw error;
+    }
+    throw failure(response.status, result);
+  }
+  const audio = parseSpeechChunks(await response.text());
+  if (audio.length < 200) throw new ApiError(502, 'SpeechKit: пустой ответ озвучки.', { retryable: true });
+  return { audio, type: 'audio/mpeg' };
+}

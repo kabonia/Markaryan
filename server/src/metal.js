@@ -5,6 +5,7 @@
 import { ApiError } from './util.js';
 import { BY_CODE } from './house-catalog.js';
 import { build } from './house.js';
+import { taxOptions } from './smeta.js';
 
 const pick = (v, allowed, d) => (allowed.includes(v) ? v : d);
 const clamp = (v, min, max, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(Math.max(x, min), max) : d; };
@@ -28,7 +29,8 @@ export function cleanParams(body = {}) {
     paint: body.paint !== false,
     city: String(body.city ?? '').trim().slice(0, 60) || 'Москва',
     title: String(body.title ?? '').trim().slice(0, 120),
-    options: { vat: Boolean(body.options?.vat), vatPct: 22, contingencyPct: clamp(body.options?.contingencyPct, 0, 30, 5), deliveryPct: 0, deliveryMode: 'lines' },
+    // Налоги — как в смете по документам и смете дома: taxMode (НДС, УСН, самозанятый), старые приложения шлют vat.
+    options: { ...taxOptions(body.options || {}), contingencyPct: clamp(body.options?.contingencyPct, 0, 30, 5), deliveryPct: 0, deliveryMode: 'lines' },
   };
 }
 

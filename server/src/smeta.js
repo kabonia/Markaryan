@@ -48,12 +48,18 @@ const round = (x, unit = '') => {
   if (/^(шт|компл|комплект|место|точк|упак|мешок|рулон|лист|т\.|ед|рейс)/i.test(unit)) return Math.ceil(x - 1e-9);
   return x >= 100 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100;
 };
+/** Four decimals: small fractions of a ton or of a pack per work must not vanish before they are summed. */
+const fine = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x * 10_000) / 10_000 : 0);
 const keyOf = (name, unit) => `${String(name).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim()}|${String(unit).toLowerCase().replace(/\s/g, '')}`;
 
-/** Material quantity of one work: amount of work × norm per unit × (1 + waste). */
-export function materialQuantity(workQuantity, norm, wastePct, unit) {
+/**
+ * Material quantity of one work: amount of work × norm per unit × (1 + waste). Stays fractional: a pack, bag or piece is
+ * rounded up only once, for the whole purchase (`aggregateMaterials`), never per work — one primer pack used by six
+ * works is two packs, not six. Callers still pass the unit as a fourth argument; it is not needed here any more.
+ */
+export function materialQuantity(workQuantity, norm, wastePct) {
   const waste = Math.min(Math.max(num(wastePct), 0), 40);
-  return round(num(workQuantity) * num(norm) * (1 + waste / 100), unit);
+  return fine(num(workQuantity) * num(norm) * (1 + waste / 100));
 }
 
 /** Sums the same material over all works (one line in the purchase list). */
@@ -72,9 +78,38 @@ export function aggregateMaterials(works) {
   return [...map.values()].map((line) => ({ ...line, quantity: round(line.quantity, line.unit) }));
 }
 
-/** Totals with surcharges; every sum also as a market range (cheap — expensive offers). */
+/**
+ * The contractor's tax mode (НДС / УСН / самозанятый) from the app's options. Old apps send only `vat: true/false`:
+ * true means VAT 22 % on top. Values: none (без НДС), npd (самозанятый, налог внутри цены), vat_on_top (НДС 22 % сверху),
+ * vat_included (НДС 22 % в том числе), usn5 / usn7 (УСН с НДС 5 % / 7 % сверху).
+ */
+export const TAX_MODES = ['none', 'npd', 'vat_on_top', 'vat_included', 'usn5', 'usn7'];
+const TAX_ALIASES = { vatOnTop: 'vat_on_top', vatOnTop22: 'vat_on_top', vat22: 'vat_on_top', vatIncluded: 'vat_included', vatIncluded22: 'vat_included', selfEmployed: 'npd', self: 'npd', usn: 'none' };
+export function taxModeOf(options = {}) {
+  const raw = String(options?.taxMode ?? '').trim();
+  const mode = TAX_ALIASES[raw] || raw;
+  if (TAX_MODES.includes(mode)) return mode;
+  return options?.vat ? 'vat_on_top' : 'none';
+}
+/** VAT rate of a mode, %: 22 for VAT, 5 / 7 for УСН with VAT, 0 otherwise. */
+export const taxRate = (mode) => ({ vat_on_top: 22, vat_included: 22, usn5: 5, usn7: 7 }[mode] || 0);
+/** Clean tax options for a job: `taxMode` plus the old `vat` / `vatPct` pair, so old apps still read them. */
+export function taxOptions(o = {}) {
+  const taxMode = taxModeOf(o);
+  return { taxMode, vat: ['vat_on_top', 'usn5', 'usn7'].includes(taxMode), vatPct: taxRate(taxMode) || 22 };
+}
+
+/**
+ * Totals with surcharges; every sum also as a market range (cheap — expensive offers).
+ * Tax: materials are priced at retail, VAT 22 % already inside. With VAT 22 % on top the materials go in net of it
+ * (÷ 1,22) — otherwise they would be taxed twice; `materialsRetail` keeps the shop sum. «В том числе» keeps the total
+ * and shows the VAT inside it (`vatIncluded` = total × 22 / 122). УСН 5 % / 7 % adds that VAT on top: such a contractor
+ * cannot deduct the VAT of the shops, so the materials stay at retail.
+ */
 export function totals(sections, options = {}, extra = null) {
   const sum = (field, kind) => sections.reduce((t, s) => t + s[kind][field], 0);
+  const mode = taxModeOf(options);
+  const rate = taxRate(mode);
   // extra: the rental plan ({ machines, delivery } ranges) — then machines and delivery trips are real lines, and the
   // percent of materials is added only when the user chose it (deliveryMode «percent»). Without a plan — the old way.
   const base = (field) => ({ works: sum(field, 'works'), materials: sum(field, 'materials'), machines: extra ? extra.machines[field] : sum(field, 'machines') });
@@ -82,11 +117,16 @@ export function totals(sections, options = {}, extra = null) {
     const b = base(field);
     const pct = !extra || options.deliveryMode === 'percent' ? (options.deliveryPct ?? 4) : 0;
     const delivery = (extra ? extra.delivery[field] : 0) + b.materials * pct / 100;
-    const direct = b.works + b.materials + b.machines + delivery;
+    const materialsRetail = b.materials;
+    const materials = mode === 'vat_on_top' ? materialsRetail / (1 + rate / 100) : materialsRetail;
+    const direct = b.works + materials + b.machines + delivery;
     const contingency = direct * (options.contingencyPct ?? 5) / 100;
     const subtotal = direct + contingency;
-    const vat = options.vat ? subtotal * (options.vatPct ?? 22) / 100 : 0;
-    return { ...b, delivery, contingency, subtotal, vat, total: subtotal + vat };
+    const onTop = mode === 'vat_on_top' || mode === 'usn5' || mode === 'usn7';
+    const vat = onTop ? subtotal * rate / 100 : 0;
+    const total = subtotal + vat;
+    const vatIncluded = mode === 'vat_included' ? total * rate / (100 + rate) : 0;
+    return { ...b, materials, materialsRetail, delivery, contingency, subtotal, vat, vatIncluded, vatPct: rate, taxMode: mode, total };
   };
   return { typical: make('typical'), low: make('low'), high: make('high') };
 }
@@ -537,7 +577,7 @@ export function cleanInput(body) {
   return {
     title: str(body?.title, 120), city: str(body?.city, 60) || 'Москва', docs, text,
     // Delivery: trips counted from the purchase (default), or — if the user chose it — a percent of materials instead.
-    options: { vat: Boolean(o.vat), vatPct: 22, deliveryMode: o.deliveryMode === 'percent' ? 'percent' : 'lines', deliveryPct: o.deliveryMode === 'percent' ? pct(o.deliveryPct, 4, 20) : 0, contingencyPct: pct(o.contingencyPct, 5, 30) },
+    options: { ...taxOptions(o), deliveryMode: o.deliveryMode === 'percent' ? 'percent' : 'lines', deliveryPct: o.deliveryMode === 'percent' ? pct(o.deliveryPct, 4, 20) : 0, contingencyPct: pct(o.contingencyPct, 5, 30) },
   };
 }
 

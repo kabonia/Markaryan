@@ -50,7 +50,9 @@ test('price book by city / nearby, partners', async (t) => {
 
   const sochi = await (await fetch(`${base}/v1/partners?city=Сочи&region=Краснодарский край&category=house`)).json();
   assert.deepEqual(sochi.partners.map((p) => p.id), ['beton-sochi']);
-  assert.equal(sochi.partners[0].inn, undefined); // internal fields are not public
+  assert.equal(sochi.partners[0].inn, '2300000000'); // the advertiser's ИНН is part of the ad marking
+  assert.equal(sochi.partners[0].cities, undefined); // internal fields are not public
+  assert.equal(sochi.partners[0].priority, undefined);
   const anapa = await (await fetch(`${base}/v1/partners?city=Анапа&region=${encodeURIComponent('Краснодарский край')}&category=metal`)).json();
   assert.deepEqual(anapa.partners.map((p) => p.id), ['krovlya-kuban']);
   const moscow = await (await fetch(`${base}/v1/partners?city=Москва&region=Москва`)).json();
@@ -59,6 +61,48 @@ test('price book by city / nearby, partners', async (t) => {
   assert.equal((await fetch(`${base}/v1/partners/beton-sochi/events`, { method: 'POST', body: JSON.stringify({ type: 'click_phone' }) })).status, 200);
   const admin = await (await fetch(`${base}/v1/admin/partners`, { headers: { 'x-admin-key': 'secret-key' } })).json();
   assert.equal(Object.values(admin.stats['beton-sochi'])[0].click_phone, 1);
+});
+
+test('partners: ad marking, trades, SMS and Telegram clicks', async () => {
+  const { config } = await import('../src/config.js');
+  config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'partners-'));
+  const market = await import('../src/market.js');
+  // A paid placement is advertising: advertiser and erid are required; a free listing (paid: false) needs neither.
+  assert.throws(() => market.savePartners([{ id: 'no-erid', name: 'Без erid', cities: ['Сочи'], advertiser: 'ООО «Тест»' }]), /erid/);
+  assert.throws(() => market.savePartners([{ id: 'no-advertiser', name: 'Без рекламодателя', cities: ['Сочи'], erid: '2VtzqvAAAAA' }]), /advertiser/);
+  assert.throws(() => market.savePartners([{ id: 'bad-paid', name: 'X', cities: ['Сочи'], paid: 'yes' }]), /paid/);
+  assert.throws(() => market.savePartners([{ id: 'bad-trades', name: 'X', cities: ['Сочи'], paid: false, trades: 'tiler' }]), /trades/);
+  market.savePartners([
+    { id: 'plitka', name: 'Плиточник', cities: ['Сочи'], paid: false, trades: ['tiler'], telegram: 'plitka_sochi', phone: '+7 900 000-00-01', priority: 3 },
+    { id: 'elektrik', name: 'Электрик', cities: ['Сочи'], advertiser: 'ИП Иванов', erid: '2VtzqvZZZZZ', inn: '230000000001', trades: ['electrician'], rating: 4.9, ratingSource: '2ГИС', priority: 2 },
+    { id: 'brigada', name: 'Бригада', cities: ['Сочи'], paid: false, priority: 1 },
+  ]);
+  const ids = (q) => market.partnersFor({ city: 'Сочи', ...q }).map((p) => p.id).sort();
+  assert.deepEqual(ids({}), ['brigada', 'elektrik', 'plitka']);
+  assert.deepEqual(ids({ trade: 'tiler' }), ['brigada', 'plitka']); // no trades listed — any trade
+  assert.deepEqual(ids({ trade: 'plumber' }), ['brigada']);
+  const elektrik = market.partnersFor({ city: 'Сочи', trade: 'electrician' }).find((p) => p.id === 'elektrik');
+  assert.equal(elektrik.inn, '230000000001');
+  assert.equal(elektrik.erid, '2VtzqvZZZZZ');
+  assert.equal(elektrik.ratingSource, '2ГИС');
+  assert.deepEqual(elektrik.trades, ['electrician']);
+  assert.equal(elektrik.priority, undefined); // internal fields stay private
+  const plitka = market.partnersFor({ city: 'Сочи', trade: 'tiler' }).find((p) => p.id === 'plitka');
+  assert.equal(plitka.paid, false);
+  assert.equal(plitka.telegram, 'plitka_sochi');
+  // A list saved before the check (a paid partner without erid) is never shown unmarked.
+  fs.writeFileSync(path.join(config.dataDir, 'partners.json'), JSON.stringify([
+    { id: 'old-ad', name: 'Старая реклама', cities: ['Сочи'] },
+    { id: 'free', name: 'Бесплатный', cities: ['Сочи'], paid: false },
+  ]));
+  assert.deepEqual(ids({}), ['free']);
+  // SMS and Telegram clicks are counted like calls.
+  assert.deepEqual(market.recordEvent('free', 'click_sms'), { ok: true });
+  assert.deepEqual(market.recordEvent('free', 'click_telegram'), { ok: true });
+  const day = Object.values(market.partnerStats().free)[0];
+  assert.equal(day.click_sms, 1);
+  assert.equal(day.click_telegram, 1);
+  assert.throws(() => market.recordEvent('free', 'click_fax'), /Неизвестное событие/);
 });
 
 test('build-price-book: median, outliers, duplicates, old offers', () => {

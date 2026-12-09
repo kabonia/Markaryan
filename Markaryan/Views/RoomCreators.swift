@@ -227,13 +227,15 @@ struct StepCard<Content: View>: View {
 struct ManualRoomView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    @State private var name = "Комната"
+    @State private var name = "Комната".tr
     @State private var lShape = false
     @State private var width = "4"
     @State private var depth = "3,5"
     @State private var cutWidth = "1,5"
     @State private var cutDepth = "1,2"
-    @State private var height = "2,7"
+    /// Высота потолка обычно одна на весь объект — подставляем последнюю введённую.
+    @State private var height = UserDefaults.standard.string(forKey: ManualRoomView.heightKey) ?? "2,7"
+    private static let heightKey = "manualRoom.height"
     @State private var door = true
     @State private var window = true
 
@@ -325,6 +327,7 @@ struct ManualRoomView: View {
 
     private func create(_ plan: FloorPlan) {
         store.floorPlans.append(plan)
+        UserDefaults.standard.set(height, forKey: Self.heightKey)
         store.track("manual_room_created")
         Haptics.success()
         store.planToOpen = plan.id
@@ -673,10 +676,15 @@ struct DesignFinishPicker: View {
         }
     }
 
-    /// Образец отделки стен: картинка в цвете выбранной краски (обои, белёный кирпич) и название.
+    /// Отделка, которую 3D красит цветом стены, — то же правило, что в Room3DView: обои, белёный кирпич и мрамор.
+    private static func tintedByWall(_ finish: WallFinish) -> Bool {
+        finish.kind == .wallpaper || ["brick-white", "tile-marble", "marble"].contains(finish.id)
+    }
+
+    /// Образец отделки стен: картинка в цвете выбранной краски (обои, белёный кирпич, мрамор) и название.
     private func patternTile(_ finish: WallFinish?) -> some View {
         let chosen = finish == nil ? paintChosen && wallPattern == nil : wallPattern?.id == finish?.id
-        let tinted = finish.map { $0.kind == .wallpaper || $0.id == "brick-white" } ?? false
+        let tinted = finish.map(Self.tintedByWall) ?? false
         return Button {
             Haptics.tap()
             wallPattern = finish
@@ -726,8 +734,8 @@ struct DesignFinishPicker: View {
         guard var plan = store.floorPlans.first(where: { $0.id == planID }),
               let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) else { dismiss(); return }
         if let pattern = wallPattern {
-            // Обои и белёный кирпич — в цвете выбранной краски; плитка, рейки, кирпич, камень — свои.
-            let tinted = pattern.kind == .wallpaper || pattern.id == "brick-white"
+            // Обои, белёный кирпич и мрамор — в цвете выбранной краски (как в 3D); плитка, рейки, кирпич, камень — свои.
+            let tinted = Self.tintedByWall(pattern)
             let hex = tinted ? (wall?.hex ?? pattern.hex) : pattern.hex
             plan.proposals[index].walls.pattern = pattern.id
             plan.proposals[index].walls.material = pattern.name

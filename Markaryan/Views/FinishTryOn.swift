@@ -64,6 +64,11 @@ struct FinishTryOnView: View {
     @State private var share: SharedFile?
     @State private var saved = false
     @State private var addedToProject = false
+    /// Проверка фото до примерки: тёмное, пересвеченное, смазанное, маленькое (PhotoQuality).
+    @State private var quality: PhotoQuality.Report?
+    @State private var checkingQuality = false
+    @State private var qualityAccepted = false
+    @State private var qualityNudge = 0
 
     private var nothingChosen: Bool { wall == nil && floor == nil && ceiling == nil }
 
@@ -84,6 +89,7 @@ struct FinishTryOnView: View {
                 photoCard
                 if source != nil {
                     choices
+                    qualityBanner
                     PrimaryButton(title: result == nil ? "Примерить" : "Примерить этот вариант", icon: "paintbrush.pointed.fill") { Task { await tryOn() } }
                         .disabled(progress != nil || nothingChosen)
                         .opacity(nothingChosen ? 0.5 : 1)
@@ -322,6 +328,14 @@ struct FinishTryOnView: View {
         .padding(.top, 4)
     }
 
+    /// Предупреждение о качестве фото — над кнопкой «Примерить».
+    private var qualityBanner: some View {
+        let retake: (() -> Void)? = UIImagePickerController.isSourceTypeAvailable(.camera) ? { showCamera = true } : nil
+        return PhotoQualityBanner(report: qualityAccepted ? nil : quality, checking: checkingQuality, nudge: qualityNudge,
+                                  onRetake: retake, onBrighten: { brighten() },
+                                  onContinue: { withAnimation(.snappy) { qualityAccepted = true } })
+    }
+
     // MARK: Действия
 
     private func start(with image: UIImage) {
@@ -330,6 +344,29 @@ struct FinishTryOnView: View {
         error = nil
         saved = false
         addedToProject = false
+        quality = nil
+        qualityAccepted = false
+        checkingQuality = true
+        Task {
+            let report = await PhotoQuality.assess(image)
+            guard source === image else { return }
+            withAnimation(.snappy) {
+                quality = report
+                checkingQuality = false
+            }
+        }
+    }
+
+    /// «Осветлить»: автокоррекция на iPhone, затем новая проверка.
+    private func brighten() {
+        guard let image = source, !checkingQuality else { return }
+        Haptics.tap()
+        checkingQuality = true
+        Task {
+            let lighter = await PhotoQuality.brightened(image)
+            guard source === image else { return }
+            start(with: lighter)
+        }
     }
 
     private func addToProject(_ image: UIImage) {
@@ -344,7 +381,8 @@ struct FinishTryOnView: View {
         guard let item else { return }
         defer { pickerItem = nil }
         do {
-            guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
                 error = "Не удалось открыть фото.".tr
                 return
             }
@@ -354,6 +392,12 @@ struct FinishTryOnView: View {
 
     private func tryOn() async {
         guard let source, progress == nil else { return }
+        // Фото с замечанием: сначала ответ на предупреждение над кнопкой.
+        if quality?.hasIssues == true && !qualityAccepted {
+            qualityNudge += 1
+            Haptics.warning()
+            return
+        }
         error = nil
         saved = false
         addedToProject = false

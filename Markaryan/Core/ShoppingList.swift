@@ -236,14 +236,18 @@ enum ShoppingClassifier {
                             "лезви", "укрывн", "инструмент", "шуруп", "хомут", "крепеж", "малярн"]
         static let finish = ["плитк", "керамогранит", "мозаик", "плиточн", "затирк", "шпакл", "краск", "эмал", "=лак", "=обои", "обоев",
                              "обойн", "ламинат", "подложк", "плинтус", "паркет", "линолеум", "кварцвинил", "=spc", "межкомнатн", "двер",
-                             "наличник", "добор", "герметик", "силикон", "декоратив", "молдинг", "натяжн", "покраск", "финишн", "потолочн"]
+                             "наличник", "добор", "герметик", "силикон", "декоратив", "молдинг", "натяжн", "покраск", "финишн", "потолочн",
+                             // Окна и двери: откосы, сетки и фурнитура ставят после черновых работ.
+                             "откос", "москит", "ручк", "защелк", "петл"]
         static let rough = ["штукатур", "стяжк", "пескобетон", "=цпс", "цемент", "песок", "песк", "песч", "щебен", "щебн", "=гравий",
                             "бетон", "арматур", "блок", "кирпич", "газобетон", "пенобетон", "гипсокартон", "=гкл", "профил", "утеплит",
                             "минват", "минеральн", "пеноплэкс", "пенопласт", "=эппс", "маяк", "уголк", "уголок", "гидроизол", "наливн",
                             "грунт", "демпфер", "фибр", "пленк", "сетк", "манжет", "опалуб", "доск", "=брус", "бруса", "брусок", "фанер",
                             "=osb", "=осб", "профнастил", "кровл", "черепиц", "мембран", "пароизол", "ветрозащ", "=пгп", "перемычк",
                             "кладочн", "раствор", "столб", "профтруб", "=лаги", "лага", "водосток", "водосточн", "=окно", "=окна",
-                            "оконн", "стеклопакет", "свай", "фундамент", "ригел", "сайдинг", "фасад"]
+                            "оконн", "стеклопакет", "свай", "фундамент", "ригел", "сайдинг", "фасад",
+                            // Монтаж окон: подоконник, отлив, пена и ленты по ГОСТ 30971 — вместе с окном.
+                            "подоконн", "=отлив", "отлива", "отливы", "пена монтаж", "монтажная пена", "псул"]
         static let paints = ["краск", "эмал", "=лак", "грунт", "валик", "кист", "малярн", "колер", "пропитк", "антисептик", "кювет",
                              "морилк", "олиф", "растворител", "уайт"]
         static let dryMixes = ["штукатур", "шпакл", "клей", "клея", "клеев", "смес", "пескобетон", "=цпс", "цемент", "наливн", "стяжк",
@@ -253,7 +257,8 @@ enum ShoppingClassifier {
         static let roofing = ["кровл", "черепиц", "профнастил", "водосток", "водосточн", "конек", "конька", "сайдинг", "фасадн", "=фасад",
                               "софит", "ондулин", "битумн", "ендов", "снегозадерж"]
         static let fasteners = ["саморез", "дюбел", "гвозд", "анкер", "=болт", "болты", "шуруп", "хомут", "скотч", "серпянк", "шкурк",
-                                "наждач", "мусор", "перчат", "лент", "крепеж", "укрывн"]
+                                "наждач", "мусор", "перчат", "лент", "крепеж", "укрывн", "ручк", "защелк", "петл", "пена монтаж",
+                                "монтажная пена", "псул"]
         static let toolsSection = ["шпател", "кельм", "=правило", "уровн", "миксер", "насадк", "диск", "сверл", "=бур", "=буры", "перфоратор",
                                    "дрел", "шуруповерт", "=нож", "рулетк", "терк", "ведр", "респиратор", "=очки", "лезви", "инструмент",
                                    "=набор", "отвертк", "молот", "=пила", "ножовк", "лобзик", "болгарк", "стремянк"]
@@ -261,7 +266,8 @@ enum ShoppingClassifier {
                                "пеноплэкс", "пенопласт", "=эппс", "маяк", "уголк", "уголок", "арматур", "бетон", "песок", "песк", "песч",
                                "щебен", "щебн", "=гравий", "доск", "=брус", "бруса", "брусок", "фанер", "=osb", "=осб", "сетк", "пленк",
                                "мембран", "пароизол", "ветрозащ", "столб", "профтруб", "=лаги", "лага", "перемычк", "опалуб", "=окно",
-                               "=окна", "оконн", "стеклопакет", "свай", "=пгп", "пиломатериал", "балк", "ригел"]
+                               "=окна", "оконн", "стеклопакет", "свай", "=пгп", "пиломатериал", "балк", "ригел",
+                               "подоконн", "откос", "=отлив", "отлива", "отливы", "москит", "двер", "межкомнатн", "наличник", "добор"]
         /// Дизайнерское (плитка, обои): из разных комнат не складываем — у каждой своя коллекция.
         static let designSpecific = ["плитк", "керамогранит", "мозаик", "=обои", "обоев"]
         static let foundation = ["бетон", "арматур", "опалуб", "фундамент", "свай"]
@@ -480,9 +486,11 @@ struct ShoppingSourceLine: Equatable, Sendable {
     var norm: String? = nil
     /// Этап по группе расчёта («Штукатурка стен» → черновые).
     var stageHint: ShoppingStage? = nil
+    /// Запас на подрезку уже в количестве (расчёт комнаты, калькулятор «с запасом»): общий запас списка к строке не прибавляется.
+    var reserveIncluded: Bool? = nil
 
     init(name: String, quantity: Double, unit: String, packs: Int? = nil, pack: String? = nil, unitPrice: Double? = nil,
-         packPrice: Double? = nil, norm: String? = nil, stageHint: ShoppingStage? = nil) {
+         packPrice: Double? = nil, norm: String? = nil, stageHint: ShoppingStage? = nil, reserveIncluded: Bool? = nil) {
         self.name = name
         self.quantity = quantity
         self.unit = unit
@@ -492,6 +500,7 @@ struct ShoppingSourceLine: Equatable, Sendable {
         self.packPrice = packPrice
         self.norm = norm
         self.stageHint = stageHint
+        self.reserveIncluded = reserveIncluded
     }
 }
 
@@ -541,12 +550,19 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     var custom: Bool
     var addedAt: Date
     var boughtAt: Date?
+    /// «Где купить»: магазин, где купили или выбрали, ссылка на товар и артикул.
+    var storeName: String?
+    var productURL: String?
+    var article: String?
+    /// Запас уже в количестве источника — общий запас списка не прибавляется (nil — старые позиции и свои).
+    var reserveIncluded: Bool?
 
     init(id: UUID = UUID(), key: String, name: String, unit: String, quantity: Double, contributions: [String: Double] = [:],
          package: ShoppingPackage? = nil, fixedPacks: Int? = nil, packLabel: String? = nil, manualCount: Double? = nil,
          stage: ShoppingStage, section: ShoppingStoreSection, status: ShoppingStatus = .needed, boughtCount: Double = 0,
          plannedPrice: Double? = nil, actualPrice: Double? = nil, spentRecorded: Double = 0, barcodes: [String] = [],
-         note: String = "", norm: String? = nil, custom: Bool = false, addedAt: Date = Date(), boughtAt: Date? = nil) {
+         note: String = "", norm: String? = nil, custom: Bool = false, addedAt: Date = Date(), boughtAt: Date? = nil,
+         storeName: String? = nil, productURL: String? = nil, article: String? = nil, reserveIncluded: Bool? = nil) {
         self.id = id
         self.key = key
         self.name = name
@@ -570,6 +586,10 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         self.custom = custom
         self.addedAt = addedAt
         self.boughtAt = boughtAt
+        self.storeName = storeName
+        self.productURL = productURL
+        self.article = article
+        self.reserveIncluded = reserveIncluded
     }
 
     /// Позиция из строки источника.
@@ -589,7 +609,8 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         self.init(key: key, name: name, unit: unit, quantity: line.quantity, contributions: [source.key: line.quantity],
                   package: package, fixedPacks: fixedPacks, packLabel: fixedPacks == nil ? nil : line.pack,
                   stage: stage, section: ShoppingClassifier.section(for: name),
-                  plannedPrice: ShoppingItem.price(of: line, package: package), norm: line.norm, addedAt: now)
+                  plannedPrice: ShoppingItem.price(of: line, package: package), norm: line.norm, addedAt: now,
+                  reserveIncluded: line.reserveIncluded)
     }
 
     /// Цена строки за единицу покупки: за упаковку как есть, за расчётную единицу × размер упаковки.
@@ -603,6 +624,7 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, key, name, unit, quantity, contributions, package, fixedPacks, packLabel, manualCount, stage, section, status
         case boughtCount, plannedPrice, actualPrice, spentRecorded, barcodes, note, norm, custom, addedAt, boughtAt
+        case storeName, productURL, article, reserveIncluded
     }
 
     /// Чтение с запасом на будущее: чего нет в файле — по умолчанию, незнакомый этап или статус не ломают список.
@@ -635,6 +657,10 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         self.custom = value(.custom, false)
         self.addedAt = value(.addedAt, Date())
         self.boughtAt = optional(.boughtAt, Date.self)
+        self.storeName = optional(.storeName, String.self)
+        self.productURL = optional(.productURL, String.self)
+        self.article = optional(.article, String.self)
+        self.reserveIncluded = optional(.reserveIncluded, Bool.self)
     }
 
     /// Ключ для памяти штрихкодов: название и единица, без источника.
@@ -653,10 +679,14 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         quantity = total
     }
 
+    /// Общий запас списка относится к позиции: не своя и запас ещё не учтён в расчёте источника.
+    var takesListReserve: Bool { !custom && reserveIncluded != true }
+
     /// Сколько покупать (упаковок или единиц): вручную — как задали; иначе по расчёту с запасом `reserve` (0,05 = 5 %).
+    /// Запас прибавляется один раз: если источник его уже учёл (`reserveIncluded`), общий запас списка не добавляется.
     func buyCount(reserve: Double = 0) -> Double {
         if let manualCount { return max(0, manualCount) }
-        let factor = custom ? 1 : 1 + min(max(reserve, 0), 1)
+        let factor = takesListReserve ? 1 + min(max(reserve, 0), 1) : 1
         let need = quantity * factor
         guard need > 1e-9 else { return 0 }
         if let package, package.size > 0 { return max(1, ((need / package.size) - 1e-6).rounded(.up)) }
@@ -700,6 +730,43 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     var needText: String? {
         guard package != nil || fixedPacks != nil, quantity > 1e-9 else { return nil }
         return ShoppingText.t("нужно") + " " + ShoppingText.quantity(quantity) + " " + ShoppingText.t(unit)
+    }
+
+    /// Откуда количество: «нужно 7,3 м² + запас 10 %» (общий запас списка) или «нужно 226 кг, запас уже учтён»
+    /// (расчёт источника). Вручную заданное количество и свои позиции — как `needText`.
+    func needText(reserve: Double) -> String? {
+        // Свойство `needText` (без запаса) — явным типом, чтобы не спутать с этим методом.
+        let plain: String? = self.needText
+        guard manualCount == nil, !custom, quantity > 1e-9 else { return plain }
+        let need = ShoppingText.quantity(quantity) + " " + ShoppingText.t(unit)
+        if reserveIncluded == true {
+            return plain == nil ? nil : String(format: ShoppingText.t("нужно %@, запас уже учтён"), need)
+        }
+        guard reserve > 1e-9 else { return plain }
+        return String(format: ShoppingText.t("нужно %@ + запас %@ %%"), need, ShoppingText.number(reserve * 100, digits: 1))
+    }
+
+    /// Запрос для поиска в магазине: название без поверхности и хвостов, для мешков и банок — размер («Плиточный клей 25 кг»).
+    /// Не длиннее 80 знаков, единицы не повторяются.
+    var searchQuery: String {
+        var base = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let dash = base.range(of: " — ") { base = String(base[..<dash.lowerBound]) }
+        if let bracket = base.range(of: " (") { base = String(base[..<bracket.lowerBound]) }
+        var words = base.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        if let package, ["кг", "л"].contains(package.unit) {
+            let size = ShoppingText.number(package.size) + " " + package.unit
+            let normalized = ShoppingClassifier.normalized(base)
+            if !normalized.contains(ShoppingClassifier.normalized(size)) && !normalized.contains(ShoppingText.number(package.size) + package.unit) {
+                words.append(contentsOf: size.split(separator: " ").map(String.init))
+            }
+        }
+        var query = ""
+        for word in words {
+            let next = query.isEmpty ? word : query + " " + word
+            if next.count > 80 { break }
+            query = next
+        }
+        return query.isEmpty ? String(base.prefix(80)) : query
     }
 
     /// «за мешок», «за шт», «за м³» (на других языках — «/ bag»).
@@ -800,6 +867,8 @@ struct ShoppingList: Codable, Equatable, Sendable {
     /// Скрытые подсказки «Часто забывают».
     var dismissedSuggestions: [String]
     var updatedAt: Date
+    /// Заявки в магазины: кому и какие позиции (строка показывает «запрошено: Бауцентр, 7 дек»).
+    var requests: [StoreRequest]
 
     init(projectKey: String, title: String, items: [ShoppingItem] = [], reservePercent: Double = 0, now: Date = Date()) {
         self.projectKey = projectKey
@@ -810,10 +879,11 @@ struct ShoppingList: Codable, Equatable, Sendable {
         self.reminder = nil
         self.dismissedSuggestions = []
         self.updatedAt = now
+        self.requests = []
     }
 
     private enum CodingKeys: String, CodingKey {
-        case projectKey, title, items, reservePercent, sources, reminder, dismissedSuggestions, updatedAt
+        case projectKey, title, items, reservePercent, sources, reminder, dismissedSuggestions, updatedAt, requests
     }
 
     init(from decoder: Decoder) throws {
@@ -828,6 +898,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
         reminder = (try? c.decodeIfPresent(Date.self, forKey: .reminder)) ?? nil
         dismissedSuggestions = value(.dismissedSuggestions, [String]())
         updatedAt = value(.updatedAt, Date())
+        requests = value(.requests, [ShoppingTolerant<StoreRequest>]()).compactMap(\.value)
     }
 
     /// Запас долей: 5 % → 0,05.
@@ -858,6 +929,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
             let key = ShoppingClassifier.matchKey(name: line.name, unit: line.unit, source: source.key)
             if var existing = bucket[key] {
                 existing.quantity += line.quantity
+                if line.reserveIncluded != true { existing.reserveIncluded = nil }
                 if let a = existing.packs, let b = line.packs, existing.pack == line.pack { existing.packs = a + b }
                 if existing.pack == nil { existing.pack = line.pack; existing.packs = line.packs }
                 if existing.unitPrice == nil { existing.unitPrice = line.unitPrice }
@@ -902,6 +974,10 @@ struct ShoppingList: Codable, Equatable, Sendable {
                 }
                 if item.plannedPrice == nil { item.plannedPrice = ShoppingItem.price(of: line, package: item.package) }
                 if item.norm == nil { item.norm = line.norm }
+                // Запас учтён в источнике: позиция одного источника берёт его отметку; у сложенной из разных — только
+                // если запас учтён везде (иначе общий запас списка прибавляется ко всей позиции).
+                if item.contributions.keys.allSatisfy({ $0 == source.key }) { item.reserveIncluded = line.reserveIncluded }
+                else if line.reserveIncluded != true { item.reserveIncluded = nil }
                 // Купили раньше, а теперь нужно больше — снова «нужно»: строка покажет «докупить».
                 if item.status == .bought && item.buyCount(reserve: reserve) > item.boughtCount + 1e-9 { item.status = .needed }
                 if before == nil || abs((before ?? 0) - line.quantity) > 1e-9 { report.updated += 1 }
@@ -960,6 +1036,14 @@ struct ShoppingList: Codable, Equatable, Sendable {
     mutating func remove(_ id: UUID, now: Date = Date()) {
         items.removeAll { $0.id == id }
         sources.removeAll { s in !items.contains { $0.contributions[s.key] != nil } }
+        updatedAt = now
+    }
+
+    /// Вернуть удалённую позицию на прежнее место вместе с её источниками («Отменить» после удаления).
+    mutating func restore(_ item: ShoppingItem, at index: Int, sources removed: [ShoppingImportSource], now: Date = Date()) {
+        guard !items.contains(where: { $0.id == item.id }) else { return }
+        items.insert(item, at: min(max(0, index), items.count))
+        for source in removed where !sources.contains(where: { $0.key == source.key }) { sources.append(source) }
         updatedAt = now
     }
 
@@ -1470,7 +1554,75 @@ enum ShoppingImport {
             if let concrete = line("Бетон для столбов") {
                 out.append(ShoppingSourceLine(name: "Бетон для столбов", quantity: concrete, unit: "м³", stageHint: .rough))
             }
+        case .wallpaper:
+            if let rolls = line("Рулоны к покупке") {
+                let name = "Обои, рулон \(size(input("rollWidth") ?? 1.06))×\(size(input("rollLength") ?? 10.05)) м"
+                out.append(ShoppingSourceLine(name: name, quantity: rolls, unit: "шт", unitPrice: price, stageHint: .finish))
+            }
+        case .laminate:
+            if let area = line("Площадь с запасом") {
+                let box = input("package") ?? 2
+                out.append(ShoppingSourceLine(name: "Ламинат", quantity: area, unit: "м²", pack: "упаковка \(size(box)) м²", packPrice: price, stageHint: .finish))
+            }
+            if let underlay = line("Подложка с нахлёстом") {
+                let roll = input("underlay") ?? 10
+                out.append(ShoppingSourceLine(name: "Подложка под ламинат", quantity: underlay, unit: "м²", pack: "рулон \(size(roll)) м²", stageHint: .finish))
+            }
+            if let run = line("Плинтус с запасом") {
+                out.append(ShoppingSourceLine(name: "Плинтус напольный", quantity: run, unit: "м", pack: "планка 2,5 м", stageHint: .finish))
+            }
+        case .skirting:
+            if let run = line("Длина с запасом") {
+                let plank = input("plank") ?? 2.5
+                out.append(ShoppingSourceLine(name: "Плинтус напольный", quantity: run, unit: "м", pack: "планка \(size(plank)) м", packPrice: price, stageHint: .finish))
+            }
+            if let corners = line("Углы") {
+                out.append(ShoppingSourceLine(name: "Углы для плинтуса", quantity: corners, unit: "шт", stageHint: .finish))
+            }
+            if let joints = line("Соединители ≈") {
+                out.append(ShoppingSourceLine(name: "Соединители для плинтуса", quantity: joints, unit: "шт", stageHint: .finish))
+            }
+        case .waterproofing:
+            if let mass = line("Мастика с запасом") {
+                let bucket = input("package") ?? 15
+                out.append(ShoppingSourceLine(name: "Гидроизоляционная мастика", quantity: mass, unit: "кг", pack: "ведро \(size(bucket)) кг", packPrice: price, stageHint: .rough))
+            }
+            if let tape = line("Гидроизоляционная лента") {
+                out.append(ShoppingSourceLine(name: "Гидроизоляционная лента", quantity: tape, unit: "м", stageHint: .rough))
+            }
+        case .selfLeveling:
+            if let mass = line("Смесь с запасом") {
+                let bag = input("package") ?? 25
+                out.append(ShoppingSourceLine(name: "Смесь для наливного пола", quantity: mass, unit: "кг", pack: "мешок \(size(bag)) кг", packPrice: price, stageHint: .rough))
+            }
+        case .slopes:
+            if let panels = line("Сэндвич‑панели 3 × 1,5 м") {
+                out.append(ShoppingSourceLine(name: "Сэндвич‑панель ПВХ для откосов 3×1,5 м", quantity: panels, unit: "шт", unitPrice: price, stageHint: .finish))
+            }
+            if let starts = line("Стартовый профиль, 3 м") {
+                out.append(ShoppingSourceLine(name: "Стартовый профиль для откосов 3 м", quantity: starts, unit: "шт", stageHint: .finish))
+            }
+            if let edges = line("F‑профиль, 3 м") {
+                out.append(ShoppingSourceLine(name: "F‑профиль для откосов 3 м", quantity: edges, unit: "шт", stageHint: .finish))
+            }
+        case .electricPoints:
+            if let cable = line("Кабель с запасом") {
+                out.append(ShoppingSourceLine(name: "Кабель для электроточек", quantity: cable, unit: "м", unitPrice: price, stageHint: .electrical))
+            }
+            if let boxes = line("Подрозетники") {
+                out.append(ShoppingSourceLine(name: "Подрозетники", quantity: boxes, unit: "шт", stageHint: .electrical))
+            }
+            if let devices = line("Механизмы (розетки и выключатели)") {
+                out.append(ShoppingSourceLine(name: "Розетки и выключатели (механизмы)", quantity: devices, unit: "шт", stageHint: .electrical))
+            }
+        case .primer:
+            if let liters = line("Грунт с запасом") {
+                let can = input("package") ?? 10
+                out.append(ShoppingSourceLine(name: "Грунтовка", quantity: liters, unit: "л", pack: "канистра \(size(can)) л", packPrice: price, stageHint: .rough))
+            }
         }
+        // Калькулятор уже считает с запасом («Площадь с запасом», «Листы с запасом»): второй запас не прибавляем.
+        for index in out.indices { out[index].reserveIncluded = true }
         return out
     }
 }
@@ -1496,7 +1648,7 @@ extension ShoppingImport {
                 let byPack = line.packs != nil && line.pack != nil
                 out.append(ShoppingSourceLine(name: line.name, quantity: line.quantity, unit: line.unit, packs: line.packs, pack: line.pack,
                                               unitPrice: byPack ? nil : price, packPrice: byPack ? price : nil,
-                                              norm: line.norm.isEmpty ? nil : line.norm, stageHint: hint))
+                                              norm: line.norm.isEmpty ? nil : line.norm, stageHint: hint, reserveIncluded: true))
             }
         }
         return out
@@ -1559,6 +1711,231 @@ extension ShoppingList {
             if let id = id(prefix) { list.setStatus(.inCart, of: id, now: now) }
         }
         return list
+    }
+}
+
+// MARK: - «Где купить»: поиск позиции на сайтах магазинов
+
+/// Магазин или маркетплейс с поиском по ссылке: только ссылка на поиск — без цен и наличия (их смотрят на сайте).
+/// Встроенный список — `builtIn`; сервер может заменить шаблон, добавить региональную сеть или скрыть сломанную ссылку.
+struct StoreSearchLink: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var title: String
+    /// https://…{q}… — место запроса отмечено {q}.
+    var template: String
+    var domain: String
+
+    init(id: String, title: String, template: String, domain: String) {
+        self.id = id
+        self.title = title
+        self.template = template
+        self.domain = domain
+    }
+
+    /// Ссылка поиска: запрос кодируется целиком (кириллица, пробелы, «×», «/»), постоянная часть шаблона — как есть.
+    func url(for query: String) -> URL? {
+        let clean = query.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        guard !clean.isEmpty, template.lowercased().hasPrefix("https://"), template.contains("{q}"),
+              let encoded = clean.addingPercentEncoding(withAllowedCharacters: Self.queryAllowed) else { return nil }
+        let parts = template.components(separatedBy: "{q}").map { $0.addingPercentEncoding(withAllowedCharacters: Self.templateAllowed) ?? $0 }
+        return URL(string: parts.joined(separator: encoded))
+    }
+
+    private static let queryAllowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+    private static let templateAllowed = CharacterSet.urlQueryAllowed.union(CharacterSet(charactersIn: "%#"))
+
+    /// Встроенные: крупные сети и маркетплейсы по всей России. Шаблоны проверяются на устройстве; сломанный сервер
+    /// заменяет без обновления приложения (`/v1/market/stores`). DOM Лента (бывший OBI) — через поиск Яндекса.
+    static let builtIn: [StoreSearchLink] = [
+        StoreSearchLink(id: "lemanapro", title: "Лемана ПРО", template: "https://lemanapro.ru/search/?q={q}", domain: "lemanapro.ru"),
+        StoreSearchLink(id: "petrovich", title: "Петрович", template: "https://petrovich.ru/search/?q={q}", domain: "petrovich.ru"),
+        StoreSearchLink(id: "vseinstrumenti", title: "ВсеИнструменты.ру", template: "https://www.vseinstrumenti.ru/search/?what={q}", domain: "vseinstrumenti.ru"),
+        StoreSearchLink(id: "domlenta", title: "DOM Лента",
+                        template: "https://yandex.ru/search/?text=DOM%20%D0%9B%D0%B5%D0%BD%D1%82%D0%B0%20{q}", domain: "yandex.ru"),
+        StoreSearchLink(id: "yandexmarket", title: "Яндекс Маркет", template: "https://market.yandex.ru/search?text={q}", domain: "market.yandex.ru"),
+        StoreSearchLink(id: "ozon", title: "Ozon", template: "https://www.ozon.ru/search/?text={q}", domain: "ozon.ru"),
+        StoreSearchLink(id: "wildberries", title: "Wildberries", template: "https://www.wildberries.ru/catalog/0/search.aspx?search={q}", domain: "wildberries.ru"),
+        StoreSearchLink(id: "avito", title: "Авито", template: "https://www.avito.ru/rossiya?q={q}", domain: "avito.ru")
+    ]
+
+    /// Ответ сервера `{ stores: [{ id, title, template, domain } | { id, disabled: true }] }` поверх встроенного списка:
+    /// тот же id — замена шаблона, новый — региональная сеть в конец, `disabled` — скрыть. Неверные записи пропускаются.
+    static func merged(builtIn: [StoreSearchLink] = builtIn, server data: Data?) -> [StoreSearchLink] {
+        guard let data, let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let list = json["stores"] as? [[String: Any]] else { return builtIn }
+        var out = builtIn
+        for entry in list {
+            guard let id = entry["id"] as? String, !id.isEmpty else { continue }
+            if entry["disabled"] as? Bool == true { out.removeAll { $0.id == id }; continue }
+            guard let title = entry["title"] as? String, !title.isEmpty, let template = entry["template"] as? String,
+                  template.lowercased().hasPrefix("https://"), template.contains("{q}") else { continue }
+            let domain = (entry["domain"] as? String) ?? URL(string: template.replacingOccurrences(of: "{q}", with: "q"))?.host ?? ""
+            let link = StoreSearchLink(id: id, title: title, template: template, domain: domain)
+            if let index = out.firstIndex(where: { $0.id == id }) { out[index] = link } else { out.append(link) }
+        }
+        return out
+    }
+}
+
+// MARK: - «Заявка в магазин»: список покупок продавцу или снабженцу
+
+/// Отправленная заявка: кому, когда и какие позиции.
+struct StoreRequest: Codable, Equatable, Sendable {
+    var date: Date
+    var store: String
+    var itemIDs: [UUID]
+}
+
+/// Что положить в заявку и что написать о доставке. Цены в заявку не идут — их называет магазин.
+struct StoreRequestOptions: Equatable, Sendable {
+    enum Scope: Equatable, Sendable {
+        /// Всё, что ещё нужно купить (нужно + в корзине).
+        case open
+        case stage(ShoppingStage)
+        case section(ShoppingStoreSection)
+    }
+
+    var scope: Scope = .open
+    /// Адрес доставки; пусто — заберу сам (просим только счёт).
+    var deliveryAddress = ""
+    var desiredDate: Date? = nil
+    /// Этаж — только для квартиры; nil — не писать.
+    var floor: Int? = nil
+    var lift = true
+    /// «Иван, +7 900 …».
+    var contact = ""
+    var analogsOK = true
+    /// Счёт на компанию (из профиля КП): «ИП Иванов», ИНН.
+    var invoiceCompany = ""
+    var invoiceINN = ""
+
+    init(scope: Scope = .open, deliveryAddress: String = "", desiredDate: Date? = nil, floor: Int? = nil, lift: Bool = true,
+         contact: String = "", analogsOK: Bool = true, invoiceCompany: String = "", invoiceINN: String = "") {
+        self.scope = scope
+        self.deliveryAddress = deliveryAddress
+        self.desiredDate = desiredDate
+        self.floor = floor
+        self.lift = lift
+        self.contact = contact
+        self.analogsOK = analogsOK
+        self.invoiceCompany = invoiceCompany
+        self.invoiceINN = invoiceINN
+    }
+}
+
+extension ShoppingList {
+    /// Позиции заявки по порядку этапов: не купленные, с ненулевым остатком, в выбранном объёме.
+    func requestItems(_ options: StoreRequestOptions) -> [ShoppingItem] {
+        let r = reserve
+        let order = ShoppingStage.allCases
+        let open = items.enumerated().filter { _, item in
+            guard item.status != .bought, item.remainingCount(reserve: r) > 1e-9 else { return false }
+            switch options.scope {
+            case .open: return true
+            case .stage(let stage): return item.stage == stage
+            case .section(let section): return item.section == section
+            }
+        }
+        return open.sorted { a, b in
+            let sa = order.firstIndex(of: a.element.stage) ?? 0, sb = order.firstIndex(of: b.element.stage) ?? 0
+            return sa != sb ? sa < sb : a.offset < b.offset
+        }.map(\.element)
+    }
+
+    /// Текст заявки: «Здравствуйте! Прошу выставить счёт и посчитать доставку:», нумерованный список с количеством
+    /// в упаковках, доставка (адрес, дата, этаж и лифт), аналоги, счёт на компанию, контакт. Без цен.
+    func requestText(options: StoreRequestOptions) -> String {
+        let list = requestItems(options)
+        let address = options.deliveryAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        var out = [ShoppingText.t(address.isEmpty ? "Здравствуйте! Прошу выставить счёт:" : "Здравствуйте! Прошу выставить счёт и посчитать доставку:")]
+        for (index, item) in list.enumerated() {
+            var line = "\(index + 1). \(ShoppingText.t(item.name)) — \(item.countText(item.remainingCount(reserve: reserve)))"
+            if let article = item.article?.trimmingCharacters(in: .whitespacesAndNewlines), !article.isEmpty {
+                line += " (" + ShoppingText.t("арт.") + " " + article + ")"
+            }
+            out.append(line)
+        }
+        out.append("")
+        if !address.isEmpty {
+            var delivery = String(format: ShoppingText.t("Доставка: %@"), address)
+            if let date = options.desiredDate { delivery += ", " + Self.dayText(date) }
+            out.append(delivery + ".")
+            if let floor = options.floor {
+                out.append(String(format: ShoppingText.t(options.lift ? "Этаж %lld, лифт есть." : "Этаж %lld, без лифта."), floor))
+            }
+        } else if let date = options.desiredDate {
+            out.append(String(format: ShoppingText.t("Желательная дата: %@"), Self.dayText(date)) + ".")
+        }
+        if options.analogsOK { out.append(ShoppingText.t("Можно аналоги.")) }
+        let company = options.invoiceCompany.trimmingCharacters(in: .whitespacesAndNewlines)
+        let inn = options.invoiceINN.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !company.isEmpty {
+            out.append(inn.isEmpty ? String(format: ShoppingText.t("Счёт на %@."), company) : String(format: ShoppingText.t("Счёт на %@, ИНН %@."), company, inn))
+        }
+        let contact = options.contact.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !contact.isEmpty { out.append(String(format: ShoppingText.t("Контакт: %@"), contact)) }
+        while out.last == "" { out.removeLast() }
+        return out.joined(separator: "\n")
+    }
+
+    /// Таблица заявки для Excel: UTF‑8 с BOM, разделитель «;», дробная часть через запятую, строки «\r\n».
+    /// Столбцы: №;Наименование;Количество;Ед.;Упаковка;Артикул;Ссылка.
+    func requestCSV(options: StoreRequestOptions) -> String {
+        func field(_ text: String) -> String {
+            let needsQuotes = text.contains(";") || text.contains("\"") || text.contains("\n") || text.contains("\r")
+            let body = text.replacingOccurrences(of: "\"", with: "\"\"")
+            return needsQuotes ? "\"" + body + "\"" : body
+        }
+        let header = ["№", "Наименование", "Количество", "Ед.", "Упаковка", "Артикул", "Ссылка"].map { field(ShoppingText.t($0)) }
+        var rows = [header.joined(separator: ";")]
+        for (index, item) in requestItems(options).enumerated() {
+            let count = item.remainingCount(reserve: reserve)
+            let unit: String
+            let pack: String
+            if let package = item.package {
+                unit = package.kind.title
+                pack = package.label
+            } else if item.fixedPacks != nil {
+                unit = "уп"
+                pack = item.packLabel ?? ""
+            } else {
+                unit = item.unit
+                pack = ""
+            }
+            let cells = [String(index + 1), ShoppingText.t(item.name), Self.csvNumber(count), ShoppingText.t(unit), pack,
+                         item.article ?? "", item.productURL ?? ""]
+            rows.append(cells.map(field).joined(separator: ";"))
+        }
+        return "\u{FEFF}" + rows.joined(separator: "\r\n") + "\r\n"
+    }
+
+    /// Запомнить отправленную заявку: строки списка покажут «запрошено: магазин, дата».
+    mutating func logRequest(store: String, itemIDs: [UUID], now: Date = Date()) {
+        let name = store.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !itemIDs.isEmpty else { return }
+        requests.append(StoreRequest(date: now, store: name.isEmpty ? ShoppingText.t("магазин") : name, itemIDs: itemIDs))
+        if requests.count > 100 { requests.removeFirst(requests.count - 100) }
+        updatedAt = now
+    }
+
+    /// Последняя заявка, в которой была позиция.
+    func lastRequest(for id: UUID) -> StoreRequest? { requests.last { $0.itemIDs.contains(id) } }
+
+    /// «12 декабря» на языке приложения.
+    static func dayText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = CalculationEngine.locale
+        formatter.setLocalizedDateFormatFromTemplate("dMMMM")
+        return formatter.string(from: date)
+    }
+
+    /// Число для русского Excel: до двух знаков, запятая, без лишних нулей («8», «2,5», «0,25»).
+    static func csvNumber(_ value: Double) -> String {
+        guard value.isFinite else { return "0" }
+        var text = String(format: "%.2f", (value * 100).rounded() / 100)
+        while text.contains("."), text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text.replacingOccurrences(of: ".", with: ",")
     }
 }
 

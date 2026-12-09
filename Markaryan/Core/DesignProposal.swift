@@ -70,6 +70,43 @@ struct DesignFurniture: Codable, Hashable {
     var elevation: Double? = nil
     /// Фото товара, с которого предмет добавлен (`FurniturePhotos`): рендеры рисуют именно этот товар.
     var photo: String? = nil
+    /// Настоящий товар, выбранный для предмета (маркетплейс или магазин); nil — ещё не выбран.
+    var product: FurnitureProduct? = nil
+}
+
+/// Настоящий товар для предмета: что, где, почём и какого размера. Только то, что пользователь вставил или ввёл сам —
+/// приложение товаров, цен и наличия не выдумывает.
+struct FurnitureProduct: Codable, Hashable {
+    var title: String
+    var url: String? = nil
+    var store: String? = nil
+    /// Рубли за штуку.
+    var price: Double? = nil
+    var widthCm: Double? = nil
+    var depthCm: Double? = nil
+    var heightCm: Double? = nil
+    var note: String? = nil
+    var chosenAt: Date = Date()
+}
+
+extension FurnitureProduct {
+    /// Lenient: an odd value must never drop the item or the plan.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(title: (try? c.decode(String.self, forKey: .title)) ?? "")
+        func text(_ key: CodingKeys) -> String? {
+            (try? c.decode(String.self, forKey: key)).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        }
+        func positive(_ key: CodingKeys) -> Double? { flexibleDouble(c, key).flatMap { $0 > 0 && $0.isFinite ? $0 : nil } }
+        url = text(.url)
+        store = text(.store)
+        note = text(.note)
+        price = positive(.price)
+        widthCm = positive(.widthCm)
+        depthCm = positive(.depthCm)
+        heightCm = positive(.heightCm)
+        chosenAt = (try? c.decode(Date.self, forKey: .chosenAt)) ?? .distantPast
+    }
 }
 
 extension DesignFurniture {
@@ -91,6 +128,7 @@ extension DesignFurniture {
         asset = (try? c.decode(String.self, forKey: .asset)).flatMap { $0.isEmpty ? nil : $0 }
         elevation = flexibleDouble(c, .elevation).flatMap { $0 > 0.001 ? $0 : nil }
         photo = (try? c.decode(String.self, forKey: .photo)).flatMap { $0.isEmpty ? nil : $0 }
+        product = try? c.decode(FurnitureProduct.self, forKey: .product)
     }
 
     /// Exact model to draw (toilet, sink, shower…) — the AI often gives a generic kind.

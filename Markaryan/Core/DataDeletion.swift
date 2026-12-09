@@ -226,6 +226,40 @@ enum UserDataPaths {
     static func natural(_ a: String, _ b: String) -> Bool { a.compare(b, options: .numeric) == .orderedAscending }
 }
 
+// MARK: Личное вне объектов: память помощника и его голос
+
+extension UserDataPaths {
+    /// Для тестов — своя папка кэшей.
+    static var cachesOverride: URL?
+
+    static var caches: URL {
+        cachesOverride ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    }
+
+    /// Что голосовой помощник знает о человеке (факты из разговоров, имя помощника и обращение — в UserDefaults):
+    /// Application Support/assistant-memory.json. Хранится только на телефоне.
+    static var assistantMemory: URL { base.appendingPathComponent("assistant-memory.json") }
+
+    /// Озвученные фразы помощника (кэш синтеза речи, до ~30 МБ): Caches/AssistantSpeech.
+    static var assistantSpeechCache: URL { caches.appendingPathComponent("AssistantSpeech", isDirectory: true) }
+
+    /// Личные данные, не привязанные к объекту: «Забыть всё» в настройках помощника и удаление всех данных стирают их.
+    static var personal: [URL] { [assistantMemory, assistantSpeechCache] }
+}
+
+extension DataDeletion {
+    /// Стереть личное вне объектов (память помощника, кэш его голоса). Возвращает, сколько файлов и папок удалено.
+    @discardableResult
+    static func removePersonalData() -> Int {
+        let fm = FileManager.default
+        var removed = 0
+        for url in UserDataPaths.personal where fm.fileExists(atPath: url.path) {
+            if (try? fm.removeItem(at: url)) != nil { removed += 1 }
+        }
+        return removed
+    }
+}
+
 // MARK: Журнал: какой объект что создал
 
 struct DataLedgerEntry: Codable, Hashable, Sendable {
@@ -483,10 +517,11 @@ enum DataDeletion {
         execute([DeletionTarget(kind: kind, key: key, title: title)], projectName: nil)
     }
 
-    /// Ключи UserDefaults объекта (лимит бюджета, купленное, приёмка, код совместного доступа).
+    /// Ключи UserDefaults объекта (лимит бюджета, купленное, приёмка, код совместного доступа и время его синхронизации).
     static func defaultsKeys(project: UUID) -> [String] {
         let id = project.uuidString
-        return ["objectBudgetLimit.\(id)", "purchaseBought.\(id)", "acceptance.\(id)", "objectShareCode.\(id)", "objectShareVersion.\(id)"]
+        return ["objectBudgetLimit.\(id)", "purchaseBought.\(id)", "acceptance.\(id)", "objectShareCode.\(id)", "objectShareVersion.\(id)",
+                "objectShareSynced.\(id)"]
     }
 
     /// Ключи UserDefaults комнаты (расчёт материалов).

@@ -561,6 +561,36 @@ struct ServerAIClient: AIEngine {
 
 /// Закреплённый за домом движок отверг запрос рендера по рецепту (HTTP 400, ошибка про движок, 408 или 5xx):
 /// `GeometryLockedRender` повторяет попытку движками сервера по порядку; отказ насовсем снимает закрепление дома.
+// MARK: - Короткие запросы помощника
+
+extension ServerAIClient {
+    /// Отдельная сессия для коротких запросов голосового помощника (ответ и голос): не ждёт минутами, как рендер.
+    private static let quickSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 60
+        return URLSession(configuration: configuration)
+    }()
+
+    /// POST к серверу приложения с общими заголовками (`AIServerConfig.request`); 401 с `attest: true` — продлить
+    /// подлинность приложения и повторить один раз. Статус ответа проверяет вызывающий (AssistantClient).
+    static func send(_ base: URL, _ path: String, body: Data, timeout: TimeInterval,
+                     accept: String? = "application/json") async throws -> (data: Data, response: HTTPURLResponse) {
+        var renewed = false
+        while true {
+            var request = AIServerConfig.request(base, path, method: "POST", timeout: timeout, contentType: "application/json", accept: accept)
+            request.httpBody = body
+            let (data, response) = try await quickSession.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            if !renewed, needsAttest(data, status: http.statusCode), await AppIntegrity.renew() {
+                renewed = true
+                continue
+            }
+            return (data, http)
+        }
+    }
+}
+
 struct RenderEngineRejected: LocalizedError {
     let message: String
     /// Временный сбой движка (408, 5xx): закрепление дома остаётся, только этот кадр идёт с подстраховкой.

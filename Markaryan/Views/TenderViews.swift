@@ -9,7 +9,10 @@ struct TenderStartButton: View {
     var about = ""
     let lines: () -> [TenderLineDraft]
     @State private var busy = false
-    @State private var created: Tender?
+    @State private var createdID: String?
+    /// Ошибка этого запуска — только под этой кнопкой (общая ошибка центра не красит другие экраны).
+    @State private var error: String?
+    @State private var notice: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -29,19 +32,36 @@ struct TenderStartButton: View {
             }
             .buttonStyle(PremiumCardPressStyle())
             .disabled(busy)
-            if let error = center.error { Text(error).font(.caption).foregroundStyle(Theme.danger) }
+            if let error { Text(error.tr).font(.caption).foregroundStyle(Theme.danger) }
+            if let notice {
+                Label(notice, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.muted)
+            } else if !busy {
+                // До отправки: длинная смета уйдёт не целиком — говорим заранее.
+                let total = TenderCenter.sendable(lines()).count
+                if total > TenderCenter.maxLines {
+                    Label(String(format: "В тендер уйдут первые %lld строк из %lld.".tr, TenderCenter.maxLines, total), systemImage: "info.circle")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                }
+            }
         }
-        .navigationDestination(item: $created) { t in TenderDetailView(tenderID: t.id) }
+        .navigationDestination(item: $createdID) { id in TenderDetailView(tenderID: id) }
     }
 
     private func start() async {
         busy = true
+        error = nil
+        notice = nil
         defer { busy = false }
-        let list = lines().filter { $0.quantity > 0 && !$0.name.isEmpty }
-        guard !list.isEmpty else { center.error = "В смете нет строк с объёмами."; return }
-        if let t = await center.create(title: title, about: about, city: store.projectCity, lines: list, object: store.inObject ? store.activeProjectID : nil) {
+        do {
+            let made = try await center.create(title: title, about: about, city: store.projectCityOrNil, lines: lines(),
+                                               object: store.inObject ? store.activeProjectID : nil)
             Haptics.success()
-            created = t
+            if made.total > made.sent {
+                notice = String(format: "В тендер ушли первые %lld строк из %lld.".tr, made.sent, made.total)
+            }
+            createdID = made.id
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }
@@ -49,6 +69,7 @@ struct TenderStartButton: View {
 // MARK: - Мои тендеры
 
 struct TendersListView: View {
+    @EnvironmentObject private var store: AppStore
     @ObservedObject private var center = TenderCenter.shared
     var body: some View {
         ScrollView {
@@ -56,7 +77,7 @@ struct TendersListView: View {
                 Text("Тендер собирает цены подрядчиков по вашей точной смете: каждый вписывает цену за единицу по строкам, приложение сравнивает и подсказывает, кто честнее.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if center.tenders.isEmpty {
-                    InfoNote(text: "Тендеров пока нет. Запустите его из сметы: «Ведомость» двойника дома, «Смета по документам» или «Смета дома» → «Собрать цены подрядчиков».")
+                    InfoNote(text: "Тендеров пока нет. Запустите его из сметы с объёмами работ кнопкой «Собрать цены подрядчиков»: в «Смете по документам» (раздел «Ещё») или в «Ведомости» двойника дома.")
                 }
                 ForEach(center.tenders) { t in
                     NavigationLink { TenderDetailView(tenderID: t.id) } label: {
@@ -74,6 +95,11 @@ struct TendersListView: View {
                     }
                     .buttonStyle(PremiumCardPressStyle())
                 }
+                // Каталог — только по городу, который выбрал человек (без выбора — не чужой город по умолчанию).
+                if let city = store.projectCityOrNil {
+                    VerifiedContractorsSection(city: city)
+                        .padding(.top, 8)
+                }
             }
             .padding(20)
             .readableWidth()
@@ -85,15 +111,121 @@ struct TendersListView: View {
     }
 }
 
+// MARK: - «Проверено замерами»
+
+/// Подрядчики города, которые сами отметили «Показывать меня другим заказчикам» на странице тендера и прошли приёмку
+/// по замерам. Рейтинг — доля проверок лидаром в норме, а не отзывы. Нет связи или никого нет — секция не видна.
+struct VerifiedContractorsSection: View {
+    let city: String
+    var trade: Trade? = nil
+    @ObservedObject private var book = ContactsBook.shared
+    @State private var list: [VerifiedContractor] = []
+
+    init(city: String, trade: Trade? = nil) {
+        self.city = city
+        self.trade = trade
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !list.isEmpty {
+                SectionHeader("Проверено замерами")
+                Text("Рейтинг по замерам приёмки, а не по отзывам. Подрядчики сами согласились на показ своих контактов.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                ForEach(list) { c in row(c) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: city + "|" + (trade?.rawValue ?? "")) {
+            list = await TenderCenter.shared.directory(city: city, trade: trade?.rawValue)
+        }
+    }
+
+    private func row(_ c: VerifiedContractor) -> some View {
+        let share = c.rating.share ?? 0
+        let trades = (c.trades ?? []).compactMap(Trade.init(rawValue:))
+        return VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: c.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                if let company = c.company, !company.isEmpty { Text(verbatim: company).font(.caption).foregroundStyle(Theme.muted) }
+                if !trades.isEmpty {
+                    Text(verbatim: trades.map { $0.title.tr }.joined(separator: ", ")).font(.caption2).foregroundStyle(Theme.muted).lineLimit(2)
+                }
+            }
+            Label(String(format: "%lld %% проверок в норме · объектов: %lld".tr, Int((share * 100).rounded()), c.rating.objects), systemImage: "ruler.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(share >= 0.9 ? Theme.success : share >= 0.7 ? Theme.gold : Theme.danger)
+            HStack(spacing: 10) {
+                ContactActionsMenu(name: c.name, phone: c.phone, telegram: nil,
+                                   message: String(format: "Здравствуйте, %@! Нашёл вас в каталоге «Проверено замерами» приложения %@. Нужно посчитать работы — удобно обсудить?".tr, c.name, Brand.name))
+                if TenderContactSaver.isSaved(c.phone, in: book.contacts) {
+                    Label("В моих мастерах", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                } else {
+                    Button {
+                        TenderContactSaver.save(name: c.name, company: c.company, phone: c.phone, trades: trades,
+                                                note: "Каталог «Проверено замерами»".tr, ref: c.id)
+                        Haptics.success()
+                    } label: {
+                        Label("В мои мастера", systemImage: "person.crop.circle.badge.plus").font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                }
+                if let s = c.contractorUrl, let url = URL(string: s) {
+                    Link(destination: url) { Label("Замеры", systemImage: "ruler").font(.caption.weight(.semibold)) }
+                        .accessibilityLabel(Text("Рейтинг по замерам на сайте"))
+                }
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 18)
+    }
+}
+
+/// Подрядчик тендера или каталога → «Мои мастера и магазины» (книга только на этом iPhone, без дублей по номеру).
+@MainActor
+private enum TenderContactSaver {
+    static func isSaved(_ phone: String, in contacts: [CraftContact]) -> Bool {
+        guard let key = PhoneRU.normalize(phone) else { return false }
+        return contacts.contains { $0.phoneKey == key }
+    }
+
+    static func save(name: String, company: String?, phone: String, trades: [Trade], note: String, ref: String, quote: CraftQuote? = nil) {
+        var contact = CraftContact()
+        contact.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let firm = company?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        contact.company = firm.isEmpty ? nil : firm
+        contact.role = firm.isEmpty ? .master : .brigade
+        contact.trades = trades
+        contact.phone = PhoneRU.normalize(phone) ?? phone
+        contact.note = note
+        contact.source = "tender"
+        contact.sourceRef = ref
+        if let quote { contact.quotes = [quote] }
+        ContactsBook.shared.upsert(contact)
+    }
+
+    /// Специальности подрядчика: что он отметил сам, иначе — по строкам сметы (две самые частые).
+    static func trades(of bid: TenderBid, in tender: Tender) -> [Trade] {
+        let declared = (bid.trades ?? []).compactMap(Trade.init(rawValue:))
+        if !declared.isEmpty { return declared }
+        var counts: [Trade: Int] = [:]
+        for line in tender.lines { counts[Trade.classify(line.name), default: 0] += 1 }
+        return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }.prefix(2).map(\.key)
+    }
+}
+
 // MARK: - Сравнение предложений
 
 struct TenderDetailView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var center = TenderCenter.shared
+    @ObservedObject private var book = ContactsBook.shared
     let tenderID: String
     @State private var byLines = false
     @State private var confirm: TenderBid?
     @State private var reviewed: TenderRating?
+    /// Тендера нет на сервере (удалён или открыт на другом устройстве) — два ответа «не найден» подряд.
+    @State private var notFound = false
+    @State private var notice: String?
     private var tender: Tender? { center.tenders.first { $0.id == tenderID } }
 
     var body: some View {
@@ -107,38 +239,71 @@ struct TenderDetailView: View {
                             ForEach(t.bids.sorted { $0.total < $1.total }) { b in bidCard(b, in: t) }
                         }
                     }
+                    if let notice { Label(notice, systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success) }
                     if let w = t.winnerBid { afterWork(t, winner: w) }
-                    if let e = center.error { Text(e).font(.caption).foregroundStyle(Theme.danger) }
+                    if let e = center.error { Text(e.tr).font(.caption).foregroundStyle(Theme.danger) }
                 }
                 .padding(20)
                 .animation(.spring(response: 0.4, dampingFraction: 0.85), value: byLines)
+            } else if notFound {
+                VStack(spacing: 10) {
+                    Image(systemName: "questionmark.folder").font(.largeTitle).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                    Text("Тендер не найден").font(.headline).foregroundStyle(Theme.ink)
+                    Text("Его нет на сервере: тендер удалён или создан на другом устройстве.").font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
             }
         }
         .screenBackground(mesh: false)
         .navigationTitle("Тендер").navigationBarTitleDisplayMode(.inline)
-        .refreshable { await center.refresh() }
-        .task {
-            await center.refresh()
-            // Пока ждём предложения — подтягиваем раз в 20 с.
-            while !Task.isCancelled, tender?.winner == nil {
-                try? await Task.sleep(for: .seconds(20))
-                await center.refresh()
-            }
-        }
+        .refreshable { _ = await center.load(tenderID) }
+        .task { await poll() }
         .confirmationDialog("Выбрать «\(confirm?.name ?? "")»? Тендер закроется, сумма попадёт в бюджет объекта.", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
             Button("Выбрать подрядчика") { if let b = confirm, let t = tender { Task { await choose(b, t) } } }
             Button("Отмена", role: .cancel) { confirm = nil }
         }
     }
 
+    /// Пока ждём предложения — один короткий запрос этого тендера раз в 20 с (не весь список). «Не найден» дважды
+    /// подряд — показываем это и перестаём спрашивать.
+    private func poll() async {
+        var misses = 0
+        while !Task.isCancelled {
+            let result = await center.load(tenderID)
+            switch result {
+            case .found:
+                misses = 0
+            case .missing:
+                misses += 1
+                if misses >= 2 { notFound = true; return }
+            case .failed:
+                break
+            }
+            if tender?.winner != nil { return }
+            try? await Task.sleep(for: .seconds(misses > 0 ? 3 : 20))
+        }
+    }
+
+    /// «12 строк · 3 предложения» — по‑русски со склонением, на других языках — «Lines: 12 · bids: 3».
+    private static func counts(_ t: Tender) -> String {
+        guard AppLanguage.isRussian else { return String(format: "Строк: %lld · предложений: %lld".tr, t.lines.count, t.bids.count) }
+        return "\(t.lines.count) " + ShoppingText.plural(t.lines.count, "строка", "строки", "строк") + " · "
+            + "\(t.bids.count) " + ShoppingText.plural(t.bids.count, "предложение", "предложения", "предложений")
+    }
+
     private func header(_ t: Tender) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("ТЕНДЕР ПО ТОЧНОЙ СМЕТЕ").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
             Text(t.title.tr).font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
-            Text("\(t.lines.count) строк · \(t.bids.count) предложений" + (t.marketTotal.map { " · рынок ≈ \(CalculationEngine.money($0))" } ?? ""))
+            Text(Self.counts(t) + (t.marketTotal.map { " · " + String(format: "рынок ≈ %@".tr, CalculationEngine.money($0)) } ?? ""))
                 .font(.footnote).foregroundStyle(.white.opacity(0.85))
+            if let total = center.linesInEstimate(of: t) {
+                Label(String(format: "В тендер ушли первые %lld строк из %lld — остальные обсудите с выбранным подрядчиком.".tr, t.lines.count, total),
+                      systemImage: "exclamationmark.circle")
+                    .font(.caption).foregroundStyle(.white.opacity(0.9))
+            }
             if t.winner == nil, let url = URL(string: t.url) {
                 ShareLink(item: url, message: Text("Здравствуйте! Прошу посчитать работы по точной смете (объёмы по 3D‑обмеру): впишите цену за единицу по строкам — это 5 минут.")) {
                     Label("Отправить ссылку подрядчикам", systemImage: "paperplane.fill").font(.subheadline.weight(.bold))
@@ -155,7 +320,7 @@ struct TenderDetailView: View {
     private func waiting(_ t: Tender) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Ждём предложения", systemImage: "hourglass").font(.headline)
-            Text("Отправьте ссылку 3–5 бригадам в WhatsApp или Telegram. Им не нужно приложение: откроется страница со сметой, они впишут цены — предложения появятся здесь сами.")
+            Text("Отправьте ссылку 3–5 бригадам — в SMS, Telegram или WhatsApp. Им не нужно приложение: откроется страница со сметой, они впишут цены — предложения появятся здесь сами.")
                 .font(.footnote).foregroundStyle(Theme.muted)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
@@ -186,21 +351,44 @@ struct TenderDetailView: View {
             }
             ratingLine(b.rating)
             if let c = b.comment, !c.isEmpty { Text("«\(c)»").font(.footnote).foregroundStyle(Theme.ink) }
-            HStack(spacing: 10) {
-                if let tel = URL(string: "tel:\(b.phone.filter { $0.isNumber || $0 == "+" })") {
-                    Link(destination: tel) { SecondaryActionLabel(title: "Позвонить", icon: "phone.fill") }
-                }
-                if t.winner == nil {
-                    Button { confirm = b } label: { SecondaryActionLabel(title: "Выбрать", icon: "checkmark") }
-                } else if isWinner {
-                    Label("Выбран", systemImage: "checkmark.seal.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.success).frame(maxWidth: .infinity)
-                }
-            }
-            .buttonStyle(PremiumPressStyle())
+            bidActions(b, in: t, isWinner: isWinner)
         }
         .padding(16)
         .softCard()
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(isWinner ? Theme.success : .clear, lineWidth: 2))
+    }
+
+    /// Связь с подрядчиком (звонок, SMS, Telegram, WhatsApp, копия), «В мои мастера» и выбор. В сообщении — только
+    /// его собственная цена: рыночную оценку подрядчику не показываем.
+    private func bidActions(_ b: TenderBid, in t: Tender, isWinner: Bool) -> some View {
+        let message = String(format: "Здравствуйте, %@! Вы прислали цену %@ по смете «%@» в приложении %@. Хочу обсудить состав работ и сроки.".tr,
+                             b.name, CalculationEngine.money(b.total), t.title, Brand.name)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ContactActionsMenu(name: b.name, phone: b.phone, telegram: nil, message: message)
+                if TenderContactSaver.isSaved(b.phone, in: book.contacts) {
+                    Label("В моих мастерах", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                } else {
+                    Button {
+                        let trades = TenderContactSaver.trades(of: b, in: t)
+                        TenderContactSaver.save(name: b.name, company: b.company, phone: b.phone, trades: trades,
+                                                note: String(format: "Тендер «%@»: %@".tr, t.title, CalculationEngine.money(b.total)), ref: b.contractorId,
+                                                quote: CraftQuote(amount: b.total, trade: trades.first, scope: t.title, days: b.days))
+                        Haptics.success()
+                        notice = "Сохранено в «Мои мастера»".tr
+                    } label: {
+                        Label("В мои мастера", systemImage: "person.crop.circle.badge.plus").font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            if t.winner == nil {
+                Button { confirm = b } label: { SecondaryActionLabel(title: "Выбрать", icon: "checkmark") }
+                    .buttonStyle(PremiumPressStyle())
+            } else if isWinner {
+                Label("Выбран", systemImage: "checkmark.seal.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.success).frame(maxWidth: .infinity)
+            }
+        }
     }
 
     private func ratingLine(_ r: TenderRating?) -> some View {
@@ -220,35 +408,40 @@ struct TenderDetailView: View {
             .background(color.opacity(0.13), in: Capsule()).foregroundStyle(color)
     }
 
-    /// По строкам: самая низкая цена — зелёная, выше медианы на 25 % — красная.
+    /// По строкам: самая низкая цена — зелёная, выше медианы на 25 % — красная. Цены читаются по позиции строки.
     private func linesTable(_ t: Tender) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(t.lines, id: \.i) { line in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(line.name.tr).font(.footnote.weight(.semibold))
-                    Text("\(HouseTakeoff.fmt(line.quantity, 1)) \(line.unit)" + (line.market.map { " · рынок \(CalculationEngine.money($0)) за ед." } ?? ""))
-                        .font(.caption2).foregroundStyle(Theme.muted)
-                    let median = t.medianPrice(line.i)
-                    let low = t.bids.compactMap { $0.prices.indices.contains(line.i) ? $0.prices[line.i] : nil }.min()
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(t.bids) { b in
-                                let p = b.prices.indices.contains(line.i) ? b.prices[line.i] : nil
-                                let color: Color = p == nil ? Theme.muted : p == low ? Theme.success : (median.map { p! > $0 * 1.25 } ?? false) ? Theme.danger : Theme.ink
-                                VStack(spacing: 2) {
-                                    Text(b.name.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
-                                    Text(p.map { CalculationEngine.money($0) } ?? "—").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(color)
-                                }
-                                .padding(.horizontal, 10).padding(.vertical, 6).background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, 10)
+            ForEach(Array(t.lines.enumerated()), id: \.offset) { position, line in
+                lineRow(t, line: line, position: position)
                 Divider()
             }
         }
         .padding(.horizontal, 16).softCard(radius: 20)
+    }
+
+    private func lineRow(_ t: Tender, line: TenderLine, position: Int) -> some View {
+        let median = t.medianPrice(at: position)
+        let low = t.bids.compactMap { t.price($0, at: position) }.min()
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(line.name.tr).font(.footnote.weight(.semibold))
+            Text(HouseTakeoff.fmt(line.quantity, 1) + " " + line.unit.tr + (line.market.map { " · " + String(format: "рынок %@ за ед.".tr, CalculationEngine.money($0)) } ?? ""))
+                .font(.caption2).foregroundStyle(Theme.muted)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(t.bids) { b in
+                        let p = t.price(b, at: position)
+                        let high = p.flatMap { value in median.map { value > $0 * 1.25 } } ?? false
+                        let color: Color = p == nil ? Theme.muted : p == low ? Theme.success : high ? Theme.danger : Theme.ink
+                        VStack(spacing: 2) {
+                            Text(b.name.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                            Text(p.map { CalculationEngine.money($0) } ?? "—").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(color)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6).background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 10)
     }
 
     /// После работ: приёмка лидаром → итог в рейтинг подрядчика.
@@ -289,7 +482,19 @@ struct TenderDetailView: View {
         let id = "tender-\(t.id)"
         if let i = store.budgetItems.firstIndex(where: { $0.id == id }) { store.budgetItems[i].planned = b.total }
         else { var item = ProjectBudgetItem(id: id, title: "Подрядчик: \(b.name)"); item.planned = b.total; store.budgetItems.append(item) }
+        addToTeam(b, t)
         Haptics.success()
+    }
+
+    /// Выбранный подрядчик — в команду объекта, если тендер запущен из этого объекта и его там ещё нет.
+    private func addToTeam(_ b: TenderBid, _ t: Tender) {
+        guard store.inObject, center.object(of: t) == nil || center.object(of: t) == store.activeProjectID else { return }
+        let key = PhoneRU.normalize(b.phone)
+        guard !store.projectTeam.contains(where: { member in key != nil && member.phone.flatMap(PhoneRU.normalize) == key }) else { return }
+        let firm = b.company?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        store.projectTeam.append(ObjectTeamMember(name: b.name, role: (firm.isEmpty ? ContactRole.master : ContactRole.brigade).rawValue,
+                                                  phone: key ?? b.phone, note: String(format: "Подрядчик по тендеру «%@»".tr, t.title)))
+        notice = "Добавлен в команду объекта".tr
     }
 }
 

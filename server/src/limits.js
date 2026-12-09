@@ -23,7 +23,9 @@ setInterval(() => {
   fs.writeFile(file, JSON.stringify(state), () => {});
 }, 15_000).unref();
 
-const LABELS = { search: 'поисков вакансий', chat: 'вопросов ИИ', json: 'проектов дизайна', vision: 'анализов фото', imageEdit: 'фотореалистичных визуализаций', image: 'картинок', smeta: 'смет по документам', photo3d: 'сборок 3D на видеокарте', walk: 'кино‑прогулок', enhance: 'улучшений до 4K', finish: 'примерок отделки' };
+const LABELS = { search: 'поисков вакансий', chat: 'вопросов ИИ', json: 'проектов дизайна', vision: 'анализов фото', imageEdit: 'фотореалистичных визуализаций', image: 'картинок', smeta: 'смет по документам', photo3d: 'сборок 3D на видеокарте', walk: 'кино‑прогулок', enhance: 'улучшений до 4K', finish: 'примерок отделки', assistant: 'вопросов голосовому помощнику', tts: 'озвучек ответов помощника', scanDetails: 'разборов деталей по скану' };
+/** Виды со своей защитой от зацикливания в минуту (озвучка идёт фраза за фразой и не должна съедать общий лимит). */
+const OWN_BURST = { tts: () => config.limits.ttsPerMinute };
 
 /** Оплаченных вызовов в минуту с одной установки — защита от зацикливания (бот, ошибка в приложении), не лимит. */
 const PER_MINUTE_PAID = Number(process.env.LIMIT_PER_MINUTE_PAID || 60);
@@ -48,7 +50,8 @@ export function consumePaid(installId) {
 export function consume(kind, installId, ip) {
   if (state.day !== today()) state = { day: today(), counts: {} };
   const limit = config.limits[kind] ?? 50;
-  burst(installId, config.limits.perMinute);
+  if (OWN_BURST[kind]) burst(`${installId}:${kind}`, OWN_BURST[kind]());
+  else burst(installId, config.limits.perMinute);
 
   const byInstall = `${kind}:i:${installId}`;
   const byIP = `${kind}:ip:${ip}`;

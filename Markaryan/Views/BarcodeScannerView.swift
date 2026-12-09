@@ -52,9 +52,9 @@ struct BarcodeScannerView: View {
         switch permission {
         case .authorized:
             if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-                BarcodeDataScanner { deliver($0) }
+                BarcodeDataScanner { deliver($0) }.hidesAssistantOrb()
             } else {
-                BarcodeCaptureScanner { deliver($0) }
+                BarcodeCaptureScanner { deliver($0) }.hidesAssistantOrb()
             }
         case .notDetermined:
             ProgressView().tint(.white)

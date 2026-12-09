@@ -54,8 +54,6 @@ enum ColumnFinder {
         let outline = plan.outline
         guard points.count >= 25, outline.count >= 3 else { return [] }
         let ceiling = plan.ceilingHeight
-        let useHigh = ceiling > 2.1
-        let highFrom = ceiling - 0.6, highTo = ceiling - 0.15
         let placement = plan.placement
         let turn = placement?.rotation ?? 0
         let cosTurn = cos(turn), sinTurn = sin(turn)
@@ -73,6 +71,31 @@ enum ColumnFinder {
             for column in existing where column.contains(p, margin: 0.05) { return false }
             return PlanMath.contains(outline, p)
         }
+
+        // Высокая комната (до 8 м): лидар iPhone достаёт около 5 м — верхний пояс под верхом видимой части стен
+        // (99,5 % точек не дальше 25 см от стен ниже, не ниже 2,4 м), а не под потолком, которого сетка не видит.
+        var heights = [Int](repeating: 0, count: 240)
+        var counted = 0
+        for point in points {
+            let h = Double(point.y - floorY)
+            guard h >= 0, h.isFinite else { continue }
+            let scan = PlanPoint(x: Double(point.x), y: Double(point.z))
+            let p = placement?.unapply(scan) ?? scan
+            guard walls.contains(where: { PlanMath.distance(p, toSegment: $0.0, $0.1) <= 0.25 }) else { continue }
+            heights[min(239, Int(h / 0.05))] += 1
+            counted += 1
+        }
+        var seenTop = ceiling
+        if counted >= 100 {
+            var sum = 0
+            for (i, value) in heights.enumerated() {
+                sum += value
+                if Double(sum) >= 0.995 * Double(counted) { seenTop = Double(i + 1) * 0.05; break }
+            }
+        }
+        let top = seenTop >= 2.4 && seenTop < ceiling - 0.5 ? seenTop : ceiling
+        let useHigh = top > 2.1
+        let highFrom = top - 0.6, highTo = top - 0.15
 
         // Сетка 3 см над планом (+0,2 м).
         let b = plan.bounds

@@ -1,0 +1,167 @@
+import Foundation
+
+// MARK: - Голосовой помощник 2.0: связь с сервером
+// POST /v1/ai/assistant — понять фразу (с экраном, историей, памятью и каталогом действий) и ответить;
+// POST /v1/ai/tts — живой голос для ответа. Заголовки и продление подлинности — как у остальных запросов
+// к серверу приложения (`ServerAIClient.send`). Данные уходят только на наш сервер.
+
+/// Экран, с которого спрашивают: id и название экрана, что на нём сейчас (кратко, до 4000 знаков).
+struct AssistantScreenInfo: Codable, Hashable, Sendable {
+    var id: String
+    var title: String
+    var details: String
+
+    init(id: String, title: String, details: String = "") {
+        self.id = id
+        self.title = title
+        self.details = details
+    }
+}
+
+/// Каким помощник должен быть: голос ("female" / "male"), имя, обращение ("ty" — на ты, "vy" — на вы, nil — как пойдёт).
+struct AssistantPersona: Codable, Hashable, Sendable {
+    var voice: String
+    var name: String
+    var address: String?
+
+    init(voice: String = "female", name: String = "", address: String? = nil) {
+        self.voice = voice
+        self.name = name
+        self.address = address
+    }
+
+    private enum CodingKeys: String, CodingKey { case voice, name, address }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        voice = (try? c.decode(String.self, forKey: .voice)) ?? "female"
+        name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        address = try? c.decodeIfPresent(String.self, forKey: .address)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(voice == "male" ? "male" : "female", forKey: .voice)
+        try c.encode(AssistantLimits.clip(name, 40), forKey: .name)
+        if let address, address == "ty" || address == "vy" { try c.encode(address, forKey: .address) } else { try c.encodeNil(forKey: .address) }
+    }
+}
+
+/// Запрос к помощнику. Пределы сервера (длина текста, история, память, инструменты) применяются при кодировании.
+struct AssistantRequest: Encodable, Sendable {
+    var text: String
+    var history: [AssistantTurn]
+    var memory: [String]
+    var screen: AssistantScreenInfo
+    var tools: [AssistantTool]
+    var persona: AssistantPersona
+    /// "ru", "en", "es", "zh".
+    var language: String
+    /// Ключ повтора: тот же ключ — сервер не считает запрос дважды.
+    var requestKey: String?
+
+    init(text: String, history: [AssistantTurn] = [], memory: [String] = [], screen: AssistantScreenInfo, tools: [AssistantTool] = [],
+         persona: AssistantPersona = AssistantPersona(), language: String = AssistantRequest.deviceLanguage, requestKey: String? = nil) {
+        self.text = text
+        self.history = history
+        self.memory = memory
+        self.screen = screen
+        self.tools = tools
+        self.persona = persona
+        self.language = language
+        self.requestKey = requestKey
+    }
+
+    /// Язык интерфейса приложения в виде, который понимает сервер.
+    static var deviceLanguage: String { AssistantLimits.language(AppLanguage.code) }
+
+    private enum CodingKeys: String, CodingKey { case text, history, memory, screen, tools, persona, language, requestKey }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(AssistantLimits.clip(text, AssistantLimits.text), forKey: .text)
+        try c.encode(AssistantLimits.history(history), forKey: .history)
+        try c.encode(AssistantLimits.memory(memory), forKey: .memory)
+        let info = AssistantScreenInfo(id: AssistantLimits.clip(screen.id, 80), title: AssistantLimits.clip(screen.title, 120),
+                                       details: AssistantLimits.clip(screen.details, AssistantLimits.details))
+        try c.encode(info, forKey: .screen)
+        try c.encode(AssistantLimits.tools(tools), forKey: .tools)
+        try c.encode(persona, forKey: .persona)
+        try c.encode(AssistantLimits.language(language), forKey: .language)
+        if let requestKey, !requestKey.isEmpty { try c.encode(AssistantLimits.clip(requestKey, 80), forKey: .requestKey) }
+    }
+}
+
+enum AssistantClientError: LocalizedError, Equatable {
+    /// Сервер приложения не настроен в этой сборке.
+    case noServer
+    /// Сервер ответил ошибкой; message — уже понятный человеку текст.
+    case server(status: Int, message: String)
+    /// Ответ не разобрать или в нём ничего нет.
+    case badReply
+    /// Вместо звука пришло что‑то другое.
+    case notAudio
+
+    var errorDescription: String? {
+        switch self {
+        case .noServer: return "Умный помощник сейчас недоступен — работаю без сети.".tr
+        case .server(_, let message): return message
+        case .badReply: return "Помощник ответил непонятно. Попробуйте ещё раз.".tr
+        case .notAudio: return "Не удалось получить голос — прочитаю системным.".tr
+        }
+    }
+
+    var status: Int? {
+        if case .server(let status, _) = self { return status }
+        return nil
+    }
+}
+
+enum AssistantClient {
+    static let askTimeout: TimeInterval = 25
+    static let speechTimeout: TimeInterval = 15
+
+    /// Понять фразу и ответить. Действия — только из присланных инструментов (имена приводятся к именам каталога).
+    /// Ошибка — приложение разбирает фразу своими правилами (AssistantParser).
+    static func ask(_ request: AssistantRequest) async throws -> AssistantReply {
+        guard let base = AIServerConfig.baseURL else { throw AssistantClientError.noServer }
+        let body = try JSONEncoder().encode(request)
+        let (data, response) = try await ServerAIClient.send(base, "v1/ai/assistant", body: body, timeout: askTimeout)
+        guard (200...299).contains(response.statusCode) else {
+            throw AssistantClientError.server(status: response.statusCode, message: AIErrorText.server(data, status: response.statusCode))
+        }
+        guard let decoded = try? JSONDecoder().decode(AssistantReply.self, from: data) else { throw AssistantClientError.badReply }
+        let reply = decoded.limited(to: AssistantLimits.tools(request.tools))
+        guard !reply.say.isEmpty || !reply.actions.isEmpty || !reply.remember.isEmpty || !reply.forget.isEmpty else {
+            throw AssistantClientError.badReply
+        }
+        return reply
+    }
+
+    /// Живой голос для текста (до 700 знаков): MP3 или WAV. Не звук или ошибка — бросает (приложение скажет системным голосом).
+    /// speed — 0,8…1,3; emotion — neutral, good, sorry, excited.
+    static func speech(text: String, voice: String, emotion: String?, speed: Double) async throws -> Data {
+        guard let base = AIServerConfig.baseURL else { throw AssistantClientError.noServer }
+        let spoken = AssistantLimits.clip(SpeechChunker.clean(text), AssistantLimits.say)
+        guard !spoken.isEmpty else { throw AssistantClientError.notAudio }
+        var payload: [String: Any] = [
+            "text": spoken,
+            "voice": voice == "male" ? "male" : "female",
+            "speed": min(1.3, max(0.8, speed.isFinite ? speed : 1)),
+            "language": AssistantRequest.deviceLanguage,
+        ]
+        if let emotion, AssistantReply.emotions.contains(emotion) { payload["emotion"] = emotion }
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let (data, response) = try await ServerAIClient.send(base, "v1/ai/tts", body: body, timeout: speechTimeout,
+                                                             accept: "audio/mpeg, audio/wav;q=0.9, audio/*;q=0.8")
+        guard (200...299).contains(response.statusCode) else {
+            throw AssistantClientError.server(status: response.statusCode, message: AIErrorText.server(data, status: response.statusCode))
+        }
+        // X-TTS-Cache (hit / miss) и X-TTS-Provider — только для журнала сервера.
+        let type = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+        let declared = type.hasPrefix("audio/") // audio/mpeg, audio/wav и родственные
+        let unknown = type.isEmpty || type.hasPrefix("application/octet-stream")
+        guard data.count > 64, declared || unknown && AssistantAudio.looksLikeAudio(data) else { throw AssistantClientError.notAudio }
+        return data
+    }
+}

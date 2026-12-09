@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Combine
 
 /// Шина между голосовым помощником и открытыми экранами: помощник шлёт команду — студия выполняет и отвечает.
@@ -25,23 +26,32 @@ import Combine
         studioRequest = StudioRequest(planID: planID, apartmentID: apartmentID, demo: demo, mode: mode)
     }
 
-    // MARK: Голосовой лист и шар
+    // MARK: Голосовой помощник: панель разговора и шар
 
-    /// Голосовой лист помощника открыт. Нажатие на шар ставит `true`, RootView показывает `VoiceAssistantSheet`.
-    /// Пока открыта студия, лист в RootView ждёт её закрытия (внутри студии помощника показывает сама студия).
+    /// Панель разговора открыта (компактная карточка внизу поверх любого экрана — AssistantOverlay).
+    /// `true` из любого места открывает панель и сразу включает микрофон; `false` — закрывает панель и заканчивает разговор.
     @Published var assistantOpen = false
     /// Помощник слушает микрофон: шар показывает волны и пульсирующее кольцо.
     @Published var assistantListening = false
     /// Громкость микрофона 0…1 для волн шара. Обновляйте не чаще 15–20 раз в секунду.
     @Published var assistantLevel: Double = 0
-    /// Текстовый чат ждёт, пока уйдёт голосовой лист (два листа сразу iOS не показывает). Читает RootView.
-    var pendingTextChat = false
+    /// Экран камеры или скана просит спрятать плавающий шар помощника, пока он открыт (`.onAppear` → true, `.onDisappear` → false).
+    @Published var hideFloatingOrb = false
+    /// Сколько экранов камеры сейчас прячут шар (см. `hidesAssistantOrb()`).
+    var orbHiders = 0
 
-    /// Закрыть голосовой лист и открыть текстовый чат помощника, как только лист уйдёт с экрана.
-    func switchToTextChat() {
-        pendingTextChat = true
-        assistantOpen = false
+    /// Одно касание шара: открыть панель поверх текущего экрана и сразу слушать (если уже говорит — перебить и слушать).
+    func listen() {
+        VoiceAssistantModel.shared.listen()
     }
+
+    /// Закрыть панель и закончить разговор (микрофон и речь — стоп).
+    func closeAssistant() {
+        VoiceAssistantModel.shared.endConversation()
+    }
+
+    /// Листы, которые показал помощник (связь, магазины, калькулятор), — чтобы убрать их перед переходом в другой раздел.
+    private var presentedSheets: [PresentedSheetHolder] = []
 }
 
 /// Итог команды в студии: «Диван у окна в гостиной», «+54 900 ₽ в смете».
@@ -61,4 +71,100 @@ struct StudioRequest: Identifiable, Equatable {
     /// Демо‑проект «Дом в соснах».
     var demo: Bool
     var mode: AssistantStudioMode?
+}
+
+// MARK: - Связь голосом: «позвони прорабу», «найди магазин плитки рядом»
+
+extension AssistantBus {
+    /// Команды связи помощника. VoiceAssistant вызывает это: «позвони прорабу» — карточка подтверждения,
+    /// выбор из нескольких или «Найти мастера» (сам помощник никогда не звонит); «магазин плитки рядом» — магазины на карте
+    /// и поиск на сайтах сетей. true — команда выполнена здесь.
+    @discardableResult
+    func perform(_ command: AssistantCommand) -> Bool {
+        switch command {
+        case .contact(let role, let trade, let message):
+            present { close in VoiceContactSheet(role: role, trade: trade, message: message, close: close) }
+            return true
+        case .stores(let query):
+            present { close in VoiceStoresSheet(query: query, close: close) }
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Калькулятор с подставленными величинами — листом поверх текущего экрана (помощник продолжает работать в нём).
+    func presentCalculator(_ kind: CalculationKind, values: [String: String]) {
+        present(detents: [.large()]) { close in
+            NavigationStack {
+                CalculatorView(kind: kind, initialValues: values)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { close() } } }
+            }
+        }
+    }
+
+    /// Убрать листы, которые показал помощник (связь, магазины, калькулятор). true — что‑то закрыли.
+    @discardableResult
+    func dismissAssistantSheets() -> Bool {
+        let shown = presentedSheets.compactMap(\.controller).filter { $0.presentingViewController != nil && !$0.isBeingDismissed }
+        presentedSheets.removeAll()
+        guard let first = shown.first else { return false }
+        first.presentingViewController?.dismiss(animated: true)
+        return true
+    }
+
+    /// Лист поверх верхнего экрана (панель помощника — в своём окне и не мешает; студия может быть открыта).
+    /// AppStore — адрес и команда объекта.
+    private func present<Content: View>(detents: [UISheetPresentationController.Detent] = [.medium(), .large()],
+                                        _ make: (@escaping () -> Void) -> Content) {
+        guard let store = HelperCenter.shared.store, let top = Self.topController() else { return }
+        let holder = PresentedSheetHolder()
+        let close: () -> Void = { holder.controller?.dismiss(animated: true) }
+        let host = UIHostingController(rootView: make(close).environmentObject(store))
+        holder.controller = host
+        if let sheet = host.sheetPresentationController {
+            sheet.detents = detents
+            sheet.prefersGrabberVisible = true
+        }
+        presentedSheets.removeAll { $0.controller == nil }
+        presentedSheets.append(holder)
+        top.present(host, animated: true)
+    }
+
+    /// Верхний показанный экран приложения (окно помощника не бывает ключевым — его тут нет).
+    static func topController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap(\.windows).filter { !($0 is AssistantPassthroughWindow) }
+        var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
+        while let presented = top?.presentedViewController, !presented.isBeingDismissed { top = presented }
+        return top
+    }
+}
+
+/// Показанный лист — чтобы его кнопка «Закрыть» могла его убрать (слабая ссылка: без цикла удержания).
+final class PresentedSheetHolder {
+    weak var controller: UIViewController?
+}
+
+// MARK: - Камера и скан: плавающий шар помощника не закрывает вид
+
+private struct HidesAssistantOrb: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .onAppear { AssistantBus.shared.orbHidden(true) }
+            .onDisappear { AssistantBus.shared.orbHidden(false) }
+    }
+}
+
+extension View {
+    /// Экран камеры, AR или скана: пока он на экране, плавающего шара помощника нет (вложенные экраны считаются).
+    func hidesAssistantOrb() -> some View { modifier(HidesAssistantOrb()) }
+}
+
+extension AssistantBus {
+    /// Счётчик экранов, попросивших спрятать шар: шар вернётся, когда уйдёт последний.
+    func orbHidden(_ on: Bool) {
+        orbHiders = max(0, orbHiders + (on ? 1 : -1))
+        hideFloatingOrb = orbHiders > 0
+    }
 }

@@ -5,7 +5,8 @@ import SceneKit
 /// frames:walkgeo — геометрия прогулки по «Дому в соснах» без ИИ: пороги вровень с полом, над лестницей нет потолка
 /// ниже 2 м, в проёме второго этажа нет пола, есть ограждение, нет старого «Проёма лестницы», стекло без свечения
 /// и прозрачное (по пикселям), светильники без белых пятен, под домом — плита, а не трава, над комнатами — светлый
-/// потолок, а не плита этажа выше. Плюс пять кадров из проверочных точек.
+/// потолок, а не плита этажа выше, без бликов в кадрах сада, двери и проёма, свет ламп комнаты не проходит сквозь
+/// стены в соседнюю. Плюс кадры из проверочных точек.
 /// Отчёт — PASS/FAIL по каждому пункту, всё — не дольше 8 минут.
 struct CIWalkGeometryCheck: View {
     @State private var text = "Геометрия прогулки: проверяем…"
@@ -503,6 +504,112 @@ struct CIWalkGeometryCheck: View {
             }
         }
 
+        // (k) Блики: пересвеченных пикселей (все каналы ≥ 250) вне светильников в кадрах «сад» и «дверь» — меньше 0,2 %,
+        // в кадре «проём» — меньше 0,5 % (белая отделка вверх, кромки облицовки проёма). Кадр — как у остальных проверок:
+        // 640 × 360 без сглаживания, день.
+        do {
+            var parts: [String] = []
+            var ok = true
+            let limits: [(name: String, limit: Double)] = [("garden", 0.002), ("door", 0.002), ("well", 0.005)]
+            for item in limits {
+                guard let stage = posed(item.name), let beauty = render(stage), let lamps = mask(stage, ["lamp"]) else {
+                    ok = false
+                    parts.append("\(item.name): кадр не снялся")
+                    continue
+                }
+                guard let glare = await Task.detached(priority: .userInitiated, operation: { WalkGeoPixels.clipped(image: beauty, excluding: lamps) }).value else {
+                    ok = false
+                    parts.append("\(item.name): кадр не разобран")
+                    continue
+                }
+                let good = glare.share < item.limit
+                ok = ok && good
+                parts.append(String(format: "%@: пересвет %.2f%% (%lld пикс., порог %.1f%%)%@", item.name, glare.share * 100, glare.count,
+                                    item.limit * 100, good ? "" : " — ПЛОХО"))
+            }
+            check("k блики", ok, parts.joined(separator: "; "))
+        }
+
+        // (l) Свет ламп не проходит сквозь стены. Споты прогулки без теней; без масок категорий споты соседней комнаты
+        // (горят на 0,6) светили сквозь перегородку на пол и стены у двери — днём ~0,6 м, вечером ~1,5 м. Точка «дверь»,
+        // вечер (лампы ×1, широкое пятно), три кадра: всё как есть; без светильников других комнат (споты и лампы мебели;
+        // кроме комнат через широкий проём без двери — у них свет общий, `WalkthroughStage.roomBits`); без светильников
+        // своей. Своя комната (без своего стекла — сквозь него видна не она): от чужих ламп не меняется (±0,004), от своих
+        // светлеет (≥ 0,02). Соседняя комната в проёме (если её видно) светлеет от своих ламп.
+        do {
+            let name = "l свет сквозь стены"
+            let place = house.debugPose("door")
+            let floorMap = place.map { $0.level == ground.level ? ground.map : upper.map }
+            if let place, let floorMap, let room = floorMap.room(at: place.pose.point), let stage = posed("door"),
+               stage.designGroups.count == floorMap.rooms.count, stage.lampGroups.count == floorMap.rooms.count {
+                let wasEvening = stage.evening
+                if !wasEvening { stage.setEvening(true) }
+                let bits = WalkthroughStage.roomBits(floorMap)
+                let others = stage.designGroups.indices.filter { bits[$0] != bits[room] }
+                /// Светильники комнат `rooms`: споты (группы ламп) и лампы мебели (в группах комнат).
+                func lamps(_ rooms: [Int]) -> [SCNLight] {
+                    var out: [SCNLight] = []
+                    for index in rooms {
+                        var roots = [stage.designGroups[index]]
+                        if stage.lampGroups.indices.contains(index) { roots.append(stage.lampGroups[index]) }
+                        for root in roots {
+                            root.enumerateHierarchy { node, _ in if let light = node.light { out.append(light) } }
+                        }
+                    }
+                    return out
+                }
+                /// Кадр с погашенными `lights` (потом сила — как была).
+                func frame(without lights: [SCNLight]) -> CGImage? {
+                    let saved = lights.map(\.intensity)
+                    for light in lights { light.intensity = 0 }
+                    defer { for (light, value) in zip(lights, saved) { light.intensity = value } }
+                    return render(stage)
+                }
+                let neighbourSpots = others.filter { stage.lampGroups.indices.contains($0) && !stage.lampGroups[$0].isHidden }
+                    .reduce(0) { sum, index in sum + stage.lampGroups[index].childNodes.filter { !$0.isHidden && $0.light != nil }.count }
+                let beauty = frame(without: [])
+                let alone = frame(without: lamps(others))
+                let dark = frame(without: lamps([room]))
+                var panes: [SCNNode] = []
+                stage.designGroups[room].enumerateHierarchy { node, _ in
+                    if !node.isHidden, let geometry = node.geometry, Live360Maker.isGlass(node, geometry) { panes.append(node) }
+                }
+                for pane in panes { pane.isHidden = true }
+                let own = mask(stage, nodes: [stage.designGroups[room]])
+                for pane in panes { pane.isHidden = false }
+                let beyond = mask(stage, nodes: others.map { stage.designGroups[$0] })
+                if !wasEvening { stage.setEvening(false) }
+                if let beauty, let alone, let dark, let own, let beyond {
+                    let stats = await Task.detached(priority: .userInitiated, operation: {
+                        (WalkGeoPixels.stats(mask: own, image: beauty, reference: alone),
+                         WalkGeoPixels.stats(mask: own, image: beauty, reference: dark),
+                         WalkGeoPixels.stats(mask: beyond, image: beauty, reference: alone))
+                    }).value
+                    if let mine = stats.0, let lit = stats.1, mine.share >= 0.05 {
+                        let bleed = mine.luma - mine.reference
+                        let gain = lit.luma - lit.reference
+                        var ok = abs(bleed) <= 0.004 && gain >= 0.02 && neighbourSpots > 0
+                        var detail = String(format: "своя комната %.0f%% кадра: от ламп других комнат %+.4f (порог ±0,004), от своих %+.3f (≥ 0,02); соседних спотов горит %lld",
+                                            mine.share * 100, bleed, gain, neighbourSpots)
+                        if let next = stats.2, next.share >= 0.01 {
+                            let seen = next.luma - next.reference
+                            ok = ok && seen >= 0.005
+                            detail += String(format: "; соседняя комната в проёме %.1f%% кадра: от своих ламп %+.3f (≥ 0,005)", next.share * 100, seen)
+                        } else {
+                            detail += "; соседней комнаты в кадре нет"
+                        }
+                        check(name, ok, detail)
+                    } else {
+                        check(name, false, "своей комнаты в кадре нет")
+                    }
+                } else {
+                    check(name, false, "кадр не снялся")
+                }
+            } else {
+                check(name, false, "нет точки «дверь» или её комнаты")
+            }
+        }
+
         // Кадры из проверочных точек (те же, что у маршрутов walk-house-…); «улица», «двор», «фасад» — если точка есть.
         for name in ["door", "stair", "well", "window", "garden", "facade", "street", "yard"] {
             guard let start = house.debugPose(name), let model = models[start.level], let stage = model.stage else {
@@ -570,6 +677,20 @@ enum WalkGeoPixels {
     @inline(__always) private static func marked(_ data: [UInt8], _ i: Int) -> Bool {
         let r = Int(data[i]), g = Int(data[i + 1]), blue = Int(data[i + 2])
         return r - g > 90 && blue - g > 90
+    }
+
+    /// Пересвет: доля пикселей кадра со всеми каналами ≥ 250 среди пикселей вне маски `excluding` (светильники) и их число.
+    static func clipped(image: CGImage, excluding mask: CGImage?) -> (share: Double, count: Int)? {
+        guard let a = rgba(image) else { return nil }
+        let m = mask.flatMap { rgba($0) }
+        if let m, m.width != a.width || m.height != a.height { return nil }
+        var total = 0, hot = 0
+        for i in stride(from: 0, to: a.data.count, by: 4) {
+            if let m, marked(m.data, i) { continue }
+            total += 1
+            if a.data[i] >= 250, a.data[i + 1] >= 250, a.data[i + 2] >= 250 { hot += 1 }
+        }
+        return (total > 0 ? Double(hot) / Double(total) : 0, hot)
     }
 
     /// Доля кадра под маской.

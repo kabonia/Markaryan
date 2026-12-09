@@ -149,12 +149,17 @@ struct WalkSite {
 
     // MARK: Ворота гаража
 
-    /// Наружная дверь — ворота гаража: шире 2,3 м или шире 1,9 м в комнате «Гараж». Снаружи у них закрытое
-    /// секционное полотно и въезд, а не распахнутая створка.
+    /// Наружная дверь — ворота гаража: шире 1,9 м в комнате «Гараж»; шире 2,3 м — в складе, мастерской или
+    /// комнате, чей тип не понять ни по имени, ни по мебели. Снаружи у них закрытое секционное полотно и въезд,
+    /// а не распахнутая створка. Широкая дверь гостиной, кухни, спальни и раздвижная, балконная или в пенал —
+    /// выход на террасу, не ворота.
     static func isGarageDoor(_ door: PlanSegment, room: WalkRoom) -> Bool {
         guard door.kind == .door else { return false }
+        if let kind = door.door?.kind, kind == .sliding || kind == .balcony || kind == .pocket { return false }
         let width = door.length
-        return width >= 2.3 || (width >= 1.9 && RoomKind.keyword(room.name) == .garage)
+        let roomKind = RoomKind.keyword(room.name) ?? RoomKind.fromScan(room.plan)
+        if roomKind == .garage { return width >= 1.9 }
+        return width >= 2.3 && (roomKind == nil || roomKind == .warehouse)
     }
 
     /// Все ворота гаражей плана: двери‑ворота, по одну сторону которых нет ни одной комнаты.

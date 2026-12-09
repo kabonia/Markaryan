@@ -32,6 +32,11 @@ import Combine
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 // Касание карточки процесса в Dynamic Island / на экране блокировки: smetapro://process/<вид>.
                 .onOpenURL { url in
+                    // Файл резервной копии объекта (.smetapro) из «Файлов», AirDrop или почты — восстановить объект.
+                    if url.isFileURL {
+                        if url.pathExtension.lowercased() == SmetaProBackup.fileExtension { Task { await store.restoreBackupFile(url) } }
+                        return
+                    }
                     // Siri, виджеты, «Команды»: smetapro://voice, scan, estimate, demo, project?id=…, shopping, feature/<id>.
                     if DeepLinkCenter.shared.handle(url: url) { return }
                     guard url.scheme == "smetapro", url.host == "process" else { return }
@@ -46,7 +51,11 @@ import Combine
                 } message: { Text(store.storageError ?? "") }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { store.flush() }
+            if phase != .active {
+                store.flush()
+                // Быстрые действия на значке приложения (долгое нажатие) — на языке приложения.
+                QuickActions.install()
+            }
             if phase == .active {
                 Task { await store.refreshPriceBook(silent: true) }
                 Task { await SupportCenter.shared.refresh() }
@@ -364,7 +373,8 @@ struct RootView: View {
     var body: some View {
         shell
         .sheet(isPresented: $store.showRegionPicker) { RegionPickerView() }
-        .sheet(isPresented: $helper.isOpen) { HelperChatView().presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
+        // Текстовый помощник поддержки и оператор (голосовой помощник — в своём окне поверх всего, AssistantOverlay).
+        .sheet(isPresented: $helper.isOpen) { SupportAssistantView().presentationDragIndicator(.visible) }
         .sheet(isPresented: profileSheetShown) { profileSheet }
         // Свёрнутые задачи (прогулка, 360°, рендеры, смета): ход и «Открыть» — поверх приложения, над панелью и шаром.
         .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact) }
@@ -379,6 +389,8 @@ struct RootView: View {
             }
         }
         .onAppear {
+            // Голосовой помощник: плавающий шар и панель разговора над всеми экранами и листами.
+            AssistantOverlay.shared.install()
             if store.tab < 4 { lastMainTab = store.tab }
             tasks.openKind = { kind in
                 switch kind {
@@ -390,11 +402,13 @@ struct RootView: View {
         }
         .overlay(alignment: .top) { HelperNoticeBanner().padding(.top, 4).animation(.spring(response: 0.4), value: helper.notice) }
         .overlay { HelperTourOverlay().animation(.easeInOut(duration: 0.2), value: helper.tourStep) }
-        // Голосовой лист помощника и студия по запросу помощника (AssistantBus).
+        // Студия по запросу помощника (AssistantBus).
         .modifier(AssistantPresentations())
         .fullScreenCover(isPresented: $store.showAR) { ARMeasureView() }
         .fullScreenCover(isPresented: $store.showRoomScan) { RoomScanView() }
         .fullScreenCover(isPresented: $store.showHouseScan) { HouseScanView() }
+        // «Отменить» после удаления и быстрых отметок; «Итог разговора» после звонка; итог восстановления копии.
+        .modifier(RootHosts())
         .onChange(of: store.planToOpen) { _, id in if id != nil { store.tab = 2 } }
         // Помощник открывает функцию с главной (там общий пульт функций).
         .onChange(of: helper.pendingFeature) { _, id in if id != nil { store.tab = 0 } }
@@ -442,7 +456,7 @@ private struct RegularOrb: View {
 
     var body: some View {
         let visible = bar.isVisible
-        VoiceOrbButton(size: 60)
+        VoiceOrbButton(size: 60, tracksVisibility: false)
             .padding(.trailing, 28)
             .padding(.bottom, bottom)
             .opacity(visible ? 1 : 0)
@@ -477,53 +491,183 @@ private struct LiftedTaskPill: View {
     }
 }
 
-/// Голосовой лист помощника и студия поверх приложения — по AssistantBus. Держит свои копии флагов, а не наблюдает
-/// за шиной целиком: громкость микрофона меняется 15–20 раз в секунду и не должна перерисовывать всё приложение.
-/// iOS не показывает два окна сразу, поэтому студия ждёт, пока лист помощника уйдёт с экрана; лист возвращается,
-/// когда студию закроют (если помощник ещё открыт).
-private struct AssistantPresentations: ViewModifier {
-    @State private var wantsAssistant = false
-    @State private var studio: StudioRequest?
-    /// Лист помощника ещё на экране (до конца анимации закрытия).
-    @State private var assistantOnScreen = false
+/// Корневые «хозяева» (по одному на приложение): тост «Отменить», «Итог разговора» после звонка из приложения
+/// и окно с итогом восстановления резервной копии объекта (.smetapro).
+private struct RootHosts: ViewModifier {
+    @EnvironmentObject private var store: AppStore
 
     func body(content: Content) -> some View {
         content
-            .onReceive(AssistantBus.shared.$assistantOpen.removeDuplicates()) { wantsAssistant = $0 }
-            .onReceive(AssistantBus.shared.$studioRequest.removeDuplicates()) { studio = $0 }
-            .sheet(isPresented: assistantShown, onDismiss: assistantDismissed) {
-                VoiceAssistantSheet()
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-                    .presentationCornerRadius(Theme.Radius.sheet)
-                    .onAppear { assistantOnScreen = true }
-            }
-            .fullScreenCover(item: studioShown) { request in
-                studioScreen(request)
+            .undoToastHost()
+            .callSummaryHost()
+            .alert("Резервная копия", isPresented: noticeShown) {
+                Button("Понятно") { store.backupNotice = nil }
+            } message: {
+                Text(verbatim: store.backupNotice ?? "")
             }
     }
 
-    private var assistantShown: Binding<Bool> {
-        Binding(get: { wantsAssistant && studio == nil },
-                set: { shown in if !shown && studio == nil { AssistantBus.shared.assistantOpen = false } })
+    private var noticeShown: Binding<Bool> {
+        Binding(get: { store.backupNotice != nil }, set: { if !$0 { store.backupNotice = nil } })
+    }
+}
+
+/// Студия поверх приложения — по AssistantBus (помощник открывает её сам, когда просьба про мебель, стены, отделку).
+/// Держит свою копию запроса, а не наблюдает за шиной целиком: громкость микрофона меняется 15–20 раз в секунду
+/// и не должна перерисовывать всё приложение. Панель разговора живёт в своём окне и студии не мешает.
+private struct AssistantPresentations: ViewModifier {
+    @State private var studio: StudioRequest?
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(AssistantBus.shared.$studioRequest.removeDuplicates()) { studio = $0 }
+            .fullScreenCover(item: studioShown) { request in
+                ProStudioScreen(request: request)
+            }
     }
 
     private var studioShown: Binding<StudioRequest?> {
-        Binding(get: { assistantOnScreen ? nil : studio },
+        Binding(get: { studio },
                 set: { request in if request == nil { AssistantBus.shared.studioRequest = nil } })
     }
+}
 
-    private func assistantDismissed() {
-        assistantOnScreen = false
-        let bus = AssistantBus.shared
-        if bus.pendingTextChat {
-            bus.pendingTextChat = false
-            HelperCenter.shared.open()
+// MARK: - «Отменить»: последнее действие можно вернуть
+
+/// Тост «Отменить» у нижнего края: одно последнее действие (удаление, быстрая отметка, копия объекта). 5 секунд,
+/// с VoiceOver — 10: тост объявляется голосом, и до кнопки нужно дойти. Новое действие заменяет прежний тост.
+@MainActor final class UndoCenter: ObservableObject {
+    static let shared = UndoCenter()
+
+    struct Item: Identifiable, Equatable {
+        let id = UUID()
+        let message: String
+        static func == (lhs: Item, rhs: Item) -> Bool { lhs.id == rhs.id }
+    }
+
+    @Published private(set) var current: Item?
+    private var undoAction: (() -> Void)?
+    private var timer: Task<Void, Never>?
+
+    /// Показать тост; `undo` выполнится, если человек нажмёт «Отменить» до того, как тост уйдёт.
+    func offer(_ message: String, undo: @escaping () -> Void) {
+        timer?.cancel()
+        let item = Item(message: message)
+        undoAction = undo
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = item }
+        UIAccessibility.post(notification: .announcement, argument: message.tr + ". " + "Можно отменить".tr)
+        let seconds: Double = UIAccessibility.isVoiceOverRunning ? 10 : 5
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.dismiss(item.id)
         }
     }
 
-    /// Студия: демо‑проект или выбранный план/квартира.
-    @ViewBuilder private func studioScreen(_ request: StudioRequest) -> some View {
-        ProStudioScreen(request: request)
+    /// «Отменить»: вернуть последнее действие и убрать тост.
+    func undoCurrent() {
+        guard current != nil, let action = undoAction else { return }
+        timer?.cancel()
+        undoAction = nil
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = nil }
+        Haptics.tap()
+        action()
+    }
+
+    /// Убрать тост (время вышло или смахнули вниз); действие остаётся в силе.
+    func dismiss(_ id: UUID? = nil) {
+        guard let shown = current, id == nil || shown.id == id else { return }
+        undoAction = nil
+        withAnimation(.easeOut(duration: 0.25)) { current = nil }
+    }
+}
+
+/// Тост «Отменить» над плавающей панелью вкладок (на широком экране — над системной полосой).
+private struct UndoToast: View {
+    @ObservedObject private var center = UndoCenter.shared
+    @ObservedObject private var bar = FloatingTabBarState.shared
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        if let item = center.current {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.uturn.backward.circle.fill").font(.title3).foregroundStyle(Theme.accentTint)
+                    .accessibilityHidden(true)
+                Text(verbatim: item.message.tr).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                Button { center.undoCurrent() } label: {
+                    Text("Отменить").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accentTint)
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PremiumPressStyle())
+                .accessibilityHint(Text("Возвращает последнее действие"))
+            }
+            .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 4)
+            .background(Theme.ink.opacity(0.94), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(color: .black.opacity(0.18), radius: 16, x: 0, y: 8)
+            .frame(maxWidth: 520)
+            .padding(.horizontal, 16)
+            .padding(.bottom, bottom)
+            .gesture(DragGesture(minimumDistance: 12).onEnded { value in
+                if value.translation.height > 16 { center.dismiss() }
+            })
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .id(item.id)
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    private var bottom: CGFloat {
+        guard sizeClass != .regular else { return 90 }
+        return bar.isVisible ? FloatingTabBar.overlayInset + 8 : 12
+    }
+}
+
+extension View {
+    /// Тост «Отменить» поверх экрана (ставится один раз у корня приложения).
+    func undoToastHost() -> some View {
+        overlay(alignment: .bottom) { UndoToast() }
+    }
+}
+
+// MARK: - Быстрые действия на значке приложения
+
+/// Долгое нажатие на значок: скан комнаты, голос, список покупок, смета — те же ссылки smetapro://, что у Siri и виджетов.
+@MainActor enum QuickActions {
+    private static let items: [(type: String, title: String, symbol: String, link: String)] = [
+        ("scan", "Сканировать комнату", "camera.viewfinder", "smetapro://scan"),
+        ("voice", "Сказать голосом", "mic.fill", "smetapro://voice"),
+        ("shopping", "Список покупок", "cart.fill", "smetapro://shopping"),
+        ("estimate", "Смета объекта", "doc.text.fill", "smetapro://estimate"),
+    ]
+
+    /// Записать действия (подписи — на текущем языке приложения).
+    static func install() {
+        UIApplication.shared.shortcutItems = items.map { item in
+            UIApplicationShortcutItem(type: "com.sochiart.markaryan.quick." + item.type,
+                                      localizedTitle: item.title.tr,
+                                      localizedSubtitle: nil,
+                                      icon: UIApplicationShortcutIcon(systemImageName: item.symbol),
+                                      userInfo: ["url": item.link as NSString])
+        }
+    }
+
+    /// Открыть экран действия; RootView заберёт ссылку, когда появится (и при холодном запуске).
+    @discardableResult static func handle(_ shortcut: UIApplicationShortcutItem) -> Bool {
+        let stored = (shortcut.userInfo?["url"] as? NSString).map { $0 as String }
+        let fallback = items.first { "com.sochiart.markaryan.quick." + $0.type == shortcut.type }?.link
+        guard let link = stored ?? fallback, let url = URL(string: link) else { return false }
+        return DeepLinkCenter.shared.handle(url: url)
+    }
+}
+
+/// Делегат сцены только ради быстрых действий, когда приложение уже запущено (окна и всё остальное — у SwiftUI).
+final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+                     completionHandler: @escaping (Bool) -> Void) {
+        Task { @MainActor in
+            completionHandler(QuickActions.handle(shortcutItem))
+        }
     }
 }

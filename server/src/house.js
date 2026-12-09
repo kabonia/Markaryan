@@ -7,8 +7,8 @@ import path from 'node:path';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 import { normalizePlace } from './market.js';
-import { CATALOG, BY_CODE } from './house-catalog.js';
-import { totals } from './smeta.js';
+import { CATALOG, BY_CODE, regionFactor } from './house-catalog.js';
+import { totals, taxOptions } from './smeta.js';
 
 // ---------- input ----------
 
@@ -73,7 +73,8 @@ export function cleanParams(body = {}) {
     bathrooms: body.bathrooms == null ? null : Math.round(clamp(body.bathrooms, 0, 6, 1)),
     city: String(body.city ?? '').trim().slice(0, 60) || 'Москва',
     title: String(body.title ?? '').trim().slice(0, 120),
-    options: { vat: Boolean(body.options?.vat), vatPct: 22, contingencyPct: clamp(body.options?.contingencyPct, 0, 30, 5), deliveryPct: 0, deliveryMode: 'lines' },
+    options: { ...taxOptions(body.options || {}), contingencyPct: clamp(body.options?.contingencyPct, 0, 30, 5), deliveryPct: 0, deliveryMode: 'lines' },
+    region: String(body.region ?? '').trim().slice(0, 80),
   };
   if (p.roof !== 'flat' && (p.roofCover === 'pvc' || p.roofCover === 'bitumen')) p.roofCover = 'metaltile';
   if (p.roof === 'flat' && p.roofCover !== 'pvc') p.roofCover = 'bitumen'; // плоская: ПВХ‑мембрана или наплавляемая
@@ -82,7 +83,10 @@ export function cleanParams(body = {}) {
 }
 
 const r2 = (x) => Math.round(x * 100) / 100;
+const fine = (x) => Math.round(x * 10_000) / 10_000;
 const up = (x) => Math.ceil(x - 1e-9);
+/** Bought whole: pieces, bags, packs, sets. */
+const COUNTABLE = /^(шт|мешок|упак|компл|рулон|лист)/i;
 /** Число в пояснении — по‑русски, с запятой. */
 const n = (x) => String(r2(x)).replace('.', ',');
 
@@ -182,8 +186,13 @@ function distanceKm(a, b) {
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
 
-/** Prices for a city: its own weekly book, else the nearest one within 300 km, else the Russian median; per item. */
-export function resolvePrices(city, lat, lon) {
+/**
+ * Prices for a city: its own weekly book, else the nearest one within 300 km, else the Russian median; per item.
+ * The last resort is the base guide (a Moscow level) times the regional coefficient of the city — the same table as
+ * in the app, so a house in Voronezh is not priced like one in Moscow.
+ */
+export function resolvePrices(city, lat, lon, region = '') {
+  const factor = regionFactor(city, region);
   const books = loadBooks();
   const own = books.find((b) => normalizePlace(b.city) === normalizePlace(city));
   let near = null;
@@ -204,7 +213,10 @@ export function resolvePrices(city, lat, lon) {
       if (real && real.typical > 0) return { low: real.low || real.typical, typical: real.typical, high: real.high || real.typical, example: real.example || '', sources: (real.sources || []).slice(0, 3), missing: false };
       const ru = russia(code);
       if (ru) return { ...ru, example: '', missing: false, estimated: true, note: `Медиана по ${ru.cities} городам России` };
-      return { low: Math.round(item.base * 0.85), typical: item.base, high: Math.round(item.base * 1.2), example: '', sources: [], missing: false, estimated: true, note: 'Ориентир: реальных предложений по городу ещё нет' };
+      const k = item.kind === 'material' ? factor.materials : factor.labor;
+      const typical = Math.round(item.base * k);
+      const note = k === 1 ? 'Ориентир: реальных предложений по городу ещё нет' : `Ориентир ×${String(k).replace('.', ',')} для региона: реальных предложений по городу ещё нет`;
+      return { low: Math.round(typical * 0.85), typical, high: Math.round(typical * 1.2), example: '', sources: [], missing: false, estimated: true, regional: k, note };
     },
   };
 }
@@ -219,7 +231,8 @@ export function lines(p) {
   const notes = [];
   const W_ = (section, code, quantity, basis, materials = []) => {
     if (!(quantity > 0)) return;
-    works.push({ section, code, quantity: r2(quantity), basis, materials: materials.filter((m) => m.quantity > 0).map((m) => ({ ...m, quantity: m.unit === 'шт' || m.unit === 'мешок' ? up(m.quantity) : r2(m.quantity) })) });
+    // Materials stay fractional per work (priced as used); bags and pieces are rounded up once, in the purchase list.
+    works.push({ section, code, quantity: r2(quantity), basis, materials: materials.filter((m) => m.quantity > 0).map((m) => ({ ...m, quantity: fine(m.quantity) })) });
   };
   const M = (code, quantity, note = '') => ({ code, unit: BY_CODE.get(code).unit, quantity, note });
   const t = { sand: 0, gravel: 0, steel: 0, wood: 0, blocks: 0, roof: 0, bags: 0, finish: 0 };
@@ -565,7 +578,7 @@ export function estimate(body, { lat, lon } = {}) {
   const ins = p.facadeInsulation.material === 'none' ? '' : `, утепление — ${p.facadeInsulation.material === 'wool' ? 'минвата' : 'пенопласт'} ${p.facadeInsulation.thickness} мм`;
   const heights = `высота этажей ${g.Hs.map((h) => String(h).replace('.', ',')).join(' / ')} м${g.basement ? `, цоколь ${String(p.basement.height).replace('.', ',')} м` : ''}`;
   const result = build({
-    works, logistics, order: SECTION_ORDER, city: p.city, lat, lon, options: p.options, title,
+    works, logistics, order: SECTION_ORDER, city: p.city, region: p.region, lat, lon, options: p.options, title,
     object: { name: title, type: 'Жилой дом', area: r2(g.area), floors: p.floors,
       summary: `${title}: стены — ${WALL[p.walls].title} ${Math.round(p.wallThick * 1000)} мм, фундамент — ${foundationLabel(p)}, кровля — ${LABEL.roof[p.roof]} (${LABEL.roofCover[p.roofCover]}), фасад — ${LABEL.facade[p.facade]}${ins}, отделка — ${LABEL.finish[p.finish]}${p.sound.partitions || p.sound.slabs ? ', с шумоизоляцией' : ''}.` },
     assumptions: [
@@ -581,8 +594,8 @@ export function estimate(body, { lat, lon } = {}) {
  * Prices the lines with the city's weekly book and assembles the answer in the shape of «Смета по документам»:
  * sections of works with their materials, «Техника и доставка», the purchase list and the totals.
  */
-export function build({ works, logistics, order, city, lat, lon, options, title, object, assumptions = [] }) {
-  const prices = resolvePrices(city, lat, lon);
+export function build({ works, logistics, order, city, region = '', lat, lon, options, title, object, assumptions = [] }) {
+  const prices = resolvePrices(city, lat, lon, region);
   const zero = () => ({ low: 0, typical: 0, high: 0 });
   const add = (t, pr, q) => { t.low += pr.low * q; t.typical += pr.typical * q; t.high += pr.high * q; };
   const purchase = new Map();
@@ -603,7 +616,7 @@ export function build({ works, logistics, order, city, lat, lon, options, title,
       const mp = prices.get(m.code); count(m.code, mp);
       add(s.materials, mp, m.quantity);
       const line = purchase.get(m.code) || { key: m.code, name: mi.name, unit: mi.unit, quantity: 0, price: mp };
-      line.quantity = r2(line.quantity + m.quantity); purchase.set(m.code, line);
+      line.quantity = fine(line.quantity + m.quantity); purchase.set(m.code, line);
       return { name: mi.name, unit: mi.unit, quantity: m.quantity, price: mp, sum: r2(mp.typical * m.quantity) };
     });
     const laborSum = r2(price.typical * w.quantity);
@@ -630,7 +643,7 @@ export function build({ works, logistics, order, city, lat, lon, options, title,
   return {
     title, city, createdAt: new Date().toISOString(), object,
     sections: ordered,
-    materials: [...purchase.values()],
+    materials: [...purchase.values()].map((l) => ({ ...l, quantity: COUNTABLE.test(l.unit) ? up(l.quantity) : r2(l.quantity) })),
     machines: ordered.find((s) => s.title === 'Техника и доставка')?.items.map((i) => ({ key: i.id, name: i.name, unit: i.unit, quantity: i.quantity, price: i.price })) || [],
     totals: totals(ordered, options, { machines: machinesRange, delivery: deliveryRange }),
     options,

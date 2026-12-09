@@ -45,6 +45,12 @@ struct BillingMe: Decodable {
         var priceEstimate25: Int?
         var gpu: GPU?
         var netRubPerCredit: Double?
+        /// Перерисовки после проверки геометрии — за счёт сервера (с 09.12): цена задачи — только её кадры.
+        var redrawsFree: Bool?
+        /// Смета по документам — по числу позиций, а не по листам (сервер с 09.12): «от» — короткий перечень работ;
+        /// перед запуском сервер считает позиции и показывает цену (`smetaQuote`).
+        var smetaFrom: Int?
+        var smetaQuote: Bool?
     }
     var pricing: Pricing?
 }
@@ -525,7 +531,7 @@ struct BillingView: View {
                         GradientIconTile(item.icon, palette: IconPalette.cycle(BillingView.functions.firstIndex { $0.title == item.title } ?? 0), size: 34)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(item.note.tr).font(.caption2).foregroundStyle(Theme.muted)
+                            Text((item.key == "smeta" && billing.smetaByContent ? "по числу позиций, цена — до запуска" : item.note).tr).font(.caption2).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 6)
                         CreditTag(credits: credits)
@@ -606,6 +612,8 @@ extension BillingCenter {
             case "vision": if let c = p.vision { return c }
             case "chat": if let c = p.chat { return c }
             case "priceEstimate25": if let c = p.priceEstimate25 { return c }
+            case "smeta": if let c = p.smetaFrom { return c }
+            case "smetaPage": if p.smetaQuote == true { return nil }
             default: break
             }
         }
@@ -615,6 +623,9 @@ extension BillingCenter {
 
     /// Цена считается по размеру задачи и сверяется по факту (сервер с 04.12).
     var sizeBased: Bool { me?.pricing != nil }
+
+    /// Смета по документам — по числу позиций: перед запуском сервер считает позиции и показывает цену.
+    var smetaByContent: Bool { me?.pricing?.smetaQuote == true }
 
     /// Кадр в этом разрешении (4K — панорама 360°) движком, который рисует на сервере первым.
     func frameCredits(resolution: String = "2K", engine: String? = nil) -> Int? {
@@ -705,7 +716,7 @@ struct PaidNote: View {
             HStack(spacing: 6) { Text("Из пакета").font(.caption).foregroundStyle(Theme.muted); PackTag(count: packs) }
         } else if let credits = billing.credits(for: kind) {
             HStack(spacing: 6) {
-                Text(billing.isEstimate(kind) ? (kind == "priceEstimate25" ? "До" : "Около") : "Стоит").font(.caption).foregroundStyle(Theme.muted)
+                Text(billing.isEstimate(kind) ? (kind == "priceEstimate25" ? "До" : kind == "smeta" && billing.smetaByContent ? "От" : "Около") : "Стоит").font(.caption).foregroundStyle(Theme.muted)
                 CreditTag(credits: credits)
             }
         }

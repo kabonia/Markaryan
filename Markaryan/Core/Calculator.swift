@@ -24,6 +24,8 @@ enum CalculationCategory: String, CaseIterable, Identifiable {
 
 enum CalculationKind: String, CaseIterable, Codable, Identifiable {
     case slab, strip, piles, concreteMix, rebar, masonry, drywall, roof, insulation, screed, plaster, paint, tiles, fence
+    /// Квартира: обои, ламинат, плинтус, гидроизоляция, наливной пол, откосы, электроточки, грунтовка.
+    case wallpaper, laminate, skirting, waterproofing, selfLeveling, slopes, electricPoints, primer
     var id: String { rawValue }
     var category: CalculationCategory {
         switch self {
@@ -31,6 +33,7 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .masonry, .drywall: return .walls
         case .roof, .insulation: return .roof
         case .screed, .plaster, .paint, .tiles: return .finishing
+        case .wallpaper, .laminate, .skirting, .waterproofing, .selfLeveling, .slopes, .electricPoints, .primer: return .finishing
         case .fence: return .outdoor
         }
     }
@@ -50,6 +53,14 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .drywall: return "Гипсокартон"
         case .insulation: return "Утеплитель"
         case .fence: return "Забор из профнастила"
+        case .wallpaper: return "Обои"
+        case .laminate: return "Ламинат"
+        case .skirting: return "Плинтус"
+        case .waterproofing: return "Гидроизоляция"
+        case .selfLeveling: return "Наливной пол"
+        case .slopes: return "Откосы"
+        case .electricPoints: return "Электроточки"
+        case .primer: return "Грунтовка"
         }
     }
     var icon: String {
@@ -67,6 +78,14 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .drywall: return "rectangle.split.3x1"
         case .insulation: return "thermometer.snowflake"
         case .fence: return "rectangle.split.3x3"
+        case .wallpaper: return "rectangle.stack"
+        case .laminate: return "rectangle.grid.1x2"
+        case .skirting: return "ruler"
+        case .waterproofing: return "drop.triangle"
+        case .selfLeveling: return "water.waves"
+        case .slopes: return "window.vertical.closed"
+        case .electricPoints: return "powerplug"
+        case .primer: return "paintbrush"
         }
     }
     var summary: String {
@@ -83,6 +102,14 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .drywall: return "Листы · слои · саморезы"
         case .insulation: return "Объём · толщина · упаковки"
         case .fence: return "Листы · столбы · лаги · бетон"
+        case .wallpaper: return "Полосы · раппорт · рулоны"
+        case .laminate: return "Упаковки · подложка · плинтус"
+        case .skirting: return "Планки · углы · соединители"
+        case .waterproofing: return "Мастика · слои · лента"
+        case .selfLeveling: return "Толщина · расход · мешки"
+        case .slopes: return "Панели · профили · погонные метры"
+        case .electricPoints: return "Точки · кабель · подрозетники"
+        case .primer: return "Слои · расход · канистры"
         }
     }
     var priceUnit: String {
@@ -97,6 +124,53 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .concreteMix: return "₽/мешок цемента"
         case .drywall, .fence: return "₽/лист"
         case .insulation: return "₽/упаковка"
+        case .wallpaper: return "₽/рулон"
+        case .laminate: return "₽/упаковка"
+        case .skirting: return "₽/планка"
+        case .waterproofing: return "₽/ведро"
+        case .selfLeveling: return "₽/мешок"
+        case .slopes: return "₽/панель"
+        case .electricPoints: return "₽/м кабеля"
+        case .primer: return "₽/канистра"
+        }
+    }
+    /// Единица цены работы: за м², м³, пог. м, точку или тонну.
+    var laborUnit: String {
+        switch self {
+        case .slab, .strip, .piles, .concreteMix: return "₽/м³"
+        case .rebar: return "₽/т"
+        case .fence, .skirting, .slopes: return "₽/пог. м"
+        case .electricPoints: return "₽/точку"
+        case .masonry, .drywall, .roof, .insulation, .screed, .plaster, .paint, .tiles, .wallpaper, .laminate, .waterproofing, .selfLeveling, .primer: return "₽/м²"
+        }
+    }
+    /// Код работы в прайсе работ (WorksPriceBook в StudioPriceBook.swift): по нему поле «Цена работы» заполняется
+    /// ориентиром × регион или вашей ценой. nil — в прайсе такой работы нет, цену вводят сами.
+    var laborCode: String? {
+        switch self {
+        case .screed: return "rough.screed.semidry"
+        case .plaster: return "rough.plaster.gypsum"
+        case .paint: return "finish.paint"
+        case .tiles: return "finish.tile.floor"
+        case .drywall: return "rough.gkl.sheathing"
+        case .wallpaper: return "finish.wallpaper"
+        case .laminate: return "finish.laminate"
+        case .skirting: return "finish.skirting"
+        case .waterproofing: return "rough.waterproofing"
+        case .selfLeveling: return "rough.selfLeveling"
+        case .slopes: return "win.slopes"
+        case .electricPoints: return "el.point"
+        case .primer: return "rough.primer"
+        case .slab, .strip, .piles, .concreteMix, .rebar, .masonry, .roof, .insulation, .fence: return nil
+        }
+    }
+    /// Запас по умолчанию, %: обои считаются целыми полосами, ламинат 7 %, плинтус 5 %, остальное 10 %.
+    var defaultReserve: String {
+        switch self {
+        case .wallpaper: return "0"
+        case .laminate: return "7"
+        case .skirting, .selfLeveling: return "5"
+        default: return "10"
         }
     }
     var note: String {
@@ -114,13 +188,20 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .drywall: return "Расчёт листов по площади обшивки с учётом слоёв. Каркас, подвесы и шпаклёвка считаются отдельно."
         case .insulation: return "Объём утеплителя по площади и толщине. Объём упаковки указан на этикетке (например, 0,288 м³ = 8 плит 1200 × 600 × 50 мм)."
         case .fence: return "Прямой забор без ворот и калиток. Длина столба = высота забора + заглубление (0,8–1,2 м, ниже глубины промерзания). Диаметр лунки 0 — столбы забиваются без бетона. Саморезы — ориентир: 6 на лист на каждый ряд лаг."
+        case .wallpaper: return "Полосы на высоту стены плюс раппорт: из рулона выходит целое число полос, остаток идёт на обрезки над окнами и дверями. Обои одной партии — возьмите рулон про запас, если рисунок крупный."
+        case .laminate: return "Упаковки — по площади с запасом на подрезку (7 % прямая укладка, 10–15 % по диагонали). Подложка — с нахлёстом 5 %. Плинтус — по периметру без дверей, планками по 2,5 м."
+        case .skirting: return "Периметр без дверных проёмов, планками целиком. Углы и соединители — для пластикового плинтуса; деревянный и МДФ запиливают под 45°."
+        case .waterproofing: return "Обмазочная гидроизоляция: пол, заход на стены 20 см (в душевой зоне — на высоту 1,8 м), 2 слоя. Расход — с ведра, обычно 1,0–1,5 кг/м² на слой. Лента — во все примыкания пола к стенам."
+        case .selfLeveling: return "Расход с мешка вашей смеси на 1 м² при толщине 1 мм: обычно 1,5–1,8 кг. Тонкие финишные смеси — от 2–3 мм, толстые базовые — до 50–100 мм."
+        case .slopes: return "Откосы из сэндвич‑панели ПВХ: две стороны и верх каждого окна. Панель 3 × 1,5 м, стартовый и F‑профиль — по 3 м. Штукатурные откосы считают по погонным метрам без панелей."
+        case .electricPoints: return "Точка — розетка, выключатель или вывод под светильник: штроба, кабель от распределительной коробки или щита, подрозетник и механизм. Кабеля на точку — 6–9 м в квартире. Отдельные линии на плиту и бойлер считайте отдельно."
+        case .primer: return "Расход с канистры: 0,1–0,2 л/м² на слой, по впитывающему основанию — больше. Перед штукатуркой, шпаклёвкой, покраской и плиткой — по слою."
         }
     }
     var fields: [FieldSpec] {
         func f(_ id: String, _ title: String, _ unit: String, _ initial: String, _ zero: Bool = false) -> FieldSpec {
             FieldSpec(id: id, title: title, unit: unit, initial: initial, allowsZero: zero)
         }
-        let reserve = f("reserve", "Запас материала", "%", "10", true)
         var result: [FieldSpec]
         switch self {
         case .slab: result = [f("length", "Длина", "м", "10"), f("width", "Ширина", "м", "8"), f("thickness", "Толщина", "мм", "250")]
@@ -137,9 +218,18 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .drywall: result = [f("area", "Площадь обшивки", "м²", "40"), f("openings", "Площадь проёмов", "м²", "4", true), f("layers", "Слоёв гипсокартона", "шт.", "1"), f("sheetLength", "Длина листа", "м", "2,5"), f("sheetWidth", "Ширина листа", "м", "1,2"), f("screws", "Саморезов на лист", "шт.", "30", true)]
         case .insulation: result = [f("area", "Площадь утепления", "м²", "100"), f("thickness", "Толщина слоя", "мм", "100"), f("package", "Объём упаковки", "м³", "0,288")]
         case .fence: result = [f("length", "Длина забора", "м", "30"), f("height", "Высота забора", "м", "2"), f("sheetWidth", "Полезная ширина листа", "м", "1,15"), f("postStep", "Шаг столбов", "м", "2,5"), f("rails", "Рядов лаг", "шт.", "2"), f("postDepth", "Заглубление столба", "м", "1"), f("hole", "Диаметр лунки под бетон", "мм", "200", true)]
+        case .wallpaper: result = [f("perimeter", "Периметр комнаты", "м", "16"), f("height", "Высота стен", "м", "2,7"), f("openings", "Ширина дверей и окон", "м", "2,5", true), f("rollWidth", "Ширина рулона", "м", "1,06"), f("rollLength", "Длина рулона", "м", "10,05"), f("rapport", "Раппорт рисунка", "см", "0", true)]
+        case .laminate: result = [f("area", "Площадь пола", "м²", "20"), f("package", "Площадь в упаковке", "м²", "2"), f("underlay", "Подложка в рулоне (0 — без подложки)", "м²", "10", true), f("perimeter", "Периметр для плинтуса (0 — без плинтуса)", "м", "18", true), f("doors", "Ширина дверных проёмов", "м", "0,9", true)]
+        case .skirting: result = [f("perimeter", "Периметр комнаты", "м", "18"), f("doors", "Ширина дверных проёмов", "м", "0,9", true), f("plank", "Длина планки", "м", "2,5"), f("corners", "Углов (внутренних и внешних)", "шт.", "4", true)]
+        case .waterproofing: result = [f("area", "Площадь пола", "м²", "4"), f("perimeter", "Периметр пола", "м", "8"), f("upturn", "Заход на стены", "м", "0,2", true), f("shower", "Душевая зона на стенах", "м²", "0", true), f("coats", "Количество слоёв", "шт.", "2"), f("consumption", "Расход на 1 м² на слой", "кг", "1,2"), f("package", "Масса ведра", "кг", "15")]
+        case .selfLeveling: result = [f("area", "Площадь пола", "м²", "20"), f("thickness", "Толщина слоя", "мм", "10"), f("consumption", "Расход на 1 м² × 1 мм", "кг", "1,6"), f("package", "Масса мешка", "кг", "25")]
+        case .slopes: result = [f("width", "Ширина окна", "м", "1,3"), f("height", "Высота окна", "м", "1,4"), f("count", "Количество окон", "шт.", "3"), f("depth", "Глубина откоса", "мм", "250")]
+        case .electricPoints: result = [f("sockets", "Розеток", "шт.", "12", true), f("switches", "Выключателей", "шт.", "4", true), f("lights", "Выводов под светильники", "шт.", "6", true), f("cable", "Кабеля на точку", "м", "7")]
+        case .primer: result = [f("area", "Площадь грунтования", "м²", "50"), f("coats", "Количество слоёв", "шт.", "1"), f("consumption", "Расход на 1 м² на слой", "л", "0,15"), f("package", "Объём канистры", "л", "10")]
         }
-        result.append(reserve)
+        result.append(f("reserve", "Запас материала", "%", defaultReserve, true))
         result.append(f("price", "Цена материала (необязательно)", priceUnit, "", true))
+        result.append(f("labor", "Цена работы (необязательно)", laborUnit, "", true))
         return result
     }
 }
@@ -154,7 +244,15 @@ struct ResultLine: Codable, Identifiable {
 struct CalculationResult: Codable {
     let lines: [ResultLine]
     let formula: String
+    /// Материалы по введённой цене; nil — цены нет.
     let cost: Double?
+    /// Работа по введённой цене работы (`labor` × объём работ); nil — цены работы нет. Старые расчёты читаются без неё.
+    var labor: Double? = nil
+    /// Объём работ, за который берётся цена работы (м², м³, пог. м, точки, т), и его единица.
+    var workQuantity: Double? = nil
+    var workUnit: String? = nil
+    /// Материалы и работа вместе; nil — нет ни одной цены.
+    var total: Double? { cost == nil && labor == nil ? nil : (cost ?? 0) + (labor ?? 0) }
 }
 struct CalculationFailure: Error, LocalizedError {
     let message: String
@@ -197,13 +295,13 @@ enum CalculationEngine {
         var numbers: [String: Double] = [:]
         for field in kind.fields {
             let raw = values[field.id] ?? ""
-            if field.id == "price" && raw.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+            if (field.id == "price" || field.id == "labor") && raw.trimmingCharacters(in: .whitespaces).isEmpty { continue }
             // Пустое необязательное поле — это ноль, а не ошибка.
             if field.allowsZero && raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { numbers[field.id] = 0; continue }
             guard let value = parse(raw), value >= 0, (field.allowsZero || value > 0), value <= 1_000_000_000 else {
                 throw CalculationFailure(message: "Проверьте поле «\(field.title)»: введите \(field.allowsZero ? "неотрицательное" : "положительное") число.")
             }
-            if ["count", "layers", "rails"].contains(field.id) && value.rounded() != value {
+            if ["count", "layers", "rails", "coats", "corners", "sockets", "switches", "lights"].contains(field.id) && value.rounded() != value {
                 throw CalculationFailure(message: "«\(field.title)» должно быть целым числом.")
             }
             numbers[field.id] = value
@@ -213,6 +311,8 @@ enum CalculationEngine {
         let factor = 1 + v("reserve") / 100
         var lines: [ResultLine] = []
         var quantity: Double = 0
+        /// Объём работ для цены работы (единица — `kind.laborUnit`).
+        var work: Double = 0
         var formula = ""
         func add(_ label: String, _ value: Double, _ unit: String) { lines.append(ResultLine(label: label, value: value, unit: unit)) }
         switch kind {
@@ -222,6 +322,7 @@ enum CalculationEngine {
             else if kind == .strip { base = v("length") * v("width") / 1000 * v("height") / 1000; formula = "V = общая длина × ширина × высота" }
             else { base = Double.pi * pow(v("diameter") / 2000, 2) * v("height") * v("count"); formula = "V = π × (диаметр / 2)² × длина × количество" }
             quantity = base * factor
+            work = base
             add("Объём по геометрии", base, "м³"); add("Бетон с запасом", quantity, "м³")
             if kind == .slab { add("Опалубка по периметру", 2 * (v("length") + v("width")) * v("thickness") / 1000, "м²") }
             if kind == .strip { add("Опалубка, две стороны", 2 * v("length") * v("height") / 1000, "м²") }
@@ -230,6 +331,7 @@ enum CalculationEngine {
             guard area > 0 else { throw CalculationFailure(message: "Проёмы должны занимать меньше общей площади стен.") }
             let face = (v("blockLength") + v("joint")) * (v("blockHeight") + v("joint")) / 1_000_000
             quantity = ceil(area / face * factor)
+            work = area
             add("Площадь кладки", area, "м²"); add("Блоки с запасом", quantity, "шт.")
             let width = v("blockWidth") / 1000
             let blockVolume = v("blockLength") * v("blockHeight") / 1_000_000 * width
@@ -248,6 +350,7 @@ enum CalculationEngine {
             guard area > 0 else { throw CalculationFailure(message: "Проёмы должны занимать меньше площади поверхности.") }
             let mass = area * v("thickness") * v("consumption") * factor
             quantity = ceil(mass / v("package"))
+            work = area
             add("Рабочая площадь", area, "м²"); add("Геометрический объём слоя", area * v("thickness") / 1000, "м³")
             add("Сухая смесь с запасом", mass, "кг"); add("Мешки к покупке", quantity, "шт.")
             formula = "Масса = площадь × толщина в мм × расход × запас. Мешки = масса / масса мешка, вверх"
@@ -256,11 +359,13 @@ enum CalculationEngine {
             guard area > 0 else { throw CalculationFailure(message: "Проёмы должны занимать меньше площади поверхности.") }
             let liters = area * v("layers") * v("consumption") * factor
             quantity = ceil(liters / v("package"))
+            work = area
             add("Рабочая площадь", area, "м²"); add("Краска с запасом", liters, "л"); add("Банки к покупке", quantity, "шт.")
             formula = "Литры = площадь × слои × расход × запас. Банки округляются вверх"
         case .tiles:
             let area = v("area") * factor
             quantity = ceil(area / v("package"))
+            work = v("area")
             add("Площадь с запасом", area, "м²"); add("Упаковки к покупке", quantity, "шт."); add("Площадь в упаковках", quantity * v("package"), "м²")
             if v("glue") > 0 {
                 let glue = v("area") * v("glue") * factor
@@ -278,6 +383,7 @@ enum CalculationEngine {
                 ? ceil(ceil(v("count") * factor - 1e-9) / piecesPerBar)
                 : ceil(length * factor / v("stock"))
             quantity = bars * v("stock") * kgPerMeter
+            work = length * kgPerMeter / 1000
             add("Прутков к покупке", bars, "шт."); add("Масса к покупке", quantity, "кг")
             formula = "Масса = π × (диаметр / 2)² × 7850 кг/м³ × длина × количество × запас. Прутки = стержни с запасом / целых отрезков из прутка, вверх; цена — по массе целых прутков"
         case .roof:
@@ -285,6 +391,7 @@ enum CalculationEngine {
             let slope = (v("width") / 2 + v("overhang")) / cos(v("angle") * Double.pi / 180)
             let area = 2 * slope * (v("length") + 2 * v("overhang"))
             quantity = area * factor
+            work = area
             add("Длина ската со свесом", slope, "м"); add("Площадь двух скатов", area, "м²"); add("Покрытие с запасом", quantity, "м²")
             add("Длина конька", v("length") + 2 * v("overhang"), "м")
             add("Высота конька над стенами", v("width") / 2 * tan(v("angle") * Double.pi / 180), "м")
@@ -296,6 +403,7 @@ enum CalculationEngine {
             let cementPerCubicMeter = 980 / litersPerKgCement
             let cement = volume * cementPerCubicMeter
             quantity = ceil(cement / v("package"))
+            work = v("volume")
             add("Бетон с запасом", volume, "м³"); add("Цемент", cement, "кг"); add("Мешки цемента", quantity, "шт.")
             add("Песок", cement * v("sand"), "кг"); add("Песок, насыпной объём ≈", cement * v("sand") / 1500, "м³")
             add("Щебень", cement * v("gravel"), "кг"); add("Щебень, насыпной объём ≈", cement * v("gravel") / 1450, "м³")
@@ -307,15 +415,18 @@ enum CalculationEngine {
             guard area > 0 else { throw CalculationFailure(message: "Проёмы должны занимать меньше площади обшивки.") }
             let sheetArea = v("sheetLength") * v("sheetWidth")
             quantity = ceil(area * v("layers") * factor / sheetArea)
+            work = area * v("layers")
             add("Площадь обшивки", area, "м²"); add("Листы с запасом", quantity, "шт."); add("Саморезы", quantity * v("screws"), "шт.")
             formula = "Листы = площадь без проёмов × слои × запас / площадь листа, вверх. Саморезы = листы × саморезы на лист"
         case .insulation:
             let volume = v("area") * v("thickness") / 1000 * factor
             quantity = ceil(volume / v("package"))
+            work = v("area")
             add("Объём утеплителя с запасом", volume, "м³"); add("Упаковки к покупке", quantity, "шт.")
             formula = "Объём = площадь × толщина × запас. Упаковки = объём / объём упаковки, вверх"
         case .fence:
             quantity = ceil(v("length") / v("sheetWidth") * factor)
+            work = v("length")
             let posts = ceil(v("length") / v("postStep")) + 1
             add("Площадь забора", v("length") * v("height"), "м²"); add("Листы профнастила", quantity, "шт.")
             add("Столбы", posts, "шт."); add("Лаги (профтруба)", v("length") * v("rails") * factor, "м")
@@ -323,12 +434,87 @@ enum CalculationEngine {
             if v("hole") > 0 { add("Бетон для столбов", Double.pi * pow(v("hole") / 2000, 2) * v("postDepth") * posts * factor, "м³") }
             add("Кровельные саморезы ≈", quantity * v("rails") * 6, "шт.")
             formula = "Листы = длина / полезная ширина × запас, вверх. Столбы = длина / шаг, вверх, + 1. Лаги = длина × ряды × запас. Бетон = π × (лунка / 2)² × заглубление × столбы × запас"
+        case .wallpaper:
+            let run = v("perimeter") - v("openings")
+            guard run > 0 else { throw CalculationFailure(message: "Двери и окна должны быть уже периметра комнаты.") }
+            let strip = v("height") + v("rapport") / 100
+            let perRoll = floor(v("rollLength") / strip + 1e-9)
+            guard perRoll >= 1 else { throw CalculationFailure(message: "Рулон короче одной полосы: проверьте высоту стен, раппорт и длину рулона.") }
+            let strips = ceil(run / v("rollWidth") * factor - 1e-9)
+            quantity = ceil(strips / perRoll - 1e-9)
+            work = run * v("height")
+            add("Площадь оклейки", work, "м²"); add("Длина полосы", strip, "м"); add("Полос", strips, "шт.")
+            add("Полос из рулона", perRoll, "шт."); add("Рулоны к покупке", quantity, "шт.")
+            formula = "Полосы = (периметр − двери и окна) / ширина рулона × запас, вверх. Из рулона = длина рулона / (высота + раппорт), вниз. Рулоны = полосы / полос из рулона, вверх"
+        case .laminate:
+            let area = v("area") * factor
+            quantity = ceil(area / v("package") - 1e-9)
+            work = v("area")
+            add("Площадь с запасом", area, "м²"); add("Упаковки к покупке", quantity, "шт."); add("Площадь в упаковках", quantity * v("package"), "м²")
+            if v("underlay") > 0 {
+                let underlay = v("area") * 1.05
+                add("Подложка с нахлёстом", underlay, "м²"); add("Рулоны подложки", ceil(underlay / v("underlay") - 1e-9), "шт.")
+            }
+            if v("perimeter") > 0 {
+                let run = max(0, v("perimeter") - v("doors")) * 1.05
+                add("Плинтус с запасом", run, "м"); add("Плинтус, планки 2,5 м", ceil(run / 2.5 - 1e-9), "шт.")
+            }
+            formula = "Упаковки = площадь × запас / площадь упаковки, вверх. Подложка = площадь × 1,05. Плинтус = (периметр − двери) × 1,05 / 2,5 м, вверх"
+        case .skirting:
+            let run = v("perimeter") - v("doors")
+            guard run > 0 else { throw CalculationFailure(message: "Двери должны быть уже периметра комнаты.") }
+            let length = run * factor
+            quantity = ceil(length / v("plank") - 1e-9)
+            work = run
+            add("Длина плинтуса", run, "м"); add("Длина с запасом", length, "м"); add("Планки к покупке", quantity, "шт.")
+            if v("corners") > 0 { add("Углы", v("corners"), "шт.") }
+            if quantity > 1 { add("Соединители ≈", max(0, quantity - 1), "шт.") }
+            formula = "Длина = (периметр − двери) × запас. Планки = длина / длина планки, вверх. Соединители ≈ планки − 1"
+        case .waterproofing:
+            let area = v("area") + v("perimeter") * v("upturn") + v("shower")
+            let mass = area * v("coats") * v("consumption") * factor
+            quantity = ceil(mass / v("package") - 1e-9)
+            work = area
+            add("Площадь обмазки", area, "м²"); add("Мастика с запасом", mass, "кг"); add("Вёдра к покупке", quantity, "шт.")
+            add("Гидроизоляционная лента", v("perimeter") * factor, "м")
+            formula = "Площадь = пол + периметр × заход + душевая зона. Мастика = площадь × слои × расход × запас. Лента = периметр × запас"
+        case .selfLeveling:
+            let mass = v("area") * v("thickness") * v("consumption") * factor
+            quantity = ceil(mass / v("package") - 1e-9)
+            work = v("area")
+            add("Площадь пола", v("area"), "м²"); add("Смесь с запасом", mass, "кг"); add("Мешки к покупке", quantity, "шт.")
+            formula = "Масса = площадь × толщина в мм × расход × запас. Мешки = масса / масса мешка, вверх"
+        case .slopes:
+            let run = (2 * v("height") + v("width")) * v("count")
+            let area = run * v("depth") / 1000
+            quantity = ceil(area * factor / 4.5 - 1e-9)
+            work = run
+            add("Длина откосов", run, "м"); add("Площадь откосов", area, "м²"); add("Сэндвич‑панели 3 × 1,5 м", quantity, "шт.")
+            add("Стартовый профиль, 3 м", ceil(run * factor / 3 - 1e-9), "шт."); add("F‑профиль, 3 м", ceil(run * factor / 3 - 1e-9), "шт.")
+            formula = "Длина = (2 × высота + ширина) × окна. Панели = длина × глубина × запас / 4,5 м², вверх. Профили = длина × запас / 3 м, вверх"
+        case .electricPoints:
+            let points = v("sockets") + v("switches") + v("lights")
+            guard points > 0 else { throw CalculationFailure(message: "Укажите хотя бы одну розетку, выключатель или светильник.") }
+            let cable = points * v("cable") * factor
+            quantity = cable
+            work = points
+            add("Электроточек", points, "шт."); add("Кабель с запасом", cable, "м")
+            add("Подрозетники", v("sockets") + v("switches"), "шт."); add("Механизмы (розетки и выключатели)", v("sockets") + v("switches"), "шт.")
+            formula = "Точки = розетки + выключатели + светильники. Кабель = точки × кабеля на точку × запас. Подрозетники и механизмы = розетки + выключатели"
+        case .primer:
+            let liters = v("area") * v("coats") * v("consumption") * factor
+            quantity = ceil(liters / v("package") - 1e-9)
+            work = v("area") * v("coats")
+            add("Площадь грунтования", v("area"), "м²"); add("Грунт с запасом", liters, "л"); add("Канистры к покупке", quantity, "шт.")
+            formula = "Литры = площадь × слои × расход × запас. Канистры = литры / объём канистры, вверх"
         }
         let cost = numbers["price"].map { $0 * quantity }
-        guard lines.allSatisfy({ $0.value.isFinite && $0.value < 1e15 }), cost == nil || (cost!.isFinite && cost! < 1e15) else {
+        let labor = numbers["labor"].map { $0 * work }
+        guard lines.allSatisfy({ $0.value.isFinite && $0.value < 1e15 }), cost == nil || (cost!.isFinite && cost! < 1e15),
+              labor == nil || (labor!.isFinite && labor! < 1e15) else {
             throw CalculationFailure(message: "Получились слишком большие значения. Проверьте размеры и единицы измерения.")
         }
-        return CalculationResult(lines: lines, formula: formula, cost: cost)
+        return CalculationResult(lines: lines, formula: formula, cost: cost, labor: labor, workQuantity: work, workUnit: kind.laborUnit.replacingOccurrences(of: "₽/", with: ""))
     }
 }
 
@@ -348,8 +534,11 @@ struct SavedCalculation: Codable, Identifiable {
         }
         if let measurementNote { parts += ["", measurementNote] }
         parts += ["", "РЕЗУЛЬТАТ"] + result.lines.map { "\($0.label): \($0.formatted)" }
-        if let cost = result.cost { parts.append("Материалы: \(CalculationEngine.format(cost)) ₽") }
-        parts += ["", "Стоимость только материалов по введённой цене, без работ и доставки.", kind.note, "Оценка количества материалов, не проектный расчёт несущих конструкций.", "", "—", "Посчитано в приложении «СметаПро»"]
+        if let cost = result.cost { parts.append("Материалы: \(CalculationEngine.money(cost))") }
+        if let labor = result.labor { parts.append("Работа: \(CalculationEngine.money(labor))") }
+        if result.labor != nil, let total = result.total { parts.append("Итого с работой: \(CalculationEngine.money(total))") }
+        let priced = result.labor == nil ? "Стоимость только материалов по введённой цене, без работ и доставки." : "Стоимость материалов и работ по введённым ценам, без доставки."
+        parts += ["", priced, kind.note, "Оценка количества материалов, не проектный расчёт несущих конструкций.", "", "—", "Посчитано в приложении «СметаПро»"]
         return parts.joined(separator: "\n")
     }
 }
@@ -371,6 +560,31 @@ extension CalculationKind {
         case .drywall: return ["Листы с запасом", "Саморезы"]
         case .insulation: return ["Упаковки к покупке"]
         case .fence: return ["Листы профнастила", "Столбы", "Лаги (профтруба)", "Бетон для столбов"]
+        case .wallpaper: return ["Рулоны к покупке"]
+        case .laminate: return ["Упаковки к покупке", "Рулоны подложки", "Плинтус, планки 2,5 м"]
+        case .skirting: return ["Планки к покупке", "Углы", "Соединители ≈"]
+        case .waterproofing: return ["Вёдра к покупке", "Гидроизоляционная лента"]
+        case .selfLeveling: return ["Мешки к покупке"]
+        case .slopes: return ["Сэндвич‑панели 3 × 1,5 м", "Стартовый профиль, 3 м", "F‑профиль, 3 м"]
+        case .electricPoints: return ["Кабель с запасом", "Подрозетники", "Механизмы (розетки и выключатели)"]
+        case .primer: return ["Канистры к покупке"]
+        }
+    }
+}
+
+extension CalculationKind {
+    /// Строка результата, к которой относится «Цена материала» (за рулон, упаковку, планку…): для закупки.
+    var pricedLabel: String? {
+        switch self {
+        case .wallpaper: return "Рулоны к покупке"
+        case .laminate: return "Упаковки к покупке"
+        case .skirting: return "Планки к покупке"
+        case .waterproofing: return "Вёдра к покупке"
+        case .selfLeveling: return "Мешки к покупке"
+        case .slopes: return "Сэндвич‑панели 3 × 1,5 м"
+        case .electricPoints: return "Кабель с запасом"
+        case .primer: return "Канистры к покупке"
+        case .slab, .strip, .piles, .concreteMix, .rebar, .masonry, .drywall, .roof, .insulation, .screed, .plaster, .paint, .tiles, .fence: return nil
         }
     }
 }

@@ -34,6 +34,8 @@ struct TenderBid: Codable, Identifiable, Hashable {
     var at: String
     var rating: TenderRating?
     var contractorUrl: String?
+    /// Специальности, которые подрядчик отметил на странице тендера (коды Trade); у старых предложений нет.
+    var trades: [String]?
 }
 
 struct Tender: Codable, Identifiable, Hashable {
@@ -54,13 +56,44 @@ struct Tender: Codable, Identifiable, Hashable {
         return known.reduce(0) { $0 + ($1.market ?? 0) * $1.quantity }
     }
     var winnerBid: TenderBid? { bids.first { $0.id == winner } }
-    /// Медиана предложений по строке — «обычная цена» среди подрядчиков.
-    func medianPrice(_ line: Int) -> Double? {
-        let p = bids.compactMap { $0.prices.indices.contains(line) ? $0.prices[line] : nil }.sorted()
+
+    /// Цена подрядчика по строке. Сервер хранит цены по порядку строк тендера, поэтому читаем по позиции строки
+    /// (`position` — индекс в `lines`), а не по её номеру `i`: у старых тендеров номера могли идти с пропусками.
+    func price(_ bid: TenderBid, at position: Int) -> Double? {
+        guard bid.prices.indices.contains(position) else { return nil }
+        return bid.prices[position]
+    }
+
+    /// Медиана предложений по строке (позиция в `lines`) — «обычная цена» среди подрядчиков.
+    func medianPrice(at position: Int) -> Double? {
+        let p = bids.compactMap { price($0, at: position) }.sorted()
         guard !p.isEmpty else { return nil }
         return p.count % 2 == 1 ? p[p.count / 2] : (p[p.count / 2 - 1] + p[p.count / 2]) / 2
     }
 }
+
+/// Подрядчик из каталога «Проверено замерами»: сам согласился на показ, рейтинг — по замерам приёмки, не по отзывам.
+struct VerifiedContractor: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var company: String?
+    var phone: String
+    var trades: [String]?
+    var rating: TenderRating
+    var contractorUrl: String?
+    var listedAt: String?
+}
+
+/// Новый тендер: сколько строк ушло из скольких (больше 80 сервер не берёт).
+struct TenderCreation {
+    var id: String
+    var tender: Tender?
+    var sent: Int
+    var total: Int
+}
+
+/// Чтение одного тендера: найден, нет на сервере (удалён, другое устройство) или нет связи.
+enum TenderLoadResult { case found, missing, failed }
 
 struct TenderLineDraft {
     var name: String
@@ -71,68 +104,151 @@ struct TenderLineDraft {
 
 @MainActor final class TenderCenter: ObservableObject {
     static let shared = TenderCenter()
+    /// Больше строк сервер в тендер не берёт.
+    static let maxLines = 80
     @Published private(set) var tenders: [Tender] = []
+    /// Ошибка последнего действия на экране тендера (выбор, итог приёмки, обновление). Успешное обновление её снимает.
     @Published var error: String?
+    /// Каталог «Проверено замерами» за этот запуск: город|специальность → подрядчики.
+    private var directoryCache: [String: [VerifiedContractor]] = [:]
 
-    private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> Data {
+    private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil, query: [URLQueryItem] = []) async throws -> Data {
         guard let base = AIServerConfig.marketURL else { throw TenderError.text("Нет связи с сервером.") }
         var r = AIServerConfig.request(base, path, method: method, timeout: 30)
+        if !query.isEmpty, let url = r.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            parts.queryItems = query
+            r.url = parts.url
+        }
         if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let (data, response) = try await URLSession.shared.data(for: r)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw TenderError.text(AIErrorText.server(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, fallback: "Сервер не ответил."))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            let message = AIErrorText.server(data, status: status, fallback: "Сервер не ответил.")
+            throw status == 404 ? TenderError.notFound(message) : TenderError.text(message)
         }
         return data
     }
 
-    func refresh() async {
-        guard let data = try? await request("v1/tenders") else { return }
-        struct List: Decodable { var tenders: [Tender] }
-        if let list = try? JSONDecoder().decode(List.self, from: data) { tenders = list.tenders }
-    }
-
-    /// Новый тендер; объект, в котором работает человек, запоминается — для приёмки и рейтинга.
-    func create(title: String, about: String, city: String, lines: [TenderLineDraft], object: UUID?) async -> Tender? {
-        let body: [String: Any] = ["title": title, "about": about, "city": city,
-                                   "lines": lines.prefix(80).map { l -> [String: Any] in
-                                       var d: [String: Any] = ["name": l.name, "unit": l.unit, "quantity": (l.quantity * 100).rounded() / 100]
-                                       if let m = l.market, m > 0 { d["market"] = m }
-                                       return d
-                                   }]
+    /// Мои тендеры. Успех снимает старую ошибку (она не висит под каждой кнопкой тендера).
+    @discardableResult
+    func refresh() async -> Bool {
         do {
-            let data = try await request("v1/tenders", method: "POST", body: body)
-            guard let id = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["id"] as? String else { return nil }
-            if let object { UserDefaults.standard.set(object.uuidString, forKey: "tenderObject.\(id)") }
-            await refresh()
+            let data = try await request("v1/tenders")
+            struct List: Decodable { var tenders: [Tender] }
+            let list = try JSONDecoder().decode(List.self, from: data)
+            // Тендер, открытый по одному (старше 30 последних), не пропадает из памяти при обновлении списка.
+            let extra = tenders.filter { old in !list.tenders.contains { $0.id == old.id } && loadedSingly.contains(old.id) }
+            tenders = list.tenders + extra
             error = nil
-            return tenders.first { $0.id == id }
+            return true
         } catch {
-            self.error = error.localizedDescription
-            return nil
+            return false
         }
     }
 
+    /// Тендеры, прочитанные по одному (`load`), — их нет в коротком списке последних.
+    private var loadedSingly: Set<String> = []
+
+    /// Один тендер с сервера: для экрана тендера — один короткий запрос вместо всего списка.
+    func load(_ id: String) async -> TenderLoadResult {
+        do {
+            let data = try await request("v1/tenders/\(id)")
+            let tender = try JSONDecoder().decode(Tender.self, from: data)
+            if let index = tenders.firstIndex(where: { $0.id == id }) { tenders[index] = tender } else { tenders.insert(tender, at: 0) }
+            loadedSingly.insert(id)
+            error = nil
+            return .found
+        } catch TenderError.notFound(_) {
+            tenders.removeAll { $0.id == id }
+            return .missing
+        } catch {
+            self.error = error.localizedDescription
+            return .failed
+        }
+    }
+
+    /// Строки, которые уйдут в тендер: объём округлён до сотых, нулевые и безымянные — прочь (иначе сервер их отбросит).
+    static func sendable(_ lines: [TenderLineDraft]) -> [TenderLineDraft] {
+        lines.compactMap { line in
+            var l = line
+            l.name = l.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            l.quantity = l.quantity.isFinite ? (l.quantity * 100).rounded() / 100 : 0
+            return l.quantity > 0 && !l.name.isEmpty ? l : nil
+        }
+    }
+
+    /// Новый тендер; объект, в котором работает человек, запоминается — для приёмки и рейтинга. Ошибка — у вызывающего,
+    /// а не общая: неудачный запуск не красит красным другие экраны.
+    /// `city` — город объекта (без адреса); nil — не выбран: подрядчики видят тендер без города.
+    func create(title: String, about: String, city: String?, lines: [TenderLineDraft], object: UUID?) async throws -> TenderCreation {
+        let ready = Self.sendable(lines)
+        guard !ready.isEmpty else { throw TenderError.text("В смете нет строк с объёмами.") }
+        let sent = Array(ready.prefix(Self.maxLines))
+        let body: [String: Any] = ["title": title, "about": about, "city": city ?? "",
+                                   "lines": sent.map { l -> [String: Any] in
+                                       var d: [String: Any] = ["name": l.name, "unit": l.unit, "quantity": l.quantity]
+                                       if let m = l.market, m > 0, m.isFinite { d["market"] = m }
+                                       return d
+                                   }]
+        let data = try await request("v1/tenders", method: "POST", body: body)
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        guard let id = json?["id"] as? String else { throw TenderError.text("Сервер не ответил.") }
+        if let object { UserDefaults.standard.set(object.uuidString, forKey: "tenderObject.\(id)") }
+        if ready.count > sent.count { UserDefaults.standard.set(ready.count, forKey: "tenderReceived.\(id)") }
+        await refresh()
+        return TenderCreation(id: id, tender: tenders.first { $0.id == id }, sent: sent.count, total: ready.count)
+    }
+
+    /// Сколько строк было в смете, если в тендер ушли не все (nil — ушли все).
+    func linesInEstimate(of tender: Tender) -> Int? {
+        let total = UserDefaults.standard.integer(forKey: "tenderReceived.\(tender.id)")
+        return total > tender.lines.count ? total : nil
+    }
+
     func choose(_ tender: Tender, bid: TenderBid) async -> Bool {
+        error = nil
         do {
             _ = try await request("v1/tenders/\(tender.id)/choose", method: "POST", body: ["bidId": bid.id])
-            await refresh()
+            _ = await load(tender.id)
             return true
         } catch { self.error = error.localizedDescription; return false }
     }
 
     func review(_ tender: Tender, checks: Int, ok: Int, defects: Int) async -> TenderRating? {
+        error = nil
         do {
             let data = try await request("v1/tenders/\(tender.id)/review", method: "POST", body: ["checks": checks, "ok": ok, "defects": defects])
             struct Answer: Decodable { var rating: TenderRating? }
-            await refresh()
+            _ = await load(tender.id)
             return try? JSONDecoder().decode(Answer.self, from: data).rating
         } catch { self.error = error.localizedDescription; return nil }
     }
 
     func object(of tender: Tender) -> UUID? { UserDefaults.standard.string(forKey: "tenderObject.\(tender.id)").flatMap(UUID.init(uuidString:)) }
+
+    /// Каталог «Проверено замерами»: подрядчики города, которые сами согласились на показ и прошли приёмку по замерам.
+    /// `trade` — код Trade («electrician»), nil — все. Нет связи — пусто (секция просто не показывается).
+    func directory(city: String, trade: String? = nil) async -> [VerifiedContractor] {
+        let place = city.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !place.isEmpty else { return [] }
+        let key = place.lowercased() + "|" + (trade ?? "")
+        if let cached = directoryCache[key] { return cached }
+        var query = [URLQueryItem(name: "city", value: place)]
+        if let trade, !trade.isEmpty { query.append(URLQueryItem(name: "trade", value: trade)) }
+        struct Answer: Decodable { var contractors: [VerifiedContractor] }
+        guard let data = try? await request("v1/contractors", query: query),
+              let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return [] }
+        directoryCache[key] = answer.contractors
+        return answer.contractors
+    }
 }
 
 enum TenderError: LocalizedError {
     case text(String)
-    var errorDescription: String? { if case .text(let t) = self { return t }; return nil }
+    case notFound(String)
+    var errorDescription: String? {
+        switch self {
+        case .text(let t), .notFound(let t): return t
+        }
+    }
 }

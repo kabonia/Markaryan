@@ -71,15 +71,21 @@ enum DrawingsPDF {
 
         // Same numbering as the AI uses (clockwise from the entrance); each wall runs left to right as seen from inside.
         let walls = PlanWalls.numbered(plan).map { side -> PlanSegment in var wall = side.segment; wall.start = side.start; wall.end = side.end; return wall }
-        let doors = plan.doors, windows = plan.windows
+        // Марки проёмов: одинаковые изделия (тип и размер) — одна марка, их число — в «Кол.»; на плане — те же марки.
+        let schedule = Self.openingSchedule(plan)
         let roomName = plan.name
+        // Детали помещения (короба, ниши, балки, ступени, арки…): марки Э1, Э2… на обмерном плане и ведомость деталей —
+        // под ведомостью проёмов, если помещается до штампа, иначе отдельным листом.
+        let detailRows = Self.featureRows(plan)
+        let detailsY = field.minY + mm(20) + mm(6) + mm(9) + mm(6) * CGFloat(min(Self.openingRows(schedule).count, 38)) + mm(10)
+        let detailsFit = detailsY + mm(15) + mm(6) * CGFloat(detailRows.count) <= stamp.minY - mm(4)
 
         var sheets: [Sheet] = []
         sheets.append(Sheet(title: "Общие данные", usesScale: false) { _ in })   // drawn later (needs the sheet list)
         sheets.append(Sheet(title: "Обмерный план. Существующее положение", usesScale: true) { cg in
             Self.drawAxes(cg, plan: plan, t: t)
             Self.drawWalls(cg, plan: plan, t: t, hatch: true)
-            Self.drawOpeningMarks(cg, plan: plan, t: t)
+            Self.drawOpeningMarks(cg, plan: plan, t: t, schedule: schedule)
             Self.drawWallNumbers(cg, walls: walls, plan: plan, t: t)
             Self.drawDimensionChains(cg, plan: plan, t: t)
             Self.drawInnerDimensions(cg, plan: plan, t: t)
@@ -87,9 +93,18 @@ enum DrawingsPDF {
             Self.drawMeasuredMarks(cg, plan: plan, t: t, name: roomName, level: true)
             Self.drawNorthArrow(cg, at: CGPoint(x: sideX + mm(84), y: field.minY + mm(4)))
             Self.drawTable(cg, at: CGPoint(x: sideX, y: field.minY + mm(20)), title: "Ведомость проёмов",
-                           columns: [("Марка", 14), ("Тип", 26), ("Размер, мм", 26), ("Кол.", 12)],
-                           rows: Self.openingRows(doors: doors, windows: windows))
+                           columns: [("Марка", 14), ("Тип", 46), ("Размер, мм", 22), ("Кол.", 10)],
+                           rows: Self.openingRows(schedule))
+            if !detailRows.isEmpty {
+                Self.drawFeatureMarks(cg, plan: plan, t: t)
+                if detailsFit { Self.drawFeatureTable(cg, at: CGPoint(x: sideX, y: detailsY), rows: detailRows) }
+            }
         })
+        if !detailRows.isEmpty && !detailsFit {
+            sheets.append(Sheet(title: "Ведомость деталей помещения", usesScale: false) { cg in
+                Self.drawFeatureTable(cg, at: CGPoint(x: frame.minX + mm(15), y: frame.minY + mm(28)), rows: detailRows)
+            })
+        }
         if let proposal, !proposal.furniture.isEmpty {
             sheets.append(Sheet(title: room.furniturePlanTitle, usesScale: true) { cg in
                 Self.drawWalls(cg, plan: plan, t: t, hatch: false)
@@ -187,9 +202,22 @@ enum DrawingsPDF {
                 Self.drawElevations(cg, plan: plan, walls: walls, tiles: wallTiles, in: CGRect(x: frame.minX + mm(15), y: frame.minY + mm(28), width: frame.width - mm(30), height: frame.height - mm(28) - mm(62)))
             })
         }
+        // Спецификация окон и дверей — когда у проёмов выбран тип: под ведомостью отделки, если хватает места до штампа,
+        // иначе отдельным листом.
+        let finishOrigin = CGPoint(x: frame.minX + mm(15), y: frame.minY + mm(28))
+        let specRows = Self.specificationRows(schedule)
+        let materialsCount = proposal?.materials.count ?? 0
+        let specY = finishOrigin.y + mm(50) + (materialsCount > 0 ? mm(15) + mm(6) * CGFloat(min(materialsCount, 38)) + mm(10) : 0)
+        let specFits = specY + Self.specificationHeight(rows: specRows.count) <= stamp.minY - mm(4)
         sheets.append(Sheet(title: "Ведомость отделки помещений", usesScale: false) { cg in
-            Self.drawFinishSchedule(cg, origin: CGPoint(x: frame.minX + mm(15), y: frame.minY + mm(28)), plan: plan, proposal: proposal)
+            Self.drawFinishSchedule(cg, origin: finishOrigin, plan: plan, proposal: proposal)
+            if !specRows.isEmpty && specFits { Self.drawSpecification(cg, at: CGPoint(x: finishOrigin.x, y: specY), rows: specRows) }
         })
+        if !specRows.isEmpty && !specFits {
+            sheets.append(Sheet(title: "Спецификация окон и дверей", usesScale: false) { cg in
+                Self.drawSpecification(cg, at: finishOrigin, rows: specRows)
+            })
+        }
 
         let titles = sheets.map(\.title)
         let renderer = UIGraphicsPDFRenderer(bounds: sheet, format: format)
@@ -448,36 +476,87 @@ enum DrawingsPDF {
                     line(cg, [t.p(gap.innerStart + shift), t.p(gap.innerEnd + shift)], k == 0 || k == 1 ? s2 : s3)
                 }
             } else if opening.kind == .door, doors.map({ $0.contains(opening.id) }) ?? true {
-                // Leaf opens into the room (same rule as the plan screen and the 3D model), hinged at the start of the door.
-                let hinge = gap.innerStart.distance(to: opening.start) <= gap.innerEnd.distance(to: opening.start) ? gap.innerStart : gap.innerEnd
-                let latch = hinge == gap.innerStart ? gap.innerEnd : gap.innerStart
-                let a = t.p(hinge), c = t.p(latch)
-                let leaf = t.p(hinge + gap.outward * -hinge.distance(to: latch))
-                line(cg, [a, leaf], s2)
-                let radius = hypot(c.x - a.x, c.y - a.y)
-                let start = atan2(c.y - a.y, c.x - a.x), finish = atan2(leaf.y - a.y, leaf.x - a.x)
-                var sweep = finish - start
-                if sweep > .pi { sweep -= 2 * .pi } else if sweep < -.pi { sweep += 2 * .pi }
-                line(cg, (0...24).map { step in
-                    let angle = start + sweep * CGFloat(step) / 24
-                    return CGPoint(x: a.x + cos(angle) * radius, y: a.y + sin(angle) * radius)
-                }, s3)
+                // Тот же знак, что на экране и в студии (`DoorGlyph`): распашная — створка и дуга (в комнату или наружу),
+                // раздвижная — полотно вдоль стены и стрелка, пенал — полотно в стене штрихом.
+                for part in DoorGlyph.parts(gap) {
+                    let points = part.points.map { t.p($0) }
+                    switch part.stroke {
+                    case .leaf, .slide: line(cg, points, s2)
+                    case .heavyLeaf: line(cg, points, s1)
+                    case .swing, .arrow: line(cg, points, s3)
+                    case .pocket: line(cg, points, s3, dash: [mm(1.5), mm(1)])
+                    }
+                }
             }
         }
     }
 
-    private static func openingRows(doors: [PlanSegment], windows: [PlanSegment]) -> [[String]] {
-        var rows: [[String]] = []
-        for (index, door) in doors.enumerated() {
-            rows.append(["Д\(index + 1)", door.kind == .door ? "Дверной блок" : "Проём", "\(Int((door.length * 1000).rounded()))×\(Int((min(door.height, 2.3) * 1000).rounded()))", "1"])
-        }
-        for (index, window) in windows.enumerated() {
-            rows.append(["ОК\(index + 1)", "Оконный блок", "\(Int((window.length * 1000).rounded()))×\(Int((window.height * 1000).rounded()))", "1"])
-        }
-        return rows.isEmpty ? [["—", "Проёмы не выявлены", "", ""]] : rows
+    // MARK: Opening schedule (ведомость проёмов и спецификация окон и дверей)
+
+    /// Одна марка ведомости: одинаковые изделия (вид, тип, размер до 10 мм, комплектация и цвет — весь выбранный тип
+    /// окна или двери) — одна строка, их число — «Кол.».
+    struct OpeningGroup {
+        let prefix: String
+        let mark: String
+        let type: String
+        let width: Int
+        let height: Int
+        var ids: [UUID]
+        let sample: PlanSegment
+        var size: String { "\(width)×\(height)" }
     }
 
-    private static func drawOpeningMarks(_ cg: CGContext, plan: FloorPlan, t: Transform) {
+    /// Марки: ОК — окна, Д — двери, ДВх — входные, ДБ — балконные, П — проёмы без двери; номера — по каждой букве.
+    static func openingSchedule(_ plan: FloorPlan) -> [OpeningGroup] {
+        var groups: [OpeningGroup] = []
+        var counters: [String: Int] = [:]
+        for segment in plan.doors + plan.windows {
+            let prefix = OpeningLabels.markPrefix(segment)
+            let type = OpeningLabels.scheduleType(segment)
+            let width = Int((segment.length * 100).rounded()) * 10, height = Int((segment.height * 100).rounded()) * 10
+            // Белое окно и «Антрацит» того же размера, двери с доборами и без — разные марки: спецификация печатает
+            // комплектацию и цвет образца марки на всё её «Кол.».
+            func same(_ group: OpeningGroup) -> Bool {
+                guard group.prefix == prefix, group.type == type, group.width == width, group.height == height else { return false }
+                guard group.sample.window == segment.window, group.sample.door == segment.door else { return false }
+                return group.sample.isFloorWindow == segment.isFloorWindow
+            }
+            if let index = groups.firstIndex(where: same) {
+                groups[index].ids.append(segment.id)
+            } else {
+                let number = (counters[prefix] ?? 0) + 1
+                counters[prefix] = number
+                groups.append(OpeningGroup(prefix: prefix, mark: "\(prefix)‑\(number)", type: type, width: width, height: height, ids: [segment.id], sample: segment))
+            }
+        }
+        return groups
+    }
+
+    private static func openingRows(_ groups: [OpeningGroup]) -> [[String]] {
+        groups.isEmpty ? [["—", "Проёмы не выявлены", "", ""]] : groups.map { [$0.mark, $0.type, $0.size, "\($0.ids.count)"] }
+    }
+
+    /// Строки спецификации — только когда хотя бы у одного проёма выбран тип (иначе хватает ведомости проёмов).
+    static func specificationRows(_ groups: [OpeningGroup]) -> [[String]] {
+        guard groups.contains(where: { $0.sample.window != nil || $0.sample.door != nil }) else { return [] }
+        return groups.map { group in
+            [group.mark, OpeningLabels.product(group.sample), group.size, OpeningLabels.kit(group.sample), OpeningLabels.color(group.sample), "\(group.ids.count)"]
+        }
+    }
+
+    private static func specificationHeight(rows: Int) -> CGFloat {
+        rows == 0 ? 0 : mm(6) + mm(9) + mm(6) * CGFloat(min(rows, 38)) + mm(10)
+    }
+
+    private static func drawSpecification(_ cg: CGContext, at origin: CGPoint, rows: [[String]]) {
+        drawTable(cg, at: origin, title: "Спецификация окон и дверей",
+                  columns: [("Марка", 16), ("Изделие", 96), ("Размер, мм", 22), ("Комплектация (на 1 шт.)", 112), ("Цвет", 36), ("Кол.", 12)],
+                  rows: rows)
+        let y = origin.y + mm(6) + mm(9) + mm(6) * CGFloat(min(rows.count, 38)) + mm(3)
+        text("Размеры по скану ±3 см. Изделия заказывать после контрольного замера.", at: CGPoint(x: origin.x, y: y), font: font(7.5))
+    }
+
+    private static func drawOpeningMarks(_ cg: CGContext, plan: FloorPlan, t: Transform, schedule: [OpeningGroup]) {
         let center = PlanPoint(x: (plan.bounds.minX + plan.bounds.maxX) / 2, y: (plan.bounds.minY + plan.bounds.maxY) / 2)
         // A column, its size or its ties at the usual place: the mark slides along its opening, clear of them.
         let taken = measuredTaken(plan, t: t)
@@ -503,8 +582,11 @@ enum DrawingsPDF {
             }
             text(label, at: t.p(spot), font: markFont, centered: true)
         }
-        for (index, door) in plan.doors.enumerated() { mark("Д\(index + 1)", door) }
-        for (index, window) in plan.windows.enumerated() { mark("ОК\(index + 1)", window) }
+        for group in schedule {
+            for id in group.ids {
+                if let segment = plan.segments.first(where: { $0.id == id }) { mark(group.mark, segment) }
+            }
+        }
     }
 
     private static func drawWallNumbers(_ cg: CGContext, walls: [PlanSegment], plan: FloorPlan, t: Transform) {
@@ -512,10 +594,13 @@ enum DrawingsPDF {
         let center = PlanPoint(x: (plan.bounds.minX + plan.bounds.maxX) / 2, y: (plan.bounds.minY + plan.bounds.maxY) / 2)
         // A pilaster or a column by the middle of a wall: the number slides along the wall, clear of it, its size and ties.
         let taken = measuredTaken(plan, t: t)
+        // Стороны перегородки — номер у своей стороны (у стен по контуру — к середине комнаты, как раньше).
+        let sides = plan.partitions.isEmpty ? [] : PlanWalls.numbered(plan)
         for (index, wall) in walls.enumerated() where wall.length > 0.4 {
             let mid = PlanPoint(x: (wall.start.x + wall.end.x) / 2, y: (wall.start.y + wall.end.y) / 2)
             let dx = center.x - mid.x, dy = center.y - mid.y, length = max(0.001, hypot(dx, dy))
             var spot = PlanPoint(x: mid.x + dx / length * 0.28, y: mid.y + dy / length * 0.28)
+            if index < sides.count, sides[index].isPartition { spot = mid + sides[index].normal * 0.28 }
             let r = mm(2.4)
             let box = CGSize(width: r * 2.6 + mm(1), height: r * 1.6 + mm(1))
             func blocked(_ point: PlanPoint) -> Bool {
@@ -622,7 +707,10 @@ enum DrawingsPDF {
         let midY = (b.minY + b.maxY) / 2, midX = (b.minX + b.maxX) / 2
         func horizontal(_ s: PlanSegment) -> Bool { abs(s.end.y - s.start.y) < 0.15 * max(0.01, s.length) }
         func vertical(_ s: PlanSegment) -> Bool { abs(s.end.x - s.start.x) < 0.15 * max(0.01, s.length) }
-        let openings = plan.doors + plan.windows
+        // Перегородки внутри комнаты и проёмы в них — не на наружных цепочках (их привязки — внутренние размеры).
+        let innerOpenings = Set(plan.partitionOpenings.map(\.id))
+        let openings = (plan.doors + plan.windows).filter { !innerOpenings.contains($0.id) }
+        let outerWalls = plan.outlineWalls
 
         func chain(_ values: [Double], side: Int, level: Int) {
             let coords = merged(values)
@@ -649,16 +737,16 @@ enum DrawingsPDF {
         }
 
         if !onlyOverall {
-            let topWalls = plan.walls.filter { horizontal($0) && ($0.start.y + $0.end.y) / 2 < midY }
-            let bottomWalls = plan.walls.filter { horizontal($0) && ($0.start.y + $0.end.y) / 2 >= midY }
-            let leftWalls = plan.walls.filter { vertical($0) && ($0.start.x + $0.end.x) / 2 < midX }
-            let rightWalls = plan.walls.filter { vertical($0) && ($0.start.x + $0.end.x) / 2 >= midX }
+            let topWalls = outerWalls.filter { horizontal($0) && ($0.start.y + $0.end.y) / 2 < midY }
+            let bottomWalls = outerWalls.filter { horizontal($0) && ($0.start.y + $0.end.y) / 2 >= midY }
+            let leftWalls = outerWalls.filter { vertical($0) && ($0.start.x + $0.end.x) / 2 < midX }
+            let rightWalls = outerWalls.filter { vertical($0) && ($0.start.x + $0.end.x) / 2 >= midX }
             let topOpenings = openings.filter { horizontal($0) && ($0.start.y + $0.end.y) / 2 < midY }
             let bottomOpenings = openings.filter { horizontal($0) && ($0.start.y + $0.end.y) / 2 >= midY }
             let leftOpenings = openings.filter { vertical($0) && ($0.start.x + $0.end.x) / 2 < midX }
             let rightOpenings = openings.filter { vertical($0) && ($0.start.x + $0.end.x) / 2 >= midX }
-            let allXs = plan.walls.flatMap { [$0.start.x, $0.end.x] }
-            let allYs = plan.walls.flatMap { [$0.start.y, $0.end.y] }
+            let allXs = outerWalls.flatMap { [$0.start.x, $0.end.x] }
+            let allYs = outerWalls.flatMap { [$0.start.y, $0.end.y] }
             // Chain 1: piers and openings
             chain(topWalls.flatMap { [$0.start.x, $0.end.x] } + topOpenings.flatMap { [$0.start.x, $0.end.x] }, side: 0, level: 0)
             chain(bottomWalls.flatMap { [$0.start.x, $0.end.x] } + bottomOpenings.flatMap { [$0.start.x, $0.end.x] }, side: 1, level: 0)
@@ -1320,7 +1408,7 @@ enum DrawingsPDF {
                 drawDimensionChains(cg, plan: plan, t: t, onlyOverall: true)
             } else {
                 drawWalls(cg, plan: plan, t: t, hatch: true)
-                drawOpeningMarks(cg, plan: plan, t: t)
+                drawOpeningMarks(cg, plan: plan, t: t, schedule: openingSchedule(plan))
                 drawDimensionChains(cg, plan: plan, t: t)
                 drawInnerDimensions(cg, plan: plan, t: t)
                 drawColumnSizes(cg, plan: plan, t: t)
@@ -1667,6 +1755,110 @@ enum DrawingsPDF {
         cg.setLineWidth(s1); cg.stroke(CGRect(x: origin.x, y: origin.y + mm(6), width: width, height: y - origin.y - mm(6)))
     }
 
+    // MARK: Детали помещения
+
+    /// Ведомость деталей помещения: марка Э1…, название, стена, размер в мм, количество, откуда (лидар, фото, вручную)
+    /// и «?» — проверить по месту (скан не уверен в размере или фото ещё не подтвердили).
+    static func featureRows(_ plan: FloorPlan) -> [[String]] {
+        plan.features.enumerated().map { index, feature in
+            let source: String
+            switch feature.source {
+            case .lidar: source = "лидар"
+            case .photo: source = "фото"
+            case .manual: source = "вручную"
+            }
+            let check = feature.needsCheck || (feature.source == .photo && !feature.confirmed) ? "?" : ""
+            let title = feature.title.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 } ?? feature.kind.title
+            return ["Э\(index + 1)", title, feature.wall.map { "С\($0)" } ?? "—", featureSize(feature), "\(max(1, feature.count))", source, check]
+        }
+    }
+
+    /// Размер детали для ведомости, мм: короб — ширина × глубина × высота, ниша — ширина × высота и глубина,
+    /// балка — длина и сечение, арка — ширина и подъём, погонные — длина и высота профиля, труба — диаметр.
+    static func featureSize(_ f: PlanFeature) -> String {
+        func mmText(_ value: Double?) -> String? {
+            guard let value, value.isFinite, value > 0 else { return nil }
+            return "\(Int((value * 1000).rounded()))"
+        }
+        func joined(_ values: [Double?]) -> String? {
+            let parts = values.compactMap(mmText)
+            return parts.isEmpty ? nil : parts.joined(separator: "×")
+        }
+        var parts: [String?] = []
+        switch f.kind {
+        case .box, .protrusion, .ledge, .radiatorBox, .tileLedge, .pilasterTrim, .radiator, .step, .podium:
+            parts = [joined([f.width, f.depth, f.height])]
+        case .niche:
+            parts = [joined([f.width, f.height]), mmText(f.depth).map { "гл. \($0)" }]
+        case .beam, .crossbar, .ceilingBox:
+            parts = [mmText(f.length ?? f.width).map { "дл. \($0)" }, joined([f.depth, f.height]).map { "сеч. \($0)" }]
+        case .ceilingLevel:
+            parts = [joined([f.width, f.depth]), mmText(f.height).map { "перепад \($0)" }]
+        case .arch:
+            parts = [mmText(f.width).map { "ш. \($0)" }, mmText(f.height).map { "подъём \($0)" }]
+        case .cornice, .skirting, .molding, .curtainRail, .threshold:
+            parts = [mmText(f.length ?? f.width).map { "дл. \($0)" }, mmText(f.height).map { "h \($0)" }]
+        case .rail, .cornerProfile, .panelJoint:
+            parts = [mmText(f.length ?? f.height).map { "дл. \($0)" }]
+        case .pipe, .riser:
+            parts = [mmText(f.width).map { "⌀\($0)" }]
+        case .transom, .windowSill:
+            parts = [joined([f.width, f.kind == .windowSill ? f.depth : f.height])]
+        case .vent, .socket, .lightSwitch, .spotlight, .lamp, .other:
+            parts = [joined([f.width, f.height])]
+        }
+        let text = parts.compactMap { $0 }.joined(separator: ", ")
+        return text.isEmpty ? "—" : text
+    }
+
+    private static func drawFeatureTable(_ cg: CGContext, at origin: CGPoint, rows: [[String]]) {
+        drawTable(cg, at: origin, title: "Ведомость деталей помещения",
+                  columns: [("Марка", 10), ("Наименование", 29), ("Стена", 9), ("Размер, мм", 23), ("Кол.", 7), ("Источник", 11), ("Пров.", 7)],
+                  rows: rows)
+    }
+
+    /// Детали на обмерном плане: короб, выступ, уступ — контур с диагоналями; ниша (за стеной) — штрихом; балка,
+    /// поперечина, короб и перепад потолка (выше секущей плоскости) — штрихпунктиром; ступень и подиум — контуром;
+    /// стояк и труба — кружком; у каждой — марка Э1, Э2… как в ведомости. Погонные (плинтус, карниз) — только в ведомости.
+    private static func drawFeatureMarks(_ cg: CGContext, plan: FloorPlan, t: Transform) {
+        for (index, feature) in plan.features.enumerated() {
+            guard let center = feature.center, let rect = feature.planRect else { continue }
+            let corners = rect.corners.map { t.p($0) }
+            let closed = corners + [corners[0]]
+            let inward = rect.axisY
+            var labelAt: PlanPoint? = center
+            switch feature.kind {
+            case .box, .protrusion, .ledge, .radiatorBox, .tileLedge, .pilasterTrim, .radiator:
+                line(cg, closed, s2)
+                line(cg, [corners[0], corners[2]], s3)
+                line(cg, [corners[1], corners[3]], s3)
+                labelAt = center + inward * (rect.depth / 2 + 0.18)
+            case .niche:
+                line(cg, closed, s3, dash: [mm(1.5), mm(1)])
+                labelAt = center + inward * (rect.depth / 2 + 0.18)
+            case .beam, .crossbar, .ceilingBox, .ceilingLevel:
+                line(cg, closed, s3, dash: [mm(5), mm(1.2), mm(1), mm(1.2)])
+            case .step, .podium:
+                line(cg, closed, s2)
+            case .pipe, .riser:
+                let radius = max(t.len(rect.width / 2), mm(0.8))
+                let c = t.p(center)
+                cg.saveGState()
+                cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s2)
+                cg.strokeEllipse(in: CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2))
+                cg.restoreGState()
+                labelAt = center + inward * (rect.depth / 2 + 0.15)
+            case .arch, .transom:
+                labelAt = center + inward * 0.35
+            default:
+                labelAt = nil
+            }
+            if let labelAt {
+                text("Э\(index + 1)", at: t.p(labelAt), font: font(6.5, bold: true), centered: true)
+            }
+        }
+    }
+
     private static func drawGeneralData(_ cg: CGContext, frame: CGRect, titles: [String], plan: FloorPlan, proposal: DesignProposal?, projectName: String) {
         let x0 = frame.minX + mm(15), y0 = frame.minY + mm(28)
         drawTable(cg, at: CGPoint(x: x0, y: y0), title: "Ведомость рабочих чертежей основного комплекта",
@@ -1688,6 +1880,9 @@ enum DrawingsPDF {
         ]
         if !plan.columns.isEmpty {
             notes.append("8. Колонны и пилоны — несущие конструкции: не демонтировать, не штробить и не ослаблять. Размеры и привязки к стенам — на обмерном плане, уточнить по месту.")
+        }
+        if !plan.features.isEmpty {
+            notes.append("\(notes.count + 1). Детали помещения (короба, выступы, ниши, балки, перепады потолка, ступени, арки, стояки и др.) найдены по сетке LiDAR и фото: марки Э1, Э2… на обмерном плане, размеры — в ведомости деталей. Отмеченные «?» уточнить по месту.")
         }
         var y = y0 + mm(7)
         for note in notes {
@@ -1735,9 +1930,13 @@ enum DrawingsPDF {
             text("— скан видел не все стороны: размер сверить рулеткой", at: CGPoint(x: wallBox.maxX + mm(3), y: y + mm(0.5)), font: font(7.5))
         }
         y += mm(9)
-        text("Д1, ОК1 — марки дверных и оконных проёмов;   С1 — номер стены (см. развёртки)", at: CGPoint(x: notesX, y: y), font: font(7.5))
+        text("Д‑1, ОК‑1, П‑1 — марки дверей, окон и проёмов без двери (ДВх — входные, ДБ — балконные двери);   С1 — номер стены (см. развёртки)", at: CGPoint(x: notesX, y: y), font: font(7.5), maxWidth: mm(170))
         y += mm(6)
         text("1 — номер помещения;   площадь, м² — под чертой", at: CGPoint(x: notesX, y: y), font: font(7.5))
+        if !plan.features.isEmpty {
+            y += mm(6)
+            text("Э1 — деталь помещения (см. ведомость деталей): короб — контур с диагоналями, балка и короб на потолке — штрихпунктиром, ниша — штрихом", at: CGPoint(x: notesX, y: y), font: font(7.5), maxWidth: mm(170))
+        }
         if let proposal {
             y += mm(10)
             text("Концепция интерьера: \(proposal.title) (\(proposal.style))", at: CGPoint(x: notesX, y: y), font: font(8.5, bold: true), maxWidth: mm(170))
@@ -1752,11 +1951,20 @@ enum DrawingsPDF {
         }
         // Columns and pilasters: no ceiling over them, their sides are finished like the walls (they are in
         // `netWallArea`), the skirting goes round them.
-        let doorWidth = plan.doors.reduce(0) { $0 + $1.length }
-        let skirting = max(0, plan.perimeter - doorWidth) + plan.columnsPerimeter
-        var rows: [[String]] = [[plan.name, describe(proposal?.ceiling), area(plan.netFloorArea), describe(proposal?.walls), area(plan.netWallArea), "Плинтус напольный", meters(skirting), "Пол — см. экспликацию полов"]]
+        // Плинтус прерывается у дверей, у проёмов без дверей и под окнами в пол (`skirtingBreaks`).
+        // Детали помещения: боковины коробов — как стены (уже в `netWallArea`), боковины балок и коробов на потолке —
+        // как потолок, плинтус обходит короба и уступы на полу.
+        let details = plan.features.isEmpty ? PlanFeatures.Extras() : plan.featureExtras
+        let skirting = max(0, plan.perimeter - plan.skirtingBreaks) + plan.columnsPerimeter + details.skirting
+        let ceiling = details.isEmpty ? plan.netFloorArea : max(0, plan.netFloorArea + details.floorTaken - details.ceilingTaken + details.ceilingArea)
+        var rows: [[String]] = [[plan.name, describe(proposal?.ceiling), area(ceiling), describe(proposal?.walls), area(plan.netWallArea), "Плинтус напольный", meters(skirting), "Пол — см. экспликацию полов"]]
         if !plan.columns.isEmpty {
             rows.append(["в т. ч. колонны и пилоны", "", "", "Стороны колонн и пилонов — как стены", area(plan.columnsPerimeter * plan.ceilingHeight), "Плинтус вокруг колонн", meters(plan.columnsPerimeter), "\(plan.columns.count) шт., не штробить"])
+        }
+        if !details.isEmpty {
+            let corniceNote = details.cornice > 0.01 ? "потолочный плинтус \(meters(details.cornice)) п.м" : "см. ведомость деталей"
+            rows.append(["в т. ч. детали помещения", "Боковины балок и коробов — как потолок", area(details.ceilingArea), "Боковины коробов, откосы ниш, верх уступов — как стены",
+                         area(details.wallArea), "Плинтус вокруг коробов и уступов", meters(details.skirting), corniceNote])
         }
         // ГОСТ 21.501 form: room | ceiling | area | walls | area | skirting | area | note
         drawTable(cg, at: origin, title: "Ведомость отделки помещений",
@@ -1772,4 +1980,275 @@ enum DrawingsPDF {
 
 private extension String {
     func orDefault(_ fallback: String) -> String { trimmingCharacters(in: .whitespaces).isEmpty ? fallback : self }
+}
+
+// MARK: - Типы окон и дверей: подписи
+
+/// Названия типов окон и дверей — одни для ведомости и спецификации чертежей, презентации, списков и форм.
+/// Строки — русские ключи каталога: на экране `localized: true` (каждый кусок через `.tr`), в чертежах — как есть.
+enum OpeningLabels {
+    // Полные названия — из модели (`title`), чтобы форма, смета и чертежи говорили одно и то же.
+    static func profileName(_ value: WindowProfile) -> String { value.title }
+
+    static func profileShort(_ value: WindowProfile) -> String {
+        switch value {
+        case .pvc: return "ПВХ"
+        case .aluminiumWarm: return "Тёплый алюминий"
+        case .aluminiumCold: return "Холодный алюминий"
+        case .wood: return "Дерево"
+        case .woodAluminium: return "Дерево‑алюминий"
+        case .steel: return "Сталь"
+        }
+    }
+
+    /// Чем профиль хорош и где уместен — одна строка под названием.
+    static func profileNote(_ value: WindowProfile) -> String {
+        switch value {
+        case .pvc: return "Тёплый и недорогой — подходит почти везде"
+        case .aluminiumWarm: return "Узкий прочный профиль: панорамы, витражи, большие створки"
+        case .aluminiumCold: return "Только балконы, лоджии и веранды без отопления"
+        case .wood: return "Экологично и красиво, раз в несколько лет — уход"
+        case .woodAluminium: return "Дерево внутри, алюминий снаружи: служит дольше, дороже"
+        case .steel: return "Тонкие рамы в стиле лофт, тяжёлые и дорогие"
+        }
+    }
+
+    /// «Однокамерный стеклопакет» — два стекла, «двухкамерный» — три (как принято в России).
+    static func glazingName(_ value: WindowGlazing) -> String { value.title }
+
+    static func glazingShort(_ value: WindowGlazing) -> String {
+        switch value {
+        case .single: return "1 стекло"
+        case .double: return "1‑кам."
+        case .doubleEnergy: return "1‑кам. энерго"
+        case .triple: return "2‑кам."
+        }
+    }
+
+    static func glazingNote(_ value: WindowGlazing) -> String {
+        switch value {
+        case .single: return "Одно стекло: холодное остекление балкона или веранды"
+        case .double: return "Два стекла: юг, лоджия, нежилые помещения"
+        case .doubleEnergy: return "Два стекла с напылением: теплее обычного двухкамерного и легче"
+        case .triple: return "Три стекла: стандарт для средней полосы и севера"
+        }
+    }
+
+    static func sashName(_ value: WindowSash) -> String { value.title }
+
+    /// Буквы створок, как пишут оконщики: Г — глухая, П — поворотная, П/О — поворотно‑откидная, О — откидная, Р — раздвижная.
+    static func sashLetter(_ value: WindowSash) -> String {
+        switch value {
+        case .fixed: return "Г"
+        case .turn: return "П"
+        case .tiltTurn: return "П/О"
+        case .tilt: return "О"
+        case .slide: return "Р"
+        }
+    }
+
+    static func doorKindName(_ value: DoorKind) -> String { value.title }
+
+    static func doorMaterialName(_ value: DoorMaterial) -> String { value.title }
+
+    /// «ПВХ · 2‑кам. · Г+П/О». Буквы створок — только по‑русски (в переводе их заменяет рисунок створок).
+    static func window(_ spec: WindowSpec, localized: Bool = false) -> String {
+        func t(_ key: String) -> String { localized ? key.tr : key }
+        var parts = [t(profileShort(spec.profile)), t(glazingShort(spec.glazing))]
+        if !spec.sashes.isEmpty && (!localized || AppLanguage.isRussian) {
+            parts.append(spec.sashes.map(sashLetter).joined(separator: "+"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// «Межкомнатная · Экошпон», «Раздвижная · Стекло · 2 створки».
+    static func door(_ spec: DoorSpec, localized: Bool = false) -> String {
+        func t(_ key: String) -> String { localized ? key.tr : key }
+        var parts = [t(doorKindName(spec.kind)), t(doorMaterialName(spec.material))]
+        if spec.leaves >= 2 { parts.append(t("2 створки")) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Тип проёма коротко; nil — тип не выбран (и у проёма без двери).
+    static func typeLabel(_ segment: PlanSegment, localized: Bool = false) -> String? {
+        switch segment.kind {
+        case .window: return segment.window.map { window($0, localized: localized) }
+        case .door: return segment.door.map { door($0, localized: localized) }
+        case .opening, .wall: return nil
+        }
+    }
+
+    // MARK: Чертежи (по‑русски)
+
+    /// Буква марки: ОК — окно, Д — дверь, ДВх — входная, ДБ — балконная, П — проём без двери.
+    static func markPrefix(_ segment: PlanSegment) -> String {
+        switch segment.kind {
+        case .window: return "ОК"
+        case .opening, .wall: return "П"
+        case .door:
+            switch segment.door?.kind {
+            case .entrance?: return "ДВх"
+            case .balcony?: return "ДБ"
+            default: return "Д"
+            }
+        }
+    }
+
+    /// Столбец «Тип» ведомости проёмов.
+    static func scheduleType(_ segment: PlanSegment) -> String {
+        if let typed = typeLabel(segment) { return typed }
+        switch segment.kind {
+        case .window: return segment.isFloorWindow ? "Оконный блок в пол" : "Оконный блок"
+        case .door: return "Дверной блок"
+        case .opening, .wall: return "Проём без двери"
+        }
+    }
+
+    /// Столбец «Изделие» спецификации: полные названия.
+    static func product(_ segment: PlanSegment) -> String {
+        if segment.kind == .window, let spec = segment.window {
+            var text = "\(profileName(spec.profile)), \(glazingName(spec.glazing).lowercased())"
+            if !spec.sashes.isEmpty { text += ", створки " + spec.sashes.map(sashLetter).joined(separator: "+") }
+            return text
+        }
+        if segment.kind == .door, let spec = segment.door {
+            var text = "Дверь: \(doorKindName(spec.kind).lowercased()), \(doorMaterialName(spec.material).lowercased())"
+            if spec.leaves >= 2 { text += ", двустворчатая" }
+            return text
+        }
+        return scheduleType(segment)
+    }
+
+    /// Столбец «Комплектация» на одно изделие: подоконник, откосы и отлив с длинами; у дверей — коробка, наличники, доборы.
+    static func kit(_ segment: PlanSegment) -> String {
+        func run(_ meters: Double) -> String { String(format: "%.1f", meters).replacingOccurrences(of: ".", with: ",") + " м" }
+        if segment.kind == .window, let spec = segment.window {
+            var parts: [String] = []
+            if spec.sill && !segment.isFloorWindow { parts.append("подоконник " + run(segment.length + 0.1)) }
+            if spec.slopes { parts.append("откосы " + run(segment.length + segment.height * 2)) }
+            if spec.ebb { parts.append("отлив " + run(segment.length + 0.05)) }
+            if spec.mosquitoNet { parts.append("москитная сетка") }
+            return parts.isEmpty ? "без подоконника, откосов и отлива" : parts.joined(separator: "; ")
+        }
+        if segment.kind == .door, let spec = segment.door {
+            var parts: [String]
+            switch spec.kind {
+            case .sliding: parts = ["направляющая и механизм"]
+            case .pocket: parts = ["пенал (кассета) в стену"]
+            case .interior, .entrance, .balcony: parts = ["коробка"]
+            }
+            parts.append(spec.trimBothSides ? "наличники с двух сторон" : "наличники с одной стороны")
+            if let extra = spec.extensionCm, extra > 0 { parts.append("доборы \(Int((extra * 10).rounded())) мм") }
+            if spec.threshold { parts.append("порог") }
+            if spec.opensOut && spec.kind != .sliding && spec.kind != .pocket { parts.append("открывание наружу") }
+            return parts.joined(separator: "; ")
+        }
+        return segment.kind == .opening ? "—" : "по замеру"
+    }
+
+    /// Столбец «Цвет».
+    static func color(_ segment: PlanSegment) -> String {
+        if segment.kind == .window, let spec = segment.window {
+            let outside = (spec.colorOutside ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return outside.isEmpty ? "белый" : "снаружи: " + outside
+        }
+        return segment.kind == .door && segment.door != nil ? "по проекту" : "—"
+    }
+}
+
+// MARK: - Знак двери на плане
+
+/// Условное обозначение двери на плане — одно для экрана (`FloorPlanCanvas`), студии и чертежей.
+/// Распашная — створка и дуга открывания (в комнату или, если выбрано, наружу); две створки — от обоих краёв.
+/// Раздвижная — полотно вдоль стены со стороны комнаты и стрелка; пенал — полотно штрихом внутри стены.
+/// «Дверь» без типа шире 1,9 м — портал: знака нет (её рисуют пунктиром, как проём).
+enum DoorGlyph {
+    enum Stroke { case leaf, heavyLeaf, swing, slide, arrow, pocket }
+
+    struct Part {
+        let points: [PlanPoint]
+        let stroke: Stroke
+    }
+
+    static func parts(_ gap: WallBody.Gap) -> [Part] {
+        let opening = gap.opening
+        guard opening.kind == .door else { return [] }
+        let span = gap.innerStart.distance(to: gap.innerEnd)
+        guard span > 0.05 else { return [] }
+        let spec = opening.door
+        // Петли — у начала двери (как в 3D); «Створка ⇄» переносит их, у раздвижной — сторону, куда едет полотно.
+        let hingeAtStart = gap.innerStart.distance(to: opening.start) <= gap.innerEnd.distance(to: opening.start)
+        let a = hingeAtStart ? gap.innerStart : gap.innerEnd
+        let b = hingeAtStart ? gap.innerEnd : gap.innerStart
+        let along = (b - a) * (1 / span)
+        let inward = gap.outward * -1
+        let leaves = spec.map { $0.leaves >= 2 ? 2 : 1 } ?? (span > 1.3 ? 2 : 1)
+        switch spec?.kind {
+        case .sliding?:
+            return sliding(a: a, b: b, along: along, inward: inward, span: span, leaves: leaves)
+        case .pocket?:
+            return pocket(gap, a: a, b: b, along: along, inward: inward, span: span, leaves: leaves)
+        default:
+            if spec == nil && span > 1.9 { return [] }
+            let out = spec?.opensOut ?? false
+            let direction = out ? gap.outward : inward
+            let shift = out ? gap.outward * gap.thickness : PlanPoint(x: 0, y: 0)
+            let heavy = spec?.kind == .entrance
+            if leaves == 2 {
+                return swing(hinge: a + shift, along: along, direction: direction, length: span / 2, heavy: heavy)
+                    + swing(hinge: b + shift, along: along * -1, direction: direction, length: span / 2, heavy: heavy)
+            }
+            // Без типа створка не шире 1 м (скан мог захватить наличник); с выбранным типом — во весь проём.
+            let length = spec == nil ? min(1.0, span) : span
+            return swing(hinge: a + shift, along: along, direction: direction, length: length, heavy: heavy)
+        }
+    }
+
+    private static func swing(hinge: PlanPoint, along: PlanPoint, direction: PlanPoint, length: Double, heavy: Bool) -> [Part] {
+        let leaf = Part(points: [hinge, hinge + direction * length], stroke: heavy ? .heavyLeaf : .leaf)
+        let arc = Part(points: (0...16).map { step -> PlanPoint in
+            let angle = Double(step) / 16 * Double.pi / 2
+            return hinge + (along * cos(angle) + direction * sin(angle)) * length
+        }, stroke: .swing)
+        return [leaf, arc]
+    }
+
+    private static func sliding(a: PlanPoint, b: PlanPoint, along: PlanPoint, inward: PlanPoint, span: Double, leaves: Int) -> [Part] {
+        let offset = inward * 0.05, overlap = along * 0.04, arrowLine = inward * 0.16
+        if leaves == 2 {
+            let mid = a + along * (span / 2)
+            let reach = min(0.3, span * 0.2)
+            return [Part(points: [a - overlap + offset, mid - along * 0.01 + offset], stroke: .slide),
+                    Part(points: [mid + along * 0.01 + offset, b + overlap + offset], stroke: .slide)]
+                + arrow(from: mid - along * 0.04 + arrowLine, to: mid - along * (0.04 + reach) + arrowLine, side: inward)
+                + arrow(from: mid + along * 0.04 + arrowLine, to: mid + along * (0.04 + reach) + arrowLine, side: inward)
+        }
+        let mid = a + along * (span / 2)
+        return [Part(points: [a - overlap + offset, b + overlap + offset], stroke: .slide)]
+            + arrow(from: mid + along * 0.15 + arrowLine, to: mid - along * min(0.35, span * 0.3) + arrowLine, side: inward)
+    }
+
+    private static func pocket(_ gap: WallBody.Gap, a: PlanPoint, b: PlanPoint, along: PlanPoint, inward: PlanPoint, span: Double, leaves: Int) -> [Part] {
+        let middle = gap.outward * (gap.thickness / 2), arrowLine = inward * 0.16
+        let mid = a + along * (span / 2)
+        if leaves == 2 {
+            let half = span / 2
+            return [Part(points: [a + middle + along * 0.03, a + middle - along * half], stroke: .pocket),
+                    Part(points: [b + middle - along * 0.03, b + middle + along * half], stroke: .pocket)]
+                + arrow(from: mid + arrowLine, to: mid - along * min(0.3, half * 0.6) + arrowLine, side: inward)
+                + arrow(from: mid + arrowLine, to: mid + along * min(0.3, half * 0.6) + arrowLine, side: inward)
+        }
+        return [Part(points: [a + middle + along * 0.03, a + middle - along * span], stroke: .pocket)]
+            + arrow(from: mid + along * 0.15 + arrowLine, to: mid - along * min(0.35, span * 0.3) + arrowLine, side: inward)
+    }
+
+    /// Стрелка: черта и два «уса» у конца.
+    private static func arrow(from start: PlanPoint, to end: PlanPoint, side: PlanPoint) -> [Part] {
+        let length = start.distance(to: end)
+        guard length > 0.02 else { return [] }
+        let back = (start - end) * (min(0.08, length * 0.4) / length)
+        let wing = side * 0.045
+        return [Part(points: [start, end], stroke: .arrow),
+                Part(points: [end + back + wing, end, end + back - wing], stroke: .arrow)]
+    }
 }

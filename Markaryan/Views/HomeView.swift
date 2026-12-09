@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import MapKit
 
 struct HomeView: View {
     @EnvironmentObject private var store: AppStore
@@ -52,7 +53,7 @@ struct HomeView: View {
                 PinesEstimateSheet()
             }
             .fullScreenCover(item: $heroWalk) { walk in
-                if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkthroughView(apartment: walk.apartment) }
+                if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
             }
     }
 
@@ -68,7 +69,7 @@ struct HomeView: View {
     /// (снимок рисуется вне главного потока; пока рисуется — её план).
     private func loadHeroImage() async {
         guard let plan = latestPlan else { heroImage = nil; return }
-        if let render = ObjectVisuals.latestRender(object: store.activeProjectID, plans: [plan]) {
+        if let render = await ObjectVisuals.latestRender(object: store.activeProjectID, plans: [plan]) {
             withAnimation(.easeOut(duration: 0.35)) { heroImage = render }
             return
         }
@@ -208,7 +209,8 @@ struct HomeView: View {
                     .foregroundStyle(Theme.muted)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Город для цен: \(store.projectCity)")
+                // Город не выбран — не «Сочи» (запасной город цен), а «Выбрать город».
+                .accessibilityLabel(store.projectCityOrNil.map { String(format: "Город для цен: %@".tr, $0) } ?? "Выбрать город".tr)
             }
             Spacer(minLength: 8)
             NavigationLink { BillingView() } label: { BalanceChip() }
@@ -220,7 +222,7 @@ struct HomeView: View {
     private func cityLine(greeting withGreeting: Bool) -> some View {
         HStack(spacing: 4) {
             Image(systemName: "mappin.and.ellipse").font(.caption.weight(.semibold))
-            Text(store.projectCity).font(.footnote.weight(.semibold)).lineLimit(1)
+            Text(store.projectCityOrNil ?? "Выбрать город".tr).font(.footnote.weight(.semibold)).lineLimit(1)
             if withGreeting {
                 Text("·").font(.footnote)
                 Text(greeting.tr.lowercased()).font(.footnote).lineLimit(1).fixedSize()
@@ -299,7 +301,7 @@ struct HomeView: View {
         var parts: [String] = []
         if let apartment, apartment.rooms.count > 1 { parts.append(String(format: "Помещений: %lld".tr, apartment.rooms.count)) }
         let area = apartment?.area ?? plan.area
-        if area > 0.5 { parts.append(String(format: "%.0f м²", area)) }
+        if area > 0.5 { parts.append(Units.area(area, digits: 0)) }
         if store.budgetPlanned > 0 { parts.append(String(format: "смета %@".tr, CalculationEngine.money(store.budgetPlanned))) }
         else { parts.append(plan.proposals.isEmpty ? "Комната без дизайна — создать дизайн".tr : "Дизайн, 3D и прогулка".tr) }
         return parts.joined(separator: " · ")
@@ -371,8 +373,11 @@ struct HomeView: View {
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
                 IconTileButton("Скан лидаром", symbol: "viewfinder", palette: .blue, lead: "2 мин", caption: "точный план", featured: true) { store.showRoomScan = true }
                     .appearStagger(index: 0)
-                IconTileButton("Нарисовать план", symbol: "pencil.and.ruler", palette: .orange, lead: "Пальцем", caption: "стены и окна") { store.tab = 2 }
-                    .appearStagger(index: 1)
+                NavigationLink { ManualRoomView() } label: {
+                    IconTileLabel(title: "Ввести размеры комнаты", symbol: "pencil.and.ruler", palette: .orange, lead: "3 числа", caption: "стены, окна, двери")
+                }
+                .buttonStyle(TiltPressStyle(haptic: true))
+                .appearStagger(index: 1)
                 NavigationLink { PhotoDesignView() } label: {
                     IconTileLabel(title: "Дизайн по фото", symbol: "photo.artframe", palette: .violet, lead: "1 фото", caption: "новый стиль")
                 }
@@ -599,7 +604,9 @@ struct HomeRecentCard: View {
         .softCard()
         .task { if let walk, cover == nil { cover = await PhotoTourStore.cover(walk) } }
         .task(id: plan.map(ObjectModelSnapshot.key)) {
-            if let plan { render = ObjectVisuals.latestRender(object: nil, plans: [plan]) ?? ObjectModelSnapshot.cached(plan) }
+            guard let plan else { return }
+            if let found = await ObjectVisuals.latestRender(object: nil, plans: [plan]) { render = found }
+            else { render = ObjectModelSnapshot.cached(plan) }
         }
     }
 
@@ -995,73 +1002,282 @@ struct HomeMetric: View {
 struct ObjectPassportView: View {
     @EnvironmentObject private var store: AppStore
     private var stages: [String] { store.objectKind.stages(keeping: store.passport.stage) }
+    /// Объект в совместном доступе: паспорт, чек‑листы и дневник уходят участникам через сервер.
+    private var shared: Bool { store.activeProjectID.flatMap { ObjectSync.code($0) } != nil }
     var body: some View {
         Form {
             Section("Объект") {
                 TextField("Название объекта", text: $store.passport.name)
-                TextField("Адрес или район", text: $store.passport.address)
                 TextField("Площадь, м²", text: $store.passport.area).keyboardType(.decimalPad)
-                Picker("Текущий этап", selection: $store.passport.stage) { ForEach(stages, id: \.self) { Text($0) } }
+                Picker("Текущий этап", selection: $store.passport.stage) { ForEach(stages, id: \.self) { Text($0.tr).tag($0) } }
             }
+            PassportAddressSection()
             ObjectKindPassportSection()
             Section("Заметка") { TextEditor(text: $store.passport.notes).frame(minHeight: 110) }
             Section("Рабочие инструменты") {
-                NavigationLink { ChecklistView() } label: { Label("Чек-лист контроля", systemImage: "checklist") }
+                NavigationLink { ChecklistView() } label: { Label("Чек‑листы контроля", systemImage: "checklist") }
                 NavigationLink { ProjectBudgetTrackerView() } label: { Label("Бюджет по этапам", systemImage: "rublesign.circle") }
                 NavigationLink { ConstructionDiaryView() } label: { Label("Журнал решений", systemImage: "book.closed") }
             }
-            Section { Text("Паспорт, чек-листы и дневник хранятся только на этом iPhone.").font(.footnote).foregroundStyle(Theme.muted) }
+            Section {
+                Text((shared ? "Совместный доступ включён: паспорт, чек‑листы и дневник видят участники объекта через сервер приложения. Фото остаются на этом iPhone."
+                             : "Паспорт, чек-листы и дневник хранятся только на этом iPhone.").tr)
+                    .font(.footnote).foregroundStyle(Theme.muted)
+            }
         }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Паспорт объекта").helperScreen("Паспорт объекта")
     }
 }
 
+/// Подсказки адреса от Apple Карт (на iPhone, без ключей): до 5 вариантов, ближе к городу пользователя.
+@MainActor final class AddressCompleter: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    @Published private(set) var results: [MKLocalSearchCompletion] = []
+    private var completer: MKLocalSearchCompleter?
+
+    func update(_ query: String, near center: CLLocationCoordinate2D?) {
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.count >= 3 else { clear(); return }
+        let completer = self.completer ?? makeCompleter()
+        if let center { completer.region = MKCoordinateRegion(center: center, latitudinalMeters: 80_000, longitudinalMeters: 80_000) }
+        completer.queryFragment = clean
+    }
+
+    func clear() {
+        completer?.cancel()
+        results = []
+    }
+
+    private func makeCompleter() -> MKLocalSearchCompleter {
+        let completer = MKLocalSearchCompleter()
+        completer.resultTypes = .address
+        completer.delegate = self
+        self.completer = completer
+        return completer
+    }
+
+    nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        let found = Array(completer.results.prefix(5))
+        Task { @MainActor in self.results = found }
+    }
+
+    nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        Task { @MainActor in self.results = [] }
+    }
+}
+
+/// Адрес объекта: подсказки при вводе, точка на карте (для погоды и маршрута), «Маршрут» и «Отправить адрес».
+private struct PassportAddressSection: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.openURL) private var openURL
+    @StateObject private var completer = AddressCompleter()
+    @FocusState private var focused: Bool
+    @State private var resolving = false
+    @State private var notFound = false
+    /// Адрес, к которому найдена точка: пока текст тот же, координаты верны.
+    @State private var located: String?
+
+    private var address: String { store.passport.address.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var coordinate: CLLocationCoordinate2D? {
+        guard let lat = store.passport.latitude, let lon = store.passport.longitude else { return nil }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+    private var regionCenter: CLLocationCoordinate2D? {
+        guard let lat = store.userRegion?.latitude, let lon = store.userRegion?.longitude else { return nil }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    var body: some View {
+        Section {
+            TextField("Начните вводить адрес", text: $store.passport.address)
+                .focused($focused)
+                .textContentType(.fullStreetAddress)
+                .submitLabel(.done)
+                .onChange(of: store.passport.address) { _, text in edited(text) }
+                // Ушли из поля, не выбрав подсказку, — ищем точку по набранному тексту.
+                .onChange(of: focused) { _, now in
+                    if !now, located != store.passport.address { Task { await locateTyped() } }
+                }
+            if focused {
+                ForEach(completer.results, id: \.self) { result in
+                    Button { pick(result) } label: { suggestion(result) }
+                }
+            }
+            if resolving { ProgressView().frame(maxWidth: .infinity) }
+            if notFound {
+                Label("Адрес не найден — проверьте написание", systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(Theme.danger)
+            }
+            if !address.isEmpty {
+                routeMenu
+                ShareLink(item: shareText) { Label("Отправить адрес", systemImage: "square.and.arrow.up") }
+            }
+        } header: {
+            Text("Адрес объекта")
+        }
+    }
+
+    private func suggestion(_ result: MKLocalSearchCompletion) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "mappin.circle.fill").foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.title).font(.subheadline).foregroundStyle(Theme.ink)
+                if !result.subtitle.isEmpty { Text(result.subtitle).font(.caption).foregroundStyle(Theme.muted) }
+            }
+        }
+    }
+
+    private var routeMenu: some View {
+        Menu {
+            Button { open(appleRoute) } label: { Label("Apple Карты", systemImage: "map") }
+            Button { open(yandexRoute) } label: { Label("Яндекс Карты", systemImage: "map") }
+            Button { open(twoGisRoute) } label: { Label("2ГИС", systemImage: "map") }
+        } label: {
+            Label("Маршрут", systemImage: "arrow.triangle.turn.up.right.diamond")
+        }
+    }
+
+    // MARK: Ссылки: по точке, если она есть, иначе — поиск по тексту адреса.
+
+    private static func number(_ value: Double) -> String { String(format: "%.6f", value) }
+
+    private static func query(_ text: String) -> String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+?#")
+        return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+    }
+
+    private static func pathPart(_ text: String) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "/?#")
+        return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+    }
+
+    private var appleRoute: URL? {
+        if let c = coordinate { return URL(string: "https://maps.apple.com/?daddr=\(Self.number(c.latitude)),\(Self.number(c.longitude))&dirflg=d") }
+        return URL(string: "https://maps.apple.com/?daddr=\(Self.query(address))&dirflg=d")
+    }
+
+    private var yandexRoute: URL? {
+        if let c = coordinate { return URL(string: "https://yandex.ru/maps/?rtext=~\(Self.number(c.latitude)),\(Self.number(c.longitude))&rtt=auto") }
+        return URL(string: "https://yandex.ru/maps/?text=\(Self.query(address))")
+    }
+
+    private var twoGisRoute: URL? {
+        if let c = coordinate { return URL(string: "https://2gis.ru/routeSearch/rsType/car/to/\(Self.number(c.longitude)),\(Self.number(c.latitude))") }
+        return URL(string: "https://2gis.ru/search/\(Self.pathPart(address))")
+    }
+
+    private var shareText: String {
+        let link: String
+        if let c = coordinate {
+            link = "https://maps.apple.com/?ll=\(Self.number(c.latitude)),\(Self.number(c.longitude))&q=\(Self.query(store.projectDisplayName))"
+        } else {
+            link = "https://maps.apple.com/?q=\(Self.query(address))"
+        }
+        return String(format: "Адрес объекта: %@".tr, address) + "\n" + link
+    }
+
+    private func open(_ url: URL?) {
+        guard let url else { return }
+        Haptics.tap()
+        openURL(url)
+    }
+
+    // MARK: Поиск точки
+
+    /// Правка рукой: подсказки по новому тексту, старая точка больше не соответствует адресу.
+    private func edited(_ text: String) {
+        guard focused else { return }
+        notFound = false
+        if text != located, store.passport.latitude != nil {
+            store.passport.latitude = nil
+            store.passport.longitude = nil
+        }
+        completer.update(text, near: regionCenter)
+    }
+
+    private func pick(_ result: MKLocalSearchCompletion) {
+        let full = result.subtitle.isEmpty ? result.title : result.title + ", " + result.subtitle
+        located = full
+        store.passport.address = full
+        focused = false
+        completer.clear()
+        Haptics.selection()
+        Task { await locate(MKLocalSearch.Request(completion: result), text: full) }
+    }
+
+    /// Ищем точку по набранному адресу (без выбранной подсказки).
+    private func locateTyped() async {
+        completer.clear()
+        let text = address
+        guard !text.isEmpty, coordinate == nil, !resolving else { return }
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = text
+        request.resultTypes = .address
+        if let center = regionCenter { request.region = MKCoordinateRegion(center: center, latitudinalMeters: 200_000, longitudinalMeters: 200_000) }
+        await locate(request, text: store.passport.address)
+    }
+
+    private func locate(_ request: MKLocalSearch.Request, text: String) async {
+        resolving = true
+        defer { resolving = false }
+        guard let item = try? await MKLocalSearch(request: request).start().mapItems.first else {
+            notFound = store.passport.address == text
+            return
+        }
+        // Пока искали, адрес могли поменять — точку не ставим.
+        guard store.passport.address == text else { return }
+        let point = item.placemark.coordinate
+        located = text
+        notFound = false
+        store.passport.latitude = point.latitude
+        store.passport.longitude = point.longitude
+    }
+}
+
+/// Чек‑листы контроля: пункты по типу объекта (дом — участок и фундамент, квартира — УК, соседи и согласования).
 struct ChecklistView: View {
     @EnvironmentObject private var store: AppStore
-    private let groups: [(title: String, items: [(String, String)])] = [
-        ("Перед стартом", [
-            ("start-1", "Уточнить границы участка и разрешённое использование"),
-            ("start-2", "Согласовать смету, договор и график оплаты"),
-            ("start-3", "Проверить подъезд, место для материалов и техники"),
-            ("start-4", "Сделать геологию или хотя бы шурф под фундамент"),
-            ("start-5", "Решить вопрос временного электричества и воды")
-        ]),
-        ("Во время работ", [
-            ("work-1", "Фиксировать скрытые работы на фото до закрытия"),
-            ("work-2", "Сверять этап с проектом и сметой"),
-            ("work-3", "Проверять паспорта на бетон и арматуру"),
-            ("work-4", "Подписывать акты по каждому этапу"),
-            ("work-5", "Вести бюджет: план, факт и остаток")
-        ]),
-        ("Перед приёмкой", [
-            ("finish-1", "Проверить геометрию, уровни и вертикали"),
-            ("finish-2", "Протестировать электрику, воду и канализацию"),
-            ("finish-3", "Собрать исполнительную и гарантийную документацию")
-        ])
-    ]
-    private var allIDs: [String] { groups.flatMap { $0.items.map(\.0) } }
+    private var groups: [ControlChecklistGroup] { store.objectKind.checklist }
+    private var allIDs: [String] { groups.flatMap { $0.items.map(\.key) } }
     var done: Int { allIDs.filter { store.checklistDone.contains($0) }.count }
+    /// Часы шумных работ по закону Москвы № 42 показываем только для Москвы.
+    private var inMoscow: Bool {
+        let text = (store.userRegion?.city ?? "") + " " + store.passport.address
+        return text.contains("Москва") || text.localizedCaseInsensitiveContains("Moscow")
+    }
     var body: some View {
         List {
             Section { VStack(alignment: .leading, spacing: 8) { Text("\(done) из \(allIDs.count) пунктов").font(.title3.bold()); ProgressView(value: Double(done), total: Double(max(1, allIDs.count))).tint(Theme.orange) }.padding(.vertical, 4) }
             ForEach(groups, id: \.title) { group in
                 Section(group.title.tr) {
-                    ForEach(group.items, id: \.0) { item in
-                        let checked = store.checklistDone.contains(item.0)
-                        Button { Haptics.tap(); store.toggleChecklist(item.0) } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: checked ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(checked ? Theme.orange : Theme.muted)
-                                Text(item.1).foregroundStyle(checked ? Theme.muted : Theme.ink).strikethrough(checked, color: Theme.muted)
-                                Spacer()
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(checked ? .isSelected : [])
-                    }
+                    ForEach(group.items, id: \.key) { item in row(item) }
                 }
             }
             Section { Text("Это личный список контроля. Он не заменяет проект, технадзор и условия договора.").font(.footnote).foregroundStyle(Theme.muted) }
-        }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Чек-листы").helperScreen("Чек-листы")
+        }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Чек‑листы контроля").helperScreen("Чек-листы")
+    }
+
+    private func row(_ item: ControlChecklistItem) -> some View {
+        let checked = store.checklistDone.contains(item.key)
+        return Button { Haptics.tap(); store.toggleChecklist(item.key) } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: checked ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(checked ? Theme.orange : Theme.muted)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title.tr).foregroundStyle(checked ? Theme.muted : Theme.ink).strikethrough(checked, color: Theme.muted)
+                    if item.isNoiseRule {
+                        Text("Проверьте правила вашего региона").font(.caption).foregroundStyle(Theme.muted)
+                        if inMoscow {
+                            Text("В Москве шумный ремонт — 9:00–19:00 с перерывом 13:00–15:00, в воскресенье и праздники — нельзя (закон № 42).")
+                                .font(.caption).foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(checked ? .isSelected : [])
     }
 }
 
@@ -1076,14 +1292,31 @@ struct ConstructionDiaryView: View {
             }
             Section("История") {
                 if store.diary.isEmpty { Text("Добавьте первую запись: встреча, решение или выполненный этап.").foregroundStyle(Theme.muted) }
-                else { ForEach(store.diary) { item in VStack(alignment: .leading, spacing: 6) { Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Theme.orange); Text(item.text).textSelection(.enabled) } }.onDelete { store.diary.remove(atOffsets: $0) } }
+                else {
+                    ForEach(store.diary) { item in
+                        VStack(alignment: .leading, spacing: 6) { Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Theme.orange); Text(item.text).textSelection(.enabled) }
+                            .swipeActions { Button(role: .destructive) { delete(item.id) } label: { Label("Удалить", systemImage: "trash") } }
+                    }
+                }
             }
         }
         .scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Журнал решений").helperScreen("Журнал решений")
-        .toolbar { if !store.diary.isEmpty { ShareLink(item: diaryText) { Image(systemName: "square.and.arrow.up") } } }
+        .toolbar { if !store.diary.isEmpty { ShareLink(item: diaryText) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Поделиться") } }
     }
     private var diaryText: String {
         (["Журнал решений · \(store.projectDisplayName)", ""] + store.diary.map { "\($0.date.formatted(date: .numeric, time: .shortened)) — \($0.text)" } + ["", Brand.shareFooter]).joined(separator: "\n")
+    }
+
+    /// Удалить запись и 5 секунд дать «Отменить» — она вернётся на своё место.
+    private func delete(_ id: UUID) {
+        guard let index = store.diary.firstIndex(where: { $0.id == id }) else { return }
+        let object = store.activeProjectID
+        let removed = store.diary[index]
+        withAnimation(.snappy) { _ = store.diary.remove(at: index) }
+        UndoCenter.shared.offer("Запись удалена".tr) {
+            guard store.activeProjectID == object, !store.diary.contains(where: { $0.id == removed.id }) else { return }
+            withAnimation(.snappy) { store.diary.insert(removed, at: min(index, store.diary.count)) }
+        }
     }
 }
 struct AboutAppView: View {
@@ -1091,7 +1324,9 @@ struct AboutAppView: View {
         List {
             Section { Text(Brand.name).font(.title2.bold()); Text(Brand.tagline) }
             Section("Ваши данные") {
-                Text("Расчёты, сметы, объекты, планировки, фото и журнал хранятся только на вашем iPhone. Удаление приложения удаляет их.")
+                Text("Расчёты, сметы, объекты, планировки, фото и журнал хранятся на вашем iPhone. Удаление приложения удаляет их.")
+                Text("Если включить «Совместный доступ» для объекта, его паспорт, задачи, бюджет, чек‑листы и журнал (без фото) передаются участникам через сервер приложения.")
+                Text("Контакты мастеров и магазинов хранятся только на этом iPhone. Удалить их все можно в «Профиль → Мои мастера и магазины».")
                 Text("Город нужен, чтобы подставлять рыночные цены вашего региона. Определяется по геопозиции только с вашего разрешения или выбирается вручную; точные координаты не сохраняются.")
                 Text("Камера используется для AR‑замеров, скана помещения и съёмки. Фото уходит на сервер ИИ только после нажатия кнопки — для одного ответа или одной картинки.")
                 Text("Вопросы ИИ‑помощнику и прикреплённые фото передаются через сервер приложения поставщику модели только для ответа.")
@@ -1194,30 +1429,56 @@ struct ProjectBudgetTrackerView: View {
                 }.font(.subheadline)
             }
             Section("Этапы") {
-                ForEach(store.budgetItems.indices, id: \.self) { index in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Toggle(store.budgetItems[index].title, isOn: Binding(
-                            get: { store.budgetItems.indices.contains(index) && store.budgetItems[index].included },
-                            set: { if store.budgetItems.indices.contains(index) { store.budgetItems[index].included = $0 } }))
-                        if store.budgetItems[index].included {
-                            HStack { budgetField("План, ₽", index: index, keyPath: \.planned); budgetField("Факт, ₽", index: index, keyPath: \.actual) }
-                            if store.budgetItems[index].actual > store.budgetItems[index].planned && store.budgetItems[index].planned > 0 {
-                                Text("Перерасход \(CalculationEngine.money(store.budgetItems[index].actual - store.budgetItems[index].planned))").font(.caption).foregroundStyle(Theme.danger)
-                            }
-                        }
-                    }
-                }
-                .onDelete { store.budgetItems.remove(atOffsets: $0) }
+                ForEach(store.budgetItems) { item in budgetRow(item) }
+                    .onDelete { offsets in delete(offsets.compactMap { store.budgetItems.indices.contains($0) ? store.budgetItems[$0].id : nil }) }
                 HStack {
                     TextField("Новая статья, например «Забор»", text: $newTitle)
                     Button { addItem() } label: { Image(systemName: "plus.circle.fill").accessibilityLabel("Добавить").font(.title3).tapArea(10) }.disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            Section { Text("Совет: в полной смете нажмите «В бюджет проекта» — плановые суммы заполнятся автоматически. Фактические суммы не передаются на сервер.").font(.footnote).foregroundStyle(Theme.muted) }
+            Section {
+                Text("Совет: в смете нажмите «В бюджет объекта» — плановые суммы заполнятся автоматически.").font(.footnote).foregroundStyle(Theme.muted)
+                Text((shared ? "Совместный доступ включён: бюджет, включая фактические суммы, видят участники объекта."
+                             : "Суммы бюджета хранятся на этом iPhone.").tr)
+                    .font(.footnote).foregroundStyle(Theme.muted)
+            }
         }
         .scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Бюджет").helperScreen("Бюджет")
         .scrollDismissesKeyboard(.interactively)
     }
+
+    private var shared: Bool { store.activeProjectID.flatMap { ObjectSync.code($0) } != nil }
+    /// Встроенные статьи переводим, названия пользователя показываем как есть.
+    private static let builtInTitles = Set(ProjectKind.allCases.flatMap(\.budgetTitles))
+    private func displayTitle(_ item: ProjectBudgetItem) -> String {
+        Self.builtInTitles.contains(item.title) ? item.title.tr : item.title
+    }
+
+    /// Строка статьи читает и пишет данные по id: после удаления или синхронизации старый индекс не уронит приложение.
+    private func budgetRow(_ item: ProjectBudgetItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: binding(item.id, \.included, fallback: false)) { Text(displayTitle(item)) }
+            if item.included {
+                HStack {
+                    budgetField(String(format: "План, %@".tr, CalculationEngine.currencySymbol), id: item.id, keyPath: \.planned)
+                    budgetField(String(format: "Факт, %@".tr, CalculationEngine.currencySymbol), id: item.id, keyPath: \.actual)
+                }
+                if item.actual > item.planned && item.planned > 0 {
+                    Text("Перерасход \(CalculationEngine.money(item.actual - item.planned))").font(.caption).foregroundStyle(Theme.danger)
+                }
+            }
+        }
+    }
+
+    private func binding<Value>(_ id: String, _ keyPath: WritableKeyPath<ProjectBudgetItem, Value>, fallback: Value) -> Binding<Value> {
+        Binding(
+            get: { store.budgetItems.first(where: { $0.id == id })?[keyPath: keyPath] ?? fallback },
+            set: { value in
+                guard let index = store.budgetItems.firstIndex(where: { $0.id == id }) else { return }
+                store.budgetItems[index][keyPath: keyPath] = value
+            })
+    }
+
     private func addItem() {
         let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
@@ -1225,16 +1486,32 @@ struct ProjectBudgetTrackerView: View {
         newTitle = ""
         Haptics.success()
     }
+
+    /// Удалить статьи и 5 секунд дать «Отменить»: статьи с суммами вернутся на свои места.
+    private func delete(_ ids: [String]) {
+        let removed = store.budgetItems.enumerated().filter { ids.contains($0.element.id) }.map { (index: $0.offset, item: $0.element) }
+        guard !removed.isEmpty else { return }
+        let object = store.activeProjectID
+        withAnimation(.snappy) { store.budgetItems.removeAll { ids.contains($0.id) } }
+        UndoCenter.shared.offer("Статья удалена".tr) {
+            guard store.activeProjectID == object else { return }
+            withAnimation(.snappy) {
+                for entry in removed where !store.budgetItems.contains(where: { $0.id == entry.item.id }) {
+                    store.budgetItems.insert(entry.item, at: min(entry.index, store.budgetItems.count))
+                }
+            }
+        }
+    }
+
     /// Whole rubles only: avoids the broken decimal-comma editing of the previous version.
-    private func budgetField(_ title: String, index: Int, keyPath: WritableKeyPath<ProjectBudgetItem, Double>) -> some View {
+    private func budgetField(_ title: String, id: String, keyPath: WritableKeyPath<ProjectBudgetItem, Double>) -> some View {
         TextField(title, text: Binding(
             get: {
-                guard store.budgetItems.indices.contains(index) else { return "" }
-                let value = store.budgetItems[index][keyPath: keyPath]
+                guard let value = store.budgetItems.first(where: { $0.id == id })?[keyPath: keyPath] else { return "" }
                 return value == 0 ? "" : CalculationEngine.format(value.rounded())
             },
             set: { text in
-                guard store.budgetItems.indices.contains(index) else { return }
+                guard let index = store.budgetItems.firstIndex(where: { $0.id == id }) else { return }
                 store.budgetItems[index][keyPath: keyPath] = Double((text.components(separatedBy: CharacterSet(charactersIn: ",.")).first ?? text).filter(\.isNumber)) ?? 0
             }))
             .keyboardType(.numberPad)
@@ -1407,7 +1684,8 @@ struct HomeLiveWalk: Identifiable {
         if let plan = store.floorPlans.first(where: { $0.apartmentID == nil && !$0.proposals.isEmpty }) {
             return HomeLiveWalk(apartment: DemoContent.apartment(), plan: plan)
         }
-        return HomeLiveWalk(apartment: DemoContent.apartment(), plan: nil, isDemo: true)
+        // Пример — весь «Дом в соснах»: прогулка идёт по обоим этажам, через проём лестницы.
+        return HomeLiveWalk(apartment: DemoContent.villa(), plan: nil, isDemo: true)
     }
 }
 

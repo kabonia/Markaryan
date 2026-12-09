@@ -409,6 +409,7 @@ enum AsBuiltCheck {
             return moved
         }
         out.columns = plan.columns.map { $0.moved(turn: rotation, shift: t) }
+        out.features = plan.features.map { $0.mapped(move, turn: rotation) }
         out.placement = (plan.placement ?? .identity).undoing(rotation: rotation, thenShift: t)
         return out
     }
@@ -588,10 +589,12 @@ enum AsBuiltCheck {
     // MARK: Углы
 
     private static func cornerFindings(_ sides: [WallSide], fits: [Int: WallFit], tolerances: AsBuiltTolerances) -> [AsBuiltFinding] {
-        guard sides.count >= 2 else { return [] }
+        // Углы — по кольцу контура: перегородки идут в нумерации после контура и углов с ним по кругу не образуют.
+        let ring = sides.indices.filter { !sides[$0].isPartition }
+        guard ring.count >= 2 else { return [] }
         var findings: [AsBuiltFinding] = []
-        for i in sides.indices {
-            let j = (i + 1) % sides.count
+        for (k, i) in ring.enumerated() {
+            let j = ring[(k + 1) % ring.count]
             guard let first = fits[i], let second = fits[j] else { continue }
             let a = sides[i], b = sides[j]
             let turnDesign = turn(a.direction, b.direction)

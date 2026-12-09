@@ -172,6 +172,27 @@ if let result = try? CalculationEngine.calculate(.masonry, values: values) {
     let lines = ShoppingImport.calculation(kind: .masonry, result: result, values: values)
     check(lines.contains { $0.name.hasPrefix("Блоки") && $0.unitPrice == 180 }, "калькулятор кладки — блоки с ценой")
 } else { check(false, "кладка считается") }
+// Новые калькуляторы квартиры (ламинат, обои…): строки к покупке с упаковкой и ценой, запас уже в количестве.
+var laminateValues: [String: String] = [:]
+for field in CalculationKind.laminate.fields { laminateValues[field.id] = field.initial }
+laminateValues["price"] = "1490"
+if let result = try? CalculationEngine.calculate(.laminate, values: laminateValues) {
+    let lines = ShoppingImport.calculation(kind: .laminate, result: result, values: laminateValues)
+    let boards = lines.first { $0.name == "Ламинат" }
+    check(boards?.pack == "упаковка 2 м²" && boards?.packPrice == 1490 && boards?.stageHint == .finish && boards?.reserveIncluded == true,
+          "калькулятор ламината — упаковки с ценой")
+    check(lines.contains { $0.name == "Подложка под ламинат" } && lines.contains { $0.name == "Плинтус напольный" }, "ламинат — подложка и плинтус")
+    var bedroom = ShoppingList(projectKey: "laminate", title: "Спальня", now: t0)
+    bedroom.merge(lines, from: ShoppingImportSource(key: "calc", title: "Ламинат"), now: t0)
+    near(bedroom.items.first { $0.name == "Ламинат" }?.buyCount() ?? 0, 11, "20 м² + 7 % → 11 упаковок по 2 м²")
+} else { check(false, "ламинат считается") }
+for kind in CalculationKind.allCases {
+    var defaults: [String: String] = [:]
+    for field in kind.fields { defaults[field.id] = field.initial }
+    if let result = try? CalculationEngine.calculate(kind, values: defaults) {
+        check(!ShoppingImport.calculation(kind: kind, result: result, values: defaults).isEmpty, "калькулятор «\(kind.title)» даёт строки к покупке")
+    }
+}
 let groupsIn = [MaterialGroup(title: "Плитка", lines: [
     MaterialLine(name: "Плиточный клей", quantity: 96, unit: "кг", packs: 4, pack: "мешок 25 кг", norm: "4 кг/м²"),
     MaterialLine(name: "Керамогранит 600×600 — пол", quantity: 5.2, unit: "м²", packs: nil, pack: nil, norm: "")
@@ -190,5 +211,87 @@ let sample = ShoppingList.sample(now: t0)
 let st = sample.totals()
 check(st.items >= 14 && st.bought == 4 && st.inCart == 2, "пример: \(st)")
 check(sample.unrecordedSpend().count >= 1, "в примере есть что записать в траты")
+
+// 12. Запас один раз: расчёт комнаты и калькулятор уже с запасом — общий запас списка к ним не прибавляется.
+var once = ShoppingList(projectKey: "once", title: "Ванная", reservePercent: 10, now: t0)
+once.merge(ShoppingImport.materials(groupsIn), from: ShoppingImportSource(key: "plan-1", title: "Ванная"), now: t0)
+once.merge([ShoppingSourceLine(name: "Грунтовка", quantity: 10, unit: "л", stageHint: .rough)], from: ShoppingImportSource(key: "est", title: "Смета"), now: t0)
+let onceGlue = once.items.first { $0.name == "Плиточный клей" }!
+check(onceGlue.reserveIncluded == true && !onceGlue.takesListReserve, "запас клея уже в расчёте")
+near(onceGlue.buyCount(reserve: once.reserve), 4, "96 кг → 4 мешка, без второго запаса")
+check(onceGlue.needText(reserve: once.reserve) == "нужно 96 кг, запас уже учтён", "подпись: \(onceGlue.needText(reserve: once.reserve) ?? "nil")")
+let primer = once.items.first { $0.name == "Грунтовка" }!
+check(primer.takesListReserve, "у строки сметы запас не учтён")
+check(primer.needText(reserve: once.reserve) == "нужно 10 л + запас 10 %", "подпись запаса: \(primer.needText(reserve: once.reserve) ?? "nil")")
+check(ShoppingList(projectKey: "new", title: "Новый").reservePercent == 0, "новый список — без общего запаса")
+let legacyItem = #"{"name":"Клей","unit":"кг","quantity":10}"#
+let oldItem = try? JSONDecoder().decode(ShoppingItem.self, from: Data(legacyItem.utf8))
+check(oldItem != nil && oldItem?.storeName == nil && oldItem?.reserveIncluded == nil && oldItem?.takesListReserve == true, "старая позиция без новых полей")
+// Окна и двери: этап и отдел.
+check(ShoppingClassifier.stage(for: "Подоконник ПВХ 300 мм") == .rough && ShoppingClassifier.section(for: "Подоконник ПВХ 300 мм") == .building, "подоконник")
+check(ShoppingClassifier.stage(for: "Отлив оцинкованный с полимерным покрытием") == .rough, "отлив — черновые")
+check(ShoppingClassifier.stage(for: "Откосы: ПВХ‑панель 10 мм") == .finish && ShoppingClassifier.section(for: "Откосы: ПВХ‑панель 10 мм") == .building, "откосы")
+check(ShoppingClassifier.section(for: "Пена монтажная профессиональная 750 мл") == .fasteners, "пена — расходники")
+check(ShoppingClassifier.section(for: "Ручка, защёлка, петли") == .fasteners && ShoppingClassifier.stage(for: "Ручка, защёлка, петли") == .finish, "фурнитура двери")
+check(ShoppingClassifier.section(for: "Межкомнатная дверь экошпон 800×2000") == .building, "дверь — стройматериалы")
+
+// 13. «Где купить»: запрос и ссылки.
+let glueItem = ShoppingItem(line: ShoppingSourceLine(name: "Плиточный клей — стены", quantity: 100, unit: "кг", pack: "мешок 25 кг"),
+                            key: "k", source: ShoppingImportSource(key: "s", title: "S"), now: t0)
+check(glueItem.searchQuery == "Плиточный клей 25 кг", "запрос клея: \(glueItem.searchQuery)")
+let tileItem = ShoppingItem(key: "t", name: "Керамогранит 600×600 — пол", unit: "м²", quantity: 5, package: ShoppingPackage(kind: .box, size: 1.44, unit: "м²"),
+                            stage: .finish, section: .tiles)
+check(tileItem.searchQuery == "Керамогранит 600×600", "запрос плитки без поверхности и коробки: \(tileItem.searchQuery)")
+let longItem = ShoppingItem(key: "l", name: String(repeating: "очень длинное название ", count: 10), unit: "шт", quantity: 1, stage: .finish, section: .other)
+check(longItem.searchQuery.count <= 80 && !longItem.searchQuery.hasSuffix(" "), "запрос не длиннее 80")
+let lemana = StoreSearchLink.builtIn.first { $0.id == "lemanapro" }!
+let lemanaURL = lemana.url(for: "Керамогранит 600×600")?.absoluteString ?? ""
+check(lemanaURL.hasPrefix("https://lemanapro.ru/search/?q=") && lemanaURL.contains("%D0%9A") && lemanaURL.contains("%C3%97") && !lemanaURL.contains(" "), "кодирование кириллицы и «×»: \(lemanaURL)")
+check(lemana.url(for: "клей & грунт")?.absoluteString.contains("%26") == true, "амперсанд в запросе кодируется")
+check(lemana.url(for: "   ") == nil, "пустой запрос — без ссылки")
+check(StoreSearchLink.builtIn.allSatisfy { $0.url(for: "клей") != nil }, "все встроенные ссылки строятся")
+check(Set(StoreSearchLink.builtIn.map(\.id)).count == StoreSearchLink.builtIn.count, "id магазинов не повторяются")
+let server = #"{"stores":[{"id":"petrovich","title":"Петрович","template":"https://petrovich.ru/catalog/search/?q={q}"},{"id":"baucenter","title":"Бауцентр","template":"https://baucenter.ru/search/?query={q}","domain":"baucenter.ru"},{"id":"ozon","disabled":true},{"id":"bad","title":"Плохой","template":"http://x.ru/?q={q}"}]}"#
+let merged = StoreSearchLink.merged(server: Data(server.utf8))
+check(merged.first { $0.id == "petrovich" }?.template.contains("/catalog/search/") == true, "сервер чинит шаблон")
+check(merged.last?.id == "baucenter" && !merged.contains { $0.id == "ozon" } && !merged.contains { $0.id == "bad" }, "сервер: новая сеть, скрытый и неверный: \(merged.map(\.id))")
+check(StoreSearchLink.merged(server: nil) == StoreSearchLink.builtIn, "без сервера — встроенный список")
+
+// 14. «Заявка в магазин»: текст без цен, таблица для Excel, журнал заявок.
+var order = ShoppingList(projectKey: "order", title: "Квартира", now: t0)
+order.merge([
+    ShoppingSourceLine(name: "Плиточный клей", quantity: 190, unit: "кг", pack: "мешок 25 кг", packPrice: 640, stageHint: .finish),
+    ShoppingSourceLine(name: "Гипсовая штукатурка", quantity: 60, unit: "кг", pack: "мешок 30 кг", packPrice: 520, stageHint: .rough),
+    ShoppingSourceLine(name: "Затирка; эпоксидная \"Люкс\"", quantity: 3, unit: "кг", stageHint: .finish),
+    ShoppingSourceLine(name: "Смеситель", quantity: 1, unit: "шт", unitPrice: 7400)
+], from: ShoppingImportSource(key: "o", title: "Ванная"), now: t0)
+let mixerID = order.items.first { $0.name == "Смеситель" }!.id
+order.setStatus(.bought, of: mixerID, now: t0)
+if var glueOrder = order.items.first(where: { $0.name == "Плиточный клей" }) { glueOrder.article = "12345"; order.update(glueOrder, now: t0) }
+let options = StoreRequestOptions(deliveryAddress: "Сочи, ул. Лесная, 5", desiredDate: t0, floor: 7, lift: true, contact: "Иван, +7 900 111-22-33",
+                                  analogsOK: true, invoiceCompany: "ИП Иванов", invoiceINN: "231234567890")
+let request = order.requestText(options: options)
+let requestLines = request.components(separatedBy: "\n")
+check(requestLines.first == "Здравствуйте! Прошу выставить счёт и посчитать доставку:", "заголовок заявки: \(requestLines.first ?? "")")
+check(requestLines.contains("1. Гипсовая штукатурка — 2 мешка по 30 кг"), "черновые первыми: \(request)")
+check(requestLines.contains("2. Плиточный клей — 8 мешков по 25 кг (арт. 12345)"), "клей с артикулом: \(request)")
+check(!request.contains("Смеситель"), "купленное не просим")
+check(!request.contains("₽") && !request.contains("640"), "цен в заявке нет")
+check(request.contains("Доставка: Сочи, ул. Лесная, 5, ") && request.contains("Этаж 7, лифт есть.") && request.contains("Можно аналоги."), "доставка: \(request)")
+check(request.contains("Счёт на ИП Иванов, ИНН 231234567890.") && request.hasSuffix("Контакт: Иван, +7 900 111-22-33"), "счёт и контакт")
+let pickup = order.requestText(options: StoreRequestOptions(analogsOK: false))
+check(pickup.hasPrefix("Здравствуйте! Прошу выставить счёт:") && !pickup.contains("Доставка") && !pickup.contains("аналоги"), "самовывоз: \(pickup)")
+check(order.requestItems(StoreRequestOptions(scope: .stage(.rough))).map(\.name) == ["Гипсовая штукатурка"], "заявка по этапу")
+let csv = order.requestCSV(options: options)
+check(csv.hasPrefix("\u{FEFF}№;Наименование;Количество;Ед.;Упаковка;Артикул;Ссылка\r\n"), "шапка CSV с BOM")
+check(csv.contains("2;Плиточный клей;8;мешок;мешок 25 кг;12345;\r\n"), "строка клея в CSV: \(csv)")
+check(csv.contains("3;\"Затирка; эпоксидная \"\"Люкс\"\"\";2;упаковка;упаковка 2 кг;;"), "кавычки и «;» экранируются: \(csv)")
+check(ShoppingList.csvNumber(2.5) == "2,5" && ShoppingList.csvNumber(8) == "8" && ShoppingList.csvNumber(0.256) == "0,26", "числа с запятой")
+let requestedIDs = order.requestItems(options).map(\.id)
+order.logRequest(store: "Бауцентр", itemIDs: requestedIDs, now: t0)
+check(order.lastRequest(for: requestedIDs[0])?.store == "Бауцентр" && order.lastRequest(for: mixerID) == nil, "журнал заявок")
+let orderData = try! JSONEncoder().encode(order)
+check((try? JSONDecoder().decode(ShoppingList.self, from: orderData))?.requests.count == 1, "заявки сохраняются")
+check(old?.requests.isEmpty == true, "старый список без заявок читается")
 
 print("Shopping tests passed: \(passed)")

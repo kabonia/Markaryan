@@ -78,6 +78,8 @@ enum PlanEditor {
         }
         edited.objects = plan.objects.map { object in var o = object; o.center = item(object.center); return o }
         edited.columns = plan.columns.map { column in var c = column; c.center = item(column.center); return c }
+        // Детали со скана (короба, ниши, радиаторы…) — как колонны: за серединой стены едут с дальней частью.
+        edited.features = plan.features.map { $0.mapped { item($0) } }
         edited.proposals = plan.proposals.map { proposal in
             var p = proposal
             p.furniture = proposal.furniture.map { furniture in
@@ -220,6 +222,8 @@ enum PlanEditor {
         let gone = Set([side.segment.id] + (side.doors + side.windows).map(\.segment.id))
         var edited = plan
         edited.segments.removeAll { gone.contains($0.id) }
+        // Номера остальных стен могут сдвинуться: детали и мебель «у стены N» остаются у своей стены.
+        edited = renumbered(edited, from: plan)
         edited.editedAt = Date()
         return edited
     }
@@ -349,6 +353,9 @@ enum PlanEditor {
             var c = column
             c.rotation += turn(column.center); c.center = map(column.center)
             return c
+        }
+        edited.features = plan.features.map { feature in
+            feature.mapped({ map($0) }, turn: feature.center.map { turn($0) } ?? 0)
         }
         edited.proposals = plan.proposals.map { proposal in
             var p = proposal
@@ -554,6 +561,8 @@ extension PlanEditor {
             c.width = column.width * factor; c.depth = column.depth * factor
             return c
         }
+        // Детали со скана — как колонны: место и размеры в плане вместе с комнатой (высоты не меняются).
+        edited.features = plan.features.map { $0.mapped({ scaled($0) }, scale: factor) }
         edited.proposals = plan.proposals.map { proposal in
             var p = proposal
             // Мебель — только место: размеры у неё каталожные, рулетка их не меняет.
@@ -628,5 +637,149 @@ extension PlanMath {
             }
         }
         return true
+    }
+}
+
+// MARK: - Перегородки: новая стена внутри комнаты
+
+extension PlanEditor {
+    /// Перегородка поперёк комнаты — прямая стена от контура до контура (голосом: «раздели комнату пополам», «добавь стену»).
+    /// axis — куда идёт стена: "x" — вдоль оси x плана (горизонтальная), "y" — вдоль y, "along" — вдоль длинной стороны,
+    /// "across" или nil — поперёк длинной стороны (делит длину комнаты на две части).
+    /// at — где: доля 0…1 поперёк стены от меньшей координаты; больше 1 — метры от того же края. Высота — потолок комнаты.
+    /// Не ставит стену ближе 30 см к краю, вплотную к двери или окну и поверх существующей стены.
+    static func partition(_ plan: FloorPlan, axis: String?, at: Double) throws -> (plan: FloorPlan, id: UUID) {
+        let outline = plan.outline
+        guard outline.count >= 3 else { throw EditError.value("В этом плане нет контура пола — перегородку ставить некуда.") }
+        guard at.isFinite, at > 0 else { throw EditError.value("Место перегородки — доля от 0 до 1 или метры от края.") }
+        let xs = outline.map(\.x), ys = outline.map(\.y)
+        let minX = xs.min() ?? 0, maxX = xs.max() ?? 0, minY = ys.min() ?? 0, maxY = ys.max() ?? 0
+        let spanX = maxX - minX, spanY = maxY - minY
+        // true — стена идёт вдоль x (y постоянный), false — вдоль y (x постоянный).
+        let alongX: Bool
+        switch axis?.lowercased() {
+        case "x": alongX = true
+        case "y": alongX = false
+        case "along": alongX = spanX >= spanY
+        default: alongX = spanX < spanY
+        }
+        let span = alongX ? spanY : spanX
+        let offset = at > 1 ? at : at * span
+        guard offset >= 0.3 - 1e-9, span - offset >= 0.3 - 1e-9 else {
+            throw EditError.value("Перегородка слишком близко к стене — нужно хотя бы 30 см до неё.")
+        }
+        let origin = alongX ? PlanPoint(x: minX - 1, y: minY + offset) : PlanPoint(x: minX + offset, y: minY - 1)
+        let direction = alongX ? PlanPoint(x: 1, y: 0) : PlanPoint(x: 0, y: 1)
+        let inside = insideIntervals(outline, origin: origin, direction: direction)
+        guard let longest = inside.max(by: { $0.upperBound - $0.lowerBound < $1.upperBound - $1.lowerBound }) else {
+            throw EditError.value("Здесь перегородку не поставить: линия не проходит через комнату.")
+        }
+        return try placeWall(plan, from: origin + direction * longest.lowerBound, to: origin + direction * longest.upperBound)
+    }
+
+    /// Стена от точки до точки (метры плана). Концы за контуром обрезаются по нему, конец ближе 15 см к контуру
+    /// дотягивается до него; стена, которая выходит из комнаты и снова входит, не ставится. Высота — потолок комнаты.
+    static func addWall(_ plan: FloorPlan, from: PlanPoint, to: PlanPoint) throws -> (plan: FloorPlan, id: UUID) {
+        guard [from.x, from.y, to.x, to.y].allSatisfy(\.isFinite) else { throw EditError.value("Введите размеры числами.") }
+        let length = from.distance(to: to)
+        guard length >= 0.3 else { throw EditError.value("Стена короче 30 см — так её не поставить.") }
+        let outline = plan.outline
+        guard outline.count >= 3 else { return try placeWall(plan, from: from, to: to) }
+        let direction = (to - from) * (1 / length)
+        let inside = insideIntervals(outline, origin: from, direction: direction)
+        let middle = length / 2
+        guard let host = inside.first(where: { $0.lowerBound <= middle && middle <= $0.upperBound }) else {
+            throw EditError.value("Стена выходит за контур комнаты.")
+        }
+        // Вышла из комнаты и вошла снова (через нишу или выступ Г‑образной комнаты) — это уже не одна стена.
+        if inside.contains(where: { $0 != host && $0.upperBound > 0.01 && $0.lowerBound < length - 0.01 }) {
+            throw EditError.value("Стена выходит за контур комнаты.")
+        }
+        let snap = 0.15
+        let low = host.lowerBound > 0 || -host.lowerBound <= snap ? host.lowerBound : 0
+        let high = host.upperBound < length || host.upperBound - length <= snap ? host.upperBound : length
+        return try placeWall(plan, from: from + direction * low, to: from + direction * high)
+    }
+
+    /// Номера стен после правки, которая добавила или убрала стену: детали со скана и мебель «у стены N» остаются у той же
+    /// стены (по сегменту), у убранной — без номера.
+    static func renumbered(_ edited: FloorPlan, from original: FloorPlan) -> FloorPlan {
+        let before = Dictionary(PlanWalls.numbered(original).map { ($0.number, $0.segment.id) }, uniquingKeysWith: { a, _ in a })
+        let after = Dictionary(PlanWalls.numbered(edited).map { ($0.segment.id, $0.number) }, uniquingKeysWith: { a, _ in a })
+        func map(_ number: Int?) -> Int? {
+            guard let number, let id = before[number] else { return number }
+            return after[id]
+        }
+        var plan = edited
+        plan.features = edited.features.map { feature in
+            var f = feature
+            f.wall = map(feature.wall)
+            return f
+        }
+        plan.proposals = edited.proposals.map { proposal in
+            var p = proposal
+            p.furniture = proposal.furniture.map { furniture in
+                var f = furniture
+                f.wall = map(furniture.wall)
+                return f
+            }
+            return p
+        }
+        return plan
+    }
+
+    /// Проверенная новая стена: длина 0,3…50 м, концы не упираются в дверь или окно, не поверх другой стены.
+    private static func placeWall(_ plan: FloorPlan, from: PlanPoint, to: PlanPoint) throws -> (plan: FloorPlan, id: UUID) {
+        let length = from.distance(to: to)
+        guard length >= 0.3 - 1e-9 else { throw EditError.value("Стена короче 30 см — так её не поставить.") }
+        guard length <= 50 else { throw EditError.value("Длина стены — от 0,3 до 50 м.") }
+        for opening in plan.doors + plan.windows {
+            if [from, to].contains(where: { PlanMath.distance($0, toSegment: opening.start, opening.end) < 0.05 }) {
+                throw EditError.value("Новая стена упирается в дверь или окно — поставьте её чуть в стороне.")
+            }
+        }
+        for wall in plan.walls {
+            let onWall = [from, to].allSatisfy { PlanMath.distance($0, toSegment: wall.start, wall.end) < 0.05 }
+            let underNew = [wall.start, wall.end].allSatisfy { PlanMath.distance($0, toSegment: from, to) < 0.05 }
+            if onWall || underNew { throw EditError.value("Здесь уже есть стена.") }
+        }
+        let wall = PlanSegment(kind: .wall, start: from, end: to, height: plan.ceilingHeight)
+        var edited = plan
+        edited.segments.append(wall)
+        edited = renumbered(edited, from: plan)
+        edited.editedAt = Date()
+        return (edited, wall.id)
+    }
+
+    /// Отрезки прямой `origin + direction * t` внутри многоугольника (t — в единицах direction), по возрастанию.
+    /// Касание вершины не делит отрезок; соседние отрезки, сходящиеся в точке, сливаются.
+    static func insideIntervals(_ polygon: [PlanPoint], origin: PlanPoint, direction: PlanPoint) -> [ClosedRange<Double>] {
+        guard polygon.count >= 3, direction.length > 1e-12 else { return [] }
+        var hits: [Double] = []
+        for i in polygon.indices {
+            let a = polygon[i], b = polygon[(i + 1) % polygon.count]
+            // Со знаком: по какую сторону прямой лежит вершина (0 считается «по одну сторону» — правило полуоткрытого ребра).
+            let da = direction.cross(a - origin), db = direction.cross(b - origin)
+            guard (da > 0) != (db > 0) else { continue }
+            let edge = b - a
+            let denominator = direction.cross(edge)
+            guard abs(denominator) > 1e-12 else { continue }
+            let t = (a - origin).cross(edge) / denominator
+            hits.append(t)
+        }
+        hits.sort()
+        var out: [ClosedRange<Double>] = []
+        for k in stride(from: 0, to: hits.count - 1, by: 1) {
+            let t0 = hits[k], t1 = hits[k + 1]
+            guard t1 - t0 > 1e-9 else { continue }
+            let mid = origin + direction * ((t0 + t1) / 2)
+            guard PlanMath.contains(polygon, mid) else { continue }
+            if let last = out.last, abs(last.upperBound - t0) < 1e-9 {
+                out[out.count - 1] = last.lowerBound...t1
+            } else {
+                out.append(t0...t1)
+            }
+        }
+        return out
     }
 }

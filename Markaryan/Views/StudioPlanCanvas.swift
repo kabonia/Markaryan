@@ -63,6 +63,8 @@ struct StudioPlanActions {
     var selectionAnchor: (@MainActor (_ point: CGPoint?) -> Void)? = nil
     /// iPad: предмет каталога брошен на план — имя записи FurnitureCatalog, комната, точка в координатах комнаты.
     var drop: (@MainActor (_ entry: String, _ room: Int, _ point: PlanPoint) -> Void)? = nil
+    /// Выбранная стена (карточка «Стены») поменялась — голосу: «убери эту стену»; nil — стена не выбрана.
+    var wallPicked: (@MainActor (_ pick: StudioWallPick?) -> Void)? = nil
 }
 
 
@@ -119,6 +121,7 @@ struct StudioPlanCanvas: View {
         .onChange(of: fitToken) { _, _ in model.fit(animated: true) }
         .onChange(of: tool) { _, _ in model.toolChanged() }
         .onChange(of: selectionAnchor) { _, point in actions.selectionAnchor?(point) }
+        .onChange(of: model.pickedWall) { _, pick in actions.wallPicked?(pick) }
         .modifier(StudioPlanDialogs(canvas: self, model: model, lengthWall: $lengthWall, lengthText: $lengthText, showLength: $showLength,
                                     showCeiling: $showCeiling, ceilingText: $ceilingText, wallToRemove: $wallToRemove, openingForm: $openingForm))
     }
@@ -352,7 +355,7 @@ private struct StudioPlanDialogs: ViewModifier {
         return OpeningFormView(walls: plan.map { PlanWalls.numbered($0) } ?? [], initial: form.spec, isNew: form.segmentID == nil,
                                onSave: { spec in try saveOpening(form, spec) },
                                onDelete: { deleteOpening(form) },
-                               ceiling: plan?.ceilingHeight ?? 2.7)
+                               ceiling: plan?.ceilingHeight ?? 2.7, plan: plan)
     }
 
     private func saveOpening(_ form: StudioOpeningForm, _ spec: PlanEditor.OpeningSpec) throws {
@@ -459,6 +462,7 @@ private struct StudioWallsCard: View {
                         straightenChip(pick.room)
                         ceilingChip(pick.room)
                         GlassChip("Удалить стену", icon: "trash") { wallToRemove = pick }
+                        addWallChip(pick.room)
                         GlassChip("Списком", icon: "list.bullet") { canvas.actions.openListEditor(pick.room) }
                     }
                 }
@@ -466,6 +470,7 @@ private struct StudioWallsCard: View {
                 studioCardTitle("Стены".tr, detail: "Тяните стену — изменится длина. Коснитесь размера — введите точно".tr)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
+                        addWallChip(canvas.focusRoom)
                         straightenChip(canvas.focusRoom)
                         ceilingChip(canvas.focusRoom)
                         GlassChip("Списком", icon: "list.bullet") { canvas.actions.openListEditor(canvas.focusRoom) }
@@ -477,6 +482,13 @@ private struct StudioWallsCard: View {
 
     private func straightenChip(_ room: Int) -> some View {
         GlassChip("Выпрямить углы", icon: "square.dashed") { straighten(room) }
+    }
+
+    /// «Добавить стену»: перегородка поперёк комнаты посередине (её потом тянут или удаляют как любую стену).
+    private func addWallChip(_ room: Int) -> some View {
+        GlassChip("Добавить стену", icon: "plus.rectangle") {
+            canvas.edit(room, notice: "Стена добавлена посередине комнаты".tr) { try PlanEditor.partition($0, axis: nil, at: 0.5).plan }
+        }
     }
 
     private func ceilingChip(_ room: Int) -> some View {
@@ -500,9 +512,14 @@ private struct StudioWallsCard: View {
 }
 
 private struct StudioOpeningsCard: View {
+    @EnvironmentObject private var store: AppStore
     let canvas: StudioPlanCanvas
     @ObservedObject var model: StudioPlanModel
     @Binding var openingForm: StudioOpeningForm?
+    /// «Тип и цена…» выбранного окна или двери.
+    @State private var typing: StudioTypeTarget? = nil
+    /// «Все окна и двери» этажа.
+    @State private var showList = false
 
     var body: some View {
         StudioToolCard {
@@ -511,6 +528,57 @@ private struct StudioOpeningsCard: View {
             } else {
                 empty
             }
+        }
+        .sheet(item: $typing) { target in
+            // Лист пишет план один раз, по «Готово», — это один шаг «Отменить» в студии.
+            OpeningTypeSheet(plan: Binding(get: { plan(target.room) ?? target.snapshot },
+                                           set: { edited in canvas.edit(target.room, notice: "Тип и цена сохранены.".tr) { _ in edited } }),
+                             segmentID: target.id)
+        }
+        .sheet(isPresented: $showList) {
+            OpeningsListView(plans: model.source.map(\.plan), onSave: { edited in
+                guard let room = model.source.firstIndex(where: { $0.plan.id == edited.id }) else { return }
+                canvas.edit(room, notice: "Тип и цена сохранены.".tr) { _ in edited }
+            })
+        }
+    }
+
+    private func plan(_ room: Int) -> FloorPlan? {
+        model.source.indices.contains(room) ? model.source[room].plan : nil
+    }
+
+    /// «ПВХ · 1‑кам. · Г+П/О · ≈ 40 500 ₽» или «Тип не выбран»; у проёма без двери — nil.
+    private func typeLine(_ pick: StudioOpeningPick) -> String? {
+        guard let segment = plan(pick.room)?.segments.first(where: { $0.id == pick.id }) else { return nil }
+        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        return PlanEditorView.typeLine(segment, factor: factor)
+    }
+
+    private static func icon(_ kind: PlanSegment.Kind) -> String {
+        switch kind {
+        case .window: return "window.vertical.closed"
+        case .door: return "door.left.hand.open"
+        case .opening, .wall: return "rectangle.portrait"
+        }
+    }
+
+    /// Смена вида с типовыми размерами (как в форме проёма): окно → дверь — высота 2,1 м от пола; дверь → окно —
+    /// подоконник 0,85 и высота до 1,5 м, а дверь выше 1,9 м становится окном в пол.
+    private func convert(_ spec: inout PlanEditor.OpeningSpec, to kind: PlanSegment.Kind, ceiling: Double) {
+        let old = spec.kind
+        spec.kind = kind
+        guard old != kind else { return }
+        if kind == .window {
+            if spec.height > 1.9 {
+                spec.sill = 0
+                spec.height = min(spec.height, ceiling)
+            } else {
+                spec.sill = 0.85
+                spec.height = max(0.3, min(1.5, ceiling - 0.9))
+            }
+        } else {
+            spec.sill = 0
+            if old == .window { spec.height = max(0.3, min(2.1, ceiling - 0.05)) }
         }
     }
 
@@ -531,9 +599,12 @@ private struct StudioOpeningsCard: View {
     @ViewBuilder private func picked(_ pick: StudioOpeningPick, _ spec: PlanEditor.OpeningSpec) -> some View {
         let title = String(format: "%@ %lld × %lld см · стена %lld".tr, Self.kindTitle(spec.kind),
                            Int((spec.width * 100).rounded()), Int((spec.height * 100).rounded()), spec.wall)
-        studioCardTitle(title)
+        studioCardTitle(title, detail: typeLine(pick))
         PillSegmented(selection: Binding(get: { spec.kind == .door || spec.kind == .window ? spec.kind : .opening },
-                                         set: { kind in change(pick, spec) { $0.kind = kind; if kind != .window { $0.sill = 0 } } }),
+                                         set: { kind in
+                                             let ceiling = plan(pick.room)?.ceilingHeight ?? 2.7
+                                             change(pick, spec) { convert(&$0, to: kind, ceiling: ceiling) }
+                                         }),
                       segments: kindSegments(), style: .neutral)
         stepper("Ширина", value: spec.width) { delta in change(pick, spec) { $0.width = max(0.3, $0.width + delta) } }
         stepper("Высота", value: spec.height) { delta in change(pick, spec) { $0.height = max(0.3, $0.height + delta) } }
@@ -542,10 +613,16 @@ private struct StudioOpeningsCard: View {
         }
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                if spec.kind == .window || spec.kind == .door {
+                    GlassChip("Тип и цена…", icon: "tag") {
+                        if let snapshot = plan(pick.room) { typing = StudioTypeTarget(room: pick.room, id: pick.id, snapshot: snapshot) }
+                    }
+                }
                 if spec.kind == .door {
                     GlassChip("Створка ⇄", icon: "arrow.left.arrow.right", selected: spec.hingeAtEnd) { change(pick, spec) { $0.hingeAtEnd.toggle() } }
                 }
                 GlassChip("Точно…", icon: "slider.horizontal.3") { openingForm = StudioOpeningForm(room: pick.room, segmentID: pick.id, spec: spec) }
+                GlassChip("Все окна и двери", icon: "list.bullet") { showList = true }
                 GlassChip("Удалить", icon: "trash") {
                     model.pickedOpening = nil
                     canvas.edit(pick.room) { PlanEditor.removeOpening($0, id: pick.id) }
@@ -563,9 +640,10 @@ private struct StudioOpeningsCard: View {
         if !existing.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    GlassChip("Все окна и двери", icon: "list.bullet") { showList = true }
                     ForEach(existing, id: \.id) { item in
                         GlassChip(String(format: "%@ · стена %lld".tr, Self.kindTitle(item.spec.kind), item.spec.wall),
-                                  icon: item.spec.kind == .window ? "window.vertical.closed" : "door.left.hand.open") {
+                                  icon: Self.icon(item.spec.kind)) {
                             model.pickedOpening = StudioOpeningPick(room: canvas.focusRoom, id: item.id)
                         }
                     }
@@ -673,6 +751,8 @@ private struct StudioColumnsCard: View {
 // MARK: - Модель холста: кэш плана, вид, живые правки
 
 struct StudioOpeningPick: Equatable { var room: Int; var id: UUID }
+/// Окно или дверь, чей тип выбирают в студии: комната, проём и план на момент нажатия (если комнату уберут).
+struct StudioTypeTarget: Identifiable { let room: Int; let id: UUID; let snapshot: FloorPlan }
 struct StudioColumnPick: Equatable { var room: Int; var id: UUID }
 struct StudioOpeningRow { let id: UUID; let spec: PlanEditor.OpeningSpec }
 
@@ -1741,6 +1821,11 @@ enum StudioPlanDraw {
             var c = Path(); c.addLines(column.footprint.map { t.screen($0) }); c.closeSubpath()
             context.fill(c, with: .color(wall))
         }
+        // Детали со скана (короба, балки, ступени, арки…) — в размер и на своих местах, как в 3D.
+        if !room.plan.features.isEmpty {
+            PlanFeatureMarks.draw(context, features: room.plan.features, walls: PlanWalls.numbered(room.plan),
+                                  scale: Double(t.scale), color: wall) { t.screen($0) }
+        }
         for gap in body.gaps { opening(&context, gap, t) }
     }
 
@@ -1757,7 +1842,7 @@ enum StudioPlanDraw {
             pane.move(to: t.screen(gap.innerStart + gap.outward * (gap.thickness / 2)))
             pane.addLine(to: t.screen(gap.innerEnd + gap.outward * (gap.thickness / 2)))
             context.stroke(pane, with: .color(glass), lineWidth: 2)
-        } else if gap.opening.kind == .opening || (gap.opening.kind == .door && span > 1.9) {
+        } else if gap.opening.kind == .opening || (gap.opening.kind == .door && gap.opening.door == nil && span > 1.9) {
             var dash = Path()
             for k in [0.0, 1.0] {
                 dash.move(to: t.screen(gap.innerStart + gap.outward * (gap.thickness * k)))
@@ -1765,34 +1850,20 @@ enum StudioPlanDraw {
             }
             context.stroke(dash, with: .color(Theme.ink.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         } else if gap.opening.kind == .door {
-            let hingeAtStart = gap.innerStart.distance(to: gap.opening.start) <= gap.innerEnd.distance(to: gap.opening.start)
-            let hinge = hingeAtStart ? gap.innerStart : gap.innerEnd
-            let latch = hingeAtStart ? gap.innerEnd : gap.innerStart
-            if span > 1.3 {
-                let middle = hinge + (latch - hinge) * 0.5
-                leaf(&context, hinge: hinge, latch: middle, length: span / 2, inward: gap.outward * -1, t)
-                leaf(&context, hinge: latch, latch: middle, length: span / 2, inward: gap.outward * -1, t)
-            } else {
-                let length = min(1.0, span)
-                leaf(&context, hinge: hinge, latch: hinge + (latch - hinge) * (length / max(span, 0.001)), length: length, inward: gap.outward * -1, t)
+            // Тот же знак, что на плане комнаты и в чертежах (`DoorGlyph`): створки, раздвижная, пенал, наружу.
+            for part in DoorGlyph.parts(gap) {
+                var path = Path()
+                path.addLines(part.points.map { t.screen($0) })
+                switch part.stroke {
+                case .leaf: context.stroke(path, with: .color(Theme.accent), lineWidth: 1.2)
+                case .heavyLeaf: context.stroke(path, with: .color(Theme.accent), lineWidth: 1.8)
+                case .swing: context.stroke(path, with: .color(Theme.accent.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
+                case .slide: context.stroke(path, with: .color(Theme.accent), lineWidth: 2)
+                case .arrow: context.stroke(path, with: .color(Theme.accent.opacity(0.8)), lineWidth: 0.8)
+                case .pocket: context.stroke(path, with: .color(Theme.accent.opacity(0.8)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
             }
         }
-    }
-
-    private static func leaf(_ context: inout GraphicsContext, hinge: PlanPoint, latch: PlanPoint, length: Double, inward: PlanPoint, _ t: StudioPlanTransform) {
-        let a = t.screen(hinge), c = t.screen(latch), end = t.screen(hinge + inward * length)
-        let radius = hypot(c.x - a.x, c.y - a.y)
-        let start = atan2(c.y - a.y, c.x - a.x), finish = atan2(end.y - a.y, end.x - a.x)
-        var sweep = finish - start
-        if sweep > .pi { sweep -= 2 * .pi } else if sweep < -.pi { sweep += 2 * .pi }
-        var door = Path(); door.move(to: a); door.addLine(to: end)
-        var arc = Path()
-        arc.addLines((0...16).map { step in
-            let angle = start + sweep * CGFloat(step) / 16
-            return CGPoint(x: a.x + cos(angle) * radius, y: a.y + sin(angle) * radius)
-        })
-        context.stroke(door, with: .color(Theme.accent), lineWidth: 1.2)
-        context.stroke(arc, with: .color(Theme.accent.opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
     }
 
     private static func focusOutline(_ context: inout GraphicsContext, _ room: StudioPlanRoom, _ t: StudioPlanTransform) {

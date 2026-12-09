@@ -24,6 +24,12 @@ struct ProposalProfile: Codable, Equatable {
     var warranty = "Гарантия на выполненные работы — 24 месяца с даты подписания акта."
     var validityDays = 14
     var hasLogo = false
+    /// Налоговый режим исполнителя — по умолчанию для новых смет и строка «Налоги» в КП.
+    var taxMode: TaxMode = .noVAT
+    /// Основание «без НДС» своими словами (пусто — «НДС не облагается.»).
+    var taxNote = ""
+    /// График платежей по умолчанию; пусто — в КП идёт текст «Порядок оплаты».
+    var paymentStages: [PaymentStage] = []
 
     var isFilled: Bool { !company.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -40,6 +46,7 @@ struct ProposalProfile: Codable, Equatable {
         bankName = v(.bankName, d.bankName); account = v(.account, d.account); corrAccount = v(.corrAccount, d.corrAccount); bik = v(.bik, d.bik)
         paymentTerms = v(.paymentTerms, d.paymentTerms); warranty = v(.warranty, d.warranty)
         validityDays = v(.validityDays, d.validityDays); hasLogo = v(.hasLogo, d.hasLogo)
+        taxMode = v(.taxMode, d.taxMode); taxNote = v(.taxNote, d.taxNote); paymentStages = v(.paymentStages, d.paymentStages)
     }
 
     private static let blank = ProposalProfile()
@@ -95,11 +102,262 @@ struct ProposalDetails {
     var detailed = true
     /// The estimator's assumptions in «Примечания».
     var includeNotes = true
+    /// Подпись налога в КП, если итог без НДС сверху («самозанятый», «в т.ч. НДС»); nil — как посчитана смета.
+    var taxMode: TaxMode? = nil
+    /// График платежей этого КП; пусто — текст «Порядок оплаты» из реквизитов.
+    var paymentStages: [PaymentStage] = []
+    /// Раздел «Сроки выполнения»; nil — без графика.
+    var schedule: ProposalSchedule? = nil
 
     static func defaultNumber(for r: DocEstimateResult, date: Date = Date()) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "ru_RU"); f.dateFormat = "yyMMdd"
         let tail = (r.title + r.createdAt).unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 997 }
         return "КП-\(f.string(from: date))-\(String(format: "%03d", tail))"
+    }
+}
+
+// MARK: - Этапы оплаты
+
+/// Этап оплаты: доля от итога и условие («до начала работ», «после приёмки по акту»). Гарантийное удержание —
+/// последний этап, его платят через срок после итогового акта.
+struct PaymentStage: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var title: String
+    var condition = ""
+    var percent: Double
+    var isRetention = false
+
+    init(id: UUID = UUID(), title: String, condition: String = "", percent: Double, isRetention: Bool = false) {
+        self.id = id; self.title = title; self.condition = condition; self.percent = percent; self.isRetention = isRetention
+    }
+
+    // Every field is optional when reading: a later version may add fields without losing what was saved.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        condition = (try? c.decodeIfPresent(String.self, forKey: .condition)) ?? ""
+        percent = (try? c.decodeIfPresent(Double.self, forKey: .percent)) ?? 0
+        isRetention = (try? c.decodeIfPresent(Bool.self, forKey: .isRetention)) ?? false
+    }
+
+    static func sum(_ stages: [PaymentStage]) -> Double { stages.reduce(0) { $0 + $1.percent } }
+    /// Этапы в сумме дают 100 %.
+    static func isComplete(_ stages: [PaymentStage]) -> Bool { !stages.isEmpty && abs(sum(stages) - 100) < 0.05 }
+
+    /// Суммы этапов до копейки; при 100 % последний этап забирает остаток — этапы сходятся с итогом точно.
+    static func amounts(_ stages: [PaymentStage], total: Double) -> [Double] {
+        guard !stages.isEmpty else { return [] }
+        var out = stages.map { (total * $0.percent).rounded() / 100 }
+        if isComplete(stages) { out[out.count - 1] = ((total - out.dropLast().reduce(0, +)) * 100).rounded() / 100 }
+        return out
+    }
+
+    /// Гарантийное удержание: `percent` % из последнего обычного этапа, выплата через `days` дней после итогового акта.
+    static func addingRetention(_ stages: [PaymentStage], percent: Double = 5, days: Int = 30) -> [PaymentStage] {
+        guard !stages.contains(where: \.isRetention), let last = stages.lastIndex(where: { !$0.isRetention }), stages[last].percent > percent else { return stages }
+        var out = stages
+        out[last].percent -= percent
+        out.append(PaymentStage(title: "Гарантийное удержание", condition: "через \(days) дн. после подписания итогового акта, если нет замечаний", percent: percent, isRetention: true))
+        return out
+    }
+
+    /// Убирает удержание и возвращает его долю последнему обычному этапу.
+    static func removingRetention(_ stages: [PaymentStage]) -> [PaymentStage] {
+        let held = stages.filter(\.isRetention).reduce(0) { $0 + $1.percent }
+        var out = stages.filter { !$0.isRetention }
+        if held > 0, !out.isEmpty { out[out.count - 1].percent += held }
+        return out
+    }
+}
+
+/// Шаблоны графика платежей. Аванс — не больше 30 %: больше заказчика настораживает.
+enum PaymentPlan: String, CaseIterable, Identifiable {
+    case fourStages, bySections, biweeklyActs, materialsByReceipts
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .fourStages: "30 / 25 / 25 / 20 — по этапам ремонта"
+        case .bySections: "Аванс 30 % и оплата по разделам сметы"
+        case .biweeklyActs: "Аванс 30 %, далее по актам раз в 2 недели"
+        case .materialsByReceipts: "Материалы по чекам, работа — 4 этапа"
+        }
+    }
+
+    /// Шаблон нужен со сметой (разделы и доля материалов из неё).
+    var needsEstimate: Bool { self == .bySections }
+
+    /// Этапы шаблона. `result` — для разделов и доли материалов; без сметы — средняя доля материалов 45 %.
+    func stages(for result: DocEstimateResult?) -> [PaymentStage] {
+        switch self {
+        case .fourStages:
+            return [PaymentStage(title: "Аванс на материалы", condition: "до начала работ — на закупку черновых материалов", percent: 30),
+                    PaymentStage(title: "После черновых работ", condition: "после демонтажа, черновой электрики и сантехники — по акту", percent: 25),
+                    PaymentStage(title: "После плитки и стяжки", condition: "после штукатурки, стяжки и плитки — по акту", percent: 25),
+                    PaymentStage(title: "После приёмки и акта", condition: "после чистовой отделки и подписания итогового акта", percent: 20)]
+        case .biweeklyActs:
+            return [PaymentStage(title: "Аванс", condition: "до начала работ — на закупку материалов", percent: 30),
+                    PaymentStage(title: "Оплата по актам", condition: "каждые 2 недели — за фактически выполненные работы по акту", percent: 70)]
+        case .materialsByReceipts:
+            var share = 45.0
+            if let t = result?.totals.typical, t.total > 0 {
+                share = ((t.materials + t.machines + t.delivery) / t.total * 100).rounded()
+            }
+            share = min(max(share, 10), 80)
+            let work = 100 - share
+            let perStage = (work / 4).rounded(.down)
+            var out = [PaymentStage(title: "Материалы — по чекам", condition: "по мере закупки, по чекам и накладным", percent: share)]
+            for index in 1...4 {
+                let last = index == 4
+                let condition = last ? "после приёмки и подписания итогового акта" : "после приёмки \(index)-го этапа по акту"
+                let percent = last ? work - perStage * 3 : perStage
+                out.append(PaymentStage(title: "Работы — \(index)-й этап", condition: condition, percent: percent))
+            }
+            return out
+        case .bySections:
+            guard let result else { return PaymentPlan.fourStages.stages(for: nil) }
+            let sections = result.sections.filter { $0.total > 0.5 }
+            let sum = sections.reduce(0) { $0 + $1.total }
+            guard sum > 0 else { return PaymentPlan.fourStages.stages(for: nil) }
+            // Не больше четырёх этапов после аванса: соседние разделы складываются, пока этап не наберёт четверть суммы.
+            var groups: [[DocSection]] = []
+            var current: [DocSection] = []
+            var acc = 0.0
+            for (index, section) in sections.enumerated() {
+                current.append(section); acc += section.total
+                let left = sections.count - index - 1
+                if groups.count < 3 && (acc >= sum / 4 * 0.9 || left == 0) || left == 0 {
+                    groups.append(current); current = []; acc = 0
+                }
+            }
+            // 70 % на этапы целыми процентами: доли по сумме разделов, остаток — самым большим дробным частям.
+            let raw = groups.map { group in 70 * group.reduce(0) { $0 + $1.total } / sum }
+            var shares = raw.map { $0.rounded(.down) }
+            var rest = 70 - shares.reduce(0, +)
+            for index in raw.indices.sorted(by: { raw[$0] - shares[$0] > raw[$1] - shares[$1] }) where rest > 0.5 {
+                shares[index] += 1; rest -= 1
+            }
+            var out = [PaymentStage(title: "Аванс", condition: "до начала работ — на закупку материалов", percent: 30)]
+            for (group, share) in zip(groups, shares) where share > 0 {
+                let titles = group.map { "«\($0.title)»" }.joined(separator: ", ")
+                out.append(PaymentStage(title: group.count == 1 ? "Раздел \(titles)" : "Разделы \(titles)", condition: "после выполнения и подписания акта", percent: share))
+            }
+            return out
+        }
+    }
+}
+
+// MARK: - Сроки выполнения
+
+/// График работ для КП: этапы по разделам сметы один за другим, рабочие дни пн–пт (по желанию и суббота),
+/// без нерабочих праздничных дней (переносы выходных не учитываются). Дни — ориентир по стоимости работ раздела
+/// и дню мастера; человек правит их сам.
+struct ProposalSchedule: Hashable {
+    struct Stage: Hashable, Identifiable {
+        var id = UUID()
+        var title: String
+        var days: Int
+        /// Стоимость работ этапа: из неё дни при смене бригады.
+        var labor: Double = 0
+    }
+
+    struct Span: Hashable {
+        var title: String
+        var days: Int
+        var from: Date
+        var to: Date
+    }
+
+    var start: Date
+    var crew = 3
+    var saturdays = false
+    var stages: [Stage]
+    /// День одного мастера, ₽ (ориентир 2026: в Москве 4 000–7 000 ₽).
+    var dayRate = ProposalSchedule.moscowDayRate
+
+    static let moscowDayRate = 5_500.0
+
+    var workDays: Int { stages.reduce(0) { $0 + max(0, $1.days) } }
+
+    /// Этапы с датами: каждый начинается в следующий рабочий день после предыдущего.
+    func spans() -> [Span] {
+        let calendar = Self.calendar
+        var day = Self.nextWorkday(from: calendar.startOfDay(for: start), saturdays: saturdays)
+        var out: [Span] = []
+        for stage in stages where stage.days > 0 {
+            let from = day
+            var to = day
+            for _ in 1..<max(stage.days, 1) {
+                to = Self.nextWorkday(from: calendar.date(byAdding: .day, value: 1, to: to) ?? to, saturdays: saturdays)
+            }
+            out.append(Span(title: stage.title, days: stage.days, from: from, to: to))
+            day = Self.nextWorkday(from: calendar.date(byAdding: .day, value: 1, to: to) ?? to, saturdays: saturdays)
+        }
+        return out
+    }
+
+    var end: Date { spans().last?.to ?? start }
+
+    /// Дни по стоимости работ: работа ÷ (бригада × день мастера), не меньше дня.
+    static func days(labor: Double, crew: Int, dayRate: Double) -> Int {
+        guard labor > 0.5, dayRate > 0 else { return 0 }
+        return max(1, Int((labor / (Double(max(crew, 1)) * dayRate)).rounded(.up)))
+    }
+
+    /// Пересчитать дни этапов под бригаду (после смены числа людей).
+    mutating func recount() {
+        for index in stages.indices where stages[index].labor > 0.5 {
+            stages[index].days = Self.days(labor: stages[index].labor, crew: crew, dayRate: dayRate)
+        }
+    }
+
+    /// Этапы по разделам сметы. `dayRate` — день мастера в городе сметы (по умолчанию — московский ориентир).
+    static func suggested(for r: DocEstimateResult, start: Date = Date(), crew: Int = 3, dayRate: Double = ProposalSchedule.moscowDayRate) -> ProposalSchedule {
+        let stages = r.sections.filter { $0.works.typical > 0.5 && $0.title != "Техника и доставка" }.map { section in
+            Stage(title: section.title, days: days(labor: section.works.typical, crew: crew, dayRate: dayRate), labor: section.works.typical)
+        }
+        let first = calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: start)) ?? start
+        return ProposalSchedule(start: first, crew: crew, stages: stages, dayRate: dayRate)
+    }
+
+    static var calendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.locale = Locale(identifier: "ru_RU")
+        c.timeZone = .current
+        return c
+    }
+
+    /// Нерабочие праздники РФ (ст. 112 ТК РФ): 1–8 января, 23 февраля, 8 марта, 1 и 9 мая, 12 июня, 4 ноября.
+    static func isHoliday(_ date: Date) -> Bool {
+        let c = calendar.dateComponents([.month, .day], from: date)
+        guard let month = c.month, let day = c.day else { return false }
+        switch month {
+        case 1: return day <= 8
+        case 2: return day == 23
+        case 3: return day == 8
+        case 5: return day == 1 || day == 9
+        case 6: return day == 12
+        case 11: return day == 4
+        default: return false
+        }
+    }
+
+    static func isWorkday(_ date: Date, saturdays: Bool) -> Bool {
+        let weekday = calendar.component(.weekday, from: date) // 1 — воскресенье, 7 — суббота
+        if weekday == 1 || (weekday == 7 && !saturdays) { return false }
+        return !isHoliday(date)
+    }
+
+    static func nextWorkday(from date: Date, saturdays: Bool) -> Date {
+        var day = date
+        var steps = 0
+        while !isWorkday(day, saturdays: saturdays) && steps < 40 {
+            day = calendar.date(byAdding: .day, value: 1, to: day) ?? day
+            steps += 1
+        }
+        return day
     }
 }
 
@@ -207,6 +465,8 @@ private final class ProposalLayout {
     private let details: ProposalDetails
     private let date: Date
     private let totalPages: Int
+    /// Налог в этом КП: как посчитан итог или подпись, выбранная при выгрузке (если итог без НДС сверху).
+    private let tax: TaxMode
 
     private(set) var pageNumber = 0
     private var y: CGFloat = 0
@@ -216,16 +476,35 @@ private final class ProposalLayout {
     init(context: UIGraphicsPDFRendererContext, result: DocEstimateResult, profile: ProposalProfile, logo: UIImage?, details: ProposalDetails, date: Date, totalPages: Int) {
         self.context = context; self.r = result; self.profile = profile; self.logo = logo
         self.details = details; self.date = date; self.totalPages = totalPages
+        self.tax = TaxMode.printable(details.taxMode, for: result)
     }
 
     // MARK: Data
 
     private var companyName: String { profile.isFilled ? profile.company.trimmed : Brand.name }
     private var totals: DocTotals { r.totals.typical }
-    private var vat: Bool { (r.options?.vat ?? false) && totals.vat > 0 }
+    /// НДС в итоге — сверху или «в том числе».
+    private var vat: Bool { tax.hasVAT }
+    private var vatRate: String { CalculationEngine.format(r.taxRate(tax)) }
+    /// «, в том числе НДС 22 % — 12 345,67 ₽» / «, без НДС» — к сумме прописью.
+    private var vatWords: String {
+        if tax.addsOnTop { return ", в том числе НДС \(vatRate) % — \(rub(totals.vat))" }
+        if tax == .vatIncluded { return ", в том числе НДС \(vatRate) % — \(rub(r.includedVAT(tax)))" }
+        return ", без НДС"
+    }
+    /// Материалы в итогах без НДС розницы (НДС 22 % сверху): в разделах — по рознице.
+    private var materialsNetOfVAT: Bool {
+        tax == .vatOnTop && abs(r.sections.reduce(0) { $0 + $1.materials.typical } - totals.materials) > 1
+    }
+    private var guide: Bool { r.isGuidePrices }
     private var dateText: String { Self.longDate(date) }
     private var anyEstimated: Bool {
         r.sections.contains { s in s.items.contains { $0.price?.estimated == true || $0.materials.contains { $0.price?.estimated == true } } }
+    }
+
+    static func shortDate(_ d: Date) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "ru_RU"); f.dateFormat = "dd.MM.yyyy"
+        return f.string(from: d)
     }
 
     private static func longDate(_ d: Date) -> String {
@@ -330,7 +609,9 @@ private final class ProposalLayout {
         intro()
         costBox()
         compositionTable()
+        scheduleSection()
         conditions()
+        paymentsTable()
         signatures()
         appendix()
     }
@@ -382,7 +663,11 @@ private final class ProposalLayout {
             ("Адрес объекта", details.address.trimmed.isEmpty ? "г. \(r.city)" : details.address.trimmed),
             ("Исполнитель", companyName),
         ]
-        if !details.term.trimmed.isEmpty { rows.append(("Срок выполнения работ", details.term.trimmed)) }
+        if !details.term.trimmed.isEmpty {
+            rows.append(("Срок выполнения работ", details.term.trimmed))
+        } else if let schedule = details.schedule, schedule.workDays > 0 {
+            rows.append(("Срок выполнения работ", "\(schedule.workDays) раб. дн.: \(Self.shortDate(schedule.spans().first?.from ?? schedule.start)) — \(Self.shortDate(schedule.end))"))
+        }
         let keyW: CGFloat = 132
         for (key, value) in rows {
             let h = max(height(value, attrs(sans(10, .semibold), ink), width - keyW), 13) + 7
@@ -396,9 +681,11 @@ private final class ProposalLayout {
     }
 
     private func intro() {
+        let basis = guide
+            ? "Стоимость рассчитана по ориентировочным ценам на работы и материалы и уточняется после замера; "
+            : "Стоимость рассчитана по рыночным ценам на работы, материалы и технику в г. \(r.city) на дату предложения; "
         let s = "Благодарим за интерес к сотрудничеству. Предлагаем выполнить работы по объекту «\(r.title)» на условиях, изложенных ниже. "
-            + "Стоимость рассчитана по рыночным ценам на работы, материалы и технику в г. \(r.city) на дату предложения; "
-            + "подробная смета с объёмами и ценами приведена в Приложении № 1."
+            + basis + "подробная смета с объёмами и ценами приведена в Приложении № 1."
         let a = attrs(sans(10), ink)
         ensure(height(s, a, width) + 16)
         y += text(s, x: margin, y: y, w: width, a) + 16
@@ -406,16 +693,16 @@ private final class ProposalLayout {
 
     private func costRows() -> [(String, Double)] {
         let t = totals
-        var rows: [(String, Double)] = [("Работы", t.works), ("Материалы", t.materials)]
+        var rows: [(String, Double)] = [("Работы", t.works), (materialsNetOfVAT ? "Материалы (без НДС розницы)" : "Материалы", t.materials)]
         if t.machines > 0.5 { rows.append(("Техника и механизмы", t.machines)) }
         if t.delivery > 0.5 {
             let percent = r.options?.deliveryAsPercent ?? true
             rows.append((percent ? "Доставка материалов (\(CalculationEngine.format(r.options?.deliveryPct ?? 4)) % от стоимости)" : "Доставка материалов", t.delivery))
         }
         if t.contingency > 0.5 { rows.append(("Непредвиденные расходы (\(CalculationEngine.format(r.options?.contingencyPct ?? 5)) %)", t.contingency)) }
-        if vat {
-            rows.append(("Итого без НДС", t.subtotal))
-            rows.append(("НДС \(CalculationEngine.format(r.options?.vatPct ?? 22)) %", t.vat))
+        if tax.addsOnTop {
+            rows.append(("Итого без НДС", t.subtotal > 0.5 ? t.subtotal : t.total - t.vat))
+            rows.append(("НДС \(vatRate) %", t.vat))
         }
         return rows
     }
@@ -423,7 +710,7 @@ private final class ProposalLayout {
     private func costBox() {
         let rows = costRows()
         let inner = width - 36
-        let words = "Сумма прописью: \(RussianAmount.words(totals.total))\(vat ? ", в том числе НДС" : ", без НДС")."
+        let words = "Сумма прописью: \(RussianAmount.words(totals.total))\(vatWords)."
         let wordsH = height(words, attrs(sans(8.5), muted), inner)
         let h = 34 + CGFloat(rows.count) * 17 + 12 + 30 + wordsH + 14
         ensure(h + 16)
@@ -461,17 +748,41 @@ private final class ProposalLayout {
                         money(r.sections.reduce(0) { $0 + $1.machines.typical }), money(r.sections.reduce(0) { $0 + $1.total })], font: sans(8.5, .bold), color: ink, fill: ivory)
         repeatHeader = nil
         y += 6
-        let note = "Доставка, непредвиденные расходы\(vat ? " и НДС" : "") начисляются сверху — см. «Стоимость работ»."
-        y += text(note, x: margin, y: y, w: width, attrs(sans(7.5), muted)) + 18
+        // Что начисляется сверху разделов: доставка процентом (рейсами она уже в разделе «Техника и доставка»),
+        // непредвиденные расходы и НДС сверху.
+        var extras: [String] = []
+        if (r.options?.deliveryAsPercent ?? true) && totals.delivery > 0.5 { extras.append("доставка") }
+        if totals.contingency > 0.5 { extras.append("непредвиденные расходы") }
+        if tax.addsOnTop { extras.append("НДС") }
+        var notes: [String] = []
+        if !extras.isEmpty {
+            let list: String = extras.count == 1 ? extras[0] : extras.dropLast().joined(separator: ", ") + " и " + (extras.last ?? "")
+            let capitalized: String = list.prefix(1).uppercased() + list.dropFirst()
+            let verb = extras.count == 1 && extras[0] != "непредвиденные расходы" ? "начисляется" : "начисляются"
+            notes.append("\(capitalized) \(verb) сверху — см. «Стоимость работ».")
+        }
+        if materialsNetOfVAT { notes.append("Материалы в разделах — по розничным ценам с НДС; в стоимости — без него, чтобы НДС не начислялся дважды.") }
+        if !notes.isEmpty { y += text(notes.joined(separator: " "), x: margin, y: y, w: width, attrs(sans(7.5), muted)) }
+        y += 18
     }
 
     private func conditions() {
         eyebrow("Условия")
         let validUntil = Calendar.current.date(byAdding: .day, value: max(profile.validityDays, 1), to: date) ?? date
         var rows: [(String, String)] = [("Срок действия предложения", "\(max(profile.validityDays, 1)) дн. — до \(Self.longDate(validUntil))")]
-        if !profile.paymentTerms.trimmed.isEmpty { rows.append(("Порядок оплаты", profile.paymentTerms.trimmed)) }
+        if !details.paymentStages.isEmpty {
+            rows.append(("Порядок оплаты", "по графику платежей ниже; каждый этап — после подписания акта, если в графике не сказано иное."))
+        } else if !profile.paymentTerms.trimmed.isEmpty {
+            rows.append(("Порядок оплаты", profile.paymentTerms.trimmed))
+        }
         if !profile.warranty.trimmed.isEmpty { rows.append(("Гарантия", profile.warranty.trimmed)) }
-        rows.append(("Цены", "в рублях\(vat ? ", включая НДС" : ", без НДС"); материалы — с учётом норм расхода и отходов, по рыночным ценам г. \(r.city). Окончательная стоимость фиксируется в договоре."))
+        let vatText = vat ? ", включая НДС \(vatRate) %" : ", без НДС"
+        let source = guide ? "по ориентировочным ценам, уточняются после замера" : "по рыночным ценам г. \(r.city)"
+        rows.append(("Цены", "в рублях\(vatText); материалы — с учётом норм расхода и отходов, \(source). Окончательная стоимость фиксируется в договоре."))
+        if profile.isFilled || tax != .noVAT {
+            let note = profile.taxNote.trimmed
+            rows.append(("Налоги", !tax.hasVAT && !note.isEmpty ? note : tax.defaultBasis))
+        }
         if !profile.account.trimmed.isEmpty {
             let bank = ["р/с \(profile.account.trimmed)", profile.bankName.trimmed.isEmpty ? "" : "в \(profile.bankName.trimmed)",
                         profile.bik.trimmed.isEmpty ? "" : "БИК \(profile.bik.trimmed)", profile.corrAccount.trimmed.isEmpty ? "" : "к/с \(profile.corrAccount.trimmed)"]
@@ -487,6 +798,64 @@ private final class ProposalLayout {
             text(value, x: margin + keyW, y: y, w: width - keyW, a)
             y += h
         }
+        y += 18
+    }
+
+    /// «Сроки выполнения»: этапы с рабочими днями и датами.
+    private func scheduleSection() {
+        guard let schedule = details.schedule else { return }
+        let spans = schedule.spans()
+        guard let first = spans.first, let last = spans.last else { return }
+        eyebrow("Сроки выполнения", keep: 70)
+        let cols: [(String, CGFloat, NSTextAlignment)] = [("№", 24, .left), ("Этап", width - 24 - 64 - 78 - 78, .left), ("Раб. дней", 64, .right), ("Начало", 78, .right), ("Окончание", 78, .right)]
+        let head = { [self] in tableHeader(cols) }
+        head()
+        repeatHeader = head
+        for (i, span) in spans.enumerated() {
+            tableRow(cols, ["\(i + 1)", span.title, "\(span.days)", Self.shortDate(span.from), Self.shortDate(span.to)], font: sans(8.5), color: ink)
+        }
+        tableRow(cols, ["", "Всего", "\(schedule.workDays)", Self.shortDate(first.from), Self.shortDate(last.to)], font: sans(8.5, .bold), color: ink, fill: ivory)
+        repeatHeader = nil
+        y += 6
+        let days = schedule.saturdays ? "пн–сб" : "пн–пт"
+        let note = "Сроки ориентировочные: рабочие дни \(days), без праздничных дней; бригада — \(schedule.crew) чел. Уточняются после замера и согласования поставки материалов."
+        y += text(note, x: margin, y: y, w: width, attrs(sans(7.5), muted)) + 18
+    }
+
+    /// «График платежей»: этап и условие, доля, сумма и сумма прописью; этапы сходятся с итогом до копейки.
+    private func paymentsTable() {
+        let stages = details.paymentStages
+        guard !stages.isEmpty else { return }
+        let amounts = PaymentStage.amounts(stages, total: totals.total)
+        eyebrow("График платежей", keep: 70)
+        let cols: [(String, CGFloat, NSTextAlignment)] = [("№", 24, .left), ("Этап и условие оплаты", width - 24 - 50 - 110, .left), ("%", 50, .right), ("Сумма, ₽", 110, .right)]
+        let head = { [self] in tableHeader(cols) }
+        head()
+        repeatHeader = head
+        let titleA = attrs(sans(9, .semibold), ink), noteA = attrs(sans(8), muted), wordsA = attrs(sans(7.5), muted)
+        let w = cols[1].1 - 8
+        for (i, stage) in stages.enumerated() {
+            let condition = stage.condition.trimmed
+            let words = RussianAmount.words(amounts[i])
+            let h = height(stage.title, titleA, w) + (condition.isEmpty ? 0 : height(condition, noteA, w) + 1) + height(words, wordsA, w) + 10
+            ensure(h)
+            var x = margin
+            text("\(i + 1)", x: x + 4, y: y + 3.5, w: cols[0].1 - 8, attrs(sans(9), ink))
+            x += cols[0].1
+            var ty = y + 3.5
+            ty += text(stage.title, x: x + 4, y: ty, w: w, titleA) + 1
+            if !condition.isEmpty { ty += text(condition, x: x + 4, y: ty, w: w, noteA) + 1 }
+            text(words, x: x + 4, y: ty, w: w, wordsA)
+            x += cols[1].1
+            text("\(CalculationEngine.format(stage.percent)) %", x: x + 4, y: y + 3.5, w: cols[2].1 - 8, attrs(sans(9), ink, .right))
+            x += cols[2].1
+            text(money(amounts[i]), x: x + 4, y: y + 3.5, w: cols[3].1 - 8, attrs(sans(9, .semibold), ink, .right))
+            y += h
+            line(margin, y, width, hairline)
+            y += 0.5
+        }
+        tableRow(cols, ["", "Итого", "\(CalculationEngine.format(PaymentStage.sum(stages))) %", money(amounts.reduce(0, +))], font: sans(8.5, .bold), color: ink, fill: ivory)
+        repeatHeader = nil
         y += 18
     }
 
@@ -527,7 +896,9 @@ private final class ProposalLayout {
             tableRow(cols, ["\(i + 1)", s.title.uppercased(), "", "", "", ""], font: sans(8.5, .bold), color: emerald, fill: emeraldTint.withAlphaComponent(0.45))
             for w in s.items {
                 let star = w.price?.estimated == true ? "*" : ""
-                tableRow(cols, [w.id, w.name, w.unit, CalculationEngine.format(w.quantity), money(w.price?.typical ?? 0) + star, money(w.laborSum ?? 0)], font: sans(8.5), color: ink)
+                let price = w.price?.hasPrice == true ? money(w.price?.typical ?? 0) + star : "—"
+                let labor = (w.laborSum ?? 0) > 0.005 ? money(w.laborSum ?? 0) : "—"
+                tableRow(cols, [w.id, w.name, w.unit, CalculationEngine.format(w.quantity), price, labor], font: sans(8.5), color: ink)
                 if details.detailed {
                     for m in w.materials {
                         let mStar = m.price?.estimated == true ? "*" : ""
@@ -561,7 +932,7 @@ private final class ProposalLayout {
             text(rub(row.1), x: x0 + labelW, y: y, w: valueW, attrs(last ? serif(13) : sans(9, .semibold), last ? emerald : ink, .right))
             y += last ? 20 : 15
         }
-        y += text("\(RussianAmount.words(totals.total))\(vat ? ", в том числе НДС" : ", без НДС").", x: x0, y: y, w: labelW + valueW, attrs(sans(8), muted)) + 18
+        y += text("\(RussianAmount.words(totals.total))\(vatWords).", x: x0, y: y, w: labelW + valueW, attrs(sans(8), muted)) + 18
 
         // Notes.
         // The estimator's assumptions, without the inner kitchen of the AI («агент», «ВОР», «чтение»): the client reads this.
@@ -569,7 +940,9 @@ private final class ProposalLayout {
             !n.trimmed.isEmpty && n.range(of: "агент|ВОР|чтени", options: [.regularExpression, .caseInsensitive]) == nil
         } : []
         if anyEstimated { notes.append("* — цена экспертной оценки: конкретное предложение со ссылкой на дату расчёта не найдено.") }
-        notes.append("Расчёт выполнен по рыночным ценам на дату предложения. Документ является коммерческим предложением и не заменяет проектно‑сметную документацию по Градостроительному кодексу РФ.")
+        notes.append(guide
+            ? "Расчёт выполнен по ориентировочным ценам (средние цены по крупным городам, 2026) и уточняется после замера. Документ является коммерческим предложением и не заменяет проектно‑сметную документацию по Градостроительному кодексу РФ."
+            : "Расчёт выполнен по рыночным ценам на дату предложения. Документ является коммерческим предложением и не заменяет проектно‑сметную документацию по Градостроительному кодексу РФ.")
         eyebrow("Примечания")
         for n in notes {
             let s = "•  \(n)"
@@ -606,6 +979,79 @@ private final class ProposalLayout {
         y += h
         line(margin, y, width, hairline)
         y += 0.5
+    }
+}
+
+// MARK: - КП из сметы дизайна (студия)
+
+extension StudioEstimate {
+    /// Смета дизайна в виде «сметы»: коммерческое предложение с реквизитами, суммой прописью и Приложением № 1 прямо из студии.
+    /// Раздел — вид работ (полы, стены, потолок, плинтус, окна, двери…), строка — комната; мебель — материалами раздела «Мебель».
+    /// Цены — ориентир (`priceSource = "guide"`), диапазона нет: низ = обычная = верх; доставки, резерва и НДС нет.
+    func proposal(title: String, city: String, rooms: [(plan: FloorPlan, proposal: DesignProposal?)]) -> DocEstimateResult {
+        func price(_ total: Double, _ quantity: Double) -> DocPrice? {
+            guard total > 0.005, quantity > 0.0001 else { return nil }
+            let unit = total / quantity
+            return DocPrice(low: unit, typical: unit, high: unit)
+        }
+        func range(_ x: Double) -> DocRange { DocRange(low: x, typical: x, high: x) }
+        let verbs: [String: String] = ["Полы": "Устройство покрытия пола", "Стены": "Отделка стен", "Потолок": "Отделка потолка", "Плинтус": "Монтаж плинтуса"]
+        var order: [String] = []
+        var byGroup: [String: [Line]] = [:]
+        for line in lines where line.total > 0.5 {
+            let group = line.furniture > 0.5 && line.labor <= 0.5 && line.material <= 0.5 ? "Мебель" : line.group
+            if byGroup[group] == nil { order.append(group) }
+            byGroup[group, default: []].append(line)
+        }
+        // Мебель — последним разделом.
+        if let index = order.firstIndex(of: "Мебель") { order.append(order.remove(at: index)) }
+        var sections: [DocSection] = []
+        for (sIndex, group) in order.enumerated() {
+            let groupLines = byGroup[group] ?? []
+            let works = groupLines.reduce(0) { $0 + $1.labor }
+            let materials = groupLines.reduce(0) { $0 + $1.material + $1.furniture }
+            var items: [DocWork] = []
+            if group == "Мебель" {
+                let resources = groupLines.map { l in
+                    DocResource(name: l.room.isEmpty ? l.title : "\(l.title) (\(l.room))", unit: l.unit, quantity: l.quantity,
+                                price: price(l.material + l.furniture, l.quantity), sum: l.material + l.furniture)
+                }
+                items.append(DocWork(id: "\(sIndex + 1).1", section: group, name: "Мебель и предметы интерьера — поставка", unit: "компл.", quantity: 1,
+                                     price: price(works, 1), materials: resources, laborSum: works, sum: works + materials))
+            } else {
+                for (wIndex, l) in groupLines.enumerated() {
+                    let place = l.room.isEmpty ? "" : " (\(l.room))"
+                    let name = verbs[group].map { "\($0)\(place): \(l.title)" } ?? "\(l.title)\(place)"
+                    let stuff = l.material + l.furniture
+                    let resources = stuff > 0.5 ? [DocResource(name: l.title, unit: l.unit, quantity: l.quantity, price: price(stuff, l.quantity), sum: stuff)] : []
+                    items.append(DocWork(id: "\(sIndex + 1).\(wIndex + 1)", section: group, name: name, unit: l.unit, quantity: l.quantity,
+                                         price: price(l.labor, l.quantity), materials: resources, laborSum: l.labor, sum: l.total))
+                }
+            }
+            sections.append(DocSection(title: group, works: range(works), materials: range(materials), machines: range(0), items: items))
+        }
+        let worksSum = sections.reduce(0) { $0 + $1.works.typical }
+        let materialsSum = sections.reduce(0) { $0 + $1.materials.typical }
+        let total = worksSum + materialsSum
+        let t = DocTotals(works: worksSum, materials: materialsSum, machines: 0, delivery: 0, contingency: 0, subtotal: total, vat: 0, total: total)
+        let priced = Set(lines.map(\.roomID))
+        let used = rooms.filter { priced.contains($0.plan.id) }
+        let area = used.reduce(0) { $0 + $1.plan.netFloorArea }
+        let names = used.map { "\($0.plan.name) \(CalculationEngine.format(($0.plan.netFloorArea * 10).rounded() / 10)) м²" }
+        var assumptions = ["Цены — ориентир по крупным городам на 2026 год, уточняются после замера.",
+                           "Размеры помещений, окон и дверей — по плану в приложении; размеры со скана iPhone — с точностью около ±3 см."]
+        if !names.isEmpty { assumptions.append("Помещения: " + names.joined(separator: ", ") + ".") }
+        // Мебель с выбранным товаром («Я выбрал товар») — по цене товара, не ориентир (`StudioPriceBook.chosenPrice`).
+        if lines.contains(where: { $0.group == "Мебель" && $0.source == .user }) {
+            assumptions.append("Мебель, для которой выбран товар, — по цене этого товара в магазине на дату выбора; остальная мебель — ориентир.")
+        }
+        assumptions.append("Доставка, подъём материалов и вывоз мусора не включены, если их нет отдельными строками.")
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return DocEstimateResult(title: title, city: city, createdAt: f.string(from: Date()),
+                                 object: .init(name: title, type: "Ремонт и отделка", area: area > 0 ? (area * 10).rounded() / 10 : nil, summary: nil),
+                                 sections: sections, totals: .init(typical: t, low: t, high: t),
+                                 options: .init(vat: false, vatPct: 22, deliveryPct: 0, contingencyPct: 0, deliveryMode: "lines"),
+                                 assumptions: assumptions, priceSource: "guide")
     }
 }
 

@@ -1,0 +1,215 @@
+import Foundation
+
+// Детали помещения в расчёте: короба, уступы, ниши, балки, поперечины, арка, подиум, потолочный плинтус → площади стен
+// и потолка, плинтус, уголки, погонаж (PlanFeatures.extras, FloorPlan, RoomMaterials), описание для ИИ (PlanWalls).
+// Без деталей — всё как раньше. Run: sh Tests/run.sh
+var failures = 0
+var passed = 0
+func check(_ ok: Bool, _ message: String) {
+    if ok { passed += 1 } else { failures += 1; print("FAIL:", message) }
+}
+func near(_ a: Double, _ b: Double, _ tolerance: Double, _ message: String) { check(abs(a - b) <= tolerance, "\(message): \(a) ≠ \(b)") }
+func pt(_ x: Double, _ y: Double) -> PlanPoint { PlanPoint(x: x, y: y) }
+
+let outline = [pt(0, 0), pt(6, 0), pt(6, 5), pt(0, 5)]
+var segments = outline.indices.map { PlanSegment(kind: .wall, start: outline[$0], end: outline[($0 + 1) % 4], height: 2.7) }
+var door = PlanSegment(kind: .door, start: pt(1.3, 5), end: pt(0.5, 5), height: 2.05)
+door.elevation = 0
+var window = PlanSegment(kind: .window, start: pt(2, 0), end: pt(3.2, 0), height: 1.4)
+window.elevation = 0.9
+var archOpening = PlanSegment(kind: .opening, start: pt(0, 1.9), end: pt(0, 1.0), height: 2.1)
+archOpening.elevation = 0
+segments += [door, window, archOpening]
+let base = FloorPlan(name: "Тест", source: .lidar, segments: segments, objects: [], floorPolygon: outline, ceilingHeight: 2.7, modelFilename: nil)
+
+var works = RoomWorks()
+works.plaster = true
+works.paintWalls = true
+works.paintCeiling = true
+works.laminate = true
+works.skirting = true
+
+// 1. Без деталей и только с неподтверждёнными фото — ровно как раньше.
+let s0 = RoomMaterials.surfaces(base)
+near(s0.floor, 30, 1e-9, "no details: floor")
+near(s0.ceiling, 30, 1e-9, "no details: ceiling = floor")
+near(s0.perimeter, 22, 1e-9, "no details: perimeter")
+near(s0.wallsGross, 22 * 2.7, 1e-9, "no details: walls gross")
+near(s0.wallsNet, 22 * 2.7 - base.openingsArea, 1e-9, "no details: walls net")
+check(PlanFeatures.extras(base).isEmpty, "no details: no extras")
+let groups0 = RoomMaterials.calculate(base, works: works)
+check(!groups0.contains { $0.title == "Детали помещения" }, "no details: no details group")
+check(!works.workQuantities(base).contains { $0.code == "finish.skirting.ceiling" }, "no details: no ceiling cornice work")
+var photoOnly = base
+photoOnly.features = [PlanFeature(kind: .box, wall: 1, center: pt(5.85, 0.125), width: 0.3, depth: 0.25, height: 2.7, bottom: 0, source: .photo),
+                      PlanFeature(kind: .cornice, wall: 1, center: pt(3, 0.04), depth: 0.08, height: 0.08, length: 6, source: .photo)]
+check(RoomMaterials.surfaces(photoOnly) == s0, "unconfirmed photo details do not change the estimate")
+check(RoomMaterials.calculate(photoOnly, works: works) == groups0, "unconfirmed photo details: same materials")
+check(works.workQuantities(photoOnly) == works.workQuantities(base), "unconfirmed photo details: same works")
+
+// 2. Детали по скану.
+let left = -Double.pi / 2
+var detailed = base
+detailed.features = [
+    // Короб в углу: боковина вместо куска правой стены — стен и плинтуса не прибавляет, один наружный угол.
+    PlanFeature(kind: .box, wall: 1, center: pt(5.85, 0.125), rotation: 0, width: 0.3, depth: 0.25, height: 2.7, bottom: 0, source: .lidar),
+    // Короб посреди левой стены 40 × 30: две боковины по 30 см, два наружных угла.
+    PlanFeature(kind: .box, wall: 4, center: pt(0.15, 3.2), rotation: left, width: 0.4, depth: 0.3, height: 2.7, bottom: 0, source: .lidar),
+    // Уступ 150 × 20 × 80 у нижней стены.
+    PlanFeature(kind: .ledge, wall: 3, center: pt(2.75, 4.9), rotation: .pi, width: 1.5, depth: 0.2, height: 0.8, bottom: 0, source: .lidar),
+    // Ниша 60 × 50 глубиной 20 в верхней стене.
+    PlanFeature(kind: .niche, wall: 1, center: pt(1.3, -0.1), width: 0.6, depth: 0.2, height: 0.5, bottom: 1.0, source: .lidar),
+    // Балка 2 м × 20 см, опущена на 15 см; поперечина через всю комнату 25 × 25.
+    PlanFeature(kind: .beam, center: pt(2, 3.6), width: 2, depth: 0.2, height: 0.15, length: 2, bottom: 2.55, source: .lidar),
+    PlanFeature(kind: .crossbar, center: pt(3, 2.125), width: 6, depth: 0.25, height: 0.25, length: 6, bottom: 2.45, source: .lidar),
+    // Арка в проёме левой стены: пята 1,8, подъём 30 см (проём плана — до верха арки).
+    PlanFeature(kind: .arch, wall: 4, center: pt(0, 1.45), rotation: left, width: 0.9, height: 0.3, bottom: 1.8, source: .lidar, opening: archOpening.id),
+    // Подиум 1,5 × 1,5 × 15 см, потолочный плинтус 8 см по верхней стене.
+    PlanFeature(kind: .podium, center: pt(4.75, 3.75), width: 1.5, depth: 1.5, height: 0.15, bottom: 0, source: .lidar),
+    PlanFeature(kind: .cornice, wall: 1, center: pt(3, 0.04), width: 6, depth: 0.08, height: 0.08, length: 6, bottom: 2.62, source: .lidar, needsCheck: true),
+    // С фото, не подтверждено — не считается.
+    PlanFeature(kind: .ceilingBox, center: pt(3, 4.5), width: 2, depth: 0.5, height: 0.3, length: 2, source: .photo),
+]
+let x = PlanFeatures.extras(detailed)
+near(x.floorTaken, 0.075 + 0.12 + 0.3, 1e-9, "extras: floor under boxes and the ledge")
+near(x.ceilingTaken, 0.075 + 0.12, 1e-9, "extras: ceiling over boxes")
+let midBoxSides: Double = 0.6 * 2.7, ledgeFaces: Double = 0.4 * 0.8 + 1.5 * 0.2, nicheReveals: Double = 2 * 1.1 * 0.2
+near(x.wallArea, midBoxSides + ledgeFaces + nicheReveals, 1e-9, "extras: box sides, ledge sides and top, niche reveals")
+near(x.skirting, 0.6 + 0.4, 1e-9, "extras: skirting round the mid box and the ledge, none for the corner box")
+let beamSides: Double = 4.4 * 0.15, crossbarSides: Double = 12 * 0.25
+near(x.ceilingArea, beamSides + crossbarSides, 1e-9, "extras: beam sides, crossbar sides (ends on walls)")
+let boxCorners: Double = 3 * 2.7, ledgeCorners: Double = 1.6 + 1.9, otherCorners: Double = 2.2 + 4.4 + 12
+near(x.outerCorners, boxCorners + ledgeCorners + otherCorners, 1e-9, "extras: outer corners")
+near(x.nosing, 6, 1e-9, "extras: podium edges")
+near(x.cornice, 6, 1e-9, "extras: cornice")
+check(x.arches == 1, "extras: one arch")
+let archEdge: Double = 2 * Double.pi * ((0.45 * 0.45 + 0.3 * 0.3) / 2).squareRoot()
+near(x.archEdge, archEdge, 1e-9, "extras: arch edge, both sides of the wall")
+let archCorners: Double = Double.pi / 4 * 0.9 * 0.3 - 0.9 * 0.3
+near(x.wallOpenings, archCorners, 1e-9, "extras: the corners above the arch stay wall")
+
+let s1 = RoomMaterials.surfaces(detailed)
+near(s1.floor, 30 - 0.495, 1e-9, "details: floor")
+near(s1.ceiling, 30 - 0.195 + x.ceilingArea, 1e-9, "details: ceiling without box tops, with beam sides")
+near(s1.perimeter, 23, 1e-9, "details: skirting perimeter")
+near(s1.wallsNet, s0.wallsNet + x.wallArea - x.wallOpenings, 1e-9, "details: walls net")
+near(detailed.netWallArea, s1.wallsNet, 1e-9, "details: plan net wall area")
+near(s1.openings, s0.openings + x.wallOpenings, 1e-9, "details: openings")
+
+let groups1 = RoomMaterials.calculate(detailed, works: works)
+let beads0 = groups0.flatMap(\.lines).first { $0.name == "Уголки для откосов и углов" }?.quantity ?? 0
+let beads1 = groups1.flatMap(\.lines).first { $0.name == "Уголки для откосов и углов" }?.quantity ?? 0
+near(beads1 - beads0, (x.outerCorners / 3).rounded(.up), 1e-9, "materials: corner beads for detail corners")
+let detailLines = groups1.first { $0.title == "Детали помещения" }?.lines ?? []
+near(detailLines.first { $0.name == "Потолочный плинтус" }?.quantity ?? 0, 6 * 1.05, 1e-9, "materials: cornice")
+near(detailLines.first { $0.name == "Профиль на край ступени и подиума" }?.quantity ?? 0, 6 * 1.05, 1e-9, "materials: nosing profile")
+near(detailLines.first { $0.name == "Арочный уголок" }?.quantity ?? 0, archEdge * 1.05, 1e-9, "materials: arch corner bead")
+let skirting0 = groups0.flatMap(\.lines).first { $0.name == "Плинтус напольный" }?.quantity ?? 0
+let skirting1 = groups1.flatMap(\.lines).first { $0.name == "Плинтус напольный" }?.quantity ?? 0
+near(skirting1 - skirting0, 1.0 * 1.05, 1e-9, "materials: skirting round the boxes")
+let quantities = works.workQuantities(detailed)
+near(quantities.first { $0.code == "finish.skirting.ceiling" }?.quantity ?? 0, 6, 1e-9, "works: ceiling cornice")
+near(quantities.first { $0.code == "finish.ceiling.paint" }?.quantity ?? 0, s1.ceiling, 1e-9, "works: ceiling paint with beam sides")
+var noCeiling = works
+noCeiling.paintCeiling = false
+check(!noCeiling.workQuantities(detailed).contains { $0.code == "finish.skirting.ceiling" }, "works: no ceiling works — the cornice stays")
+check(!(RoomMaterials.calculate(detailed, works: noCeiling).first { $0.title == "Детали помещения" }?.lines.contains { $0.name == "Потолочный плинтус" } ?? false),
+      "materials: no ceiling works — no new cornice")
+
+// 3. Описание для ИИ: детали — только когда они есть.
+let plain = PlanWalls.aiDescription(base)
+check(!plain.contains("details"), "AI: no details key without details")
+let described = PlanWalls.aiDescription(detailed)
+check(described.contains("\"details\"") && described.contains("detailsNote"), "AI: details and the note")
+if let data = described.data(using: .utf8), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+   let details = json["details"] as? [[String: Any]] {
+    check(details.count == 8, "AI: boxes, ledge, niche, beam, crossbar, arch and podium; no cornice, no unconfirmed photo — got \(details.count)")
+    let box = details.first { ($0["type"] as? String) == "короб" && ($0["size"] as? String) == "40×30×270 см" }
+    check(box?["nearWall"] as? Int == 4, "AI: mid box at wall 4")
+    let from = box?["from"] as? Double ?? -1, to = box?["to"] as? Double ?? -1
+    near(to - from, 0.4, 1e-9, "AI: box span along its wall")
+    let beam = details.first { ($0["type"] as? String) == "балка" }
+    near(beam?["bottom"] as? Double ?? 0, 2.55, 1e-9, "AI: beam underside")
+    check((beam?["distanceFromWall"] as? Double ?? 0) > 1, "AI: beam away from walls")
+} else {
+    check(false, "AI: details parse")
+}
+
+// 4. Комната повёрнута на 30° и сдвинута, normalize ставит её ровно: детали едут вместе со стенами, расчёт тот же.
+func turned(_ plan: FloorPlan, _ angle: Double, _ shift: PlanPoint) -> FloorPlan {
+    let c = cos(angle), s = sin(angle)
+    func move(_ p: PlanPoint) -> PlanPoint { PlanPoint(x: p.x * c - p.y * s + shift.x, y: p.x * s + p.y * c + shift.y) }
+    var out = plan
+    out.segments = plan.segments.map { var segment = $0; segment.start = move(segment.start); segment.end = move(segment.end); return segment }
+    out.floorPolygon = plan.floorPolygon.map(move)
+    out.features = plan.features.map { $0.mapped(move, turn: angle) }
+    return out
+}
+let tilted = turned(detailed, Double.pi / 6, pt(3, -2))
+let tiltedExtras = PlanFeatures.extras(tilted)
+near(tiltedExtras.wallArea, x.wallArea, 1e-6, "turned room: same wall area")
+near(tiltedExtras.skirting, x.skirting, 1e-6, "turned room: same skirting")
+let moved = FloorPlanBuilder.normalize(tilted)
+let movedExtras = PlanFeatures.extras(moved)
+check(moved.features.count == detailed.features.count, "normalize keeps details")
+near(movedExtras.wallArea, x.wallArea, 1e-6, "normalize: same wall area")
+near(movedExtras.ceilingArea, x.ceilingArea, 1e-6, "normalize: same ceiling area")
+near(movedExtras.outerCorners, x.outerCorners, 1e-6, "normalize: same corners")
+check(moved.features.first { $0.kind == .arch }?.opening == archOpening.id, "normalize: arch keeps its opening")
+let movedNumbers = PlanWalls.numbered(moved)
+for feature in moved.features where feature.wall != nil && feature.center != nil {
+    let wall = movedNumbers.first { $0.number == feature.wall }
+    let gap = wall.map { PlanMath.distance(feature.center!, toSegment: $0.start, $0.end) } ?? 9
+    check(gap < 0.3, "normalize: \(feature.kind.rawValue) stays at its wall (\(gap) m)")
+}
+if let box = moved.features.first(where: { $0.kind == .box && $0.width == 0.4 }), let c = box.center {
+    // Ровная комната: короб у стены x = 0 смотрит в комнату (+x).
+    near(c.x, 0.15, 1e-6, "normalize: box centre x")
+    near(cos(box.rotation + Double.pi / 2), 1, 1e-9, "normalize: box faces the room")
+}
+
+// 5. Перегородка поперёк комнаты (голосом «добавь стену»): номера стен по контуру не сдвигаются, у перегородки две
+// стороны — номера 5 и 6; отделка, плинтус и проёмы — с обеих сторон; на чертеже — отдельное тело с проёмом.
+do {
+    var split = base
+    let wall = PlanSegment(kind: .wall, start: pt(4, 0), end: pt(4, 5), height: 2.7)
+    var inner = PlanSegment(kind: .door, start: pt(4, 2.0), end: pt(4, 2.8), height: 2.05)
+    inner.elevation = 0
+    split.segments += [wall, inner]
+    check(split.partitions.map(\.id) == [wall.id] && !split.isPartition(base.walls[0]), "partition: found inside the outline")
+    check(base.partitions.isEmpty && split.outlineWalls.count == 4, "partition: outline walls apart")
+    check(split.partitionOpenings.map(\.id) == [inner.id], "partition: its door")
+    let before = PlanWalls.numbered(base), after = PlanWalls.numbered(split)
+    check(after.count == 6, "partition: two more wall sides, got \(after.count)")
+    check(zip(before, after).allSatisfy { $0.number == $1.number && $0.segment.id == $1.segment.id }, "partition: outline wall numbers unchanged")
+    if after.count == 6 {
+        let faces = Array(after.suffix(2))
+        check(faces.allSatisfy { $0.isPartition && $0.segment.id == wall.id }, "partition: sides 5 and 6")
+        check(faces[0].normal.x < -0.99 && faces[1].normal.x > 0.99, "partition: left face first, then right")
+        check(faces.allSatisfy { $0.doors.count == 1 && abs($0.direction.dot($0.normal)) < 1e-9 }, "partition: door seen from both sides")
+        check(faces.allSatisfy { abs($0.direction.x * $0.normal.y - $0.direction.y * $0.normal.x - 1) < 1e-9 }, "partition: each side runs left to right seen from it")
+        check(!before.contains { $0.isPartition }, "no partition: no partition sides")
+    }
+    near(split.perimeter, 22 + 2 * 5, 1e-9, "partition: both faces in the wall run")
+    near(split.openingsArea, base.openingsArea + 2 * 0.8 * 2.05, 1e-9, "partition: its door off both faces")
+    near(split.skirtingBreaks, base.skirtingBreaks + 2 * 0.8, 1e-9, "partition: skirting breaks on both sides")
+    near(RoomMaterials.surfaces(split).wallsNet, split.perimeter * 2.7 - split.openingsArea, 1e-9, "partition: net walls")
+    check(RoomMaterials.partitionFreeEnds(split) == 0, "partition wall to wall: no free ends")
+    let body0 = WallBody(plan: base), body = WallBody(plan: split)
+    let innerPieces = body.pieces.filter(\.inner)
+    check(innerPieces.count == 2 && body.pieces.count == body0.pieces.count + 2, "partition body: two pieces round its door, got \(innerPieces.count)")
+    check(innerPieces.allSatisfy { abs($0.innerStart.distance(to: $0.outerStart) - WallBody.partitionThickness) < 1e-9 }, "partition body: its thickness")
+    check(innerPieces.allSatisfy { !($0.capStart && $0.capEnd) }, "partition body: no jamb where it meets the wall, jambs at the door")
+    check(body.gaps.count == body0.gaps.count + 1 && body.gaps.contains { $0.opening.id == inner.id }, "partition body: door gap")
+    let described = PlanWalls.aiDescription(split)
+    check(described.contains("partitionsNote") && described.contains("\"partition\":true"), "partition: AI sees it")
+    check(!PlanWalls.aiDescription(base).contains("partition"), "no partition: AI description as before")
+    var stub = base
+    stub.segments.append(PlanSegment(kind: .wall, start: pt(4, 0), end: pt(4, 3), height: 2.7))
+    check(RoomMaterials.partitionFreeEnds(stub) == 1, "partition with a free end")
+    let free = WallBody(plan: stub).pieces.filter(\.inner)
+    check(free.count == 1 && free[0].capEnd && !free[0].capStart, "free end: jamb only at the free end")
+}
+
+print(failures == 0 ? "Scan detail materials tests passed: \(passed)" : "Scan detail materials tests: \(failures) problems")
+if failures > 0 { exit(1) }

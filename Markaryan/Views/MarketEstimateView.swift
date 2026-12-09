@@ -43,32 +43,263 @@ struct MarketEstimateRequestItem {
     var dictionary: [String: Any] { ["name": name, "kind": kind, "amount": amount, "unit": unit, "quantity": quantity] }
 
     /// Materials of the concept and the finishes with areas from the scan, plus the usual works.
+    /// The same amounts as «Материалы комнаты» and the studio estimate: net floor and walls (minus openings, plus columns),
+    /// skirting without door widths, electrics by the ElectricPlanner points, typed windows and doors one by one.
     static func items(plan: FloorPlan, proposal: DesignProposal) -> [MarketEstimateRequestItem] {
-        let floor = (plan.area * 10).rounded() / 10
-        let openings = plan.windows.reduce(0) { $0 + $1.length * $1.height } + plan.doors.reduce(0) { $0 + $1.length * $1.height }
-        let walls = max(0, (plan.perimeter * plan.ceilingHeight - openings) * 10).rounded() / 10
-        let perimeter = (plan.perimeter * 10).rounded() / 10
+        let s = RoomMaterials.surfaces(plan)
+        let floor = rounded(s.floor)
+        let ceiling = rounded(s.ceiling)
+        let walls = rounded(s.wallsNet)
+        let skirting = rounded(max(0, s.perimeter - s.doorsWidth))
         var list: [MarketEstimateRequestItem] = []
         func finish(_ value: DesignFinish, _ surface: String, _ area: Double) {
             guard !value.material.isEmpty, area > 0 else { return }
-            list.append(.init(name: "\(value.material) — \(surface)", kind: "material", unit: "м²", quantity: (area * 1.1 * 10).rounded() / 10))
+            list.append(.init(name: "\(value.material) — \(surface)", kind: "material", unit: "м²", quantity: rounded(area * 1.1)))
         }
         finish(proposal.floor, "пол", floor)
         finish(proposal.walls, "стены", walls)
-        finish(proposal.ceiling, "потолок", floor)
+        finish(proposal.ceiling, "потолок", ceiling)
         for material in proposal.materials.prefix(12) where !list.contains(where: { $0.name.hasPrefix(material.name) }) {
-            list.append(.init(name: material.name, kind: "material", amount: material.amount))
+            list.append(conceptMaterial(material, floor: floor, walls: walls, ceiling: ceiling))
         }
+        list += openings(plan)
+        let electric = ElectricPlanner.plan(for: plan, proposal: proposal, room: RoomKind.detect(plan: plan, proposal: proposal))
+        let wiring = electric.sockets.count + electric.switches.count
         list += [
             .init(name: "Подготовка и выравнивание пола", kind: "work", unit: "м²", quantity: floor),
             .init(name: "Укладка напольного покрытия\(proposal.floor.material.isEmpty ? "" : ": \(proposal.floor.material)")", kind: "work", unit: "м²", quantity: floor),
             .init(name: "Шпаклёвка и подготовка стен", kind: "work", unit: "м²", quantity: walls),
             .init(name: "Отделка стен\(proposal.walls.material.isEmpty ? "" : ": \(proposal.walls.material)")", kind: "work", unit: "м²", quantity: walls),
-            .init(name: "Отделка потолка\(proposal.ceiling.material.isEmpty ? "" : ": \(proposal.ceiling.material)")", kind: "work", unit: "м²", quantity: floor),
-            .init(name: "Монтаж плинтуса", kind: "work", unit: "м.п.", quantity: perimeter),
-            .init(name: "Электромонтаж: розетки и выключатели", kind: "work", unit: "шт", quantity: max(4, (plan.perimeter / 3).rounded())),
+            .init(name: "Отделка потолка\(proposal.ceiling.material.isEmpty ? "" : ": \(proposal.ceiling.material)")", kind: "work", unit: "м²", quantity: ceiling),
         ]
+        if skirting > 0 { list.append(.init(name: "Монтаж плинтуса", kind: "work", unit: "м.п.", quantity: skirting)) }
+        if wiring > 0 { list.append(.init(name: "Электромонтаж: розетки и выключатели", kind: "work", unit: "шт", quantity: Double(wiring))) }
+        if !electric.lights.isEmpty { list.append(.init(name: "Монтаж светильников", kind: "work", unit: "шт", quantity: Double(electric.lights.count))) }
         return list
+    }
+
+    private static func rounded(_ value: Double) -> Double { (value * 10).rounded() / 10 }
+
+    /// A material of the concept: the surface it is for gives the area; otherwise the amount the designer wrote («12 м²», «3 шт»).
+    private static func conceptMaterial(_ material: DesignMaterial, floor: Double, walls: Double, ceiling: Double) -> MarketEstimateRequestItem {
+        let place = material.where.lowercased()
+        let area: Double? = place.contains("пол") && !place.contains("потол") ? floor : place.contains("стен") ? walls : place.contains("потол") ? ceiling : nil
+        if let area, area > 0 { return .init(name: material.name, kind: "material", amount: material.amount, unit: "м²", quantity: rounded(area * 1.1)) }
+        let text = material.amount.trimmingCharacters(in: .whitespaces)
+        let digits = text.prefix { $0.isNumber || $0 == "," || $0 == "." || $0 == " " }
+        if let value = CalculationEngine.parse(String(digits).replacingOccurrences(of: " ", with: "")), value > 0 {
+            let unit = text.dropFirst(digits.count).trimmingCharacters(in: .whitespaces)
+            return .init(name: material.name, kind: "material", amount: material.amount, unit: unit, quantity: value)
+        }
+        return .init(name: material.name, kind: "material", amount: material.amount)
+    }
+
+    /// Windows and doors with a chosen type: the product by its size and the installation. Untyped openings are not priced
+    /// (as in the studio estimate) — the type changes the price several times over.
+    private static func openings(_ plan: FloorPlan) -> [MarketEstimateRequestItem] {
+        var list: [MarketEstimateRequestItem] = []
+        let mm = { (metres: Double) in String(Int((metres * 1000).rounded())) }
+        for segment in plan.segments where segment.kind == .window {
+            guard let spec = segment.window else { continue }
+            let size = mm(segment.length) + "×" + mm(segment.height) + " мм"
+            list.append(.init(name: "Окно \(spec.profile.title), \(spec.glazing.title), \(size)", kind: "material", unit: "шт", quantity: 1))
+            list.append(.init(name: "Монтаж окна по ГОСТ 30971 (\(spec.profile.title))", kind: "work", unit: "м²", quantity: rounded(segment.length * segment.height)))
+        }
+        for segment in plan.segments where segment.isDoorLeaf {
+            guard let spec = segment.door else { continue }
+            let size = mm(segment.length) + "×" + mm(segment.height) + " мм"
+            list.append(.init(name: "Дверь: \(spec.kind.title), \(spec.material.title), \(size)", kind: "material", unit: "шт", quantity: 1))
+            list.append(.init(name: "Установка двери: \(spec.kind.title)", kind: "work", unit: "шт", quantity: 1))
+        }
+        return list
+    }
+
+    /// The scope for a craftsman: what to do and how much, without prices (the market sum is shown only to the user).
+    static func scopeText(plan: FloorPlan, proposal: DesignProposal, city: String) -> String {
+        let floor = CalculationEngine.format(rounded(RoomMaterials.surfaces(plan).floor))
+        var lines = [String(format: "Здравствуйте! Нужна отделка помещения «%@», %@ м², %@.".tr, plan.name.tr, floor, city)]
+        let works = items(plan: plan, proposal: proposal).filter { $0.kind == "work" && $0.quantity > 0 }
+        lines += works.map { "• \($0.name) — \(CalculationEngine.format($0.quantity)) \($0.unit)" }
+        lines.append("Подскажите вашу цену за работу и сроки?".tr)
+        return lines.joined(separator: "\n")
+    }
+}
+
+/// Whom to call: the works split by trade, the volume and the market price of the WORK for each (shown only to the user).
+enum CrewScopes {
+    /// Work rows of a market estimate grouped by `Trade.classify`, in the order they first appear.
+    static func from(rows: [MarketEstimateRow], title: String, city: String) -> [WorkScope] {
+        var works: [Work] = []
+        for row in rows where row.kind == "work" {
+            works.append(Work(line: ScopeLine(name: row.name, quantity: row.quantity, unit: row.unit ?? ""), labor: row.hasPrice ? row.total : 0))
+        }
+        return group(works, title: title, city: city)
+    }
+
+    /// Works of a document or parameter estimate (house, metal): every work row with its labour sum.
+    /// Цена работы — ориентир, а не рынок города, если вся смета по ориентиру (`isGuidePrices`) или у работы цена
+    /// оценочная (`price.estimated`: книги цен по городу нет — медиана по России или региональный ориентир сервера).
+    static func from(doc: DocEstimateResult, title: String) -> [WorkScope] {
+        var works: [Work] = []
+        // «Техника и доставка» — аренда и рейсы, не работа мастера (как в `DocCrewCard`): её сумма не цена работы.
+        for section in doc.sections where section.title != "Техника и доставка" {
+            for work in section.items {
+                works.append(Work(line: ScopeLine(name: work.name, quantity: work.quantity, unit: work.unit), labor: work.laborSum ?? 0,
+                                  guide: doc.isGuidePrices || work.price?.estimated == true))
+            }
+        }
+        return group(works, title: title, city: doc.city)
+    }
+
+    /// Any work lines with their labour sums (same order): the studio estimate, a parameter estimate.
+    static func from(lines: [ScopeLine], labor: [Double], title: String, city: String) -> [WorkScope] {
+        let works = lines.enumerated().map { index, line in Work(line: line, labor: index < labor.count ? labor[index] : 0) }
+        return group(works, title: title, city: city)
+    }
+
+    private struct Work {
+        let line: ScopeLine
+        let labor: Double
+        /// Цена работы — ориентир (не рынок города): специальность с такой работой подписана «ориентир 2026».
+        var guide = false
+    }
+
+    private static func group(_ works: [Work], title: String, city: String) -> [WorkScope] {
+        var order: [Trade] = []
+        var lines: [Trade: [ScopeLine]] = [:]
+        var labor: [Trade: Double] = [:]
+        var guides = Set<Trade>()
+        for work in works {
+            let trade = Trade.classify(work.line.name)
+            if lines[trade] == nil { order.append(trade) }
+            lines[trade, default: []].append(work.line)
+            labor[trade, default: 0] += work.labor
+            if work.guide && work.labor > 0 { guides.insert(trade) }
+        }
+        return order.map { trade in
+            let sum = labor[trade] ?? 0
+            return WorkScope(trade: trade, title: title, lines: lines[trade] ?? [], place: city.isEmpty ? nil : city, marketLabor: sum > 0 ? sum : nil,
+                             marketLaborIsGuide: sum > 0 && guides.contains(trade) ? true : nil)
+        }
+    }
+}
+
+// MARK: - «Указать мою оценку»: своя сумма в тексте подрядчику
+
+/// Текст подрядчику — объёмы и город, без рыночной суммы: она видна только вам и не задаёт ему цену. «Указать мою оценку»
+/// (по умолчанию выключено) добавляет к тексту сумму, которую человек впишет сам.
+struct OwnEstimateField: View {
+    @Binding var on: Bool
+    @Binding var amount: String
+    /// Работы по смете — подсказка только для вас (в текст не попадает); nil или 0 — без подсказки.
+    var reference: Double? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Указать мою оценку", isOn: $on.animation(.snappy))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).tint(Theme.accent)
+            if on {
+                HStack(spacing: 8) {
+                    TextField("Сумма за работу", text: $amount)
+                        .keyboardType(.numbersAndPunctuation).submitLabel(.done)
+                        .font(.headline.monospacedDigit())
+                    Text(CalculationEngine.currencySymbol).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                }
+                .padding(12).fieldSurface(12)
+                if let reference, reference > 0 {
+                    Text(String(format: "По смете работы ≈ %@ — эту сумму видите только вы".tr, CalculationEngine.money(reference)))
+                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Text((on ? "Ваша сумма попадёт в сообщение подрядчику." : "Подрядчик получит объёмы и город — без рыночной цены, чтобы назвал свою.").tr)
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard(radius: 18)
+    }
+
+    /// Текст подрядчику: объёмы и — если оценка включена и вписана — «Моя оценка работ: …».
+    static func message(_ summary: String, on: Bool, amount: String) -> String {
+        guard on, let value = CalculationEngine.parse(amount.filter { !$0.isWhitespace }), value > 0 else { return summary }
+        return summary + "\n" + String(format: "Моя оценка работ: %@.".tr, CalculationEngine.money(value))
+    }
+}
+
+/// Подрядчики города (партнёры) с «Указать мою оценку» над ними: без неё в текст идут только объёмы.
+struct PartnerOfferWithEstimate: View {
+    @EnvironmentObject private var store: AppStore
+    /// Категория работ для партнёров (как у `PartnerOfferSection`).
+    let category: String
+    /// Текст подрядчику без цен.
+    let summary: String
+    /// Работы по смете — подсказка только для вас.
+    var reference: Double? = nil
+    @State private var on = false
+    @State private var amount = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if store.userRegion != nil { OwnEstimateField(on: $on, amount: $amount, reference: reference) }
+            PartnerOfferSection(category: category, summary: OwnEstimateField.message(summary, on: on, amount: amount))
+        }
+    }
+}
+
+/// «Кого позвать»: one row per trade — icon, number of works, the market price of the work (only for the user) and «Позвать».
+struct WhoToCallCard: View {
+    let scopes: [WorkScope]
+    let city: String
+    /// Подпись под заголовком: откуда цена работы (рынок или ориентир) и что мастер её не увидит. nil — по строкам:
+    /// все по рынку — «по рынку», есть ориентир (`marketLaborIsGuide`) — «ориентир сметы» или «рынок города или ориентир 2026».
+    var note: String? = nil
+
+    private var resolvedNote: String {
+        if let note { return note }
+        if scopes.contains(where: { $0.marketLaborIsGuide == true }) { return StudioCrew.note(scopes) }
+        return "Работы по специальностям. Цена работы — по рынку, видна только вам: в сообщение мастеру она не попадёт."
+    }
+
+    var body: some View {
+        if !scopes.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader("Кого позвать")
+                Text(resolvedNote.tr)
+                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 0) {
+                    ForEach(Array(scopes.enumerated()), id: \.offset) { index, scope in
+                        row(scope)
+                        if index < scopes.count - 1 { Divider().padding(.leading, 62) }
+                    }
+                }
+                .softCard(radius: 20)
+            }
+        }
+    }
+
+    private func row(_ scope: WorkScope) -> some View {
+        let trade = scope.trade ?? .general
+        return HStack(spacing: 12) {
+            GradientIconTile(trade.icon, palette: .blue, size: 38)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(trade.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(String(format: "Работ: %lld".tr, scope.lines.count)).font(.caption).foregroundStyle(Theme.muted)
+                if let labor = scope.marketLabor, labor > 0 {
+                    Text(laborLine(labor, guide: scope.marketLaborIsGuide == true))
+                        .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+            Spacer(minLength: 6)
+            CallMasterButton(scope: scope, title: "Позвать")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 11)
+    }
+
+    /// «≈ X · по рынку г. …»; ориентир (смета без книги цен города, ориентир студии) — «≈ X · ориентир 2026».
+    private func laborLine(_ labor: Double, guide: Bool) -> String {
+        let money = CalculationEngine.money(labor)
+        if guide { return "≈ " + money + " · " + "ориентир 2026".tr }
+        return city.isEmpty ? "≈ " + money : String(format: "≈ %@ · по рынку г. %@".tr, money, city)
     }
 }
 
@@ -94,17 +325,20 @@ struct MarketEstimateView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         KickerLabel("Смета по рынку")
                         Text(proposal.title.tr).font(.system(.title, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                        Text(String(format: "%@ · %@ м²".tr, plan.name, CalculationEngine.format((plan.area * 10).rounded() / 10))).captionStyle()
+                        Text(String(format: "%@ · %@ м²".tr, plan.name, CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10))).captionStyle()
                     }
                 }
                 StepsBar(steps: ["Дизайн", "Цены города", "Смета"], current: estimate == nil ? 1 : 2, hint: stepHint)
                 if let estimate {
                     totalCard(estimate)
-                    section("Материалы", rows.filter { $0.kind == "material" })
-                    section("Работы", rows.filter { $0.kind == "work" })
+                    section("Материалы", rows.filter { $0.kind == "material" }, city: estimate.city)
+                    section("Работы", rows.filter { $0.kind == "work" }, city: estimate.city)
+                    WhoToCallCard(scopes: CrewScopes.from(rows: rows, title: roomTitle, city: estimate.city), city: estimate.city)
                     InfoNote(text: "Цены найдены в магазинах, на маркетплейсах и в прайсах мастеров вашего города: «обычно» — типичная цена, вилка — от недорогих до дорогих предложений. Нажмите на источник, чтобы проверить цену. Количество материалов — с запасом 10%.")
                     nextSteps(estimate)
-                    PartnerOfferSection(category: "finishing", summary: "Здравствуйте! Смета ремонта «\(plan.name)» по рыночным ценам: около \(CalculationEngine.money(total)). Подскажите вашу цену?")
+                    // Подрядчику — только объёмы и город: рыночная сумма видна только вам и не задаёт ему цену.
+                    PartnerOfferWithEstimate(category: "finishing", summary: MarketEstimateRequestItem.scopeText(plan: plan, proposal: proposal, city: estimate.city),
+                                             reference: rows.filter { $0.kind == "work" }.reduce(0) { $0 + $1.total })
                 } else if loading {
                     VStack(spacing: 14) {
                         GradientIconTile("magnifyingglass", palette: .green, size: 64)
@@ -132,6 +366,11 @@ struct MarketEstimateView: View {
         .navigationTitle("Смета по рынку").helperScreen("Смета дизайн‑проекта по рынку", details: estimate.map { shareText($0) } ?? "").featureIntro(.marketEstimate)
         .navigationBarTitleDisplayMode(.inline)
         .task { if estimate == nil && !loading { await load() } }
+    }
+
+    /// «Санузел, 4,2 м²» — заголовок задания мастеру.
+    private var roomTitle: String {
+        String(format: "%@, %@ м²".tr, plan.name.tr, CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10))
     }
 
     /// Что происходит сейчас — строкой под шагами.
@@ -233,12 +472,12 @@ struct MarketEstimateView: View {
         }
     }
 
-    private func section(_ title: String, _ items: [MarketEstimateRow]) -> some View {
+    private func section(_ title: String, _ items: [MarketEstimateRow], city: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if !items.isEmpty {
                 SectionHeader(title)
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, row in
-                    MarketEstimateRowCard(row: row).appearStagger(index: index, step: 0.03)
+                    MarketEstimateRowCard(row: row, city: city, scopeTitle: roomTitle).appearStagger(index: index, step: 0.03)
                 }
             }
         }
@@ -257,6 +496,10 @@ struct MarketEstimateView: View {
 /// One line of the estimate: price per unit, line total, the market range, a product example and sources.
 struct MarketEstimateRowCard: View {
     let row: MarketEstimateRow
+    /// Город цен: подпись цены работы «по рынку» и место в задании мастеру.
+    var city: String = ""
+    /// «Санузел, 4,2 м²» — заголовок задания мастеру из строки работы.
+    var scopeTitle: String = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -277,9 +520,22 @@ struct MarketEstimateRowCard: View {
             } else {
                 Text("Нет надёжных рыночных данных — уточните цену у продавца.").font(.caption).foregroundStyle(Theme.muted)
             }
+            if row.kind == "work" {
+                HStack {
+                    Spacer(minLength: 0)
+                    CallMasterButton(scope: scope, title: "Найти мастера")
+                }
+            }
         }
         .padding(14)
         .softCard(radius: 20)
+    }
+
+    /// Одна работа строки — задание мастеру: объём без цены, цена рынка — только для вас.
+    private var scope: WorkScope {
+        WorkScope(trade: Trade.classify(row.name), title: scopeTitle.isEmpty ? row.name : scopeTitle,
+                  lines: [ScopeLine(name: row.name, quantity: row.quantity, unit: row.unit ?? "")],
+                  place: city.isEmpty ? nil : city, marketLabor: row.hasPrice && row.total > 0 ? row.total : nil)
     }
 
     /// Low — typical — high on one line.

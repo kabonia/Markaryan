@@ -39,6 +39,7 @@ enum PlanCleanup {
             var result = plan
             let angle = dominantAngle(plan.walls.map { ($0.start, $0.end) }, tolerance: tolerance)
             report.columnsFromWalls = interiorColumns(&result, outline: plan.outline, angle: angle, tolerance: tolerance)
+            if !result.features.isEmpty { result.features = PlanFeatures.renumbered(result.features, in: result) }
             return (result, report)
         }
 
@@ -199,10 +200,19 @@ enum PlanCleanup {
         }
         columns.append(contentsOf: notches.map { $0.column })
         result.columns = columns
+        // Детали помещения (короба, ниши, балки, ступени…) — тоже вместе со своей стеной.
+        result.features = plan.features.map { feature -> PlanFeature in
+            guard let center = feature.center else { return feature }
+            let rect = feature.planRect ?? PlanRect(center: center, width: 0.05, depth: 0.05, rotation: feature.rotation)
+            let shift = wallShift(center, rect: rect, q: q, lineOfEdge: lineOfEdge, lines: finalLines)
+            return feature.mapped({ point in point + shift })
+        }
 
         // 9. Куски стен внутри комнаты — отдельно стоящие колонны.
         let interior = interiorColumns(&result, outline: outline, angle: angle, tolerance: tolerance)
         report.columnsFromWalls = notches.count + interior
+        // Стены могли соединиться или уйти в колонны — номера стен у деталей заново.
+        if !result.features.isEmpty { result.features = PlanFeatures.renumbered(result.features, in: result) }
         return (result, report)
     }
 

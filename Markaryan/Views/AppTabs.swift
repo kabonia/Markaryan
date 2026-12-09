@@ -1,5 +1,7 @@
 import SwiftUI
 import StoreKit
+import Contacts
+import ContactsUI
 
 // MARK: - Объёмные плитки для строк: палитра по смыслу значка
 
@@ -41,6 +43,9 @@ struct ProjectsTabView: View {
     @State private var objectToDelete: ProjectWorkspace?
     @State private var open: ShowcaseItem?
     @State private var watch: ShowcaseStart?
+    /// «Переименовать» из меню карточки объекта.
+    @State private var renaming: ProjectWorkspace?
+    @State private var newName = ""
 
     var body: some View {
         ScrollView {
@@ -55,8 +60,8 @@ struct ProjectsTabView: View {
                     SiteWeatherCard()
                     ObjectDashboard()
                 } else {
-                    // Без объекта: всё равно можно вести бюджет и задачи, а голосом — сразу.
-                    VoiceCommandCard()
+                    // Без объекта: всё равно можно вести бюджет и задачи, а голосом — сразу (голосовой помощник слушает).
+                    VoiceListenCard()
                     ObjectToolsSection()
                     ObjectShareCard()
                 }
@@ -78,6 +83,56 @@ struct ProjectsTabView: View {
             }
         }
         .modifier(FeatureLauncher(open: $open, watch: $watch))
+        .alert("Переименовать", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Название объекта", text: $newName)
+            Button("Сохранить") { rename() }
+            Button("Отмена", role: .cancel) { renaming = nil }
+        }
+    }
+
+    /// Новое название: у открытого объекта — в паспорт, у другого — в его сохранённую копию.
+    private func rename() {
+        guard let target = renaming else { return }
+        renaming = nil
+        let clean = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean != target.passport.name else { return }
+        if target.id == store.activeProjectID {
+            store.passport.name = clean
+        } else if var workspace = store.workspaceSnapshot(target.id) {
+            workspace.passport.name = clean
+            // Отметка правки паспорта: при совместном доступе новое название не проиграет слиянию с сервером.
+            workspace.touch(ProjectWorkspace.SyncKey.passport)
+            store.replaceWorkspace(workspace)
+        }
+        Haptics.success()
+    }
+
+    /// Приглашение в совместный доступ: название объекта и код, который уже открыт для участников. Путь — тот же,
+    /// что в карточке «Совместный доступ»: вкладка «Проект» → «Открыть объект по коду».
+    private func inviteText(_ workspace: ProjectWorkspace, code: String) -> String {
+        workspace.displayName + "\n" + String(format: "Откройте СметаПро → Проект → «Открыть объект по коду» и введите код %@".tr, code)
+    }
+
+    /// Меню карточки объекта: переименовать, дублировать (шаблоном или целиком), поделиться кодом, удалить.
+    @ViewBuilder private func objectMenu(_ workspace: ProjectWorkspace) -> some View {
+        Button {
+            newName = workspace.passport.name
+            renaming = workspace
+        } label: { Label("Переименовать", systemImage: "pencil") }
+        Menu {
+            Button {
+                store.duplicateObject(workspace.id, asTemplate: true)
+                Haptics.success()
+            } label: { Label("Как шаблон (без факта и фото)", systemImage: "square.on.square.dashed") }
+            Button {
+                store.duplicateObject(workspace.id, asTemplate: false)
+                Haptics.success()
+            } label: { Label("Полная копия", systemImage: "doc.on.doc") }
+        } label: { Label("Дублировать объект", systemImage: "plus.square.on.square") }
+        if let code = ObjectSync.code(workspace.id) {
+            ShareLink(item: inviteText(workspace, code: code)) { Label("Поделиться кодом", systemImage: "person.2") }
+        }
+        Button(role: .destructive) { objectToDelete = workspace } label: { Label("Удалить объект", systemImage: "trash") }
     }
 
     // Objects: the active one first, switching is one tap.
@@ -119,9 +174,7 @@ struct ProjectsTabView: View {
                             .frame(width: 258)
                     }
                     .buttonStyle(PremiumCardPressStyle())
-                    .contextMenu {
-                        Button(role: .destructive) { objectToDelete = workspace } label: { Label("Удалить объект", systemImage: "trash") }
-                    }
+                    .contextMenu { objectMenu(workspace) }
                 }
                 if store.inObject {
                     Button { withAnimation(.snappy) { store.workWithoutObject() }; Haptics.tap() } label: {
@@ -159,6 +212,9 @@ private struct ProjectHeroSection: View {
     @EnvironmentObject private var store: AppStore
     var onFeature: (String) -> Void
     @State private var visual: ObjectHeroVisual?
+    /// «Нарисовать» и «Шаблон» на пустом герое открывают сами экраны, а не вкладку.
+    @State private var showManualRoom = false
+    @State private var showTemplates = false
 
     private var latestPlan: FloorPlan? {
         store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
@@ -192,6 +248,8 @@ private struct ProjectHeroSection: View {
             .tileScope("project")
         }
         .task(id: refreshKey) { await refresh() }
+        .navigationDestination(isPresented: $showManualRoom) { ManualRoomView() }
+        .navigationDestination(isPresented: $showTemplates) { RoomTemplatesView() }
     }
 
     @ViewBuilder private var hero: some View {
@@ -206,8 +264,8 @@ private struct ProjectHeroSection: View {
         } else if visual?.kind == .empty {
             ObjectHeroEmptyCard(title: store.projectDisplayName, subtitle: subtitle,
                                 onScan: { store.showRoomScan = true },
-                                onDraw: { store.tab = 2 },
-                                onTemplate: { onFeature("fullEstimate") })
+                                onDraw: { showManualRoom = true },
+                                onTemplate: { showTemplates = true })
                 .transition(.opacity)
         } else {
             // Первый кадр, пока ищем картинку (доли секунды): светлая заглушка того же размера.
@@ -220,13 +278,13 @@ private struct ProjectHeroSection: View {
 
     private var stats: some View {
         HStack(spacing: 0) {
-            stat(roomsArea > 0 ? "\(CalculationEngine.format((roomsArea * 10).rounded() / 10)) м²" : "—", "площадь")
+            stat(roomsArea > 0 ? Units.area(roomsArea) : "—", "площадь")
             divider
             stat("\(store.floorPlans.count)", "комнат")
             divider
             stat("\(openTasks)", "задач")
             divider
-            stat(Self.short(store.budgetPlanned), "смета, ₽")
+            stat(Self.short(store.budgetPlanned), String(format: "смета, %@".tr, CalculationEngine.currencySymbol))
         }
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
@@ -268,7 +326,7 @@ private struct ProjectHeroSection: View {
     /// Лучшее, что есть у объекта: рендер → 3D‑модель последней комнаты (снимок в кэше или рисуем вне главного
     /// потока, а пока — чертёж плана) → пусто.
     private func refresh() async {
-        if let render = ObjectVisuals.latestRender(object: store.activeProjectID, plans: store.floorPlans) {
+        if let render = await ObjectVisuals.latestRender(object: store.activeProjectID, plans: store.floorPlans) {
             withAnimation(.easeInOut(duration: 0.3)) { visual = ObjectHeroVisual(image: render, kind: .render) }
             return
         }
@@ -367,7 +425,7 @@ private struct ProjectWorkspaceSelectionCard: View {
                         ObjectKindBadge(kind: workspace.kind)
                     }
                     Text(workspace.displayName).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(workspace.passport.address.isEmpty ? "Адрес не указан" : workspace.passport.address)
+                    Text(workspace.passport.address.isEmpty ? "Адрес не указан".tr : workspace.passport.address)
                         .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -383,7 +441,7 @@ private struct ProjectWorkspaceSelectionCard: View {
             }
             .frame(height: 6)
             HStack {
-                Text("\(Int(workspace.progress * 100))% · \(workspace.passport.stage)")
+                Text("\(Int(workspace.progress * 100))% · \(workspace.passport.stage.tr)")
                 Spacer()
                 if workspace.budgetPlanned > 0 {
                     Text("План \(CalculationEngine.money(workspace.budgetPlanned))")
@@ -406,6 +464,8 @@ private struct NewProjectSheet: View {
     @State private var address = ""
     @State private var kind: ProjectKind?
     @State private var floor = 0
+    /// Последний выбранный тип объекта — предвыбран в следующий раз.
+    @AppStorage("newObject.kind") private var lastKind = ""
     let onCreate: (String, String, ProjectKind?, Int?) -> Void
 
     var body: some View {
@@ -428,12 +488,14 @@ private struct NewProjectSheet: View {
             .background(Theme.background)
             .navigationTitle("Добавить объект").helperScreen("Добавить объект")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear { if kind == nil, let saved = ProjectKind(rawValue: lastKind) { kind = saved } }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Отмена") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Добавить") {
+                        if let kind { lastKind = kind.rawValue }
                         onCreate(name, address, kind, floor > 0 && kind?.hasExterior != true ? floor : nil)
                         Haptics.success()
                         dismiss()
@@ -446,47 +508,76 @@ private struct NewProjectSheet: View {
     }
 }
 
+/// Фильтр задач команды (запоминается).
+enum ProjectTaskFilter: String, CaseIterable, Identifiable {
+    case all, open, overdue, assigned
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return "Все"
+        case .open: return "Открытые"
+        case .overdue: return "Просроченные"
+        case .assigned: return "С исполнителем"
+        }
+    }
+
+    /// Просрочена: срок раньше сегодняшнего дня, а задача не готова (как красная дата в строке).
+    static func isOverdue(_ task: ProjectTask) -> Bool {
+        guard let due = task.dueDate, task.status != .done else { return false }
+        return due < Calendar.current.startOfDay(for: .now)
+    }
+
+    func matches(_ task: ProjectTask) -> Bool {
+        switch self {
+        case .all: return true
+        case .open: return task.status != .done
+        case .overdue: return Self.isOverdue(task)
+        case .assigned: return !task.assignee.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    /// «Задача: … . Срок: … . Объект: …» — текст исполнителю (без цен).
+    static func message(title: String, due: Date?, object: String) -> String {
+        var parts = [String(format: "Задача: %@".tr, title)]
+        if let due { parts.append(String(format: "Срок: %@".tr, due.formatted(date: .abbreviated, time: .omitted))) }
+        parts.append(String(format: "Объект: %@".tr, object))
+        return parts.joined(separator: ". ")
+    }
+}
+
 struct ProjectTasksView: View {
     @EnvironmentObject private var store: AppStore
     @State private var showNewTask = false
+    @State private var editing: ProjectTask?
+    @AppStorage("tasks.filter") private var filterRaw = ProjectTaskFilter.all.rawValue
 
+    private var filter: ProjectTaskFilter { ProjectTaskFilter(rawValue: filterRaw) ?? .all }
+    private var visibleTasks: [ProjectTask] { store.projectTasks.filter { filter.matches($0) } }
     private var openCount: Int { store.projectTasks.filter { $0.status != .done }.count }
     private var doneCount: Int { store.projectTasks.filter { $0.status == .done }.count }
+    /// Объект в совместном доступе: задачи уходят участникам через сервер.
+    private var shared: Bool { store.activeProjectID.flatMap { ObjectSync.code($0) } != nil }
 
     var body: some View {
         List {
-            Section {
-                HStack(alignment: .top, spacing: 14) {
-                    GradientIconTile("checklist", palette: .teal, size: 44)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(store.projectDisplayName).font(.cardTitle).foregroundStyle(Theme.ink)
-                        Text("Задачи сохраняются отдельно для этого объекта.")
-                            .font(.footnote).foregroundStyle(Theme.muted)
-                        Text("Пока список доступен на этом iPhone; синхронизация с участниками ещё не подключена.")
-                            .font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-
+            headerSection
             if store.projectTasks.isEmpty {
-                ContentUnavailableView {
-                    Label("Задач пока нет", systemImage: "checklist")
-                } description: {
-                    Text("Добавьте работу, укажите ответственного и срок.")
-                } actions: {
-                    Button { showNewTask = true } label: {
-                        Text("Добавить задачу").fontWeight(.semibold).foregroundStyle(Theme.onAccent)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accent)
-                }
+                emptyState
             } else {
-                Section("План · \(openCount) открыто · \(doneCount) готово") {
-                    ForEach($store.projectTasks) { $task in
-                        ProjectTaskRow(task: $task)
+                filterSection
+                if visibleTasks.isEmpty {
+                    ContentUnavailableView("Ничего не найдено", systemImage: "line.3.horizontal.decrease.circle")
+                } else {
+                    Section("План · \(openCount) открыто · \(doneCount) готово") {
+                        ForEach(visibleTasks) { task in
+                            ProjectTaskRow(task: task, objectName: store.projectDisplayName,
+                                           onStatus: { cycleStatus(task.id) }, onEdit: { editing = task })
+                        }
+                        .onDelete { offsets in
+                            let tasks = visibleTasks
+                            delete(offsets.compactMap { tasks.indices.contains($0) ? tasks[$0].id : nil })
+                        }
                     }
-                    .onDelete { store.projectTasks.remove(atOffsets: $0) }
                 }
             }
         }
@@ -504,11 +595,96 @@ struct ProjectTasksView: View {
                 store.addProjectTask(title: title, assignee: assignee, dueDate: dueDate, notes: notes)
             }
         }
+        .sheet(item: $editing) { task in
+            ProjectTaskEditor(task: task, shared: shared, objectName: store.projectDisplayName,
+                              onSave: { save($0) }, onDelete: { delete([task.id]) })
+        }
+    }
+
+    private var headerSection: some View {
+        Section {
+            HStack(alignment: .top, spacing: 14) {
+                GradientIconTile("checklist", palette: .teal, size: 44)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(store.projectDisplayName).font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text("Задачи сохраняются отдельно для этого объекта.")
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                    Text(shared ? "Задачи видят участники объекта." : "Задачи хранятся на этом iPhone. Пригласите участников в «Совместный доступ».")
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("Задач пока нет", systemImage: "checklist")
+        } description: {
+            Text("Добавьте работу, укажите ответственного и срок.")
+        } actions: {
+            Button { showNewTask = true } label: {
+                Text("Добавить задачу").fontWeight(.semibold).foregroundStyle(Theme.onAccent)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.accent)
+        }
+    }
+
+    private var filterSection: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(ProjectTaskFilter.allCases) { item in
+                        GlassChip(item.title, selected: filter == item) {
+                            withAnimation(.snappy) { filterRaw = item.rawValue }
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+        }
+    }
+
+    private func cycleStatus(_ id: UUID) {
+        guard let index = store.projectTasks.firstIndex(where: { $0.id == id }) else { return }
+        let next = store.projectTasks[index].status.next
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { store.projectTasks[index].status = next }
+        if next == .done { Haptics.success() } else { Haptics.tap() }
+    }
+
+    private func save(_ task: ProjectTask) {
+        guard let index = store.projectTasks.firstIndex(where: { $0.id == task.id }) else { return }
+        store.projectTasks[index] = task
+        Haptics.success()
+    }
+
+    /// Удалить и 5 секунд дать «Отменить»: задача вернётся на своё место (и её напоминание).
+    private func delete(_ ids: [UUID]) {
+        let object = store.activeProjectID
+        let removed = store.projectTasks.enumerated()
+            .filter { ids.contains($0.element.id) }
+            .map { (index: $0.offset, task: $0.element) }
+        guard !removed.isEmpty else { return }
+        withAnimation(.snappy) { store.projectTasks.removeAll { ids.contains($0.id) } }
+        UndoCenter.shared.offer("Задача удалена".tr) {
+            guard store.activeProjectID == object else { return }
+            var tasks = store.projectTasks
+            for item in removed where !tasks.contains(where: { $0.id == item.task.id }) {
+                tasks.insert(item.task, at: min(item.index, tasks.count))
+            }
+            withAnimation(.snappy) { store.projectTasks = tasks }
+        }
     }
 }
 
 private struct ProjectTaskRow: View {
-    @Binding var task: ProjectTask
+    let task: ProjectTask
+    let objectName: String
+    let onStatus: () -> Void
+    let onEdit: () -> Void
 
     private var statusColor: Color {
         switch task.status {
@@ -518,16 +694,18 @@ private struct ProjectTaskRow: View {
         }
     }
 
+    private var hasContact: Bool {
+        !(task.assigneePhone ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+            || !(task.assigneeTelegram ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text(task.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .strikethrough(task.status == .done, color: Theme.muted)
                 Spacer(minLength: 8)
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { task.status = task.status.next }
-                    if task.status == .done { Haptics.success() } else { Haptics.tap() }
-                } label: {
+                Button(action: onStatus) {
                     Label(task.status.title.tr, systemImage: task.status == .done ? "checkmark.circle.fill" : "circle")
                         .font(.caption.weight(.semibold)).foregroundStyle(statusColor)
                         .padding(.horizontal, 10).padding(.vertical, 5)
@@ -535,15 +713,22 @@ private struct ProjectTaskRow: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Изменить статус: \(task.status.title)")
+                .accessibilityLabel(String(format: "Изменить статус: %@".tr, task.status.title.tr))
             }
 
             HStack(spacing: 12) {
-                Label(task.assignee.isEmpty ? "Не назначен" : task.assignee, systemImage: "person")
+                Label(task.assignee.isEmpty ? "Не назначен".tr : task.assignee, systemImage: "person")
                     .lineLimit(1)
                 if let dueDate = task.dueDate {
                     Label(dueDate.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
-                        .foregroundStyle(dueDate < Calendar.current.startOfDay(for: .now) && task.status != .done ? Theme.danger : Theme.muted)
+                        .foregroundStyle(ProjectTaskFilter.isOverdue(task) ? Theme.danger : Theme.muted)
+                }
+                if hasContact {
+                    Spacer(minLength: 4)
+                    ContactActionsMenu(name: task.assignee, phone: task.assigneePhone, telegram: task.assigneeTelegram,
+                                       message: ProjectTaskFilter.message(title: task.title, due: task.dueDate, object: objectName))
+                        // Меню — только по своей кнопке: касание строки открывает правку задачи.
+                        .buttonStyle(.borderless)
                 }
             }
             .font(.caption).foregroundStyle(Theme.muted)
@@ -553,6 +738,181 @@ private struct ProjectTaskRow: View {
             }
         }
         .padding(.vertical, 5)
+        .contentShape(Rectangle())
+        .onTapGesture { onEdit() }
+        .accessibilityAction(named: Text("Изменить задачу")) { onEdit() }
+    }
+}
+
+/// Правка задачи: всё, что задали при создании, плюс телефон и Telegram исполнителя и удаление с подтверждением.
+private struct ProjectTaskEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let original: ProjectTask
+    let shared: Bool
+    let objectName: String
+    let onSave: (ProjectTask) -> Void
+    let onDelete: () -> Void
+    @State private var title: String
+    @State private var assignee: String
+    @State private var phone: String
+    @State private var telegram: String
+    @State private var notes: String
+    @State private var status: ProjectTaskStatus
+    @State private var hasDueDate: Bool
+    @State private var dueDate: Date
+    @State private var confirmDelete = false
+    /// Держит делегат системного выбора контакта, пока он открыт.
+    @State private var contactPicker: TaskContactPickerDelegate?
+
+    init(task: ProjectTask, shared: Bool, objectName: String, onSave: @escaping (ProjectTask) -> Void, onDelete: @escaping () -> Void) {
+        original = task
+        self.shared = shared
+        self.objectName = objectName
+        self.onSave = onSave
+        self.onDelete = onDelete
+        _title = State(initialValue: task.title)
+        _assignee = State(initialValue: task.assignee)
+        _phone = State(initialValue: task.assigneePhone ?? "")
+        _telegram = State(initialValue: task.assigneeTelegram ?? "")
+        _notes = State(initialValue: task.notes)
+        _status = State(initialValue: task.status)
+        _hasDueDate = State(initialValue: task.dueDate != nil)
+        _dueDate = State(initialValue: task.dueDate ?? Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now)
+    }
+
+    private var cleanPhone: String { phone.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var cleanTelegram: String {
+        telegram.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Задача") {
+                    TextField("Что нужно сделать", text: $title, axis: .vertical)
+                        .lineLimit(2...4)
+                    Picker("Статус", selection: $status) {
+                        ForEach(ProjectTaskStatus.allCases) { Text($0.title.tr).tag($0) }
+                    }
+                    Toggle("Указать срок", isOn: $hasDueDate.animation(.snappy)).tint(Theme.accent)
+                    if hasDueDate {
+                        DatePicker("Срок", selection: $dueDate, displayedComponents: .date)
+                    }
+                }
+                assigneeSection
+                Section("Детали") {
+                    TextField("Материалы, условия или комментарий", text: $notes, axis: .vertical)
+                        .lineLimit(3...6)
+                }
+                Section {
+                    Button("Удалить задачу", role: .destructive) { confirmDelete = true }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle("Изменить задачу")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Сохранить") { save() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .confirmationDialog("Удалить задачу?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Удалить", role: .destructive) {
+                    dismiss()
+                    onDelete()
+                }
+                Button("Отмена", role: .cancel) {}
+            }
+        }
+        .presentationDetents([.large])
+        .presentationCornerRadius(Theme.Radius.sheet)
+    }
+
+    private var assigneeSection: some View {
+        Section {
+            TextField("Ответственный: имя или бригада", text: $assignee)
+            TextField("Телефон исполнителя", text: $phone)
+                .keyboardType(.phonePad)
+                .textContentType(.telephoneNumber)
+            TextField("Telegram (без @)", text: $telegram)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button { pickContact() } label: { Label("Выбрать из контактов", systemImage: "person.crop.circle.badge.plus") }
+            if !cleanPhone.isEmpty || !cleanTelegram.isEmpty {
+                HStack {
+                    Text("Связаться").foregroundStyle(Theme.ink)
+                    Spacer()
+                    ContactActionsMenu(name: assignee, phone: cleanPhone.isEmpty ? nil : cleanPhone,
+                                       telegram: cleanTelegram.isEmpty ? nil : cleanTelegram,
+                                       message: ProjectTaskFilter.message(title: title, due: hasDueDate ? dueDate : nil, object: objectName))
+                }
+            }
+        } header: {
+            Text("Исполнитель")
+        } footer: {
+            if shared { Text("Телефон увидят участники совместного доступа") }
+        }
+    }
+
+    private func save() {
+        var task = original
+        task.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        task.assignee = assignee.trimmingCharacters(in: .whitespacesAndNewlines)
+        task.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        task.status = status
+        task.dueDate = hasDueDate ? dueDate : nil
+        task.assigneePhone = cleanPhone.isEmpty ? nil : (PhoneRU.normalize(cleanPhone) ?? cleanPhone)
+        task.assigneeTelegram = cleanTelegram.isEmpty ? nil : cleanTelegram
+        onSave(task)
+        dismiss()
+    }
+
+    /// Системный выбор контакта: доступ ко всем контактам не нужен, приложение получает только выбранный номер.
+    private func pickContact() {
+        let delegate = TaskContactPickerDelegate { name, number in
+            if !name.isEmpty { assignee = name }
+            if !number.isEmpty { phone = PhoneRU.normalize(number) ?? number }
+        }
+        contactPicker = delegate
+        let picker = CNContactPickerViewController()
+        picker.displayedPropertyKeys = [CNContactPhoneNumbersKey]
+        picker.delegate = delegate
+        TaskContactPickerDelegate.topController()?.present(picker, animated: true)
+    }
+}
+
+/// Делегат системного выбора контакта: имя и выбранный номер телефона.
+final class TaskContactPickerDelegate: NSObject, CNContactPickerDelegate {
+    private let onPick: (String, String) -> Void
+
+    init(onPick: @escaping (String, String) -> Void) {
+        self.onPick = onPick
+    }
+
+    func contactPicker(_ picker: CNContactPickerViewController, didSelect contactProperty: CNContactProperty) {
+        let contact = contactProperty.contact
+        var parts: [String] = []
+        if contact.isKeyAvailable(CNContactGivenNameKey) { parts.append(contact.givenName) }
+        if contact.isKeyAvailable(CNContactFamilyNameKey) { parts.append(contact.familyName) }
+        var name = parts.filter { !$0.isEmpty }.joined(separator: " ")
+        if name.isEmpty, contact.isKeyAvailable(CNContactOrganizationNameKey) { name = contact.organizationName }
+        let number = (contactProperty.value as? CNPhoneNumber)?.stringValue ?? ""
+        let onPick = self.onPick
+        DispatchQueue.main.async { onPick(name, number) }
+    }
+
+    /// Верхний показанный экран — поверх него открывается выбор контакта (лист задачи тоже экран).
+    @MainActor static func topController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap(\.windows)
+        var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
     }
 }
 
@@ -612,11 +972,10 @@ struct ProfileTabView: View {
     @ObservedObject private var support = SupportCenter.shared
     @ObservedObject private var billing = BillingCenter.shared
     @ObservedObject private var company = ProposalProfileStore.shared
+    @ObservedObject private var contacts = ContactsBook.shared
     @Environment(\.requestReview) private var requestReview
     /// Server and price settings for the owner and the developers: five taps on the version show them.
     @AppStorage("developerTools") private var developerTools = false
-    /// Короткие ответы помощника вслух (голосовой лист читает этот ключ).
-    @AppStorage("voice.speak") private var voiceSpeak = true
     @State private var imperial = Units.imperial
     @State private var versionTaps = 0
     @State private var showOnboarding = false
@@ -716,7 +1075,7 @@ struct ProfileTabView: View {
     private var planTitle: String {
         guard let me = billing.me else { return "Тарифы и баланс".tr }
         if let plan = me.plan { return String(format: "до %@".tr, Self.date(plan.until)) }
-        return String(format: "%lld кредитов".tr, me.credits)
+        return CreditsText.count(me.credits)
     }
 
     private var planCard: some View {
@@ -789,6 +1148,12 @@ struct ProfileTabView: View {
             }
             .buttonStyle(.plain)
             ProfileDivider()
+            NavigationLink { ContactsBookView() } label: {
+                ProfileRow(icon: "person.2.fill", palette: .teal, title: "Мои мастера и магазины",
+                           value: contacts.contacts.isEmpty ? nil : String(contacts.contacts.count))
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
             Button { Haptics.tap(); pickRegion = true } label: {
                 ProfileRow(icon: "mappin.and.ellipse", palette: .green, title: "Регион и цены", value: store.userRegion?.city ?? "Не выбран".tr)
             }
@@ -813,10 +1178,13 @@ struct ProfileTabView: View {
         }
     }
 
+    /// Голосовой помощник (голос, «Отвечать голосом» и др. — в его настройках) и тарифы.
     private var togglesGroup: some View {
         ProfileGroup {
-            ProfileToggleRow(icon: "speaker.wave.2.fill", palette: .violet, title: "Отвечать голосом",
-                             subtitle: "Помощник коротко подтверждает вслух", isOn: $voiceSpeak)
+            NavigationLink { AssistantSettingsView() } label: {
+                ProfileRow(icon: "mic.fill", palette: .violet, title: "Голосовой помощник", value: nil)
+            }
+            .buttonStyle(.plain)
             ProfileDivider()
             NavigationLink { BillingView() } label: {
                 ProfileRow(icon: "creditcard.fill", palette: .green, title: "Тарифы и баланс", value: nil)
@@ -829,7 +1197,7 @@ struct ProfileTabView: View {
         ProfileGroup {
             NavigationLink { SupportView() } label: {
                 ProfileRow(icon: "bubble.left.and.bubble.right.fill", palette: .green, title: "Поддержка",
-                           value: support.unread > 0 ? nil : "Напишите менеджеру", badge: support.unread)
+                           value: support.unread > 0 ? nil : "Помощник и оператор", badge: support.unread)
             }
             .buttonStyle(.plain)
             ProfileDivider()
@@ -879,7 +1247,7 @@ struct ProfileTabView: View {
 
     private var footer: some View {
         VStack(spacing: 6) {
-            Text("Паспорт объекта, бюджет и дневник хранятся только на этом iPhone.")
+            Text("Данные объектов хранятся на этом iPhone. С совместным доступом объект (без фото) видят его участники.")
                 .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             Text("Версия \(Brand.appVersion)").font(.caption2).foregroundStyle(Theme.faint)
                 .contentShape(Rectangle())
@@ -939,30 +1307,38 @@ private struct ProfileRow: View {
     }
 }
 
-private struct ProfileToggleRow: View {
-    let icon: String
-    let palette: IconPalette
-    let title: String
-    let subtitle: String
-    @Binding var isOn: Bool
+// MARK: - Карточки, которые используют другие экраны
+
+/// «Сказать голосом» одним нажатием: голосовой помощник открывается поверх экрана и сразу слушает
+/// (AssistantBus.listen()). Вместо старой карточки с полем команды — вне «Поддержки» текстовых чатов нет.
+struct VoiceListenCard: View {
+    var examples = "«Бюджет полтора миллиона» · «Потратил 20 тысяч на плитку» · «Задача купить клей»"
 
     var body: some View {
-        Toggle(isOn: $isOn) {
+        Button { Haptics.tap(); AssistantBus.shared.listen() } label: {
             HStack(spacing: 14) {
-                GradientIconTile(icon, palette: palette, size: 38)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title.tr).font(.body.weight(.medium)).foregroundStyle(Theme.ink)
-                    Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted)
+                Image(systemName: "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Color.white)
+                    .frame(width: 54, height: 54)
+                    .background(Theme.accentGradient, in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .shadow(color: Theme.accent.opacity(0.35), radius: 12, y: 6)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Сказать голосом").font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text(examples.tr).font(.caption2).foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
+                Spacer(minLength: 0)
+                Image(systemName: "waveform").font(.body.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .accessibilityHidden(true)
             }
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            .softCard()
+            .contentShape(Rectangle())
         }
-        .tint(Theme.accent)
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .onChange(of: isOn) { _, _ in Haptics.selection() }
+        .buttonStyle(PremiumCardPressStyle())
+        .accessibilityHint(Text("Голосовой помощник сразу начнёт слушать"))
     }
 }
-
-// MARK: - Карточки, которые используют другие экраны
 
 struct ObjectVisualizerHero: View {
     var body: some View {

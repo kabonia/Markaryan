@@ -1,0 +1,621 @@
+import SwiftUI
+
+// MARK: - Детали помещения: список «перечисли», карточка, экран и знаки на плане
+// Выступы, короба, балки, арки, ступени, плинтусы, рейки, профили, розетки, точки света… (`PlanFeature`).
+// Нашёл лидар (геометрия скана), ИИ по кадрам скана («по фото») или добавил человек («вручную»).
+
+/// Тексты деталей: группы, источник, размеры, список для голосового помощника.
+enum PlanFeatureText {
+    static func groupTitle(_ group: PlanFeature.Group) -> String {
+        switch group {
+        case .walls: return "Стены".tr
+        case .ceiling: return "Потолок".tr
+        case .openings: return "Проёмы".tr
+        case .floor: return "Пол".tr
+        case .trim: return "Отделка".tr
+        case .engineering: return "Инженерия".tr
+        case .other: return "Другое".tr
+        }
+    }
+
+    static func palette(_ group: PlanFeature.Group) -> IconPalette {
+        switch group {
+        case .walls: return .slate
+        case .ceiling: return .blue
+        case .openings: return .teal
+        case .floor: return .amber
+        case .trim: return .pink
+        case .engineering: return .orange
+        case .other: return .violet
+        }
+    }
+
+    static func source(_ source: PlanFeature.Source) -> String {
+        switch source {
+        case .lidar: return "лидар".tr
+        case .photo: return "по фото".tr
+        case .manual: return "вручную".tr
+        }
+    }
+
+    /// «40 см» (американские единицы — дюймами).
+    static func cm(_ meters: Double) -> String {
+        Units.imperial ? Units.length(meters) : String(format: "%lld см".tr, Int((meters * 100).rounded()))
+    }
+
+    /// До метра — сантиметрами, дальше — метрами.
+    static func size(_ meters: Double) -> String { meters < 1 ? cm(meters) : Units.length(meters) }
+
+    /// «40 × 30 см».
+    static func pair(_ a: Double, _ b: Double) -> String {
+        if Units.imperial { return Units.length(a) + " × " + Units.length(b) }
+        return String(format: "%lld × %lld см".tr, Int((a * 100).rounded()), Int((b * 100).rounded()))
+    }
+
+    /// Размеры детали одной строкой: «40 × 30 см · высота 2,70 м», «3,20 м · 25 × 20 см», «⌀ 11 см».
+    static func sizes(_ f: PlanFeature) -> String {
+        let spec = PlanFeatureShape.spec(f.kind)
+        var parts: [String] = []
+        if f.kind == .arch {
+            // Высота арки — подъём дуги над пятой; без пяты (из команды) — высота всего проёма.
+            if let w = f.width { parts.append(cm(w)) }
+            if let h = f.height {
+                parts.append((f.bottom ?? 0) >= 0.3 ? String(format: "подъём %@".tr, size(h)) : String(format: "высота %@".tr, size(h)))
+            }
+            return parts.joined(separator: " · ")
+        }
+        if spec.mark == .round {
+            if let w = f.width { parts.append("⌀ " + cm(w)) }
+            if let h = f.height ?? f.length { parts.append(String(format: "высота %@".tr, size(h))) }
+        } else if spec.vertical {
+            if let w = f.width { parts.append(cm(w)) }
+            if let l = f.length ?? f.height { parts.append(String(format: "длина %@".tr, size(l))) }
+        } else if spec.linear {
+            if let l = f.length { parts.append(Units.length(l)) }
+            let cross = [f.depth, f.height].compactMap { $0 }
+            if cross.count == 2 { parts.append(pair(cross[0], cross[1])) } else if let one = cross.first { parts.append(cm(one)) }
+        } else {
+            if let w = f.width, let d = f.depth { parts.append(pair(w, d)) }
+            else if let w = f.width ?? f.length { parts.append(cm(w)) }
+            else if let d = f.depth { parts.append(String(format: "выступ %@".tr, cm(d))) }
+            if let h = f.height { parts.append(String(format: "высота %@".tr, size(h))) }
+        }
+        if spec.mount == .wall, !spec.vertical, spec.mark != .round, let b = f.bottom, b > 0.02 {
+            parts.append(String(format: "от пола %@".tr, size(b)))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Подпись строки: «стена 2 · 40 × 30 см · × 6».
+    static func subtitle(_ f: PlanFeature) -> String {
+        var parts: [String] = []
+        if let wall = f.wall { parts.append(String(format: "стена %lld".tr, wall)) }
+        let sizes = sizes(f)
+        if !sizes.isEmpty { parts.append(sizes) }
+        if f.count > 1 { parts.append("× \(f.count)") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Все детали списком — для голосового помощника (`helperScreen(details:)`) и чтобы отправить текстом.
+    static func listing(_ features: [PlanFeature], limit: Int = 3000) -> String {
+        guard !features.isEmpty else { return "Деталей помещения пока нет.".tr }
+        var lines = [String(format: "Детали помещения: %lld".tr, features.count)]
+        for group in PlanFeature.Group.allCases {
+            let items = features.filter { $0.group == group }
+            guard !items.isEmpty else { continue }
+            lines.append(groupTitle(group) + ":")
+            for f in items {
+                var line = "— " + f.displayTitle
+                let sub = subtitle(f)
+                if !sub.isEmpty { line += " (" + sub + ")" }
+                line += ", " + source(f.source)
+                if f.needsCheck && !f.confirmed { line += ", " + "проверить".tr }
+                lines.append(line)
+            }
+        }
+        let text = lines.joined(separator: "\n")
+        return text.count > limit ? String(text.prefix(limit)) + "…" : text
+    }
+}
+
+// MARK: - Знаки на плане
+
+/// Детали на 2D‑плане в настоящем размере и на своём месте: короба и выступы — контуром с крестом, балки, короба
+/// потолка, ниши и карнизы — пунктиром (выше или за плоскостью разреза), ступени и подиумы — штриховкой, трубы и
+/// стояки — кружком, точки света — кружком с крестом, плинтус, рейки, розетки — тонкой заливкой.
+enum PlanFeatureMarks {
+    /// `walls` — стены плана (`PlanWalls.numbered`): деталь у стены без поворота (из голосовой команды) — вдоль своей стены.
+    static func draw(_ context: GraphicsContext, features: [PlanFeature], walls: [WallSide] = [], scale: Double, color: Color,
+                     compact: Bool = false, highlight: UUID? = nil, screen: (PlanPoint) -> CGPoint) {
+        for item in features {
+            let feature = PlanFeatureShape.oriented(item, walls: walls)
+            guard let rect = PlanFeatureShape.rect(feature) else { continue }
+            let spec = PlanFeatureShape.spec(feature.kind)
+            let tint = feature.id == highlight ? Theme.accent : color
+            var outline = Path()
+            outline.addLines(rect.corners.map(screen))
+            outline.closeSubpath()
+            let line: CGFloat = compact ? 0.8 : 1.2
+            if feature.kind == .arch {
+                // Арка: пунктир проёма и дуга в комнату — верх проёма скруглён.
+                context.stroke(outline, with: .color(tint.opacity(0.5)), style: StrokeStyle(lineWidth: line * 0.7, dash: [3, 3]))
+                let half = rect.axisX * (rect.width / 2)
+                let a = rect.center - half, b = rect.center + half
+                var arc = Path()
+                arc.move(to: screen(a))
+                arc.addQuadCurve(to: screen(b), control: screen(rect.center + rect.axisY * min(0.6, rect.width * 0.55)))
+                context.stroke(arc, with: .color(tint), style: StrokeStyle(lineWidth: line, dash: [4, 3]))
+                continue
+            }
+            switch spec.mark {
+            case .box:
+                context.fill(outline, with: .color(tint.opacity(0.16)))
+                context.stroke(outline, with: .color(tint), lineWidth: line)
+                let c = rect.corners.map(screen)
+                var cross = Path()
+                cross.move(to: c[0]); cross.addLine(to: c[2])
+                cross.move(to: c[1]); cross.addLine(to: c[3])
+                context.stroke(cross, with: .color(tint.opacity(0.7)), lineWidth: line * 0.6)
+            case .outline:
+                context.fill(outline, with: .color(tint.opacity(0.08)))
+                context.stroke(outline, with: .color(tint), lineWidth: line)
+            case .dashed:
+                context.stroke(outline, with: .color(tint), style: StrokeStyle(lineWidth: line, dash: [4, 3]))
+            case .hatch:
+                context.fill(outline, with: .color(tint.opacity(0.08)))
+                var hatch = context
+                hatch.clip(to: outline)
+                let box = outline.boundingRect
+                var lines = Path()
+                var x = box.minX - box.height
+                while x < box.maxX {
+                    lines.move(to: CGPoint(x: x, y: box.maxY)); lines.addLine(to: CGPoint(x: x + box.height, y: box.minY))
+                    x += compact ? 3 : 4.5
+                }
+                hatch.stroke(lines, with: .color(tint.opacity(0.55)), lineWidth: 0.6)
+                context.stroke(outline, with: .color(tint), lineWidth: line)
+            case .round:
+                let radius = max(1.8, rect.width / 2 * scale)
+                for point in PlanFeatureShape.points(feature) {
+                    let c = screen(point)
+                    let circle = Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2))
+                    context.fill(circle, with: .color(tint.opacity(0.85)))
+                    context.stroke(circle, with: .color(.white.opacity(0.8)), lineWidth: 0.6)
+                }
+            case .light:
+                let radius = max(2.5, rect.width / 2 * scale)
+                for point in PlanFeatureShape.points(feature) {
+                    let c = screen(point)
+                    let circle = Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2))
+                    context.fill(circle, with: .color(Color(red: 1, green: 0.86, blue: 0.45).opacity(0.85)))
+                    context.stroke(circle, with: .color(tint), lineWidth: 0.7)
+                    var cross = Path()
+                    cross.move(to: CGPoint(x: c.x - radius * 1.5, y: c.y)); cross.addLine(to: CGPoint(x: c.x + radius * 1.5, y: c.y))
+                    cross.move(to: CGPoint(x: c.x, y: c.y - radius * 1.5)); cross.addLine(to: CGPoint(x: c.x, y: c.y + radius * 1.5))
+                    context.stroke(cross, with: .color(tint), lineWidth: 0.6)
+                }
+            case .line:
+                let a = screen(rect.center - rect.axisX * (rect.width / 2)), b = screen(rect.center + rect.axisX * (rect.width / 2))
+                var path = Path(); path.move(to: a); path.addLine(to: b)
+                context.stroke(path, with: .color(tint), style: StrokeStyle(lineWidth: line, dash: [6, 2, 1, 2]))
+            case .solid:
+                let thickness = max(1.2, CGFloat(rect.depth * scale))
+                for point in PlanFeatureShape.points(feature) {
+                    let half = rect.axisX * (rect.width / 2)
+                    var path = Path(); path.move(to: screen(point - half)); path.addLine(to: screen(point + half))
+                    context.stroke(path, with: .color(tint.opacity(0.9)), style: StrokeStyle(lineWidth: thickness, lineCap: .butt))
+                }
+            case .none:
+                break
+            }
+        }
+    }
+}
+
+// MARK: - Список «Детали помещения»
+
+/// Все детали помещения по группам (Стены, Потолок, Проёмы, Пол, Отделка, Инженерия, Другое): значок, название,
+/// стена, размеры, сколько штук, откуда («лидар», «по фото», «вручную») и «проверить». Касание — правка размеров
+/// в сантиметрах, «Верно», удалить; внизу — «Добавить деталь».
+struct PlanFeaturesList: View {
+    let plan: FloorPlan
+    @Binding var features: [PlanFeature]
+    /// Детали ещё ищутся (проверка скана).
+    var loading = false
+    /// Пояснение под списком («мелкие детали не разобраны — можно добавить вручную»).
+    var note: String? = nil
+    @State private var selected: UUID?
+
+    private var walls: [WallSide] { PlanWalls.numbered(plan) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if features.isEmpty && !loading {
+                Text("Выступы, короба, балки, арки, ступени, плинтусы, рейки, розетки — добавьте, если они есть, и они появятся на плане и в 3D.")
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .padding(16)
+            }
+            ForEach(PlanFeature.Group.allCases, id: \.self) { group in
+                let items = features.filter { $0.group == group }
+                if !items.isEmpty {
+                    groupHeader(group, count: items.reduce(0) { $0 + $1.count })
+                    ForEach(items) { feature in
+                        Divider().overlay(Theme.hairline).padding(.leading, 70)
+                        row(feature)
+                    }
+                }
+            }
+            if loading {
+                Divider().overlay(Theme.hairline)
+                HStack(spacing: 14) {
+                    SkeletonBlock(height: 40, width: 40, radius: 13)
+                    VStack(alignment: .leading, spacing: 6) { SkeletonBlock(height: 14, width: 170); SkeletonBlock(height: 10, width: 120) }
+                }
+                .padding(16)
+            }
+            if let note {
+                Label(note.tr, systemImage: "exclamationmark.circle.fill")
+                    .font(.footnote.weight(.medium)).foregroundStyle(Color(red: 0.72, green: 0.43, blue: 0))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(red: 1, green: 0.95, blue: 0.85))
+            }
+            Divider().overlay(Theme.hairline)
+            addMenu.padding(14)
+        }
+        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: features)
+        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: selected)
+    }
+
+    private func groupHeader(_ group: PlanFeature.Group, count: Int) -> some View {
+        HStack {
+            Text(PlanFeatureText.groupTitle(group).uppercased()).font(.caption.weight(.heavy)).tracking(1.1).foregroundStyle(Theme.muted)
+            Spacer()
+            Text("\(count)").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(Theme.muted)
+        }
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func row(_ feature: PlanFeature) -> some View {
+        let isSelected = selected == feature.id
+        let check = feature.needsCheck && !feature.confirmed
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Button {
+                    Haptics.selection()
+                    selected = isSelected ? nil : feature.id
+                } label: {
+                    HStack(spacing: 12) {
+                        GradientIconTile(feature.symbol, palette: check ? .amber : PlanFeatureText.palette(feature.group), size: 42, selected: isSelected)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(feature.displayTitle).font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            let sub = PlanFeatureText.subtitle(feature)
+                            if !sub.isEmpty {
+                                Text(sub).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            }
+                            HStack(spacing: 6) {
+                                StatusTag(PlanFeatureText.source(feature.source), kind: sourceKind(feature.source))
+                                if check { StatusTag("проверить", kind: .warning, icon: "questionmark") }
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Изменить размеры"))
+                if check {
+                    Button { confirm(feature.id) } label: {
+                        Text("Верно").font(.caption.weight(.bold)).foregroundStyle(Color(red: 0.6, green: 0.38, blue: 0))
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(Color(red: 1, green: 0.93, blue: 0.78), in: Capsule())
+                    }
+                    .buttonStyle(.pressScale)
+                } else {
+                    Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accent)
+                        .frame(width: 32, height: 32).background(Theme.accentTint, in: Circle())
+                        .accessibilityLabel(Text("Проверено"))
+                }
+            }
+            if isSelected { editor(feature).transition(.move(edge: .top).combined(with: .opacity)) }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 11)
+        .background(isSelected ? Theme.accentTint.opacity(0.45) : Color.clear)
+    }
+
+    private func sourceKind(_ source: PlanFeature.Source) -> StatusTag.Kind {
+        switch source {
+        case .lidar: return .success
+        case .photo: return .info
+        case .manual: return .neutral
+        }
+    }
+
+    // MARK: Правка
+
+    private struct Field {
+        let title: String
+        let key: WritableKeyPath<PlanFeature, Double?>
+        let fallback: Double
+        let range: ClosedRange<Int>
+    }
+
+    private func fields(_ f: PlanFeature) -> [Field] {
+        let spec = PlanFeatureShape.spec(f.kind)
+        let size = PlanFeatureShape.extent(f)
+        let ceiling = plan.ceilingHeight
+        let span = PlanFeatureShape.span(f, ceiling: ceiling)
+        var list: [Field] = []
+        if spec.mark == .round {
+            list.append(Field(title: "Диаметр", key: \.width, fallback: size.along, range: 1...80))
+        } else if spec.vertical {
+            list.append(Field(title: "Ширина", key: \.width, fallback: size.along, range: 1...60))
+            list.append(Field(title: "Длина", key: \.length, fallback: span.top - span.bottom, range: 5...800))
+        } else if spec.linear {
+            list.append(Field(title: "Длина", key: \.length, fallback: size.along, range: 5...3000))
+            list.append(Field(title: spec.mount == .ceiling ? "Ширина" : "Толщина", key: \.depth, fallback: size.across, range: 1...200))
+            list.append(Field(title: spec.mount == .ceiling ? "Опускается на" : "Высота", key: \.height, fallback: spec.height ?? 0.1, range: 1...150))
+        } else {
+            list.append(Field(title: spec.mount == .wall ? "Вдоль стены" : "Длина", key: \.width, fallback: size.along, range: 2...2000))
+            list.append(Field(title: spec.recessed ? "Глубина" : (spec.mount == .wall ? "Выступ от стены" : "Ширина"), key: \.depth,
+                              fallback: size.across, range: 1...1000))
+            list.append(Field(title: spec.mount == .ceiling ? "Опускается на" : "Высота", key: \.height,
+                              fallback: span.top - span.bottom, range: 1...800))
+        }
+        if spec.mount == .wall, !spec.vertical, spec.mark != .round, spec.bottom != 0 {
+            list.append(Field(title: "От пола", key: \.bottom, fallback: span.bottom, range: 0...800))
+        }
+        return list
+    }
+
+    private func editor(_ f: PlanFeature) -> some View {
+        let spec = PlanFeatureShape.spec(f.kind)
+        return VStack(spacing: 10) {
+            if !walls.isEmpty && (spec.mount == .wall || spec.linear) { wallPicker(f) }
+            ForEach(fields(f), id: \.title) { field in
+                FeatureSizeRow(title: field.title, meters: f[keyPath: field.key] ?? field.fallback, range: field.range) { value in
+                    update(f.id) { $0[keyPath: field.key] = value }
+                }
+            }
+            if spec.countable {
+                HStack {
+                    Text("Штук").font(.subheadline).foregroundStyle(Theme.ink)
+                    Spacer()
+                    Text("\(f.count)").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
+                        .contentTransition(.numericText(value: Double(f.count)))
+                    Stepper("", value: Binding(get: { f.count }, set: { value in update(f.id) { $0.count = value } }), in: 1...200).labelsHidden()
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .fieldSurface(14)
+            }
+            Button(role: .destructive) { delete(f.id) } label: {
+                Label("Удалить", systemImage: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.pressScale)
+        }
+        .padding(.leading, 54)
+    }
+
+    private func wallPicker(_ f: PlanFeature) -> some View {
+        Menu {
+            ForEach(walls, id: \.number) { wall in
+                Button(String(format: "Стена %lld · %@".tr, wall.number, Units.length(wall.length))) {
+                    update(f.id) { feature in
+                        feature = PlanFeatureShape.place(feature, on: wall, along: feature.wall == wall.number ? nil : wall.length / 2)
+                    }
+                }
+            }
+            Button("Не у стены") { update(f.id) { $0.wall = nil } }
+        } label: {
+            HStack {
+                Text(f.wall.map { String(format: "Стена %lld".tr, $0) } ?? "Не у стены".tr)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Spacer()
+                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 11)
+            .fieldSurface(14)
+        }
+    }
+
+    private var addMenu: some View {
+        Menu {
+            ForEach(PlanFeature.Group.allCases, id: \.self) { group in
+                let kinds = PlanFeature.Kind.allCases.filter { PlanFeature(kind: $0).group == group }
+                if !kinds.isEmpty {
+                    Section(PlanFeatureText.groupTitle(group)) {
+                        ForEach(kinds, id: \.self) { kind in
+                            let sample = PlanFeature(kind: kind)
+                            Button { add(kind) } label: { Label(sample.displayTitle, systemImage: sample.symbol) }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("Добавить деталь", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .accessibilityHint(Text("Выберите, что есть в комнате: короб, балку, ступень, плинтус…"))
+    }
+
+    // MARK: Действия
+
+    private func update(_ id: UUID, _ change: (inout PlanFeature) -> Void) {
+        guard let index = features.firstIndex(where: { $0.id == id }) else { return }
+        var feature = features[index]
+        change(&feature)
+        // Размер поменяли — деталь у стены по‑прежнему спиной к стене; руками проверено.
+        if let number = feature.wall, feature.center != nil, let wall = walls.first(where: { $0.number == number }) {
+            let spec = PlanFeatureShape.spec(feature.kind)
+            if spec.mount == .wall || (spec.linear && !spec.vertical) { feature = PlanFeatureShape.place(feature, on: wall) }
+        }
+        feature.needsCheck = false
+        features[index] = feature
+    }
+
+    private func confirm(_ id: UUID) {
+        guard let index = features.firstIndex(where: { $0.id == id }) else { return }
+        features[index].needsCheck = false
+        features[index].confirmed = true
+        Haptics.success()
+    }
+
+    private func delete(_ id: UUID) {
+        features.removeAll { $0.id == id }
+        if selected == id { selected = nil }
+        Haptics.tap()
+    }
+
+    private func add(_ kind: PlanFeature.Kind) {
+        let feature = PlanFeatureShape.make(kind, plan: plan, wall: walls.first)
+        features.append(feature)
+        selected = feature.id
+        Haptics.success()
+    }
+}
+
+/// Размер в сантиметрах: поле для ввода и «− / +» (до метра — по 1 см, дальше — по 5 см).
+private struct FeatureSizeRow: View {
+    let title: String
+    let meters: Double
+    let range: ClosedRange<Int>
+    let set: (Double) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    private var cm: Int { min(range.upperBound, max(range.lowerBound, Int((meters * 100).rounded()))) }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title.tr).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+            TextField("", text: $text)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .frame(width: 58)
+                .focused($focused)
+                .onSubmit(commit)
+                .accessibilityLabel(Text(title.tr))
+            Text("см").font(.subheadline).foregroundStyle(Theme.muted)
+            Stepper("", value: Binding(get: { cm }, set: { set(Double($0) / 100) }), in: range, step: cm >= 100 ? 5 : 1).labelsHidden()
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .fieldSurface(14, focused: focused)
+        .onAppear { text = "\(cm)" }
+        .onChange(of: cm) { _, value in if !focused { text = "\(value)" } }
+        .onChange(of: focused) { _, now in if !now { commit() } }
+    }
+
+    private func commit() {
+        let digits = text.filter(\.isNumber)
+        guard let value = Int(digits) else { text = "\(cm)"; return }
+        let clamped = min(range.upperBound, max(range.lowerBound, value))
+        text = "\(clamped)"
+        if clamped != cm { set(Double(clamped) / 100) }
+    }
+}
+
+// MARK: - Карточка и экран
+
+/// Карточка на странице комнаты: что нашли («2 короба, балка, арка, ступень 12 см…») и «Все детали (N)».
+struct PlanFeaturesCard: View {
+    let features: [PlanFeature]
+
+    var body: some View {
+        HStack(spacing: 14) {
+            GradientIconTile("square.3.layers.3d", palette: .teal, size: 50)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Детали помещения").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
+                Text(features.isEmpty ? "Короба, балки, арки, ступени, плинтусы — добавьте, если они есть".tr : PlanFeatures.summary(features))
+                    .font(.subheadline).foregroundStyle(features.isEmpty ? Theme.muted : Theme.inkSecondary)
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(4)
+                HStack(spacing: 6) {
+                    Text(features.isEmpty ? "Добавить детали".tr : String(format: "Все детали (%lld)".tr, features.count))
+                        .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                    let check = features.filter { $0.needsCheck && !$0.confirmed }.count
+                    if check > 0 { StatusTag(String(format: "Проверить: %lld".tr, check), kind: .warning, icon: "questionmark") }
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+        }
+        .padding(14)
+        .softCard()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// «Детали помещения» комнаты: план со знаками деталей и полный список с правкой. Правки сохраняются в план.
+struct PlanFeaturesScreen: View {
+    @EnvironmentObject private var store: AppStore
+    let planID: FloorPlan.ID
+
+    private var plan: FloorPlan? { store.floorPlans.first { $0.id == planID } }
+
+    var body: some View {
+        Group {
+            if let plan {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        FloorPlanCanvas(plan: plan, wallNumbers: true)
+                            .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
+                            .frame(maxWidth: .infinity)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .padding(8)
+                            .softCard(radius: 24)
+                        PlanFeaturesList(plan: plan, features: binding)
+                            .softCard(radius: 26)
+                        InfoNote(text: "Детали видны на плане, в 3D, в прогулке и в студии. Размеры по фото — ориентир: сверьте рулеткой то, что отмечено «проверить».")
+                        if !plan.features.isEmpty {
+                            ShareLink(item: PlanFeatureText.listing(plan.features, limit: 20_000)) {
+                                SecondaryActionLabel(title: "Отправить список", icon: "square.and.arrow.up")
+                            }
+                            .buttonStyle(PremiumPressStyle())
+                        }
+                    }
+                    .padding(20)
+                    .readableWidth(680)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            } else {
+                ContentUnavailableView("План удалён", systemImage: "trash")
+            }
+        }
+        .screenBackground(mesh: false)
+        .navigationTitle("Детали помещения")
+        .navigationBarTitleDisplayMode(.inline)
+        .helperScreen("Детали помещения", details: plan.map { PlanFeatureText.listing($0.features) } ?? "")
+    }
+
+    private var binding: Binding<[PlanFeature]> {
+        Binding(get: { plan?.features ?? [] }, set: { features in
+            guard var edited = plan else { return }
+            // Подтверждение без правки размеров не делает рендеры устаревшими.
+            if Self.shape(edited.features) != Self.shape(features) { edited.editedAt = Date() }
+            edited.features = features
+            store.savePlan(edited)
+        })
+    }
+
+    /// Только геометрия деталей: без отметок «проверено», источника и уверенности.
+    static func shape(_ list: [PlanFeature]) -> [PlanFeature] {
+        list.map { feature in
+            var plain = feature
+            plain.needsCheck = false
+            plain.confirmed = false
+            plain.confidence = 1
+            plain.source = .manual
+            plain.note = nil
+            return plain
+        }
+    }
+}

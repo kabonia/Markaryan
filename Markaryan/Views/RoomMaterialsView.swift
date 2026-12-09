@@ -30,8 +30,8 @@ struct RoomMaterialsView: View {
         self.embedded = embedded
         let kind = RoomKind.fromScan(plan) ?? RoomKind.keyword(plan.name) ?? .living
         _room = State(initialValue: kind)
-        let key = "roomWorks.\(plan.id.uuidString)"
-        if let data = UserDefaults.standard.data(forKey: key), let saved = try? JSONDecoder().decode(RoomWorks.self, from: data) {
+        // Сохранённые работы читаются и из объекта (`store.roomWorks(for:)` в onAppear); здесь — копия этого iPhone.
+        if let saved = AppStore.legacyRoomWorks(plan.id) {
             _works = State(initialValue: saved)
         } else {
             _works = State(initialValue: RoomWorks.suggested(for: kind))
@@ -65,10 +65,15 @@ struct RoomMaterialsView: View {
             InfoNote(text: "Нормы — типовые нормы производителей (Ceresit, Knauf, Litokol) и СП 71.13330. Плитка посчитана раскладкой по вашей комнате, с запасом 10 %. Толщины слоёв зависят от кривизны стен и пола — проверьте их правилом перед закупкой.")
         }
         .onChange(of: works) { _, value in
-            if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: "roomWorks.\(plan.id.uuidString)") }
+            // Работы комнаты — в объекте (синхронизация, резервная копия, удаление вместе с комнатой).
+            store.setRoomWorks(value, for: plan.id)
             estimate = nil; addedToBudget = false
         }
-        .onAppear { if render == nil { render = RoomLookStore.load(plan.id); before = RoomLookStore.loadBase(plan.id) } }
+        .onAppear {
+            // Объект — главный источник (соавтор мог поменять работы); UserDefaults в init — запасной на один выпуск.
+            if let saved = store.roomWorks(for: plan.id), saved != works { works = saved }
+            if render == nil { render = RoomLookStore.load(plan.id); before = RoomLookStore.loadBase(plan.id) }
+        }
         .sheet(isPresented: $openedRender) {
             if let render { NavigationStack { RenderResultView(image: render, title: plan.name) } }
         }
@@ -82,7 +87,8 @@ struct RoomMaterialsView: View {
             PlanStat(value: Units.area(surfaces.wallsNet), title: "Стены без проёмов")
             PlanStat(value: Units.length(surfaces.height), title: "Высота")
             PlanStat(value: Units.run(surfaces.perimeter), title: plan.columns.isEmpty ? "Периметр" : "Периметр с колоннами")
-            PlanStat(value: "\(surfaces.doors)", title: "Двери")
+            // Двери — только с полотном (проём без двери не дверь), как в расчёте плинтуса и смете окон и дверей.
+            PlanStat(value: "\(plan.doorLeaves.count)", title: "Двери")
             PlanStat(value: "\(surfaces.windows)", title: "Окна")
         }
     }
@@ -114,6 +120,11 @@ struct RoomMaterialsView: View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Работы", icon: "hammer.fill", palette: .orange)
             card {
+                choice("Демонтаж пола", Binding(get: { works.demolishFloor ?? .keep }, set: { works.demolishFloor = $0 }), DemolitionFloor.allCases) { $0.title }
+                Divider()
+                choice("Демонтаж стен", Binding(get: { works.demolishWalls ?? .keep }, set: { works.demolishWalls = $0 }), DemolitionWalls.allCases) { $0.title }
+            }
+            card {
                 Toggle("Плитка на пол", isOn: $works.floorTiles)
                 if works.floorTiles { formatPicker("Формат", formats: Self.floorFormats, width: $works.floorTileWidthMM, length: $works.floorTileLengthMM) }
                 Divider()
@@ -140,21 +151,102 @@ struct RoomMaterialsView: View {
                     ], style: .neutral)
                     .accessibilityLabel("Штукатурка")
                     stepper("Средний слой", value: $works.plasterThicknessMM, range: 5...50, step: 5, text: "\(Int(works.plasterThicknessMM)) " + "мм".tr)
+                    if !works.plasterCement {
+                        Toggle("Машинная штукатурка", isOn: Binding(get: { works.plasterMachine == true }, set: { works.plasterMachine = $0 })).font(.subheadline)
+                    }
                 }
                 Divider()
                 Toggle("Стяжка пола", isOn: $works.screed)
-                if works.screed { stepper("Толщина", value: $works.screedThicknessMM, range: 30...100, step: 5, text: "\(Int(works.screedThicknessMM)) " + "мм".tr) }
+                if works.screed {
+                    stepper("Толщина", value: $works.screedThicknessMM, range: 30...100, step: 5, text: "\(Int(works.screedThicknessMM)) " + "мм".tr)
+                    Toggle("Мокрая стяжка (ЦПС)", isOn: Binding(get: { works.screedWet == true }, set: { works.screedWet = $0 })).font(.subheadline)
+                }
                 Toggle("Наливной пол", isOn: $works.selfLeveling)
                 if works.selfLeveling { stepper("Толщина", value: $works.selfLevelingMM, range: 2...30, step: 1, text: "\(Int(works.selfLevelingMM)) " + "мм".tr) }
             }
             card {
-                Toggle("Покраска стен", isOn: $works.paintWalls)
-                Toggle("Покраска потолка", isOn: $works.paintCeiling)
+                choice("Шпаклёвка стен", Binding(get: { works.resolvedPutty }, set: { works.putty = $0 }), PuttyFinish.allCases) { $0.title }
+                countStepper("Грунт стен, слоёв", \.primerCoats, auto: autoPrimerCoats, autoText: "\(autoPrimerCoats) · " + "авто".tr, range: 0...4)
+                Divider()
+                choice("Потолок", Binding(get: { works.resolvedCeiling }, set: { works.ceiling = $0 }), CeilingKind.allCases) { $0.title }
+                if plan.windows.contains(where: { $0.window == nil }) {
+                    Divider()
+                    choice("Откосы окон", Binding(get: { works.slopes ?? .off }, set: { works.slopes = $0 }), SlopeKind.allCases) { $0.title }
+                }
+            }
+            card {
+                // Стены — либо краска, либо обои (обои считаются полосами по высоте с раппортом).
+                Toggle("Покраска стен", isOn: Binding(get: { works.paintWalls }, set: { (on: Bool) in
+                    works.paintWalls = on
+                    if on { works.wallpaper = nil }
+                }))
+                Toggle("Обои на стены", isOn: Binding(get: { works.wallpaper == true }, set: { (on: Bool) in
+                    works.wallpaper = on ? true : nil
+                    if on { works.paintWalls = false }
+                }))
+                if works.wallpaper == true {
+                    stepper("Раппорт рисунка", value: Binding(get: { works.wallpaperRapportCm ?? 0 }, set: { works.wallpaperRapportCm = $0 > 0 ? $0 : nil }),
+                            range: 0...100, step: 1, text: rapportText)
+                }
+                if works.resolvedCeiling == .paint { Toggle("Покраска потолка", isOn: $works.paintCeiling) }
                 Toggle("Ламинат", isOn: $works.laminate).disabled(works.floorTiles)
                 Toggle("Плинтус", isOn: $works.skirting)
             }
+            card {
+                if room == .bathroom || room == .kitchen || works.plumbingPoints != nil {
+                    countStepper("Сантехточек", \.plumbingPoints, auto: nil, autoText: "по дизайну".tr, range: 0...40)
+                }
+                countStepper("Электроточек", \.electricPointsOverride, auto: nil, autoText: "по плану электрики".tr, range: 0...80)
+                Text("Демонтаж, грунт, шпаклёвка, откосы и точки идут в смету «С черновыми работами».")
+                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .tint(Theme.accent)
+    }
+
+    /// «32 см» или «без раппорта».
+    private var rapportText: String {
+        let rapport = works.wallpaperRapportCm ?? 0
+        return rapport > 0 ? "\(Int(rapport)) " + "см".tr : "без раппорта".tr
+    }
+
+    /// Слоёв грунта на стенах, если не задать своё: перед штукатуркой, шпаклёвкой и финишем — по слою.
+    private var autoPrimerCoats: Int {
+        (works.plaster ? 1 : 0) + (works.resolvedPutty != .off ? 1 : 0) + (works.paintWalls || works.wallpaper == true ? 1 : 0)
+    }
+
+    /// Выбор из меню справа: подпись слева, значение справа (как «Формат»).
+    private func choice<Option: Hashable & Identifiable>(_ title: String, _ selection: Binding<Option>, _ options: [Option],
+                                                          label: @escaping (Option) -> String) -> some View {
+        HStack(spacing: 8) {
+            Text(title.tr).foregroundStyle(Theme.muted)
+            Spacer(minLength: 8)
+            Picker(title.tr, selection: selection) {
+                ForEach(options) { option in Text(label(option).tr).tag(option) }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+        }
+    }
+
+    /// Своя цифра (слоёв, точек) или автоматически (nil): «↺» возвращает автоматический счёт.
+    private func countStepper(_ title: String, _ path: WritableKeyPath<RoomWorks, Int?>, auto: Int?, autoText: String,
+                              range: ClosedRange<Int>) -> some View {
+        let value = works[keyPath: path]
+        return Stepper(value: Binding(get: { value ?? auto ?? 0 }, set: { works[keyPath: path] = $0 }), in: range) {
+            HStack(spacing: 8) {
+                Text(title.tr).foregroundStyle(Theme.muted)
+                Spacer(minLength: 8)
+                Text(value.map { String($0) } ?? autoText).fontWeight(.semibold).monospacedDigit()
+                if value != nil {
+                    Button { works[keyPath: path] = nil } label: {
+                        Image(systemName: "arrow.uturn.backward.circle").foregroundStyle(Theme.accent)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(Text("Считать автоматически"))
+                }
+            }
+        }
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

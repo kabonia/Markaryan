@@ -94,16 +94,22 @@ struct LayoutSpace {
                     return hinge + PlanPoint(x: cos(angle), y: sin(angle)) * radius
                 }
             }
-            if door.kind == .door && door.length <= 1.3 {
+            // Выбранный тип: раздвижная, пенал или дверь наружу не машут створкой в комнате — мебель может стоять рядом.
+            let spec = door.door
+            let noSwing = spec.map { $0.kind == .sliding || $0.kind == .pocket || $0.opensOut } ?? false
+            let swings = door.kind == .door && !noSwing && door.length <= 1.9
+            let leaves = spec.map { $0.leaves >= 2 ? 2 : 1 } ?? (door.length <= 1.3 ? 1 : 2)
+            if swings && leaves == 1 {
                 // Обычная дверь: створка не шире 1 м (скан мог захватить и наличник).
                 let latch = swing.hinge.distance(to: door.start) < 1e-6 ? door.end : door.start
                 zones.append(leaf(swing.hinge, toward: latch, radius: min(1.0, width)))
-            } else if door.kind == .door && door.length <= 1.9 {
+            } else if swings {
                 // Двустворчатая: две створки по половине ширины.
                 zones.append(leaf(door.start, toward: middle, radius: width / 2))
                 zones.append(leaf(door.end, toward: middle, radius: width / 2))
             } else {
-                // Проём или раздвижная дверь (шире 1,9 м): створок нет — свободна только полоса прохода перед ней.
+                // Проём, раздвижная, пенал, дверь наружу или «дверь» шире 1,9 м: створок в комнате нет —
+                // свободна только полоса прохода перед ней.
                 zones.append(PlanRect(center: middle + normal * 0.3, width: width, depth: 0.6, rotation: atan2(along.y, along.x)).corners)
             }
             inside.append(middle + normal * 0.45)

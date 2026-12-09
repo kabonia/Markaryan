@@ -431,12 +431,13 @@ enum SiriText {
 
     /// Перейти: вкладка, скан, помощник, студия «Дом в соснах», функция витрины.
     func perform(_ link: DeepLink, store: AppStore) {
-        // Поверх может быть открыт текстовый чат — убираем, чтобы новый экран не упёрся в чужой лист.
+        // Поверх может быть открыт лист «Помощник поддержки» — убираем, чтобы новый экран не упёрся в чужой лист.
         if HelperCenter.shared.isOpen { HelperCenter.shared.isOpen = false }
         store.track("deeplink_" + link.name)
         switch link {
         case .voice:
-            later { AssistantBus.shared.assistantOpen = true }
+            // Только голос: помощник открывается поверх и сразу слушает.
+            later { AssistantBus.shared.listen() }
         case .scan(let kind):
             later {
                 switch kind {
