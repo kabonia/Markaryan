@@ -210011,6 +210011,558 @@
           }
         }
       }
+    },
+    "Что сейчас происходит": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's happening now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué está pasando ahora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在进行什么"
+          }
+        }
+      }
+    },
+    "Процессов нет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No processes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay procesos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有进行中的任务"
+          }
+        }
+      }
+    },
+    "Новые процессы появятся на плашке внизу экрана и в Dynamic Island.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New processes will appear in the bar at the bottom of the screen and in the Dynamic Island."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los nuevos procesos aparecerán en la barra inferior de la pantalla y en la Dynamic Island."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新任务会显示在屏幕底部的提示条和灵动岛中。"
+          }
+        }
+      }
+    },
+    "Вкладка «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” tab"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pestaña «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”标签页"
+          }
+        }
+      }
+    },
+    "Заняло %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Took %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tardó %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用时 %@"
+          }
+        }
+      }
+    },
+    "Идёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En curso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进行中"
+          }
+        }
+      }
+    },
+    "Не вышло": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No salió"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未成功"
+          }
+        }
+      }
+    },
+    "Приложение перезапускалось — показываем то, что видит карточка в Dynamic Island.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app was restarted — showing what the Dynamic Island card knows."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app se reinició: mostramos lo que ve la tarjeta de la Dynamic Island."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用曾重新启动——这里显示的是灵动岛卡片中的信息。"
+          }
+        }
+      }
+    },
+    "Готовое сохранено — «Повторить» продолжит с того же места.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished parts are saved — “Retry” continues from the same point."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo terminado se guardó: «Repetir» continúa desde el mismo punto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成的部分已保存——“重试”会从同一位置继续。"
+          }
+        }
+      }
+    },
+    "Откройте экран функции и запустите ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the feature screen and start it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre la pantalla de la función y vuelve a iniciarla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开该功能页面并重新开始。"
+          }
+        }
+      }
+    },
+    "Готово — «Открыть» покажет результат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done — “Open” shows the result."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: «Abrir» muestra el resultado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成——点“打开”查看结果。"
+          }
+        }
+      }
+    },
+    "Шаги": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "步骤"
+          }
+        }
+      }
+    },
+    "сейчас": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ahora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
+          }
+        }
+      }
+    },
+    "В работе: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In progress: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En curso: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进行中：%lld"
+          }
+        }
+      }
+    },
+    "Журнал": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日志"
+          }
+        }
+      }
+    },
+    "Процесс продолжится и после «Скрыть» — ход виден на плашке и в Dynamic Island.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The process keeps running after “Hide” — progress stays in the bar and in the Dynamic Island."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El proceso continúa tras «Ocultar»: el avance se ve en la barra y en la Dynamic Island."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点“隐藏”后任务仍会继续——进度显示在提示条和灵动岛中。"
+          }
+        }
+      }
+    },
+    "ИИ читает листы проекта, считает объёмы, подбирает нормы и рыночные цены, затем аудитор проверяет смету.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI reads the project sheets, calculates quantities, picks norms and market prices, then an auditor checks the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA lee los planos del proyecto, calcula volúmenes, elige normas y precios de mercado, y luego un auditor revisa el presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 读取项目图纸、计算工程量、匹配定额和市场价格，然后由审核员检查预算。"
+          }
+        }
+      }
+    },
+    "ИИ рисует фотореалистичный кадр по точной 3D‑модели комнаты, а iPhone сверяет, что стены и мебель на своих местах.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI paints a photorealistic image from the exact 3D model of the room, and the iPhone checks that walls and furniture stay in place."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA pinta una imagen fotorrealista a partir del modelo 3D exacto de la habitación y el iPhone comprueba que paredes y muebles sigan en su sitio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 按房间的精确 3D 模型绘制写实画面，iPhone 核对墙体和家具的位置是否正确。"
+          }
+        }
+      }
+    },
+    "ИИ рисует фото комнаты с нескольких ракурсов по точной модели — из них собирается дизайн‑презентация.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI paints photos of the room from several angles using the exact model — they make up the design presentation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA pinta fotos de la habitación desde varios ángulos con el modelo exacto; con ellas se arma la presentación de diseño."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 按精确模型从多个角度绘制房间照片，并用它们组成设计方案演示。"
+          }
+        }
+      }
+    },
+    "ИИ рисует круговые панорамы вокруг дома — из каждой точки можно осмотреться на 360°.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI paints panoramas around the house — you can look around 360° from every point."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA pinta panorámicas alrededor de la casa: desde cada punto puedes mirar en 360°."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 绘制房屋周围的环视全景——可在每个点位 360° 环顾。"
+          }
+        }
+      }
+    },
+    "ИИ превращает кадры 3D‑модели дома в фотореалистичные снимки фасада.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI turns shots of the 3D house model into photorealistic facade photos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA convierte las vistas del modelo 3D de la casa en fotos fotorrealistas de la fachada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 将房屋 3D 模型的画面变成写实的外立面照片。"
+          }
+        }
+      }
+    },
+    "ИИ дорисовывает кадры прогулки по комнатам, затем iPhone снимает из них видео.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI paints the frames of the walk through the rooms, then the iPhone makes a video from them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA pinta los fotogramas del paseo por las habitaciones y luego el iPhone graba un vídeo con ellos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 绘制房间漫游的各帧画面，然后 iPhone 用它们生成视频。"
+          }
+        }
+      }
+    },
+    "ИИ рисует панорамы 360° в точках прогулки — по ним можно ходить и осматриваться.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI paints 360° panoramas at the walk points — you can move between them and look around."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA pinta panorámicas 360° en los puntos del paseo: puedes moverte entre ellas y mirar alrededor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 在漫游点位绘制 360° 全景——可以在其间移动并环顾。"
+          }
+        }
+      }
+    },
+    "ИИ рисует панорамы улицы вокруг дома — вид из окон и с участка.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI paints street panoramas around the house — the view from the windows and the plot."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA pinta panorámicas de la calle alrededor de la casa: la vista desde las ventanas y la parcela."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 绘制房屋周围的街景全景——窗外和院子里的景色。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

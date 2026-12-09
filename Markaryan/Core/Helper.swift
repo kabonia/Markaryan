@@ -431,9 +431,9 @@ struct HelperNoticeBanner: View {
             .padding(14)
             .glassCard(radius: 22)
             .padding(.horizontal, 14)
-            // Нажатие на плашку — «Помощник поддержки» (лист поверх приложения): объяснит сбой и при нужде позовёт оператора.
-            .onTapGesture { helper.notice = nil; if !helper.needsTopUp { helper.open() } }
-            .accessibilityAction(named: Text("Спросить помощника поддержки")) { helper.notice = nil; helper.open() }
+            // Нажатие на плашку — голосовой помощник (текстовый — только в Профиле → Поддержка): спросите голосом, что случилось.
+            .onTapGesture { helper.notice = nil; if !helper.needsTopUp { VoiceAssistantModel.shared.listen() } }
+            .accessibilityAction(named: Text("Спросить помощника")) { helper.notice = nil; VoiceAssistantModel.shared.listen() }
             .transition(.move(edge: .top).combined(with: .opacity))
             .task(id: notice) { try? await Task.sleep(for: .seconds(9)); if helper.notice == notice { withAnimation { helper.notice = nil } } }
         }

@@ -21,7 +21,7 @@ struct ProcessLiveActivity: Widget {
             ProcessLockScreenView(attributes: context.attributes, state: context.state)
                 .activityBackgroundTint(ProcessPalette.emerald)
                 .activitySystemActionForegroundColor(ProcessFunction(context.attributes).look.hi)
-                .widgetURL(ProcessActivityAttributes.url(context.attributes.kind))
+                .widgetURL(context.attributes.url)
         } dynamicIsland: { context in
             // Те же области показывает снимок в приложении (LiveActivityPreviewRoute).
             DynamicIsland {
@@ -44,7 +44,7 @@ struct ProcessLiveActivity: Widget {
             } minimal: {
                 ProcessMinimalView(attributes: context.attributes, state: context.state)
             }
-            .widgetURL(ProcessActivityAttributes.url(context.attributes.kind))
+            .widgetURL(context.attributes.url)
             .keylineTint(ProcessFunction(context.attributes).look.mid)
         }
     }

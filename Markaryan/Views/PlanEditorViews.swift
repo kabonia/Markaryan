@@ -833,7 +833,8 @@ struct FurnitureEditorView: View {
                 return
             }
             let liveID = "render-\(proposalID.uuidString)"
-            LiveProgress.shared.start(liveID, kind: "render", title: "Рендер комнаты".tr, symbol: "wand.and.stars", stage: "Рисуем фото комнаты…".tr, expected: 45)
+            LiveProgress.shared.start(liveID, kind: "render", title: "Рендер комнаты".tr, symbol: "wand.and.stars", stage: "Рисуем фото комнаты…".tr,
+                                      place: plan.name, expected: 45)
             // Ключ задачи — этот рендер: свернули приложение или пропала связь — повтор отдаёт готовый кадр бесплатно,
             // «Остановить» на плашке останавливает; новый рендер — новый ключ (новый вариант, а не прошлый из кэша).
             let requestKey = "render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))"
@@ -953,7 +954,8 @@ struct FurnitureEditorView: View {
             let lead = "Image 1 is a finished photorealistic photo of this room; the red circle marks the only area to change."
             let facts = plan.map { lead + " " + Room3DBuilder.facts(plan: $0, proposal: concept) } ?? lead
             let liveID = "render-\(proposalID.uuidString)"
-            LiveProgress.shared.start(liveID, kind: "render", title: "Правка рендера".tr, symbol: "wand.and.stars", stage: "Меняем отмеченное место…".tr, expected: 45)
+            LiveProgress.shared.start(liveID, kind: "render", title: "Правка рендера".tr, symbol: "wand.and.stars", stage: "Меняем отмеченное место…".tr,
+                                      place: plan?.name, expected: 45)
             let requestKey = "render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))"
             let edits = references
             let job = RenderJobState.shared("plan-" + proposalID.uuidString)

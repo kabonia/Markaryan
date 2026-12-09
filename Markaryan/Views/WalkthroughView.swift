@@ -2535,7 +2535,7 @@ struct WalkthroughView: View {
         cineStatus = CineWalkPipeline.Status(done: 0, total: total, title: "")
         defer { cineStatus = nil }
         LiveProgress.shared.start(liveID, kind: "walk", title: "Кино‑прогулка".tr, symbol: "sparkles",
-                                  stage: String(format: "Готово кадров: %lld из %lld".tr, 0, total), steps: [],
+                                  stage: String(format: "Готово кадров: %lld из %lld".tr, 0, total), steps: [], place: title,
                                   expected: Double((total + 3) / 4) * 75 + 60, open: reopen)
         let started = Date()
         var lastUpdate = Date.distantPast
@@ -2945,7 +2945,7 @@ struct WalkthroughView: View {
         // Точка — около полутора минут (шесть граней параллельно, проверка и склейка).
         let perPoint = 100.0
         LiveProgress.shared.start(liveID, kind: "walk", title: title, symbol: "sparkles",
-                                  stage: String(format: "Готово точек: %lld из %lld".tr, 0, total), steps: [],
+                                  stage: String(format: "Готово точек: %lld из %lld".tr, 0, total), steps: [], place: self.title,
                                   expected: Double(total) * perPoint, open: reopen)
         // Один движок и один «образец» дома на все точки (после перезапуска — из уже нарисованных).
         let job = RenderJobState.shared(key)

@@ -29,7 +29,24 @@ final class TaskCenter: ObservableObject {
         var stoppable = false
         /// Не вышло, а экран дал «Повторить» (повтор продолжает с того же места по ключу задачи).
         var retryable = false
+        /// Шаги процесса (те же, что в Dynamic Island: «Чтение», «Объёмы»… или кадры) и текущий шаг (с 0); пусто — без шагов.
+        var steps: [String] = []
+        var step: Int?
+        /// Где идёт: объект или комната («Квартира на Ленина»), nil — не известно.
+        var place: String?
+        /// Последние смены этапа со временем — журнал на экране «Что сейчас происходит» (не больше `logLimit`).
+        var log: [LogEntry] = []
     }
+
+    /// Запись журнала процесса: когда и что началось.
+    struct LogEntry: Identifiable, Equatable {
+        let id = UUID()
+        let time: Date
+        var text: String
+    }
+
+    /// Сколько последних смен этапа помнить у задачи.
+    static let logLimit = 8
 
     /// Экран, который открывает «Открыть» на плашке (поверх всего приложения).
     enum Screen: Identifiable {
@@ -45,6 +62,10 @@ final class TaskCenter: ObservableObject {
 
     @Published private(set) var items: [Item] = []
     @Published var presented: Screen?
+    /// Открыт экран «Что сейчас происходит» этой задачи (касание плашки или карточки в Dynamic Island); nil — закрыт.
+    @Published var detailID: String?
+    /// Процессы, о которых знает только карточка Dynamic Island (приложение перезапускали): их показывает экран подробностей.
+    private(set) var orphans: [String: Item] = [:]
     /// Как вернуться к результату задачи (экран, откуда её запустили); без него — вкладка по виду задачи.
     private var openers: [String: @MainActor () -> Void] = [:]
     /// Как остановить задачу (экран передал сам); без него — рендеры с ключом задачи (`RenderJobKey`).
@@ -59,7 +80,10 @@ final class TaskCenter: ObservableObject {
     var running: [Item] { items.filter { !$0.finished } }
 
     /// `total` — сколько кадров в задаче (этапы рисующихся кадров двигают ход между готовыми); `stop` — как остановить.
+    /// `steps` — шаги процесса (их видно на экране подробностей), `place` — объект или комната, `startedAt` — когда процесс
+    /// начался на самом деле (продолжение после перезапуска приложения).
     func start(_ id: String, kind: String, title: String, symbol: String, stage: String, total: Int? = nil,
+               steps: [String] = [], place: String? = nil, startedAt: Date? = nil,
                open: (@MainActor () -> Void)?, stop: (@MainActor () -> Void)? = nil, retry: (@MainActor () -> Void)? = nil) {
         if let open { openers[id] = open }
         stoppers[id] = stop
@@ -69,6 +93,12 @@ final class TaskCenter: ObservableObject {
         if let job = RenderJobKey.job(taskID: id), RenderJobKey.stoppable(taskID: id) { RenderJobs.clear(job) }
         var item = Item(id: id, kind: kind, title: title, symbol: symbol, stage: stage)
         item.stoppable = stop != nil || RenderJobKey.stoppable(taskID: id)
+        item.steps = steps
+        item.step = steps.isEmpty ? nil : 0
+        item.place = place.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        if let startedAt { item.startedAt = startedAt }
+        item.log = [LogEntry(time: Date(), text: stage)]
+        orphans[id] = nil
         withAnimation(.snappy) {
             if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }
         }
@@ -79,11 +109,23 @@ final class TaskCenter: ObservableObject {
         items[index].remaining = text
     }
 
-    func update(_ id: String, stage: String, progress: Double) {
+    /// Продолжить показ процесса, который идёт и после перезапуска приложения (смета на сервере): плашка и подробности
+    /// появляются снова. Уже показанный не трогаем.
+    func resume(_ id: String, kind: String, title: String, symbol: String, stage: String, steps: [String] = [], place: String? = nil,
+                startedAt: Date, progress: Double, step: Int? = nil) {
+        guard !items.contains(where: { $0.id == id }) else { return }
+        start(id, kind: kind, title: title, symbol: symbol, stage: stage, total: steps.isEmpty ? nil : steps.count, steps: steps,
+              place: place, startedAt: startedAt, open: nil)
+        update(id, stage: stage, progress: progress, step: step)
+    }
+
+    func update(_ id: String, stage: String, progress: Double, step: Int? = nil) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         var batch = batches[id] ?? RenderBatch(total: nil)
         batch.caller(progress: progress)
         batches[id] = batch
+        if items[index].stage != stage { Self.note(&items[index], stage) }
+        if let step, !items[index].steps.isEmpty { items[index].step = min(max(0, step), items[index].steps.count - 1) }
         items[index].stage = stage
         items[index].progress = batch.fraction
         items[index].detail = Self.detail(batch)
@@ -96,12 +138,46 @@ final class TaskCenter: ObservableObject {
         guard let index = items.firstIndex(where: { !$0.finished && RenderJobKey.matches(taskID: $0.id, job: job) }) else { return nil }
         let id = items[index].id
         var batch = batches[id] ?? RenderBatch(total: nil)
+        let before = batch.items[item]?.step
         batch.set(item, title: title, step: step)
         batches[id] = batch
+        // В журнал — новый этап кадра («Кухня · Проверяем геометрию»), а не каждое повторное сообщение о нём.
+        if let step, step != before { Self.note(&items[index], title.isEmpty ? step.title.tr : title + " · " + step.title.tr) }
         items[index].progress = max(0, batch.fraction)
         items[index].detail = Self.detail(batch)
         items[index].updatedAt = Date()
         return items[index]
+    }
+
+    /// Запись в журнал задачи (повтор той же строки подряд не пишем; помним последние `logLimit`). Бегущие проценты
+    /// одного этапа («Камера проходит по комнатам · 45 %») обновляют его запись, а не забивают журнал.
+    private static func note(_ item: inout Item, _ text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, item.log.last?.text != text else { return }
+        if let last = item.log.last, text.contains("%"), last.text.filter({ !$0.isNumber }) == text.filter({ !$0.isNumber }) {
+            item.log[item.log.count - 1].text = text
+            return
+        }
+        item.log.append(LogEntry(time: Date(), text: text))
+        if item.log.count > logLimit { item.log.removeFirst(item.log.count - logLimit) }
+    }
+
+    /// Кадры задачи, которые рисуются сейчас, — каждый со своим этапом (по порядку запуска). Только чтение.
+    func frames(_ id: String) -> [RenderBatch.Entry] { batches[id]?.active ?? [] }
+
+    /// Задача по номеру: идущая или готовая, а если приложение перезапускали — то, что знает карточка Dynamic Island.
+    func item(_ id: String) -> Item? { items.first { $0.id == id } ?? orphans[id] }
+
+    /// Показать «Что сейчас происходит» для процесса `id` (касание карточки в Dynamic Island / на экране блокировки).
+    /// Незнакомый номер (приложение перезапускали) — по тому, что знает карточка: этап и ход. Ничего нет — false.
+    @discardableResult
+    func showDetail(_ id: String) -> Bool {
+        if !items.contains(where: { $0.id == id }) {
+            guard let snapshot = LiveProgress.shared.snapshot(id) else { return false }
+            orphans[id] = snapshot
+        }
+        detailID = id
+        return true
     }
 
     /// «Кухня · ИИ рисует фотореализм · ещё 2 в работе».
@@ -123,6 +199,8 @@ final class TaskCenter: ObservableObject {
             items[index].action = action
             items[index].retryable = failed && retriers[id] != nil
             items[index].detail = nil
+            if !failed, !items[index].steps.isEmpty { items[index].step = items[index].steps.count - 1 }
+            Self.note(&items[index], stage)
             items[index].updatedAt = Date()
         }
         batches[id] = nil
@@ -160,13 +238,14 @@ final class TaskCenter: ObservableObject {
         stoppers[id] = nil
         retriers[id] = nil
         batches[id] = nil
+        orphans[id] = nil
     }
 }
 
-/// Плашка поверх приложения: идёт задача — значок, название, ход; готово — «Открыть». Несколько задач — список.
+/// Плашка поверх приложения: идёт задача — значок, название, ход; готово — «Открыть». Касание плашки — «Что сейчас
+/// происходит» (несколько задач — листаются там же); кнопки «Открыть», «Остановить» и крестик работают как раньше.
 struct TaskPill: View {
     @ObservedObject private var center = TaskCenter.shared
-    @State private var showList = false
     @State private var confirmStop: TaskCenter.Item?
 
     var body: some View {
@@ -223,63 +302,18 @@ struct TaskPill: View {
             .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 8)
             // Светлое стекло‑капсула над плавающей панелью (RootView поднимает её выше шара помощника).
             .glassSurface(in: Capsule())
+            // Верх плашки — прокрутка вкладок заканчивается над ней (последняя кнопка не прячется под плашкой).
+            .background(ScreenFrameReader { FloatingTabBarState.shared.setPillTop($0.height > 1 ? $0.minY : nil) })
+            .onDisappear { FloatingTabBarState.shared.setPillTop(nil) }
             .contentShape(Capsule())
             .onTapGesture {
                 Haptics.tap()
-                if center.items.count > 1 { showList = true } else { center.open(item.id) }
+                center.detailID = item.id
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
-            .sheet(isPresented: $showList) { TaskListView().presentationDetents([.medium]) }
             .modifier(StopTaskConfirmation(item: $confirmStop))
             .accessibilityElement(children: .contain)
-        }
-    }
-}
-
-/// Все задачи: что идёт и что готово.
-struct TaskListView: View {
-    @ObservedObject private var center = TaskCenter.shared
-    @Environment(\.dismiss) private var dismiss
-    @State private var stopping: TaskCenter.Item?
-
-    var body: some View {
-        NavigationStack {
-            List(center.items.reversed()) { item in
-                HStack(spacing: 12) {
-                    Image(systemName: item.finished ? (item.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill") : item.symbol)
-                        .foregroundStyle(item.failed ? Theme.danger : Theme.gold).frame(width: 26)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(item.title).font(.subheadline.weight(.semibold))
-                        Text(item.stage).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
-                        if !item.finished, item.detail != nil { TaskStageLine(item: item) }
-                        if !item.finished { ProgressView(value: item.progress).tint(Theme.gold) }
-                    }
-                    Spacer(minLength: 6)
-                    VStack(alignment: .trailing, spacing: 8) {
-                        Button((item.finished ? (item.action ?? "Открыть") : "Открыть").tr) {
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { center.open(item.id) }
-                        }
-                        .font(.footnote.weight(.bold))
-                        if item.retryable {
-                            Button("Повторить") {
-                                dismiss()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { center.retry(item.id) }
-                            }
-                            .font(.footnote.weight(.bold))
-                        }
-                        if !item.finished, item.stoppable {
-                            Button("Остановить", role: .destructive) { Haptics.tap(); stopping = item }
-                                .font(.footnote.weight(.semibold))
-                        }
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-            .navigationTitle("Задачи")
-            .navigationBarTitleDisplayMode(.inline)
-            .modifier(StopTaskConfirmation(item: $stopping))
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .accessibilityAction(named: Text("Что сейчас происходит")) { center.detailID = item.id }
         }
     }
 }
@@ -309,6 +343,8 @@ struct TaskStageLine: View {
 struct TaskProgressBar: View {
     let id: String
     @ObservedObject private var center = TaskCenter.shared
+    /// Касание — «Что сейчас происходит» поверх экрана (экраны во весь экран закрывают корневой лист приложения).
+    @State private var showDetail = false
 
     var body: some View {
         if let item = center.items.first(where: { $0.id == id }), !item.finished {
@@ -344,14 +380,19 @@ struct TaskProgressBar: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 11)
             .glassCard(radius: 18)
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .onTapGesture { Haptics.tap(); showDetail = true }
+            .sheet(isPresented: $showDetail) { ProcessDetailView(startID: id, opensScreen: false) }
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(Text("Что сейчас происходит"))
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 }
 
 /// «Остановить рендер?» — готовое не теряется: повтор продолжит с того же места бесплатно.
-private struct StopTaskConfirmation: ViewModifier {
+struct StopTaskConfirmation: ViewModifier {
     @Binding var item: TaskCenter.Item?
     func body(content: Content) -> some View {
         content.confirmationDialog("Остановить задачу?", isPresented: Binding(get: { item != nil }, set: { if !$0 { item = nil } }), titleVisibility: .visible, presenting: item) { task in
