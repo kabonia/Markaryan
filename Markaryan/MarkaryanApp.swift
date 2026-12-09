@@ -348,9 +348,10 @@ struct RootView: View {
         let content = root()
         return NavigationStack {
             content.toolbar(compact ? .hidden : .automatic, for: .tabBar)
+                // Отступ под панель — безопасной зоной самого стека: достаётся и корню, и всем открытым из него экранам.
+                .background(FloatingTabBarStackInset(enabled: compact).frame(width: 0, height: 0).accessibilityHidden(true))
         }
         .toolbar(compact ? .hidden : .automatic, for: .tabBar)
-        .floatingTabBarInset(compact)
     }
 
     /// Вкладки с панелью, шаром и реакцией на смену вкладки (отдельно от листов — короче выражения для компилятора).

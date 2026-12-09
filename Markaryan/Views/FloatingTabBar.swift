@@ -127,6 +127,60 @@ struct FloatingTabBarInsetModifier: ViewModifier {
     }
 }
 
+/// Отступ под плавающую панель на уровне UIKit: ставит `additionalSafeAreaInsets.bottom` стеку навигации вкладки.
+/// Отступ SwiftUI снаружи NavigationStack до экранов внутри стека доходит не всегда (последняя кнопка уходила
+/// под панель), а безопасная зона UINavigationController достаётся каждому экрану стека — и корню, и открытым из него.
+struct FloatingTabBarStackInset: UIViewControllerRepresentable {
+    var enabled = true
+    @ObservedObject private var state = FloatingTabBarState.shared
+
+    init(enabled: Bool = true) { self.enabled = enabled }
+
+    func makeUIViewController(context: Context) -> Probe { Probe() }
+
+    func updateUIViewController(_ probe: Probe, context: Context) {
+        probe.wanted = { [state, enabled] window in
+            guard enabled, state.isVisible else { return 0 }
+            guard let window, let cover = state.coverTop else { return FloatingTabBar.fallbackContentInset }
+            let contentBottom = window.bounds.height - window.safeAreaInsets.bottom
+            return max(0, (contentBottom - cover + FloatingTabBar.contentGap).rounded(.up))
+        }
+        probe.apply()
+    }
+
+    final class Probe: UIViewController {
+        var wanted: (UIWindow?) -> CGFloat = { _ in 0 }
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+            view.backgroundColor = .clear
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            apply()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            apply()
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            apply()
+        }
+
+        func apply() {
+            guard let stack = navigationController else { return }
+            let value = wanted(view.window ?? stack.view.window)
+            guard abs(stack.additionalSafeAreaInsets.bottom - value) > 0.5 else { return }
+            stack.additionalSafeAreaInsets.bottom = value
+        }
+    }
+}
+
 /// Рамка вида в координатах экрана (фоном: на раскладку не влияет) — так меряются панель вкладок и плашка задач.
 struct ScreenFrameReader: View {
     let onChange: (CGRect) -> Void
