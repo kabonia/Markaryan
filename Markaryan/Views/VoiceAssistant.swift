@@ -57,6 +57,10 @@ import Network
     private var listenStartedAt = Date()
     private var lastChangeAt = Date()
     private var lastLoudAt = Date.distantPast
+    /// Сказанное до перезапуска распознавания (оно само обрывается примерно через минуту): длинная фраза не теряется.
+    private var carried = ""
+    /// Когда человек последний раз что‑то сказал: разговор держится, пока панель открыта (после 10 минут тишины — пауза).
+    private var lastSpokeAt = Date()
     private var ambient = 0.2
     private var watchdog: Task<Void, Never>?
     private var collapseTask: Task<Void, Never>?
@@ -134,6 +138,7 @@ import Network
             transcript = ""
         }
         if !bus.assistantOpen { bus.assistantOpen = true }
+        lastSpokeAt = Date()
         turn += 1
         voice.stop()
         Task { await beginListening() }
@@ -146,10 +151,7 @@ import Network
         switch phase {
         case .listening:
             if transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                stopRecognition()
-                phase = .idle
-                stopAudio()
-                scheduleCollapse(after: 6)
+                endConversation()
             } else {
                 finishUtterance()
             }
@@ -206,6 +208,7 @@ import Network
         guard turn == myTurn, panelOpen else { return }
         listenID += 1
         transcript = ""
+        carried = ""
         listenStartedAt = Date()
         lastChangeAt = Date()
         lastLoudAt = .distantPast
@@ -237,24 +240,38 @@ import Network
 
     private func recognized(_ text: String?, final isFinal: Bool, failed: Bool, serial: Int) {
         guard serial == recognitionSerial, phase == .listening else { return }
-        if let text, !text.isEmpty, text != transcript {
-            transcript = text
-            lastChangeAt = Date()
-            heardSomething = true
+        if let text, !text.isEmpty {
+            let full = carried.isEmpty ? text : carried + " " + text
+            if full != transcript {
+                transcript = full
+                lastChangeAt = Date()
+                lastSpokeAt = Date()
+                heardSomething = true
+            }
         }
         guard isFinal || failed else { return }
-        if !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Человек ещё говорит (распознавание оборвалось само, а пауза не кончилась) — слушаем дальше, сказанное копим.
+        let stillTalking = !said.isEmpty && Date().timeIntervalSince(lastChangeAt) < Self.endPause(for: said)
+        if !said.isEmpty && !stillTalking {
             finishUtterance()
-        } else if Date().timeIntervalSince(listenStartedAt) < 6.5, let recognizer = SFSpeechRecognizer(locale: Self.speechLocale) {
-            // Распознавание оборвалось до первых слов — тихо слушаем дальше.
-            tap.setRequest(nil)
-            request?.endAudio()
-            recognition?.cancel()
-            startRecognition(recognizer, onDevice: !online && recognizer.supportsOnDeviceRecognition)
+        } else {
+            carried = said
+            restartRecognition()
         }
     }
 
-    /// Конец фразы: пауза после последнего слова (дольше, если фраза оборвалась на «и», «в», «потом»); 7 с тишины — конец разговора.
+    /// Новое распознавание без остановки микрофона — тихо слушаем дальше.
+    private func restartRecognition() {
+        guard let recognizer = SFSpeechRecognizer(locale: Self.speechLocale) else { return }
+        tap.setRequest(nil)
+        request?.endAudio()
+        recognition?.cancel()
+        listenStartedAt = Date()
+        startRecognition(recognizer, onDevice: !online && recognizer.supportsOnDeviceRecognition)
+    }
+
+    /// Конец фразы: пауза после последнего слова (дольше, если фраза оборвалась на «и», «в», «потом»). Молчание разговор не заканчивает.
     private func startWatchdog(_ id: Int) {
         watchdog?.cancel()
         watchdog = Task { [weak self] in
@@ -272,10 +289,13 @@ import Network
         let quiet = now.timeIntervalSince(lastLoudAt)
         let waited = now.timeIntervalSince(listenStartedAt)
         if said.isEmpty {
-            if (waited > 7 && quiet > 1.2) || waited > 14 { endConversation() }
+            // Молчание не обрывает разговор: панель открыта — слушаем, пока человек сам не закроет её или не уйдёт
+            // в функцию. Распознавание живёт около минуты — перезапускаем заранее. 10 минут тишины — пауза (микрофон выкл.).
+            if now.timeIntervalSince(lastSpokeAt) > 600 { endConversation(); return }
+            if waited > 50 && quiet > 1.0 { restartRecognition() }
             return
         }
-        if waited > 40 { finishUtterance(); return }
+        if waited > 55 && now.timeIntervalSince(lastChangeAt) > 0.6 { carried = said; restartRecognition(); return }
         let pause = Self.endPause(for: said)
         let sinceChange = now.timeIntervalSince(lastChangeAt)
         if (sinceChange >= pause && quiet >= 0.45) || sinceChange >= pause + 1.3 { finishUtterance() }
@@ -284,11 +304,11 @@ import Network
     /// Сколько ждать тишины после последнего слова.
     static func endPause(for text: String) -> Double {
         let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
-        guard let last = words.last else { return 1.2 }
-        if hangingWords.contains(String(last)) { return 1.7 }
-        if words.count <= 2 { return 1.4 }
-        if let end = text.last, ".?!".contains(end) { return 0.95 }
-        return 1.15
+        guard let last = words.last else { return 2.0 }
+        if hangingWords.contains(String(last)) { return 2.9 }
+        if words.count <= 2 { return 2.2 }
+        if let end = text.last, ".?!".contains(end) { return 1.7 }
+        return 2.0
     }
 
     private static let hangingWords: Set<String> = [
@@ -694,7 +714,8 @@ import Network
         case .openFeature(let id):
             guard ShowcaseItem.all.contains(where: { $0.id == id }) else { return .failed("Такой функции пока нет".tr) }
             await openFeature(id)
-            return .done(nil)
+            // Человек ушёл в функцию — разговор заканчивается, когда помощник договорит.
+            return .ended
         case .openStudio(let project, let mode):
             usedStudio = true
             if bus.studioMode != nil {
