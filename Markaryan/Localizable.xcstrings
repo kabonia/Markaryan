@@ -210563,6 +210563,29 @@
           }
         }
       }
+    },
+    "Видео‑рендер вашего ремонта, как в кино: пример ролика и кадров, как снять своё и сколько стоит.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cinematic video render of your renovation: a sample clip and frames, how to make your own and what it costs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un vídeo renderizado de tu reforma, como en el cine: clip y fotogramas de ejemplo, cómo hacer el tuyo y cuánto cuesta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "像电影一样的装修视频渲染：示例短片和画面、如何制作以及费用。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
