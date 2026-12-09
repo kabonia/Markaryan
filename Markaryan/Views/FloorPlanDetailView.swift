@@ -923,7 +923,7 @@ struct FloorPlanDetailView: View {
         livePhotos = []
         if !exact.isEmpty {
             LiveProgress.shared.start(liveID, kind: "render", title: "Дизайн‑презентация".tr, symbol: "wand.and.stars",
-                                      stage: "ИИ рисует фото комнаты…".tr, steps: exact.map { $0.title }, expected: 90)
+                                      stage: "ИИ рисует фото комнаты…".tr, steps: exact.map { $0.title }, place: plan.name, expected: 90)
         }
         // Один движок, одно зерно и один опорный кадр на все четыре фото: одни и те же материалы с каждого ракурса.
         // Первый кадр рисуется сам по себе (он задаёт движок и опору), остальные три — одновременно, уже по нему.

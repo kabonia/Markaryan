@@ -270,7 +270,7 @@ struct CineWalkScreen: View {
         let total = max(1, CineWalkPipeline.keyframes(for: map).count)
         let todo = max(1, redraw)
         LiveProgress.shared.start(liveID, kind: "walk", title: "Кино‑прогулка".tr, symbol: "sparkles",
-                                  stage: String(format: "Готово кадров: %lld из %lld".tr, total - todo, total), steps: [],
+                                  stage: String(format: "Готово кадров: %lld из %lld".tr, total - todo, total), steps: [], place: title,
                                   expected: Double((todo + 3) / 4) * 75 + 60, stop: { redrawTask?.cancel() })
         redrawTask = Task {
             defer {
