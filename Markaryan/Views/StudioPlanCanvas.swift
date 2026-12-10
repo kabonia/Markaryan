@@ -671,7 +671,7 @@ private struct StudioWallsCard: View {
             prefs.lockWalls.toggle()
             canvas.actions.notify(prefs.lockWalls ? "Стены закреплены".tr : "Стены можно двигать".tr)
         }
-        .accessibilityHint(Text(prefs.lockWalls ? "Стены снова можно тянуть пальцем" : "Стены не сдвинутся случайно"))
+        .accessibilityHint(Text((prefs.lockWalls ? "Стены снова можно тянуть пальцем" : "Стены не сдвинутся случайно").tr))
     }
 
     private func straightenChip(_ room: Int) -> some View {
@@ -1204,7 +1204,8 @@ final class StudioPlanModel: ObservableObject {
             let faces = room.body.faces.filter { face in
                 guard face.outward.dot(label.out) > 0.95 else { return false }
                 let mid = (face.innerStart + face.innerEnd) * 0.5 - label.mid
-                return abs(mid.dot(label.out)) < 0.05 && abs(mid.dot(dir)) <= label.length / 2 + 0.02
+                // Запас 12 см поперёк: у отсканированной комнаты пол и линии стен расходятся на несколько сантиметров.
+                return abs(mid.dot(label.out)) < 0.12 && abs(mid.dot(dir)) <= label.length / 2 + 0.02
             }
             guard !faces.isEmpty, !faces.contains(where: \.shared) else { return nil }
             let along = faces.flatMap { [($0.outerStart - label.mid).dot(dir), ($0.outerEnd - label.mid).dot(dir)] }
@@ -1625,100 +1626,117 @@ final class StudioPlanModel: ObservableObject {
     }
     private var textSizes: [String: CGSize] = [:]
 
-    /// Подписи без наложений. Порядок важности: текущая комната, потом комнаты по площади; название с площадью —
-    /// одной строкой в левом верхнем углу (как на макете), иначе в две строки или по центру, иначе только название;
-    /// длины стен — только там, где помещаются и ни на что не налезают (текущая комната, «Стены», крупный масштаб).
+    /// Подписи без наложений. Порядок важности: текущая комната, потом комнаты по площади. Название с площадью —
+    /// одной строкой в левом верхнем углу (как на макете); не входит — в две строки, длинное название с переносом,
+    /// одно название, то же мельче, вдоль длинной стороны узкой комнаты, в крайнем случае — одна площадь.
+    /// Названия обходят места длин стен. Длины стен — только целиком внутри комнаты и ни на что не налезая
+    /// (текущая комната и «Стены» — зелёные, остальные при крупном масштабе — серые).
     func labelLayout(_ rooms: [StudioPlanRoom], host: StudioPlanCanvas, scene: StudioPlanScene) -> StudioPlanLabelLayout {
         let key = StudioPlanLabelKey(cache: cacheToken &+ rooms.count, transform: transformToken, size: size, focus: host.focus,
                                      tool: host.tool, prefs: scene.prefs, names: scene.layers.labels, dimensions: scene.layers.dimensions)
         if let labelCache, labelCache.key == key { lastLabels = labelCache.layout; return labelCache.layout }
         let t = scene.transform
+        let prefs = scene.prefs
         var layout = StudioPlanLabelLayout()
         var taken: [CGRect] = []
-        func free(_ rect: CGRect, pad: CGFloat = 3) -> Bool { !taken.contains { $0.insetBy(dx: -pad, dy: -pad).intersects(rect) } }
+        func clear(_ rect: CGRect, of rects: [CGRect], pad: CGFloat) -> Bool {
+            !rects.contains { $0.insetBy(dx: -pad, dy: -pad).intersects(rect) }
+        }
         let polygons = rooms.map { $0.outline }
+        let corners = polygons.map { $0.map { t.screen($0) } }
+        // Прямоугольник целиком в комнате, с зазором 2 pt до внутренней грани стен; внутренний угол
+        // Г‑образной комнаты тоже не должен в него врезаться.
         func inside(_ rect: CGRect, room: Int) -> Bool {
-            let probes = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY),
-                          CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.midX, y: rect.minY), CGPoint(x: rect.midX, y: rect.maxY),
-                          CGPoint(x: rect.minX, y: rect.midY), CGPoint(x: rect.maxX, y: rect.midY)]
-            return probes.allSatisfy { PlanMath.contains(polygons[room], t.plan($0)) }
+            let r = rect.insetBy(dx: -2, dy: -2)
+            let probes = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY),
+                          CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.midX, y: r.minY), CGPoint(x: r.midX, y: r.maxY),
+                          CGPoint(x: r.minX, y: r.midY), CGPoint(x: r.maxX, y: r.midY)]
+            guard probes.allSatisfy({ PlanMath.contains(polygons[room], t.plan($0)) }) else { return false }
+            let core = r.insetBy(dx: 0.5, dy: 0.5)
+            return !corners[room].contains { core.contains($0) }
         }
         let order = rooms.indices.sorted { a, b in
             if (a == host.focus) != (b == host.focus) { return a == host.focus }
             return rooms[a].area > rooms[b].area
         }
 
+        // Места длин стен внутри комнат: считаются до названий, чтобы названия их обходили.
+        var slots: [StudioPlanLabelLayout.WallLabel] = []
+        if (scene.layers.dimensions && prefs.dimsInside) || host.tool == .walls {
+            for index in order {
+                let room = rooms[index]
+                let focused = index == host.focus || host.tool == .walls
+                guard focused || t.scale >= 45 || rooms.count == 1 else { continue }
+                for label in room.wallLabels where label.length > 0.3 {
+                    let text = prefs.length(label.length)
+                    let kind: StudioPlanFont = focused ? .wallFocus : .wall
+                    let size = textSize(text, kind)
+                    // У вертикальной стены подпись повёрнута вдоль неё (как общая размерная линия) и почти не занимает комнату.
+                    let rotated = abs(label.out.x) > 0.9
+                    let half = rotated ? CGSize(width: size.height / 2, height: size.width / 2 + 2) : CGSize(width: size.width / 2 + 2, height: size.height / 2)
+                    // Подпись вдоль стены: стена на экране длиннее подписи с запасом.
+                    let along = abs(CGFloat(label.out.y)) * half.width * 2 + abs(CGFloat(label.out.x)) * half.height * 2
+                    guard CGFloat(label.length) * t.scale >= along + 8 else { continue }
+                    let p = StudioPlanDraw.wallLabelPoint(mid: label.mid, out: label.out, half: half, t)
+                    let rect = CGRect(x: p.x - half.width, y: p.y - half.height, width: half.width * 2, height: half.height * 2)
+                    // В узкой комнате подпись упёрлась бы в противоположную стену — не ставим.
+                    guard inside(rect, room: index) else { continue }
+                    slots.append(.init(room: index, number: label.number, rect: rect, text: text, kind: kind, outer: false, rotated: rotated))
+                }
+            }
+        }
+
         // Названия комнат с площадью.
         if scene.layers.labels {
+            let slotRects = slots.map(\.rect)
             for index in order where rooms[index].outline.count >= 3 {
                 let room = rooms[index]
                 guard let box = screenBox(room.outline) else { continue }
                 let name = room.name.isEmpty ? "" : room.name.tr
                 let area = StudioNumber.area(room.area)
-                var variants: [[(String, StudioPlanFont)]] = []
-                if name.isEmpty {
-                    variants = [[(area, .area)]]
-                } else {
-                    variants = [[(name + " · " + area, .name)], [(name, .name), (area, .area)], [(name, .name)]]
-                }
+                let tiers = StudioPlanLabelVariant.tiers(name: name, area: area, tall: box.height > box.width * 1.15)
                 let center = t.screen(room.label)
-                var placedLabel: StudioPlanLabelLayout.RoomLabel?
-                var fallback: StudioPlanLabelLayout.RoomLabel?
-                for (variantIndex, lines) in variants.enumerated() {
-                    let sizes = lines.map { textSize($0.0, $0.1) }
-                    let width = (sizes.map(\.width).max() ?? 0) + 12, height = sizes.reduce(0) { $0 + $1.height } + 6
-                    // Сначала левый верхний угол (одна или две строки), потом центр комнаты.
-                    var anchors = [CGRect(x: box.minX + 8, y: box.minY + 8, width: width, height: height)]
-                    anchors.append(CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height))
-                    if variantIndex == 2 { anchors.removeFirst() }
-                    for rect in anchors {
-                        var y = rect.minY + 3
-                        var built: [StudioPlanLabelLayout.Line] = []
-                        let leftAligned = rect.minX == box.minX + 8
-                        for (offset, line) in lines.enumerated() {
-                            let size = sizes[offset]
-                            let x = leftAligned ? rect.minX + 6 + size.width / 2 : rect.midX
-                            built.append(StudioPlanLabelLayout.Line(text: line.0, kind: line.1, center: CGPoint(x: x, y: y + size.height / 2)))
-                            y += size.height
+                // Первый вариант, который входит в комнату и не налезает на уже поставленные подписи: в каждой группе
+                // сначала левый верхний угол, потом середина комнаты (повёрнутые — только в середине).
+                func search(_ range: Range<Int>, avoidWalls: Bool) -> (label: StudioPlanLabelLayout.RoomLabel, tier: Int)? {
+                    for tier in range where tiers.indices.contains(tier) {
+                        for corner in [true, false] {
+                            for variant in tiers[tier] where !(corner && variant.rotated) {
+                                let label = buildRoomLabel(variant, room: index, corner: corner, box: box, center: center)
+                                guard inside(label.rect, room: index), clear(label.rect, of: taken, pad: 3) else { continue }
+                                if avoidWalls, !clear(label.rect, of: slotRects, pad: 1) { continue }
+                                return (label, tier)
+                            }
                         }
-                        let label = StudioPlanLabelLayout.RoomLabel(room: index, rect: rect, lines: built)
-                        if fallback == nil, variantIndex == min(1, variants.count - 1), rect.midX == center.x { fallback = label }
-                        if inside(rect, room: index), free(rect) { placedLabel = label; break }
                     }
-                    if placedLabel != nil { break }
+                    return nil
                 }
-                // Текущую комнату подписываем всегда (пусть и тесно); остальные — только если место есть.
-                if placedLabel == nil, index == host.focus, let fallback, free(fallback.rect, pad: 0) { placedLabel = fallback }
-                if let placedLabel {
-                    layout.rooms.append(placedLabel)
-                    taken.append(placedLabel.rect)
+                var chosen: StudioPlanLabelLayout.RoomLabel?
+                if let best = search(tiers.indices, avoidWalls: false) {
+                    chosen = best.label
+                    // Название закрыло бы длину стены — ищем место рядом, не мельче чем на ступень, чтобы видно было и то
+                    // и другое; не нашлось — длина стены уступает названию.
+                    if !clear(best.label.rect, of: slotRects, pad: 1), let near = search(best.tier ..< best.tier + 2, avoidWalls: true) {
+                        chosen = near.label
+                    }
+                }
+                // Текущую комнату подписываем всегда (мелко, по центру, пусть и тесно); остальные — только если место есть.
+                if chosen == nil, index == host.focus {
+                    let lines: [(text: String, kind: StudioPlanFont)] = name.isEmpty ? [(area, .areaSmall)] : [(name, .nameSmall)]
+                    let label = buildRoomLabel(StudioPlanLabelVariant(lines: lines), room: index, corner: false, box: box, center: center)
+                    if clear(label.rect, of: taken, pad: 0) { chosen = label }
+                }
+                if let chosen {
+                    layout.rooms.append(chosen)
+                    taken.append(chosen.rect)
                 }
             }
         }
 
-        // Длины стен внутри комнат.
-        let prefs = scene.prefs
-        let innerOn = (scene.layers.dimensions && prefs.dimsInside) || host.tool == .walls
-        if innerOn {
-            for index in order {
-                let room = rooms[index]
-                let focused = index == host.focus
-                guard focused || host.tool == .walls || t.scale >= 45 || rooms.count == 1 else { continue }
-                for label in room.wallLabels where label.length > 0.3 {
-                    let text = prefs.length(label.length)
-                    let kind: StudioPlanFont = focused || host.tool == .walls ? .wallFocus : .wall
-                    let size = textSize(text, kind)
-                    // Подпись вдоль стены: стена на экране длиннее подписи с запасом.
-                    let along = abs(CGFloat(label.out.y)) * size.width + abs(CGFloat(label.out.x)) * size.height
-                    guard CGFloat(label.length) * t.scale >= along + 12 else { continue }
-                    let half = CGSize(width: size.width / 2 + 2, height: size.height / 2)
-                    let p = StudioPlanDraw.wallLabelPoint(mid: label.mid, out: label.out, half: half, t)
-                    let rect = CGRect(x: p.x - half.width, y: p.y - half.height, width: half.width * 2, height: half.height * 2)
-                    guard free(rect, pad: 2) else { continue }
-                    layout.walls.append(.init(room: index, number: label.number, rect: rect, text: text, kind: kind, outer: false))
-                    taken.append(rect)
-                }
-            }
+        // Длины стен — на местах, которые не заняли названия и соседние длины.
+        for slot in slots where clear(slot.rect, of: taken, pad: 2) {
+            layout.walls.append(slot)
+            taken.append(slot.rect)
         }
 
         // Наружные длины стен и общие размеры.
@@ -1727,7 +1745,8 @@ final class StudioPlanModel: ObservableObject {
                 for label in rooms[index].outerLabels {
                     let text = prefs.length(label.length)
                     let size = textSize(text, .outer)
-                    let half = CGSize(width: size.width / 2 + 5, height: size.height / 2 + 1)
+                    let rotated = abs(label.out.x) > 0.9
+                    let half = rotated ? CGSize(width: size.height / 2 + 1, height: size.width / 2 + 5) : CGSize(width: size.width / 2 + 5, height: size.height / 2 + 1)
                     let along = abs(CGFloat(label.out.y)) * half.width * 2 + abs(CGFloat(label.out.x)) * half.height * 2
                     guard CGFloat(label.length) * t.scale >= along + 8 else { continue }
                     let base = t.screen(label.mid)
@@ -1735,8 +1754,8 @@ final class StudioPlanModel: ObservableObject {
                     let p = CGPoint(x: base.x + CGFloat(label.out.x) * offset, y: base.y + CGFloat(label.out.y) * offset)
                     let rect = CGRect(x: p.x - half.width, y: p.y - half.height, width: half.width * 2, height: half.height * 2)
                     // Снаружи — значит не внутри другой комнаты (у квартиры из нескольких комнат).
-                    guard !polygons.contains(where: { PlanMath.contains($0, t.plan(p)) }), free(rect, pad: 2) else { continue }
-                    layout.walls.append(.init(room: index, number: label.number, rect: rect, text: text, kind: .outer, outer: true))
+                    guard !polygons.contains(where: { PlanMath.contains($0, t.plan(p)) }), clear(rect, of: taken, pad: 2) else { continue }
+                    layout.walls.append(.init(room: index, number: label.number, rect: rect, text: text, kind: .outer, outer: true, rotated: rotated))
                     taken.append(rect)
                 }
             }
@@ -1756,6 +1775,26 @@ final class StudioPlanModel: ObservableObject {
         labelCache = (key, layout)
         lastLabels = layout
         return layout
+    }
+
+    /// Подпись комнаты из строк варианта: в углу — по левому краю, в середине комнаты — по центру;
+    /// повёрнутая читается снизу вверх, её прямоугольник на экране — уже повёрнутый.
+    private func buildRoomLabel(_ variant: StudioPlanLabelVariant, room: Int, corner: Bool, box: CGRect, center: CGPoint) -> StudioPlanLabelLayout.RoomLabel {
+        let sizes = variant.lines.map { textSize($0.text, $0.kind) }
+        let textWidth = sizes.map(\.width).max() ?? 0
+        let textHeight = sizes.reduce(CGFloat(0)) { $0 + $1.height }
+        let width = textWidth + 8, height = textHeight + 4
+        let onScreen = variant.rotated ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+        let origin = corner ? CGPoint(x: box.minX + 6, y: box.minY + 6)
+                            : CGPoint(x: center.x - onScreen.width / 2, y: center.y - onScreen.height / 2)
+        var lines: [StudioPlanLabelLayout.Line] = []
+        var y = -textHeight / 2
+        for (line, size) in zip(variant.lines, sizes) {
+            let x = corner ? -width / 2 + 4 + size.width / 2 : 0
+            lines.append(StudioPlanLabelLayout.Line(text: line.text, kind: line.kind, offset: CGPoint(x: x, y: y + size.height / 2)))
+            y += size.height
+        }
+        return StudioPlanLabelLayout.RoomLabel(room: room, rect: CGRect(origin: origin, size: onScreen), lines: lines, rotated: variant.rotated)
     }
 
     /// Подпись комнаты под пальцем (с запасом до 44 pt).
@@ -2095,7 +2134,8 @@ final class StudioPlanModel: ObservableObject {
     }
 
     /// Угловая ручка выбранного предмета под пальцем (тянут — меняется размер); nil — мимо.
-    /// Радиус ручки зависит от размера предмета: у мелкого палец внутри предмета двигает его, а не тянет угол.
+    /// Радиус ручки зависит от размера предмета; палец внутри предмета берёт угол, только если он у самого угла
+    /// (до 12 pt), — чуть дальше внутри предмет двигается, а не меняет размер.
     private func cornerGrip(at screen: CGPoint, item: DesignFurniture) -> (Double, Double)? {
         guard let grips = selectionGrips(item), grips.radius > 0 else { return nil }
         let signs: [(Double, Double)] = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
@@ -2103,7 +2143,8 @@ final class StudioPlanModel: ObservableObject {
                                                   < hypot(grips.corners[$1].x - screen.x, grips.corners[$1].y - screen.y) }
         guard let index = nearest else { return nil }
         let corner = grips.corners[index]
-        guard hypot(corner.x - screen.x, corner.y - screen.y) <= grips.radius else { return nil }
+        let onItem = PlanMath.contains(item.footprint.corners, transform.plan(screen))
+        guard hypot(corner.x - screen.x, corner.y - screen.y) <= (onItem ? min(grips.radius, 12) : grips.radius) else { return nil }
         return signs[index]
     }
 
@@ -2142,10 +2183,20 @@ final class StudioPlanModel: ObservableObject {
         let plan = source[room].plan
         let walls = PlanWalls.numbered(plan)
         var target = roomPoint(room, screen) + offset
-        // Сетка 10 см (по сетке на экране — в координатах квартиры); стены и соседи потом поправят, если рядом.
+        // Сетка 10 см (по сетке на экране — в координатах квартиры): предмет вдоль осей встаёт на сетку краями
+        // (как размеры в листе), повёрнутый под углом — центром; стены и соседи потом поправят, если рядом.
         if host.snapGrid {
             let r = source[room]
-            target = r.toRoom(StudioPrefs.snappedToGrid(r.toApartment(target)))
+            let center = r.toApartment(target)
+            let turn = FurnitureEditor.normalized(original.rotation + r.turn * 180 / .pi)
+            let quarter = (turn / 90).rounded()
+            if abs(turn - quarter * 90) < 0.5 {
+                let across = Int(quarter) % 2 == 1
+                let half = PlanPoint(x: (across ? original.depth : original.width) / 2, y: (across ? original.width : original.depth) / 2)
+                target = r.toRoom(StudioPrefs.snappedToGrid(center - half) + half)
+            } else {
+                target = r.toRoom(StudioPrefs.snappedToGrid(center))
+            }
         }
         var moved = FurnitureEditor.move(original, to: target, walls: walls, snap: host.snapWalls)
         var lines: [(PlanPoint, PlanPoint)] = []
@@ -2360,12 +2411,15 @@ final class StudioPlanModel: ObservableObject {
 
 /// Шрифты подписей плана: один размер для рисования (`font`) и для раскладки и касаний (`ui`).
 enum StudioPlanFont {
-    case name, area, wall, wallFocus, outer, pill
+    /// `nameSmall`, `areaSmall` — для тесных комнат при мелком масштабе (всё ещё читается, но не спорит с планом).
+    case name, area, nameSmall, areaSmall, wall, wallFocus, outer, pill
 
     var ui: UIFont {
         switch self {
         case .name: return .systemFont(ofSize: 11, weight: .bold)
         case .area: return .systemFont(ofSize: 10, weight: .semibold)
+        case .nameSmall: return .systemFont(ofSize: 9.5, weight: .bold)
+        case .areaSmall: return .systemFont(ofSize: 9, weight: .semibold)
         case .wall, .outer: return .monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold)
         case .wallFocus: return .monospacedDigitSystemFont(ofSize: 11, weight: .bold)
         case .pill: return .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
@@ -2376,10 +2430,78 @@ enum StudioPlanFont {
         switch self {
         case .name: return .system(size: 11, weight: .bold)
         case .area: return .system(size: 10, weight: .semibold)
+        case .nameSmall: return .system(size: 9.5, weight: .bold)
+        case .areaSmall: return .system(size: 9, weight: .semibold)
         case .wall, .outer: return .system(size: 10.5, weight: .semibold).monospacedDigit()
         case .wallFocus: return .system(size: 11, weight: .bold).monospacedDigit()
         case .pill: return .system(size: 12, weight: .semibold).monospacedDigit()
         }
+    }
+
+    /// Строка площади: рисуется светлее названия.
+    var isArea: Bool { self == .area || self == .areaSmall }
+}
+
+/// Вариант подписи комнаты: строки и поворот (вдоль длинной стороны узкой комнаты, читается снизу вверх).
+struct StudioPlanLabelVariant {
+    var lines: [(text: String, kind: StudioPlanFont)]
+    var rotated = false
+
+    /// Варианты по убыванию удобства, группами (в каждой группе раскладка пробует сначала угол, потом центр):
+    /// название с площадью — в строку, в две строки, с переносом длинного названия; одно название; то же мельче;
+    /// вдоль длинной стороны узкой комнаты (`tall`); в крайнем случае — одна площадь.
+    static func tiers(name: String, area: String, tall: Bool) -> [[StudioPlanLabelVariant]] {
+        typealias V = StudioPlanLabelVariant
+        guard !name.isEmpty else {
+            var last = [V(lines: [(area, .areaSmall)])]
+            if tall { last.append(V(lines: [(area, .areaSmall)], rotated: true)) }
+            return [[V(lines: [(area, .area)])], last]
+        }
+        let oneLine = name + " · " + area
+        var full = [V(lines: [(oneLine, .name)]), V(lines: [(name, .name), (area, .area)])]
+        var bare = [V(lines: [(name, .name)])]
+        var small = [V(lines: [(name, .nameSmall), (area, .areaSmall)])]
+        var smallBare = [V(lines: [(name, .nameSmall)])]
+        if let (first, second) = wrapped(name) {
+            full.append(V(lines: [(first, .name), (second, .name), (area, .area)]))
+            bare.append(V(lines: [(first, .name), (second, .name)]))
+            small.append(V(lines: [(first, .nameSmall), (second, .nameSmall), (area, .areaSmall)]))
+            smallBare.append(V(lines: [(first, .nameSmall), (second, .nameSmall)]))
+        }
+        var tiers = [full, bare, small + smallBare]
+        if tall {
+            tiers.append([V(lines: [(name, .name), (area, .area)], rotated: true), V(lines: [(name, .name)], rotated: true),
+                          V(lines: [(name, .nameSmall)], rotated: true)])
+        }
+        var last = [V(lines: [(area, .areaSmall)])]
+        if tall { last.append(V(lines: [(area, .areaSmall)], rotated: true)) }
+        tiers.append(last)
+        return tiers
+    }
+
+    /// Длинное название в две строки: по пробелу или после дефиса, чтобы строки вышли примерно поровну;
+    /// nil — переносить негде («Кухня‑столовая» → «Кухня‑» и «столовая»).
+    static func wrapped(_ name: String) -> (String, String)? {
+        let chars = Array(name)
+        var best: (String, String)?
+        var bestWidth = Int.max
+        for index in chars.indices where index > 0 && index < chars.count - 1 {
+            let c = chars[index]
+            let first: String, second: String
+            if c == " " {
+                first = String(chars[..<index])
+            } else if "-\u{2010}\u{2011}\u{2013}/".contains(c) {
+                first = String(chars[...index])
+            } else {
+                continue
+            }
+            second = String(chars[(index + 1)...])
+            let a = first.trimmingCharacters(in: .whitespaces), b = second.trimmingCharacters(in: .whitespaces)
+            guard !a.isEmpty, !b.isEmpty, a.count >= 2, b.count >= 2 else { continue }
+            let width = max(a.count, b.count)
+            if width < bestWidth { bestWidth = width; best = (a, b) }
+        }
+        return best
     }
 }
 
@@ -2401,13 +2523,17 @@ struct StudioPlanLabelLayout {
     struct Line {
         var text: String
         var kind: StudioPlanFont
-        var center: CGPoint
+        /// Центр строки от центра подписи — в осях текста (у повёрнутой подписи они повёрнуты вместе с ней).
+        var offset: CGPoint
     }
 
     struct RoomLabel {
         var room: Int
+        /// Подложка на экране (у повёрнутой — уже повёрнутая); по ней же касание.
         var rect: CGRect
         var lines: [Line]
+        /// Вдоль длинной стороны узкой комнаты: читается снизу вверх.
+        var rotated = false
     }
 
     struct WallLabel {
@@ -2416,8 +2542,10 @@ struct StudioPlanLabelLayout {
         var rect: CGRect
         var text: String
         var kind: StudioPlanFont
-        /// Наружная длина (снаружи плана): серая на подложке; внутренняя — зелёная с белым ореолом.
+        /// Наружная длина (снаружи плана): серая на подложке; внутренняя — с белым ореолом.
         var outer: Bool
+        /// У вертикальной стены — вдоль неё, читается снизу вверх; `rect` на экране уже повёрнутый.
+        var rotated = false
     }
 
     struct Overall {
@@ -2738,16 +2866,18 @@ enum StudioPlanDraw {
 
     // MARK: Подписи
 
-    /// Подписи из раскладки (`StudioPlanModel.labelLayout`): комнаты на подложке цвета пола, длины стен внутри —
-    /// зелёные с белым ореолом, снаружи — серые на подложке сцены, общие размеры — линиями за планом.
+    /// Подписи из раскладки (`StudioPlanModel.labelLayout`): комнаты на подложке цвета пола (узкие — вдоль длинной
+    /// стороны), длины стен внутри — с белым ореолом, снаружи — серые на подложке сцены, общие размеры — линиями за планом.
     private static func labels(_ context: inout GraphicsContext, _ layout: StudioPlanLabelLayout, _ scene: StudioPlanScene) {
         for label in layout.rooms {
             let backing = scene.prefs.textures || !scene.rooms.indices.contains(label.room)
                 ? Color.white.opacity(0.85) : scene.rooms[label.room].kindFill.opacity(0.9)
             context.fill(Path(roundedRect: label.rect, cornerRadius: 6), with: .color(backing))
+            var text = context
+            text.translateBy(x: label.rect.midX, y: label.rect.midY)
+            if label.rotated { text.rotate(by: .degrees(-90)) }
             for line in label.lines {
-                let color = line.kind == .area ? roomArea : roomName
-                context.draw(Text(line.text).font(line.kind.font).foregroundColor(color), at: line.center)
+                text.draw(Text(line.text).font(line.kind.font).foregroundColor(line.kind.isArea ? roomArea : roomName), at: line.offset)
             }
         }
         let inner = layout.walls.filter { !$0.outer }
@@ -2755,15 +2885,25 @@ enum StudioPlanDraw {
             context.drawLayer { layer in
                 layer.addFilter(.shadow(color: .white, radius: 1.6))
                 for label in inner {
-                    layer.draw(Text(label.text).font(label.kind.font).foregroundColor(wallSize), at: CGPoint(x: label.rect.midX, y: label.rect.midY))
+                    // Текущая комната и «Стены» — зелёные, как на макете; остальные комнаты — тише, серым.
+                    let color = label.kind == .wallFocus ? wallSize : roomArea
+                    wallText(&layer, Text(label.text).font(label.kind.font).foregroundColor(color), label)
                 }
             }
         }
         for label in layout.walls where label.outer {
-            context.fill(Path(roundedRect: label.rect, cornerRadius: label.rect.height / 2), with: .color(stage.opacity(0.92)))
-            context.draw(Text(label.text).font(label.kind.font).foregroundColor(dimension), at: CGPoint(x: label.rect.midX, y: label.rect.midY))
+            context.fill(Path(roundedRect: label.rect, cornerRadius: min(label.rect.width, label.rect.height) / 2), with: .color(stage.opacity(0.92)))
+            wallText(&context, Text(label.text).font(label.kind.font).foregroundColor(dimension), label)
         }
         for line in layout.overall { dimensionLine(&context, from: line.from, to: line.to, text: line.text, capsule: false) }
+    }
+
+    /// Длина стены в центре своей подписи; у вертикальной стены — повёрнута вдоль неё (читается снизу вверх).
+    private static func wallText(_ context: inout GraphicsContext, _ text: Text, _ label: StudioPlanLabelLayout.WallLabel) {
+        var turned = context
+        turned.translateBy(x: label.rect.midX, y: label.rect.midY)
+        if label.rotated { turned.rotate(by: .degrees(-90)) }
+        turned.draw(text, at: .zero)
     }
 
     /// Центр подписи стены внутри комнаты: у внутренней грани, на свою половину размера от неё (`out` — наружу).
