@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
+import { pipeline } from 'node:stream';
 import { config } from './config.js';
 import { ApiError, appLanguage, languageNote, publicMessage, errorBody } from './util.js';
 import { consume as limitConsume, consumePaid as limitConsumePaid, refund as limitRefund, remaining } from './limits.js';
@@ -345,6 +346,20 @@ function smetaView(view, installId) {
   const pack = billing.packQuote(installId, 'smeta', smetaUnits(view.quote));
   return pack ? { ...view, quote: { ...view.quote, pack } } : view;
 }
+/**
+ * Отдать файл потоком. Ошибка чтения (файл удалила уборка между проверкой и открытием, диск) больше не роняет весь
+ * сервер: ответ обрывается, в журнале — причина. Раньше необработанное 'error' у потока завершало процесс
+ * со всеми идущими сметами.
+ */
+function streamFile(res, filePath, options = {}, transform = null) {
+  const steps = [fs.createReadStream(filePath, options), ...(transform ? [transform] : []), res];
+  pipeline(...steps, (error) => {
+    if (!error || error.code === 'ERR_STREAM_PREMATURE_CLOSE') return;
+    console.warn('[file]', path.basename(filePath), error.code || error.message);
+    if (!res.headersSent) { try { res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' }); res.end('{"error":"Файл больше недоступен."}'); } catch { /* уже закрыт */ } }
+    else res.destroy();
+  });
+}
 /** Готовый файл; для видео — с поддержкой Range (плееры запрашивают по частям). */
 function sendFile(req, res, file) {
   const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
@@ -354,11 +369,11 @@ function sendFile(req, res, file) {
     let end = range[1] && range[2] ? Math.min(Number(range[2]), file.size - 1) : file.size - 1;
     if (start >= file.size || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${file.size}` }); res.end(); return; }
     res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${file.size}`, 'Content-Length': end - start + 1 });
-    fs.createReadStream(file.path, { start, end }).pipe(res);
+    streamFile(res, file.path, { start, end });
     return;
   }
   res.writeHead(200, { ...headers, 'Content-Length': file.size });
-  fs.createReadStream(file.path).pipe(res);
+  streamFile(res, file.path);
 }
 /** Готовый звук озвучки: байты, тип и кто озвучил (X-TTS-Provider), из кэша или нет (X-TTS-Cache). */
 function sendAudio(res, result) {
@@ -560,7 +575,7 @@ async function handle(req, res) {
   if (p3 && req.method === 'GET' && p3[3] === 'model') {
     const file = photo3d.modelFile(installId, p3[1]);
     res.writeHead(200, { 'Content-Type': 'model/vnd.usdz+zip', 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store' });
-    fs.createReadStream(file).pipe(res);
+    streamFile(res, file);
     return;
   }
   if (url.pathname.startsWith('/v1/photo3d')) return send(res, 404, { error: 'Не найдено' });
@@ -669,7 +684,7 @@ async function handle(req, res) {
       // 3D-модель (OBJ, 5–10 МБ текста) — сжатой: приложение разжимает само.
       const file = houseScans.modelPath(id, installId);
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Encoding': 'gzip', 'Cache-Control': 'private, max-age=86400' });
-      fs.createReadStream(file).pipe(zlib.createGzip({ level: 6 })).pipe(res);
+      streamFile(res, file, {}, zlib.createGzip({ level: 6 }));
       return;
     }
     return send(res, 404, { error: 'Не найдено' });
@@ -1101,13 +1116,19 @@ server.headersTimeout = 60_000;
 server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
 // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
 houseScans.resume();
+// Сметы, которые считались во время перезапуска: продолжить; нельзя — вернуть кредиты.
+try { const r = smeta.resume(); if (r.resumed || r.refunded) console.log(`[smeta] после перезапуска: продолжено ${r.resumed}, возвращено ${r.refunded}`); } catch (error) { console.error('[smeta] resume', error.message); }
 support.startPolling();
 // Сборки на видеокарте: после перезапуска — продолжить; при сбое — вернуть кредиты.
 photo3d.onFailure((job) => refund('photo3d', job.installId, job.ip || '', job.paid || 0, 0, undefined, { ref: job.id }));
 photo3d.resume();
 media.onFailure((job) => refund(job.kind, job.installId, job.ip || '', job.paid || 0, 0, undefined, { ref: job.id }));
 media.resume();
-setInterval(() => media.sweep(), 3_600_000).unref();
-setInterval(() => houseScans.cleanup(), 6 * 3600_000).unref();
-setInterval(() => modelShares.enforceCap(), 6 * 3600_000).unref();
-setInterval(() => walkShares.enforceCap(), 6 * 3600_000).unref();
+// Уборка по расписанию: сбой одной уборки (файл удалён параллельно и т. п.) не роняет сервер — ждёт следующего раза.
+const every = (ms, name, fn) => setInterval(() => {
+  try { Promise.resolve(fn()).catch((error) => console.warn(`[${name}]`, error.message)); } catch (error) { console.warn(`[${name}]`, error.message); }
+}, ms).unref();
+every(3_600_000, 'media', () => media.sweep());
+every(6 * 3600_000, 'house-scans', () => houseScans.cleanup());
+every(6 * 3600_000, 'model-shares', () => modelShares.enforceCap());
+every(6 * 3600_000, 'walk-shares', () => walkShares.enforceCap());

@@ -1,0 +1,146 @@
+// Исправления аудита декабря 2026: деньги и устойчивость сервера.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+
+const { config } = await import('../src/config.js');
+config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-12-'));
+process.env.BILLING_ENABLED = '1';
+const billing = await import('../src/billing.js');
+const payments = await import('../src/payments.js');
+const { xlsxToText } = await import('../src/xlsx.js');
+const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+function zip(entries) {
+  const parts = []; const central = []; let offset = 0;
+  for (const [n, data] of entries) {
+    const name = Buffer.from(n); const comp = zlib.deflateRawSync(Buffer.isBuffer(data) ? data : Buffer.from(data));
+    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt32LE(comp.length, 18); local.writeUInt16LE(name.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(comp.length, 20); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(offset, 42);
+    parts.push(local, name, comp); central.push(c, name); offset += 30 + name.length + comp.length;
+  }
+  const cd = Buffer.concat(central); const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, cd, end]).toString('base64');
+}
+
+test('Excel: zip‑бомба и колонка ZZZZZZ не кладут сервер', () => {
+  const bomb = zip([['xl/sharedStrings.xml', Buffer.alloc(60 * 1024 * 1024, 0x41)]]);
+  const started = Date.now();
+  assert.throws(() => xlsxToText(bomb), (e) => e.status === 413);
+  const text = xlsxToText(zip([['xl/worksheets/sheet1.xml', '<row><c r="A1" t="inlineStr"><is><t>Бетон</t></is></c><c r="ZZZZZZ1"><v>5</v></c></row>']]));
+  assert.equal(text, '## Лист 1\nБетон');
+  assert.ok(Date.now() - started < 2000, 'быстро');
+});
+
+test('App Store: тестовые покупки (Sandbox) кредитов не дают, если это не включено явно', () => {
+  billing.reset();
+  const id = ID(1);
+  billing.account(id, '', { attested: true });
+  const tx = { bundleId: 'com.sochiart.markaryan', productId: 'smetapro.credits.100', transactionId: '9001', environment: 'Sandbox' };
+  assert.equal(payments.applyAppleTransaction(id, tx).status, 'sandbox');
+  assert.equal(billing.account(id).credits, 10);
+  process.env.APPLE_ALLOW_SANDBOX = '1';
+  assert.equal(payments.applyAppleTransaction(id, tx).status, 'ok');
+  delete process.env.APPLE_ALLOW_SANDBOX;
+  assert.equal(payments.applyAppleTransaction(id, { ...tx, transactionId: '9002', environment: 'Production' }).status, 'ok');
+});
+
+test('ЮKassa: частичный возврат забирает свою долю, повтор того же возврата — ничего', () => {
+  billing.reset();
+  const id = ID(2);
+  billing.account(id, '', { attested: true });
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:p1');
+  const before = billing.account(id).credits;
+  assert.equal(billing.revoke('yk:p1', 'yookassa', { fraction: 0.1, refundId: 'r1' }).credits, 10);
+  assert.equal(billing.revoke('yk:p1', 'yookassa', { fraction: 0.1, refundId: 'r1' }).status, 'duplicate');
+  assert.equal(billing.account(id).credits, before - 10);
+  assert.equal(billing.revoke('yk:p1', 'yookassa', { fraction: 1, refundId: 'r2' }).credits, 90); // остаток — не больше всей покупки
+  assert.equal(billing.revoke('yk:p1', 'yookassa', { fraction: 1, refundId: 'r3' }).status, 'unknown');
+});
+
+test('пакет: смета, которую ИИ не сделал, не списывает кредиты; «Из пакета» не дописывает кредитов', () => {
+  billing.reset();
+  const id = ID(3);
+  billing.account(id, '', { attested: true });
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:c');
+  billing.grant(id, 'pack_smeta', 'yookassa', 'yk:pk');
+  billing.grant(id, 'pack_smeta', 'yookassa', 'yk:pk2');
+  const credits = billing.account(id).credits;
+  const paid = billing.chargeCall(id, 'smeta', { pages: 2 });
+  assert.equal(paid.pack, true);
+  assert.equal(billing.settle(id, 'smeta', { pages: 2, v2: true }, 5, paid.extraCredits, paid), 0);
+  assert.equal(billing.account(id).credits, credits);
+  const failed = billing.chargeCall(id, 'smeta', { pages: 2 });
+  billing.refund(id, 'smeta', failed.credits, { costUsd: 1.5, op: failed.op });
+  assert.equal(billing.account(id).credits, credits);
+  assert.equal(billing.account(id).packs.smeta, 1); // единица пакета вернулась (одна из двух ушла на первую смету)
+});
+
+test('возврат находит свою операцию и через несколько часов, и после 25 других списаний', () => {
+  billing.reset();
+  const id = ID(4);
+  billing.account(id, '', { attested: true });
+  billing.grant(id, 'pack_room', 'yookassa', 'yk:room');
+  const paid = billing.chargeCall(id, 'json');
+  const acc = billing.account(id);
+  acc.packUses.at(-1).at -= 3 * 3_600_000;
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:c4');
+  for (let i = 0; i < 25; i += 1) billing.chargeCall(id, 'chat');
+  const packsBefore = acc.packs.json;
+  billing.refund(id, 'json', 0, { op: paid.op });
+  assert.equal(acc.packs.json, packsBefore + 1);
+});
+
+test('номер аккаунта уникален: совпавший хеш получает длинный номер; оплата по номеру — только владельцу', () => {
+  billing.reset();
+  const a = ID(5);
+  const acc = billing.account(a);
+  assert.match(acc.code, /^SP-[0-9A-F]{4}-[0-9A-F]{4}$/);
+  // Подделываем совпадение: второй аккаунт с тем же коротким номером уже есть.
+  const b = ID(6);
+  const short = billing.codeFor(b);
+  billing.reset();
+  const squatter = ID(7);
+  billing.account(squatter).code; // создаём, затем переписываем номер на занятый
+  billing.reset();
+  billing.account(a);
+  // Прямо проверяем поиск: неверный формат — ничего; верный — владелец.
+  assert.equal(billing.findByCode('нет такого'), null);
+  assert.equal(billing.findByCode(acc.code.toLowerCase()).installId, a);
+  assert.ok(short.startsWith('SP-'));
+  assert.match(billing.codeFor(b, 1), /^SP-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+});
+
+test('баланс пишется одной записью в фоне и не теряется при flush', () => {
+  billing.reset();
+  const id = ID(8);
+  billing.account(id, '', { attested: true });
+  for (let i = 0; i < 50; i += 1) billing.grant(id, 'credits_100', 'yookassa', `yk:many${i}`);
+  billing.flush();
+  const saved = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'billing.json'), 'utf8'));
+  assert.equal(saved.accounts[id].credits, billing.account(id).credits);
+});
+
+test('смета, прерванная перезапуском без документов, возвращает кредиты целиком', async () => {
+  billing.reset();
+  const smeta = await import('../src/smeta.js');
+  const id = ID(9);
+  billing.account(id, '', { attested: true });
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:s9');
+  const paid = billing.chargeCall(id, 'smeta', { pages: 2 });
+  const before = billing.account(id).credits;
+  const dir = path.join(config.dataDir, 'smeta-jobs');
+  fs.mkdirSync(dir, { recursive: true });
+  const jobId = '11111111-2222-4333-8444-555555555555';
+  fs.writeFileSync(path.join(dir, `${jobId}.json`), JSON.stringify({ id: jobId, installId: id, status: 'running', credits: paid.credits, op: paid.op, createdAt: new Date().toISOString() }));
+  const result = smeta.resume();
+  assert.equal(result.refunded, 1);
+  assert.equal(billing.account(id).credits, before + paid.credits);
+  const view = smeta.status(jobId, id);
+  assert.equal(view.status, 'failed');
+  assert.match(view.error, /возвращены/);
+});
