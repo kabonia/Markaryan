@@ -171,20 +171,58 @@ export const FRAME_TASK = { promptChars: 6_000, references: 3 };
 export const freeRedraws = () => String(process.env.FREE_REDRAWS || 'on').toLowerCase() !== 'off';
 /** Не больше перерисовок за счёт сервера на одну установку в сутки (запас на случай подделанного приложения). */
 const FREE_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_REDRAWS_PER_DAY ?? 120) || 0);
+/** Из них — не больше перерисовок по просьбе человека («Перерисовать бесплатно» у готового рендера) в сутки. */
+const FREE_USER_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_USER_REDRAWS_PER_DAY ?? 20) || 0);
 const redrawDays = new Map();
-/** Перерисовка за счёт сервера: ключ «…:a2»/«…:a3», первая попытка этого кадра готова (в кэше 3 часа), лимит суток. */
-function freeRedraw(installId, key) {
-  if (!freeRedraws() || !billing.enabled() || typeof key !== 'string') return false;
-  const match = /^(.+):a([23])$/.exec(key);
-  if (!match || !cachedRender(installId, `${match[1]}:a1`)) return false;
+const userRedrawDays = new Map();
+/**
+ * Перерисовка по просьбе человека: «<кадр>:r1» — новая версия готового рендера «<кадр>» (новое зерно), её попытки —
+ * «<кадр>:r1:a1», «…:a2», «…:a3». Ключ кадра — тот, что приложение посылало при оплате; перерисовку перерисовки не даём.
+ * Возвращает «<кадр>» для первой попытки перерисовки, иначе null.
+ */
+export function userRedrawBase(key) {
+  if (typeof key !== 'string') return null;
+  const match = /^(.+):r1:a1$/.exec(key);
+  if (!match || /:r\d+(?::|$)/.test(match[1])) return null;
+  return match[1];
+}
+/** Любая попытка перерисовки по просьбе человека («…:rN:aM»). */
+export const isUserRedraw = (key) => typeof key === 'string' && /:r\d+:a\d+$/.test(key);
+/** Счёт перерисовок установки за сегодня в `days`: можно ли ещё одну (и записать её). */
+function takeDaily(days, installId, limit) {
   const day = new Date().toISOString().slice(0, 10);
-  const used = redrawDays.get(installId);
+  const used = days.get(installId);
   const count = used?.day === day ? used.count : 0;
-  if (count >= FREE_REDRAWS_PER_DAY()) return false;
-  if (redrawDays.size > 50_000) redrawDays.clear();
-  redrawDays.set(installId, { day, count: count + 1 });
+  if (count >= limit) return false;
+  if (days.size > 50_000) days.clear();
+  days.set(installId, { day, count: count + 1 });
   return true;
 }
+function dailyLeft(days, installId, limit) {
+  const used = days.get(installId);
+  return limit - (used?.day === new Date().toISOString().slice(0, 10) ? used.count : 0);
+}
+/**
+ * Перерисовка за счёт сервера, лимит суток:
+ * — после проверки геометрии: ключ «…:a2»/«…:a3», первая попытка этого кадра готова (в кэше 3 часа);
+ * — по просьбе человека: «<кадр>:r1:a1», оплаченный кадр «<кадр>:a1» готов не больше 3 часов назад (он в кэше).
+ *   Одна на кадр: повтор того же ключа отдаёт готовую перерисовку из кэша, а «:r2» сервер не принимает.
+ */
+function freeRedraw(installId, key) {
+  if (!freeRedraws() || !billing.enabled() || typeof key !== 'string') return false;
+  const base = userRedrawBase(key);
+  if (base) {
+    if (!cachedRender(installId, `${base}:a1`)) return false;
+    if (dailyLeft(redrawDays, installId, FREE_REDRAWS_PER_DAY()) <= 0) return false;
+    if (!takeDaily(userRedrawDays, installId, FREE_USER_REDRAWS_PER_DAY())) return false;
+    return takeDaily(redrawDays, installId, FREE_REDRAWS_PER_DAY());
+  }
+  const match = /^(.+):a([23])$/.exec(key);
+  if (!match || !cachedRender(installId, `${match[1]}:a1`)) return false;
+  return takeDaily(redrawDays, installId, FREE_REDRAWS_PER_DAY());
+}
+/** Ответ на перерисовку по просьбе человека, на которую права уже нет: ничего не списываем (приложение обещало бесплатно). */
+export const USER_REDRAW_REFUSED = 'Бесплатная перерисовка этого рендера уже использована или прошло больше 3 часов. Новый рендер — по цене на кнопке.';
 /** Перерисовка за счёт сервера: без списания, расход ИИ — в бесплатные расходы установки, бюджет — как у кадра. */
 async function redrawCall(installId, units, fn) {
   const credits = Math.max(1, Number(units?.budgetCredits ?? units?.credits) || 1);
@@ -210,9 +248,12 @@ export function pricingTable() {
   const primary = config.openrouter.models[0];
   const design = {};
   for (const model of new Set([...config.openrouter.models, ...config.openrouter.designChoices])) design[model] = typical('json', model, { chars: 15_000, images: 1 });
+  // version 3 — сервер даёт бесплатную перерисовку готового рендера по просьбе человека («…:r1», `userRedraw`):
+  // приложение показывает «Перерисовать бесплатно», только если версия не ниже 3.
   return {
-    version: 2, markup: pricing.MARKUP, netRubPerCredit: pricing.NET_RUB_PER_CREDIT, fromBuild: PRICING_V2_BUILD(),
-    defaultEngine: imageEngines()[0]?.id || null, frames, redrawsFree: freeRedraws(),
+    version: 3, markup: pricing.MARKUP, netRubPerCredit: pricing.NET_RUB_PER_CREDIT, fromBuild: PRICING_V2_BUILD(),
+    defaultEngine: imageEngines()[0]?.id || null, frames, redrawsFree: freeRedraws(), userRedraw: freeRedraws(),
+    userRedrawHours: RENDER_CACHE_MS / 3_600_000,
     defaultModel: primary, json: design,
     vision: typical('vision', primary, { chars: 4_000, images: 1 }),
     chat: typical('chat', primary, { chars: 6_000, images: 0 }),
@@ -842,7 +883,11 @@ async function handle(req, res) {
     const kind = recipe ? 'imageEditRecipe' : 'imageEdit';
     const answer = await keyedRender(installId, body.requestKey, async () => {
       const draw = () => renderWithFallback(engines, params);
-      const { image, engine } = recipe && units?.v2 && freeRedraw(installId, body.requestKey)
+      const free = recipe && units?.v2 && freeRedraw(installId, body.requestKey);
+      // «Перерисовать бесплатно» без права на неё (прошло больше 3 часов, уже перерисовывали, лимит суток) — не списываем
+      // молча: приложение показало «бесплатно», новую цену человек увидит на кнопке «Рендер HD».
+      if (!free && billing.enabled() && isUserRedraw(body.requestKey)) throw new ApiError(409, USER_REDRAW_REFUSED);
+      const { image, engine } = free
         ? await redrawCall(installId, units, draw)
         : await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey }, draw);
       return { image, engine: engine.id, title: engine.title };

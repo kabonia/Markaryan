@@ -618,6 +618,15 @@ check(!openBody.pieces.contains { abs($0.innerStart.x - 4) < 1e-9 && abs($0.inne
 check(openBody.pieces.filter { $0.capEnd && samePoint($0.innerEnd, PlanPoint(x: 4, y: 0)) }.count == 1, "The wall next to the open side ends with a jamb")
 let loopBody = WallBody(plan: noPolygon)
 check(loopBody.outline.count == 4 && loopBody.pieces.count == 6, "Without a floor outline the walls themselves make the loop")
+// Размеры снаружи: целые стороны по наружной грани, углы со скосом, двери и окна не режут сторону.
+check(bedroomBody.faces.count == 4 && bedroomBody.faces.allSatisfy { !$0.shared }, "Outside faces: one per side of a lone room")
+check(bedroomBody.faces.allSatisfy { abs($0.outerLength - ($0.innerLength + 2 * thick)) < 1e-9 }, "A lone rectangle: each outer face is the inner length plus two wall thicknesses")
+check(bedroomBody.faces.contains { abs($0.innerLength - 4) < 1e-9 && abs($0.outerLength - 4.3) < 1e-9 }, "The 4 m wall of the bedroom is 4,30 m outside")
+let kitchen408 = rectangle("Кухня", 4.08, 3)
+check(WallBody(plan: kitchen408).faces.filter { abs($0.innerLength - 4.08) < 1e-9 }.allSatisfy { abs($0.outerLength - 4.38) < 1e-9 }, "4,08 m inside is 4,38 m outside")
+check(solidBody.faces.count == bedroomBody.faces.count, "Openings do not split the outside faces")
+check(lBody.faces.count == 6 && lBody.faces.filter { abs($0.outerLength - $0.innerLength) < 1e-9 }.count == 2
+      && lBody.faces.filter { abs($0.outerLength - $0.innerLength - 2 * thick) < 1e-9 }.count == 4, "The inner corner of the L: its two sides keep their length outside, the others grow by two walls")
 check(LayoutRules.wallGap < 0.05, "Furniture stands just off the inner face of the wall")
 
 // MARK: Electrics
@@ -790,6 +799,7 @@ let partition = bodies[0].pieces.filter(\.shared)
 check(!partition.isEmpty && partition.allSatisfy { abs(($0.outerStart - $0.innerStart).dot($0.outward) - 0.06) < 1e-6 }, "Each room fills half of the partition")
 check(bodies[0].pieces.filter { !$0.shared }.allSatisfy { abs(($0.outerEnd - $0.innerEnd).dot($0.outward) - WallBody.standardThickness) < 1e-6 || $0.capEnd }, "Outside walls keep the standard thickness")
 check(bodies[1].pieces.contains(where: \.shared), "The partition is shared from the other side too")
+check(bodies[0].faces.filter(\.shared).count == 1 && bodies[0].faces.filter { !$0.shared }.count == 3, "The partition has no outside: three outside faces, one shared")
 check(flat.doors.count == 1, "The door between the rooms is drawn once")
 let bedroomMiddle = flat.rooms[1].labelPoint
 check(flat.room(at: bedroomMiddle)?.name == "Спальня" && flat.room(at: PlanPoint(x: -1, y: -1)) == nil, "A finger finds the room it is on")
@@ -1403,5 +1413,22 @@ check(FurnitureEditor.moved(pvChest, direction: nil, meters: nil, toward: "ок�
 check(FurnitureEditor.moved(pvChest, direction: "up", meters: nil, toward: nil, plan: bedroom) == nil, "Unknown direction")
 let pvBlocked = FurnitureEditor.moved(pvChest, direction: "right", meters: 3, toward: nil, plan: bedroom)!
 check(pvBlocked.footprint.corners.allSatisfy { $0.x <= 4.01 }, "Stops at the wall instead of going through it")
+
+// «Копия»: рядом с оригиналом, с тем же поворотом; у стены — вдоль той же стены.
+let cbChair = DesignFurniture(name: "Кресло", kind: "chair", x: 2.0, y: 1.4, width: 0.85, depth: 0.85, rotation: 45)
+let cbCopy = FurnitureEditor.placeBeside(cbChair, plan: bedroom, furniture: [cbChair])
+check(cbCopy.rotation == 45, "The copy keeps the turn")
+near(PlanPoint(x: cbCopy.x, y: cbCopy.y).distance(to: PlanPoint(x: 2.0, y: 1.4)), 0.95, "The copy stands right beside", 1e-6)
+check(!cbCopy.footprint.grown(by: -0.01).overlaps(cbChair.footprint), "The copy does not stand on the original")
+let cbChestCopy = FurnitureEditor.placeBeside(pvToWindow, plan: bedroom, furniture: [pvToWindow])
+check(cbChestCopy.wall == 3 && abs(cbChestCopy.y - 0.255) < 1e-6, "A copy of a thing at a wall stays at that wall")
+near(abs(cbChestCopy.x - pvToWindow.x), 1.1, "Along the wall, 10 cm away", 1e-6)
+check(cbChestCopy.rotation == pvToWindow.rotation, "Same turn at the wall")
+var cbMirrored = cbChair
+cbMirrored.mirrored = true; cbMirrored.color = "#112233"; cbMirrored.elevation = 0.3
+let cbMirroredCopy = FurnitureEditor.placeBeside(cbMirrored, plan: bedroom, furniture: [cbMirrored])
+check(cbMirroredCopy.mirrored == true && cbMirroredCopy.color == "#112233" && cbMirroredCopy.elevation == 0.3, "The copy keeps mirror, colour, height")
+let cbMirrorData = try! JSONEncoder().encode(cbMirrored)
+check((try! JSONDecoder().decode(DesignFurniture.self, from: cbMirrorData)).mirrored == true, "Mirror survives saving")
 
 print("PASS: \(passed) plan and design checks")

@@ -2,6 +2,40 @@ import SwiftUI
 
 // MARK: - «Вид и привязки» студии: привязки, вид плана, единицы. Всё хранится в UserDefaults («studio.prefs.<имя>»).
 
+/// Числа на экранах студии — только для показа (разбор ввода — `StudioSizeText`, `CalculationEngine.parse`).
+/// Десятичный знак — как в суммах (`CalculationEngine.locale`): «4,08» по‑русски, «4.08» по‑английски; без разделителя тысяч.
+enum StudioNumber {
+    /// «4,08» / «4.08»: `digits` знаков после запятой; бесконечность и мусор — ноль.
+    static func decimal(_ value: Double, digits: Int) -> String {
+        let places = max(0, min(6, digits))
+        let safe = value.isFinite ? value : 0
+        var text = String(format: "%.\(places)f", safe)
+        // «-0,0» после округления — просто «0,0».
+        if text.hasPrefix("-"), let parsed = Double(text), parsed == 0 { text.removeFirst() }
+        let mark = separator
+        return mark == "." ? text : text.replacingOccurrences(of: ".", with: mark)
+    }
+
+    /// Площадь: «36,4 м²» / «36.4 m²».
+    static func area(_ squareMetres: Double) -> String {
+        String(format: "%@ м²".tr, decimal(squareMetres, digits: 1))
+    }
+
+    /// Длина в единицах «Вид и привязки»: «4,08 м», «408 см», «4080 мм» (единица переведена).
+    static func length(_ metres: Double) -> String { currentUnits.length(metres) }
+
+    /// Длина в заданных единицах (холст плана передаёт свои, чтобы не читать настройки на каждом кадре).
+    static func length(_ metres: Double, units: StudioUnits) -> String { units.length(metres) }
+
+    /// Десятичный знак приложения — тот же, что в суммах.
+    static var separator: String { CalculationEngine.locale.decimalSeparator ?? "," }
+
+    /// Единицы «Вид и привязки» прямо из UserDefaults: читаются из любого места, не только с главного потока.
+    static var currentUnits: StudioUnits {
+        StudioUnits(rawValue: UserDefaults.standard.string(forKey: StudioPrefs.key("units")) ?? "") ?? .cm
+    }
+}
+
 /// Единицы размеров в студии: подписи плана, поля размеров предмета.
 enum StudioUnits: String, CaseIterable, Identifiable {
     case cm, m, mm
@@ -29,7 +63,7 @@ enum StudioUnits: String, CaseIterable, Identifiable {
     func length(_ meters: Double) -> String {
         switch self {
         case .cm: return String(format: "%lld см".tr, Self.whole(meters * 100))
-        case .m: return PlanEditor.meters(meters) + " " + "м".tr
+        case .m: return StudioNumber.decimal(meters, digits: 2) + " " + "м".tr
         case .mm: return String(format: "%lld мм".tr, Self.whole(meters * 1000))
         }
     }
@@ -38,7 +72,7 @@ enum StudioUnits: String, CaseIterable, Identifiable {
     func number(_ meters: Double) -> String {
         switch self {
         case .cm: return "\(Self.whole(meters * 100))"
-        case .m: return PlanEditor.meters(meters)
+        case .m: return StudioNumber.decimal(meters, digits: 2)
         case .mm: return "\(Self.whole(meters * 1000))"
         }
     }
@@ -47,18 +81,9 @@ enum StudioUnits: String, CaseIterable, Identifiable {
     func pair(_ a: Double, _ b: Double) -> String {
         switch self {
         case .cm: return String(format: "%lld × %lld см".tr, Self.whole(a * 100), Self.whole(b * 100))
-        case .m: return String(format: "%@ × %@ м".tr, PlanEditor.meters(a), PlanEditor.meters(b))
+        case .m: return String(format: "%@ × %@ м".tr, StudioNumber.decimal(a, digits: 2), StudioNumber.decimal(b, digits: 2))
         case .mm: return String(format: "%lld × %lld мм".tr, Self.whole(a * 1000), Self.whole(b * 1000))
         }
-    }
-
-    /// Число из поля — в метрах: «220» при см → 2,2. Единица в самом тексте («2,2 м», «95 см») важнее выбранной.
-    func meters(from text: String) -> Double? {
-        let lower = text.lowercased()
-        if lower.contains("м") || lower.contains("m") { return PlanEditor.parseMeters(text) }
-        let digits = String(lower.replacingOccurrences(of: ",", with: ".").filter { $0.isNumber || $0 == "." })
-        guard !digits.isEmpty, let value = Double(digits), value.isFinite else { return nil }
-        return value / factor
     }
 
     /// Целое без переполнения: бесконечность и мусор дают 0.
@@ -92,6 +117,11 @@ final class StudioPrefs: ObservableObject {
     @Published var dimsOutside: Bool = false { didSet { Self.store(dimsOutside, "dimsOutside") } }
     /// Единицы подписей и полей.
     @Published var units: StudioUnits = .cm { didSet { UserDefaults.standard.set(units.rawValue, forKey: Self.key("units")) } }
+    /// «Пропорции: Держать» листа предмета (и углы рамки на плане): ширина, глубина и высота меняются вместе.
+    /// Ключ прежний («studio.object.keepProportions») — выбор человека сохраняется.
+    @Published var keepProportions: Bool = false { didSet { UserDefaults.standard.set(keepProportions, forKey: Self.keepProportionsKey) } }
+
+    nonisolated static let keepProportionsKey = "studio.object.keepProportions"
 
     private init() {
         snapWalls = Self.flag("snapWalls", true)
@@ -102,6 +132,7 @@ final class StudioPrefs: ObservableObject {
         dimsInside = Self.flag("dimsInside", true)
         dimsOutside = Self.flag("dimsOutside", false)
         units = StudioUnits(rawValue: UserDefaults.standard.string(forKey: Self.key("units")) ?? "") ?? .cm
+        keepProportions = UserDefaults.standard.bool(forKey: Self.keepProportionsKey)
     }
 
     /// «Скрыть мебель» вместе со слоем «Мебель» студии — так предметы прячутся и в 3D; выбор снимается.
@@ -135,92 +166,155 @@ final class StudioPrefs: ObservableObject {
 
 // MARK: - Лист «Вид и привязки» (из меню «Ещё»)
 
+/// Лист по макету: ручка, заголовок 20, «ПРИВЯЗКИ» (3 строки), «ПЛАН» (4 строки) и «Единицы» — плоские строки 52 pt
+/// с тонкими линиями, без карточек. Открывается ровно по высоте содержимого (на телефоне 390×844 — без прокрутки),
+/// план над листом остаётся живым: переключатель сразу виден на нём, помощник «Скажите, что сделать» доступен.
 struct StudioSettingsSheet: View {
     @ObservedObject var studio: ProStudioController
+    /// Высота листа на экране, pt (0 — лист закрыт): хозяин экрана вписывает план в полосу над листом.
+    var onHeight: ((CGFloat) -> Void)? = nil
     @ObservedObject private var prefs = StudioPrefs.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Высота содержимого; до первого замера — оценка (7 строк, 2 раздела, единицы).
+    @State private var contentHeight: CGFloat = 0
+
+    private static let estimatedHeight: CGFloat = 560
+
+    private var fittedHeight: CGFloat { contentHeight > 0 ? contentHeight : Self.estimatedHeight }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                StudioPanelHeader(title: "Вид и привязки", close: { dismiss() })
-                section("ПРИВЯЗКИ") {
-                    row("К стенам", detail: "мебель и двери прилипают к стене", isOn: $prefs.snapWalls)
-                    divider
-                    row("К предметам", detail: "встают вплотную и по одной линии", isOn: $prefs.snapObjects)
-                    divider
-                    row("К сетке 10 см", detail: nil, isOn: $prefs.snapGrid)
-                }
-                section("ПЛАН") {
-                    row("Закрепить стены", detail: "чтобы не сдвинуть стену случайно", isOn: $prefs.lockWalls)
-                    divider
-                    row("Скрыть мебель", detail: "видны только стены и проёмы", isOn: hideFurniture)
-                    divider
-                    row("Размеры внутри комнат", detail: nil, isOn: $prefs.dimsInside)
-                    divider
-                    row("Размеры снаружи", detail: nil, isOn: $prefs.dimsOutside)
-                }
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                sectionLabel("ПРИВЯЗКИ")
+                row("К стенам", detail: "мебель и двери прилипают к стене", isOn: $prefs.snapWalls)
+                divider
+                row("К предметам", detail: "встают вплотную и по одной линии", isOn: $prefs.snapObjects)
+                divider
+                row(String(format: "К сетке %@".tr, StudioNumber.length(StudioPrefs.gridStep, units: prefs.units)), detail: nil, isOn: $prefs.snapGrid)
+                sectionLabel("ПЛАН", note: studio.mode == .plan || studio.rooms.isEmpty ? nil : "замок и размеры — на 2D‑плане")
+                row("Закрепить стены", detail: "чтобы не сдвинуть стену случайно", isOn: planOnly($prefs.lockWalls))
+                divider
+                row("Скрыть мебель", detail: "видны только стены и проёмы", isOn: hideFurniture)
+                divider
+                row("Размеры внутри комнат", detail: nil, isOn: planOnly($prefs.dimsInside))
+                divider
+                row("Размеры снаружи", detail: nil, isOn: planOnly($prefs.dimsOutside))
                 unitsRow
             }
             .padding(.horizontal, 18)
-            .padding(.top, 22)
-            .padding(.bottom, 28)
+            .padding(.top, 20)
+            .padding(.bottom, 12)
+            .background {
+                GeometryReader { box in
+                    Color.clear
+                        .onAppear { measured(box.size.height) }
+                        .onChange(of: box.size.height) { _, height in measured(height) }
+                }
+            }
         }
         .scrollIndicators(.hidden)
-        .background(Theme.background.ignoresSafeArea())
-        .presentationDetents([.fraction(0.78), .large])
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Theme.panel.ignoresSafeArea())
+        .presentationDetents([.height(fittedHeight), .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .height(fittedHeight)))
+        .presentationBackground(Theme.panel)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(26)
+        .onDisappear { onHeight?(0) }
     }
+
+    private func measured(_ height: CGFloat) {
+        let rounded = height.rounded(.up)
+        guard rounded > 0, abs(rounded - contentHeight) > 0.5 else { return }
+        contentHeight = rounded
+        onHeight?(rounded)
+    }
+
+    // MARK: Шапка и разделы
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Text("Вид и привязки").font(.system(size: 20, weight: .heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            Button { Haptics.tap(); dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                    .frame(width: 34, height: 34).background(Theme.panelRaised, in: Circle())
+                    .tapArea(5)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Закрыть"))
+        }
+    }
+
+    /// «ПРИВЯЗКИ», «ПЛАН»: 12 pt, жирно, разрядка; справа — тихое пояснение (в 3D: что видно только на плане).
+    private func sectionLabel(_ title: String, note: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title.tr)
+                .font(.system(size: 12, weight: .heavy)).tracking(0.7)
+                .foregroundStyle(Theme.muted)
+                .accessibilityAddTraits(.isHeader)
+            if let note {
+                Spacer(minLength: 4)
+                Text(note.tr).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.faint)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .padding(.top, 16)
+        .padding(.bottom, 2)
+    }
+
+    /// Плоская строка: заголовок 15, пояснение 12, переключатель справа; высота от 52 pt.
+    private func row(_ title: String, detail: String?, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.tr).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                if let detail {
+                    Text(detail.tr).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .tint(Theme.accent)
+        .frame(minHeight: 52)
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Theme.stroke).frame(height: 0.75)
+    }
+
+    private var unitsRow: some View {
+        HStack(spacing: 12) {
+            Text("Единицы").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            PillSegmented(selection: $prefs.units,
+                          segments: StudioUnits.allCases.map { PillSegment($0.title, value: $0) },
+                          style: .neutral)
+                .frame(width: 192)
+        }
+        .frame(minHeight: 52)
+        .padding(.top, 10)
+    }
+
+    // MARK: Привязки к студии
 
     /// «Скрыть мебель» прячет предметы и в 3D (слой студии).
     private var hideFurniture: Binding<Bool> {
         Binding(get: { prefs.hideFurniture }, set: { prefs.setHideFurniture($0, studio: studio) })
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.tr)
-                .font(.system(size: 12.5, weight: .bold)).tracking(0.6)
-                .foregroundStyle(Theme.muted)
-                .padding(.leading, 6)
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) { content() }
-                .softCard(radius: 20)
-        }
-    }
-
-    private func row(_ title: String, detail: String?, isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title.tr).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink)
-                if let detail {
-                    Text(detail.tr).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    /// Замок стен и размеры видны только на плане: из 3D переключатель сам переводит студию на план — результат сразу на виду.
+    private func planOnly(_ value: Binding<Bool>) -> Binding<Bool> {
+        let studio = studio
+        let animation: Animation? = reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)
+        return Binding(get: { value.wrappedValue }, set: { fresh in
+            value.wrappedValue = fresh
+            if studio.mode != .plan, !studio.rooms.isEmpty {
+                withAnimation(animation) { studio.mode = .plan }
             }
-        }
-        .tint(Theme.accent)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 58)
-        .padding(.vertical, 4)
-    }
-
-    private var divider: some View {
-        Rectangle().fill(Theme.stroke).frame(height: 0.75).padding(.leading, 16)
-    }
-
-    private var unitsRow: some View {
-        HStack(spacing: 12) {
-            Text("Единицы").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink)
-            Spacer(minLength: 8)
-            PillSegmented(selection: $prefs.units,
-                          segments: StudioUnits.allCases.map { PillSegment($0.title, value: $0) },
-                          style: .neutral)
-                .frame(width: 186)
-        }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 62)
-        .softCard(radius: 20)
+        })
     }
 }

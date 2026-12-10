@@ -10,38 +10,46 @@ final class StudioAnchor: ObservableObject {
     @Published var rect: CGRect?
 }
 
-/// Связь меню над предметом и листа предмета: открытая вкладка, свёрнут ли лист, «Подобрать товар».
+/// Связь меню над предметом и листа предмета: открыт ли лист и на какой вкладке, «Подобрать товар», «Приблизить».
 @MainActor
 final class StudioObjectBus: ObservableObject {
     enum Tab: String, Hashable { case size, look }
     static let shared = StudioObjectBus()
     @Published var tab: Tab = .size
-    /// Лист стянут вниз до строки с названием.
+    /// Лист предмета на экране. Выбор предмета показывает только меню над ним; лист открывают по просьбе —
+    /// «Размер» и «Вид и материал» в «›», касание подписи «220 × 95 см», голос. «×» и жест вниз закрывают лист,
+    /// выбор и меню остаются. Новый выбор (или снятый) сбрасывает его хозяин экрана.
+    @Published var sheetOpen = false
+    /// Прежнее «лист стянут до названия»: лист теперь просто закрывается (`sheetOpen`). Оставлено для старых вызовов.
     @Published var collapsed = false
-    /// Лист подбора товара (показывает лист предмета).
+    /// Лист подбора товара: его показывает открытый лист предмета, а без листа — меню над предметом.
     @Published var shopOpen = false
+    /// «На плане» из меню предмета: число растёт — холст плана может вписать выбранный предмет (если слушает его).
+    @Published var frameRequest = 0
+
+    /// Открыть лист предмета на вкладке.
+    func open(_ tab: Tab) {
+        self.tab = tab
+        collapsed = false
+        sheetOpen = true
+    }
 }
 
 /// Размеры в единицах «Вид и привязки»: «220 × 95 см», числа полей листа предмета и разбор ввода.
+/// Показ — через `StudioUnits` (один формат на всю студию), здесь — разбор ввода.
 enum StudioSizeText {
     /// Сколько единиц в метре.
-    static func scale(_ units: StudioUnits) -> Double { units == .m ? 1 : (units == .mm ? 1000 : 100) }
+    static func scale(_ units: StudioUnits) -> Double { units.factor }
 
     static func unit(_ units: StudioUnits) -> String { units.title.tr }
 
     /// Число без единицы: «220», «2,20», «2200».
-    static func number(_ meters: Double, _ units: StudioUnits) -> String {
-        guard meters.isFinite else { return "0" }
-        if units == .m { return PlanEditor.meters(meters) }
-        return String(Int(max(-1_000_000, min(1_000_000, (meters * scale(units)).rounded()))))
-    }
+    static func number(_ meters: Double, _ units: StudioUnits) -> String { units.number(meters) }
 
     /// «220 × 95 см» в выбранных единицах.
-    @MainActor static func pair(_ a: Double, _ b: Double) -> String { pair(a, b, StudioPrefs.shared.units) }
+    @MainActor static func pair(_ a: Double, _ b: Double) -> String { StudioPrefs.shared.units.pair(a, b) }
 
-    static func pair(_ a: Double, _ b: Double, _ units: StudioUnits) -> String {
-        number(a, units) + " × " + number(b, units) + " " + unit(units)
-    }
+    static func pair(_ a: Double, _ b: Double, _ units: StudioUnits) -> String { units.pair(a, b) }
 
     /// Ввод поля → метры: «220» при см → 2,2; единица в самом тексте («2,2 м», «95 см», «900 мм») важнее выбранной.
     static func meters(_ text: String, _ units: StudioUnits) -> Double? {
@@ -64,33 +72,46 @@ enum StudioSizeText {
 
 // MARK: - Тёмное меню над предметом
 
-/// Тёмная капсула над выбранным предметом: повернуть на 90°, копия, отразить, удалить и «ещё».
+/// Тёмная капсула над выбранным предметом: повернуть на 90°, копия, отразить, удалить и «›» — реже нужное:
+/// размер, вид и материал, замена (с ценой и размером), высота над полом, к стене, избранное, товар, вид.
 /// Место (над рамкой `StudioAnchor`, внутри экрана) выбирает хозяин экрана.
 struct StudioObjectMenu: View {
     @ObservedObject var studio: ProStudioController
-    /// «Точные размеры» и «Вид и материал» из «ещё»: развернуть лист предмета (вкладку меню уже выбрало).
+    /// Вызывается после «Размер» и «Вид и материал» из «›» (лист уже открыт через `StudioObjectBus`).
     var more: () -> Void
     @ObservedObject private var bus = StudioObjectBus.shared
+    @ObservedObject private var memory = StudioCatalogMemory.shared
+    @ObservedObject private var prefs = StudioPrefs.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Подложка меню: #0F172A.
     static let fill = Color(red: 0.059, green: 0.090, blue: 0.165)
+    /// Кнопка «›» чуть светлее подложки: #1E293B.
+    static let moreFill = Color(red: 0.118, green: 0.161, blue: 0.231)
+    /// «Удалить» на тёмном: светло‑красный (#FCA5A5) читается лучше насыщенного.
+    static let dangerOnDark = Color(red: 0.988, green: 0.647, blue: 0.647)
 
     var body: some View {
         if let item = studio.selectedItem {
-            HStack(spacing: 0) {
+            HStack(spacing: 2) {
                 action("rotate.right", "Повернуть на 90°") { studio.rotateSelection(degrees: 90) }
                 action("plus.square.on.square", "Копия") { studio.duplicateSelection() }
-                action("arrow.left.and.right.righttriangle.left.righttriangle.right", "Отразить") { studio.flipSelection() }
-                action("trash", "Удалить", tint: Theme.danger) { studio.deleteSelection() }
-                Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 22)
+                action("arrow.left.and.right.righttriangle.left.righttriangle.right", "Отразить") { flip() }
+                action("trash", "Удалить", tint: Self.dangerOnDark) { studio.deleteSelection() }
                 moreMenu(item)
             }
-            .padding(.horizontal, 3)
+            .padding(4)
             .background(Self.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: Color.black.opacity(0.28), radius: 14, x: 0, y: 8)
             .fixedSize()
+            // Товар без открытого листа предмета — лист товара прямо из меню (с открытым листом его показывает лист).
+            .sheet(isPresented: menuShop) { StudioObjectShopSheet(studio: studio) }
         }
+    }
+
+    private var menuShop: Binding<Bool> {
+        let bus = bus
+        return Binding(get: { bus.shopOpen && !bus.sheetOpen }, set: { if !$0 { bus.shopOpen = false } })
     }
 
     private func action(_ icon: String, _ title: String, tint: Color = .white, _ run: @escaping () -> Void) -> some View {
@@ -105,42 +126,152 @@ struct StudioObjectMenu: View {
         .accessibilityLabel(Text(LocalizedStringKey(title)))
     }
 
+    /// «Отразить» на плане почти не видно — короткий тост говорит, что вышло.
+    private func flip() {
+        studio.flipSelection()
+        studio.toast = (studio.selectedItem?.mirrored == true ? "Отражено" : "Как было").tr
+    }
+
+    // MARK: «›»: реже нужное
+
     private func moreMenu(_ item: DesignFurniture) -> some View {
         Menu {
-            Button { open(.size) } label: { Label("Точные размеры", systemImage: "ruler") }
-            Button { open(.look) } label: { Label("Вид и материал", systemImage: "paintpalette") }
-            let options = Self.replacements(for: item)
-            if !options.isEmpty {
-                Menu {
-                    ForEach(options) { entry in
-                        Button(entry.name.tr) { Haptics.tap(); studio.replaceSelection(with: entry) }
+            Section {
+                Button { open(.size) } label: { Label("Размер", systemImage: "ruler") }
+                Button { open(.look) } label: { Label("Вид и материал", systemImage: "paintpalette") }
+            }
+            Section {
+                replaceMenu(item)
+                elevationMenu(item)
+                if wallAligned() != nil {
+                    Button { alignToWall() } label: { Label("Выровнять по стене", systemImage: "arrow.up.to.line") }
+                }
+            }
+            Section {
+                if StudioCatalogMemory.entry(item.name) != nil {
+                    let starred = memory.isFavourite(item.name)
+                    Button { toggleFavourite(item) } label: {
+                        Label((starred ? "Убрать из избранного" : "В избранное").tr, systemImage: starred ? "star.slash" : "star")
                     }
-                } label: { Label("Заменить", systemImage: "arrow.triangle.2.circlepath") }
+                }
+                Button { openShop() } label: {
+                    Label((item.product == nil ? "Подобрать товар" : "Товар выбран").tr,
+                          systemImage: item.product == nil ? "cart.badge.plus" : "checkmark.seal.fill")
+                }
             }
-            Button { Haptics.tap(); bus.shopOpen = true } label: {
-                Label((item.product == nil ? "Подобрать товар" : "Товар выбран").tr,
-                      systemImage: item.product == nil ? "cart.badge.plus" : "checkmark.seal.fill")
-            }
-            Button { switchView() } label: {
-                Label((studio.mode == .plan ? "Показать в 3D" : "На плане").tr, systemImage: studio.mode == .plan ? "cube" : "square.grid.2x2")
+            Section {
+                Button { switchView() } label: {
+                    Label((studio.mode == .plan ? "Показать в 3D" : "На плане").tr, systemImage: studio.mode == .plan ? "cube" : "square.grid.2x2")
+                }
+                // «Приблизить» — в 3D (камера к предмету); на плане предмет и так виден целиком.
+                if studio.mode != .plan {
+                    Button { zoom() } label: { Label("Приблизить", systemImage: "plus.magnifyingglass") }
+                }
             }
         } label: {
             Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 44, height: 44).contentShape(Rectangle())
+                .frame(width: 44, height: 44)
+                .background(Self.moreFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
         }
         .accessibilityLabel(Text("Ещё"))
     }
 
+    /// «Заменить ▸»: того же вида, похожие по размеру — первыми; под названием — ориентир цены и размер.
+    @ViewBuilder private func replaceMenu(_ item: DesignFurniture) -> some View {
+        let options = Self.replacements(for: item)
+        if !options.isEmpty {
+            Menu {
+                ForEach(options) { entry in
+                    Button { replace(with: entry) } label: {
+                        Text(entry.name.tr)
+                        Text(Self.detail(entry, units: prefs.units))
+                    }
+                }
+            } label: { Label("Заменить", systemImage: "arrow.triangle.2.circlepath") }
+        }
+    }
+
+    /// «Над полом ▸»: выше и ниже на 10 см, на пол и частые высоты (полка, зеркало, подвесная тумба) — не выше потолка.
+    @ViewBuilder private func elevationMenu(_ item: DesignFurniture) -> some View {
+        if !item.isCeiling, !item.isFlat {
+            let now = item.elevation ?? 0
+            let units = prefs.units
+            let step = 0.1
+            let ceiling = selectedCeiling
+            let room = max(0, ceiling - item.estimatedHeight)
+            Menu {
+                if now + step <= room + 0.001 {
+                    Button { setElevation(now + step) } label: {
+                        Label(String(format: "Выше на %@".tr, StudioNumber.length(step, units: units)), systemImage: "arrow.up")
+                    }
+                }
+                if now > 0.001 {
+                    Button { setElevation(max(0, now - step)) } label: {
+                        Label(String(format: "Ниже на %@".tr, StudioNumber.length(step, units: units)), systemImage: "arrow.down")
+                    }
+                    Button { setElevation(0) } label: { Label("Опустить на пол", systemImage: "arrow.down.to.line") }
+                }
+                Section {
+                    ForEach(Self.elevations.filter { $0 <= room + 0.001 }, id: \.self) { height in
+                        Button { setElevation(height) } label: {
+                            if abs(height - now) < 0.005 {
+                                Label(StudioNumber.length(height, units: units), systemImage: "checkmark")
+                            } else {
+                                Text(StudioNumber.length(height, units: units))
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(String(format: "Над полом: %@".tr, StudioNumber.length(now, units: units)), systemImage: "arrow.up.and.down")
+            }
+        }
+    }
+
+    /// Частые высоты низа предмета над полом, м: подвесная тумба, столешница, полка, зеркало.
+    private static let elevations: [Double] = [0.4, 0.9, 1.2, 1.5]
+
+    /// Потолок комнаты выбранного предмета (как его считает студия), м.
+    private var selectedCeiling: Double {
+        guard let s = studio.selection, studio.rooms.indices.contains(s.room) else { return 3 }
+        let height = studio.rooms[s.room].plan.ceilingHeight
+        return height > 0.5 ? height : 3
+    }
+
     private func open(_ tab: StudioObjectBus.Tab) {
         Haptics.tap()
-        withAnimation(reduceMotion ? nil : .snappy) {
-            bus.tab = tab
-            bus.collapsed = false
-        }
+        withAnimation(reduceMotion ? nil : .snappy) { bus.open(tab) }
         more()
     }
 
-    /// «Показать в 3D» — камера к предмету; «На плане» — 2D.
+    private func replace(with entry: FurnitureCatalog.Entry) {
+        Haptics.tap()
+        withAnimation(reduceMotion ? nil : .snappy) { studio.replaceSelection(with: entry) }
+        // Поставленное заменой — тоже «Недавние».
+        StudioCatalogMemory.shared.noteUsed(entry.name)
+    }
+
+    private func setElevation(_ meters: Double) {
+        Haptics.selection()
+        studio.setSelectionElevation(meters)
+        let now = studio.selectedItem?.elevation ?? 0
+        studio.toast = String(format: "Над полом: %@".tr, StudioNumber.length(now, units: prefs.units))
+    }
+
+    private func toggleFavourite(_ item: DesignFurniture) {
+        let on = memory.toggleFavourite(item.name)
+        Haptics.success()
+        studio.toast = String(format: on ? "«%@» — в избранном".tr : "«%@» — убрано из избранного".tr, item.name.tr)
+    }
+
+    /// «Подобрать товар»: с открытым листом его показывает лист, без него — само меню.
+    private func openShop() {
+        Haptics.tap()
+        bus.shopOpen = true
+    }
+
+    /// «Показать в 3D» — камера к предмету; «На плане» — 2D, предмет вписан в экран.
     private func switchView() {
         let animation: Animation? = reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)
         if studio.mode == .plan {
@@ -148,60 +279,113 @@ struct StudioObjectMenu: View {
             studio.lookAtSelection()
         } else {
             withAnimation(animation) { studio.mode = .plan }
+            bus.frameRequest += 1
         }
     }
 
-    /// Чем заменить: записи каталога того же вида (шкаф → комод, стеллаж…).
+    /// «Приблизить»: камера 3D подлетает к предмету.
+    private func zoom() {
+        Haptics.tap()
+        studio.lookAtSelection()
+    }
+
+    // MARK: «Выровнять по стене»
+
+    /// Предмет спиной к ближайшей стене, вплотную к ней (как при перетаскивании к стене); nil — стены рядом нет
+    /// или предмет не ставится к стене (ковёр, потолочный свет).
+    private func wallAligned() -> DesignFurniture? {
+        guard let s = studio.selection, studio.rooms.indices.contains(s.room),
+              studio.rooms[s.room].furniture.indices.contains(s.item) else { return nil }
+        let item = studio.rooms[s.room].furniture[s.item]
+        guard !item.isCeiling, !item.isFlat else { return nil }
+        let walls = PlanWalls.numbered(studio.rooms[s.room].plan)
+        let centre = PlanPoint(x: item.x, y: item.y)
+        var best: (side: WallSide, along: Double, offset: Double)?
+        for side in walls where side.length >= PlanWalls.minimumLength {
+            let projected = side.project(centre)
+            guard projected.along > -0.05, projected.along < side.length + 0.05, projected.offset > -0.05 else { continue }
+            if best == nil || projected.offset < best!.offset { best = (side, projected.along, projected.offset) }
+        }
+        guard let best else { return nil }
+        var turned = item
+        turned.rotation = best.side.itemRotation
+        let along = min(max(best.along, 0), best.side.length)
+        let target = best.side.point(along, offset: turned.depth / 2 + LayoutRules.wallGap)
+        return FurnitureEditor.move(turned, to: target, walls: walls, snap: true)
+    }
+
+    private func alignToWall() {
+        guard let s = studio.selection, let aligned = wallAligned(), let item = studio.selectedItem else { return }
+        // Уже стоит так же (с точностью до миллиметра и десятой градуса) — лишний шаг «Отменить» не нужен.
+        let turn = abs(FurnitureEditor.normalized(aligned.rotation - item.rotation + 180) - 180)
+        guard abs(aligned.x - item.x) > 0.001 || abs(aligned.y - item.y) > 0.001 || turn > 0.1 else {
+            studio.toast = "Уже у стены".tr
+            return
+        }
+        Haptics.success()
+        withAnimation(reduceMotion ? nil : .snappy) { studio.replaceFurniture(room: s.room, item: s.item, with: aligned) }
+    }
+
+    // MARK: Замена
+
+    /// Чем заменить: записи каталога того же вида; похожие по площади — первыми.
     static func replacements(for item: DesignFurniture) -> [FurnitureCatalog.Entry] {
-        Array(FurnitureCatalog.all.filter { $0.kind == item.kind && $0.name != item.name }.prefix(12))
+        let area = max(0.0001, item.width * item.depth)
+        let same = FurnitureCatalog.all.filter { $0.kind == item.kind && $0.name != item.name }
+        let sorted = same.sorted { abs(log(max(0.0001, $0.width * $0.depth) / area)) < abs(log(max(0.0001, $1.width * $1.depth) / area)) }
+        return Array(sorted.prefix(12))
+    }
+
+    /// Подпись строки замены: «≈ 54 900 ₽ · 220 × 95 см» (без цены — только размер).
+    static func detail(_ entry: FurnitureCatalog.Entry, units: StudioUnits) -> String {
+        let size = units.pair(entry.width, entry.depth)
+        let price = StudioPriceBook.furniture(entry.item)
+        return price > 0 ? "≈ " + StudioMoney.full(price) + " · " + size : size
     }
 }
 
 // MARK: - Лист предмета
 
-/// Лист выбранного предмета вместо нижней карточки: название, цена в смете и «подобрать товар», «×»;
-/// «Размер» — поля в единицах «Вид и привязки» (каждая правка сразу видна и отменяется), «Вид и материал» — цвет
-/// и материал. Тянется вниз до строки с названием. Белая подложка со скруглением 26 сверху — своя.
+/// Лист выбранного предмета вместо нижней карточки — только когда открыт (`StudioObjectBus.sheetOpen`):
+/// название, цена в смете и «подобрать товар», «×»; «Размер» — поля в единицах «Вид и привязки» с −/+ (каждая правка
+/// сразу видна и отменяется), «Вид и материал» — цвет и материал. «×» или жест вниз закрывают лист, выбор остаётся.
+/// Набранное в поле не теряется: оно уходит в модель, даже если лист закрыли или выбрали другое.
 struct StudioObjectSheet: View {
     @ObservedObject var studio: ProStudioController
     /// Лист не выше этого (хозяин экрана: под рельсом справа); что не влезает, прокручивается.
     var maxHeight: CGFloat = .infinity
-    var close: () -> Void
+    /// Прежнее «снять выбор» по «×»: больше не вызывается — «×» закрывает только лист (выбор и меню остаются).
+    var close: (() -> Void)? = nil
     @ObservedObject private var bus = StudioObjectBus.shared
     @ObservedObject private var prefs = StudioPrefs.shared
-    @AppStorage("studio.object.keepProportions") private var keep = false
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Высота шапки с вкладками и содержимого вкладки — для прокрутки, когда лист упирается в `maxHeight`.
     @State private var headHeight: CGFloat = 0
     @State private var tabHeight: CGFloat = 0
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3)
+    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3)
 
     /// Место под вкладку: лист без шапки, отступов (8 сверху, 14 снизу) и промежутка 12.
     private var tabRoom: CGFloat { max(120, maxHeight - headHeight - 8 - 14 - 12) }
 
     var body: some View {
-        if let item = studio.selectedItem, let info = studio.selectionInfo {
+        if bus.sheetOpen, let item = studio.selectedItem, let info = studio.selectionInfo {
             VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
                     header(item, name: info.name, price: info.price)
-                    if !bus.collapsed {
-                        PillSegmented(selection: $bus.tab,
-                                      segments: [PillSegment("Размер", value: StudioObjectBus.Tab.size), PillSegment("Вид и материал", value: StudioObjectBus.Tab.look)],
-                                      style: .neutral)
-                    }
+                    PillSegmented(selection: $bus.tab,
+                                  segments: [PillSegment("Размер", value: StudioObjectBus.Tab.size), PillSegment("Вид и материал", value: StudioObjectBus.Tab.look)],
+                                  style: .neutral)
                 }
                 .background { Self.heightReader { headHeight = $0 } }
-                if !bus.collapsed {
-                    if tabHeight > tabRoom + 0.5 {
-                        ScrollView { tabContent(item) }
-                            .scrollIndicators(.hidden)
-                            .scrollDismissesKeyboard(.interactively)
-                            .frame(height: tabRoom)
-                    } else {
-                        tabContent(item)
-                    }
+                if tabHeight > tabRoom + 0.5 {
+                    ScrollView { tabContent(item) }
+                        .scrollIndicators(.hidden)
+                        .scrollDismissesKeyboard(.interactively)
+                        .frame(height: tabRoom)
+                } else {
+                    tabContent(item)
                 }
             }
             .padding(.horizontal, 16)
@@ -215,7 +399,7 @@ struct StudioObjectSheet: View {
                     .ignoresSafeArea(edges: .bottom)
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
-            .sheet(isPresented: $bus.shopOpen) { shopSheet }
+            .sheet(isPresented: $bus.shopOpen) { StudioObjectShopSheet(studio: studio) }
         }
     }
 
@@ -245,21 +429,23 @@ struct StudioObjectSheet: View {
         return studio.issues[s.room]?.first(where: { $0.items.contains(s.item) })?.message.tr
     }
 
-    // MARK: Шапка: ручка, название, цена, «×»; потянуть вниз — свернуть до названия
+    // MARK: Шапка: ручка, название, цена, «×»; потянуть вниз — закрыть лист
 
     private func header(_ item: DesignFurniture, name: String, price: Double?) -> some View {
         VStack(spacing: 8) {
-            Capsule().fill(Theme.faint.opacity(0.5)).frame(width: 36, height: 5)
-                .frame(maxWidth: .infinity)
+            Capsule().fill(Theme.faint.opacity(0.5)).frame(width: 40, height: 5)
+                .frame(maxWidth: .infinity, minHeight: 14)
                 .contentShape(Rectangle())
-                .onTapGesture { setCollapsed(!bus.collapsed) }
+                .onTapGesture { closeSheet() }
                 .accessibilityElement()
-                .accessibilityLabel(Text(LocalizedStringKey(bus.collapsed ? "Развернуть" : "Свернуть")))
+                .accessibilityLabel(Text("Скрыть"))
                 .accessibilityAddTraits(.isButton)
-                .accessibilityAction { setCollapsed(!bus.collapsed) }
+                .accessibilityAction { closeSheet() }
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.system(size: 17, weight: .heavy)).tracking(-0.3).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(name).font(.system(size: 17, weight: .heavy)).tracking(-0.3).foregroundStyle(Theme.ink)
+                        .lineLimit(2).minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: false, vertical: true)
                     subtitle(item, price: price)
                     if let issue = issueText {
                         Label(issue, systemImage: "exclamationmark.triangle.fill")
@@ -269,10 +455,10 @@ struct StudioObjectSheet: View {
                     }
                 }
                 Spacer(minLength: 8)
-                Button { Haptics.tap(); close() } label: {
+                Button { closeSheet() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 32, height: 32).background(Theme.panelRaised, in: Circle())
-                        .tapArea(6)
+                        .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+                        .tapArea(4)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Закрыть"))
@@ -280,7 +466,7 @@ struct StudioObjectSheet: View {
         }
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 12).onEnded { value in
-            if value.translation.height > 30 { setCollapsed(true) } else if value.translation.height < -30 { setCollapsed(false) }
+            if value.translation.height > 60 { closeSheet() }
         })
     }
 
@@ -301,10 +487,16 @@ struct StudioObjectSheet: View {
         .minimumScaleFactor(0.8)
     }
 
-    private func setCollapsed(_ value: Bool) {
-        guard bus.collapsed != value else { return }
-        Haptics.selection()
-        withAnimation(reduceMotion ? nil : .snappy) { bus.collapsed = value }
+    /// «×», ручка, жест вниз: сначала поле отпускает фокус (набранное уходит в модель, пока выбор тот же), потом лист закрывается.
+    private func closeSheet() {
+        Haptics.tap()
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        let bus = bus
+        let animation: Animation? = reduceMotion ? nil : .snappy
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            withAnimation(animation) { bus.sheetOpen = false }
+        }
     }
 
     // MARK: «Размер»: ширина, глубина, высота, над полом, поворот, пропорции
@@ -313,60 +505,107 @@ struct StudioObjectSheet: View {
         let units = prefs.units
         let unit = StudioSizeText.unit(units)
         let studio = studio
-        let keep = keep
+        let keep = prefs.keepProportions
         // Ввод идёт только тому предмету, для которого его начали (выбор мог смениться при открытой клавиатуре).
         let target = studio.selection
+        let name = item.name
         let key = target.map { "\($0.room)-\($0.item)" } ?? ""
+        // Шаг −/+: 1 см (в мм — 1 мм); удержание — по 5 шагов.
+        let step = units == .mm ? 0.001 : 0.01
+        func edit(_ body: @escaping (DesignFurniture) -> Void) {
+            Self.apply(studio, to: target, name: name) {
+                guard let current = studio.selectedItem else { return }
+                body(current)
+            }
+        }
+        func stepped(_ value: Double, _ steps: Int) -> Double { ((value / step).rounded() + Double(steps)) * step }
         return LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 10) {
-            StudioNumberCell(title: "Ширина", unit: unit, value: StudioSizeText.number(item.width, units)) { text in
-                guard studio.selection == target, let m = StudioSizeText.meters(text, units) else { return }
-                studio.setSelectionSize(width: m, depth: nil, height: nil, keepProportions: keep)
-            }
-            StudioNumberCell(title: "Глубина", unit: unit, value: StudioSizeText.number(item.depth, units)) { text in
-                guard studio.selection == target, let m = StudioSizeText.meters(text, units) else { return }
-                studio.setSelectionSize(width: nil, depth: m, height: nil, keepProportions: keep)
-            }
-            StudioNumberCell(title: "Высота", unit: unit, value: StudioSizeText.number(item.estimatedHeight, units)) { text in
-                guard studio.selection == target, let m = StudioSizeText.meters(text, units) else { return }
-                studio.setSelectionSize(width: nil, depth: nil, height: m, keepProportions: keep)
-            }
-            StudioNumberCell(title: "Над полом", unit: unit, value: StudioSizeText.number(item.elevation ?? 0, units)) { text in
-                guard studio.selection == target, let m = StudioSizeText.meters(text, units) else { return }
-                studio.setSelectionElevation(m)
-            }
-            StudioNumberCell(title: "Поворот", unit: "°", value: String(Int(FurnitureEditor.normalized(item.rotation).rounded()) % 360)) { text in
-                guard studio.selection == target, let degrees = StudioSizeText.parse(text) else { return }
-                studio.setSelectionRotation(degrees: degrees)
-            }
+            StudioNumberCell(title: "Ширина", unit: unit, value: units.number(item.width), commit: { text in
+                guard let m = StudioSizeText.meters(text, units) else { return }
+                edit { _ in studio.setSelectionSize(width: m, depth: nil, height: nil, keepProportions: keep) }
+            }, nudge: { steps in
+                edit { current in studio.setSelectionSize(width: stepped(current.width, steps), depth: nil, height: nil, keepProportions: keep) }
+            })
+            StudioNumberCell(title: "Глубина", unit: unit, value: units.number(item.depth), commit: { text in
+                guard let m = StudioSizeText.meters(text, units) else { return }
+                edit { _ in studio.setSelectionSize(width: nil, depth: m, height: nil, keepProportions: keep) }
+            }, nudge: { steps in
+                edit { current in studio.setSelectionSize(width: nil, depth: stepped(current.depth, steps), height: nil, keepProportions: keep) }
+            })
+            StudioNumberCell(title: "Высота", unit: unit, value: units.number(item.estimatedHeight), commit: { text in
+                guard let m = StudioSizeText.meters(text, units) else { return }
+                edit { _ in studio.setSelectionSize(width: nil, depth: nil, height: m, keepProportions: keep) }
+            }, nudge: { steps in
+                edit { current in studio.setSelectionSize(width: nil, depth: nil, height: stepped(current.estimatedHeight, steps), keepProportions: keep) }
+            })
+            StudioNumberCell(title: "Над полом", unit: unit, value: units.number(item.elevation ?? 0), commit: { text in
+                guard let m = StudioSizeText.meters(text, units) else { return }
+                edit { _ in studio.setSelectionElevation(m) }
+            }, nudge: { steps in
+                edit { current in studio.setSelectionElevation(max(0, stepped(current.elevation ?? 0, steps))) }
+            })
+            StudioNumberCell(title: "Поворот", unit: "°", value: String(Int(FurnitureEditor.normalized(item.rotation).rounded()) % 360), commit: { text in
+                guard let degrees = StudioSizeText.parse(text) else { return }
+                edit { _ in studio.setSelectionRotation(degrees: degrees) }
+            }, nudge: { steps in
+                // Поворот — по 15°, удержание — по 75°; ровно на сетке 15°.
+                edit { current in
+                    let turns = (FurnitureEditor.normalized(current.rotation) / 15).rounded() + Double(steps)
+                    studio.setSelectionRotation(degrees: FurnitureEditor.normalized(turns * 15))
+                }
+            })
             keepCell
         }
-        // Другой предмет — новые поля: набранный текст и фокус прежнего не переходят к нему.
+        // Другой предмет — новые поля: набранный текст прежнего уходит прежнему (`apply`), фокус не переходит.
         .id(key)
     }
 
-    /// «Пропорции: Держать» — ширина, глубина и высота меняются вместе.
+    /// Правка тому предмету, для которого её начали. Выбор мог смениться (касание пустого места, другой предмет) —
+    /// тогда он на миг возвращается к этому предмету и сразу восстанавливается: набранное не теряется.
+    /// Предмета на месте уже нет (удалён, другой на его номере) — правка не применяется.
+    @MainActor static func apply(_ studio: ProStudioController, to target: ProStudioController.Selection?, name: String, _ body: () -> Void) {
+        guard let target, studio.rooms.indices.contains(target.room),
+              studio.rooms[target.room].furniture.indices.contains(target.item),
+              studio.rooms[target.room].furniture[target.item].name == name else { return }
+        if studio.selection == target { body(); return }
+        let current = studio.selection
+        studio.selection = target
+        body()
+        studio.selection = current
+    }
+
+    /// «Пропорции: Держать / Свободно» — ширина, глубина и высота меняются вместе или по отдельности.
     private var keepCell: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let keep = prefs.keepProportions
+        let word = keep ? "Держать" : "Свободно"
+        return VStack(alignment: .leading, spacing: 4) {
             Text("Пропорции").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-            Button { Haptics.selection(); keep.toggle() } label: {
+            Button { Haptics.selection(); prefs.keepProportions.toggle() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: keep ? "lock.fill" : "lock.open").font(.system(size: 12, weight: .bold))
-                    Text("Держать").font(.system(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(LocalizedStringKey(word)).font(.system(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
                 }
-                .foregroundStyle(keep ? Theme.accent : Theme.inkSecondary)
-                .frame(maxWidth: .infinity, minHeight: 42)
+                .foregroundStyle(keep ? Theme.accentDeep : Theme.inkSecondary)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(keep ? Theme.accentTint : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(keep ? Theme.accent : Color.clear, lineWidth: 1))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Пропорции"))
+            .accessibilityValue(Text(LocalizedStringKey(word)))
             .accessibilityAddTraits(keep ? .isSelected : [])
         }
     }
+}
 
-    // MARK: «Подобрать товар»
+// MARK: - «Подобрать товар»
 
-    @ViewBuilder private var shopSheet: some View {
+/// Лист товара для выбранного предмета: маркетплейсы, магазины рядом, «встанет ли». Показывает лист предмета или меню.
+struct StudioObjectShopSheet: View {
+    @ObservedObject var studio: ProStudioController
+
+    var body: some View {
         if let s = studio.selection, studio.rooms.indices.contains(s.room), studio.rooms[s.room].furniture.indices.contains(s.item) {
             let room = studio.rooms[s.room]
             let before = room.furniture[s.item]
@@ -396,48 +635,118 @@ struct StudioObjectSheet: View {
     }
 }
 
-// MARK: - Поле листа: подпись, число и единица
+// MARK: - Поле листа: подпись и единица, −, число, +
 
-/// Подпись сверху, число и единица в серой плашке. Новое значение — по «Готово» или когда поле отпустили:
-/// предмет меняется сразу, это один шаг «Отменить». Неверный ввод — поле возвращает прежнее число.
+/// Подпись и единица сверху, ниже — «−  220  +» в серой плашке. Новое число — по «Готово», когда поле отпустили
+/// или когда поле ушло с экрана (закрыли лист, выбрали другое): предмет меняется сразу, это один шаг «Отменить».
+/// −/+ — шаг без клавиатуры (удержание — быстрее); неверный ввод — поле возвращает прежнее число.
 private struct StudioNumberCell: View {
     let title: String
     let unit: String
     let value: String
     let commit: (String) -> Void
+    /// Шагов вперёд (+) или назад (−).
+    let nudge: (Int) -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(LocalizedStringKey(title)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.muted)
-                .lineLimit(1).minimumScaleFactor(0.8)
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
+                Text(LocalizedStringKey(title)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 2)
+                Text(unit).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.faint).fixedSize()
+                    .accessibilityHidden(true)
+            }
+            HStack(spacing: 0) {
+                StudioStepButton(symbol: "minus", label: String(format: "Уменьшить: %@".tr, title.tr)) { steps in step(-steps) }
                 TextField(value, text: $text)
                     .keyboardType(.numbersAndPunctuation)
                     .submitLabel(.done)
                     .autocorrectionDisabled()
+                    .multilineTextAlignment(.center)
                     .focused($focused)
-                    .font(.system(size: 16, weight: .bold)).monospacedDigit()
+                    .font(.system(size: 15, weight: .bold)).monospacedDigit()
                     .foregroundStyle(Theme.ink)
                     .onSubmit { focused = false }
                     .accessibilityLabel(Text(LocalizedStringKey(title)))
-                Text(unit).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted).fixedSize()
+                    .accessibilityValue(Text(value + " " + unit))
+                StudioStepButton(symbol: "plus", label: String(format: "Увеличить: %@".tr, title.tr)) { steps in step(steps) }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 42)
+            .frame(height: 44)
             .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(focused ? Theme.accent : Color.clear, lineWidth: 1.5))
         }
         .onAppear { text = value }
         .onChange(of: value) { _, fresh in if !focused { text = fresh } }
-        .onChange(of: focused) { _, now in
-            guard !now else { return }
-            let typed = text.trimmingCharacters(in: .whitespaces)
-            // Прежнее число сразу; новое придёт из модели, если правка прошла.
-            text = value
-            if !typed.isEmpty, typed != value { commit(typed) }
+        .onChange(of: focused) { _, now in if !now { flush() } }
+        // Лист закрыли или выбрали другое, пока поле было в фокусе: набранное всё равно уходит в модель.
+        .onDisappear { flush() }
+    }
+
+    /// Набранное — в модель (один раз); в поле — прежнее число, новое придёт из модели, если правка прошла.
+    private func flush() {
+        let typed = text.trimmingCharacters(in: .whitespaces)
+        text = value
+        if !typed.isEmpty, typed != value { commit(typed) }
+    }
+
+    /// −/+: сначала набранное (если поле в фокусе), потом шаг от нового числа.
+    private func step(_ steps: Int) {
+        if focused {
+            flush()
+            focused = false
         }
+        nudge(steps)
+    }
+}
+
+/// Кнопка −/+ поля: касание — один шаг, удержание — повтор по 5 шагов, пока палец на кнопке.
+private struct StudioStepButton: View {
+    let symbol: String
+    let label: String
+    let step: @MainActor (Int) -> Void
+    @State private var pressed = false
+    @State private var repeater: Task<Void, Never>?
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Theme.inkSecondary)
+            .frame(width: 36, height: 44)
+            .contentShape(Rectangle())
+            .opacity(pressed ? 0.4 : 1)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in start() }
+                .onEnded { _ in stop() })
+            .onDisappear { stop() }
+            .accessibilityElement()
+            .accessibilityLabel(Text(label))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { step(1) }
+    }
+
+    private func start() {
+        guard !pressed else { return }
+        pressed = true
+        Haptics.selection()
+        step(1)
+        let step = step
+        repeater = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            while !Task.isCancelled {
+                step(5)
+                Haptics.selection()
+                try? await Task.sleep(nanoseconds: 160_000_000)
+            }
+        }
+    }
+
+    private func stop() {
+        pressed = false
+        repeater?.cancel()
+        repeater = nil
     }
 }
 
@@ -492,6 +801,8 @@ private struct StudioObjectLook: View {
                 .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
                 .padding(3)
                 .overlay(Circle().strokeBorder(on ? Theme.accent : Color.clear, lineWidth: 2))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(name.tr))
@@ -513,5 +824,104 @@ private struct StudioObjectLook: View {
         }
         .buttonStyle(.pressScale)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+// MARK: - Тёмное меню комнаты
+
+/// Тёмная капсула над подписью комнаты (второе касание подписи или удержание на комнате): переименовать, отделка,
+/// размеры стен, удалить. Место выбирает хозяин экрана; `close` — убрать меню.
+struct StudioRoomMenu: View {
+    @ObservedObject var studio: ProStudioController
+    let room: Int
+    let close: () -> Void
+    @State private var renaming = false
+    @State private var name = ""
+    @State private var confirmDelete = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(studio: ProStudioController, room: Int, close: @escaping () -> Void) {
+        self.studio = studio
+        self.room = room
+        self.close = close
+    }
+
+    var body: some View {
+        if studio.rooms.indices.contains(room) {
+            let plan = studio.rooms[room].plan
+            HStack(spacing: 2) {
+                item("pencil", "Переименовать") {
+                    name = plan.name.tr
+                    renaming = true
+                }
+                item("paintbrush.fill", "Отделка") { openFinish() }
+                item("ruler", "Размеры") { openWalls() }
+                if studio.rooms.count > 1 {
+                    item("trash", "Удалить", tint: StudioObjectMenu.dangerOnDark) { confirmDelete = true }
+                }
+            }
+            .padding(4)
+            .background(StudioObjectMenu.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: Color.black.opacity(0.28), radius: 14, x: 0, y: 8)
+            .fixedSize()
+            .alert("Переименовать комнату", isPresented: $renaming) {
+                TextField("Название", text: $name)
+                Button("Готово") { rename(from: plan.name) }
+                Button("Отмена", role: .cancel) {}
+            }
+            .confirmationDialog(Text(String(format: "Удалить «%@»?".tr, plan.name.tr)), isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Удалить комнату", role: .destructive) { delete() }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Мебель и отделка комнаты удалятся вместе с ней. Это можно отменить.")
+            }
+        }
+    }
+
+    /// Кнопка капсулы: значок и короткая подпись под ним, не меньше 44 pt.
+    private func item(_ icon: String, _ title: String, tint: Color = .white, _ run: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); run() } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
+                Text(LocalizedStringKey(title)).font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(tint)
+            .frame(minWidth: 64, minHeight: 50)
+            .padding(.horizontal, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.9))
+    }
+
+    private func rename(from old: String) {
+        let fresh = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !fresh.isEmpty, fresh != old, fresh != old.tr else { close(); return }
+        Haptics.success()
+        studio.renameRoom(at: room, to: fresh)
+        close()
+    }
+
+    /// «Отделка»: комната в фокусе, вкладка «Отделка» нижнего листа.
+    private func openFinish() {
+        studio.focus = room
+        studio.openRequest = "sheet-finish"
+        close()
+    }
+
+    /// «Размеры»: план, инструмент «Стены» у этой комнаты — касание стены даёт её длину.
+    private func openWalls() {
+        let animation: Animation? = reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)
+        studio.focus = room
+        withAnimation(animation) {
+            if studio.mode != .plan { studio.mode = .plan }
+            studio.planTool = .walls
+        }
+        close()
+    }
+
+    private func delete() {
+        Haptics.warning()
+        studio.deleteRoom(at: room)
+        close()
     }
 }

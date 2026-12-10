@@ -1,4 +1,5 @@
 import UIKit
+import Combine
 
 // MARK: - Общий конвейер рендера с замком геометрии
 //
@@ -36,6 +37,11 @@ struct LockedRenderRequest {
     /// Запуск функции, к которому относится кадр (`RenderJobState.begin`): его запас перерисовок. nil — последний
     /// начатый запуск этого дома.
     var run: RenderRun? = nil
+    /// Сдвиг зерна дома для этого кадра: перерисовка по просьбе человека («Перерисовать бесплатно») — новый вариант
+    /// того же кадра, а не та же картинка (0 — зерно дома, как у всех кадров).
+    var seedOffset = 0
+    /// Подпись кадра в «Мои файлы» (название проекта); nil — «Визуализация» («Прогулка» у кадров прогулки).
+    var libraryTitle: String? = nil
 
     init(sketch: SketchPasses, recipe: RenderRecipe, facts: String) {
         self.sketch = sketch
@@ -79,7 +85,7 @@ struct LockedRenderResult {
 /// Общее для всех кадров одного дома (ключ облика `lookKey`): закреплённый движок, зерно, якоря манеры и запас повторов.
 /// Только в памяти на время работы приложения: на диск ничего не пишет (удаление объекта не должно оставлять следов).
 /// После перезапуска функция восстанавливает движок и якоря из своих сохранённых кадров (`restore`).
-@MainActor final class RenderJobState {
+@MainActor final class RenderJobState: ObservableObject {
     private static var registry: [String: RenderJobState] = [:]
 
     static func shared(_ lookKey: String) -> RenderJobState {
@@ -96,6 +102,9 @@ struct LockedRenderResult {
     private var anchors: [RenderView: UIImage] = [:]
     /// Последний начатый запуск (кадры без своего `LockedRenderRequest.run` берут перерисовки из него).
     private(set) var run: RenderRun?
+    /// Этап кадра, который рисуется сейчас (рисуем, проверяем геометрию, исправляем; nil — ничего не рисуется):
+    /// подпись на маленькой плашке хода рендера в студии. Кадры, идущие параллельно, пишут сюда по очереди.
+    @Published private(set) var step: RenderStep?
 
     private init(lookKey: String) {
         self.lookKey = lookKey
@@ -147,6 +156,11 @@ struct LockedRenderResult {
     }
 
     func unpin() { engine = nil }
+
+    /// Этап кадра для подписи хода (`step`).
+    func report(_ value: RenderStep?) {
+        if step != value { step = value }
+    }
 
     func keepAnchor(_ image: UIImage, for view: RenderView) {
         if anchors[view] == nil { anchors[view] = image }
@@ -207,6 +221,7 @@ struct LockedRenderResult {
         context.adopt(requestKey: baseKey)
         func step(_ value: RenderStep?) {
             RenderJobs.report(context, value)
+            job.report(value)
             report?(value)
         }
 
@@ -240,7 +255,7 @@ struct LockedRenderResult {
                 recipe.roles = references.map { $0.role } + products.map { _ in RenderRole.product }
                 let key = baseKey.map { "\($0):a\(attempt)" }
                 let engine = useAuto ? nil : job.engine
-                let seed = (job.seed + attempt - 1) % 2_147_483_648
+                let seed = (job.seed + max(0, request.seedOffset) + attempt - 1) % 2_147_483_648
                 let sent = recipe, roles = references, beauty = sketch.beauty, facts = request.facts
                 let rendered: RenderedImage
                 do {
@@ -305,7 +320,7 @@ struct LockedRenderResult {
         let image = finished.image
         if keepsAnchor, let anchor = finished.anchor { job.keepAnchor(anchor, for: request.recipe.view) }
         if let library = request.library {
-            let title = library == .walks ? "Прогулка".tr : "Визуализация".tr
+            let title = request.libraryTitle ?? (library == .walks ? "Прогулка".tr : "Визуализация".tr)
             Task.detached(priority: .utility) { MyFiles.add(image, to: library, title: title) }
         }
         step(.done)

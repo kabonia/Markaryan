@@ -131,6 +131,7 @@ extension DesignFurniture {
         elevation = flexibleDouble(c, .elevation).flatMap { $0 > 0.001 ? $0 : nil }
         photo = (try? c.decode(String.self, forKey: .photo)).flatMap { $0.isEmpty ? nil : $0 }
         product = try? c.decode(FurnitureProduct.self, forKey: .product)
+        mirrored = (try? c.decode(Bool.self, forKey: .mirrored)).flatMap { $0 ? true : nil }
     }
 
     /// Exact model to draw (toilet, sink, shower…) — the AI often gives a generic kind.

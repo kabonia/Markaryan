@@ -87,14 +87,7 @@ enum FurnitureEditor {
         let solid = furniture.filter(\.blocksFloor).map { $0.footprint.grown(by: -0.01) }
         let b = plan.bounds
         let middle = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
-        func fits(_ candidate: DesignFurniture) -> Bool {
-            guard space.isInside(candidate.footprint) else { return false }
-            if candidate.isCeiling || candidate.isFlat { return true }
-            if space.blocksDoor(candidate) { return false }
-            if candidate.isMounted { return true }
-            let core = candidate.footprint.grown(by: -0.01)
-            return !solid.contains { $0.overlaps(core) }
-        }
+        func fits(_ candidate: DesignFurniture) -> Bool { Self.fits(candidate, space: space, solid: solid) }
         func closest(_ candidates: [DesignFurniture]) -> DesignFurniture? {
             candidates.filter(fits).min { PlanPoint(x: $0.x, y: $0.y).distance(to: middle) < PlanPoint(x: $1.x, y: $1.y).distance(to: middle) }
         }
@@ -129,6 +122,52 @@ enum FurnitureEditor {
         var fallback = item
         fallback.x = middle.x; fallback.y = middle.y; fallback.rotation = 0; fallback.wall = nil
         return fallback
+    }
+
+    /// Inside the room, off the door's swing and (for solid things) clear of other solid furniture.
+    private static func fits(_ candidate: DesignFurniture, space: LayoutSpace, solid: [PlanRect]) -> Bool {
+        guard space.isInside(candidate.footprint) else { return false }
+        if candidate.isCeiling || candidate.isFlat { return true }
+        if space.blocksDoor(candidate) { return false }
+        if candidate.isMounted { return true }
+        let core = candidate.footprint.grown(by: -0.01)
+        return !solid.contains { $0.overlaps(core) }
+    }
+
+    /// A copy of `original` right beside it: the same turn, colour, material, height above the floor and mirror,
+    /// 10 cm to one side (along the item first — along the wall for things at a wall — then in front or behind).
+    /// A copy of a thing at a wall stays flush with that wall. Nowhere free beside it — the usual free place.
+    static func placeBeside(_ original: DesignFurniture, plan: FloorPlan, furniture: [DesignFurniture], snap: Bool = true) -> DesignFurniture {
+        let space = LayoutSpace(plan: plan)
+        let solid = furniture.filter(\.blocksFloor).map { $0.footprint.grown(by: -0.01) }
+        let rect = original.footprint
+        let centre = PlanPoint(x: original.x, y: original.y)
+        let gap = 0.10
+        var offsets: [(shift: PlanPoint, across: Bool)] = [(rect.axisX * (original.width + gap), false),
+                                                          (rect.axisX * -(original.width + gap), false)]
+        let atWall = original.wall != nil || (original.isMounted && !original.isCeiling)
+        if !atWall {
+            offsets += [(rect.axisY * (original.depth + gap), true), (rect.axisY * -(original.depth + gap), true)]
+        }
+        for offset in offsets {
+            var copy = original
+            copy.x = centre.x + offset.shift.x; copy.y = centre.y + offset.shift.y
+            if offset.across { copy.wall = nil }
+            if snap, original.wall != nil {
+                let flush = move(copy, to: PlanPoint(x: copy.x, y: copy.y), walls: space.walls)
+                guard flush.wall == original.wall else { continue }
+                copy = flush
+            }
+            if copy.footprint.grown(by: -0.01).overlaps(rect.grown(by: -0.01)) { continue }
+            if fits(copy, space: space, solid: solid) { return copy }
+        }
+        var loose = original
+        loose.wall = nil
+        let placed = placeNew(loose, plan: plan, furniture: furniture)
+        guard placed.wall == nil, !wallModels.contains(original.model) else { return placed }
+        var turned = placed
+        turned.rotation = original.rotation
+        return fits(turned, space: space, solid: solid) ? turned : placed
     }
 }
 

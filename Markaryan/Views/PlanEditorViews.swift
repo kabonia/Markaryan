@@ -2269,19 +2269,22 @@ struct LockedPriceNote: View {
     }
 
     /// Один кадр через общий конвейер (повторы связи, проверка, поправки и запасной точный кадр — внутри).
-    /// `run` — запуск, из запаса которого берутся перерисовки (nil — последний начатый у `job`).
+    /// `run` — запуск, из запаса которого берутся перерисовки (nil — последний начатый у `job`); `report` — этапы кадра
+    /// (рисуем, проверяем, исправляем) для своей подписи хода; `libraryTitle` — подпись в «Мои файлы».
     static func render(_ sketch: SketchPasses, recipe: RenderRecipe, facts: String, products: [MaterialReference] = [],
                        requestKey: String?, library: MyFiles.Section?, useAnchor: Bool, job: RenderJobState, store: AppStore,
-                       outsidePlate: UIImage? = nil, composeOutside: Bool = false, run: RenderRun? = nil) async throws -> LockedRenderResult {
+                       outsidePlate: UIImage? = nil, composeOutside: Bool = false, run: RenderRun? = nil,
+                       libraryTitle: String? = nil, report: ((RenderStep?) -> Void)? = nil) async throws -> LockedRenderResult {
         var request = LockedRenderRequest(sketch: sketch, recipe: recipe, facts: facts)
         request.run = run
         request.products = products
         request.requestKey = requestKey
         request.library = library
+        request.libraryTitle = libraryTitle
         request.useAnchor = useAnchor
         request.outsidePlate = outsidePlate
         request.composeOutside = composeOutside
-        return try await GeometryLockedRender.render(request, job: job, store: store)
+        return try await GeometryLockedRender.render(request, job: job, store: store, report: report)
     }
 
     /// Стиль концепции для рецепта: английское описание из каталога стилей, иначе название как есть.
@@ -2290,10 +2293,11 @@ struct LockedPriceNote: View {
         return DesignStyle.named(name)?.english ?? name
     }
 
-    /// Ближайшая к кадру пропорция, которую понимает рецепт (1:1, 4:3, 3:4, 16:9).
+    /// Ближайшая к кадру пропорция, которую понимает рецепт (1:1, 4:3, 3:4, 16:9, 9:16): кадр 9:16 (вертикальный
+    /// снимок, сторис) ИИ рисует вертикальным 9:16, а не 3:4 с обрезкой краёв.
     static func aspect(of image: UIImage) -> String {
         let ratio = Double(image.size.width / max(1, image.size.height))
-        let options: [(Double, String)] = [(1, "1:1"), (4.0 / 3, "4:3"), (3.0 / 4, "3:4"), (16.0 / 9, "16:9")]
+        let options: [(Double, String)] = [(1, "1:1"), (4.0 / 3, "4:3"), (3.0 / 4, "3:4"), (16.0 / 9, "16:9"), (9.0 / 16, "9:16")]
         return options.min { abs(log($0.0 / ratio)) < abs(log($1.0 / ratio)) }?.1 ?? "4:3"
     }
 

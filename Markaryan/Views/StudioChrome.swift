@@ -112,7 +112,7 @@ enum StudioRailMoney {
     }
 }
 
-/// «Смета» на рельсе: «₽» и короткий итог под ним.
+/// «Смета» на рельсе: знак валюты сметы и короткий итог под ним (зелёным).
 struct StudioRailEstimate: View {
     let total: Double
     var enabled = true
@@ -123,13 +123,16 @@ struct StudioRailEstimate: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 0) {
-                Text(verbatim: "₽").font(.system(size: 17, weight: .bold))
+                // Та же валюта, что во всех суммах сметы (CalculationEngine.money).
+                Text(verbatim: CalculationEngine.currencySymbol).font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(enabled ? Theme.ink : Theme.faint)
+                    .lineLimit(1).minimumScaleFactor(0.6)
                 if !short.isEmpty {
                     Text(short).font(.system(size: 9.5, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(enabled ? Theme.accent : Theme.faint)
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }
             }
-            .foregroundStyle(enabled ? Theme.ink : Theme.faint)
             .frame(width: StudioChromeMetrics.button, height: StudioChromeMetrics.button)
             .contentShape(Rectangle())
         }
@@ -146,6 +149,8 @@ struct StudioRailEstimate: View {
 /// Подпись не меняется; после сохранения на пару секунд на шаре — зелёная галочка.
 struct StudioVoiceCapsule: View {
     var saved = false
+    /// Только шар в круглой кнопке 44 pt (строка рендера: рядом стоит «2D | 3D | Снаружи»).
+    var compact = false
     @ObservedObject private var bus = AssistantBus.shared
     @ObservedObject private var voice = HumanVoice.shared
 
@@ -165,15 +170,17 @@ struct StudioVoiceCapsule: View {
                                 .transition(.scale.combined(with: .opacity))
                         }
                     }
-                Text("Скажите, что сделать")
-                    .foregroundStyle(Theme.inkSecondary)
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                if !compact {
+                    Text("Скажите, что сделать")
+                        .foregroundStyle(Theme.ink)
+                        .font(.system(size: 14.5, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
             }
-            .padding(.leading, 9)
-            .padding(.trailing, 16)
-            .frame(height: StudioChromeMetrics.button)
+            .padding(.leading, compact ? 0 : 9)
+            .padding(.trailing, compact ? 0 : 16)
+            .frame(width: compact ? StudioChromeMetrics.button : nil, height: StudioChromeMetrics.button)
             .glassSurface(in: Capsule(), interactive: true)
             .contentShape(Capsule())
         }
@@ -191,6 +198,69 @@ struct StudioVoiceCapsule: View {
     /// Как касание шара: панель закрыта — слушать (`VoiceAssistantModel.listen()`); слушает — закончить фразу.
     private func listen() {
         VoiceOrbButton.openVoice()
+    }
+}
+
+// MARK: - «2D | 3D | Снаружи» над рендером
+
+/// Белая капсула режимов в строке «Снимок этого вида»: сегменты 36 pt (касание — во всю высоту 44 pt), выбранный —
+/// зелёный. Ширина — сколько осталось в строке.
+struct StudioModeSegment: View {
+    struct Item: Identifiable, Equatable {
+        let id: String
+        /// Русский ключ («2D», «3D», «Снаружи»).
+        let title: String
+    }
+
+    let items: [Item]
+    let selected: String
+    let pick: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var namespace
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items) { item in
+                segment(item)
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(height: StudioChromeMetrics.button)
+        .frame(maxWidth: .infinity)
+        .background {
+            Capsule()
+                .fill(Color.white)
+                .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 3)
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selected)
+    }
+
+    private func segment(_ item: Item) -> some View {
+        let on = item.id == selected
+        return Button {
+            guard !on else { return }
+            Haptics.selection()
+            pick(item.id)
+        } label: {
+            Text(item.title.tr)
+                .font(.system(size: 14, weight: .heavy))
+                .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background {
+                    if on {
+                        Capsule()
+                            .fill(Theme.accent)
+                            .matchedGeometryEffect(id: "mode", in: namespace)
+                    }
+                }
+                .frame(height: StudioChromeMetrics.button)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -237,14 +307,15 @@ struct StudioTabItem: Identifiable, Equatable {
     let icon: String
 }
 
-/// Одна строка вкладок: значок и подпись 11,5 pt. Выбранная — акцентный текст на светлой акцентной подложке.
+/// Одна строка вкладок: значок 21 pt и подпись 11,5 pt — одного размера у всех; длинная («Стены, проёмы»)
+/// переносится на вторую строку, а не мельчает. Выбранная — акцентный текст на светлой акцентной подложке.
 struct StudioTabRow: View {
     let items: [StudioTabItem]
     let selected: String?
     let select: (String) -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(alignment: .top, spacing: 2) {
             ForEach(items) { item in tab(item) }
         }
     }
@@ -254,16 +325,20 @@ struct StudioTabRow: View {
         return Button { Haptics.selection(); select(item.id) } label: {
             VStack(spacing: 3) {
                 Image(systemName: item.icon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(height: 21)
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(height: 24)
                 Text(item.title.tr)
                     .font(.system(size: 11.5, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(on ? Theme.accent : Theme.inkSecondary)
             .padding(.horizontal, 2)
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.top, 6)
+            .padding(.bottom, 5)
+            // Значки на одной линии: подпись в две строки растёт вниз.
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .top)
             .background {
                 if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accentTint) }
             }
@@ -281,8 +356,9 @@ enum StudioSheetDetent: Equatable {
 
 /// Нижняя карточка вкладок. Свёрнута — плавающее стекло (скругление 26, 8 pt от краёв) со строкой вкладок без выбора;
 /// развёрнута — белый лист (скругление 26 сверху) на половину или весь экран: ручка, вкладки, содержимое.
-/// Тянется за ручку и строку вкладок, отпускание — к ближайшей высоте. Ставьте в контейнер, который заходит под
-/// полоску «домой» (`ignoresSafeArea(.container, edges: .bottom)`): отступ снизу лист делает сам.
+/// Свёрнутую карточку тянут вверх — лист растёт из неё прямо под пальцем (вкладки остаются на месте); отпустили — к
+/// ближайшей высоте с учётом скорости. Развёрнутый лист тянется за ручку и строку вкладок. Ставьте в контейнер, который
+/// заходит под полоску «домой» (`ignoresSafeArea(.container, edges: .bottom)`): отступ снизу лист делает сам.
 struct StudioBottomSheet<Content: View>: View {
     let tabs: [StudioTabItem]
     let selected: String?
@@ -292,41 +368,58 @@ struct StudioBottomSheet<Content: View>: View {
     let fullHeight: CGFloat
     /// Полоска «домой» снизу.
     let safeBottom: CGFloat
+    /// Лист растёт под пальцем (телефон). Нет — карточку тянут, и на отпускании хозяин открывает своё (iPad: панель слева).
+    let canPull: Bool
     let select: (String) -> Void
     /// Новая высота (свернуть — `.collapsed`).
     let setDetent: (StudioSheetDetent) -> Void
     /// Высота свёрнутой карточки (для раскладки кнопок над ней).
     let onCardHeight: (CGFloat) -> Void
+    /// Свёрнутую карточку потянули вверх: хозяин готовит вкладку для листа под пальцем (высоту не меняет).
+    let prepare: () -> Void
+    /// Потянули и отпустили, не дотянув: подготовленное убрать.
+    let cancel: () -> Void
     let content: Content
 
     @State private var drag: CGFloat = 0
+    /// Палец тянет свёрнутую карточку: на её месте — лист, растущий под пальцем.
+    @State private var pulling = false
     /// Высота свёрнутой карточки; 0 — ещё не измерена (первое измерение всегда уходит в `onCardHeight`).
     @State private var cardHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(tabs: [StudioTabItem], selected: String?, detent: StudioSheetDetent, halfHeight: CGFloat, fullHeight: CGFloat,
-         safeBottom: CGFloat, select: @escaping (String) -> Void, setDetent: @escaping (StudioSheetDetent) -> Void,
-         onCardHeight: @escaping (CGFloat) -> Void, @ViewBuilder content: () -> Content) {
+         safeBottom: CGFloat, canPull: Bool = true, select: @escaping (String) -> Void, setDetent: @escaping (StudioSheetDetent) -> Void,
+         onCardHeight: @escaping (CGFloat) -> Void, prepare: @escaping () -> Void = {}, cancel: @escaping () -> Void = {},
+         @ViewBuilder content: () -> Content) {
         self.tabs = tabs
         self.selected = selected
         self.detent = detent
         self.halfHeight = halfHeight
         self.fullHeight = fullHeight
         self.safeBottom = safeBottom
+        self.canPull = canPull
         self.select = select
         self.setDetent = setDetent
         self.onCardHeight = onCardHeight
+        self.prepare = prepare
+        self.cancel = cancel
         self.content = content()
     }
 
     var body: some View {
-        if detent == .collapsed {
-            card
-                .transition(.opacity)
-        } else {
-            sheet
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+        ZStack(alignment: .bottom) {
+            if detent == .collapsed && !pulling {
+                card
+                    .transition(.opacity)
+            } else {
+                sheet
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+        // Жест у контейнера, а не у карточки: карточку под пальцем сменяет лист, и жест не обрывается.
+        // У развёрнутого листа — только жесты внутри (ручка и вкладки), прокрутка содержимого свободна.
+        .gesture(pull, including: detent == .collapsed ? .all : .subviews)
     }
 
     private var cardBottom: CGFloat { StudioChromeMetrics.cardBottom(safeBottom: safeBottom) }
@@ -334,14 +427,27 @@ struct StudioBottomSheet<Content: View>: View {
     /// Свёрнутая карточка от нижнего края экрана.
     private var collapsedHeight: CGFloat { cardBottom + cardHeight }
 
-    private var baseHeight: CGFloat { detent == .full ? fullHeight : halfHeight }
+    /// Высота без пальца.
+    private var baseHeight: CGFloat {
+        switch detent {
+        case .collapsed: return collapsedHeight
+        case .half: return halfHeight
+        case .full: return fullHeight
+        }
+    }
 
-    /// Высота листа под пальцем.
+    /// Высота листа под пальцем: от свёрнутой карточки до всего экрана.
     private var liveHeight: CGFloat {
         min(max(fullHeight, collapsedHeight), max(collapsedHeight, baseHeight - drag))
     }
 
     private var animation: Animation? { reduceMotion ? nil : .snappy(duration: 0.32) }
+
+    /// Ближайшая высота к `end` (от нижнего края экрана).
+    private func nearest(_ end: CGFloat) -> StudioSheetDetent {
+        let options: [(StudioSheetDetent, CGFloat)] = [(.collapsed, collapsedHeight), (.half, halfHeight), (.full, fullHeight)]
+        return options.min { abs($0.1 - end) < abs($1.1 - end) }?.0 ?? .half
+    }
 
     // MARK: Свёрнутая карточка
 
@@ -361,8 +467,6 @@ struct StudioBottomSheet<Content: View>: View {
         }
         .glassSurface(in: RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
-        .offset(y: min(0, drag) * 0.15)
-        .gesture(cardDrag)
         .padding(.horizontal, 8)
         .padding(.bottom, cardBottom)
     }
@@ -373,14 +477,35 @@ struct StudioBottomSheet<Content: View>: View {
         onCardHeight(height)
     }
 
-    /// Карточку потянули вверх — лист на половину (резко вверх — на весь экран).
-    private var cardDrag: some Gesture {
+    /// Свёрнутую карточку тянут вверх: лист растёт под пальцем; отпустили — к ближайшей высоте (резко вверх — выше).
+    private var pull: some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
-            .onChanged { value in drag = value.translation.height }
+            .onChanged { value in
+                let dy = value.translation.height
+                if canPull, detent == .collapsed, !pulling, dy < -8 {
+                    // Без анимации: лист встаёт ровно на место карточки и дальше идёт за пальцем.
+                    pulling = true
+                    prepare()
+                }
+                drag = canPull ? dy : 0
+            }
             .onEnded { value in
-                withAnimation(animation) { drag = 0 }
-                guard value.translation.height < -24 else { return }
-                setDetent(value.predictedEndTranslation.height < -(halfHeight + 140) ? .full : .half)
+                let wasPulling = pulling
+                let target: StudioSheetDetent
+                if canPull {
+                    target = nearest(collapsedHeight - value.predictedEndTranslation.height)
+                } else {
+                    target = value.translation.height < -24 ? .half : .collapsed
+                }
+                withAnimation(animation) {
+                    drag = 0
+                    pulling = false
+                }
+                if target != .collapsed {
+                    setDetent(target)
+                } else if wasPulling {
+                    cancel()
+                }
             }
     }
 
@@ -415,9 +540,7 @@ struct StudioBottomSheet<Content: View>: View {
         DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .onChanged { value in drag = value.translation.height }
             .onEnded { value in
-                let end = baseHeight - value.predictedEndTranslation.height
-                let options: [(StudioSheetDetent, CGFloat)] = [(.collapsed, collapsedHeight), (.half, halfHeight), (.full, fullHeight)]
-                let target = options.min { abs($0.1 - end) < abs($1.1 - end) }?.0 ?? .half
+                let target = nearest(baseHeight - value.predictedEndTranslation.height)
                 withAnimation(animation) { drag = 0 }
                 if target != detent { setDetent(target) }
             }
@@ -425,11 +548,11 @@ struct StudioBottomSheet<Content: View>: View {
 
     // MARK: Ручка
 
-    /// Касание ручки: свёрнуто → половина → весь экран → половина.
+    /// Касание ручки: свёрнуто → половина → весь экран → половина. VoiceOver: «Развернуть» и отдельно «Свернуть».
     private var grabber: some View {
         Capsule()
             .fill(Theme.faint.opacity(0.55))
-            .frame(width: 36, height: 5)
+            .frame(width: 40, height: 5)
             .frame(maxWidth: .infinity)
             .padding(.top, 7)
             .padding(.bottom, 3)
@@ -439,6 +562,11 @@ struct StudioBottomSheet<Content: View>: View {
             .accessibilityLabel(Text(LocalizedStringKey(detent == .full ? "Свернуть" : "Развернуть")))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { cycle() }
+            .accessibilityActions {
+                if detent != .collapsed {
+                    Button { setDetent(.collapsed) } label: { Text("Свернуть") }
+                }
+            }
     }
 
     private func cycle() {
@@ -448,6 +576,73 @@ struct StudioBottomSheet<Content: View>: View {
         case .half: setDetent(.full)
         case .full: setDetent(.half)
         }
+    }
+}
+
+// MARK: - Строка состояния слева сверху: «Стены закреплены», «Мебель скрыта · Показать», пример
+
+/// Стеклянная капсула состояния под верхними кнопками: значок, текст и (необязательно) действие акцентом.
+/// Касание всей капсулы — действие.
+struct StudioStatusChip: View {
+    let icon: String
+    let text: String
+    /// Русский ключ действия справа («Показать»); nil — только текст.
+    var action: String? = nil
+    var hint: String? = nil
+    let run: () -> Void
+
+    var body: some View {
+        Button { Haptics.tap(); run() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.accent)
+                Text(text.tr).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                if let action {
+                    Text(verbatim: "·").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+                    Text(action.tr).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent).lineLimit(1)
+                }
+            }
+            .minimumScaleFactor(0.85)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .glassSurface(in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .tapArea(6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(Text(text.tr))
+        .accessibilityHint(hint.map { Text($0.tr) } ?? action.map { Text($0.tr) } ?? Text(verbatim: ""))
+    }
+}
+
+/// Тост с кнопкой отмены: «Удалено: диван · Отменить». Касание текста прячет тост.
+struct StudioUndoToast: View {
+    let text: String
+    let undo: () -> Void
+    let hide: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: hide) {
+                Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                    .lineLimit(2)
+                    .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 9)
+            }
+            .buttonStyle(.plain)
+            Button { Haptics.tap(); undo() } label: {
+                Text("Отменить").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 36)
+                    .background(Theme.accentTint, in: Capsule())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.94))
+            .tapArea(4)
+            .padding(.trailing, 4)
+        }
+        .glassSurface(in: Capsule())
+        .padding(.horizontal, 24)
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
 
