@@ -1914,6 +1914,27 @@ extension WalkthroughStage {
         hop360(to: index)
     }
 
+    /// Готовая точка в направлении `heading`: сначала соседи по графу (переход по глубине), потом любая готовая точка того же
+    /// пространства (та же комната или улица) в секторе ±50° — на улице так можно дойти и до дальних точек вокруг дома.
+    private func pointToward(_ heading: Double) -> Int? {
+        guard let current = current360, let graph = readyGraph else { return nil }
+        if let next = CapturePoints.next(from: current, yaw: heading, graph: graph) { return next }
+        let here = graph.points[current]
+        var best: (index: Int, angle: Double, distance: Double)?
+        for i in shownIndices where i != current {
+            let p = graph.points[i]
+            guard p.exterior == here.exterior, p.exterior || p.room == here.room else { continue }
+            let d = p.point - here.point
+            guard d.length > 0.3 else { continue }
+            let angle = abs(remainder(atan2(d.y, d.x) - heading, 2 * Double.pi))
+            guard angle <= 0.9 else { continue }
+            let score = angle * 3 + d.length * 0.15
+            if let b = best, score >= b.angle * 3 + b.distance * 0.15 { continue }
+            best = (i, angle, d.length)
+        }
+        return best?.index
+    }
+
     /// Джойстик вперёд — к соседней точке по направлению взгляда.
     func hopForward() {
         guard let stage, let current = current360, let graph = readyGraph else { return }
@@ -1957,11 +1978,20 @@ extension WalkthroughStage {
 
     private func step360(_ dt: Double) {
         guard let stage else { return }
-        // Джойстик вперёд — один переход на один толчок.
-        if stick.dy < -0.5 {
-            if !forwardLatch { forwardLatch = true; hopForward() }
-        } else if stick.dy > -0.2 {
-            forwardLatch = false
+        // Джойстик — идти, как в 3D: куда наклонили (относительно взгляда), туда и переход к ближайшей готовой точке;
+        // держите — переходы идут один за другим. В ту сторону точек нет — вид поворачивается к джойстику.
+        let push = hypot(Double(stick.dx), Double(stick.dy))
+        if push > 0.45 {
+            let heading = stage.cameraPose.yaw + atan2(Double(stick.dx), Double(-stick.dy))
+            if hopTask == nil, let target = pointToward(heading) {
+                hop360(to: target)
+            } else if hopTask == nil, abs(stick.dx) > 0.3 {
+                var pose = stage.cameraPose
+                pose.yaw += remainder(heading - pose.yaw, 2 * Double.pi) * min(1, dt * 1.6)
+                stage.orient(pose)
+                poseState.pose.yaw = pose.yaw
+            }
+            return
         }
         guard tour360, hopTask == nil else { return }
         dwell += dt
@@ -2280,6 +2310,8 @@ struct WalkthroughView: View {
     @State private var confirmStreet = false
     /// Цены под кнопками (считаются по файлам на диске — не на каждом кадре прогулки): 360° комнат, улицы, кино.
     @State private var prices: (rooms: String, street: String, cine: String, cineQuestion: String) = ("", "", "", "")
+    /// «Как гулять?» — три способа: что каждый даёт, цена и время.
+    @State private var showWays = false
     /// Для снимков экрана: сразу встать на остановку маршрута («walk-facade», «walk-yard»…).
     static var startStop: WalkStop?
     /// Студия просит открыть сразу кино‑прогулку (команда «.cineTour»): одноразовый флаг.
@@ -2416,22 +2448,22 @@ struct WalkthroughView: View {
                 .environmentObject(store)
         }
         .confirmationDialog(photoTourQuestion, isPresented: $confirmPhotoTour, titleVisibility: .visible) {
-            Button("Снять кино‑прогулку") { cineTask = Task { await makePhotoTour() } }
+            Button("Сделать видеоролик") { cineTask = Task { await makePhotoTour() } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("ИИ нарисует ракурсы комнат в фотокачестве, а iPhone соберёт из них видео с движением камеры. 2–3 минуты, можно свернуть.")
+            Text("Готовое видео пролёта по квартире с дизайном — показать семье, клиенту, выложить в Reels. ИИ рисует ракурсы в фотокачестве, iPhone собирает ролик с движением камеры. Ходить в нём нельзя — это фильм. 2–3 минуты, можно свернуть.")
         }
         .confirmationDialog(live360Question, isPresented: $confirmLive360, titleVisibility: .visible) {
-            Button("Сделать живой рендер 360°") { Task { await makeLive360() } }
+            Button("Сделать фото 360° комнат") { Task { await makeLive360() } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("В каждой комнате ИИ нарисует фотореалистичный вид 360° из точек съёмки строго по вашей 3D‑модели и проверит каждый кадр. Смотрите вокруг из точки и переходите по золотым кольцам — ничего не тянется и не гнётся. Оплата один раз: дальше открывается бесплатно.")
+            Text(String(format: "Фотореалистичная прогулка: в каждой комнате ИИ рисует вид 360° из точек съёмки строго по вашей 3D‑модели. Вы стоите в точке, смотрите вокруг и идёте джойстиком от точки к точке. Займёт около %lld мин (точки рисуются по очереди), можно свернуть. Оплата один раз: потом открывается бесплатно.".tr, max(2, Int((Double(count360(streetOnly: false)) * 1.6).rounded()))))
         }
         .confirmationDialog(streetQuestion, isPresented: $confirmStreet, titleVisibility: .visible) {
-            Button("Отрендерить улицу") { Task { await makeLive360(streetOnly: true) } }
+            Button("Сделать фото 360° улицы") { Task { await makeLive360(streetOnly: true) } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("ИИ нарисует фасад, террасу и двор в фотокачестве строго по 3D‑модели из точек вокруг дома, а вид за окнами комнат станет таким же. Оплата один раз: дальше открывается бесплатно.")
+            Text(String(format: "ИИ нарисует фасад, террасу и двор в фотокачестве из точек вокруг дома, а вид за окнами комнат станет таким же. Ходите джойстиком от точки к точке вокруг дома. Займёт около %lld мин, можно свернуть. Оплата один раз.".tr, max(2, Int((Double(count360(streetOnly: true)) * 1.6).rounded()))))
         }
     }
 
@@ -2763,7 +2795,7 @@ struct WalkthroughView: View {
     /// Нижняя строка: подсказка 360°, быстрые переходы дома, окна квартиры или подсказка управления.
     @ViewBuilder private var bottomBar: some View {
         if model.in360 {
-            Text("Тяните по экрану — осмотреться. Золотые кольца на полу и джойстик вперёд — перейти к следующей точке.")
+            Text("Фото 360°: тяните по экрану — осмотреться. Джойстик — идти от точки к точке (держите — идёте дальше), золотые кольца — куда можно перейти.")
                 .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -2785,6 +2817,12 @@ struct WalkthroughView: View {
     /// Справа внизу: как показывать (сейчас / дизайн, день / вечер, 3D / рендер), рендер одной кнопкой и «Снять».
     private var viewControls: some View {
         VStack(alignment: .trailing, spacing: 9) {
+            pill("Как гулять?", icon: "questionmark.circle") { refreshPrices(); showWays = true }
+                .sheet(isPresented: $showWays) {
+                    WalkWaysSheet(rooms: prices.rooms, street: model.site != nil ? prices.street : nil, video: prices.cine,
+                                  roomMinutes: max(2, Int((Double(count360(streetOnly: false)) * 1.6).rounded())))
+                        .presentationDetents([.medium, .large])
+                }
             // Переключатели показывают оба варианта и выбранный — не надо гадать, это состояние или действие.
             if model.stage?.hasDesign == true, !model.outside, !model.in360 {
                 segmented("Сейчас", "С дизайном", icons: ("cube", "sparkles"), right: model.after) { model.after = $0 }
@@ -2794,13 +2832,13 @@ struct WalkthroughView: View {
                 segmented("День", "Вечер", icons: ("sun.max.fill", "moon.stars.fill"), right: model.evening) { value in withAnimation { model.evening = value } }
             }
             if model.has360 {
-                segmented("3D", "Рендер 360°", icons: ("cube", "sparkles"), right: model.in360) { value in withAnimation { model.set360(value) } }
+                segmented("3D‑модель", "Фото 360°", icons: ("cube", "sparkles"), right: model.in360) { value in withAnimation { model.set360(value) } }
             }
             // Рендер — там, где стоим: в доме — комнаты, на улице — кольцо точек вокруг дома.
             if model.outside, model.site != nil, !model.street360Done {
-                renderButton("Рендер улицы 360°", price: streetPrice, busy: running360ID != nil) { refreshPrices(); confirmStreet = true }
+                renderButton("Фото 360° улицы", price: streetPrice, busy: running360ID != nil) { refreshPrices(); confirmStreet = true }
             } else if !model.outside, !model.rooms360Done, !model.legacy360 {
-                renderButton("Живой рендер 360°", price: live360Price, busy: running360ID != nil) { refreshPrices(); confirmLive360 = true }
+                renderButton("Фото 360° комнат", price: live360Price, busy: running360ID != nil) { refreshPrices(); confirmLive360 = true }
             }
             HStack(spacing: 8) {
                 let running = model.touring || model.tour360
@@ -2829,8 +2867,8 @@ struct WalkthroughView: View {
     /// «Снять»: кино‑прогулка, фото и видео этого вида — в одном меню, чтобы не спорили с кнопкой рендера.
     private var shootMenu: some View {
         Menu {
-            Section("Кино из рендеров") {
-                Button { openCine() } label: { Label("Кино‑прогулка".tr + " · " + photoTourPrice, systemImage: "film.stack") }
+            Section("Видеоролик — для показа и соцсетей") {
+                Button { openCine() } label: { Label("Видеоролик прогулки".tr + " · " + photoTourPrice, systemImage: "film.stack") }
                     .disabled(cineStatus != nil || cine.running || runningCineID != nil)
             }
             Section("Фото этого вида") {
@@ -2935,7 +2973,13 @@ struct WalkthroughView: View {
         Live360Store.saveGraph(graph, key: key)
         let missing = missing360(streetOnly: streetOnly)
         let total = (missing.plate ? 1 : 0) + missing.ring.count + missing.rooms.count
-        guard total > 0 else { await model.load360(); refreshPrices(); return }
+        guard total > 0 else {
+            // Всё уже нарисовано — не молчим: открываем готовое фото 360°.
+            await model.load360(); refreshPrices()
+            note = "Фото 360° здесь уже готово — открываю. Переключатель «3D‑модель / Фото 360°» справа.".tr
+            if model.has360, !model.in360 { model.set360(true) }
+            return
+        }
         RenderJobs.clear(key)
         let liveID = live360IDs[streetOnly ? 1 : 0]
         live360TaskID = liveID
@@ -3477,5 +3521,48 @@ struct WalkthroughHeroCard: View {
     private func chip(_ text: String) -> some View {
         Text(text.tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
             .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentTint, in: Capsule())
+    }
+}
+
+
+/// «Как гулять?»: три способа — что каждый даёт, как ходить, сколько стоит и сколько ждать.
+struct WalkWaysSheet: View {
+    let rooms: String
+    let street: String?
+    let video: String
+    let roomMinutes: Int
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    way("cube", "3D‑модель", "Бесплатно · сразу",
+                        "Ваша квартира в 3D с дизайном. Ходите джойстиком куда угодно, тяните по экрану — смотрите вокруг. Вид — как в игре, не фото.")
+                    way("sparkles", "Фото 360°", rooms + (street.map { "\n" + "Улица: ".tr + $0 } ?? ""),
+                        String(format: "Фотореалистичный вид в точках съёмки: ИИ рисует каждую комнату (и улицу) по вашей 3D‑модели. Стоите в точке, смотрите вокруг, джойстиком идёте от точки к точке; держите джойстик — идёте дальше. Около %lld мин, один раз — потом бесплатно. Переключатель «3D‑модель / Фото 360°» справа.".tr, roomMinutes))
+                    way("film.stack", "Видеоролик прогулки", video,
+                        "Готовое видео пролёта по квартире с дизайном — показать семье или клиенту, выложить в Reels. Это фильм: ходить в нём нельзя. 2–3 минуты. В меню «Снять».")
+                }
+                .padding(18)
+            }
+            .navigationTitle("Как гулять")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Понятно") { dismiss() } } }
+        }
+    }
+
+    private func way(_ icon: String, _ title: String, _ price: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 30)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title.tr).font(.headline)
+                if !price.isEmpty { Text(price).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
+                Text(text.tr).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

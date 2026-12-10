@@ -212771,6 +212771,466 @@
           }
         }
       }
+    },
+    "Сделать видеоролик": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make the video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear el vídeo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作视频"
+          }
+        }
+      }
+    },
+    "Готовое видео пролёта по квартире с дизайном — показать семье, клиенту, выложить в Reels. ИИ рисует ракурсы в фотокачестве, iPhone собирает ролик с движением камеры. Ходить в нём нельзя — это фильм. 2–3 минуты, можно свернуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ready fly-through video of the designed flat — to show family or a client, post to Reels. AI draws photoreal views, the iPhone assembles a clip with camera motion. You cannot walk in it — it is a film. 2–3 minutes, you can minimise."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo listo del recorrido por el piso con el diseño, para la familia, un cliente o Reels. La IA dibuja vistas fotorrealistas y el iPhone monta el clip con movimiento de cámara. No se puede caminar: es una película. 2–3 minutos, puede minimizar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带设计的公寓漫游成片——给家人、客户看或发 Reels。AI 绘制照片级视角，iPhone 合成带镜头运动的视频。不能在其中行走——这是影片。2–3 分钟，可最小化。"
+          }
+        }
+      }
+    },
+    "Сделать фото 360° комнат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make 360° photos of rooms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear fotos 360° de las habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作房间 360° 照片"
+          }
+        }
+      }
+    },
+    "Фотореалистичная прогулка: в каждой комнате ИИ рисует вид 360° из точек съёмки строго по вашей 3D‑модели. Вы стоите в точке, смотрите вокруг и идёте джойстиком от точки к точке. Займёт около %lld мин (точки рисуются по очереди), можно свернуть. Оплата один раз: потом открывается бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A photoreal walk: in every room AI draws a 360° view from capture points exactly over your 3D model. You stand at a point, look around and walk with the joystick from point to point. Takes about %lld min (points are drawn one by one), you can minimise. Paid once: afterwards it opens for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo fotorrealista: en cada habitación la IA dibuja una vista 360° desde puntos de captura según su modelo 3D. Está en un punto, mira alrededor y camina con el joystick de punto en punto. Unos %lld min (los puntos se dibujan uno tras otro), puede minimizar. Se paga una vez: después se abre gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级漫游：AI 严格按您的 3D 模型在每个房间的拍摄点绘制 360° 视图。站在点上环顾，用摇杆在点之间移动。约 %lld 分钟（逐点绘制），可最小化。一次付费，之后免费打开。"
+          }
+        }
+      }
+    },
+    "Сделать фото 360° улицы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make 360° photos of the street"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear fotos 360° de la calle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作街景 360° 照片"
+          }
+        }
+      }
+    },
+    "ИИ нарисует фасад, террасу и двор в фотокачестве из точек вокруг дома, а вид за окнами комнат станет таким же. Ходите джойстиком от точки к точке вокруг дома. Займёт около %lld мин, можно свернуть. Оплата один раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will draw the facade, terrace and yard in photo quality from points around the house, and the view from the windows will match. Walk around the house with the joystick from point to point. Takes about %lld min, you can minimise. Paid once."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibujará la fachada, la terraza y el patio con calidad de foto desde puntos alrededor de la casa, y la vista desde las ventanas será igual. Camine alrededor con el joystick de punto en punto. Unos %lld min, puede minimizar. Se paga una vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会从房屋周围的点以照片质量绘制外立面、露台和院子，窗外景色也随之一致。用摇杆绕房屋在点之间移动。约 %lld 分钟，可最小化。一次付费。"
+          }
+        }
+      }
+    },
+    "Фото 360°: тяните по экрану — осмотреться. Джойстик — идти от точки к точке (держите — идёте дальше), золотые кольца — куда можно перейти.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° photo: drag the screen to look around. Joystick — walk from point to point (hold it to keep going); gold rings show where you can go."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 360°: arrastre la pantalla para mirar. Joystick: caminar de punto en punto (manténgalo para seguir); los anillos dorados indican adónde ir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片：拖动屏幕环顾。摇杆——在点之间行走（按住持续前进），金色圆环表示可去的位置。"
+          }
+        }
+      }
+    },
+    "Как гулять?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to walk?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cómo pasear?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何漫游？"
+          }
+        }
+      }
+    },
+    "Фото 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片"
+          }
+        }
+      }
+    },
+    "Фото 360° улицы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° street photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 360° de la calle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "街景 360° 照片"
+          }
+        }
+      }
+    },
+    "Фото 360° комнат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° room photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos 360° de habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间 360° 照片"
+          }
+        }
+      }
+    },
+    "Видеоролик — для показа и соцсетей": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video — to show and share"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo: para mostrar y redes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频——用于展示和社交"
+          }
+        }
+      }
+    },
+    "Видеоролик прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo del paseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频"
+          }
+        }
+      }
+    },
+    "Фото 360° здесь уже готово — открываю. Переключатель «3D‑модель / Фото 360°» справа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° photo here is already ready — opening it. The “3D model / 360° photo” switch is on the right."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto 360° ya está lista, la abro. El interruptor «Modelo 3D / Foto 360°» está a la derecha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里的 360° 照片已就绪——正在打开。右侧有“3D 模型 / 360° 照片”切换。"
+          }
+        }
+      }
+    },
+    "Бесплатно · сразу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free · instant"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis · al instante"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费 · 即刻"
+          }
+        }
+      }
+    },
+    "Ваша квартира в 3D с дизайном. Ходите джойстиком куда угодно, тяните по экрану — смотрите вокруг. Вид — как в игре, не фото.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your flat in 3D with the design. Walk anywhere with the joystick, drag the screen to look around. It looks like a game, not a photo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su piso en 3D con el diseño. Camine adonde quiera con el joystick, arrastre la pantalla para mirar. Parece un juego, no una foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带设计的 3D 公寓。用摇杆随意行走，拖动屏幕环顾。画面像游戏，不是照片。"
+          }
+        }
+      }
+    },
+    "Улица: ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Street: "
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calle: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "街景："
+          }
+        }
+      }
+    },
+    "Фотореалистичный вид в точках съёмки: ИИ рисует каждую комнату (и улицу) по вашей 3D‑модели. Стоите в точке, смотрите вокруг, джойстиком идёте от точки к точке; держите джойстик — идёте дальше. Около %lld мин, один раз — потом бесплатно. Переключатель «3D‑модель / Фото 360°» справа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A photoreal view at capture points: AI draws every room (and the street) over your 3D model. Stand at a point, look around, walk with the joystick from point to point; hold it to keep going. About %lld min, once — then free. The “3D model / 360° photo” switch is on the right."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista fotorrealista en puntos de captura: la IA dibuja cada habitación (y la calle) según su modelo 3D. Está en un punto, mira alrededor y camina con el joystick de punto en punto; manténgalo para seguir. Unos %lld min, una vez; luego gratis. El interruptor «Modelo 3D / Foto 360°» está a la derecha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄点的照片级视图：AI 按您的 3D 模型绘制每个房间（及街景）。站在点上环顾，用摇杆在点之间行走；按住持续前进。约 %lld 分钟，一次付费，之后免费。右侧有“3D 模型 / 360° 照片”切换。"
+          }
+        }
+      }
+    },
+    "Готовое видео пролёта по квартире с дизайном — показать семье или клиенту, выложить в Reels. Это фильм: ходить в нём нельзя. 2–3 минуты. В меню «Снять».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ready fly-through video of the designed flat — to show family or a client, post to Reels. It is a film: you cannot walk in it. 2–3 minutes. In the “Capture” menu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo listo del recorrido con el diseño, para la familia, un cliente o Reels. Es una película: no se puede caminar. 2–3 minutos. En el menú «Capturar»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带设计的公寓漫游成片——给家人、客户看或发 Reels。这是影片，不能行走。2–3 分钟。在“拍摄”菜单中。"
+          }
+        }
+      }
+    },
+    "Как гулять": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo pasear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何漫游"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
