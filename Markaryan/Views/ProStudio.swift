@@ -1938,7 +1938,18 @@ extension ProStudioView {
     }
 
     /// Все листы, вопросы и выбор файлов — на прозрачной подложке, чтобы тело студии оставалось простым.
+    /// Разбито на короткие цепочки: одна длинная цепочка модификаторов не успевает проверяться компилятором.
     private var sheetHost: some View {
+        Color.clear
+            .background(panelSheetHost)
+            .background(screenSheetHost)
+            .background(questionHost)
+            .background(photoHost)
+            .background(furnitureShopHost)
+    }
+
+    /// Лист панели (смета, «О проекте»), оплата, дизайн, настройки вида.
+    private var panelSheetHost: some View {
         Color.clear
             .sheet(item: panelSheet) { panel in
                 panelContent(panel, closable: true)
@@ -1957,18 +1968,33 @@ extension ProStudioView {
             })
             .background(Color.clear.sheet(item: $designTarget) { target in designSheet(target) })
             .background(Color.clear.sheet(isPresented: $settingsOpen) { StudioSettingsSheet(studio: studio) })
-            .background(Color.clear.sheet(item: Binding(get: { editOpenings.map { OpeningsTarget(id: $0) } }, set: { editOpenings = $0?.id })) { target in
+    }
+
+    /// Окна и проёмы плана — отдельным экраном.
+    private var openingsSheet: Binding<OpeningsTarget?> {
+        Binding(get: { editOpenings.map { OpeningsTarget(id: $0) } }, set: { editOpenings = $0?.id })
+    }
+
+    /// Экраны поверх студии: окна и проёмы, прогулка, «Поделиться», цены рынка.
+    private var screenSheetHost: some View {
+        Color.clear
+            .sheet(item: openingsSheet) { target in
                 NavigationStack { PlanEditorView(planID: target.id) }
                     .onDisappear { if let plan = store.floorPlans.first(where: { $0.id == target.id }) { studio.reload(plan) } }
-            })
+            }
             .background(Color.clear.fullScreenCover(item: $walk) { target in walkView(target) })
             .background(Color.clear.sheet(item: $share) { item in ActivityShareSheet(items: item.items).presentationDetents([.medium, .large]) })
             .background(Color.clear.sheet(item: $market) { target in NavigationStack { MarketEstimateView(plan: target.plan, proposal: target.proposal) } })
-            .background(Color.clear.alert("Переименовать", isPresented: $renaming) {
+    }
+
+    /// Вопросы: переименовать, выйти из примера, поделиться, рендер голосом.
+    private var questionHost: some View {
+        Color.clear
+            .alert("Переименовать", isPresented: $renaming) {
                 TextField("Название", text: $renameText)
                 Button("Готово") { studio.renameProject(renameText) }
                 Button("Отмена", role: .cancel) {}
-            })
+            }
             .background(Color.clear.confirmationDialog("Выйти без сохранения?", isPresented: $leaveAsk, titleVisibility: .visible) {
                 Button("Выйти", role: .destructive) { dismiss() }
                 Button("Остаться", role: .cancel) {}
@@ -1989,8 +2015,6 @@ extension ProStudioView {
             } message: {
                 Text(renderAskMessage)
             })
-            .background(photoHost)
-            .background(furnitureShopHost)
     }
 
     /// По фото и из файла.
