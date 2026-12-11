@@ -174,7 +174,8 @@ export function review(installId, id, body, now = Date.now()) {
   // Один заказчик — одна приёмка этого подрядчика в рейтинге (раньше рейтинг накручивался своими тендерами).
   const by = crypto.createHash('sha256').update(`tender-owner:${installId}`).digest('hex').slice(0, 16);
   c.reviews = c.reviews.filter((r) => r.tender !== t.id && r.by !== by);
-  c.reviews.push({ tender: t.id, by, city: t.city, checks, ok, defects, counted, at: new Date(now).toISOString() });
+  // publish — заказчик отметил согласие на показ приёмки на открытой странице подрядчика (/c/…); без него — только в рейтинг.
+  c.reviews.push({ tender: t.id, by, city: t.city, checks, ok, defects, counted, publish: body?.publish === true, at: new Date(now).toISOString() });
   saveContractors(all);
   return { rating: rating(bid.contractorId), contractorUrl: `${base()}/c/${bid.contractorId}` };
 }
@@ -364,7 +365,9 @@ export function errorPage(message) {
 export function contractorPage(cid) {
   if (!/^[A-Za-z0-9_-]{12}$/.test(String(cid))) throw new ApiError(404, 'Не найдено.');
   const c = contractors()[cid];
-  const r = rating(cid);
+  // На открытой странице — только приёмки с согласием заказчика на публикацию (publish).
+  const shown = (c?.reviews || []).filter((x) => x.publish === true);
+  const r = ratingOf({ reviews: shown });
   if (!c || (!r && !c.listed)) throw new ApiError(404, 'У подрядчика ещё нет приёмок.');
   const share = r?.share == null ? '—' : `${Math.round(r.share * 100)} %`;
   const listed = c.listed ? `<div class="card muted">В каталоге «Проверено замерами» с ${esc(String(c.listed.at || '').slice(0, 10))}${c.listed.city ? ` · ${esc(c.listed.city)}` : ''}. </div>
@@ -373,6 +376,6 @@ export function contractorPage(cid) {
 <body><header><small>РЕЙТИНГ ПО ЗАМЕРАМ</small><h1>${esc(c.name)}</h1><div>${esc(c.company || '')}</div></header><main>
 <div class="card"><div class="total">${share} проверок в норме</div><p class="muted">${r ? `${r.checks} проверок на ${r.objects} объектах · замечаний ${r.defects}` : 'Приёмок пока нет'}. Проверки — лидаром iPhone по нормам СП 71.13330 при приёмке работ заказчиком, не отзывы.</p></div>
 ${listed}
-${(c.reviews || []).slice(-10).reverse().map((x) => `<div class="card row"><div class="name">${esc(x.city || 'Объект')} · ${esc(x.at.slice(0, 10))}</div><div>${x.ok} из ${x.checks} в норме</div></div>`).join('')}
+${shown.slice(-10).reverse().map((x) => `<div class="card row"><div class="name">${esc(x.city || 'Объект')} · ${esc(x.at.slice(0, 10))}</div><div>${x.ok} из ${x.checks} в норме</div></div>`).join('')}
 <p class="muted">Подготовлено в приложении СметаПро.</p></main></body></html>`;
 }

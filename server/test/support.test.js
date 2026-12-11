@@ -147,8 +147,11 @@ test('тендер: смета → предложения подрядчиков
   await assert.rejects(() => t.bid(made.id, form({ name: 'В', phone: '+79180005566', p0: '1', p1: '1' }), '1.1.1.4'), (e) => e.status === 409);
   // Приёмка — не раньше чем через TENDER_REVIEW_DAYS (7) дней после выбора подрядчика.
   assert.throws(() => t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1 }), (e) => e.status === 409);
-  const r = t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1 }, Date.now() + 8 * 86_400_000);
+  // Без согласия заказчика (publish) приёмка — в рейтинг, но не на открытую страницу подрядчика.
+  let r = t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1 }, Date.now() + 8 * 86_400_000);
   assert.equal(r.rating.checks, 12); assert.equal(r.rating.ok, 11);
+  assert.throws(() => t.contractorPage(winner.contractorId), (e) => e.status === 404);
+  r = t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1, publish: true }, Date.now() + 8 * 86_400_000);
   assert.match(t.contractorPage(winner.contractorId), /92 % проверок в норме/);
   assert.equal(t.list(OWNER).tenders.length, 1);
   assert.equal(t.get(OWNER, made.id).bids.find((b) => b.id === winner.id).rating.objects, 1);
