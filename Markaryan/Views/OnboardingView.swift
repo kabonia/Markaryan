@@ -448,7 +448,7 @@ struct OnboardingView: View {
                     GlassChip(preset, selected: objectName == preset.tr) { objectName = preset.tr }
                 }
             }
-            Text("Можно пропустить — объект создадите позже. Объект хранится на вашем iPhone, а ИИ получает данные только с вашего согласия и только для функций, которые вы запускаете.").font(.caption2).foregroundStyle(Theme.muted)
+            Text("Можно пропустить — объект создадите позже. Объект хранится на вашем iPhone. Фото, документы и ваши запросы ИИ получает только с вашего согласия и только для функций, которые вы запускаете. Без согласия — только для рыночных цен обычной сметы: названия и количество работ и материалов и город.").font(.caption2).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)

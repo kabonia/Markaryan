@@ -14297,25 +14297,25 @@
         }
       }
     },
-    "Вместе с запросом могут уйти последние реплики разговора и данные объекта или сметы, с которыми вы работаете, а от голосового помощника — ещё описание открытого экрана и то, что он о вас запомнил. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.": {
+    "Вместе с запросом могут уйти последние реплики разговора и данные объекта или сметы, с которыми вы работаете, а от голосового помощника — ещё описание открытого экрана, краткая сводка ваших объектов и то, что он о вас запомнил. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Along with the request, we may send the last turns of the conversation and data from the project or estimate you are working on; the voice assistant also sends a description of the open screen and what it remembers about you. This may include personal data — yours or other people’s. We send it only to fulfil your request."
+            "value": "Along with the request, we may send the last turns of the conversation and data from the project or estimate you are working on; the voice assistant also sends a description of the open screen, a short summary of your projects and what it remembers about you. This may include personal data — yours or other people’s. We send it only to fulfil your request."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Junto con la solicitud pueden enviarse los últimos turnos de la conversación y los datos del proyecto o presupuesto con el que trabajas; el asistente de voz envía además una descripción de la pantalla abierta y lo que recuerda de ti. Pueden incluir datos personales, tuyos o de otras personas. Solo los enviamos para completar tu solicitud."
+            "value": "Junto con la solicitud pueden enviarse los últimos turnos de la conversación y los datos del proyecto o presupuesto con el que trabajas; el asistente de voz envía además una descripción de la pantalla abierta, un breve resumen de tus proyectos y lo que recuerda de ti. Pueden incluir datos personales, tuyos o de otras personas. Solo los enviamos para completar tu solicitud."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "随请求一起发送的还可能有最近几轮对话，以及你正在处理的项目或预算的数据；语音助手还会发送当前屏幕的描述和它记住的关于你的信息。其中可能包含个人数据——你的或他人的。我们仅为完成你的请求而发送这些数据。"
+            "value": "随请求一起发送的还可能有最近几轮对话，以及你正在处理的项目或预算的数据；语音助手还会发送当前屏幕的描述、你的项目简要概况以及它记住的关于你的信息。其中可能包含个人数据——你的或他人的。我们仅为完成你的请求而发送这些数据。"
           }
         }
       }
@@ -43529,25 +43529,25 @@
         }
       }
     },
-    "Можно пропустить — объект создадите позже. Объект хранится на вашем iPhone, а ИИ получает данные только с вашего согласия и только для функций, которые вы запускаете.": {
+    "Можно пропустить — объект создадите позже. Объект хранится на вашем iPhone. Фото, документы и ваши запросы ИИ получает только с вашего согласия и только для функций, которые вы запускаете. Без согласия — только для рыночных цен обычной сметы: названия и количество работ и материалов и город.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can skip this and create a project later. The project is stored on your iPhone, and AI receives data only with your consent and only for the features you use."
+            "value": "You can skip this and create a project later. The project is stored on your iPhone. AI receives photos, documents and your requests only with your consent and only for the features you start. Without consent, it receives only what market prices for a regular estimate need: the names and quantities of works and materials and the city."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes omitirlo y crear el proyecto después. El proyecto se guarda en tu iPhone, y la IA solo recibe datos con tu consentimiento y solo para las funciones que usas."
+            "value": "Puedes omitirlo y crear el proyecto después. El proyecto se guarda en tu iPhone. La IA recibe las fotos, los documentos y tus solicitudes solo con tu consentimiento y solo para las funciones que inicias. Sin consentimiento, solo recibe lo que necesitan los precios de mercado de un presupuesto normal: los nombres y cantidades de trabajos y materiales y la ciudad."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可以跳过，稍后再创建项目。项目保存在您的 iPhone 上，AI 只有在您同意后、且仅为您使用的功能才会收到数据。"
+            "value": "可以跳过，稍后再创建项目。项目保存在您的 iPhone 上。只有在您同意后，AI 才会收到照片、文档和您的请求，而且只用于您启动的功能。未经同意，AI 只会收到查询普通预算市场价格所需的工程和材料名称、数量以及城市。"
           }
         }
       }
@@ -71634,25 +71634,25 @@
         }
       }
     },
-    "Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone (и в его резервной копии iCloud, если она включена); наш сервер её не сохраняет.": {
+    "Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, этаж, стадия, бюджет и траты, задачи, этапы, планы и комнаты — без адреса объекта и контактов) и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone; наш сервер её не сохраняет.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speech is recognized by Apple’s speech service: when you are online, audio may be sent to Apple’s servers; offline, the iPhone recognizes it itself. Our server sends the text of the phrase, the last few turns, a description of the open screen and what the assistant remembers about you to third-party AI services — OpenRouter (Anthropic, Google, OpenAI), GigaChat or YandexGPT — only to answer. The assistant’s voice is synthesized: ElevenLabs, Microsoft or Yandex SpeechKit read out the answer text. What it remembers about you is stored on this iPhone (and in its iCloud backup, if that is on); our server does not keep it."
+            "value": "Speech is recognized by Apple’s speech service: when you are online, audio may be sent to Apple’s servers; offline, the iPhone recognizes it itself. Our server sends the text of the phrase, the last few turns, a description of the open screen, a short summary of your projects (names, city, area, floor, stage, budget and spending, tasks, stages, plans and rooms — without the project address or contacts) and what the assistant remembers about you to third-party AI services — OpenRouter (Anthropic, Google, OpenAI), GigaChat or YandexGPT — only to answer. The assistant’s voice is synthesized: ElevenLabs, Microsoft or Yandex SpeechKit read out the answer text. What it remembers about you is stored on this iPhone; our server does not keep it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El reconocimiento de voz lo hace el servicio de Apple: con conexión, el audio puede enviarse a los servidores de Apple; sin conexión, lo reconoce el propio iPhone. Nuestro servidor envía el texto de la frase, los últimos turnos, una descripción de la pantalla abierta y lo que el asistente recuerda de ti a servicios de IA de terceros (OpenRouter con Anthropic, Google y OpenAI, GigaChat o YandexGPT) solo para responder. La voz del asistente es síntesis de voz: ElevenLabs, Microsoft o Yandex SpeechKit leen el texto de la respuesta. Lo que recuerda de ti se guarda en este iPhone (y en su copia de seguridad de iCloud, si está activada); nuestro servidor no lo guarda."
+            "value": "El reconocimiento de voz lo hace el servicio de Apple: con conexión, el audio puede enviarse a los servidores de Apple; sin conexión, lo reconoce el propio iPhone. Nuestro servidor envía el texto de la frase, los últimos turnos, una descripción de la pantalla abierta, un breve resumen de tus proyectos (nombres, ciudad, superficie, planta, fase, presupuesto y gastos, tareas, etapas, planos y estancias, sin la dirección de la obra ni contactos) y lo que el asistente recuerda de ti a servicios de IA de terceros (OpenRouter con Anthropic, Google y OpenAI, GigaChat o YandexGPT) solo para responder. La voz del asistente es síntesis de voz: ElevenLabs, Microsoft o Yandex SpeechKit leen el texto de la respuesta. Lo que recuerda de ti se guarda en este iPhone; nuestro servidor no lo guarda."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "语音由 Apple 的语音识别服务识别：联网时，音频可能会发送到 Apple 的服务器；未联网时由 iPhone 本机识别。我们的服务器会把这句话的文字、最近几轮对话、当前屏幕的描述以及助手记住的关于你的信息发送给第三方 AI 服务——OpenRouter（Anthropic、Google、OpenAI）、GigaChat 或 YandexGPT——仅用于回答。助手的声音是语音合成：回答文字由 ElevenLabs、Microsoft 或 Yandex SpeechKit 朗读。助手记住的关于你的信息保存在这部 iPhone 上（如果开启了 iCloud 备份，也会包含在备份中）；我们的服务器不会保存。"
+            "value": "语音由 Apple 的语音识别服务识别：联网时，音频可能会发送到 Apple 的服务器；未联网时由 iPhone 本机识别。我们的服务器会把这句话的文字、最近几轮对话、当前屏幕的描述、你的项目简要概况（名称、城市、面积、楼层、阶段、预算和支出、任务、工序、平面图和房间；不含项目地址和联系方式）以及助手记住的关于你的信息发送给第三方 AI 服务——OpenRouter（Anthropic、Google、OpenAI）、GigaChat 或 YandexGPT——仅用于回答。助手的声音是语音合成：回答文字由 ElevenLabs、Microsoft 或 Yandex SpeechKit 朗读。助手记住的关于你的信息保存在这部 iPhone 上；我们的服务器不会保存。"
           }
         }
       }
@@ -89955,25 +89955,25 @@
         }
       }
     },
-    "Фото помещений и дома, кадры сканов, планы, документы (сметы, договоры, акты), текст вопросов и голосовых команд с последними репликами разговора, название и данные объекта или сметы, город и адрес объекта, если вы его указали. От голосового помощника — ещё описание открытого экрана и то, что он о вас запомнил: имя, обращение, тип объекта, вкусы.": {
+    "Фото помещений и дома, кадры сканов, планы, документы (сметы, договоры, акты), текст вопросов и голосовых команд с последними репликами разговора, название и данные объекта или сметы, город и адрес объекта, если вы его указали. От голосового помощника — ещё описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, бюджет, задачи и этапы) и то, что он о вас запомнил: имя, обращение, тип объекта, вкусы.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos of rooms and the house, scan frames, floor plans, documents (estimates, contracts, acceptance certificates), the text of questions and voice commands with the last turns of the conversation, the project or estimate name and data, the city and the project address if you entered it. From the voice assistant, also a description of the open screen and what it remembers about you: your name, how to address you, the project type and your tastes."
+            "value": "Photos of rooms and the house, scan frames, floor plans, documents (estimates, contracts, acceptance certificates), the text of questions and voice commands with the last turns of the conversation, the project or estimate name and data, the city and the project address if you entered it. From the voice assistant, also a description of the open screen, a short summary of your projects (names, city, area, budget, tasks and stages) and what it remembers about you: your name, how to address you, the project type and your tastes."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fotos de las estancias y de la casa, fotogramas de escaneos, planos, documentos (presupuestos, contratos, actas), el texto de preguntas y comandos de voz con los últimos turnos de la conversación, el nombre y los datos del proyecto o presupuesto, la ciudad y la dirección de la obra, si la indicaste. Del asistente de voz, además, una descripción de la pantalla abierta y lo que recuerda de ti: tu nombre, cómo dirigirse a ti, el tipo de proyecto y tus gustos."
+            "value": "Fotos de las estancias y de la casa, fotogramas de escaneos, planos, documentos (presupuestos, contratos, actas), el texto de preguntas y comandos de voz con los últimos turnos de la conversación, el nombre y los datos del proyecto o presupuesto, la ciudad y la dirección de la obra, si la indicaste. Del asistente de voz, además, una descripción de la pantalla abierta, un breve resumen de tus proyectos (nombres, ciudad, superficie, presupuesto, tareas y etapas) y lo que recuerda de ti: tu nombre, cómo dirigirse a ti, el tipo de proyecto y tus gustos."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "房间和房屋的照片、扫描帧、平面图、文档（预算、合同、验收单），问题和语音指令的文字及最近几轮对话，项目或预算的名称和数据，城市以及你填写的项目地址。语音助手还会发送当前屏幕的描述和它记住的关于你的信息：姓名、称呼、项目类型和喜好。"
+            "value": "房间和房屋的照片、扫描帧、平面图、文档（预算、合同、验收单），问题和语音指令的文字及最近几轮对话，项目或预算的名称和数据，城市以及你填写的项目地址。语音助手还会发送当前屏幕的描述、你的项目简要概况（名称、城市、面积、预算、任务和阶段）以及它记住的关于你的信息：姓名、称呼、项目类型和喜好。"
           }
         }
       }
@@ -92808,25 +92808,25 @@
         }
       }
     },
-    "Через наш сервер — OpenRouter (США), а через него модели Anthropic, Google, OpenAI (США), DeepSeek, Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream; поиск цен в интернете — Exa (США). Ответы в чате помощника и часть разбора документов для сметы может готовить наш ИИ‑агент на модели DeepSeek (Китай). А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART) в России. Ответы голосового помощника озвучивают ElevenLabs и Microsoft (через OpenRouter) или Яндекс SpeechKit.": {
+    "Через наш сервер — OpenRouter (США), а через него модели Anthropic, Google, OpenAI (США), DeepSeek, Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream; поиск цен в интернете — встроенный поиск Anthropic и Exa (США). Ответы помощника в чате и в «СтройПомощнике», перевод ваших пожеланий к дизайну, рендеру и правке плана на английский и разбор текста документов для сметы может готовить наш ИИ‑агент на модели DeepSeek (Китай). А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART) в России. Ответы голосового помощника озвучивают ElevenLabs и Microsoft (через OpenRouter) или Яндекс SpeechKit.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Through our server to OpenRouter (USA), and through it to models by Anthropic, Google, OpenAI (USA), DeepSeek, Black Forest Labs FLUX (Germany) and ByteDance Seedream (China, Singapore) if you chose Seedream; web price search by Exa (USA). Helper chat answers and part of the document analysis for estimates may be prepared by our AI agent running on DeepSeek (China). Also GigaChat (Sber) and Yandex (YandexGPT, YandexART) in Russia. The voice assistant’s answers are voiced by ElevenLabs and Microsoft (via OpenRouter) or Yandex SpeechKit."
+            "value": "Through our server to OpenRouter (USA), and through it to models by Anthropic, Google, OpenAI (USA), DeepSeek, Black Forest Labs FLUX (Germany) and ByteDance Seedream (China, Singapore) if you chose Seedream; web price search by Anthropic’s built-in search and Exa (USA). Answers in the helper chat and in Build Assistant, the English translation of your wishes for design, renders and plan edits and the analysis of document text for estimates may be prepared by our AI agent running on DeepSeek (China). Also GigaChat (Sber) and Yandex (YandexGPT, YandexART) in Russia. The voice assistant’s answers are voiced by ElevenLabs and Microsoft (via OpenRouter) or Yandex SpeechKit."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "A través de nuestro servidor, a OpenRouter (EE. UU.) y, a través de él, a modelos de Anthropic, Google, OpenAI (EE. UU.), DeepSeek, Black Forest Labs FLUX (Alemania) y ByteDance Seedream (China, Singapur), si elegiste Seedream; la búsqueda de precios en internet la hace Exa (EE. UU.). Las respuestas del chat del asistente y parte del análisis de documentos para presupuestos puede prepararlas nuestro agente de IA basado en DeepSeek (China). Además, GigaChat (Sber) y Yandex (YandexGPT, YandexART) en Rusia. Las respuestas del asistente de voz las leen ElevenLabs y Microsoft (a través de OpenRouter) o Yandex SpeechKit."
+            "value": "A través de nuestro servidor, a OpenRouter (EE. UU.) y, a través de él, a modelos de Anthropic, Google, OpenAI (EE. UU.), DeepSeek, Black Forest Labs FLUX (Alemania) y ByteDance Seedream (China, Singapur), si elegiste Seedream; la búsqueda de precios en internet la hacen el buscador integrado de Anthropic y Exa (EE. UU.). Las respuestas del asistente en el chat y en Asistente de obra, la traducción al inglés de tus deseos para el diseño, el render y la edición del plano y el análisis del texto de los documentos para presupuestos puede prepararlos nuestro agente de IA basado en DeepSeek (China). Además, GigaChat (Sber) y Yandex (YandexGPT, YandexART) en Rusia. Las respuestas del asistente de voz las leen ElevenLabs y Microsoft (a través de OpenRouter) o Yandex SpeechKit."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过我们的服务器发送到 OpenRouter（美国），再经由它发送到 Anthropic、Google、OpenAI（美国）、DeepSeek、Black Forest Labs FLUX（德国）以及 ByteDance Seedream（中国、新加坡；如果你选择了 Seedream）的模型；联网查价由 Exa（美国）完成。助手聊天的回答以及预算文档的部分分析可能由我们基于 DeepSeek（中国）的 AI 代理生成。此外还有俄罗斯的 GigaChat（Sber）和 Yandex（YandexGPT、YandexART）。语音助手的回答由 ElevenLabs 和 Microsoft（经由 OpenRouter）或 Yandex SpeechKit 朗读。"
+            "value": "通过我们的服务器发送到 OpenRouter（美国），再经由它发送到 Anthropic、Google、OpenAI（美国）、DeepSeek、Black Forest Labs FLUX（德国）以及 ByteDance Seedream（中国、新加坡；如果你选择了 Seedream）的模型；联网查价由 Anthropic 内置搜索和 Exa（美国）完成。助手聊天和“施工助手”的回答、把你对设计、渲染和平面图修改的要求翻译成英文，以及预算文档文字的分析，可能由我们基于 DeepSeek（中国）的 AI 代理生成。此外还有俄罗斯的 GigaChat（Sber）和 Yandex（YandexGPT、YandexART）。语音助手的回答由 ElevenLabs 和 Microsoft（经由 OpenRouter）或 Yandex SpeechKit 朗读。"
           }
         }
       }
