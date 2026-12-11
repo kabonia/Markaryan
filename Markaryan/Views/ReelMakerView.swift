@@ -335,8 +335,8 @@ enum ReelSourceKind: String, Hashable { case project, demo }
             out.append(ReelCandidate(id: "demo-apt-\(index)", title: title, kind: .interior, asset: .file(url)))
         }
         if let video = DemoCine.video("demo-walk") {
-            out.append(ReelCandidate(id: "demo-walk-a", title: "Кино‑прогулка".tr, kind: .walk, asset: .videoFrame(video, seconds: 3)))
-            out.append(ReelCandidate(id: "demo-walk-b", title: "Кино‑прогулка".tr, kind: .walk, asset: .videoFrame(video, seconds: 9)))
+            out.append(ReelCandidate(id: "demo-walk-a", title: "Видеоролик прогулки".tr, kind: .walk, asset: .videoFrame(video, seconds: 3)))
+            out.append(ReelCandidate(id: "demo-walk-b", title: "Видеоролик прогулки".tr, kind: .walk, asset: .videoFrame(video, seconds: 9)))
         }
         // Сначала дом снаружи, потом комнаты — так ролик начинается с главного кадра.
         return out

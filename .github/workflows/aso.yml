@@ -34,6 +34,8 @@ jobs:
     if: (github.event_name == 'workflow_dispatch' && inputs.upload) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[appstore'))
     needs: check
     runs-on: macos-latest
+    env:
+      BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.sochiart.markaryan' }}
     steps:
       - uses: actions/checkout@v4
       - name: Ключ App Store Connect API (из секретов GitHub, в git не хранится)
@@ -88,7 +90,7 @@ jobs:
               except Exception as e:
                   print(f"::warning::App Store Connect: {url.split('?')[0]} — {e}")
                   return {}
-          apps = api("v1/apps?filter[bundleId]=com.sochiart.markaryan").get("data") or []
+          apps = api("v1/apps?filter[bundleId]=" + os.environ["BUNDLE_ID"]).get("data") or []
           if not apps: raise SystemExit(0)
           app = apps[0]["id"]
           versions = api(f"v1/apps/{app}/appStoreVersions?limit=5&fields[appStoreVersions]=versionString,appStoreState,appVersionState").get("data") or []

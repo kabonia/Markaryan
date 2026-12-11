@@ -48,6 +48,15 @@ import * as scanDetails from './scanDetails.js';
 import * as aiSwitch from './ai-switch.js';
 
 const INSTALL_ID = /^[A-Za-z0-9-]{16,64}$/;
+const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * Номер установки из заголовка. Приложение всегда шлёт UUID заглавными (UUID().uuidString): тот же номер строчными или
+ * вперемешку — та же установка, а не новый аккаунт (иначе один iPhone — тысячи аккаунтов с подарками и тестовыми покупками).
+ */
+const installIdOf = (req) => {
+  const raw = String(req.headers['x-install-id'] || '');
+  return UUID_ID.test(raw) ? raw.toUpperCase() : raw;
+};
 
 /** Сравнение токена приложения за постоянное время (нельзя подобрать по скорости ответа). */
 function sameToken(given, expected) {
@@ -433,10 +442,14 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : 0;
   try {
     const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
+    // Дробь кредита, уже переплаченная раньше (acc.carry), засчитывается в эту операцию — её тоже учитываем.
+    const carryBefore = billing.carryOf(installId);
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
     const charged = billing.chargedFor(installId, paid.op) ?? paid.credits;
-    const fair = billing.enabled() && !paid.free && !paid.pack && track.usd > 0 ? pricing.creditsForUsd(bk, track.usd) : 0;
-    if (fair > charged) recordCost({ kind: 'overspend', billingKind: bk, op: paid.op, who: costOwner(installId), usd: Number(track.usd.toFixed(5)), charged, fair, uncovered: fair - charged });
+    const fair = billing.enabled() && !paid.free && !paid.pack && track.usd > 0 ? pricing.exactCreditsForUsd(bk, track.usd) : 0;
+    const uncovered = Math.round((fair - carryBefore - charged) * 100) / 100;
+    // Строка учёта, не расход: себестоимость вызова уже в его строке (поле usd здесь — справочно, отчёт её не суммирует).
+    if (uncovered > 0.01) recordCost({ kind: 'overspend', billingKind: bk, op: paid.op, who: costOwner(installId), callUsd: Number(track.usd.toFixed(5)), charged, fair: Math.round(fair * 100) / 100, uncovered });
     // Чек вызова: сколько фактически списано (после сверки по факту), пакетом ли, номер операции.
     if (receipt) Object.assign(receipt, { op: paid.op, pack: Boolean(paid.pack), charged: billing.chargedFor(installId, paid.op) ?? paid.credits });
     return result;
@@ -623,7 +636,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
   if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/contractors') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media') && url.pathname !== '/v1/consent') return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
-  const installId = String(req.headers['x-install-id'] || '');
+  const installId = installIdOf(req);
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const ip = clientIP(req);
   // Согласие в приложении: пока только счётчик (consent.js).
@@ -661,7 +674,13 @@ async function handle(req, res) {
     return send(res, 200, pricingV2(req) ? { ...me, pricing: pricingTable() } : me);
   }
   if (req.method === 'POST' && url.pathname === '/v1/billing/apple') return send(res, 200, { ...payments.appleSync(installId, await readBody(req, 1024 * 1024)), me: billing.me(installId, { ip, attested, ...devGiftOptions() }) });
-  if (req.method === 'POST' && url.pathname === '/v1/billing/autopay') { billing.setAutopay(installId, (await readBody(req, 4096)).on); return send(res, 200, billing.me(installId)); }
+  // Из приложения автосписание можно только выключить (App Store 3.1.1): включают его при оплате на сайте.
+  if (req.method === 'POST' && url.pathname === '/v1/billing/autopay') {
+    const body = await readBody(req, 4096);
+    if (body.on !== false) throw new ApiError(403, 'Автопродление включается при оплате на сайте.');
+    billing.setAutopay(installId, false);
+    return send(res, 200, billing.me(installId));
+  }
   // «История кредитов»: на что ушли кредиты, что получено, что ещё идёт и где был возврат.
   if (req.method === 'GET' && url.pathname === '/v1/billing/history') {
     return send(res, 200, billing.operations(installId, { limit: url.searchParams.get('limit'), before: url.searchParams.get('before') || undefined }));
@@ -1121,7 +1140,7 @@ async function handleHH(req, res, url) {
 
   // App requests
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
-  const installId = String(req.headers['x-install-id'] || '');
+  const installId = installIdOf(req);
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const orderToken = String(req.headers['x-hh-order-token'] || '');
 
@@ -1187,7 +1206,7 @@ const searchCache = new Map();
 /** Vacancies of other employers on hh.ru and Avito (construction, the chosen city) — one merged list for the app. */
 async function handleMarketSearch(req, res, url) {
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
-  const installId = String(req.headers['x-install-id'] || '');
+  const installId = installIdOf(req);
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const text = String(url.searchParams.get('text') || '').slice(0, 100);
   const city = String(url.searchParams.get('city') || 'Сочи').slice(0, 60);
@@ -1255,7 +1274,7 @@ async function handleMarket(req, res, url, provider, slug, title) {
   if (req.method === 'GET' && url.pathname === `/v1/${slug}/status`) return send(res, 200, await provider.status(url.searchParams.get('key')));
 
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
-  const installId = String(req.headers['x-install-id'] || '');
+  const installId = installIdOf(req);
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const orderToken = String(req.headers['x-hh-order-token'] || req.headers['x-order-token'] || '');
   if (req.method === 'POST' && url.pathname === `/v1/${slug}/vacancies`) {

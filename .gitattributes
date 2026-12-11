@@ -1,0 +1,2 @@
+# Localizable.xcstrings сливается по ключам: tools/xcmerge.py (подключение — в его шапке).
+*.xcstrings merge=xcstrings

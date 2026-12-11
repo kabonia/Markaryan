@@ -46,6 +46,10 @@ struct Tender: Codable, Identifiable, Hashable {
     var createdAt: String
     var closed: Bool?
     var winner: String?
+    /// Когда выбран подрядчик (если сервер присылает); иначе — дата, запомненная в телефоне при выборе.
+    var chosenAt: String?
+    /// С какого момента сервер примет приёмку — новые серверы присылают сами, со своим сроком ожидания.
+    var reviewFrom: String?
     var lines: [TenderLine]
     var bids: [TenderBid]
 
@@ -214,19 +218,41 @@ struct TenderLineDraft {
         error = nil
         do {
             _ = try await request("v1/tenders/\(tender.id)/choose", method: "POST", body: ["bidId": bid.id])
+            UserDefaults.standard.set(Date(), forKey: "tenderChosen.\(tender.id)")
             _ = await load(tender.id)
             return true
         } catch { self.error = error.localizedDescription; return false }
     }
 
-    func review(_ tender: Tender, checks: Int, ok: Int, defects: Int) async -> TenderRating? {
+    /// `items` — проверки числами (kind, deviationMm, toleranceMm) или «defect»: по ним сервер сам считает «в норме»,
+    /// и только такая приёмка идёт в открытый каталог. Пусто — как раньше, одними итогами.
+    /// `publish` — заказчик согласился показать итог на странице подрядчика; без него приёмка идёт только в рейтинг.
+    func review(_ tender: Tender, checks: Int, ok: Int, defects: Int, items: [[String: Any]] = [], publish: Bool = false) async -> TenderRating? {
         error = nil
         do {
-            let data = try await request("v1/tenders/\(tender.id)/review", method: "POST", body: ["checks": checks, "ok": ok, "defects": defects])
+            var body: [String: Any] = ["checks": checks, "ok": ok, "defects": defects]
+            if !items.isEmpty { body["items"] = items }
+            if publish { body["publish"] = true }
+            let data = try await request("v1/tenders/\(tender.id)/review", method: "POST", body: body)
             struct Answer: Decodable { var rating: TenderRating? }
             _ = await load(tender.id)
             return try? JSONDecoder().decode(Answer.self, from: data).rating
         } catch { self.error = error.localizedDescription; return nil }
+    }
+
+    /// Сколько ждёт сервер после выбора подрядчика, если не прислал срок сам (`reviewFrom`): 7 суток.
+    static let reviewDays = 7
+
+    /// С какого момента можно отправить приёмку: срок от сервера, иначе дата выбора подрядчика (сервер или телефон)
+    /// + 7 × 24 ч — сервер считает часами, а не календарными днями; nil — не знаем.
+    func reviewOpens(_ tender: Tender) -> Date? {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        func date(_ text: String?) -> Date? { text.flatMap { iso.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) } }
+        if let from = date(tender.reviewFrom) { return from }
+        let local = UserDefaults.standard.object(forKey: "tenderChosen.\(tender.id)") as? Date
+        guard let chosen = date(tender.chosenAt) ?? local else { return nil }
+        return chosen.addingTimeInterval(TimeInterval(Self.reviewDays) * 86_400)
     }
 
     func object(of tender: Tender) -> UUID? { UserDefaults.standard.string(forKey: "tenderObject.\(tender.id)").flatMap(UUID.init(uuidString:)) }
