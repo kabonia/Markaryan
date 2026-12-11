@@ -3573,11 +3573,12 @@ struct WalkWaysSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    way("cube.fill", .green, "3D‑модель", "Бесплатно · сразу".tr,
+                    way("cube.fill", .green, "3D‑модель", ["Бесплатно · сразу".tr],
                         "Ваш дом или квартира в 3D с дизайном. Ходите джойстиком куда угодно, тяните по экрану — смотрите вокруг. Вид — как в игре, не фото.")
-                    way("sparkles", .violet, "Фото 360°", rooms + (street.map { "\n" + "Улица: ".tr + $0 } ?? ""),
+                    // Комнаты и улица — каждая цена своей строкой с подписью: длинная цена не рвётся посередине.
+                    way("sparkles", .violet, "Фото 360°", street.map { ["Комнаты: ".tr + rooms, "Улица: ".tr + $0] } ?? [rooms],
                         String(format: "Фотореалистичный вид в точках съёмки: ИИ рисует каждую комнату (и улицу) по вашей 3D‑модели. Стоите в точке, смотрите вокруг, джойстиком идёте от точки к точке; держите джойстик — идёте дальше. Около %lld мин, один раз — потом бесплатно. Переключатель «3D‑модель / Фото 360°» справа.".tr, roomMinutes))
-                    way("film.stack", .orange, "Видеоролик прогулки", video,
+                    way("film.stack", .orange, "Видеоролик прогулки", [video],
                         "Готовое видео пролёта по дому или квартире с дизайном — показать семье или клиенту, выложить в Reels. Это фильм: ходить в нём нельзя. 2–3 минуты. В меню «Снять».")
                 }
                 .padding(18)
@@ -3590,12 +3591,16 @@ struct WalkWaysSheet: View {
         .presentationCornerRadius(Theme.Radius.sheet)
     }
 
-    private func way(_ icon: String, _ palette: IconPalette, _ title: String, _ price: String, _ text: String) -> some View {
+    private func way(_ icon: String, _ palette: IconPalette, _ title: String, _ prices: [String], _ text: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             GradientIconTile(icon, palette: palette, size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
-                if !price.isEmpty { Text(price).font(.caption.weight(.semibold)).foregroundStyle(Theme.accentDeep) }
+                ForEach(prices.filter { !$0.isEmpty }, id: \.self) { price in
+                    // Одной строкой (чуть мельче, если не влезает): цена читается целиком.
+                    Text(price).font(.caption.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
                 Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
