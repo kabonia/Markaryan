@@ -1418,7 +1418,7 @@ import Network
 
     private func context() -> AssistantContext {
         let plans = store?.floorPlans.map(\.name) ?? []
-        return AssistantContext(screen: AssistantScreens.shared.top?.title ?? HelperCenter.shared.screen,
+        var context = AssistantContext(screen: AssistantScreens.shared.top?.title ?? HelperCenter.shared.screen,
                                 studioOpen: bus.studioMode != nil,
                                 studioMode: bus.studioMode,
                                 currentRoom: bus.studioRoom,
@@ -1426,6 +1426,8 @@ import Network
                                 projectNames: plans,
                                 english: !AppLanguage.isRussian,
                                 features: Dictionary(ShowcaseItem.all.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first }))
+        context.imperial = Units.imperial
+        return context
     }
 
     /// Подсказки распознаванию: комнаты, проекты, функции и частые слова ремонта — их речь узнаёт точнее.

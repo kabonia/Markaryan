@@ -24,6 +24,11 @@ export const EMOTIONS = ['neutral', 'good', 'sorry', 'excited'];
 export const CAPABILITIES = ['ignore', 'results', 'app'];
 const LANGUAGES = ['ru', 'en', 'es', 'zh'];
 const LANGUAGE_NAMES = { en: 'English', es: 'Spanish (Español)', zh: 'Simplified Chinese (简体中文)' };
+/** Письмо по языку: кавычки, написание, дробная точка. Испанский пишет « » и дробь с запятой — как приложение. */
+const LANGUAGE_STYLE = {
+  en: ' Use American spelling (meters, color, catalog, center). Put names and quoted words in “double quotes”, never « », even where the app data or the person\'s words have « ». Write decimals with a point: 2.7, not 2,7.',
+  zh: ' Put names and quoted words in “double quotes”, never « ». Write decimals with a point: 2.7, not 2,7.',
+};
 /** Имя по голосу — как в приложении (AssistantMemory.defaultName). */
 const DEFAULT_NAMES = { female: 'Ника', male: 'Макс' };
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/;
@@ -133,6 +138,7 @@ export function normalize(body = {}) {
     app: capabilities.includes('app') ? block(body.app, LIMITS.app) : '',
     results,
     spoken: results.length ? str(body.spoken, LIMITS.spoken) : '',
+    units: body.units === 'imperial' ? 'imperial' : 'metric',
   };
 }
 
@@ -157,7 +163,11 @@ export function stablePrompt(input) {
 
 LANGUAGE: the user speaks ${LANGUAGE_NAMES[language] || language}. Write "say" and the "remember" facts in ${LANGUAGE_NAMES[language] || language}, `
     + 'in the same warm, natural, spoken style (short sentences, numbers as people say them aloud, no lists or emoji). '
-    + 'Keep JSON keys, tool names, argument names and enum values exactly as specified. Use the grammatical gender given above when the language has one.';
+    + 'Keep JSON keys, tool names, argument names and enum values exactly as specified. Use the grammatical gender given above when the language has one.'
+    + (LANGUAGE_STYLE[language] || '');
+  const unitsNote = input.units === 'imperial' ? `
+
+UNITS: the user measures in feet and inches. In "say", give lengths in feet and inches (8 feet 10 inches) and areas in square feet, converting from the meters in the app data, the screen and the results (1 m = 3.28 ft, 1 m² = 10.76 sq ft). Tool arguments stay in meters, as specified.` : '';
   const ignore = caps.has('ignore') ? `
 
 ПОСТОРОННЯЯ РЕЧЬ
@@ -206,7 +216,7 @@ LANGUAGE: the user speaks ${LANGUAGE_NAMES[language] || language}. Write "say" a
 - Никогда не запоминай чувствительное: здоровье, пароли и коды, номера карт, счетов и документов, паспортные данные, точный адрес, телефоны, доходы, политику, религию.
 - forget — человек просит что‑то забыть: перепиши дословно эти факты из памяти (просит забыть всё — все факты) и коротко подтверди.
 
-emotion — с какой интонацией произнести say: neutral — обычно; good — приятное, получилось; sorry — не получилось, извиняешься; excited — радость, здорово получилось.${languageNote}
+emotion — с какой интонацией произнести say: neutral — обычно; good — приятное, получилось; sorry — не получилось, извиняешься; excited — радость, здорово получилось.${languageNote}${unitsNote}
 
 ИНСТРУМЕНТЫ (на любом экране)
 ${stable.length ? stable.map(toolLine).join('\n') : '(общих нет)'}`;
@@ -252,20 +262,22 @@ export function systemPrompt(input) {
 
 /** Сообщение человека: память, экран, сводка, недавний разговор и то, что он сказал сейчас (или итог действий). */
 export function userMessage(input) {
-  const { memory, screen, history, text, persona, app, results, spoken } = input;
+  const { memory, screen, history, text, persona, app, results, spoken, language } = input;
+  // Кавычки как в языке ответа: английский и китайский не должны подхватывать « ».
+  const q = (value) => (language === 'en' || language === 'zh' ? `“${value}”` : `«${value}»`);
   const parts = [];
   parts.push(`Что ты знаешь о человеке:\n${memory.length ? memory.map((fact) => `- ${fact}`).join('\n') : '(пока ничего)'}`);
-  const where = [screen.title && `«${screen.title}»`, screen.id && `(id ${screen.id})`].filter(Boolean).join(' ');
+  const where = [screen.title && q(screen.title), screen.id && `(id ${screen.id})`].filter(Boolean).join(' ');
   parts.push(`Экран: ${where || 'неизвестно'}${screen.details ? `\n<screen>\n${screen.details}\n</screen>` : ''}`);
   if (app) parts.push(`Сводка проектов человека:\n<app_data>\n${app}\n</app_data>`);
   if (history.length) parts.push(`Разговор до этого:\n${history.map((turn) => `${turn.role === 'assistant' ? `${persona.name} (ты)` : 'Человек'}: ${turn.text}`).join('\n')}`);
   if (results?.length) {
-    parts.push(`Человек сказал: «${text}»`);
-    if (spoken) parts.push(`Ты уже ответил${persona.voice === 'female' ? 'а' : ''} вслух: «${spoken}»`);
+    parts.push(`Человек сказал: ${q(text)}`);
+    if (spoken) parts.push(`Ты уже ответил${persona.voice === 'female' ? 'а' : ''} вслух: ${q(spoken)}`);
     const lines = results.map((r) => `- ${r.name || 'действие'}: ${r.ok ? 'получилось' : 'не получилось'}${r.text ? ` — ${r.text}` : ''}`);
     parts.push(`Что вышло с действиями:\n<results>\n${lines.join('\n')}\n</results>\nТеперь скажи человеку итог.`);
   } else {
-    parts.push(`Человек сейчас сказал: «${text}»`);
+    parts.push(`Человек сейчас сказал: ${q(text)}`);
   }
   return parts.join('\n\n');
 }

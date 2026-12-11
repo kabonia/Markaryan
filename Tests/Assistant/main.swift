@@ -216,6 +216,34 @@ one("add a lamp in the bedroom", studio(.add(kind: "light", room: "bedroom", nea
 check(plan("поставь диван у окна в гостиной", open).steps.first?.title == "Ставлю диван у окна в гостиной", "add title")
 check(plan("поставь диван в гостиной", rooms).steps.first?.title == "Ставлю диван в комнате «Гостиная»", "add title with room name")
 check(plan("put a sofa by the window", englishOpen).steps.first?.title == "Placing a sofa by the window", "add title en")
+// Английские подписи: кавычки “ ”, статьи бюджета и темы справки по‑английски; футы — если выбраны в профиле.
+var imperialOpen = englishOpen; imperialOpen.imperial = true
+var imperialClosed = english; imperialClosed.imperial = true
+func title(_ s: String, _ ctx: AssistantContext) -> String { plan(s, ctx).steps.first?.title ?? "" }
+check(title("put a sofa in the master suite", AssistantContext(studioOpen: true, studioMode: .plan, roomNames: ["Master suite"], english: true))
+      == "Placing a sofa in “Master suite”", "en room name in curly quotes")
+check(title("spent 2000 on tiles", english) == "Recording ₽2,000 → “Finishes”", "en budget article")
+check(title("find a tile store nearby", english) == "Looking for “tile store” near the site", "en stores title")
+check(title("how to scan a room", english) == "Opening help: scanning", "en help topic")
+check(title("open the demo", english) == "Opening the “House in the Pines” demo", "en demo title")
+check(title("добавь перегородку в мансарде", englishOpen) == "Adding a partition wall in the attic", "en attic")
+check(title("replace the sofa with a bed", englishOpen) == "Replacing sofa with “bed”", "en replace title")
+check(!["put a sofa in the master suite", "spent 2000 on tiles", "find a tile store nearby", "open the demo", "replace the sofa with a bed"]
+    .contains { title($0, englishOpen).contains("«") || title($0, english).contains("«") }, "no «» in English titles")
+// Футы, дюймы, кв. футы → метры в команде; подпись — в футах, если они выбраны.
+calc("how much paint for 200 square feet", "paint", ["area": 18.580608], english)
+calc("tiles for 40 sq ft", "tiles", ["area": 3.7161216], english)
+one("make wall 3 12 feet", studio(.setWallLength(room: nil, number: 3, meters: 3.6576000000000004)), englishOpen)
+one("move the sofa 2 feet to the left", studio(.moveItem(name: "sofa", direction: "left", meters: 0.6096, toward: nil)), englishOpen)
+check(title("make wall 3 12 feet", imperialOpen) == "Wall 3: 12′ 0″", "imperial wall title")
+check(title("make wall 3 12 feet", englishOpen) == "Wall 3: 3.66 m", "metric wall title")
+check(title("ceiling 2.7", imperialOpen) == "Ceiling: 8′ 10 ½″", "imperial ceiling title")
+check(title("make the sofa 6 feet 6 inches wide", imperialOpen) == "Resizing sofa: width 6′ 6″", "feet and inches")
+check(title("make the sofa 2 by 1 meters", imperialOpen) == "Resizing sofa: 6′ 6 ½″ × 3′ 3 ½″", "imperial size pair")
+check(title("make the sofa 2 by 1 meters", englishOpen) == "Resizing sofa: 2 × 1 m", "metric size pair")
+check(title("paint for 200 sq ft", imperialClosed) == "Calculating painting: 200 sq ft", "imperial area title")
+check(title("ceiling 2.7 in the kitchen", englishOpen) == "Ceiling: 2.7 m in the kitchen", "«in» is not inches")
+check(title("стена 3 длиной 4 метра", open) == "Стена 3: 4 м", "ru wall title unchanged")
 check(plan("поставь диван", open).confidence >= 0.85, "add confidence")
 check(plan("диван", open).confidence >= 0.5 && plan("диван", open).confidence < 0.85, "bare kind is partial")
 

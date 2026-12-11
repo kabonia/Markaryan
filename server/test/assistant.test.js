@@ -323,3 +323,22 @@ test('подсказка: удаление, стены, бюджет и трат
   assert.match(male, /Удалять что‑то сам не предлагай/);
   assert.match(male, /цену сам не называй;/);
 });
+
+test('английский: американское написание, кавычки “ ”, футы — если выбраны в приложении', () => {
+  const en = assistant.normalize({ text: 'move the sofa', language: 'en', screen: { id: 'studio', title: 'Studio: Living room' }, units: 'imperial' });
+  assert.equal(en.units, 'imperial');
+  assert.equal(assistant.normalize({ text: 'x', units: 'parsecs' }).units, 'metric');
+  const prompt = assistant.systemPrompt(en);
+  assert.match(prompt, /Use American spelling \(meters, color, catalog, center\)/);
+  assert.match(prompt, /“double quotes”, never « »/);
+  assert.match(prompt, /UNITS: the user measures in feet and inches/);
+  assert.match(prompt, /Tool arguments stay in meters/);
+  const message = assistant.userMessage(en);
+  assert.match(message, /Экран: “Studio: Living room” \(id studio\)/);
+  assert.match(message, /Человек сейчас сказал: “move the sofa”/);
+  assert.doesNotMatch(message, /[«»]/);
+  assert.doesNotMatch(assistant.systemPrompt(assistant.normalize({ text: 'x', language: 'en' })), /UNITS:/);
+  assert.doesNotMatch(assistant.systemPrompt(assistant.normalize({ text: 'x', language: 'es' })), /American spelling|never « »/);
+  assert.match(assistant.userMessage(assistant.normalize({ text: 'mueve el sofá', language: 'es' })), /«mueve el sofá»/);
+  assert.doesNotMatch(assistant.systemPrompt(assistant.normalize({ text: 'x' })), /UNITS:|American spelling/);
+});

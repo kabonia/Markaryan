@@ -105,7 +105,8 @@ import Combine
     private func speak(_ text: String, emotion: String?, deviceOnly: Bool, force: Bool) async {
         stop()
         let token = generation
-        let chunks = SpeechChunker.sentences(SpeechChunker.clean(text))
+        let language = AssistantRequest.deviceLanguage
+        let chunks = SpeechChunker.sentences(SpeechChunker.clean(text, language: language), language: language)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         caption = chunks.joined(separator: " ")

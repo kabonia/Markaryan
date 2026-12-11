@@ -15464,7 +15464,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stand a metre away, hold the phone still and tap \"Measure\" — a color map appears."
+            "value": "Stand a meter away, hold the phone still and tap “Measure” — a color map appears."
           }
         },
         "es": {
@@ -138443,7 +138443,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "«House in the Pines» example"
+            "value": "“House in the Pines” example"
           }
         },
         "es": {
@@ -138972,7 +138972,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Furniture and finishes catalogue, time-of-day lighting, photo render and first-person walkthrough."
+            "value": "Furniture and finishes catalog, time-of-day lighting, photo render and first-person walkthrough."
           }
         },
         "es": {
@@ -139133,7 +139133,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "«Luna» armchair"
+            "value": "“Luna” armchair"
           }
         },
         "es": {
@@ -155463,7 +155463,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not in catalogue: %@"
+            "value": "Not in the catalog: %@"
           }
         },
         "es": {
@@ -164778,7 +164778,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The property type changes walks and renders: an apartment shows the view from your floor, with no plot or facade; a house shows the street, facade and roof. To change it: Project → Passport → Property type, or say «this is an apartment on the 7th floor»."
+            "value": "The property type changes walks and renders: an apartment shows the view from your floor, with no plot or facade; a house shows the street, facade and roof. To change it: Project → Passport → Property type, or say “this is an apartment on the 7th floor”."
           }
         },
         "es": {
@@ -186444,7 +186444,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From centre: %@"
+            "value": "From center: %@"
           }
         },
         "es": {
@@ -186559,7 +186559,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Or search from where you are: tap «From me»."
+            "value": "Or search from where you are: tap “From me”."
           }
         },
         "es": {
@@ -186674,7 +186674,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved to «My stores»"
+            "value": "Saved to “My stores”"
           }
         },
         "es": {
@@ -201969,7 +201969,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Say, for example: width 1.8 metres"
+            "value": "Say, for example: width 1.8 meters"
           }
         },
         "es": {
@@ -202038,7 +202038,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "I don't know this colour: %@"
+            "value": "I don't know this color: %@"
           }
         },
         "es": {
@@ -202061,7 +202061,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't change the colour"
+            "value": "Couldn't change the color"
           }
         },
         "es": {
@@ -202084,7 +202084,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New colour: %@"
+            "value": "New color: %@"
           }
         },
         "es": {
@@ -202607,25 +202607,25 @@
         }
       }
     },
-    "Нет места для проёма шириной %@ м": {
+    "Нет места для проёма шириной %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No room for a %@ m wide opening"
+            "value": "No room for an opening %@ wide"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay espacio para un vano de %@ m"
+            "value": "No hay espacio para un vano de %@ de ancho"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有放下 %@ 米宽洞口的位置"
+            "value": "没有放下 %@ 宽洞口的位置"
           }
         }
       }
@@ -205580,7 +205580,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceiling 2.7 metres"
+            "value": "Ceiling 2.7 meters"
           }
         },
         "es": {
@@ -208984,7 +208984,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partition position: a fraction from 0 to 1 or metres from the edge."
+            "value": "Partition position: a fraction from 0 to 1 or meters from the edge."
           }
         },
         "es": {

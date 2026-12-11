@@ -371,8 +371,10 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
 
     static func context(_ store: AppStore) -> AssistantContext {
         let plans = store.floorPlans.map(\.name)
-        return AssistantContext(screen: "Siri", roomNames: plans, projectNames: plans, english: !AppLanguage.isRussian,
-                                features: Dictionary(ShowcaseItem.all.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first }))
+        var context = AssistantContext(screen: "Siri", roomNames: plans, projectNames: plans, english: !AppLanguage.isRussian,
+                                       features: Dictionary(ShowcaseItem.all.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first }))
+        context.imperial = Units.imperial
+        return context
     }
 
     /// Без экрана — только данные и расчёт; остальное (вкладки, функции, студия, скан, звонки) — в приложении.
@@ -760,7 +762,7 @@ struct SmetaSiriGuideView: View {
                 Text("Привет, Siri").font(.caption.weight(.heavy)).textCase(.uppercase).tracking(0.8)
                     .foregroundStyle(Color.white.opacity(0.88))
             }
-            Text(verbatim: "«" + SiriReply.fill("Добавь трату в %@".tr, [Brand.name]) + "»")
+            Text(verbatim: String(format: "«%@»".tr, SiriReply.fill("Добавь трату в %@".tr, [Brand.name])))
                 .font(.system(size: 26, weight: .heavy)).tracking(-0.6).foregroundStyle(Color.white)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.")
@@ -854,7 +856,7 @@ struct SmetaSiriTipCard: View {
             SmetaSiriOrb(size: 42)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Скажите Siri").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-                Text(verbatim: "«" + SiriReply.fill("Добавь трату в %@".tr, [Brand.name]) + "»")
+                Text(verbatim: String(format: "«%@»".tr, SiriReply.fill("Добавь трату в %@".tr, [Brand.name])))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Трата запишется в объект, Siri скажет остаток").font(.caption).foregroundStyle(Theme.muted)
@@ -907,7 +909,7 @@ private struct SmetaSiriPhraseRow: View {
         HStack(spacing: 12) {
             GradientIconTile(phrase.symbol, palette: phrase.palette, size: 40)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: "«" + SiriReply.fill(phrase.phrase.tr, [Brand.name]) + "»")
+                Text(verbatim: String(format: "«%@»".tr, SiriReply.fill(phrase.phrase.tr, [Brand.name])))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(phrase.detail.tr).font(.caption).foregroundStyle(Theme.muted)

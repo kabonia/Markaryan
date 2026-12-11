@@ -636,7 +636,7 @@ private struct PanelCaptions: View {
                 }
             } else {
                 if !model.transcript.isEmpty {
-                    Text(verbatim: "«\(model.transcript)»")
+                    Text(verbatim: String(format: "«%@»".tr, model.transcript))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(model.phase == .thinking ? 3 : 1)
@@ -670,7 +670,7 @@ private struct PanelCaptions: View {
                 }
             }
         } else {
-            Text(verbatim: "«\(model.transcript)»")
+            Text(verbatim: String(format: "«%@»".tr, model.transcript))
                 .font(.system(size: 21, weight: .heavy))
                 .tracking(-0.4)
                 .foregroundStyle(Theme.ink)

@@ -164,6 +164,8 @@ struct AssistantContext: Equatable, Sendable {
     var roomNames: [String]
     var projectNames: [String]
     var english: Bool
+    /// В профиле выбраны футы и дюймы: подписи шагов — в футах, сами команды остаются в метрах.
+    var imperial = false
     /// Функции витрины: ShowcaseItem.id → название (для каталога инструментов помощника). Пусто — известные по умолчанию.
     var features: [String: String]
     /// Предметы открытой студии (текущей комнаты или всех): без них «шире на 20 см» уходит помощнику.
@@ -201,11 +203,11 @@ enum AssistantParser {
     private static func parseSteps(_ text: String, context: AssistantContext) -> AssistantPlan {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return AssistantPlan(said: text, steps: [], confidence: 0) }
-        let en = context.english
+        let en = context.english, imperial = context.imperial
         let normalized = AssistantText.normalize(clean)
         let all = AssistantWords(AssistantText.tokens(normalized).filter { $0 != "," })
         func single(_ command: AssistantCommand, _ confidence: Double) -> AssistantPlan {
-            AssistantPlan(said: clean, steps: [AssistantStep(command: command, title: AssistantTitles.title(command, en: en))], confidence: confidence)
+            AssistantPlan(said: clean, steps: [AssistantStep(command: command, title: AssistantTitles.title(command, en: en, imperial: imperial))], confidence: confidence)
         }
         if all.t.isEmpty { return single(.ask(clean), 0.3) }
         if AssistantRules.isCancel(all) || !context.studioOpen && (all.t == ["отмени"] || all.t == ["undo"]) { return single(.cancel, 0.95) }
@@ -215,13 +217,13 @@ enum AssistantParser {
         // «Что в комнате?», «какие детали нашёл скан?» — это про студию, а не вопрос помощнику.
         if let listing = AssistantRules.listing(all, context) {
             let commands = AssistantRules.finish([listing], context)
-            return AssistantPlan(said: clean, steps: commands.map { AssistantStep(command: $0, title: AssistantTitles.title($0, en: en)) }, confidence: 0.85)
+            return AssistantPlan(said: clean, steps: commands.map { AssistantStep(command: $0, title: AssistantTitles.title($0, en: en, imperial: imperial)) }, confidence: 0.85)
         }
         // «Позвони прорабу», «напиши электрику», «найди магазин плитки рядом», «где купить ламинат» — раньше задач и вопросов.
         if let reach = AssistantRules.contact(all) ?? AssistantRules.stores(all) { return single(reach, 0.9) }
         if let objects = AssistantRules.objects(clean, all, normalized: normalized), !objects.isEmpty {
             if objects.count == 1 { return single(objects[0], 0.9) }
-            return AssistantPlan(said: clean, steps: objects.map { AssistantStep(command: $0, title: AssistantTitles.title($0, en: en)) }, confidence: 0.9)
+            return AssistantPlan(said: clean, steps: objects.map { AssistantStep(command: $0, title: AssistantTitles.title($0, en: en, imperial: imperial)) }, confidence: 0.9)
         }
         // «Купил 20 мешков цемента» — отчёт о покупке без суммы, а не расчёт на 20 м³: пусть переспросят, сколько заплатили.
         if AssistantRules.spendWithoutMoney(all) || AssistantRules.aboutMoney(all) { return single(.ask(clean), 0.3) }
@@ -257,7 +259,7 @@ enum AssistantParser {
         var commands = groups.flatMap { $0.result.commands }
         let confidence = groups.map { $0.result.confidence }.min() ?? 0.3
         commands = AssistantRules.finish(commands, context)
-        let steps = commands.map { AssistantStep(command: $0, title: AssistantTitles.title($0, en: en)) }
+        let steps = commands.map { AssistantStep(command: $0, title: AssistantTitles.title($0, en: en, imperial: imperial)) }
         return AssistantPlan(said: clean, steps: steps, confidence: confidence)
     }
 }
@@ -421,6 +423,8 @@ private enum AssistantText {
             ("sq m", "м2"), ("sq meters", "м2"), ("sqm", "м2"), ("м 3", "м3"), ("m 3", "м3"), ("кубических метров", "м3"),
             ("кубических метра", "м3"), ("кубометров", "м3"), ("кубометра", "м3"), ("кубометр", "м3"), ("кубов", "м3"),
             ("куба", "м3"), ("куб", "м3"), ("cubic meters", "м3"), ("cubic metres", "м3"),
+            ("square feet", "ft2"), ("square foot", "ft2"), ("sq feet", "ft2"), ("sq ft", "ft2"), ("sqft", "ft2"), ("квадратных футов", "ft2"),
+            ("cubic yards", "yd3"), ("cubic yard", "yd3"),
             ("кино тур", "кинотур"), ("кино прогулка", "кинопрогулка"), ("кино прогулку", "кинопрогулка"), ("кино прогулки", "кинопрогулка"),
             ("фасад и участок", "фасадиучасток"), ("а также", "и"), ("а еще", "и"), ("и еще", "и"), ("после этого", "потом"),
             ("и потом", "потом"), ("а потом", "потом"), ("and then", "then"), ("after that", "then"),
@@ -543,6 +547,11 @@ private enum AssistantText {
         case "м3", "кубы", "кубах", "кубами", "cubic": return "m3"
         case "см", "сантиметр", "сантиметра", "сантиметров", "cm", "centimeter", "centimeters", "centimetres": return "cm"
         case "мм", "миллиметр", "миллиметра", "миллиметров", "mm", "millimeter", "millimeters", "millimetres": return "mm"
+        case "ft", "feet", "foot", "фут", "фута", "футов": return "ft"
+        case "inch", "inches", "дюйм", "дюйма", "дюймов": return "in"
+        case "yd", "yard", "yards", "ярд", "ярда", "ярдов": return "yd"
+        case "ft2": return "ft2"
+        case "yd3": return "yd3"
         case "л", "литр", "литра", "литров", "liter", "liters", "litre", "litres", "l": return "l"
         case "градус", "градуса", "градусов", "degree", "degrees", "deg": return "deg"
         case "час", "часа", "часов", "hour", "hours", "oclock", "h": return "hour"
@@ -565,6 +574,10 @@ private enum AssistantText {
         return map.first { w.hasPrefix($0.0) }?.1
     }
 
+    /// Американские единицы → множитель до метрических и метрическая единица.
+    static let imperialUnits: [String: (Double, String)] = ["ft": (0.3048, "m"), "in": (0.0254, "m"), "yd": (0.9144, "m"),
+                                                            "ft2": (0.09290304, "m2"), "yd3": (0.764554857984, "m3")]
+
     struct Quantity {
         var value: Double
         var unit: String?
@@ -584,6 +597,8 @@ private enum AssistantText {
             if j < t.count, let u = unit(t[j]) {
                 q.unit = u; j += 1
                 if u == "m", j < t.count, unit(t[j]) == "m2" { q.unit = "m2"; j += 1 }
+                // «12 feet 6 inches» — одна длина.
+                if u == "ft", j < t.count, let (inches, n) = readNumber(t, j), n < t.count, unit(t[n]) == "in" { q.value += inches / 12; j = n + 1 }
             }
             if j + 1 < t.count, ["на", "x", "х", "by"].contains(t[j]), let (v2, n2) = readNumber(t, j + 1) {
                 q.second = v2; j = n2
@@ -594,6 +609,12 @@ private enum AssistantText {
                 if !["в", "на", "с", "of", "is", "в", "по", "-", "for", "about", "около", "примерно", "где", "то"].contains(t[back]) && unit(t[back]) == nil { break }
             }
             if q.label == nil, j < t.count, let l = label(t[j]), j + 1 >= t.count || readNumber(t, j + 1) == nil { q.label = l; j += 1 }
+            // Футы, дюймы, ярды → метры: дальше всё считается в метрах.
+            if let u = q.unit, let (factor, metric) = imperialUnits[u] {
+                q.value *= factor
+                q.second = q.second.map { $0 * factor }
+                q.unit = metric
+            }
             q.end = j
             result.append(q)
             i = max(j, i + 1)
@@ -2320,12 +2341,24 @@ private enum AssistantTitles {
         "living": ("гостиной", "гостиную", "the living room"), "bedroom": ("спальне", "спальню", "the bedroom"), "kitchen": ("кухне", "кухню", "the kitchen"),
         "bathroom": ("ванной", "ванную", "the bathroom"), "hall": ("коридоре", "коридор", "the hallway"), "kids": ("детской", "детскую", "the kids' room"),
         "office": ("кабинете", "кабинет", "the office"), "dining": ("столовой", "столовую", "the dining room"),
+        "холл": ("холле", "холл", "the hall"), "мансард": ("мансарде", "мансарду", "the attic"), "террас": ("террасе", "террасу", "the terrace"),
+        "веранд": ("веранде", "веранду", "the veranda"), "прачечн": ("прачечной", "прачечную", "the laundry room"),
+    ]
+    /// Статьи бюджета по‑английски — как в каталоге строк.
+    static let articleNames: [String: String] = [
+        "Отделка": "Finishes", "Кровля": "Roof", "Фундамент": "Foundation", "Инженерия": "Plumbing, electrical, and HVAC", "Фасад": "Facade",
+        "Коробка": "Shell", "Доставка и техника": "Delivery and equipment",
+    ]
+    /// Темы инструкций по‑английски.
+    static let helpNames: [String: String] = [
+        "скан": "scanning", "рулетка": "the tape", "студия": "the 3D studio", "смета": "estimates", "дизайн": "design",
+        "калькулятор": "calculators", "бюджет": "the budget", "голос": "the voice assistant", "дом": "houses",
     ]
 
     static func inRoom(_ room: String?, en: Bool) -> String {
         guard let room, !room.isEmpty else { return "" }
         if let forms = roomForms[room] { return en ? " in \(forms.2)" : " в \(forms.0)" }
-        return en ? " in «\(room)»" : " в комнате «\(room)»"
+        return en ? " in “\(room)”" : " в комнате «\(room)»"
     }
 
     static func modeName(_ m: AssistantStudioMode, en: Bool) -> String {
@@ -2336,7 +2369,23 @@ private enum AssistantTitles {
         }
     }
 
-    static func title(_ c: AssistantCommand, en: Bool) -> String {
+    /// Длина для подписи: «2,7 м», «2.7 m» или, если выбраны футы, «8′ 10 ½″» (как Units.length, до ½ дюйма).
+    static func length(_ v: Double, en: Bool, imperial: Bool) -> String {
+        guard imperial else { return meters(v, en: en) }
+        let half = (v / 0.0254 * 2).rounded() / 2
+        let feet = Int(half / 12)
+        let inches = half - Double(feet) * 12
+        let inchText = inches.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(inches))" : "\(Int(inches)) ½"
+        return feet > 0 ? "\(feet)′ \(inchText)″" : "\(inchText)″"
+    }
+
+    /// Площадь для подписи: «6 м²», «6 m²» или «65 sq ft».
+    static func areaText(_ v: Double, en: Bool, imperial: Bool) -> String {
+        guard imperial else { return "\(AssistantText.number(v, en: en)) \(en ? "m²" : "м²")" }
+        return "\(AssistantText.number((v * 10.7639).rounded(), en: en)) sq ft"
+    }
+
+    static func title(_ c: AssistantCommand, en: Bool, imperial: Bool = false) -> String {
         let n = { (v: Double) in AssistantText.number(v, en: en) }
         switch c {
         case .openTab(let tab):
@@ -2350,11 +2399,11 @@ private enum AssistantTitles {
         case .openStudio(let project, let mode):
             var base: String
             if let project, let forms = roomForms[project] { base = en ? "Opening \(forms.2)" : "Открываю \(forms.1)" }
-            else if let project { base = en ? "Opening «\(project)»" : "Открываю «\(project)»" }
+            else if let project { base = en ? "Opening “\(project)”" : "Открываю «\(project)»" }
             else { base = en ? "Opening the 3D studio" : "Открываю 3D‑студию" }
             if let mode, project != nil || mode != .inside { base += en ? " (\(modeName(mode, en: en)))" : " (\(modeName(mode, en: en)))" }
             return base
-        case .studio(let s): return studioTitle(s, en: en)
+        case .studio(let s): return studioTitle(s, en: en, imperial: imperial)
         case .scan(let scan):
             switch scan {
             case .room: return en ? "Starting a room scan" : "Запускаю скан комнаты"
@@ -2364,13 +2413,16 @@ private enum AssistantTitles {
             }
         case .calculator(let kind, let values):
             let name = calcNames[kind] ?? (kind, kind)
-            if let area = values["area"] { return en ? "Calculating \(name.1.lowercased()): \(n(area)) m²" : "Считаю: \(name.0.lowercased()), \(n(area)) м²" }
+            if let area = values["area"] {
+                let size = areaText(area, en: en, imperial: imperial)
+                return en ? "Calculating \(name.1.lowercased()): \(size)" : "Считаю: \(name.0.lowercased()), \(size)"
+            }
             return en ? "Opening the \(name.1.lowercased()) calculator" : "Открываю калькулятор «\(name.0)»"
-        case .openDemo: return en ? "Opening the demo «House in the Pines»" : "Открываю пример «Дом в соснах»"
+        case .openDemo: return en ? "Opening the “House in the Pines” demo" : "Открываю пример «Дом в соснах»"
         case .budget(let v): return en ? "Setting the budget to \(AssistantText.money(v, en: en))" : "Ставлю бюджет \(AssistantText.money(v, en: en))"
         case .spend(let v, let item):
             let money = AssistantText.money(v, en: en)
-            if let item { return en ? "Recording \(money) → «\(item)»" : "Записываю трату \(money) → «\(item)»" }
+            if let item { return en ? "Recording \(money) → “\(articleNames[item] ?? item)”" : "Записываю трату \(money) → «\(item)»" }
             return en ? "Recording a \(money) expense" : "Записываю трату \(money)"
         case .task(let t): return en ? "Adding a task: \(t)" : "Добавляю задачу: \(t)"
         case .note(let t): return en ? "Adding to the log: \(t)" : "Записываю в журнал: \(t)"
@@ -2385,10 +2437,10 @@ private enum AssistantTitles {
             if message { return en ? "Texting \(english)" : "Пишу \(ru)" }
             return en ? "Calling \(english)" : "Звоню \(ru)"
         case .stores(let query):
-            if let query { return en ? "Looking for «\(query)» near the site" : "Ищу «\(query)» рядом с объектом" }
+            if let query { return en ? "Looking for “\(query)” near the site" : "Ищу «\(query)» рядом с объектом" }
             return en ? "Looking for hardware stores nearby" : "Ищу строительные магазины рядом"
         case .help(let topic):
-            if let topic { return en ? "Opening help: \(topic)" : "Открываю инструкцию: \(topic)" }
+            if let topic { return en ? (helpNames[topic].map { "Opening help: \($0)" } ?? "Opening help") : "Открываю инструкцию: \(topic)" }
             return en ? "Opening help" : "Открываю помощь"
         case .ask: return en ? "Asking the assistant" : "Спрашиваю помощника"
         case .cancel: return en ? "Stopping" : "Останавливаю"
@@ -2411,7 +2463,8 @@ private enum AssistantTitles {
 
     static func meters(_ v: Double, en: Bool) -> String { en ? "\(AssistantText.number(v, en: en)) m" : "\(AssistantText.number(v, en: en)) м" }
 
-    static func studioTitle(_ s: StudioCommand, en: Bool) -> String {
+    static func studioTitle(_ s: StudioCommand, en: Bool, imperial: Bool = false) -> String {
+        let lengthText = { (v: Double) in length(v, en: en, imperial: imperial) }
         switch s {
         case .mode(let m):
             switch m {
@@ -2463,7 +2516,7 @@ private enum AssistantTitles {
             let directions: [String: (String, String)] = ["left": ("влево", "left"), "right": ("вправо", "right"), "forward": ("вперёд", "forward"),
                                                           "back": ("назад", "back"), "center": ("в центр", "to the center")]
             if let direction, let d = directions[direction] { parts.append(en ? d.1 : d.0) }
-            if let distance { parts.append(en ? "by \(meters(distance, en: en))" : "на \(meters(distance, en: en))") }
+            if let distance { parts.append(en ? "by \(lengthText(distance))" : "на \(lengthText(distance))") }
             let tail = parts.isEmpty ? "" : " " + parts.joined(separator: " ")
             return en ? "Moving \(itemName(name, en: en))\(tail)" : "Двигаю \(itemName(name, en: en))\(tail)"
         case .rotateItem(let name, let degrees):
@@ -2471,16 +2524,18 @@ private enum AssistantTitles {
             return en ? "Rotating \(itemName(name, en: en)) by \(d)°" : "Поворачиваю \(itemName(name, en: en)) на \(d)°"
         case .resizeItem(let name, let width, let depth, let height):
             var parts: [String] = []
-            if let width, let depth { parts.append("\(AssistantText.number(width, en: en)) × \(meters(depth, en: en))") }
-            else if let width { parts.append(en ? "width \(meters(width, en: en))" : "ширина \(meters(width, en: en))") }
-            else if let depth { parts.append(en ? "depth \(meters(depth, en: en))" : "глубина \(meters(depth, en: en))") }
-            if let height { parts.append(en ? "height \(meters(height, en: en))" : "высота \(meters(height, en: en))") }
+            if let width, let depth {
+                parts.append(imperial ? "\(lengthText(width)) × \(lengthText(depth))" : "\(AssistantText.number(width, en: en)) × \(meters(depth, en: en))")
+            }
+            else if let width { parts.append(en ? "width \(lengthText(width))" : "ширина \(lengthText(width))") }
+            else if let depth { parts.append(en ? "depth \(lengthText(depth))" : "глубина \(lengthText(depth))") }
+            if let height { parts.append(en ? "height \(lengthText(height))" : "высота \(lengthText(height))") }
             let tail = parts.isEmpty ? "" : (en ? ": " : " — ") + parts.joined(separator: ", ")
             return en ? "Resizing \(itemName(name, en: en))\(tail)" : "Меняю размер: \(itemName(name, en: en))\(tail)"
         case .recolorItem(let name, _):
             return en ? "Repainting \(itemName(name, en: en))" : "Перекрашиваю \(itemName(name, en: en))"
         case .replaceItem(let name, let kind):
-            return en ? "Replacing \(itemName(name, en: en)) with «\(itemName(kind, en: en))»" : "Меняю \(itemName(name, en: en)) на «\(itemName(kind, en: en))»"
+            return en ? "Replacing \(itemName(name, en: en)) with “\(itemName(kind, en: en))”" : "Меняю \(itemName(name, en: en)) на «\(itemName(kind, en: en))»"
         case .addWall(let room, _, let at):
             if let at, abs(at - 0.5) < 0.01 { return en ? "Splitting the room in half\(inRoom(room, en: en))" : "Делю комнату пополам\(inRoom(room, en: en))" }
             return en ? "Adding a partition wall\(inRoom(room, en: en))" : "Ставлю перегородку\(inRoom(room, en: en))"
@@ -2488,14 +2543,14 @@ private enum AssistantTitles {
             if let number { return en ? "Removing wall \(number)\(inRoom(room, en: en))" : "Убираю стену \(number)\(inRoom(room, en: en))" }
             return en ? "Removing the selected wall" : "Убираю выбранную стену"
         case .setWallLength(let room, let number, let length):
-            return en ? "Wall \(number): \(meters(length, en: en))\(inRoom(room, en: en))" : "Стена \(number): \(meters(length, en: en))\(inRoom(room, en: en))"
+            return en ? "Wall \(number): \(lengthText(length))\(inRoom(room, en: en))" : "Стена \(number): \(lengthText(length))\(inRoom(room, en: en))"
         case .setCeilingHeight(let room, let height):
-            return en ? "Ceiling: \(meters(height, en: en))\(inRoom(room, en: en))" : "Потолок: \(meters(height, en: en))\(inRoom(room, en: en))"
+            return en ? "Ceiling: \(lengthText(height))\(inRoom(room, en: en))" : "Потолок: \(lengthText(height))\(inRoom(room, en: en))"
         case .addOpening(let kind, let room, let wall, let width):
             let name = openingNames[kind] ?? openingNames["opening"]!
             var tail = ""
             if let wall { tail += en ? " on wall \(wall)" : " на стену \(wall)" }
-            if let width { tail += en ? ", \(meters(width, en: en)) wide" : " шириной \(meters(width, en: en))" }
+            if let width { tail += en ? ", \(lengthText(width)) wide" : " шириной \(lengthText(width))" }
             return en ? "Adding \(name.1)\(tail)\(inRoom(room, en: en))" : "Добавляю \(name.0)\(tail)\(inRoom(room, en: en))"
         case .removeOpening(let kind, let room, let wall):
             let name = kind.flatMap { openingNames[$0] } ?? openingNames["opening"]!

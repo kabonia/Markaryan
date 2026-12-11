@@ -1224,9 +1224,10 @@ enum SpeechChunker {
     static let firstLimit = 90
     static let limit = 220
 
-    static func sentences(_ text: String) -> [String] {
+    /// language — язык приложения ("ru", "en", "es", "zh"); nil — угадать по буквам строки.
+    static func sentences(_ text: String, language: String? = nil) -> [String] {
         var pieces: [String] = []
-        for line in cleanLines(text).components(separatedBy: "\n") {
+        for line in cleanLines(text, language: language).components(separatedBy: "\n") {
             for sentence in split(line) {
                 if sentence.count <= limit { pieces.append(sentence) } else { pieces += hardSplit(sentence, limit: limit) }
             }
@@ -1254,8 +1255,8 @@ enum SpeechChunker {
     }
 
     /// Текст для голоса одной строкой.
-    static func clean(_ text: String) -> String {
-        cleanLines(text).components(separatedBy: "\n").joined(separator: " ")
+    static func clean(_ text: String, language: String? = nil) -> String {
+        cleanLines(text, language: language).components(separatedBy: "\n").joined(separator: " ")
             .replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
     }
 
@@ -1274,7 +1275,7 @@ enum SpeechChunker {
     }
 
     /// Очистка с сохранением строк: строки списков и заголовков заканчиваются точкой.
-    static func cleanLines(_ input: String) -> String {
+    static func cleanLines(_ input: String, language: String? = nil) -> String {
         var text = input.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         text = re(text, "⟦[^⟧]*⟧", " ")
         text = text.replacingOccurrences(of: "⟦", with: " ").replacingOccurrences(of: "⟧", with: " ")
@@ -1294,7 +1295,7 @@ enum SpeechChunker {
             line = line.replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "|", with: " ")
             line = re(line, "(^|[^\\p{L}\\p{N}])_([^_]+)_(?=$|[^\\p{L}\\p{N}])", "$1$2")
             line = String(String.UnicodeScalarView(line.unicodeScalars.filter { !isEmoji($0) }))
-            line = symbols(line)
+            line = symbols(line, language: language)
             line = re(line, "\\s+", " ").trimmingCharacters(in: .whitespaces)
             line = re(line, "\\s+([.,!?;:…])", "$1")
             line = line.replacingOccurrences(of: "...", with: "…")
@@ -1307,14 +1308,26 @@ enum SpeechChunker {
         return lines.joined(separator: "\n")
     }
 
-    /// Знаки → слова: ₽ → «руб.», м² → «кв. м», м³ → «куб. м», × → «на» (по‑английски — свои слова).
-    static func symbols(_ input: String) -> String {
-        let russian = input.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+    /// Знаки → слова: ₽ → «руб.», м² → «кв. м», м³ → «куб. м», × → «на» (по‑английски — свои слова, футы и дюймы).
+    /// language — язык приложения: английская фраза с русским названием комнаты читается по‑английски; nil — угадать по буквам.
+    static func symbols(_ input: String, language: String? = nil) -> String {
+        let russian = language.map { $0.hasPrefix("ru") } ?? input.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
         var text = input
+        if !russian {
+            // «8′ 0″» → «8 feet»; «0,45 m» → «0.45 m» (по‑английски и по‑китайски дробь с точкой); кавычки — “ ” (испанский оставляет « »).
+            text = re(text, "(\\d)′\\s*0″", "$1′")
+            text = re(text, "₽\\s?(\\d(?:[\\d,.]*\\d)?)", "$1 ₽")   // «₽2,000» → «2,000 rubles»
+            if language.map({ $0.hasPrefix("en") || $0.hasPrefix("zh") }) ?? false {
+                text = re(text, "(?<![\\d,])(\\d+),(\\d{1,2})(?![\\d,])", "$1.$2")
+                text = text.replacingOccurrences(of: "«", with: "“").replacingOccurrences(of: "»", with: "”")
+            }
+        }
         let pairs: [(String, String)] = russian
             ? [("₽", " руб."), ("руб..", "руб."), ("м²", " кв. м"), ("m²", " кв. м"), ("м³", " куб. м"), ("m³", " куб. м"), ("±", " плюс-минус "),
                ("≈", " около "), ("→", " — "), ("№", " номер "), ("&", " и "), ("°C", " градусов"), ("²", ""), ("³", "")]
             : [("₽", " rubles"), ("м²", " square meters"), ("m²", " square meters"), ("м³", " cubic meters"), ("m³", " cubic meters"),
+               ("sq ft", " square feet"), ("yd³", " cubic yards"), (" ½″", " and a half inches"), ("½″", " half an inch"), ("″", " inches"),
+               ("′", " feet"), (" ½", " and a half"), ("½", " half"),
                ("±", " plus or minus "), ("≈", " about "), ("→", " — "), ("№", " number "), ("&", " and "), ("°C", " degrees"), ("²", ""), ("³", "")]
         for (from, to) in pairs { text = text.replacingOccurrences(of: from, with: to) }
         let by = russian ? "на" : "by"
@@ -1343,7 +1356,7 @@ enum SpeechChunker {
             let ch = chars[i]
             current.append(ch)
             if ".!?…".contains(ch) {
-                while i + 1 < chars.count, ".!?…»\")".contains(chars[i + 1]) {
+                while i + 1 < chars.count, ".!?…»”\")".contains(chars[i + 1]) {
                     i += 1
                     current.append(chars[i])
                 }
