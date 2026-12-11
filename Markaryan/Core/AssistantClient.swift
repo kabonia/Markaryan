@@ -125,8 +125,16 @@ enum AssistantClient {
     /// Ошибка — приложение разбирает фразу своими правилами (AssistantParser).
     static func ask(_ request: AssistantRequest) async throws -> AssistantReply {
         guard let base = AIServerConfig.baseURL else { throw AssistantClientError.noServer }
-        let body = try JSONEncoder().encode(request)
-        let (data, response) = try await ServerAIClient.send(base, "v1/ai/assistant", body: body, timeout: askTimeout)
+        // Ключ повтора: связь оборвалась после списания — повтор вернёт тот же ответ, второй раз не спишем.
+        var keyed = request
+        if keyed.requestKey?.isEmpty ?? true { keyed.requestKey = UUID().uuidString }
+        let body = try JSONEncoder().encode(keyed)
+        let (data, response): (data: Data, response: HTTPURLResponse)
+        do {
+            (data, response) = try await ServerAIClient.send(base, "v1/ai/assistant", body: body, timeout: askTimeout)
+        } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
+            (data, response) = try await ServerAIClient.send(base, "v1/ai/assistant", body: body, timeout: askTimeout)
+        }
         guard (200...299).contains(response.statusCode) else {
             throw AssistantClientError.server(status: response.statusCode, message: AIErrorText.server(data, status: response.statusCode))
         }

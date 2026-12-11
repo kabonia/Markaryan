@@ -601,7 +601,7 @@ struct AcceptanceView: View {
             for (i, c) in checks.enumerated() {
                 text("\(i + 1). \(c.room): \(c.title)\(c.ok ? " — в норме" : c.fixed ? " — исправлено" : " — ЗАМЕЧАНИЕ")", .boldSystemFont(ofSize: 11.5), c.ok ? ink : UIColor.systemRed)
                 text(c.detail, .systemFont(ofSize: 10.5))
-                text("Норма: \(c.norm)", .italicSystemFont(ofSize: 9.5), gold)
+                text("Норма (справочно): \(c.norm)", .italicSystemFont(ofSize: 9.5), gold)
                 if let image = images(c) {
                     let w = min(300, page.width - 2 * m), h = w * image.size.height / max(1, image.size.width)
                     if y + h > page.height - m { newPage() }
@@ -611,7 +611,7 @@ struct AcceptanceView: View {
             }
             y += 10
             if !problems.isEmpty { text("Требуется устранить замечания №\(checks.enumerated().filter { !$0.element.ok && !$0.element.fixed }.map { "\($0.offset + 1)" }.joined(separator: ", ")) до подписания акта приёма‑передачи / оплаты этапа.", .boldSystemFont(ofSize: 11)) }
-            text("Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом. Документ — техническое заключение собственника для предъявления замечаний.", .systemFont(ofSize: 9), gold, gap: 20)
+            text("Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом. Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.", .systemFont(ofSize: 9), gold, gap: 20)
             text("Собственник: ____________________        Представитель подрядчика / застройщика: ____________________", .systemFont(ofSize: 10.5))
             text("Подготовлено в приложении «\(Brand.name)»", .systemFont(ofSize: 9), gold)
         }
