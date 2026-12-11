@@ -232,7 +232,24 @@ enum CapturePoints {
             let aa = angle(a), ab = angle(b)
             return abs(aa - ab) < 1e-9 ? a.distance(to: c) < b.distance(to: c) : aa < ab
         }
-        return ordered.enumerated().map { CapturePoint(id: "x\($0.offset)", room: nil, x: $0.element.x, y: $0.element.y, exterior: true) }
+        var result = ordered.enumerated().map { CapturePoint(id: "x\($0.offset)", room: nil, x: $0.element.x, y: $0.element.y, exterior: true) }
+        // Бока дома (середина глубины, 4 м от стены) — чтобы вокруг дома можно было пройти, а не прыгать через угол.
+        // Свои номера (xL, xR) после кольца: уже нарисованные точки кольца остаются на своих местах.
+        let middle = site.center - site.out * (back / 2)
+        let sides: [(String, [PlanPoint])] = [
+            ("xL", [4.0, 3.5, 5.0].map { middle + site.along * (site.sideMin - t - $0) }),
+            ("xR", [4.0, 3.5, 5.0].map { middle + site.along * (site.sideMax + t + $0) }),
+        ]
+        for (id, variants) in sides {
+            for raw in variants {
+                let p = site.clamped(raw)
+                if site.standable(p, map: map), result.allSatisfy({ $0.point.distance(to: p) >= spacing }) {
+                    result.append(CapturePoint(id: id, room: nil, x: p.x, y: p.y, exterior: true))
+                    break
+                }
+            }
+        }
+        return result
     }
 
     // MARK: Граф переходов
@@ -263,11 +280,16 @@ enum CapturePoints {
                 if let a = nearest(in: i, to: m), let b = nearest(in: j, to: m) { link(a, b) }
             }
         }
-        let outside = points.indices.filter { points[$0].exterior }
+        // Улица: кольцо вокруг дома по углу (точки боков встают на свои места), соседи и через одного — из каждой точки
+        // видно и можно пройти к 3–4 точкам, а не только к двум.
+        var outside = points.indices.filter { points[$0].exterior }
         if outside.count >= 2 {
+            let cx = outside.map { points[$0].x }.reduce(0, +) / Double(outside.count)
+            let cy = outside.map { points[$0].y }.reduce(0, +) / Double(outside.count)
+            outside.sort { atan2(points[$0].y - cy, points[$0].x - cx) < atan2(points[$1].y - cy, points[$1].x - cx) }
             for k in outside.indices {
-                let next = outside[(k + 1) % outside.count]
-                link(outside[k], next)
+                link(outside[k], outside[(k + 1) % outside.count])
+                if outside.count >= 5 { link(outside[k], outside[(k + 2) % outside.count]) }
             }
         }
         if !outside.isEmpty, let entrance = entranceDoor(map) {

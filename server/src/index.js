@@ -274,9 +274,12 @@ export function frameCredits(id, resolution) {
  * Итог всё равно сверяется по факту (billing.settle), поэтому это — честная оценка, а не обещание.
  */
 export function pricingTable() {
-  const frames = {};
+  const frames = {}, framesExact = {};
   for (const id of new Set([...imageEngines().map((e) => e.id), ...renderChoices().map((c) => c.id)])) {
     frames[id] = Object.fromEntries(pricing.RESOLUTIONS.map((r) => [r, frameCredits(id, r)]));
+    // Точная цена кадра (дробная): приложение считает многокадровую задачу целиком — 6 граней точки 360° и т. п.
+    const model = String(id).includes(':') ? String(id).slice(String(id).indexOf(':') + 1) : String(id);
+    framesExact[id] = Object.fromEntries(pricing.RESOLUTIONS.map((r) => [r, Math.round(pricing.exactCreditsForUsd('imageEdit', pricing.frameUsd(model, r, FRAME_TASK)) * 100) / 100]));
   }
   const typical = (kind, model, size) => pricing.creditsForUsd(kind, pricing.textUsd(modelPrice(model), { ...size, out: pricing.EXPECTED_OUT[kind] }));
   const primary = config.openrouter.models[0];
@@ -286,7 +289,7 @@ export function pricingTable() {
   // приложение показывает «Перерисовать бесплатно», только если версия не ниже 3.
   return {
     version: 3, markup: pricing.MARKUP, netRubPerCredit: pricing.NET_RUB_PER_CREDIT, fromBuild: PRICING_V2_BUILD(),
-    defaultEngine: imageEngines()[0]?.id || null, frames, redrawsFree: freeRedraws(), userRedraw: freeRedraws(),
+    defaultEngine: imageEngines()[0]?.id || null, frames, framesExact, redrawsFree: freeRedraws(), userRedraw: freeRedraws(),
     userRedrawHours: RENDER_CACHE_MS / 3_600_000,
     defaultModel: primary, json: design,
     vision: typical('vision', primary, { chars: 4_000, images: 1 }),

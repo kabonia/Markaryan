@@ -38,6 +38,8 @@ struct BillingMe: Decodable {
         var version: Int
         var defaultEngine: String?
         var frames: [String: [String: Int]]
+        /// Точная (дробная) цена кадра: многокадровая задача считается целиком, без округления каждого кадра.
+        var framesExact: [String: [String: Double]]?
         var defaultModel: String?
         var json: [String: Int]?
         var vision: Int?
@@ -695,6 +697,12 @@ extension BillingCenter {
     var smetaByContent: Bool { me?.pricing?.smetaQuote == true }
 
     /// Кадр в этом разрешении (4K — панорама 360°) движком, который рисует на сервере первым.
+    /// Точная цена кадра (дробная) — для задач из многих кадров (6 граней точки 360°, кадры видеоролика).
+    func frameCreditsExact(resolution: String = "2K", engine: String? = nil) -> Double? {
+        guard let me, me.enabled, let p = me.pricing, let id = engine ?? p.defaultEngine else { return nil }
+        return p.framesExact?[id]?[resolution]
+    }
+
     func frameCredits(resolution: String = "2K", engine: String? = nil) -> Int? {
         guard let me, me.enabled else { return nil }
         if let p = me.pricing, let id = engine ?? p.defaultEngine, let c = p.frames[id]?[resolution] { return c }
