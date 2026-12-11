@@ -84,12 +84,14 @@ const num = (v) => { const x = Number(String(v ?? '').replace(/\s/g, '').replace
 const str = (v, n = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const round = (x, unit = '') => {
   if (!x) return 0;
-  if (/^(шт|компл|комплект|место|точк|упак|мешок|рулон|лист|т\.|ед|рейс)/i.test(unit)) return Math.ceil(x - 1e-9);
+  // Штучное — вверх до целого. Тонны («т», «т.», «тн») — дробные: 0,32 т арматуры — это 0,32 т, а не тонна.
+  if (/^(шт|компл|комплект|место|точк|упак|мешок|рулон|лист|ед|рейс)/i.test(unit)) return Math.ceil(x - 1e-9);
   return x >= 100 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100;
 };
 /** Four decimals: small fractions of a ton or of a pack per work must not vanish before they are summed. */
 const fine = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x * 10_000) / 10_000 : 0);
-const keyOf = (name, unit) => `${String(name).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim()}|${String(unit).toLowerCase().replace(/\s/g, '')}`;
+// Единица в ключе — в одном написании (unitKey): «т» и «т.», «м2» и «м²» одного материала — одна строка закупки.
+const keyOf = (name, unit) => `${String(name).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim()}|${unitKey(unit)}`;
 /** One spelling per unit: «м2», «кв.м» → «м²»; «п.м.», «пог. м» → «м.п.»; «тн» → «т». */
 export function unitKey(unit) {
   const u = String(unit ?? '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, '');
@@ -166,9 +168,10 @@ export function totals(sections, options = {}, extra = null) {
   const make = (field) => {
     const b = base(field);
     const pct = !extra || options.deliveryMode === 'percent' ? (options.deliveryPct ?? 4) : 0;
-    const delivery = (extra ? extra.delivery[field] : 0) + b.materials * pct / 100;
     const materialsRetail = b.materials;
     const materials = mode === 'vat_on_top' ? materialsRetail / (1 + rate / 100) : materialsRetail;
+    // Доставка процентом — от стоимости материалов без НДС, если НДС начисляется сверху (иначе НДС брался дважды).
+    const delivery = (extra ? extra.delivery[field] : 0) + materials * pct / 100;
     const direct = b.works + materials + b.machines + delivery;
     const contingency = direct * (options.contingencyPct ?? 5) / 100;
     const subtotal = direct + contingency;
@@ -1077,7 +1080,12 @@ export function planTotals(priced) {
 const jobs = new Map();
 const jobDir = () => path.join(config.dataDir, 'smeta-jobs');
 const jobFile = (id) => path.join(jobDir(), `${id}.json`);
-const save = (job) => { fs.mkdirSync(jobDir(), { recursive: true }); fs.writeFileSync(jobFile(job.id), JSON.stringify(job)); };
+const save = (job) => {
+  fs.mkdirSync(jobDir(), { recursive: true });
+  // Атомарно: задание, оборванное на середине записи, не теряется при перезапуске (resume читает этот файл).
+  fs.writeFileSync(`${jobFile(job.id)}.tmp`, JSON.stringify(job));
+  fs.renameSync(`${jobFile(job.id)}.tmp`, jobFile(job.id));
+};
 const waiters = new Map();
 /** Still working: a quote being counted or an estimate being made. */
 const busy = (status) => status === 'running' || status === 'quote';
@@ -1087,7 +1095,8 @@ function load(id) {
   try {
     const job = JSON.parse(fs.readFileSync(jobFile(id), 'utf8'));
     // A job that was running when the server restarted cannot continue.
-    if (job.status === 'running') Object.assign(job, { status: 'failed', error: 'Сервер перезапускался во время расчёта. Запустите смету ещё раз.' });
+    // (Оплаченные — возобновляет resume() при запуске сервера; сюда попадает только то, что возобновить нельзя.)
+    if (job.status === 'running') Object.assign(job, { status: 'failed', error: 'Сервер перезапускался во время расчёта. Кредиты за смету возвращены — запустите её ещё раз.' });
     if (job.status === 'quote') Object.assign(job, { status: 'failed', error: 'Сервер перезапускался, пока считались позиции. Посчитайте их ещё раз.' });
     return job;
   } catch { return null; }
@@ -1162,6 +1171,8 @@ export async function run(job, input) {
   try {
     await withCost(meter, () => runJob(job, input, meter));
   } finally {
+    // Документы больше не нужны: смета готова или окончательно не удалась (до этого они переживают перезапуск сервера).
+    dropInput(job.id);
     job.cost = { usd: usd(meter.total), calls: meter.calls, stages: Object.fromEntries(Object.entries(meter.stages).map(([k, v]) => [k, usd(v)])) };
     save(job);
     console.log(`[smeta] ${job.id} «${job.title || ''}» ${job.status}: $${job.cost.usd} за ${meter.calls} запросов ${JSON.stringify(job.cost.stages)}`);
@@ -1286,6 +1297,9 @@ export function create(body, installId, { credits = 0, budgetUsd = Infinity, ext
   const job = { id: crypto.randomUUID(), installId, status: 'running', stage: 'queued', stageTitle: 'В очереди', progress: 0, createdAt: new Date().toISOString(), credits, title: input.title, pages: input.docs.reduce((t, d) => t + d.pages.length, 0),
     budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : undefined, extraCredits, units, pack, op };
   jobs.set(job.id, job);
+  // Оплаченная смета и её документы — на диск сразу: перезапуск сервера её продолжит, а не потеряет кредиты.
+  save(job);
+  keepInput(job.id, input);
   run(job, input);
   return view(job);
 }
@@ -1346,12 +1360,52 @@ export function start(id, installId, { credits = 0, budgetUsd = Infinity, extraC
   if (job.status !== 'quoted') return view(job);
   const input = inputOf(job.id);
   if (!input) throw new ApiError(410, 'Оценка устарела — посчитайте позиции ещё раз.');
-  dropInput(job.id);
   Object.assign(job, { status: 'running', stage: 'queued', stageTitle: 'В очереди', progress: 0, startedAt: new Date().toISOString(), credits,
     budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : undefined, extraCredits, units, pack, op });
   jobs.set(job.id, job);
+  // Состояние «считается» с оплатой — на диск сразу; документы остаются до конца расчёта (см. resume).
+  save(job);
   run(job, input);
   return view(job);
+}
+
+/**
+ * После перезапуска сервера: оплаченные сметы, которые считались, продолжаются с того же места (посчитанные этапы
+ * сохранены по документам). Если документов нет или смета уже дважды прерывалась — она завершается с понятной
+ * причиной, а кредиты (или единица пакета) возвращаются целиком. Оценки («считаем позиции») бесплатны — их просто
+ * нужно запустить заново.
+ */
+export function resume() {
+  let names = [];
+  try { names = fs.readdirSync(jobDir()).filter((f) => f.endsWith('.json')); } catch { return { resumed: 0, refunded: 0 }; }
+  let resumed = 0, refunded = 0;
+  for (const name of names) {
+    let job;
+    try { job = JSON.parse(fs.readFileSync(path.join(jobDir(), name), 'utf8')); } catch { continue; }
+    if (!job?.id || jobs.has(job.id)) continue;
+    if (job.status === 'quote') {
+      Object.assign(job, { status: 'failed', error: 'Сервер перезапускался, пока считались позиции. Посчитайте их ещё раз — это бесплатно.', updatedAt: new Date().toISOString() });
+      save(job);
+      continue;
+    }
+    if (job.status !== 'running') continue;
+    const input = inputOf(job.id);
+    job.resumes = (job.resumes || 0) + 1;
+    if (input && job.resumes <= 2) {
+      Object.assign(job, { stage: 'queued', stageTitle: 'Продолжаем после перезапуска сервера', progress: 0 });
+      jobs.set(job.id, job);
+      save(job);
+      run(job, input);
+      resumed += 1;
+      continue;
+    }
+    Object.assign(job, { status: 'failed', error: 'Сервер перезапускался во время расчёта. Кредиты за смету возвращены — запустите её ещё раз.', updatedAt: new Date().toISOString() });
+    save(job);
+    dropInput(job.id);
+    billing.refund(job.installId, 'smeta', job.credits || 0, { costUsd: 0, op: job.op, ref: job.id });
+    refunded += 1;
+  }
+  return { resumed, refunded };
 }
 
 const view = (job) => ({ id: job.id, status: job.status, stage: job.stage, stageTitle: job.stageTitle, progress: Math.round((job.progress || 0) * 100) / 100, error: job.error,
@@ -1382,6 +1436,7 @@ setInterval(() => {
     try {
       for (const file of fs.readdirSync(dir)) {
         const full = path.join(dir, file);
+        if (busy(jobs.get(file.replace(/\.json$/, ''))?.status)) continue; // идущая смета: её файлы нужны до конца
         if (Date.now() - fs.statSync(full).mtimeMs > ms) fs.rmSync(full, { force: true });
       }
     } catch { /* nothing kept */ }

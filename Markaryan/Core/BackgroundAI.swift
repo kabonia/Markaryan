@@ -16,6 +16,8 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         var title: String
         var data = Data()
         var continuation: CheckedContinuation<(Data, HTTPURLResponse), Error>?
+        /// The request body on disk (background uploads need a file); deleted when the transfer ends.
+        var file: URL?
     }
     private var jobs: [Int: Job] = [:]
     private let lock = NSLock()
@@ -30,7 +32,23 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
     }()
 
     /// Wakes the session up after a relaunch, so finished transfers are delivered.
-    func reconnect() { _ = session }
+    func reconnect() {
+        _ = session
+        Self.sweepTemporaryFiles()
+    }
+
+    /// Request bodies of transfers that ended while the app was unloaded: older than a day — nobody needs them.
+    private static func sweepTemporaryFiles() {
+        DispatchQueue.global(qos: .utility).async {
+            let folder = FileManager.default.temporaryDirectory
+            guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+            let old = Date().addingTimeInterval(-24 * 3600)
+            for file in files where file.lastPathComponent.hasPrefix("ai-") && file.pathExtension == "json" {
+                let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                if date < old { try? FileManager.default.removeItem(at: file) }
+            }
+        }
+    }
 
     /// Sends the request through the background session; `title` names the job in the notification.
     func send(_ request: URLRequest, title: String) async throws -> (Data, HTTPURLResponse) {
@@ -41,20 +59,29 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         upload.httpBody = nil
         return try await withCheckedThrowingContinuation { continuation in
             let task = session.uploadTask(with: upload, fromFile: file)
-            lock.lock(); jobs[task.taskIdentifier] = Job(title: title, continuation: continuation); lock.unlock()
+            // The description outlives a relaunch: the notification can still name the job.
+            task.taskDescription = title
+            lock.lock(); jobs[task.taskIdentifier] = Job(title: title, continuation: continuation, file: file); lock.unlock()
             task.resume()
         }
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        lock.lock(); jobs[dataTask.taskIdentifier]?.data.append(data); lock.unlock()
+        lock.lock()
+        // After a relaunch the waiting screen is gone, but the answer is still read — to tell «готово» from «не получилось».
+        if jobs[dataTask.taskIdentifier] == nil { jobs[dataTask.taskIdentifier] = Job(title: dataTask.taskDescription ?? "Задача ИИ") }
+        jobs[dataTask.taskIdentifier]?.data.append(data)
+        lock.unlock()
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         lock.lock(); let job = jobs.removeValue(forKey: task.taskIdentifier); lock.unlock()
         let http = task.response as? HTTPURLResponse
         let ok = error == nil && http.map { (200...299).contains($0.statusCode) } == true
-        let title = job?.title ?? "Задача ИИ"
+        if let file = job?.file { try? FileManager.default.removeItem(at: file) }
+        let title = job?.title ?? task.taskDescription ?? "Задача ИИ"
+        // Nobody waits for the answer (the app was unloaded during the job): the screen cannot show it by itself.
+        let orphan = job?.continuation == nil
         // Long polls of a running job («смета по документам»): only the real end is worth a notification.
         let body = job.map { String(decoding: $0.data.prefix(400), as: UTF8.self) } ?? ""
         let isPoll = task.originalRequest?.url?.path.hasSuffix("/wait") == true
@@ -65,8 +92,11 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         Task { @MainActor in
             // Only when the person is not looking at the app: in the foreground the screen shows the result itself.
             if UIApplication.shared.applicationState != .active {
-                Self.notify(title: success ? "\(title): готово" : "\(title): не получилось",
-                            body: success ? "Откройте приложение, чтобы посмотреть результат." : "Откройте приложение — помощник подскажет, что делать.")
+                let body: String
+                if !success { body = "Откройте приложение — помощник подскажет, что делать." }
+                else if orphan { body = "Приложение было закрыто во время работы. Откройте тот же экран — если результата нет, запустите ещё раз." }
+                else { body = "Откройте приложение, чтобы посмотреть результат." }
+                Self.notify(title: success ? "\(title): готово" : "\(title): не получилось", body: body)
             }
         }
         finish(job, task: task, error: error, http: http)
@@ -192,13 +222,28 @@ enum AppAppearance {
 /// Напоминания о задачах объекта: накануне срока в 9:00 (или в день срока, если накануне уже прошло).
 enum TaskReminders {
     private static var pending: DispatchWorkItem?
+    /// Последний список задач со сроком — чтобы поставить напоминания сразу после «Разрешить».
+    private static var last: [ProjectTask] = []
 
     /// Пересобирает напоминания по открытым задачам со сроком; частые правки склеиваются в один проход.
     static func sync(_ tasks: [ProjectTask]) {
         pending?.cancel()
+        last = tasks
         let work = DispatchWorkItem { schedule(tasks) }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    /// Человек сам поставил срок задаче: тут и спросить разрешение (один раз). После ответа напоминания пересоберутся.
+    static func askIfNeeded() {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                guard granted else { return }
+                DispatchQueue.main.async { sync(last) }
+            }
+        }
     }
 
     private static func schedule(_ tasks: [ProjectTask]) {
@@ -207,8 +252,10 @@ enum TaskReminders {
         center.getPendingNotificationRequests { requests in
             center.removePendingNotificationRequests(withIdentifiers: requests.map(\.identifier).filter { $0.hasPrefix("task-") })
             guard !open.isEmpty else { return }
-            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-                guard granted else { return }
+            // Без вопроса: разрешения ещё не спрашивали — молча пропускаем (спросим, когда человек сам поставит срок).
+            center.getNotificationSettings { settings in
+                let status = settings.authorizationStatus
+                guard status == .authorized || status == .provisional || status == .ephemeral else { return }
                 let calendar = Calendar.current
                 let now = Date()
                 for task in open.prefix(40) {

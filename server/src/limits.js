@@ -18,6 +18,9 @@ try {
 
 let dirty = false;
 setInterval(() => {
+  // Счётчики «в минуту» старше минуты не нужны: без уборки Map рос на каждый новый номер установки навсегда.
+  const now = Date.now();
+  for (const [key, list] of minute) if (!list.length || now - list[list.length - 1] > 60_000) minute.delete(key);
   if (!dirty) return;
   dirty = false;
   fs.writeFile(file, JSON.stringify(state), () => {});
@@ -26,6 +29,13 @@ setInterval(() => {
 const LABELS = { search: 'поисков вакансий', chat: 'вопросов ИИ', json: 'проектов дизайна', vision: 'анализов фото', imageEdit: 'фотореалистичных визуализаций', image: 'картинок', smeta: 'смет по документам', smetaQuote: 'оценок смет по документам', photo3d: 'сборок 3D на видеокарте', walk: 'кино‑прогулок', enhance: 'улучшений до 4K', finish: 'примерок отделки', assistant: 'вопросов голосовому помощнику', tts: 'озвучек ответов помощника', scanDetails: 'разборов деталей по скану' };
 /** Виды со своей защитой от зацикливания в минуту (озвучка идёт фраза за фразой и не должна съедать общий лимит). */
 const OWN_BURST = { tts: () => config.limits.ttsPerMinute };
+/**
+ * Бесплатные виды, за которые платим мы, — ещё и общий потолок суток на всех и строгий потолок на адрес: номер
+ * установки меняется бесплатно, поэтому лимит «на установку» сам по себе их не держит. Озвучка: 300 фраз в сутки на
+ * адрес (не ×4) и не больше LIMIT_TTS_GLOBAL на всех.
+ */
+const GLOBAL = { tts: () => Number(process.env.LIMIT_TTS_GLOBAL || 5000) };
+const IP_MULTIPLIER = { tts: 1 };
 
 /** Оплаченных вызовов в минуту с одной установки — защита от зацикливания (бот, ошибка в приложении), не лимит. */
 const PER_MINUTE_PAID = Number(process.env.LIMIT_PER_MINUTE_PAID || 60);
@@ -58,17 +68,22 @@ export function consume(kind, installId, ip) {
   if ((state.counts[byInstall] || 0) >= limit) {
     throw new ApiError(429, `Дневной лимит ${LABELS[kind] || 'запросов'} исчерпан (${limit}). Попробуйте завтра.`);
   }
-  if ((state.counts[byIP] || 0) >= limit * config.limits.ipMultiplier) {
+  if ((state.counts[byIP] || 0) >= limit * (IP_MULTIPLIER[kind] ?? config.limits.ipMultiplier)) {
     throw new ApiError(429, 'С этой сети сегодня слишком много запросов. Попробуйте завтра.');
+  }
+  const byAll = `${kind}:all`;
+  if (GLOBAL[kind] && (state.counts[byAll] || 0) >= GLOBAL[kind]()) {
+    throw new ApiError(429, `Сегодня лимит ${LABELS[kind] || 'запросов'} исчерпан у всех. Попробуйте завтра.`);
   }
   state.counts[byInstall] = (state.counts[byInstall] || 0) + 1;
   state.counts[byIP] = (state.counts[byIP] || 0) + 1;
+  if (GLOBAL[kind]) state.counts[byAll] = (state.counts[byAll] || 0) + 1;
   dirty = true;
 }
 
 /** Gives the quota back when the AI itself failed (the user should not pay for our errors). */
 export function refund(kind, installId, ip) {
-  for (const key of [`${kind}:i:${installId}`, `${kind}:ip:${ip}`]) {
+  for (const key of [`${kind}:i:${installId}`, `${kind}:ip:${ip}`, ...(GLOBAL[kind] ? [`${kind}:all`] : [])]) {
     if (state.counts[key] > 0) state.counts[key] -= 1;
   }
   dirty = true;

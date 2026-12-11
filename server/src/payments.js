@@ -34,6 +34,20 @@ const receipt = (p, email) => ({
   items: [{ description: p.title.slice(0, 128), quantity: '1.00', amount: { value: p.rub.toFixed(2), currency: 'RUB' }, vat_code: yk().vat, payment_subject: 'service', payment_mode: 'full_payment' }],
 });
 
+/**
+ * Куда ЮKassa вернёт человека после оплаты: PAY_RETURN_URL; иначе страница оплаты (PAY_PAGE_URL); адрес из запроса —
+ * только как запасной и только https без пути (иначе — открытый редирект на чужой сайт после оплаты).
+ */
+function returnUrl(origin) {
+  if (yk().returnUrl) return yk().returnUrl;
+  try {
+    if (process.env.PAY_PAGE_URL) return `${new URL(process.env.PAY_PAGE_URL).origin}/pay/done`;
+  } catch { /* неверный PAY_PAGE_URL — ниже */ }
+  const clean = String(origin || '').replace(/\/$/, '');
+  if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(clean)) throw new ApiError(400, 'Откройте страницу оплаты заново.');
+  return `${clean}/pay/done`;
+}
+
 /** The payment page sends the account number, e‑mail (for the receipt), product and method; answer — where to pay. */
 export async function createYookassa(body) {
   const found = billing.findByCode(body?.code);
@@ -47,7 +61,7 @@ export async function createYookassa(body) {
     amount: { value: p.rub.toFixed(2), currency: 'RUB' },
     capture: true,
     payment_method_data: { type: method },
-    confirmation: { type: 'redirect', return_url: yk().returnUrl || `${String(body?.origin || '').replace(/\/$/, '')}/pay/done` },
+    confirmation: { type: 'redirect', return_url: returnUrl(body?.origin) },
     description: `${p.title}, аккаунт ${found.account.code}`.slice(0, 128),
     save_payment_method: Boolean(p.plan && yk().recurring),
     receipt: receipt(p, email),
@@ -74,8 +88,14 @@ export async function yookassaWebhook(body) {
   // A refund: the credits of that payment are taken back (checked with ЮKassa).
   if (String(body?.event || '').startsWith('refund.')) {
     const refund = await ykApi('GET', `refunds/${encodeURIComponent(String(body?.object?.id || ''))}`);
-    if (refund.status === 'succeeded') return billing.revoke(`yk:${refund.payment_id}`, 'yookassa');
-    return { status: refund.status };
+    if (refund.status !== 'succeeded') return { status: refund.status };
+    // Частичный возврат — забираем ту же долю покупки (возврат 100 ₽ из 5 490 ₽ не должен снимать все кредиты).
+    // Несколько частичных возвратов одной оплаты: каждый — своей долей, по своему номеру.
+    const payment = await ykApi('GET', `payments/${encodeURIComponent(refund.payment_id)}`);
+    const paid = Number(payment?.amount?.value) || 0;
+    const back = Number(refund?.amount?.value) || 0;
+    const fraction = paid > 0 && back > 0 ? Math.min(1, back / paid) : 1;
+    return billing.revoke(`yk:${refund.payment_id}`, 'yookassa', { fraction, refundId: refund.id });
   }
   const id = body?.object?.id;
   if (typeof id !== 'string' || !/^[0-9a-f-]{20,50}$/i.test(id)) throw new ApiError(400, 'Неверное уведомление.');
@@ -155,8 +175,16 @@ export const isFreeTrial = (tx) => tx?.offerDiscountType === 'FREE_TRIAL' || (Nu
  * Отозванная (возврат денег) — забрать всё, что она дала; переход на подписку выше — забрать неиспользованную часть
  * старой (Apple вернул за неё деньги).
  */
+/**
+ * Тестовые покупки (среда Sandbox: TestFlight, Xcode) бесплатны — кредитов за них не даём, иначе любой тестировщик
+ * получает их без ограничений. Для проверки оплаты на тестовом сервере — APPLE_ALLOW_SANDBOX=1.
+ */
+export const sandboxAllowed = () => process.env.APPLE_ALLOW_SANDBOX === '1';
+const isSandbox = (tx) => String(tx?.environment || '').toLowerCase() === 'sandbox';
+
 export function applyAppleTransaction(installId, tx) {
   if (tx.bundleId !== bundleId()) throw new ApiError(400, 'Покупка из другого приложения.');
+  if (isSandbox(tx) && !sandboxAllowed()) return { status: 'sandbox' };
   if (tx.appAccountToken && tx.appAccountToken.toLowerCase() !== String(installId).toLowerCase()) throw new ApiError(403, 'Покупка другого аккаунта.');
   if (tx.revocationDate) {
     if (tx.isUpgraded && tx.expiresDate && tx.purchaseDate) {

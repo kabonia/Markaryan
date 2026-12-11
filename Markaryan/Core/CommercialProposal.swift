@@ -98,6 +98,9 @@ struct ProposalDetails {
     var client = ""
     var address = ""
     var term = ""
+    /// Телефон и почта заказчика — в строке «Заказчик».
+    var clientPhone = ""
+    var clientEmail = ""
     /// Works with their materials line by line; off — materials as one sum per section.
     var detailed = true
     /// The estimator's assumptions in «Примечания».
@@ -109,10 +112,184 @@ struct ProposalDetails {
     /// Раздел «Сроки выполнения»; nil — без графика.
     var schedule: ProposalSchedule? = nil
 
+    /// Следующий номер по порядку: «КП-2026-0007» (счётчик на iPhone, свой на каждый год).
     static func defaultNumber(for r: DocEstimateResult, date: Date = Date()) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "ru_RU"); f.dateFormat = "yyMMdd"
-        let tail = (r.title + r.createdAt).unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 997 }
-        return "КП-\(f.string(from: date))-\(String(format: "%03d", tail))"
+        ProposalNumbering.peek(date)
+    }
+
+    var customer: ProposalCustomer {
+        get { ProposalCustomer(name: client, phone: clientPhone, email: clientEmail, address: address) }
+        set { client = newValue.name; clientPhone = newValue.phone; clientEmail = newValue.email; address = newValue.address }
+    }
+}
+
+// MARK: - Номер КП по порядку
+
+/// Номера КП по порядку за год: «КП-2026-0001», «КП-2026-0002»… Счётчик хранится на iPhone и сдвигается,
+/// только когда КП с этим номером действительно сформировано.
+enum ProposalNumbering {
+    private static func key(_ year: Int) -> String { "proposal.counter.\(year)" }
+
+    static func year(_ date: Date) -> Int { Calendar(identifier: .gregorian).component(.year, from: date) }
+
+    static func format(year: Int, sequence: Int) -> String { "КП-\(year)-" + String(format: "%04d", max(sequence, 0)) }
+
+    /// Последний выданный номер за год (0 — ещё не было).
+    static func last(year: Int) -> Int { max(UserDefaults.standard.integer(forKey: key(year)), 0) }
+
+    /// Следующий номер — без сдвига счётчика.
+    static func peek(_ date: Date = Date()) -> String {
+        let y = year(date)
+        return format(year: y, sequence: last(year: y) + 1)
+    }
+
+    /// Порядковый номер из «КП-2026-0007» этого года; nil — номер в другом виде.
+    static func sequence(of number: String, year: Int) -> Int? {
+        let prefix = "КП-\(year)-"
+        let clean = number.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.hasPrefix(prefix) else { return nil }
+        return Int(clean.dropFirst(prefix.count))
+    }
+
+    /// КП сформировано: номер «КП-год-NNNN» не меньше следующего сдвигает счётчик; свой номер в другом виде — не трогает.
+    static func commit(_ number: String, date: Date = Date()) {
+        let y = year(date)
+        guard let n = sequence(of: number, year: y), n > last(year: y) else { return }
+        UserDefaults.standard.set(n, forKey: key(y))
+    }
+}
+
+// MARK: - Заказчики и выданные КП
+
+/// Заказчик КП — запоминается, чтобы в следующий раз не вводить заново.
+struct ProposalCustomer: Codable, Hashable {
+    var name = ""
+    var phone = ""
+    var email = ""
+    var address = ""
+
+    init(name: String = "", phone: String = "", email: String = "", address: String = "") {
+        self.name = name; self.phone = phone; self.email = email; self.address = address
+    }
+
+    // Every field is optional when reading: a later version may add fields without losing what was saved.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        phone = (try? c.decodeIfPresent(String.self, forKey: .phone)) ?? ""
+        email = (try? c.decodeIfPresent(String.self, forKey: .email)) ?? ""
+        address = (try? c.decodeIfPresent(String.self, forKey: .address)) ?? ""
+    }
+
+    var isEmpty: Bool { [name, phone, email, address].allSatisfy { $0.trimmed.isEmpty } }
+
+    /// «Иванов И. И. · +7 900 … · ул. Ленина, 1» — для списка.
+    var summary: String { [name, phone, email, address].map(\.trimmed).filter { !$0.isEmpty }.joined(separator: " · ") }
+}
+
+/// Выданное КП: номер, дата, смета, заказчик и итог.
+struct ProposalRecord: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var number = ""
+    var date = Date()
+    var estimateTitle = ""
+    var customer = ProposalCustomer()
+    var total: Double = 0
+    /// Копия выданного PDF (имя файла в Application Support/Proposals) — отправить ещё раз из «Выданных КП».
+    var pdfFile: String? = nil
+
+    init(number: String, date: Date = Date(), estimateTitle: String, customer: ProposalCustomer, total: Double, pdfFile: String? = nil) {
+        self.number = number; self.date = date; self.estimateTitle = estimateTitle; self.customer = customer; self.total = total
+        self.pdfFile = pdfFile
+    }
+
+    static var folder: URL {
+        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Proposals", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// PDF этого КП, если копия на месте.
+    var pdfURL: URL? {
+        guard let pdfFile else { return nil }
+        let url = Self.folder.appendingPathComponent(pdfFile)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Сохранить копию PDF (из временной папки, которую iOS чистит); имя — номер КП.
+    static func keepPDF(_ source: URL, number: String) -> String? {
+        let safe = String(number.map { "/\\:*?\"<>|".contains($0) ? "-" : $0 }.prefix(60))
+        let name = "\(safe.isEmpty ? "КП" : safe) \(UUID().uuidString.prefix(6)).pdf"
+        let target = folder.appendingPathComponent(name)
+        do {
+            try FileManager.default.copyItem(at: source, to: target)
+            return name
+        } catch {
+            return nil
+        }
+    }
+
+    // Every field is optional when reading: a later version may add fields without losing what was saved.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+        number = (try? c.decodeIfPresent(String.self, forKey: .number)) ?? ""
+        date = (try? c.decodeIfPresent(Date.self, forKey: .date)) ?? Date()
+        estimateTitle = (try? c.decodeIfPresent(String.self, forKey: .estimateTitle)) ?? ""
+        customer = (try? c.decodeIfPresent(ProposalCustomer.self, forKey: .customer)) ?? ProposalCustomer()
+        total = (try? c.decodeIfPresent(Double.self, forKey: .total)) ?? 0
+        pdfFile = try? c.decodeIfPresent(String.self, forKey: .pdfFile)
+    }
+}
+
+/// Журнал выданных КП и заказчиков. Хранится только на этом iPhone.
+final class ProposalHistoryStore: ObservableObject {
+    static let shared = ProposalHistoryStore()
+    private static let key = "proposal.history.v1"
+    private static let limit = 200
+
+    @Published private(set) var records: [ProposalRecord] { didSet { save() } }
+
+    private init() {
+        records = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([ProposalRecord].self, from: $0) } ?? []
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(records) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+
+    /// Заказчики из прошлых КП, свежие первыми, без повторов.
+    var recentCustomers: [ProposalCustomer] {
+        var seen = Set<String>()
+        var out: [ProposalCustomer] = []
+        for record in records where !record.customer.isEmpty {
+            let id = (record.customer.name.trimmed + "|" + record.customer.phone.trimmed).lowercased()
+            if seen.insert(id).inserted { out.append(record.customer) }
+            if out.count >= 10 { break }
+        }
+        return out
+    }
+
+    /// Заказчик последнего КП по этой смете — для повторного КП.
+    func customer(forEstimate title: String) -> ProposalCustomer? {
+        records.first(where: { $0.estimateTitle == title && !$0.customer.isEmpty })?.customer
+    }
+
+    /// КП сформировано: запись с тем же номером заменяется, новая — первой.
+    func add(_ record: ProposalRecord) {
+        // Тот же номер выдан заново — старая копия PDF больше не нужна.
+        for old in records where old.number == record.number { if let url = old.pdfURL { try? FileManager.default.removeItem(at: url) } }
+        var list = records.filter { $0.number != record.number }
+        list.insert(record, at: 0)
+        if list.count > Self.limit { list = Array(list.prefix(Self.limit)) }
+        records = list
+    }
+
+    func remove(atOffsets offsets: IndexSet) {
+        var list = records
+        for index in offsets where list.indices.contains(index) { if let url = list[index].pdfURL { try? FileManager.default.removeItem(at: url) } }
+        list.remove(atOffsets: offsets)
+        records = list
     }
 }
 
@@ -364,17 +541,35 @@ struct ProposalSchedule: Hashable {
 // MARK: - Сумма прописью
 
 enum RussianAmount {
-    /// «Один миллион двести тысяч рублей 00 копеек».
+    /// «Один миллион двести тысяч рублей 00 копеек». Прописью — до 999 триллионов; дальше рубли цифрами.
+    /// Отрицательная сумма — «Минус …»; не число или бесконечность — «—».
     static func words(_ value: Double) -> String {
-        let kopecks = Int((max(value, 0) * 100).rounded())
-        let rubles = kopecks / 100, kop = kopecks % 100
-        var text = rubles == 0 ? "ноль" : spell(rubles)
+        guard value.isFinite else { return "—" }
+        let negative = value < -0.004
+        let amount = abs(value)
+        let rublesText: String
+        let rublesForm: Int
+        let kop: Int
+        if amount < 1e15 {
+            let kopecks = Int64((amount * 100).rounded())
+            let rubles = kopecks / 100
+            kop = Int(kopecks % 100)
+            rublesText = rubles == 0 ? "ноль" : spell(rubles)
+            rublesForm = Int(rubles % 100)
+        } else {
+            // Больше 999 триллионов — цифрами с разрядами; копейки на таких суммах не точны.
+            let digits = String(format: "%.0f", amount.rounded(.down))
+            rublesText = grouped(digits)
+            rublesForm = Int(String(digits.suffix(2))) ?? 0
+            kop = 0
+        }
+        var text = (negative ? "минус " : "") + rublesText
         text = text.prefix(1).uppercased() + text.dropFirst()
-        return "\(text) \(plural(rubles, "рубль", "рубля", "рублей")) \(String(format: "%02d", kop)) \(plural(kop, "копейка", "копейки", "копеек"))"
+        return "\(text) \(plural(rublesForm, "рубль", "рубля", "рублей")) \(String(format: "%02d", kop)) \(plural(kop, "копейка", "копейки", "копеек"))"
     }
 
     static func plural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
-        let n100 = n % 100, n10 = n % 10
+        let n100 = abs(n) % 100, n10 = abs(n) % 10
         if (11...14).contains(n100) { return many }
         if n10 == 1 { return one }
         if (2...4).contains(n10) { return few }
@@ -387,7 +582,9 @@ enum RussianAmount {
     private static let tens = ["", "", "двадцать", "тридцать", "сорок", "пятьдесят", "шестьдесят", "семьдесят", "восемьдесят", "девяносто"]
     private static let hundreds = ["", "сто", "двести", "триста", "четыреста", "пятьсот", "шестьсот", "семьсот", "восемьсот", "девятьсот"]
 
+    /// Три разряда (0…999) словами; вне диапазона — цифрами, без выхода за массивы.
     private static func triad(_ n: Int, feminine: Bool) -> [String] {
+        guard (0..<1000).contains(n) else { return [String(n)] }
         var out: [String] = []
         let h = n / 100, t = (n / 10) % 10, u = n % 10
         if h > 0 { out.append(hundreds[h]) }
@@ -400,14 +597,270 @@ enum RussianAmount {
         return out
     }
 
-    private static func spell(_ n: Int) -> String {
+    /// 0 < n < 10¹⁵: триллионы, миллиарды, миллионы, тысячи, единицы.
+    private static func spell(_ n: Int64) -> String {
+        let scales: [(Int64, String, String, String, Bool)] = [
+            (1_000_000_000_000, "триллион", "триллиона", "триллионов", false),
+            (1_000_000_000, "миллиард", "миллиарда", "миллиардов", false),
+            (1_000_000, "миллион", "миллиона", "миллионов", false),
+            (1_000, "тысяча", "тысячи", "тысяч", true),
+        ]
         var parts: [String] = []
-        let b = n / 1_000_000_000, m = (n / 1_000_000) % 1000, th = (n / 1000) % 1000, u = n % 1000
-        if b > 0 { parts += triad(b, feminine: false) + [plural(b, "миллиард", "миллиарда", "миллиардов")] }
-        if m > 0 { parts += triad(m, feminine: false) + [plural(m, "миллион", "миллиона", "миллионов")] }
-        if th > 0 { parts += triad(th, feminine: true) + [plural(th, "тысяча", "тысячи", "тысяч")] }
+        for (scale, one, few, many, feminine) in scales {
+            let group = Int((n / scale) % 1000)
+            if group > 0 { parts += triad(group, feminine: feminine) + [plural(group, one, few, many)] }
+        }
+        let u = Int(n % 1000)
         if u > 0 { parts += triad(u, feminine: false) }
         return parts.joined(separator: " ")
+    }
+
+    /// «1234567» → «1 234 567» (неразрывные пробелы).
+    private static func grouped(_ digits: String) -> String {
+        var out = ""
+        for (index, ch) in digits.enumerated() {
+            if index > 0 && (digits.count - index) % 3 == 0 { out.append("\u{00A0}") }
+            out.append(ch)
+        }
+        return out
+    }
+}
+
+// MARK: - Правка сметы перед КП: позиции, наценка, свои цены, налоговый режим
+
+/// Правки сметы для одного КП. Исходная смета не меняется: КП собирается из `applied(to:)`.
+/// Наценка — на все цены, кроме цен, которые человек ввёл сам (они уже окончательные).
+/// Режим с НДС сверху (22 %, УСН 5 % / 7 %) пересчитывает итог; «без НДС», «самозанятый», «в т.ч. НДС» — нет.
+struct ProposalEdits: Equatable {
+    struct Item: Equatable {
+        var name: String? = nil
+        var quantity: Double? = nil
+        /// Своя цена работы за единицу, ₽.
+        var price: Double? = nil
+        var isEmpty: Bool { name == nil && quantity == nil && price == nil }
+    }
+
+    /// Наценка, % (−90…1000).
+    var markup: Double = 0
+    /// Налоговый режим расчёта; nil — как посчитана смета.
+    var taxMode: TaxMode? = nil
+    /// Правки позиций: ключ — «раздел-позиция» (индексы в исходной смете).
+    var items: [String: Item] = [:]
+
+    static func key(section: Int, item: Int) -> String { "\(section)-\(item)" }
+
+    var markupFactor: Double {
+        guard markup.isFinite else { return 1 }
+        return 1 + min(max(markup, -90), 1000) / 100
+    }
+
+    var editedCount: Int { items.count }
+
+    /// Правка позиции; пустая правка убирается.
+    mutating func update(_ key: String, _ change: (inout Item) -> Void) {
+        var item = items[key] ?? Item()
+        change(&item)
+        items[key] = item.isEmpty ? nil : item
+    }
+
+    /// Меняет ли выбранный режим итог (НДС сверху появляется, пропадает или меняет ставку).
+    func changesTax(of base: DocEstimateResult) -> Bool {
+        guard let taxMode else { return false }
+        let old = base.tax
+        return taxMode != old && (taxMode.addsOnTop || old.addsOnTop)
+    }
+
+    /// Смета с правками и пересчитанными итогами. Без правок — исходная смета как есть (итоги до копейки).
+    func applied(to base: DocEstimateResult) -> DocEstimateResult {
+        let k = markupFactor
+        let marked = abs(k - 1) > 1e-9
+        guard marked || !items.isEmpty || changesTax(of: base) else { return base }
+
+        func clean(_ x: Double) -> Double { x.isFinite ? max(x, 0) : 0 }
+        func scaledPrice(_ price: DocPrice?, _ f: Double) -> DocPrice? {
+            guard var p = price else { return nil }
+            p.low *= f; p.typical *= f; p.high *= f
+            return p
+        }
+        func scaledList(_ list: [DocResource], quantity q: Double, money f: Double) -> [DocResource] {
+            list.map { item -> DocResource in
+                var m = item
+                m.quantity *= q
+                m.sum = m.sum.map { $0 * q * f }
+                m.price = scaledPrice(m.price, f)
+                return m
+            }
+        }
+        func sum(_ list: [DocResource]) -> Double { list.reduce(0) { $0 + ($1.sum ?? 0) } }
+
+        var r = base
+        var dW = 0.0, dM = 0.0, dK = 0.0
+        for s in r.sections.indices {
+            var section = r.sections[s]
+            var sW = 0.0, sM = 0.0, sK = 0.0
+            for i in section.items.indices {
+                var w = section.items[i]
+                let oldW = w.laborSum ?? 0, oldM = sum(w.materials), oldK = sum(w.machines)
+                let edit = items[Self.key(section: s, item: i)]
+                var ratio = 1.0
+                if let edit {
+                    if let name = edit.name?.trimmed, !name.isEmpty { w.name = name }
+                    if let q = edit.quantity {
+                        let qty = clean(q)
+                        if w.quantity > 0 {
+                            ratio = qty / w.quantity
+                            w.laborSum = w.laborSum.map { $0 * ratio }
+                        } else if w.price?.hasPrice == true {
+                            w.laborSum = (w.price?.typical ?? 0) * qty
+                        }
+                        w.quantity = qty
+                    }
+                }
+                let ownPrice = edit?.price.map { clean($0) }
+                if let ownPrice {
+                    w.price = DocPrice(low: ownPrice, typical: ownPrice, high: ownPrice)
+                    w.laborSum = ownPrice * w.quantity
+                } else if marked {
+                    w.price = scaledPrice(w.price, k)
+                    w.laborSum = w.laborSum.map { $0 * k }
+                }
+                w.materials = scaledList(w.materials, quantity: ratio, money: k)
+                w.machines = scaledList(w.machines, quantity: ratio, money: k)
+                let newW = w.laborSum ?? 0, newM = sum(w.materials), newK = sum(w.machines)
+                w.sum = newW + newM + newK
+                sW += newW - oldW; sM += newM - oldM; sK += newK - oldK
+                section.items[i] = w
+            }
+            func shifted(_ range: DocRange, _ d: Double) -> DocRange {
+                DocRange(low: max(range.low + d, 0), typical: max(range.typical + d, 0), high: max(range.high + d, 0))
+            }
+            section.works = shifted(section.works, sW)
+            section.materials = shifted(section.materials, sM)
+            section.machines = shifted(section.machines, sK)
+            r.sections[s] = section
+            dW += sW; dM += sM; dK += sK
+        }
+
+        // Итоги: исходные итоги + изменения разделов; доставка процентом и резерв — в той же доле; НДС — по режиму.
+        let t0 = base.totals.typical
+        let oldTax = base.tax
+        let newTax = taxMode ?? oldTax
+        let rate = newTax == .vatOnTop ? (oldTax == .vatOnTop ? base.taxRate(.vatOnTop) : TaxMode.vatOnTop.rate) : newTax.rate
+        let baseSectionsM = base.sections.reduce(0) { $0 + $1.materials.typical }
+        let grossM0 = base.materialsNetOfVAT ? baseSectionsM : t0.materials
+        let grossM = max(grossM0 + dM, 0)
+        let materials: Double
+        if changesTax(of: base) {
+            // НДС 22 % сверху: материалы в итогах без НДС розницы, как считает сервер.
+            materials = newTax == .vatOnTop ? grossM / (1 + rate / 100) : grossM
+        } else {
+            materials = max(t0.materials + (base.materialsNetOfVAT ? dM / (1 + base.taxRate(.vatOnTop) / 100) : dM), 0)
+        }
+        let works = max(t0.works + dW, 0)
+        let machines = max(t0.machines + dK, 0)
+        let delivery = (base.options?.deliveryAsPercent ?? true) && grossM0 > 0.5 ? t0.delivery * grossM / grossM0 : t0.delivery
+        let parts0 = t0.works + t0.materials + t0.machines + t0.delivery
+        let parts = works + materials + machines + delivery
+        let contingency = parts0 > 0.5 ? t0.contingency * parts / parts0 : t0.contingency
+        let subtotal0 = t0.subtotal > 0.5 ? t0.subtotal : t0.total - t0.vat
+        let subtotal = max(subtotal0 + (parts + contingency) - (parts0 + t0.contingency), 0)
+        let vat: Double
+        if !newTax.addsOnTop {
+            vat = 0
+        } else if !changesTax(of: base) && subtotal0 > 0.5 && t0.vat > 0.5 {
+            vat = t0.vat * subtotal / subtotal0
+        } else {
+            vat = subtotal * rate / 100
+        }
+        func kop(_ x: Double) -> Double { (x * 100).rounded() / 100 }
+        let t = DocTotals(works: kop(works), materials: kop(materials), machines: kop(machines), delivery: kop(delivery),
+                          contingency: kop(contingency), subtotal: kop(subtotal), vat: kop(vat), total: kop(subtotal) + kop(vat))
+        r.totals = .init(typical: t, low: t, high: t)
+        if let taxMode {
+            var options = base.options ?? DocEstimateResult.Options()
+            options.taxMode = taxMode.rawValue
+            options.vat = taxMode.addsOnTop
+            if taxMode == .vatOnTop { options.vatPct = rate }
+            r.options = options
+        }
+        r.unpriced = nil
+        return r
+    }
+}
+
+extension DocEstimateResult {
+    /// Позиции без цены: работа без цены и без сумм, материал или техника без цены и суммы. В итог они не входят.
+    var proposalUnpricedCount: Int {
+        func unpriced(_ m: DocResource) -> Bool { m.price?.hasPrice != true && (m.sum ?? 0) <= 0.005 }
+        var n = 0
+        for section in sections {
+            for w in section.items {
+                let noLabor = w.price?.hasPrice != true && (w.laborSum ?? 0) <= 0.005
+                if w.price?.missing == true || (noLabor && w.materials.allSatisfy(unpriced) && w.machines.allSatisfy(unpriced)) { n += 1 }
+                n += w.materials.filter(unpriced).count + w.machines.filter(unpriced).count
+            }
+        }
+        return n
+    }
+}
+
+// MARK: - Таблица КП для Excel
+
+/// CSV КП: «;» между ячейками, всё в кавычках, BOM, CRLF. Ячейка, которая начинается с «=», «+», «-», «@», табуляции
+/// или перевода строки, получает апостроф впереди — Excel не примет её за формулу (числа вида «-12,50» остаются числами).
+enum ProposalCSV {
+    private static let formulaStarts: Set<Unicode.Scalar> = ["=", "+", "-", "@", "\t", "\r", "\n"]
+
+    static func cell(_ text: String) -> String {
+        var value = text
+        let isNumber = text.range(of: "^-?[0-9]+([,.][0-9]+)?$", options: .regularExpression) != nil
+        // Первый знак после пробелов: « =1+1» Excel тоже может принять за формулу.
+        let first = text.unicodeScalars.first(where: { $0 != " " && $0 != "\u{00A0}" })
+        if !isNumber, let first, formulaStarts.contains(first) {
+            value = "'" + value
+        }
+        value = value.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
+    static func line(_ cells: [String]) -> String { cells.map { cell($0) }.joined(separator: ";") }
+
+    /// Текст таблицы: позиции (без цены — «—»), внизу итоги.
+    static func text(_ r: DocEstimateResult, details: ProposalDetails) -> String {
+        func n(_ x: Double) -> String { CSVTable.number(x) }
+        func price(_ p: DocPrice?) -> String { p?.hasPrice == true ? n(p?.typical ?? 0) : "—" }
+        func amount(_ x: Double?, _ p: DocPrice?) -> String { (x ?? 0) > 0.005 || p?.hasPrice == true ? n(x ?? 0) : "—" }
+        var rows: [[String]] = [["Коммерческое предложение № \(details.number)", r.title]]
+        let customer = [details.client, details.clientPhone, details.clientEmail, details.address].map(\.trimmed).filter { !$0.isEmpty }
+        if !customer.isEmpty { rows.append(["Заказчик", customer.joined(separator: ", ")]) }
+        rows.append([])
+        rows.append(["№", "Раздел", "Тип", "Наименование", "Ед.", "Кол-во", "Цена за ед., ₽", "Сумма, ₽"])
+        for section in r.sections {
+            for w in section.items {
+                rows.append([w.id, section.title, "Работа", w.name, w.unit, n(w.quantity), price(w.price), amount(w.laborSum, w.price)])
+                for m in w.materials {
+                    rows.append(["", section.title, "Материал", m.name, m.unit, n(m.quantity), price(m.price), amount(m.sum, m.price)])
+                }
+                for m in w.machines {
+                    rows.append(["", section.title, "Техника", m.name, m.unit, n(m.quantity), price(m.price), amount(m.sum, m.price)])
+                }
+            }
+        }
+        rows.append([])
+        for (label, value) in DocEstimateExport.totalLines(r) { rows.append(["", "", "", label, "", "", "", n(value)]) }
+        let unpriced = r.proposalUnpricedCount
+        if unpriced > 0 { rows.append(["", "", "", "Позиций без цены: \(unpriced) — цена не указана, уточняется; в итог не входят", "", "", "", ""]) }
+        let width = rows.map(\.count).max() ?? 0
+        return rows.map { line($0 + Array(repeating: "", count: max(0, width - $0.count))) }.joined(separator: "\r\n")
+    }
+
+    /// Файл «<номер> — <смета>.csv» во временной папке; nil — не удалось сохранить.
+    static func make(_ r: DocEstimateResult, details: ProposalDetails) -> URL? {
+        let name = CSVTable.fileName("\(details.number) — \(String(r.title.prefix(40)))")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name + ".csv")
+        let data = Data([0xEF, 0xBB, 0xBF]) + Data(text(r, details: details).utf8)
+        guard (try? data.write(to: url, options: .atomic)) != nil else { return nil }
+        return url
     }
 }
 
@@ -497,6 +950,18 @@ private final class ProposalLayout {
         tax == .vatOnTop && abs(r.sections.reduce(0) { $0 + $1.materials.typical } - totals.materials) > 1
     }
     private var guide: Bool { r.isGuidePrices }
+    /// «Иванов И. И., тел. +7 …, ivanov@mail.ru»; пусто — строка для подписи от руки.
+    private var customerLine: String {
+        let name = details.client.trimmed
+        let contacts = [details.clientPhone.trimmed.isEmpty ? "" : "тел. \(details.clientPhone.trimmed)", details.clientEmail.trimmed].filter { !$0.isEmpty }
+        if name.isEmpty && contacts.isEmpty { return "________________________________" }
+        return ([name.isEmpty ? "________________" : name] + contacts).joined(separator: ", ")
+    }
+    /// Позиции без цены: в таблице «—», в итог не входят.
+    private var unpricedCount: Int { r.proposalUnpricedCount }
+    private var unpricedNote: String {
+        "Цена не указана — уточняется: позиций без цены — \(unpricedCount), в таблице они отмечены «—» и в итоговую стоимость не входят."
+    }
     private var dateText: String { Self.longDate(date) }
     private var anyEstimated: Bool {
         r.sections.contains { s in s.items.contains { $0.price?.estimated == true || $0.materials.contains { $0.price?.estimated == true } } }
@@ -520,6 +985,10 @@ private final class ProposalLayout {
         return f
     }()
     private func money(_ x: Double) -> String { Self.moneyFormatter.string(from: NSNumber(value: x)) ?? String(format: "%.2f", x) }
+    /// Цена за единицу; нет цены — «—», а не «0,00».
+    private func unitPrice(_ p: DocPrice?, mark: String) -> String { p?.hasPrice == true ? money(p?.typical ?? 0) + mark : "—" }
+    /// Сумма строки; нет ни цены, ни суммы — «—».
+    private func amount(_ x: Double?, _ p: DocPrice?) -> String { (x ?? 0) > 0.005 || p?.hasPrice == true ? money(x ?? 0) : "—" }
     private func rub(_ x: Double) -> String { money(x) + "\u{00A0}₽" }
 
     // MARK: Text
@@ -658,7 +1127,7 @@ private final class ProposalLayout {
 
     private func parties() {
         var rows: [(String, String)] = [
-            ("Заказчик", details.client.trimmed.isEmpty ? "________________________________" : details.client.trimmed),
+            ("Заказчик", customerLine),
             ("Объект", r.title),
             ("Адрес объекта", details.address.trimmed.isEmpty ? "г. \(r.city)" : details.address.trimmed),
             ("Исполнитель", companyName),
@@ -733,6 +1202,12 @@ private final class ProposalLayout {
         yy += 30
         text(words, x: margin + 18, y: yy, w: inner, attrs(sans(8.5), muted))
         y += h + 22
+        if unpricedCount > 0 {
+            let a = attrs(sans(8.5, .semibold), gold)
+            let noteH = height(unpricedNote, a, width)
+            ensure(noteH + 12)
+            y += text(unpricedNote, x: margin, y: y, w: width, a) + 16
+        }
     }
 
     private func compositionTable() {
@@ -902,10 +1377,10 @@ private final class ProposalLayout {
                 if details.detailed {
                     for m in w.materials {
                         let mStar = m.price?.estimated == true ? "*" : ""
-                        tableRow(cols, ["", "— \(m.name)", m.unit, CalculationEngine.format(m.quantity), money(m.price?.typical ?? 0) + mStar, money(m.sum ?? 0)], font: sans(7.5), color: muted)
+                        tableRow(cols, ["", "— \(m.name)", m.unit, CalculationEngine.format(m.quantity), unitPrice(m.price, mark: mStar), amount(m.sum, m.price)], font: sans(7.5), color: muted)
                     }
                     for m in w.machines {
-                        tableRow(cols, ["", "— техника: \(m.name)", m.unit, CalculationEngine.format(m.quantity), money(m.price?.typical ?? 0), money(m.sum ?? 0)], font: sans(7.5), color: muted)
+                        tableRow(cols, ["", "— техника: \(m.name)", m.unit, CalculationEngine.format(m.quantity), unitPrice(m.price, mark: ""), amount(m.sum, m.price)], font: sans(7.5), color: muted)
                     }
                 }
             }
@@ -940,6 +1415,7 @@ private final class ProposalLayout {
             !n.trimmed.isEmpty && n.range(of: "агент|ВОР|чтени", options: [.regularExpression, .caseInsensitive]) == nil
         } : []
         if anyEstimated { notes.append("* — цена экспертной оценки: конкретное предложение со ссылкой на дату расчёта не найдено.") }
+        if unpricedCount > 0 { notes.append(unpricedNote) }
         notes.append(guide
             ? "Расчёт выполнен по ориентировочным ценам (средние цены по крупным городам, 2026) и уточняется после замера. Документ является коммерческим предложением и не заменяет проектно‑сметную документацию по Градостроительному кодексу РФ."
             : "Расчёт выполнен по рыночным ценам на дату предложения. Документ является коммерческим предложением и не заменяет проектно‑сметную документацию по Градостроительному кодексу РФ.")

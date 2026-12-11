@@ -286,6 +286,9 @@ struct HouseEstimateParamsView: View {
     @State private var lastResult: DocEstimateResult?
     @State private var aiSent = false
     @State private var sendingAI = false
+    /// Оценка ИИ‑сметчика (ничего не списано): показываем цену и ждём «Запустить».
+    @State private var aiQuote: (id: String, quote: DocEstimateQuote)?
+    @State private var showQuote = false
     @FocusState private var focused: String?
 
     var body: some View {
@@ -305,6 +308,9 @@ struct HouseEstimateParamsView: View {
                     HStack(spacing: 12) {
                         numberField("Длина, м", text: $lengthText, id: "length")
                         numberField("Ширина, м", text: $widthText, id: "width")
+                    }
+                    if let note = sizeLimitNote {
+                        Label(note, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
                     }
                     Stepper("Этажей: \(p.floors)", value: $p.floors, in: 1...3)
                     ForEach(0..<p.floors, id: \.self) { i in
@@ -410,6 +416,10 @@ struct HouseEstimateParamsView: View {
         .onChange(of: p) { _, new in if let data = try? JSONEncoder().encode(new) { saved = String(decoding: data, as: UTF8.self) } }
         .onChange(of: lengthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.length = min(x, 40) } }
         .onChange(of: widthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.width = min(x, 30) } }
+        .confirmationDialog("Точный расчёт ИИ‑сметчиком", isPresented: $showQuote, titleVisibility: .visible) {
+            Button("Запустить") { Task { await confirmAI() } }
+            Button("Отмена", role: .cancel) { aiQuote = nil }
+        } message: { Text(quoteMessage) }
         .task { await store.ensureRegion() }
     }
 
@@ -460,22 +470,63 @@ struct HouseEstimateParamsView: View {
         }
     }
 
+    /// Размеры больше 40 × 30 м считаются как 40 × 30 — сказать об этом, а не обрезать молча.
+    private var sizeLimitNote: String? {
+        let length = CalculationEngine.parse(lengthText) ?? 0, width = CalculationEngine.parse(widthText) ?? 0
+        guard length > 40 || width > 30 else { return nil }
+        return "Смета дома считает до 40 × 30 м — расчёт идёт по 40 × 30. Для большего здания — «Смета по документам».".tr
+    }
+
+    private var aiTitle: String { "Дом \(CalculationEngine.format(p.length))×\(CalculationEngine.format(p.width))" }
+    private var aiOptions: DocEstimateResult.Options {
+        .init(vat: p.tax == .vatOnTop, vatPct: p.tax.rate > 0 ? p.tax.rate : 22, deliveryPct: 0,
+              contingencyPct: p.contingency, deliveryMode: "lines", taxMode: p.tax.serverValue)
+    }
+
+    /// Сначала бесплатная оценка (сколько позиций и кредитов), списание — только после «Запустить» в подтверждении.
     private func sendToAI() async {
-        // Второе нажатие, пока запрос уходит, не должно создавать вторую платную задачу.
+        // Второе нажатие, пока запрос уходит, не должно создавать вторую задачу.
         guard !sendingAI else { return }
         sendingAI = true
         defer { sendingAI = false }
         focused = nil; error = nil
         do {
-            _ = try await DocEstimateCenter.shared.start(title: "Дом \(CalculationEngine.format(p.length))×\(CalculationEngine.format(p.width))", city: store.projectCity,
-                                                         text: p.description, docs: [],
-                                                         options: .init(vat: p.tax == .vatOnTop, vatPct: p.tax.rate > 0 ? p.tax.rate : 22, deliveryPct: 0,
-                                                                        contingencyPct: p.contingency, deliveryMode: "lines", taxMode: p.tax.serverValue))
-            aiSent = true
-            Haptics.success()
+            switch try await DocEstimateCenter.shared.quote(title: aiTitle, city: store.projectCity, text: p.description, docs: [], options: aiOptions) {
+            case .quoted(let id, let quote):
+                aiQuote = (id, quote)
+                showQuote = true
+            case .started:
+                // Старый сервер без оценок сразу запустил расчёт.
+                aiSent = true
+                Haptics.success()
+            }
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? "Не удалось отправить. Попробуйте ещё раз."
         }
+    }
+
+    private func confirmAI() async {
+        guard let pending = aiQuote, !sendingAI else { return }
+        sendingAI = true
+        defer { sendingAI = false }
+        do {
+            try await DocEstimateCenter.shared.confirm(pending.id, title: aiTitle, options: aiOptions)
+            aiQuote = nil
+            aiSent = true
+            Haptics.success()
+        } catch {
+            self.error = (error as? LocalizedError)?.errorDescription ?? "Не удалось запустить. Попробуйте ещё раз."
+        }
+    }
+
+    private var quoteMessage: String {
+        guard let quote = aiQuote?.quote else { return "" }
+        if let pack = quote.packCredits {
+            return pack == 0 ? "Расчёт покрывает ваш пакет смет.".tr
+                : String(format: "Из пакета смет и ещё около %lld кредитов.".tr, pack)
+        }
+        let top = max(quote.maxCredits, quote.credits)
+        return String(format: "Позиций: %lld. Около %lld кредитов, не больше %lld — итог по факту, лишнее вернётся.".tr, quote.positions, quote.credits, top)
     }
 
     private func numberField(_ title: String, text: Binding<String>, id: String) -> some View {
