@@ -1,6 +1,8 @@
 import Foundation
 // Обмер формы камерой (SurfaceCapture): точки в мире ARKit → размеры свода, купола, шатра, контура; площадь по сетке лидара.
 var passed = 0
+// Единицы — явно метры: иначе на машине с американской локалью длины в тексте выводятся в футах.
+UserDefaults.standard.set(false, forKey: "units.imperial")
 func check(_ condition: @autoclosure () -> Bool, _ name: String) { if !condition() { fatalError("FAIL: \(name)") }; passed += 1 }
 func near(_ a: Double, _ b: Double, _ name: String, _ eps: Double = 1e-6) { check(abs(a - b) < eps, "\(name): \(a) vs \(b)") }
 func fails(_ name: String, _ body: () throws -> Void) { do { try body(); fatalError("Accepted invalid input: \(name)") } catch { passed += 1 } }
@@ -39,6 +41,9 @@ check(semi.kind == .vault, "Semicircle returned as general vault")
 check(vault.warning == nil, "No warning for vault")
 let notSemi = try SurfaceCapture.solve(.semicircleVault, [.leftBase: [left], .rightBase: [right], .arc: arc, .end: [end]])
 check(notSemi.warning != nil && !notSemi.warning!.contains("%@") && notSemi.warning!.contains("4"), "Flat arc chosen as semicircle is flagged with numbers")
+UserDefaults.standard.set(true, forKey: "units.imperial")
+check(SurfaceCapture.lengthText(4).hasSuffix(" ft") && SurfaceCapture.lengthText(4).contains("13"), "Imperial length in feet: \(SurfaceCapture.lengthText(4))")
+UserDefaults.standard.set(false, forKey: "units.imperial")
 // Арка больше полукруга (подковой): пролёт 2, подъём 1,6.
 let rT = (1.0 + 1.6 * 1.6) / 3.2, kT = 1.6 - rT
 let horseshoe = [0.0, 1.0, 2.0, 2.4].map { t in p(1 + rT * sin(t), kT + rT * cos(t), 0) }.filter { $0.y > 0.05 }
