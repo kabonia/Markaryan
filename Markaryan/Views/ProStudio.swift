@@ -3064,7 +3064,7 @@ extension ProStudioView {
         case "ai-design": key = "ИИ‑дизайн комнаты"
         case "draft": key = "Черновик"
         case "hd": key = "Рендер HD"
-        case "360": key = "360° здесь"
+        case "360": key = "Открываю прогулку"
         case "cine": key = "Кино‑прогулка"
         case "camera-eye": key = "Камера на уровне глаз"
         case "camera-top": key = "Вид сверху"

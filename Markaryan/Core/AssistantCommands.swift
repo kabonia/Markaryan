@@ -83,7 +83,7 @@ enum StudioCommand: Equatable, Sendable {
     /// Открыть что‑то в студии — словарь `ProStudioController.openRequest` (`AssistantVocabulary.studioRequests`):
     /// "estimate", "settings" (лист «Вид и привязки»), "sheet-rooms" / "sheet-walls" / "sheet-furniture" / "sheet-finish" /
     /// "sheet-search" / "sheet-full" / "sheet-close", "share", "share-plan", "fit", "ai-design", "render", "draft", "hd",
-    /// "360" (360° отсюда), "cine", "camera-eye", "camera-top", "object-size", "object-look", "mode-2d" / "mode-3d" /
+    /// "360" (открывает прогулку — живой 360° там), "cine", "camera-eye", "camera-top", "object-size", "object-look", "mode-2d" / "mode-3d" /
     /// "mode-outside", "undo", "redo", "catalog-search:<что>".
     case open(String)
     /// «Вид и привязки»: имя — "snapWalls", "snapObjects", "snapGrid", "lockWalls", "hideFurniture", "dimsInside", "dimsOutside";
@@ -917,7 +917,7 @@ private enum AssistantRules {
             return done(.studio(first), confidence, also: commands.dropFirst().map { AssistantCommand.studio($0) })
         }
         if isDemo(w) { return done(.openDemo, 0.9) }
-        // В открытой студии «360 здесь», «поделись планом», «дизайн комнаты» — про эту студию, а не функции витрины.
+        // В открытой студии «панорама», «поделись планом», «дизайн комнаты» — про эту студию, а не функции витрины.
         if let early = studioEarly(w, state), let segment = studioDone(early, 0.9) { return segment }
         if let id = featureA(w) { return done(.openFeature(id), 0.9) }
         if let scanned = AssistantRules.scan(w, studioActive: state.studioActive) { return done(scanned, 0.9) }
@@ -2018,7 +2018,7 @@ extension AssistantRules {
             || w.word(["без", "не", "нет", "off", "no", "without", "dont", "don't"])
     }
 
-    /// Только в открытой студии и раньше функций витрины: «360 здесь», «панорама отсюда», «кинопрогулка», «поделись»,
+    /// Только в открытой студии и раньше функций витрины: «360» и «панорама» (открывают прогулку), «кинопрогулка», «поделись»,
     /// «отправь чертежи», «экспорт в DXF», «ИИ‑дизайн», «новый стиль комнаты», «обставь комнату».
     static func studioEarly(_ w: AssistantWords, _ state: AssistantState) -> [StudioCommand]? {
         guard state.studioActive else { return nil }
@@ -2980,7 +2980,7 @@ private enum AssistantTitles {
                 "fit": ("Вписываю план в экран", "Fitting the plan to the screen"), "mode-2d": ("Показываю план", "Showing the plan"),
                 "mode-3d": ("Показываю в 3D", "Showing in 3D"), "mode-outside": ("Показываю дом снаружи", "Showing the house outside"),
                 "ai-design": ("Открываю ИИ‑дизайн", "Opening AI design"), "draft": ("Делаю бесплатный черновик", "Making a free draft"),
-                "hd": ("Рендер HD этого вида", "HD render of this view"), "360": ("360° отсюда", "360° from here"),
+                "hd": ("Рендер HD этого вида", "HD render of this view"), "360": ("Открываю прогулку", "Opening the walkthrough"),
                 "cine": ("Снимаю кино‑тур", "Making a cinematic tour"), "camera-eye": ("Камера на уровне глаз", "Camera at eye level"),
                 "camera-top": ("Камера сверху", "Camera from above"), "object-size": ("Открываю размеры предмета", "Opening the item's size"),
                 "object-look": ("Открываю вид и материал", "Opening look & material"), "undo": ("Отменяю последнее", "Undoing the last step"),
