@@ -78,9 +78,10 @@ def build(plan):
             a = (sx + ux * (offset - o["width"] / 2), sy + uy * (offset - o["width"] / 2))
             angle = math.degrees(math.atan2(-uy, ux))
             t = w["thickness"] * MM
-            # Профиль окна строится в плоскости XZ; поворачиваем вдоль стены и сдвигаем на половину толщины.
+            # Профиль окна строится в плоскости XZ и выдавливается на толщину стены (w1 = t) в +y своей системы:
+            # основа — на внешней грани (−t/2 от оси), тогда тело окна ровно заполняет толщину стены.
             rot = App.Rotation(App.Vector(0, 0, 1), angle).multiply(App.Rotation(App.Vector(1, 0, 0), 90))
-            base = v(a, z0 + o.get("elevation", 0)) + App.Rotation(App.Vector(0, 0, 1), angle).multVec(App.Vector(0, t / 2, 0))
+            base = v(a, z0 + o.get("elevation", 0)) + App.Rotation(App.Vector(0, 0, 1), angle).multVec(App.Vector(0, -t / 2, 0))
             door = o["kind"] in ("door", "opening")
             win = Arch.makeWindowPreset("Simple door" if door else "Fixed", width=o["width"] * MM, height=o["height"] * MM,
                                         h1=50, h2=50, h3=50, w1=t, w2=40, o1=0, o2=t / 2 - 20,
