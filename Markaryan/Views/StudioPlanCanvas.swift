@@ -647,7 +647,7 @@ private struct StudioToolCard<Content: View>: View {
                 Button { Haptics.tap(); close() } label: {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.inkSecondary)
                         .frame(width: 30, height: 30)
-                        .background(Color.white.opacity(0.7), in: Circle())
+                        .background(Theme.panel.opacity(0.7), in: Circle())
                         .tapArea(6)
                 }
                 .buttonStyle(.plain)
@@ -921,7 +921,7 @@ private struct StudioOpeningsCard: View {
     private func stepButton(_ symbol: String, label: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
             Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                .frame(width: 34, height: 30).background(Color.white.opacity(0.7), in: Capsule())
+                .frame(width: 34, height: 30).background(Theme.panel.opacity(0.7), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label.tr))
@@ -2763,12 +2763,12 @@ enum StudioPlanDraw {
     static let major = Theme.ink.opacity(0.05)
     static let minor = Theme.ink.opacity(0.025)
     static let wall = Theme.ink
-    static let glass = Color(red: 0.184, green: 0.420, blue: 1.0)            // #2F6BFF
+    static let glass = Theme.sky                                             // #2F6BFF
     static let roomName = Theme.inkSecondary
     static let roomArea = Theme.muted
     static let dimension = Theme.inkSecondary
     static let wallSize = Theme.accentDeep
-    static let alarm = Color(red: 0.898, green: 0.282, blue: 0.302)          // #E5484D
+    static let alarm = Theme.danger                                          // #E5484D
 
     /// Пастель пола по типу комнаты — как на макете (кухня, спальня, гостиная, детская), остальные в той же гамме.
     /// Токены темы с прозрачностью: пол ложится на светлую подложку комнаты, оттенок близок к макетному.
@@ -2873,7 +2873,7 @@ enum StudioPlanDraw {
         for room in scene.rooms where room.outline.count >= 3 { path.addLines(room.outline.map { scene.transform.screen($0) }); path.closeSubpath() }
         context.drawLayer { layer in
             layer.addFilter(.shadow(color: Color(red: 0.157, green: 0.196, blue: 0.275).opacity(0.22), radius: 11, x: 0, y: 14))
-            layer.fill(path, with: .color(.white))
+            layer.fill(path, with: .color(Theme.panel))
         }
     }
 
@@ -2938,7 +2938,7 @@ enum StudioPlanDraw {
         }
         if size >= 22 {
             var image = context.resolve(Image(systemName: icon))
-            image.shading = .color(.white)
+            image.shading = .color(Theme.onAccent)
             let side = min(22, size * 0.5)
             let center = t.screen(PlanPoint(x: item.x, y: item.y))
             if mirrored {
@@ -2956,7 +2956,7 @@ enum StudioPlanDraw {
             let top = corners.min { $0.y < $1.y } ?? .zero
             let badge = CGRect(x: top.x - 8, y: top.y - 8, width: 16, height: 16)
             context.fill(Path(ellipseIn: badge), with: .color(alarm))
-            context.draw(Text("!").font(.system(size: 11, weight: .heavy)).foregroundColor(.white), at: CGPoint(x: badge.midX, y: badge.midY))
+            context.draw(Text("!").font(.system(size: 11, weight: .heavy)).foregroundColor(Theme.onAccent), at: CGPoint(x: badge.midX, y: badge.midY))
         }
     }
 
@@ -3180,7 +3180,7 @@ enum StudioPlanDraw {
     /// Круглая ручка: белая, с цветной обводкой.
     static func handle(_ context: inout GraphicsContext, at p: CGPoint, tint: Color = Theme.accent, radius: CGFloat = 5) {
         let r = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
-        context.fill(Path(ellipseIn: r), with: .color(.white))
+        context.fill(Path(ellipseIn: r), with: .color(Theme.panel))
         context.stroke(Path(ellipseIn: r), with: .color(tint), lineWidth: 2)
     }
 
@@ -3206,7 +3206,7 @@ enum StudioPlanDraw {
         let shape = Path(roundedRect: box, cornerRadius: box.height / 2)
         context.drawLayer { layer in
             layer.addFilter(.shadow(color: Theme.glassShadow, radius: 6, x: 0, y: 3))
-            layer.fill(shape, with: .color(Color.white.opacity(0.92)))
+            layer.fill(shape, with: .color(Theme.panel.opacity(0.92)))
         }
         context.stroke(shape, with: .color(Theme.stroke), lineWidth: 0.5)
         context.draw(resolved, at: center)
@@ -3224,7 +3224,7 @@ enum StudioPlanDraw {
         for p in points {
             let r = CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)
             context.fill(Path(ellipseIn: r), with: .color(Theme.accent))
-            context.stroke(Path(ellipseIn: r), with: .color(.white), lineWidth: 2.5)
+            context.stroke(Path(ellipseIn: r), with: .color(Theme.panel), lineWidth: 2.5)
         }
     }
 }

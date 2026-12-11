@@ -165,7 +165,7 @@ struct StudioVoiceCapsule: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Theme.success)
-                                .background(Circle().fill(Color.white).padding(1))
+                                .background(Circle().fill(Theme.panel).padding(1))
                                 .offset(x: 4, y: 3)
                                 .transition(.scale.combined(with: .opacity))
                         }
