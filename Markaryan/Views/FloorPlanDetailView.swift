@@ -900,6 +900,11 @@ struct FloorPlanDetailView: View {
                 exact.append((title: shot.title, sketch: sketch))
             }
         }
+        // Согласие — до первого запроса к ИИ (перевод названий): окно называет то, что уйдёт, — кадры комнаты.
+        // «Не сейчас» — презентация не собирается, кредиты не списываются.
+        if !exact.isEmpty {
+            guard await AIConsent.require(.photo) else { return }
+        }
         // Названия мебели по‑английски — словарём на iPhone (без лишнего запроса к ИИ, минус 5–15 секунд);
         // ИИ — только если в словаре чего‑то нет.
         var items = OfflineDesigner.englishNames(proposal.furniture)

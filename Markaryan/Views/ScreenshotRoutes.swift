@@ -188,6 +188,8 @@ enum ScreenshotRoute {
             CICine2Check()
         } else if route == "frames:modelimport" {
             CIModelImportCheck()
+        } else if route == "frames:studio" {
+            CIStudioCheck()
         } else if route == "modelimport" {
             NavigationStack { ModelImportDemoRoute() }
         } else if route == "showcase" {
@@ -343,8 +345,28 @@ enum ScreenshotRoute {
             StudioDemoRoute(state: "estimate")
         } else if route == "studio-inspector" {
             StudioDemoRoute(state: "inspector")
+        } else if route == "studio-3d-render" {
+            StudioDemoRoute(state: "render")
+        } else if route == "studio-2d-settings" {
+            StudioDemoRoute(state: "2d-settings")
+        } else if route == "studio-2d-sheet" {
+            StudioDemoRoute(state: "2d-sheet")
+        } else if route == "studio-2d-sheet-full" {
+            StudioDemoRoute(state: "2d-sheet-full")
         } else if route == "studio-outside" {
             StudioDemoRoute(state: "outside")
+        } else if route == "studio-2d-roommenu" {
+            StudioShotRoute(state: "2d-roommenu")
+        } else if route == "studio-2d-size" {
+            StudioShotRoute(state: "2d-size")
+        } else if route == "studio-3d-eye" {
+            StudioShotRoute(state: "3d-eye")
+        } else if route == "studio-render-result" {
+            StudioShotRoute(state: "render-result")
+        } else if route == "studio-render-draft" {
+            StudioShotRoute(state: "render-draft")
+        } else if route == "studio-3d-render-eye" {
+            StudioShotRoute(state: "render-eye")
         } else if route == "wow-home" { HomeView()
         } else if route == "wow-home-mid" { let _ = (WowLaunch.debugFreeze = 0.3); HomeView()
         } else if route == "wow-scan" { ScanReviewDemoView()
@@ -440,6 +462,43 @@ struct Room3DDemoRoute: View {
         if let sample = Self.sample(finish == "iso" ? "" : finish) {
             Room3DView(plan: sample.plan, proposal: sample.proposal, initialMode: finish == "iso" ? .top : .interior)
         } else { Text("Нет примера") }
+    }
+}
+/// Кадры студии через `openRequest` (тот же пример, что у `StudioDemoRoute`): меню комнаты на плане, лист «Размер»
+/// выбранного предмета, камера на уровне глаз, карточка рендера у глаз, черновик и готовый кадр рендера (картинка
+/// из приложения, без сети).
+struct StudioShotRoute: View {
+    let state: String
+
+    var body: some View {
+        let demo = StudioDemo.project()
+        let first = demo.plans.first
+        ProStudioView(plans: demo.plans, focus: first.map { ($0.id, nil) }, title: demo.title, house: demo.house,
+                      startOutside: false, persist: false, startMode: state.hasPrefix("2d") ? .plan : .inside,
+                      isDemo: true) { studio in
+            switch state {
+            case "2d-roommenu": studio.openRequest = "room-menu"
+            case "2d-size":
+                studio.selectLargest()
+                studio.openRequest = "object-size"
+            case "3d-eye", "render-result", "render-draft":
+                // 3D сначала строит сцену и вписывает вид — камеру и кадр трогаем, когда она встала.
+                let request = state == "3d-eye" ? "camera-eye" : (state == "render-draft" ? "draft" : "render-demo")
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    studio.openRequest = request
+                }
+            case "render-eye":
+                // Как на макете рендера: камера у глаз, внизу карточка «Снимок этого вида», над 3D — рамка кадра.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    studio.openRequest = "camera-eye"
+                    try? await Task.sleep(nanoseconds: 1_400_000_000)
+                    studio.openRequest = "render"
+                }
+            default: break
+            }
+        }
     }
 }
 /// Двухэтажная квартира из примера: последняя комната — на втором этаже (переключатель этажей и бледный этаж под планом).

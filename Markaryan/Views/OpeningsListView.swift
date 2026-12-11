@@ -14,14 +14,18 @@ struct OpeningsListView: View {
     let plans: [FloorPlan]
     let onEdit: ((UUID, UUID) -> Void)?
     let onSave: ((FloorPlan) -> Void)?
+    /// Вторая сторона общей двери после «Тип и цена» (студия — тем же шагом «Отменить»); nil — как `onSave`.
+    let onTwin: ((FloorPlan) -> Void)?
 
     @State private var editing: OpeningEditTarget? = nil
     @State private var applyRequest: OpeningApplyRequest? = nil
 
-    init(plans: [FloorPlan], onEdit: ((UUID, UUID) -> Void)? = nil, onSave: ((FloorPlan) -> Void)? = nil) {
+    init(plans: [FloorPlan], onEdit: ((UUID, UUID) -> Void)? = nil, onSave: ((FloorPlan) -> Void)? = nil,
+         onTwin: ((FloorPlan) -> Void)? = nil) {
         self.plans = plans
         self.onEdit = onEdit
         self.onSave = onSave
+        self.onTwin = onTwin
     }
 
     var body: some View {
@@ -49,7 +53,7 @@ struct OpeningsListView: View {
             .navigationTitle("Окна и двери").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
             .sheet(item: $editing) { target in
-                OpeningTypeSheet(plan: binding(target), segmentID: target.segmentID)
+                OpeningTypeSheet(plan: binding(target), segmentID: target.segmentID, onTwin: { other in writeTwin(other) })
             }
             .confirmationDialog(applyTitle, isPresented: applying, titleVisibility: .visible, presenting: applyRequest) { request in
                 Button("Применить") { apply(request) }
@@ -218,6 +222,16 @@ struct OpeningsListView: View {
 
     private func write(_ plan: FloorPlan) {
         if let onSave { onSave(plan) } else { store.savePlan(plan) }
+    }
+
+    /// Вторая сторона общей двери: хозяину списка, если её комната у него (студия держит свою копию плана — иначе
+    /// следующая правка той комнаты записала бы старую дверь поверх); иначе — в хранилище объекта, как раньше.
+    private func writeTwin(_ other: FloorPlan) {
+        if plans.contains(where: { $0.id == other.id }), let owner = onTwin ?? onSave {
+            owner(other)
+        } else if store.floorPlans.contains(where: { $0.id == other.id }) {
+            store.savePlan(other)
+        }
     }
 
     /// Тип строки — всем таким же: окна — всем окнам, межкомнатная дверь — всем межкомнатным. nil — нечего применять.

@@ -45,6 +45,16 @@ func caseName(_ c: StudioCommand) -> String {
     case .removeOpening: return "removeOpening"
     case .listItems: return "listItems"
     case .listDetails: return "listDetails"
+    case .open: return "open"
+    case .viewPref: return "viewPref"
+    case .units: return "units"
+    case .mirrorItem: return "mirrorItem"
+    case .elevateItem: return "elevateItem"
+    case .renameRoom: return "renameRoom"
+    case .addRoom: return "addRoom"
+    case .deleteRoom: return "deleteRoom"
+    case .searchCatalog: return "searchCatalog"
+    case .aspect: return "aspect"
     }
 }
 
@@ -75,7 +85,8 @@ func caseName(_ c: AssistantCommand) -> String {
 let allStudio: Set<String> = ["mode", "add", "deleteSelected", "duplicateSelected", "rotateSelected", "finish", "daylight", "camera", "level", "undo",
                               "redo", "measure", "render", "walk", "cineTour", "removeItem", "selectItem", "moveItem", "rotateItem", "resizeItem",
                               "recolorItem", "replaceItem", "addWall", "removeWall", "setWallLength", "setCeilingHeight", "addOpening", "removeOpening",
-                              "listItems", "listDetails"]
+                              "listItems", "listDetails", "open", "viewPref", "units", "mirrorItem", "elevateItem", "renameRoom", "addRoom",
+                              "deleteRoom", "searchCatalog", "aspect"]
 let allGlobal: Set<String> = ["openTab", "openFeature", "openStudio", "scan", "calculator", "openDemo", "budget", "spend", "task", "note", "objectKind",
                               "contact", "stores", "support", "tour", "cancel"]
 
@@ -169,6 +180,38 @@ check(mapped("studio.add", ["kind": .string("диван"), "near": .string("ок
 check(mapped("studio.finish", ["surface": .string("стены"), "query": .string("серый"), "room": .string("здесь")]) == .studio(.finish(surface: .walls, query: "серый", room: nil)), "surface in Russian")
 check(mapped("studio.daylight", ["hour": .string("18:30")]) == .studio(.daylight(hour: 18.5)), "clock time")
 check(mapped("studio.camera", ["view": .string("сверху")]) == .studio(.camera(.top)), "camera in Russian")
+check(mapped("studio.camera", ["view": .string("eye")]) == .studio(.open("camera-eye")), "eye level is a studio request")
+
+// MARK: Студия: листы, вид и привязки, снимок, комнаты
+check(mapped("studio.open", ["what": .string("смета")]) == .studio(.open("estimate")), "estimate in Russian")
+check(mapped("studio.open", ["what": .string("settings")]) == .studio(.open("settings")), "settings raw")
+check(mapped("studio.open", ["what": .string("каталог")]) == .studio(.open("sheet-furniture")), "catalog sheet")
+check(mapped("studio.open", ["what": .string("catalog-search:торшер")]) == .studio(.searchCatalog("торшер")), "catalog search request")
+check(mapped("studio.open", ["what": .string("черновик")]) == .studio(.open("draft")), "draft in Russian")
+check(mapped("studio.open", ["what": .string("непонятно")]) == nil, "unknown request → nil")
+check(mapped("studio.estimate") == .studio(.open("estimate")), "estimate tool alias")
+check(mapped("studio.viewPref", ["pref": .string("snap_walls"), "on": .bool(false)]) == .studio(.viewPref("snapWalls", false)), "snap to walls off")
+check(mapped("studio.viewPref", ["pref": .string("привязка к сетке"), "on": .string("да")]) == .studio(.viewPref("snapGrid", true)), "grid in Russian")
+check(mapped("studio.viewPref", ["pref": .string("скрыть мебель")]) == .studio(.viewPref("hideFurniture", true)), "hide furniture, on by default")
+check(mapped("studio.hideFurniture", ["on": .bool(false)]) == .studio(.viewPref("hideFurniture", false)), "pref name as the tool")
+check(mapped("studio.units", ["units": .string("метры")]) == .studio(.units("m")), "units in Russian")
+check(mapped("studio.units", ["units": .string("millimeters")]) == .studio(.units("mm")), "units in English")
+check(mapped("studio.aspect", ["aspect": .string("16x9")]) == .studio(.aspect("16:9")), "aspect with x")
+check(mapped("studio.aspect", ["aspect": .string("вертикальный")]) == .studio(.aspect("9:16")), "vertical frame")
+check(mapped("studio.aspect", ["aspect": .string("1:1")]) == nil, "unknown aspect → nil")
+check(mapped("studio.elevateItem", ["name": .string("полка"), "meters": .string("0")]) == .studio(.elevateItem(name: "полка", meters: 0)), "to the floor")
+check(mapped("studio.elevateItem", ["meters": .number(120)]) == .studio(.elevateItem(name: nil, meters: 1.2)), "height in centimetres")
+check(mapped("studio.elevateItem", ["name": .string("полка")]) == nil, "elevate without height → nil")
+check(mapped("studio.mirrorItem") == .studio(.mirrorItem(name: nil)), "mirror the selection")
+check(mapped("studio.renameRoom", ["room": .string("спальня"), "name": .string("детская")]) == .studio(.renameRoom(room: "спальня", name: "Детская")), "rename capitalises")
+check(mapped("studio.renameRoom", ["room": .string("спальня")]) == nil, "rename without a name → nil")
+check(mapped("studio.addRoom", ["width": .number(3), "depth": .string("400 см")]) == .studio(.addRoom(name: nil, width: 3, depth: 4)), "add room sizes")
+check(mapped("studio.addRoom") == .studio(.addRoom(name: nil, width: nil, depth: nil)), "add room, default size")
+check(mapped("studio.deleteRoom", ["room": .string("здесь")]) == .studio(.deleteRoom(room: nil)), "delete the current room")
+check(mapped("studio.searchCatalog", ["query": .string("диван")]) == .studio(.searchCatalog("диван")), "catalog search")
+check(mapped("studio.searchCatalog") == .studio(.open("sheet-search")), "search without a query opens search")
+check(AssistantVocabulary.studioViewLine(snapWalls: true, snapObjects: false, snapGrid: false, lockWalls: true, hideFurniture: false, dimsInside: true,
+                                         dimsOutside: false, units: "m").contains("привязка к стенам вкл"), "view line for «что тут»")
 check(mapped("studio.level", ["number": .number(2)]) == .studio(.level(2)) && mapped("studio.level", ["number": .number(0)]) == nil, "level from 1")
 check(mapped("Studio/Remove-Item", ["name": .string("ковёр")]) == .studio(.removeItem(name: "ковёр", room: nil)) && mapped("global_tour") == .tour, "scope with other separators")
 check(mapped("global.calculator", ["kind": .string("плитка"), "area": .string("20")]) == .calculator(kind: "tiles", values: ["area": 20]), "calculator by word")

@@ -305,7 +305,7 @@ enum AssistantToolCatalog {
                       args: ["surface": "string — floor (пол), walls (стены), ceiling (потолок), skirting (плинтус)",
                              "query": "string — материал или цвет: «дуб», «мрамор», «серый»", "room": room]),
         AssistantTool("studio.daylight", "Время суток для света в 3D", args: ["hour": "number — часы 0…24, например 18.5"]),
-        AssistantTool("studio.camera", "Ракурс камеры", args: ["view": "string — top (сверху), corner (из угла), door (от двери)"]),
+        AssistantTool("studio.camera", "Ракурс камеры", args: ["view": "string — top (сверху), corner (из угла), door (от двери), eye (на уровне глаз)"]),
         AssistantTool("studio.level", "Перейти на этаж", args: ["number": "int — этаж, с 1"]),
         AssistantTool("studio.undo", "Отменить последнее действие"),
         AssistantTool("studio.redo", "Вернуть отменённое"),
@@ -340,6 +340,21 @@ enum AssistantToolCatalog {
                       args: ["kind": "string? — door, window, arch, opening", "room": room, "wall": "int? — номер стены"]),
         AssistantTool("studio.listItems", "Назвать, что стоит в комнате", args: ["room": room]),
         AssistantTool("studio.listDetails", "Назвать детали помещения, которые нашёл скан: короба, балки, ниши, радиаторы…", args: ["room": room]),
+        AssistantTool("studio.open", "Открыть в студии: смету, «Вид и привязки» (настройки студии), вкладку листа, поделиться, ИИ‑дизайн, снимок, камеру",
+                      args: ["what": "string — estimate (смета), settings (вид и привязки), sheet-furniture (каталог), sheet-rooms, sheet-walls, sheet-finish, sheet-search, sheet-close, share, share-plan (чертежи), fit, ai-design, draft, hd, 360, camera-eye, object-size"]),
+        AssistantTool("studio.viewPref", "Вид и привязки: включить или выключить",
+                      args: ["pref": "string — snapWalls (привязка к стенам), snapObjects (к предметам), snapGrid (к сетке), lockWalls (закрепить стены), hideFurniture (скрыть мебель), dimsInside (размеры внутри), dimsOutside (размеры снаружи)",
+                             "on": "bool — true — включить, false — выключить"]),
+        AssistantTool("studio.units", "Единицы размеров в студии", args: ["units": "string — cm (сантиметры), m (метры), mm (миллиметры)"]),
+        AssistantTool("studio.mirrorItem", "Отразить предмет зеркально", args: ["name": itemNameOptional]),
+        AssistantTool("studio.elevateItem", "Поднять или опустить предмет: высота над полом",
+                      args: ["name": itemNameOptional, "meters": "number — итоговая высота низа над полом, метры; 0 — на пол"]),
+        AssistantTool("studio.renameRoom", "Переименовать комнату", args: ["room": room, "name": "string — новое название: «Детская»"]),
+        AssistantTool("studio.addRoom", "Добавить прямоугольную комнату рядом с остальными",
+                      args: ["name": "string? — название", "width": "number? — ширина, метры", "depth": "number? — длина, метры"]),
+        AssistantTool("studio.deleteRoom", "Удалить комнату (можно отменить)", args: ["room": room]),
+        AssistantTool("studio.searchCatalog", "Найти мебель в каталоге студии", args: ["query": "string — что искать: «диван», «торшер»"]),
+        AssistantTool("studio.aspect", "Формат кадра для снимка", args: ["aspect": "string — 4:3, 16:9, 9:16"]),
     ]
 }
 
@@ -602,6 +617,8 @@ enum AssistantActionMapper {
             if text.hasPrefix("сверх") || text.hasPrefix("above") { return .camera(.top) }
             if text.hasPrefix("угл") || text.hasPrefix("угол") { return .camera(.corner) }
             if text.hasPrefix("двер") || text.hasPrefix("вход") || text == "entrance" { return .camera(.door) }
+            // Камера на уровне глаз — запрос студии, а не ракурс.
+            if text.contains("eye") || text.contains("глаз") || text.contains("first") || text.contains("перв") { return .open("camera-eye") }
             return nil
         case "level", "floor", "setlevel":
             guard let n = a.int("number", "level", "floor"), n >= 1, n <= 50 else { return nil }
@@ -664,8 +681,66 @@ enum AssistantActionMapper {
             return .removeOpening(kind: opening(a.string("kind", "type")) ?? fallback, room: room, wall: a.int("wall", "number").flatMap { $0 >= 1 ? $0 : nil })
         case "listitems", "items": return .listItems(room: room)
         case "listdetails", "details", "features": return .listDetails(room: room)
-        default: return nil
+        case "open", "openrequest", "request", "opensheet", "sheet", "show":
+            guard let text = a.string("what", "request", "target", "sheet", "screen", "name", "tab") else { return nil }
+            if let request = AssistantVocabulary.studioRequest(text) {
+                if request.hasPrefix("catalog-search:") {
+                    let query = String(request.dropFirst("catalog-search:".count))
+                    return query.isEmpty ? .open("sheet-search") : .searchCatalog(query)
+                }
+                return .open(request)
+            }
+            return nil
+        case "estimate", "openestimate": return .open("estimate")
+        case "settings", "opensettings", "viewsettings", "prefs": return .open("settings")
+        case "share", "export": return .open(a.string("what", "kind", "format").flatMap { AssistantVocabulary.studioRequest($0) } == "share-plan" ? "share-plan" : "share")
+        case "fit", "fitview", "fitplan": return .open("fit")
+        case "aidesign", "design": return .open("ai-design")
+        case "draft", "snapshot": return .open("draft")
+        case "hd", "renderhd": return .open("hd")
+        case "live360", "360", "panorama": return .open("360")
+        case "rendercard": return .open("render")
+        case "eye", "eyelevel", "cameraeye": return .open("camera-eye")
+        case "viewpref", "pref", "setpref", "layer", "snap", "toggle":
+            guard let pref = a.string("pref", "name", "key", "setting", "layer").flatMap({ AssistantVocabulary.viewPref($0) }) else { return nil }
+            return .viewPref(pref, a.bool("on", "value", "enabled", "enable", "state") ?? true)
+        case "units", "setunits", "unit":
+            guard let units = a.string("units", "unit", "value").flatMap({ AssistantVocabulary.studioUnits($0) }) else { return nil }
+            return .units(units)
+        case "mirroritem", "mirror", "flip", "flipitem": return .mirrorItem(name: name)
+        case "elevateitem", "elevate", "lift", "liftitem", "raise", "raiseitem", "elevation":
+            guard let height = elevation(a) else { return nil }
+            return .elevateItem(name: name, meters: height)
+        case "renameroom", "rename", "roomname":
+            guard let raw = a.string("name", "title", "to", "newname", "new") else { return nil }
+            let title = String((raw.prefix(1).uppercased() + raw.dropFirst()).prefix(40))
+            return .renameRoom(room: room, name: title)
+        case "addroom", "newroom", "createroom":
+            func fix(_ v: Double?) -> Double? { v.map { (min(30, max(1, $0)) * 100).rounded() / 100 } }
+            let title = a.string("name", "title").map { String(($0.prefix(1).uppercased() + $0.dropFirst()).prefix(40)) }
+            return .addRoom(name: title, width: fix(a.meters("width", "w", "length", limit: 30)), depth: fix(a.meters("depth", "d", limit: 30)))
+        case "deleteroom", "removeroom":
+            return .deleteRoom(room: room ?? a.string("name").flatMap { here($0) ? nil : $0 })
+        case "searchcatalog", "search", "find", "catalogsearch", "catalog":
+            guard let query = a.string("query", "text", "q", "name", "what") else { return .open(tool == "catalog" ? "sheet-furniture" : "sheet-search") }
+            return .searchCatalog(query)
+        case "aspect", "setaspect", "frame", "ratio", "aspectratio":
+            guard let aspect = a.string("aspect", "ratio", "format", "value").flatMap({ AssistantVocabulary.aspect($0) }) else { return nil }
+            return .aspect(aspect)
+        default:
+            // Имя переключателя вместо инструмента: «snapWalls», «hideFurniture».
+            if let pref = AssistantVocabulary.viewPrefs.first(where: { $0.lowercased() == tool }) {
+                return .viewPref(pref, a.bool("on", "value", "enabled", "enable", "state") ?? true)
+            }
+            return nil
         }
+    }
+
+    /// Высота низа предмета над полом, метры: 0 — на пол; больше 3 без единиц — сантиметры; не выше 5 м.
+    static func elevation(_ a: Args) -> Double? {
+        if let raw = a.number("meters", "height", "elevation", "value"), raw == 0 { return 0 }
+        guard let v = a.meters("meters", "height", "elevation", "value", limit: 3) else { return nil }
+        return (min(5, max(0, v)) * 100).rounded() / 100
     }
 
     static func degrees(_ a: Args) -> Double {

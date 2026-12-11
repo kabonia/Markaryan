@@ -283,7 +283,13 @@ extension ProStudioController {
 
     private func showHouse(_ preset: StudioHousePreset, animated: Bool) {
         houseStage.refresh(plans: plans, chosen: chosenProposals, keep: preset == .outside ? nil : level)
-        if preset == .outside { selection = nil; clearMeasure() }
+        if preset == .outside {
+            selection = nil
+            // Снаружи касание этажа открывает разрез, а рулетка его перехватывала бы: при любом входе — снова «Выбор»
+            // (чип «Весь дом», выбор этажа «Весь дом», «Вписать»).
+            if tool == .measure { tool = .select }
+            clearMeasure()
+        }
         if houseStage.root.parent == nil { scene.rootNode.addChildNode(houseStage.root) }
         wholeHouse = true
         housePreset = preset
@@ -307,7 +313,6 @@ extension ProStudioController {
     func setHousePreset(_ preset: StudioHousePreset) {
         guard wholeHouse else { enterHouse(preset); return }
         if preset == .outside, housePreset == .outside { houseStage.turn = (houseStage.turn + 1) % 4 }
-        if tool == .measure, preset == .outside { tool = .select }
         showHouse(preset, animated: true)
     }
 

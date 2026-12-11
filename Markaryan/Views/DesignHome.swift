@@ -483,9 +483,9 @@ struct DesignStudioHero: View {
             HeroImageCard(image: WowAssets.clear, title: "Любое помещение — в новом стиле",
                           subtitle: "Скан → обмеры → стиль → фотореалистичный рендер по точной геометрии и PDF.",
                           tag: "Дом в соснах", height: 360) {
-                HeroButton("Студия на примере", icon: "cube.transparent", primary: true) { openDemo() }
+                HeroButton("Студия на примере", icon: "cube.transparent", primary: true, minScale: 0.66) { openDemo() }
                 if let openExample {
-                    HeroButton("Пример с дизайном", icon: "sparkles") { openExample() }
+                    HeroButton("Пример с дизайном", icon: "sparkles", minScale: 0.66) { openExample() }
                 }
             }
             .background {

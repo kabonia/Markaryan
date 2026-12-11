@@ -112,6 +112,15 @@ extension FurnitureProduct {
 }
 
 extension DesignFurniture {
+    /// Название выбранного товара — как его ввёл или вставил человек (без перевода); nil — товар не выбран или
+    /// название пустое (мягкое чтение оставляет товар без названия).
+    var productTitle: String? {
+        guard let title = product?.title.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+        return title
+    }
+}
+
+extension DesignFurniture {
     /// Lenient: a missing rotation or kind must not drop the item (an empty plan was the result before).
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -131,6 +140,7 @@ extension DesignFurniture {
         elevation = flexibleDouble(c, .elevation).flatMap { $0 > 0.001 ? $0 : nil }
         photo = (try? c.decode(String.self, forKey: .photo)).flatMap { $0.isEmpty ? nil : $0 }
         product = try? c.decode(FurnitureProduct.self, forKey: .product)
+        mirrored = (try? c.decode(Bool.self, forKey: .mirrored)).flatMap { $0 ? true : nil }
     }
 
     /// Exact model to draw (toilet, sink, shower…) — the AI often gives a generic kind.

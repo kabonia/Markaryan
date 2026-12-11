@@ -78,6 +78,33 @@ enum StudioCommand: Equatable, Sendable {
     case listItems(room: String?)
     /// Назвать детали помещения, которые нашёл скан (`FloorPlan.features`).
     case listDetails(room: String?)
+
+    // Экран студии: листы, вид и привязки, снимок, комнаты, каталог.
+    /// Открыть что‑то в студии — словарь `ProStudioController.openRequest` (`AssistantVocabulary.studioRequests`):
+    /// "estimate", "settings" (лист «Вид и привязки»), "sheet-rooms" / "sheet-walls" / "sheet-furniture" / "sheet-finish" /
+    /// "sheet-search" / "sheet-full" / "sheet-close", "share", "share-plan", "fit", "ai-design", "render", "draft", "hd",
+    /// "360" (открывает прогулку — живой 360° там), "cine", "camera-eye", "camera-top", "object-size", "object-look", "mode-2d" / "mode-3d" /
+    /// "mode-outside", "undo", "redo", "catalog-search:<что>".
+    case open(String)
+    /// «Вид и привязки»: имя — "snapWalls", "snapObjects", "snapGrid", "lockWalls", "hideFurniture", "dimsInside", "dimsOutside";
+    /// true — включить (у hideFurniture — спрятать мебель).
+    case viewPref(String, Bool)
+    /// Единицы размеров студии: "cm", "m", "mm".
+    case units(String)
+    /// Отразить предмет зеркально, на месте; nil — выбранный.
+    case mirrorItem(name: String?)
+    /// Высота низа предмета над полом, метры — итоговая, а не «на сколько»; 0 — на пол. nil — выбранный.
+    case elevateItem(name: String?, meters: Double)
+    /// Переименовать комнату: room — часть названия, nil — текущая; name — новое название («Детская»).
+    case renameRoom(room: String?, name: String)
+    /// Прямоугольная комната рядом с остальными: name nil — название по умолчанию; ширина и длина — метры, nil — по умолчанию.
+    case addRoom(name: String?, width: Double?, depth: Double?)
+    /// Удалить комнату (отменяется, как другие правки): nil — текущую.
+    case deleteRoom(room: String?)
+    /// Найти в каталоге мебели студии: «диван», «серый диван», «торшер».
+    case searchCatalog(String)
+    /// Формат кадра снимка: "4:3", "16:9", "9:16".
+    case aspect(String)
 }
 
 /// Один шаг плана помощника.
@@ -143,8 +170,11 @@ struct AssistantItem: Equatable, Sendable {
     var height: Double?
     var room: String?
     var selected: Bool
+    /// Высота низа над полом, метры (nil — стоит на полу): для «подними полку ещё на 20 см».
+    var elevation: Double?
 
-    init(name: String, kind: String = "", width: Double, depth: Double, height: Double? = nil, room: String? = nil, selected: Bool = false) {
+    init(name: String, kind: String = "", width: Double, depth: Double, height: Double? = nil, room: String? = nil, selected: Bool = false,
+         elevation: Double? = nil) {
         self.name = name
         self.kind = kind
         self.width = width
@@ -152,6 +182,7 @@ struct AssistantItem: Equatable, Sendable {
         self.height = height
         self.room = room
         self.selected = selected
+        self.elevation = elevation
     }
 }
 
@@ -168,10 +199,12 @@ struct AssistantContext: Equatable, Sendable {
     var features: [String: String]
     /// Предметы открытой студии (текущей комнаты или всех): без них «шире на 20 см» уходит помощнику.
     var items: [AssistantItem]
+    /// В студии включено «Скрыть мебель»: тогда «покажи мебель» возвращает мебель, а не открывает каталог.
+    var furnitureHidden: Bool
 
     init(screen: String = "", studioOpen: Bool = false, studioMode: AssistantStudioMode? = nil, currentRoom: String? = nil,
          roomNames: [String] = [], projectNames: [String] = [], english: Bool = false, features: [String: String] = [:],
-         items: [AssistantItem] = []) {
+         items: [AssistantItem] = [], furnitureHidden: Bool = false) {
         self.screen = screen
         self.studioOpen = studioOpen
         self.studioMode = studioMode
@@ -181,6 +214,7 @@ struct AssistantContext: Equatable, Sendable {
         self.english = english
         self.features = features
         self.items = items
+        self.furnitureHidden = furnitureHidden
     }
 }
 
@@ -878,10 +912,22 @@ private enum AssistantRules {
             }
             return AssistantSegment(commands: [c] + extra, confidence: conf, after: after)
         }
+        func studioDone(_ commands: [StudioCommand], _ confidence: Double) -> AssistantSegment? {
+            guard let first = commands.first else { return nil }
+            return done(.studio(first), confidence, also: commands.dropFirst().map { AssistantCommand.studio($0) })
+        }
         if isDemo(w) { return done(.openDemo, 0.9) }
+        // В открытой студии «панорама», «поделись планом», «дизайн комнаты» — про эту студию, а не функции витрины.
+        if let early = studioEarly(w, state), let segment = studioDone(early, 0.9) { return segment }
         if let id = featureA(w) { return done(.openFeature(id), 0.9) }
         if let scanned = AssistantRules.scan(w, studioActive: state.studioActive) { return done(scanned, 0.9) }
         if let calc = calculator(w) { return done(calc.0, calc.1) }
+        // Вид и привязки, единицы, листы, снимок, комнаты, каталог, «отрази», «подними на 1,2 м» — раньше предметов по названию.
+        switch studioScreen(w, ctx, state) {
+        case .commands(let commands, let confidence)?: if let segment = studioDone(commands, confidence) { return segment }
+        case .ask?: return done(.ask(w.text), 0.3)
+        case nil: break
+        }
         // Предмет по названию: убрать, выбрать, сдвинуть, повернуть, размер, цвет, замена.
         if let item = itemCommand(w, ctx) {
             switch item {
@@ -1434,6 +1480,11 @@ private enum AssistantRules {
             case .measure: return .plan
             case .removeItem, .selectItem, .moveItem, .rotateItem, .resizeItem, .replaceItem, .listItems, .listDetails: return .plan
             case .addWall, .removeWall, .setWallLength, .setCeilingHeight, .addOpening, .removeOpening: return .plan
+            case .viewPref, .units, .mirrorItem, .elevateItem, .renameRoom, .addRoom, .deleteRoom, .searchCatalog: return .plan
+            case .open(let request):
+                if request == "mode-outside" { return .outside }
+                let inside: Set<String> = ["mode-3d", "render", "draft", "hd", "360", "cine", "camera-eye", "camera-top"]
+                return inside.contains(request) ? .inside : .plan
             default: return .inside
             }
         }
@@ -1939,6 +1990,469 @@ extension AssistantRules {
     }
 }
 
+// MARK: - Экран студии: листы, вид и привязки, снимок, комнаты, каталог
+
+extension AssistantRules {
+    /// Итог разбора экрана студии.
+    enum ScreenResult {
+        case commands([StudioCommand], Double)
+        /// Понятно, что хотят, но не хватает данных («подними ещё на 20 см», а высоты не знаем) — ответит помощник.
+        case ask
+    }
+
+    static let showVerbs = ["открой", "открыть", "покажи", "показать", "отобраз", "перейди", "зайди", "вызови", "open", "show", "go"]
+    static let hideVerbs = ["скрой", "скрыть", "скрыт", "спрячь", "спрята", "убери", "убрать", "hide"]
+    static let roomNouns = ["комнат", "помещени", "room"]
+    /// Комната словом → название в именительном падеже («детскую» → «Детская»).
+    static let roomTitles: [(String, String)] = [
+        ("гостин", "Гостиная"), ("спальн", "Спальня"), ("кухн", "Кухня"), ("ванн", "Ванная"), ("туалет", "Туалет"), ("санузел", "Санузел"),
+        ("санузл", "Санузел"), ("прихож", "Прихожая"), ("коридор", "Коридор"), ("детск", "Детская"), ("кабинет", "Кабинет"), ("балкон", "Балкон"),
+        ("лоджи", "Лоджия"), ("столов", "Столовая"), ("гардеробн", "Гардеробная"), ("холл", "Холл"), ("мансард", "Мансарда"), ("террас", "Терраса"),
+        ("веранд", "Веранда"), ("прачечн", "Прачечная"), ("кладов", "Кладовая"), ("игров", "Игровая"), ("мастерск", "Мастерская"),
+        ("библиотек", "Библиотека"), ("котельн", "Котельная"), ("гараж", "Гараж"),
+    ]
+
+    /// «Отключи», «выключи», «убери», «скрой», «без», «не», «off».
+    static func isOff(_ w: AssistantWords) -> Bool {
+        w.has(["отключ", "выключ", "убери", "убрать", "сними", "снять", "скрой", "скрыть", "спрячь", "disable", "hide", "remove"])
+            || w.word(["без", "не", "нет", "off", "no", "without", "dont", "don't"])
+    }
+
+    /// Только в открытой студии и раньше функций витрины: «360» и «панорама» (открывают прогулку), «кинопрогулка», «поделись»,
+    /// «отправь чертежи», «экспорт в DXF», «ИИ‑дизайн», «новый стиль комнаты», «обставь комнату».
+    static func studioEarly(_ w: AssistantWords, _ state: AssistantState) -> [StudioCommand]? {
+        guard state.studioActive else { return nil }
+        if w.word(["360"]) || w.has(["панорам", "panoram"]) || w.all(["жив", "рендер"]) || w.all(["live", "render"]) {
+            // «Поверни на 360» — поворот, а не панорама.
+            return w.has(rotateVerbs) ? nil : [.open("360")]
+        }
+        if w.has(["кинопрогул"]) { return [.cineTour] }
+        let message = w.has(["смс", "sms", "сообщени", "message", "весточк"])
+        if w.has(["поделит", "поделис", "поделю", "экспорт", "выгруз", "share", "export"])
+            || w.has(["отправ", "пошли", "скинь", "send"]) && !message && !w.has(["рендер", "render"]) {
+            let drawings = w.has(["чертеж", "план", "dxf", "автокад", "drawing", "blueprint", "plan", "autocad", "cad"])
+            return [.open(drawings ? "share-plan" : "share")]
+        }
+        let design = w.has(["дизайн", "design", "редизайн", "redesign", "restyle", "обстав", "furnish"]) || w.all(["нов", "стил"])
+            || w.all(["стил", "комнат"]) || w.all(["расстав", "мебел"])
+        if design, !w.has(["фото", "скан", "проект", "цен", "стоим", "сколько", "вкладк", "photo", "scan", "project", "price", "cost", "tab"]) {
+            return [.open("ai-design")]
+        }
+        return nil
+    }
+
+    /// Экран студии раньше предметов по названию и стен: единицы, вид и привязки, лист предмета, «отрази», высота над полом,
+    /// комнаты, формат кадра и снимок, поиск в каталоге, листы, смета, «Вид и привязки», камера на уровне глаз, «вписать план».
+    static func studioScreen(_ w: AssistantWords, _ ctx: AssistantContext, _ state: AssistantState) -> ScreenResult? {
+        func one(_ c: StudioCommand, _ confidence: Double = 0.9) -> ScreenResult { .commands([c], confidence) }
+        let active = state.studioActive
+        if active, let units = studioUnits(w) { return one(.units(units)) }
+        if active, let prefs = viewPrefs(w, ctx) { return .commands(prefs, 0.9) }
+        if active, let sheet = objectSheet(w, ctx) { return .commands(sheet, 0.85) }
+        if let flipped = mirror(w) { return one(flipped) }
+        if let lift = elevation(w, ctx) { return lift }
+        if let added = addRoom(w, ctx) { return one(added, 0.85) }
+        if active, let renamed = renameRoom(w, ctx) { return one(renamed, 0.85) }
+        if active, let deleted = deleteRoom(w, ctx) { return one(deleted, 0.85) }
+        if let shot = snapshot(w, state) { return .commands(shot, 0.9) }
+        if let search = catalogSearch(w, ctx, state) { return one(search, 0.85) }
+        if let request = studioRequest(w, state) { return one(.open(request)) }
+        return nil
+    }
+
+    // MARK: Единицы и «Вид и привязки»
+
+    /// «Единицы в метрах», «размеры в сантиметрах», «переключи на миллиметры», «в метрах», «units in meters».
+    static func studioUnits(_ w: AssistantWords) -> String? {
+        let t = w.t
+        let families: [(String, Set<String>)] = [
+            ("mm", ["мм", "миллиметр", "миллиметра", "миллиметры", "миллиметров", "миллиметрах", "mm", "millimeter", "millimeters", "millimetre", "millimetres"]),
+            ("cm", ["см", "сантиметр", "сантиметра", "сантиметры", "сантиметров", "сантиметрах", "cm", "centimeter", "centimeters", "centimetre", "centimetres"]),
+            ("m", ["м", "метр", "метра", "метры", "метров", "метрах", "m", "meter", "meters", "metre", "metres"]),
+        ]
+        guard let i = t.firstIndex(where: { token in families.contains { $0.1.contains(token) } }),
+              let unit = families.first(where: { $0.1.contains(t[i]) })?.0 else { return nil }
+        guard AssistantText.quantities(t).isEmpty, mentions(w).isEmpty, !w.has(moveVerbs),
+              !w.has(["измер", "замер", "померь", "рулетк", "measur", "tape"]) else { return nil }
+        let named = w.has(["единиц", "unit", "размер", "подпис", "dimension", "label"])
+        let switching = w.has(["переключ", "переведи", "перевести", "поменя", "смени", "сделай", "показывай", "покажи", "считай",
+                               "switch", "use", "change", "show", "set"])
+        let preposition = i > 0 && ["в", "во", "на", "in", "to", "into"].contains(t[i - 1])
+        guard named || preposition && (switching || t.count <= 3) || t.count == 1 else { return nil }
+        return unit
+    }
+
+    /// «Отключи привязку к стенам», «привязка к сетке», «закрепи стены», «скрой мебель», «верни мебель», «размеры снаружи», «скрой размеры».
+    static func viewPrefs(_ w: AssistantWords, _ ctx: AssistantContext) -> [StudioCommand]? {
+        guard AssistantText.quantities(w.t).isEmpty else { return nil }
+        let off = isOff(w)
+        let walls = w.has(["стен", "wall"])
+        if w.has(["привяз", "привяж", "прилип", "примагнич", "магнит", "snap"]) {
+            var names: [String] = []
+            if walls { names.append("snapWalls") }
+            if w.has(["предмет", "мебел", "объект", "сосед", "object", "furniture", "item"]) { names.append("snapObjects") }
+            if w.has(["сетк", "grid"]) { names.append("snapGrid") }
+            if names.isEmpty {
+                // «Привязки», «открой привязки» — лист «Вид и привязки» (`studioRequest`).
+                guard off || w.has(["включ", "верни", "enable"]) || w.word(["on"]) else { return nil }
+                names = off ? ["snapWalls", "snapObjects", "snapGrid"] : ["snapWalls", "snapObjects"]
+            }
+            return names.map { StudioCommand.viewPref($0, !off) }
+        }
+        // «Покажи сетку», «убери сетку» — привязка к сетке 10 см (сетка видна, пока она включена).
+        if w.has(["сетк", "grid"]), !w.has(["плитк", "кафел", "tile"]), mentions(w).isEmpty {
+            return [.viewPref("snapGrid", !off)]
+        }
+        if walls, finishQuery(w) == nil, openingKind(w) == nil {
+            let moving = w.has(["двиг", "тян", "тащ", "перемещ", "move", "drag"])
+            if w.has(["откреп", "разблок", "unlock", "освобод"]) || moving && w.has(["разреш", "дай", "можно", "allow", "let"]) {
+                return [.viewPref("lockWalls", false)]
+            }
+            if w.has(["закреп", "зафикс", "заблок", "lock", "freeze", "запрет"]) || moving && w.word(["не", "нельзя", "dont", "don't"]) {
+                return [.viewPref("lockWalls", true)]
+            }
+        }
+        let furniture = w.has(["мебел", "furniture"]) || w.word(["предметы", "предметов", "вещи"])
+        if furniture, !w.has(["каталог", "вкладк", "библиотек", "купи", "покуп", "список", "фото", "файл", "добав", "поставь", "расстав", "обстав",
+                              "найди", "поиск", "подбер", "catalog", "tab", "buy", "shop", "list", "photo", "file", "add", "find", "search"]) {
+            if w.has(hideVerbs) || w.has(["выключ", "отключ"]) || w.word(["без", "without"]) { return [.viewPref("hideFurniture", true)] }
+            let back = w.has(["верни", "вернуть", "включ", "отобраз", "unhide"]) || w.word(["снова", "опять", "обратно", "again", "back"])
+            // «Покажи мебель» при скрытой мебели — вернуть её; иначе это каталог (`studioRequest`).
+            if back || ctx.furnitureHidden && w.has(["покажи", "показать", "show"]) { return [.viewPref("hideFurniture", false)] }
+        }
+        if w.has(["размер", "dimension", "measurement"]) || w.has(["длин"]) && walls {
+            guard mentions(w).isEmpty, !w.has(["предмет", "выбран", "item", "selected", "object"]) else { return nil }
+            let inside = w.has(["внутр", "inside", "inner"])
+            let outside = w.has(["снаруж", "наружн", "внешн", "габарит", "общие", "outside", "outer", "overall"])
+            let show = w.has(["покажи", "показ", "включ", "верни", "отобраз", "show", "enable"]) || w.word(["on"])
+            guard inside || outside || off || show else { return nil }
+            var out: [StudioCommand] = []
+            if inside || !outside { out.append(.viewPref("dimsInside", !off)) }
+            if outside || !inside { out.append(.viewPref("dimsOutside", !off)) }
+            return out
+        }
+        return nil
+    }
+
+    // MARK: Предмет: лист, «отрази», высота над полом
+
+    /// «Размеры дивана», «открой размер», «вид и материал», «поменяй ткань у кресла» — лист предмета; предмет по названию выбирается.
+    static func objectSheet(_ w: AssistantWords, _ ctx: AssistantContext) -> [StudioCommand]? {
+        guard AssistantText.quantities(w.t).isEmpty, !comparatives.contains(where: { w.t.contains($0.0) }) else { return nil }
+        let size = w.has(["размер", "габарит", "size", "dimension"])
+        let look = w.has(["материал", "ткан", "обивк", "фактур", "fabric", "upholster", "material"])
+        guard size || look, surface(w) == nil, colorWord(w, excluding: []) == nil else { return nil }
+        let all = mentions(w)
+        let target = all.first { !isToward(w, $0) }
+        let pointer = w.word(["его", "ее", "это", "этот", "эту", "этого", "it", "this"]) || w.has(["предмет", "выбран", "item", "selected", "object"])
+        if target == nil, !pointer {
+            // «Открой размер», «поменяй материал», «вид и материал»; «покажи размеры» — размеры на плане (`viewPrefs`).
+            let singular = w.word(["размер", "size", "материал", "material", "ткань", "обивку", "fabric"])
+            let verb = w.has(["открой", "покажи", "измени", "поменя", "смени", "задай", "open", "show", "edit", "change", "set"])
+            guard singular, verb || w.all(["вид", "материал"]) || w.t.count <= 2 else { return nil }
+        }
+        let named = all.reduce(into: Set<Int>()) { $0.formUnion($1.nameUsed) }
+        var out: [StudioCommand] = []
+        if let target { out.append(.selectItem(name: target.name, room: AssistantRules.room(w, ctx, exclude: named))) }
+        out.append(.open(size ? "object-size" : "object-look"))
+        return out
+    }
+
+    /// «Отрази диван», «отзеркаль», «переверни зеркально», «mirror the sofa», «flip it».
+    static func mirror(_ w: AssistantWords) -> StudioCommand? {
+        let t = w.t
+        let english = w.word(["flip", "flipped"]) || t.first == "mirror" && t.count > 1
+        guard w.has(["отраз", "отзеркал", "зеркальн", "переверн"]) || english else { return nil }
+        guard !w.has(addVerbs), !w.has(["комнат", "план", "дом", "этаж", "room", "plan", "house"]) else { return nil }
+        let target = mentions(w).first { mention in
+            guard let i = mention.used.min() else { return false }
+            // «Зеркально», «mirror …» в начале — это слово действия, а не предмет «зеркало».
+            if t[i].hasPrefix("зеркальн") || i == 0 && t[i] == "mirror" { return false }
+            return !isToward(w, mention)
+        }
+        return .mirrorItem(name: target?.name)
+    }
+
+    /// «Подними полку на 1,2 м», «опусти тумбу на пол», «полка в 90 см от пола», «повесь телевизор на высоте 1,2 м», «raise the shelf to 1.2 m».
+    /// Высота итоговая; «ещё на 20 см», «опусти на 10 см» — от текущей, если она известна (`AssistantItem.elevation`), иначе — помощнику.
+    static func elevation(_ w: AssistantWords, _ ctx: AssistantContext) -> ScreenResult? {
+        let t = w.t
+        let raising = w.has(["подним", "подыми", "приподн", "raise", "lift"])
+        let lowering = w.has(["опуст", "приспуст", "lower"])
+        let floorPhrase = w.phrase("над полом") || w.phrase("от пола") || w.phrase("на высоту") || w.phrase("на высоте")
+            || w.phrase("above the floor") || w.phrase("off the floor") || w.phrase("from the floor")
+        guard raising || lowering || floorPhrase else { return nil }
+        guard !w.has(["потол", "ceiling", "камер", "camera", "этаж", "level", "storey", "свет", "цен", "бюджет", "price", "budget"]) else { return nil }
+        let toFloor = w.phrase("на пол") || w.phrase("до пола") || w.phrase("к полу") || w.phrase("to the floor") || w.phrase("on the floor")
+            || w.phrase("onto the floor")
+        // «Lower floor» — этаж, а не высота предмета.
+        if w.word(["floor", "floors"]), !floorPhrase, !toFloor { return nil }
+        let quantity = AssistantText.quantities(t).first { $0.unit == nil || ["m", "cm", "mm"].contains($0.unit ?? "") }
+        func metres(_ q: AssistantText.Quantity) -> Double { size(q.value, q.unit, bare: 3) }
+        func fix(_ v: Double) -> Double { (min(5, max(0, v)) * 100).rounded() / 100 }
+        if w.has(addVerbs), !raising, !lowering {
+            // «Повесь телевизор на высоте 1,2 м» — поставить и сразу поднять: новый предмет становится выбранным.
+            guard floorPhrase, let q = quantity, let (kind, used) = furnitureKind(w) else { return nil }
+            let rest = AssistantWords(t.enumerated().filter { !used.contains($0.offset) }.map { $0.element })
+            let add = StudioCommand.add(kind: kind, room: AssistantRules.room(w, ctx, exclude: used), near: anchor(rest))
+            return .commands([add, .elevateItem(name: nil, meters: fix(metres(q)))], 0.85)
+        }
+        guard !w.has(["стен", "wall", "окн", "window", "двер", "door", "штор", "curtain"]) else { return nil }
+        let all = mentions(w)
+        let target = all.first { !isToward(w, $0) }
+        let pointer = w.word(["его", "ее", "это", "этот", "эту", "it", "this"]) || w.has(["предмет", "выбран", "item", "selected"])
+        if toFloor, quantity == nil { return .commands([.elevateItem(name: target?.name, meters: 0)], 0.9) }
+        guard let q = quantity else {
+            // Высоту не сказали — лист «Размер» выбранного предмета, там «Над полом».
+            guard target != nil || pointer else { return nil }
+            var out: [StudioCommand] = []
+            if let target { out.append(.selectItem(name: target.name, room: nil)) }
+            out.append(.open("object-size"))
+            return .commands(out, 0.75)
+        }
+        let relative = w.word(["еще", "выше", "ниже", "повыше", "пониже", "higher", "by"]) || lowering && !floorPhrase && !w.word(["до", "to"])
+        guard relative else { return .commands([.elevateItem(name: target?.name, meters: fix(metres(q)))], 0.9) }
+        guard let item = knownItem(target, ctx) else { return .ask }
+        let sign: Double = lowering || w.word(["ниже", "пониже"]) ? -1 : 1
+        return .commands([.elevateItem(name: target?.name, meters: fix((item.elevation ?? 0) + sign * metres(q)))], 0.85)
+    }
+
+    // MARK: Комнаты
+
+    /// Название, как его сказали, — в именительном падеже и с заглавной: «детскую» → «Детская», «кабинетом» → «Кабинет»,
+    /// «гостевую спальню» → «Гостевая спальня», «мою комнату» → «Моя комната»; английские слова — как есть.
+    static func roomTitle(_ words: [String]) -> String? {
+        var out: [String] = []
+        for word in words {
+            let cyrillic = word.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+            var form = word
+            if cyrillic {
+                if let hit = roomTitles.first(where: { word.hasPrefix($0.0) }) { form = hit.1.lowercased() }
+                else if ["зал", "зала", "залу", "залом", "зале"].contains(word) { form = "зал" }
+                else if word.count >= 4, word.hasSuffix("ую") { form = String(word.dropLast(2)) + "ая" }
+                else if word.count >= 4, word.hasSuffix("юю") { form = String(word.dropLast(2)) + "яя" }
+                else if word.count >= 4, word.hasSuffix("ю") { form = String(word.dropLast()) + "я" }
+                else if word.count >= 4, word.hasSuffix("у"), let before = word.dropLast().last, !"аеиоуыэюяь".contains(before) {
+                    form = String(word.dropLast()) + "а"
+                }
+            }
+            out.append(form)
+        }
+        let text = out.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, text.count <= 40 else { return nil }
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    /// Слово — комната (известная основа или комната проекта), а не предмет.
+    static func isRoomWord(_ token: String, _ ctx: AssistantContext) -> Bool {
+        guard !["здесь", "тут", "сюда", "here"].contains(token) else { return false }
+        if roomTitles.contains(where: { token.hasPrefix($0.0) }) || ["зал", "зала", "залу", "залом", "зале"].contains(token) { return true }
+        return AssistantRules.room(AssistantWords([token]), ctx, exclude: []) != nil
+    }
+
+    /// «Добавь комнату 3 на 4», «добавь детскую 3 на 4 метра», «новая комната», «add a room 3 by 4».
+    static func addRoom(_ w: AssistantWords, _ ctx: AssistantContext) -> StudioCommand? {
+        let t = w.t
+        guard w.has(addVerbs) || w.has(["создай", "построй", "нарисуй", "пристрой", "нов", "create", "build", "draw", "new"]) else { return nil }
+        guard mentions(w).isEmpty, openingKind(w) == nil, surface(w) == nil, finishQuery(w) == nil,
+              !w.has(["стен", "перегородк", "wall", "partition", "этаж", "level", "задач", "task"]) else { return nil }
+        let place: Set<String> = ["в", "во", "на", "из", "для", "к", "in", "into", "to", "for", "from", "of"]
+        func free(_ i: Int) -> Bool { i == 0 || !place.contains(t[i - 1]) }
+        let noun = t.indices.first { i in roomNouns.contains { t[i].hasPrefix($0) } && free(i) }
+        let named = t.indices.first { i in free(i) && isRoomWord(t[i], ctx) && !roomNouns.contains { t[i].hasPrefix($0) } }
+        var width: Double? = nil, depth: Double? = nil
+        let quantities = AssistantText.quantities(t)
+        if let q = quantities.first(where: { $0.second != nil && ($0.unit == nil || ["m", "cm", "mm"].contains($0.unit ?? "")) }), let second = q.second {
+            width = size(q.value, q.unit, bare: 30); depth = size(second, q.unit, bare: 30)
+        } else if let q = quantities.first(where: { $0.unit == "m2" }), q.value > 0 {
+            width = q.value.squareRoot(); depth = width
+        }
+        // «Добавь кухню» — это кухонный гарнитур; комната — со словом «комната» или с размерами.
+        guard noun != nil || named != nil && width != nil else { return nil }
+        var title: String? = nil
+        if let named {
+            var words = [t[named]]
+            if named + 1 < t.count, t[named + 1] == "room" { words.append("room") }
+            if named > 0, isAdjective(t[named - 1]), !["нов", "друг", "одн", "ещ", "пуст"].contains(where: { t[named - 1].hasPrefix($0) }) {
+                words.insert(t[named - 1], at: 0)
+            }
+            title = roomTitle(words)
+        }
+        func fix(_ v: Double?) -> Double? { v.map { (min(30, max(1, $0)) * 100).rounded() / 100 } }
+        return .addRoom(name: title, width: fix(width), depth: fix(depth))
+    }
+
+    /// «Переименуй комнату в детскую», «переименуй гостиную в зал», «назови комнату кабинетом», «rename the room to Office», «call it study».
+    static func renameRoom(_ w: AssistantWords, _ ctx: AssistantContext) -> StudioCommand? {
+        let t = w.t
+        guard let v = t.firstIndex(where: { token in ["переимен", "назов", "назва", "называ", "rename", "call", "name"].contains { token.hasPrefix($0) } }),
+              v + 1 < t.count else { return nil }
+        guard mentions(w).isEmpty, !w.has(["проект", "project", "файл", "file", "этаж", "level", "стен", "wall"]) else { return nil }
+        let after = Array(t[(v + 1)...])
+        let skip: Set<String> = ["комнату", "комната", "комнате", "комнаты", "помещение", "эту", "это", "ее", "его", "the", "this", "room", "it",
+                                 "текущую", "current"]
+        var roomWords: [String] = []
+        var nameWords: [String] = []
+        if let k = after.lastIndex(where: { ["в", "во", "на", "to", "as", "into"].contains($0) }), k + 1 < after.count {
+            roomWords = Array(after[..<k])
+            nameWords = Array(after[(k + 1)...])
+        } else {
+            let rest = Array(after.drop { skip.contains($0) })
+            if rest.count >= 2, after.first.map({ !skip.contains($0) }) == true, isRoomWord(rest[0], ctx) {
+                roomWords = [rest[0]]
+                nameWords = Array(rest.dropFirst())
+            } else {
+                nameWords = rest
+            }
+        }
+        while let first = nameWords.first, ["как", "the", "a", "an", "называется", "называлась"].contains(first) { nameWords.removeFirst() }
+        guard let title = roomTitle(nameWords) else { return nil }
+        let meaningful = roomWords.filter { !skip.contains($0) }
+        // Комнату назвали, но такой нет — передать как сказали: студия ответит «Не нашёл комнату», а не переименует текущую.
+        let room = meaningful.isEmpty ? nil : (AssistantRules.room(AssistantWords(roomWords), ctx, exclude: []) ?? meaningful.joined(separator: " "))
+        return .renameRoom(room: room, name: title)
+    }
+
+    /// «Удали комнату», «удали эту комнату», «удали гостиную», «delete the bedroom»; «убери всё в гостиной», «убери кухню» — не комнату.
+    static func deleteRoom(_ w: AssistantWords, _ ctx: AssistantContext) -> StudioCommand? {
+        let t = w.t
+        guard w.has(removeVerbs) || w.has(["снеси", "снести"]) else { return nil }
+        guard mentions(w).isEmpty, openingKind(w) == nil, surface(w) == nil,
+              !w.has(["стен", "перегородк", "wall", "partition", "мебел", "furniture", "предмет", "все", "everything", "all", "отделк"]) else { return nil }
+        let place: Set<String> = ["в", "во", "из", "на", "с", "со", "in", "from", "inside", "at", "on"]
+        func free(_ i: Int) -> Bool {
+            if i > 0, place.contains(t[i - 1]) { return false }
+            return !(i > 1 && place.contains(t[i - 2]) && ["этой", "этом", "the", "this"].contains(t[i - 1]))
+        }
+        let noun = t.indices.first { i in roomNouns.contains { t[i].hasPrefix($0) } && free(i) }
+        let named = t.indices.first { i in isRoomWord(t[i], ctx) && !roomNouns.contains { t[i].hasPrefix($0) } }
+        if let named, !free(named) { return nil }
+        if noun == nil {
+            // Без слова «комната» — только прямое «удали гостиную», и не «кухню»/«ванну» (это и предметы).
+            guard let named, w.has(["удали", "удалить", "снеси", "снести", "delete"]),
+                  !["кухн", "ванн", "kitchen", "bath"].contains(where: { t[named].hasPrefix($0) }) else { return nil }
+        }
+        return .deleteRoom(room: AssistantRules.room(w, ctx, exclude: []))
+    }
+
+    // MARK: Снимок, поиск, листы
+
+    /// Снимок: «рендер 16 на 9», «формат 9 на 16», «вертикальный кадр», «сделай черновик», «бесплатный снимок», «рендер HD».
+    static func snapshot(_ w: AssistantWords, _ state: AssistantState) -> [StudioCommand]? {
+        let t = w.t
+        let frame = w.has(["рендер", "отрендер", "снимок", "снимк", "сними", "кадр", "формат", "фото", "картинк", "соотнош", "пропорц", "черновик",
+                           "render", "snapshot", "shot", "frame", "aspect", "ratio", "format", "photo", "picture", "image", "draft"])
+        let shotWords = ["снимок", "снимк", "рендер", "кадр", "фото", "картинк", "превью", "render", "shot", "preview", "photo", "picture", "image"]
+        let draft = w.has(["черновик", "чернов", "набросок", "эскиз", "draft", "sketch"]) && !w.has(["смет", "estimate"])
+            || w.has(["бесплатн", "быстр", "free", "quick"]) && w.has(shotWords)
+        let hd = w.word(["hd", "fullhd"]) || w.has(["качеств", "quality", "разрешени", "resolution"]) && w.has(shotWords)
+        var pair: (Int, Int)? = nil
+        for q in AssistantText.quantities(t) where q.unit == nil {
+            if let second = q.second, q.value.rounded() == q.value, second.rounded() == second { pair = (Int(q.value), Int(second)); break }
+        }
+        // «16:9» после разбора — два числа подряд.
+        if pair == nil, t.count >= 2 {
+            for i in 0..<(t.count - 1) {
+                if let a = Int(t[i]), let b = Int(t[i + 1]) { pair = (a, b); break }
+            }
+        }
+        var aspect: String? = nil
+        if let (a, b) = pair, frame || t.count <= 3 {
+            switch (a, b) {
+            case (16, 9): aspect = "16:9"
+            case (9, 16): aspect = "9:16"
+            case (4, 3): aspect = "4:3"
+            default: break
+            }
+        }
+        if aspect == nil, frame {
+            if w.has(["вертикальн", "портретн", "сторис", "vertical", "portrait", "stories", "story", "reels"]) { aspect = "9:16" }
+            else if w.has(["горизонтальн", "широкоформат", "широк", "landscape", "widescreen", "wide"]) { aspect = "16:9" }
+            else if w.has(["стандартн", "классическ", "standard", "classic"]) { aspect = "4:3" }
+        }
+        if let aspect {
+            if draft { return [.aspect(aspect), .open("draft")] }
+            if hd { return [.aspect(aspect), .open("hd")] }
+            let shoot = w.has(["рендер", "отрендер", "render", "snapshot"])
+                || w.has(["сделай", "сними", "make", "take"]) && w.has(["снимок", "снимк", "фото", "кадр", "shot", "photo", "picture"])
+            return shoot ? [.aspect(aspect), .render] : [.aspect(aspect)]
+        }
+        guard state.studioActive || frame else { return nil }
+        if draft { return [.open("draft")] }
+        if hd { return [.open("hd")] }
+        return nil
+    }
+
+    /// «Найди диван», «поищи торшер в каталоге», «поиск», «find a floor lamp»; «найди диван в гостиной» — выбрать свой диван на плане.
+    static func catalogSearch(_ w: AssistantWords, _ ctx: AssistantContext, _ state: AssistantState) -> StudioCommand? {
+        let t = w.t
+        let verbs = ["найди", "найти", "поищи", "поиск", "ищи", "искать", "подбер", "подобра", "find", "search"]
+        var verbIndex = t.firstIndex { token in verbs.contains { token.hasPrefix($0) } }
+        if verbIndex == nil, let i = t.firstIndex(of: "look"), i + 1 < t.count, t[i + 1] == "for" { verbIndex = i }
+        guard let v = verbIndex, state.studioActive || w.has(["каталог", "catalog"]), !w.has(addVerbs) else { return nil }
+        let all = mentions(w)
+        // «Найди диван в гостиной» — свой предмет на плане, а не каталог.
+        if let target = all.first, let end = target.nameUsed.max(), end + 2 < t.count, ["в", "во", "на", "in"].contains(t[end + 1]),
+           let room = AssistantRules.room(AssistantWords(Array(t[(end + 2)...])), ctx, exclude: []) {
+            return .selectItem(name: target.name, room: room)
+        }
+        let skip: Set<String> = ["в", "во", "на", "мне", "нам", "для", "по", "каталоге", "каталог", "каталога", "каталогу", "студии", "какой", "какую",
+                                 "какое", "какие", "нибудь", "что", "то", "еще", "мебель", "мебели", "catalog", "the", "a", "an", "for", "in", "me", "some",
+                                 "furniture", "look"]
+        let query = t.indices.filter { i in i != v && !skip.contains(t[i]) && !verbs.contains(where: { t[i].hasPrefix($0) }) }.map { t[$0] }
+        guard !query.isEmpty else { return .open("sheet-search") }
+        // «Найди кухню» — это комната; «подбери товар» — магазин к выбранному, не каталог.
+        if query.allSatisfy({ word in isRoomWord(word, ctx) || roomNouns.contains { word.hasPrefix($0) } }) { return nil }
+        if query.allSatisfy({ ["товар", "товары", "product", "products"].contains($0) }) { return nil }
+        return .searchCatalog(AssistantTitles.itemName(query.prefix(5).joined(separator: " "), en: false))
+    }
+
+    /// Листы и экраны студии: камера на уровне глаз, «вписать план», лист закрыть или во весь экран, смета, «Вид и привязки»,
+    /// вкладки листа (каталог, комнаты, стены, отделка).
+    static func studioRequest(_ w: AssistantWords, _ state: AssistantState) -> String? {
+        let t = w.t
+        let opening = w.has(showVerbs) || w.has(["вкладк", "tab"])
+        // Камера на уровне глаз и «вписать план» — и при закрытой студии (она откроется сама).
+        if w.has(["глаз", "eye"]) && !w.has(["закрой", "close"]) && mentions(w).isEmpty || w.phrase("от первого лица") || w.phrase("first person")
+            || w.phrase("рост человека") || w.phrase("ростом человека") || w.phrase("человеческого роста")
+            || w.has(["камер", "camera"]) && w.has(["опуст", "ниже", "lower", "down"]) {
+            return "camera-eye"
+        }
+        if w.has(["впиш", "вписа", "уместит", "уместь"]) || w.word(["fit"]) || w.phrase("по размеру экрана") || w.phrase("весь план")
+            || w.phrase("план целиком") || w.phrase("whole plan") {
+            return "fit"
+        }
+        guard state.studioActive else { return nil }
+        if w.has(["лист", "панел", "шторк", "каталог", "вкладк", "sheet", "panel", "catalog", "drawer"]) {
+            if w.has(["закрой", "сверни", "спрячь", "убери", "скрой", "close", "collapse", "hide", "dismiss"]) { return "sheet-close" }
+            if w.has(["разверн", "expand"]) || w.phrase("на весь экран") || w.phrase("во весь экран") || w.phrase("full screen") { return "sheet-full" }
+        }
+        // Смета этого проекта — не вкладка приложения; «смета по чертежам», «проверь смету» — функции витрины.
+        if w.has(["смет", "estimate", "quote"]), !w.has(["документ", "pdf", "чертеж", "провер", "подрядчик", "переплат", "типов", "площад", "примерн",
+                                                         "ключ", "check", "contractor", "drawing"]) {
+            return "estimate"
+        }
+        // «Настройки», «вид и привязки», «открой привязки» — лист «Вид и привязки», а не профиль.
+        if w.has(["настройк", "settings", "привяз", "привяж", "snapping"]),
+           !w.has(["профил", "аккаунт", "приложени", "голос", "уведомлен", "язык", "profile", "account", "app", "voice", "notification", "language"]) {
+            return "settings"
+        }
+        if w.has(["каталог", "библиотек", "catalog", "library"]) { return "sheet-furniture" }
+        if w.has(["мебел", "furniture"]), opening || t.count <= 2 { return "sheet-furniture" }
+        if w.has(["отделк", "finishes"]) || w.word(["материалы", "materials"]), opening || t.count <= 2, surface(w) == nil, finishQuery(w) == nil {
+            return "sheet-finish"
+        }
+        if w.word(["комнаты", "комнат", "rooms", "помещения", "помещений"]), opening || w.has(["список", "все", "list", "all"]) || t.count <= 2 {
+            return "sheet-rooms"
+        }
+        if w.word(["стены", "стен", "walls"]), AssistantText.quantities(t).isEmpty, !w.has(addVerbs), !w.has(removeVerbs),
+           w.has(["вкладк", "инструмент", "редакт", "режим", "открой", "tab", "tool", "edit", "open"]) {
+            return "sheet-walls"
+        }
+        return nil
+    }
+}
+
 /// Цвет по названию: «серый», «тёмно‑синий», «серо‑голубой», «графит», «цвета дуба», "navy", «#8A8A8A» → «#RRGGBB».
 enum AssistantColors {
     /// Основа слова → цвет. Порядок важен: «серебр» раньше «сер».
@@ -2086,6 +2600,129 @@ enum AssistantVocabulary {
         if raw == "general" || AssistantRules.contactTrades.contains(where: { $0.0 == raw }) { return raw }
         let words = AssistantWords(AssistantText.tokens(AssistantText.normalize(raw)))
         return AssistantRules.contactTrades.first { _, stems, exact in words.has(stems) || words.word(exact) }?.0
+    }
+
+    // MARK: Студия: листы, вид и привязки, единицы, формат кадра
+
+    /// Что студия умеет открыть голосом (`StudioCommand.open`); «catalog-search:<запрос>» — поиск в каталоге.
+    static let studioRequests = ["render", "settings", "sheet-rooms", "sheet-walls", "sheet-furniture", "sheet-finish", "sheet-search", "sheet-full",
+                                 "sheet-close", "estimate", "share", "share-plan", "fit", "mode-2d", "mode-3d", "mode-outside", "ai-design", "draft", "hd",
+                                 "360", "cine", "camera-eye", "camera-top", "object-size", "object-look", "undo", "redo"]
+    /// Переключатели листа «Вид и привязки» (StudioPrefs).
+    static let viewPrefs = ["snapWalls", "snapObjects", "snapGrid", "lockWalls", "hideFurniture", "dimsInside", "dimsOutside"]
+    static let aspects = ["4:3", "16:9", "9:16"]
+
+    /// Запрос студии по raw‑значению или словами: "estimate", «смета», «настройки», «каталог», «черновик», «на уровне глаз».
+    static func studioRequest(_ text: String) -> String? {
+        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = raw.lowercased()
+        if lower.hasPrefix("catalog-search:") { return "catalog-search:" + raw.dropFirst("catalog-search:".count).trimmingCharacters(in: .whitespaces) }
+        if studioRequests.contains(lower) { return lower }
+        let aliases: [String: String] = ["2d": "mode-2d", "3d": "mode-3d", "plan": "mode-2d", "outside": "mode-outside", "eye": "camera-eye",
+                                         "top": "camera-top", "search": "sheet-search", "catalog": "sheet-furniture", "furniture": "sheet-furniture",
+                                         "rooms": "sheet-rooms", "walls": "sheet-walls", "finish": "sheet-finish", "finishes": "sheet-finish",
+                                         "close": "sheet-close", "full": "sheet-full", "panorama": "360", "live360": "360", "aidesign": "ai-design",
+                                         "design": "ai-design", "snapshot": "draft", "drawings": "share-plan", "pdf": "share-plan", "size": "object-size",
+                                         "look": "object-look", "material": "object-look", "prefs": "settings", "view": "settings", "cinetour": "cine"]
+        let key = lower.replacingOccurrences(of: "_", with: "").replacingOccurrences(of: " ", with: "")
+        if let hit = aliases[key] ?? aliases[lower] { return hit }
+        let w = AssistantWords(words(raw))
+        if w.has(["смет"]) { return "estimate" }
+        if w.has(["настройк", "привяз"]) { return "settings" }
+        if w.has(["черновик", "бесплатн"]) { return "draft" }
+        if w.word(["hd"]) || w.has(["качеств"]) { return "hd" }
+        if w.word(["360"]) || w.has(["панорам"]) { return "360" }
+        if w.has(["глаз"]) { return "camera-eye" }
+        if w.has(["сверху"]) { return "camera-top" }
+        if w.has(["кинопрогул", "кино"]) { return "cine" }
+        if w.has(["поделит", "поделис", "отправ"]) { return w.has(["чертеж", "план"]) ? "share-plan" : "share" }
+        if w.has(["чертеж"]) { return "share-plan" }
+        if w.has(["впиш", "вписа"]) { return "fit" }
+        if w.has(["дизайн"]) { return "ai-design" }
+        if w.has(["рендер", "снимок"]) { return "render" }
+        if w.has(["поиск", "найд"]) { return "sheet-search" }
+        if w.has(["каталог", "мебел", "библиотек"]) { return "sheet-furniture" }
+        if w.has(["отделк", "материал"]) { return w.has(["предмет"]) ? "object-look" : "sheet-finish" }
+        if w.has(["комнат", "помещени"]) { return "sheet-rooms" }
+        if w.has(["стен"]) { return "sheet-walls" }
+        if w.has(["размер"]) { return "object-size" }
+        if w.has(["закр", "сверн"]) { return "sheet-close" }
+        if w.has(["разверн"]) { return "sheet-full" }
+        if w.has(["снаруж"]) { return "mode-outside" }
+        if w.has(["отмен"]) { return "undo" }
+        if w.has(["верни", "повтор"]) { return "redo" }
+        return nil
+    }
+
+    /// Переключатель «Вида и привязок» по raw‑значению или словами: "snap_walls", «привязка к стенам», «скрыть мебель».
+    static func viewPref(_ text: String) -> String? {
+        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = raw.lowercased().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: "-", with: "").replacingOccurrences(of: " ", with: "")
+        if let exact = viewPrefs.first(where: { $0.lowercased() == key }) { return exact }
+        let aliases: [String: String] = ["walls": "snapWalls", "wallsnap": "snapWalls", "objects": "snapObjects", "objectsnap": "snapObjects",
+                                         "furnituresnap": "snapObjects", "grid": "snapGrid", "gridsnap": "snapGrid", "lock": "lockWalls", "lockwall": "lockWalls",
+                                         "furniture": "hideFurniture", "hide": "hideFurniture", "dims": "dimsInside", "dimensions": "dimsInside",
+                                         "inside": "dimsInside", "outside": "dimsOutside", "innerdims": "dimsInside", "outerdims": "dimsOutside"]
+        if let hit = aliases[key] { return hit }
+        let w = AssistantWords(words(raw))
+        if w.has(["сетк"]) { return "snapGrid" }
+        if w.has(["закреп", "зафикс", "блок"]) { return "lockWalls" }
+        if w.has(["мебел"]) && !w.has(["привяз"]) { return "hideFurniture" }
+        if w.has(["размер"]) { return w.has(["снаруж", "наружн", "внешн", "габарит"]) ? "dimsOutside" : "dimsInside" }
+        if w.has(["предмет", "мебел", "объект"]) { return "snapObjects" }
+        if w.has(["стен", "привяз"]) { return "snapWalls" }
+        return nil
+    }
+
+    /// Единицы по raw‑значению или словами: "m", «метры», "centimeters" → "cm".
+    static func studioUnits(_ text: String) -> String? {
+        let w = AssistantWords(words(text))
+        if w.word(["мм", "mm"]) || w.has(["миллиметр", "millimet"]) { return "mm" }
+        if w.word(["см", "cm"]) || w.has(["сантиметр", "centimet"]) { return "cm" }
+        if w.word(["м", "m"]) || w.has(["метр", "meter", "metre"]) { return "m" }
+        return nil
+    }
+
+    /// Формат кадра: "16:9", «16 на 9», "16x9", «вертикальный» → "9:16".
+    static func aspect(_ text: String) -> String? {
+        let raw = text.lowercased().replacingOccurrences(of: " ", with: "")
+        for a in aspects {
+            let parts = a.split(separator: ":")
+            if raw == a || raw == "\(parts[0])x\(parts[1])" || raw == "\(parts[0])х\(parts[1])" || raw == "\(parts[0])на\(parts[1])"
+                || raw == "\(parts[0])/\(parts[1])" || raw == "\(parts[0])by\(parts[1])" { return a }
+        }
+        let w = AssistantWords(words(text))
+        if w.has(["вертикальн", "портрет", "сторис", "vertical", "portrait", "stories"]) { return "9:16" }
+        if w.has(["горизонтальн", "широк", "landscape", "wide"]) { return "16:9" }
+        if w.has(["стандарт", "классич", "standard", "classic"]) { return "4:3" }
+        let numbers = AssistantText.quantities(w.t)
+        if let q = numbers.first, let second = q.second {
+            return aspects.first { $0 == "\(Int(q.value)):\(Int(second))" }
+        }
+        if numbers.count >= 2 { return aspects.first { $0 == "\(Int(numbers[0].value)):\(Int(numbers[1].value))" } }
+        return nil
+    }
+
+    /// Строка для ответа «что тут»: как сейчас настроены вид и привязки студии.
+    static func studioViewLine(snapWalls: Bool, snapObjects: Bool, snapGrid: Bool, lockWalls: Bool, hideFurniture: Bool, dimsInside: Bool,
+                               dimsOutside: Bool, units: String, en: Bool = false) -> String {
+        func onOff(_ v: Bool) -> String { v ? (en ? "on" : "вкл") : (en ? "off" : "выкл") }
+        let unitNames: [String: (String, String)] = ["m": ("метры", "metres"), "cm": ("сантиметры", "centimetres"), "mm": ("миллиметры", "millimetres")]
+        let unit = unitNames[units].map { en ? $0.1 : $0.0 } ?? units
+        if en {
+            var parts = ["snap to walls \(onOff(snapWalls)), to objects \(onOff(snapObjects)), to grid \(onOff(snapGrid))"]
+            parts.append(lockWalls ? "walls locked" : "walls movable")
+            if hideFurniture { parts.append("furniture hidden") }
+            parts.append("dimensions inside \(onOff(dimsInside)), outside \(onOff(dimsOutside))")
+            parts.append("units: \(unit)")
+            return "View & snapping: " + parts.joined(separator: "; ") + "."
+        }
+        var parts = ["привязка к стенам \(onOff(snapWalls)), к предметам \(onOff(snapObjects)), к сетке \(onOff(snapGrid))"]
+        parts.append(lockWalls ? "стены закреплены" : "стены можно двигать")
+        if hideFurniture { parts.append("мебель скрыта") }
+        parts.append("размеры внутри \(onOff(dimsInside)), снаружи \(onOff(dimsOutside))")
+        parts.append("единицы: \(unit)")
+        return "Вид и привязки: " + parts.joined(separator: "; ") + "."
     }
 }
 
@@ -2328,6 +2965,69 @@ private enum AssistantTitles {
             return en ? "What's in the room" : "Что стоит в комнате"
         case .listDetails(let room):
             return en ? "Room details\(inRoom(room, en: en))" : "Детали помещения\(inRoom(room, en: en))"
+        case .open(let request):
+            if request.hasPrefix("catalog-search:") {
+                let q = String(request.dropFirst("catalog-search:".count))
+                return en ? "Searching the catalog: \(q)" : "Ищу в каталоге: \(q)"
+            }
+            let names: [String: (String, String)] = [
+                "render": ("Открываю снимок этого вида", "Opening the snapshot card"), "settings": ("Открываю «Вид и привязки»", "Opening View & snapping"),
+                "sheet-rooms": ("Открываю комнаты", "Opening rooms"), "sheet-walls": ("Открываю стены", "Opening walls"),
+                "sheet-furniture": ("Открываю каталог мебели", "Opening the furniture catalog"), "sheet-finish": ("Открываю отделку", "Opening finishes"),
+                "sheet-search": ("Открываю поиск по каталогу", "Opening catalog search"), "sheet-full": ("Разворачиваю лист", "Expanding the sheet"),
+                "sheet-close": ("Сворачиваю лист", "Collapsing the sheet"), "estimate": ("Открываю смету", "Opening the estimate"),
+                "share": ("Открываю «Поделиться»", "Opening Share"), "share-plan": ("Готовлю чертежи PDF", "Preparing PDF drawings"),
+                "fit": ("Вписываю план в экран", "Fitting the plan to the screen"), "mode-2d": ("Показываю план", "Showing the plan"),
+                "mode-3d": ("Показываю в 3D", "Showing in 3D"), "mode-outside": ("Показываю дом снаружи", "Showing the house outside"),
+                "ai-design": ("Открываю ИИ‑дизайн", "Opening AI design"), "draft": ("Делаю бесплатный черновик", "Making a free draft"),
+                "hd": ("Рендер HD этого вида", "HD render of this view"), "360": ("Открываю прогулку", "Opening the walkthrough"),
+                "cine": ("Снимаю кино‑тур", "Making a cinematic tour"), "camera-eye": ("Камера на уровне глаз", "Camera at eye level"),
+                "camera-top": ("Камера сверху", "Camera from above"), "object-size": ("Открываю размеры предмета", "Opening the item's size"),
+                "object-look": ("Открываю вид и материал", "Opening look & material"), "undo": ("Отменяю последнее", "Undoing the last step"),
+                "redo": ("Возвращаю", "Redoing"),
+            ]
+            let name = names[request] ?? ("Открываю", "Opening")
+            return en ? name.1 : name.0
+        case .viewPref(let pref, let on):
+            switch pref {
+            case "snapWalls": return en ? "Snap to walls \(on ? "on" : "off")" : "Привязка к стенам \(on ? "включена" : "выключена")"
+            case "snapObjects": return en ? "Snap to objects \(on ? "on" : "off")" : "Привязка к предметам \(on ? "включена" : "выключена")"
+            case "snapGrid": return en ? "Snap to grid \(on ? "on" : "off")" : "Привязка к сетке \(on ? "включена" : "выключена")"
+            case "lockWalls": return en ? (on ? "Locking the walls" : "Unlocking the walls") : (on ? "Закрепляю стены" : "Открепляю стены")
+            case "hideFurniture": return en ? (on ? "Hiding the furniture" : "Showing the furniture") : (on ? "Скрываю мебель" : "Показываю мебель")
+            case "dimsInside": return en ? "Inside dimensions \(on ? "on" : "off")" : "Размеры внутри \(on ? "включены" : "выключены")"
+            case "dimsOutside": return en ? "Outside dimensions \(on ? "on" : "off")" : "Размеры снаружи \(on ? "включены" : "выключены")"
+            default: return en ? "View & snapping" : "Вид и привязки"
+            }
+        case .units(let units):
+            let names: [String: (String, String)] = ["m": ("метры", "metres"), "cm": ("сантиметры", "centimetres"), "mm": ("миллиметры", "millimetres")]
+            let name = names[units] ?? (units, units)
+            return en ? "Units: \(name.1)" : "Единицы: \(name.0)"
+        case .mirrorItem(let name):
+            return en ? "Mirroring \(itemName(name, en: en))" : "Отражаю \(itemName(name, en: en))"
+        case .elevateItem(let name, let height):
+            if height <= 0 { return en ? "Putting \(itemName(name, en: en)) on the floor" : "Ставлю \(itemName(name, en: en)) на пол" }
+            return en ? "Raising \(itemName(name, en: en)) to \(meters(height, en: en)) off the floor"
+                : "Поднимаю \(itemName(name, en: en)) на \(meters(height, en: en)) от пола"
+        case .renameRoom(let room, let name):
+            let forms = room.flatMap { r in roomForms.first { r.lowercased().hasPrefix($0.key) }?.value }
+            if let forms { return en ? "Renaming \(forms.2) to «\(name)»" : "Переименовываю \(forms.1) в «\(name)»" }
+            return en ? "Renaming the room to «\(name)»" : "Переименовываю комнату в «\(name)»"
+        case .addRoom(let name, let width, let depth):
+            let title = name.map { "«\($0)»" }
+            var size = ""
+            if let width, let depth { size = " \(AssistantText.number(width, en: en)) × \(meters(depth, en: en))" }
+            if let title { return en ? "Adding room \(title)\(size)" : "Добавляю комнату \(title)\(size)" }
+            return en ? "Adding a room\(size)" : "Добавляю комнату\(size)"
+        case .deleteRoom(let room):
+            let forms = room.flatMap { r in roomForms.first { r.lowercased().hasPrefix($0.key) }?.value }
+            if let forms { return en ? "Deleting \(forms.2)" : "Удаляю \(forms.1)" }
+            if let room, !room.isEmpty { return en ? "Deleting room «\(room)»" : "Удаляю комнату «\(room)»" }
+            return en ? "Deleting the room" : "Удаляю комнату"
+        case .searchCatalog(let query):
+            return en ? "Searching the catalog: \(query)" : "Ищу в каталоге: \(query)"
+        case .aspect(let aspect):
+            return en ? "Frame \(aspect)" : "Формат кадра \(aspect)"
         }
     }
 }

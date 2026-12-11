@@ -3027,3 +3027,23 @@ enum PlanFeatureNodes {
         return y
     }
 }
+
+// MARK: - Картинки каталога
+
+extension Room3DBuilder {
+    /// Узел предмета каталога — тот же, что студия ставит в комнату (картинки плиток каталога): цвет по виду предмета,
+    /// материал и «Отразить» как в сцене. Начало координат — середина низа предмета, перед — к +z.
+    static func catalogNode(for item: DesignFurniture) -> SCNNode {
+        // Цвета самого предмета (корпус, обивка, подушки) — материалы сцены, не интерфейс: тема на них не влияет.
+        let tint = item.color.flatMap { UIColor(hexString: $0) }
+        let color = tint ?? UIColor(FurnitureStyle.color(item.model))
+        let accent = UIColor(red: 0.84, green: 0.64, blue: 0.42, alpha: 1)
+        let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)),
+                             color: color, accent: accent, height: item.height.map { CGFloat($0) })
+        if let id = item.material {
+            FurnitureMaterialCatalog.apply(id, to: node, baseColor: color, tint: tint)
+        }
+        if item.mirrored == true { mirror(node) }
+        return node
+    }
+}

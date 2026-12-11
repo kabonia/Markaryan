@@ -87,14 +87,7 @@ enum FurnitureEditor {
         let solid = furniture.filter(\.blocksFloor).map { $0.footprint.grown(by: -0.01) }
         let b = plan.bounds
         let middle = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
-        func fits(_ candidate: DesignFurniture) -> Bool {
-            guard space.isInside(candidate.footprint) else { return false }
-            if candidate.isCeiling || candidate.isFlat { return true }
-            if space.blocksDoor(candidate) { return false }
-            if candidate.isMounted { return true }
-            let core = candidate.footprint.grown(by: -0.01)
-            return !solid.contains { $0.overlaps(core) }
-        }
+        func fits(_ candidate: DesignFurniture) -> Bool { Self.fits(candidate, space: space, solid: solid) }
         func closest(_ candidates: [DesignFurniture]) -> DesignFurniture? {
             candidates.filter(fits).min { PlanPoint(x: $0.x, y: $0.y).distance(to: middle) < PlanPoint(x: $1.x, y: $1.y).distance(to: middle) }
         }
@@ -129,6 +122,65 @@ enum FurnitureEditor {
         var fallback = item
         fallback.x = middle.x; fallback.y = middle.y; fallback.rotation = 0; fallback.wall = nil
         return fallback
+    }
+
+    /// Inside the room, off the door's swing and (for solid things) clear of other solid furniture.
+    private static func fits(_ candidate: DesignFurniture, space: LayoutSpace, solid: [PlanRect]) -> Bool {
+        guard space.isInside(candidate.footprint) else { return false }
+        if candidate.isCeiling || candidate.isFlat { return true }
+        if space.blocksDoor(candidate) { return false }
+        if candidate.isMounted { return true }
+        let core = candidate.footprint.grown(by: -0.01)
+        return !solid.contains { $0.overlaps(core) }
+    }
+
+    /// A copy of `original` right beside it: the same turn, colour, material, height above the floor and mirror,
+    /// 10 cm to one side (along the item first — along the wall for things at a wall — then in front or behind).
+    /// A copy of a thing at a wall stays flush with that wall. Nowhere free beside it — the usual free place.
+    static func placeBeside(_ original: DesignFurniture, plan: FloorPlan, furniture: [DesignFurniture], snap: Bool = true) -> DesignFurniture {
+        let space = LayoutSpace(plan: plan)
+        let solid = furniture.filter(\.blocksFloor).map { $0.footprint.grown(by: -0.01) }
+        let rect = original.footprint
+        let centre = PlanPoint(x: original.x, y: original.y)
+        let gap = 0.10
+        var offsets: [(shift: PlanPoint, across: Bool)] = [(rect.axisX * (original.width + gap), false),
+                                                          (rect.axisX * -(original.width + gap), false)]
+        let atWall = original.wall != nil || (original.isMounted && !original.isCeiling)
+        if !atWall {
+            offsets += [(rect.axisY * (original.depth + gap), true), (rect.axisY * -(original.depth + gap), true)]
+        }
+        for offset in offsets {
+            var copy = original
+            copy.x = centre.x + offset.shift.x; copy.y = centre.y + offset.shift.y
+            if offset.across { copy.wall = nil }
+            if snap, original.wall != nil {
+                let flush = move(copy, to: PlanPoint(x: copy.x, y: copy.y), walls: space.walls)
+                guard flush.wall == original.wall else { continue }
+                copy = flush
+            }
+            if copy.footprint.grown(by: -0.01).overlaps(rect.grown(by: -0.01)) { continue }
+            if fits(copy, space: space, solid: solid) { return copy }
+        }
+        var loose = original
+        loose.wall = nil
+        let placed = placeNew(loose, plan: plan, furniture: furniture)
+        guard placed.wall == nil, !wallModels.contains(original.model) else { return placed }
+        var turned = placed
+        turned.rotation = original.rotation
+        return fits(turned, space: space, solid: solid) ? turned : placed
+    }
+
+    /// Grid snap for an item under a finger (plan coordinates, metres): an item square to the plan — `turn`, its turn
+    /// on the plan in degrees, within half a degree of a quarter turn — puts its edges on the grid, as the sizes in the
+    /// sheet read; an item at an angle puts its centre there. Returns the new centre.
+    static func gridCenter(_ center: PlanPoint, width: Double, depth: Double, turn: Double, step: Double) -> PlanPoint {
+        guard step > 0 else { return center }
+        func snapped(_ value: Double) -> Double { (value / step).rounded() * step }
+        let quarter = (normalized(turn) / 90).rounded()
+        guard abs(normalized(turn) - quarter * 90) < 0.5 else { return PlanPoint(x: snapped(center.x), y: snapped(center.y)) }
+        let across = Int(quarter) % 2 == 1
+        let halfX = (across ? depth : width) / 2, halfY = (across ? width : depth) / 2
+        return PlanPoint(x: snapped(center.x - halfX) + halfX, y: snapped(center.y - halfY) + halfY)
     }
 }
 
@@ -615,5 +667,457 @@ extension FurnitureEditor {
             if fits(candidate) { return candidate }
         }
         return nil
+    }
+}
+
+// MARK: - Новая комната рядом с комнатами этажа
+
+/// «Добавить комнату» в студии: прямоугольник по размерам встаёт рядом с комнатами этажа через стену 12 см — так,
+/// чтобы общая стена была подлиннее, а квартира покомпактнее, и не закрывая соседям окна и двери. Дверь соседа, которая
+/// оказалась напротив целиком, ведёт в новую комнату (в её стене — такая же); иначе в общей стене прорезается дверь
+/// в обе комнаты (не за шкафом соседа, если есть место). На свободной внешней стене — окно (не в прихожей и не в санузле).
+/// Координаты — квартиры, как у комнат студии: `turn` и `shift` переводят план комнаты в квартиру; `placement` новой
+/// комнаты — в координатах скана, как у соседей, и при новом открытии квартира соберётся так же, не повернувшись.
+/// Чистая логика — проверяется тестами на Linux.
+enum StudioRoomPlacement {
+    /// Комната этажа: план в своих координатах, её место в квартире и мебель (дверь не прорезаем за шкафом).
+    struct Placed {
+        var plan: FloorPlan
+        var turn: Double
+        var shift: PlanPoint
+        var furniture: [DesignFurniture] = []
+
+        func toApartment(_ p: PlanPoint) -> PlanPoint {
+            let c = cos(turn), s = sin(turn)
+            return PlanPoint(x: p.x * c - p.y * s + shift.x, y: p.x * s + p.y * c + shift.y)
+        }
+
+        func toRoom(_ q: PlanPoint) -> PlanPoint {
+            let c = cos(turn), s = sin(turn), x = q.x - shift.x, y = q.y - shift.y
+            return PlanPoint(x: x * c + y * s, y: -x * s + y * c)
+        }
+
+        /// Направление из координат комнаты в координаты квартиры (без сдвига).
+        func turned(_ v: PlanPoint) -> PlanPoint {
+            let c = cos(turn), s = sin(turn)
+            return PlanPoint(x: v.x * c - v.y * s, y: v.x * s + v.y * c)
+        }
+
+        /// Контур пола в координатах квартиры.
+        var outline: [PlanPoint] { plan.outline.map(toApartment) }
+    }
+
+    struct Result {
+        /// Новая комната: план с дверью и окном и её место в квартире. `placement` — в координатах скана, как у соседей;
+        /// этаж и квартира — как у комнат этажа, время создания — после всех комнат проекта (при открытии она последняя).
+        var room: Placed
+        /// Сосед, в чьей стене прорезана новая дверь: индекс в `rooms` и его план с этой дверью. nil — стену соседа не трогали.
+        var neighbour: (index: Int, plan: FloorPlan)?
+        /// Комната, куда ведёт дверь новой (прорезанная или прежняя дверь соседа напротив); nil — двери нет.
+        var connected: Int?
+    }
+
+    /// Стена между комнатами, м: такой зазор между контурами и план, и 3D считают одной перегородкой.
+    static let gap = 0.12
+
+    /// Ставит прямоугольную комнату `width × depth` рядом с `rooms` (комнаты этажа в координатах квартиры студии);
+    /// `prefer` — комната, к которой её лучше пристроить (та, что в фокусе); `others` — комнаты проекта на других этажах
+    /// (раскладка при открытии общая для всех этажей). nil — комнат нет или размеры вне 0,8…50 м.
+    static func place(name: String, width: Double, depth: Double, ceiling: Double, beside rooms: [Placed], prefer: Int?,
+                      others: [FloorPlan] = []) -> Result? {
+        guard !rooms.isEmpty, width.isFinite, depth.isFinite else { return nil }
+        let long = max(width, depth), short = min(width, depth)
+        let height = ceiling.isFinite ? min(8, max(1.8, ceiling)) : 2.7
+        guard var blank = FloorPlanBuilder.manual(name: name, width: long, depth: short, ceilingHeight: height, door: false, window: false) else { return nil }
+        let outlines = rooms.map(\.outline)
+        let boxes = outlines.map { Box($0) }
+        let sides = rooms.map { PlanWalls.numbered($0.plan).filter { !$0.isPartition } }
+        let all = boxes.dropFirst().reduce(boxes[0]) { $0.union($1) }
+        let preferred = prefer.flatMap { rooms.indices.contains($0) ? $0 : nil }
+
+        // Этаж и квартира — как у комнат этажа; создана — после всех комнат проекта: при новом открытии она последняя.
+        let model = rooms[preferred ?? 0].plan
+        blank.level = model.level
+        blank.apartmentID = model.apartmentID
+        blank.apartmentName = model.apartmentName
+        if let latest = (rooms.map(\.plan) + others).map(\.createdAt).max() {
+            blank.createdAt = max(blank.createdAt, latest.addingTimeInterval(0.001))
+        }
+
+        // Длинная стена новой комнаты идёт по x. Поперёк — только если она короче самой длинной стены проекта: при новом
+        // открытии раскладка поворачивает всё по самой длинной стене, и вид не должен повернуться.
+        let longest = (rooms.map(\.plan) + others).flatMap(\.walls).map(\.length).max() ?? 0
+        var shapes: [(width: Double, depth: Double, turned: Bool)] = [(long, short, false)]
+        if long - short > 0.05, long < longest - 0.01 { shapes.append((short, long, true)) }
+
+        var order = Array(rooms.indices)
+        if let preferred { order.removeAll { $0 == preferred }; order.insert(preferred, at: 0) }
+
+        // Места вплотную к каждой комнате (справа, ниже, слева, выше), по её краям, по середине и по краям всего этажа.
+        var candidates: [Candidate] = []
+        for index in order {
+            let b = boxes[index]
+            for shape in shapes {
+                let ys = [b.minY, b.maxY - shape.depth, (b.minY + b.maxY - shape.depth) / 2, all.minY, all.maxY - shape.depth]
+                let xs = [b.minX, b.maxX - shape.width, (b.minX + b.maxX - shape.width) / 2, all.minX, all.maxX - shape.width]
+                var origins: [PlanPoint] = []
+                origins += ys.map { PlanPoint(x: b.maxX + gap, y: $0) }
+                origins += xs.map { PlanPoint(x: $0, y: b.maxY + gap) }
+                origins += ys.map { PlanPoint(x: b.minX - gap - shape.width, y: $0) }
+                origins += xs.map { PlanPoint(x: $0, y: b.minY - gap - shape.depth) }
+                for origin in origins {
+                    let box = Box(minX: origin.x, minY: origin.y, maxX: origin.x + shape.width, maxY: origin.y + shape.depth)
+                    guard outlines.allSatisfy({ !box.overlaps($0, margin: gap - 0.01) }) else { continue }
+                    let near = rooms.indices.filter { boxes[$0].isNear(box, within: gap + 0.5) }
+                    let contact = rooms.indices.map { near.contains($0) ? box.contact(with: outlines[$0]) : 0 }
+                    let cover = coverage(of: box, rooms: rooms, sides: sides, near: near)
+                    candidates.append(Candidate(box: box, turned: shape.turned, contact: contact, doors: cover.doors,
+                                                blocked: cover.blocked, windows: cover.windows))
+                }
+            }
+        }
+        // Есть место с общей стеной от метра — только такие. Лучше — компактнее, с длинной общей стеной, у комнаты в фокусе.
+        // Окна и двери соседей не закрываем, пока есть другое место. Прихожая и коридор встают перед дверью соседа (через
+        // неё в них и входят), жилая комната её без нужды не закрывает. Равные — по порядку (у комнаты в фокусе — первые).
+        let touching = candidates.filter { $0.contact.reduce(0, +) >= 1.0 }
+        let pool = touching.isEmpty ? candidates : touching
+        guard !pool.isEmpty else { return nil }
+        let kind = RoomKind.keyword(name)
+        func score(_ candidate: Candidate) -> Double {
+            var value = all.union(candidate.box).area - 2 * candidate.contact.reduce(0, +)
+            if let preferred, candidate.contact[preferred] < 1.0 { value += 4 }
+            value += 100 * Double(candidate.blocked + candidate.windows)
+            if !candidate.doors.isEmpty { value += kind == .hall ? -3 : 1.5 }
+            return value
+        }
+        let scores = pool.map(score)
+        let ranked = pool.indices.sorted { (scores[$0], $0) < (scores[$1], $1) }
+        // Из лучших мест — первое, где в комнату есть дверь (дверь соседа напротив или новая в общей стене).
+        var chosen = pool[ranked[0]]
+        for index in ranked.prefix(12) {
+            let side = orientations(pool[index])[0]
+            let trial = finish(blank, turn: side.turn, shift: side.shift, chosen: pool[index], rooms: rooms, outlines: outlines,
+                               preferred: preferred, windowed: false)
+            if trial.connected != nil { chosen = pool[index]; break }
+        }
+
+        // Комната встаёт на место длинной стеной по x или против x (поперёк — вниз или вверх по квартире): берём ту
+        // сторону, при которой новое открытие повернёт квартиру так же, как сейчас. Равные стены решает округление —
+        // пробуем и крошечные (доли микрона) сдвиги места в координатах скана.
+        let windowed = kind != .hall && kind != .bathroom
+        var first: Result?
+        for side in orientations(chosen) {
+            var result = finish(blank, turn: side.turn, shift: side.shift, chosen: chosen, rooms: rooms, outlines: outlines,
+                                preferred: preferred, windowed: windowed)
+            if first == nil { first = result }
+            let base = result.room.plan.placement ?? .identity
+            for nudge in 0..<8 {
+                let k = Double(nudge)
+                result.room.plan.placement = PlanPlacement(x: base.x + k * 1e-7, y: base.y + k * 1e-7, rotation: base.rotation + k * 1e-11)
+                if keepsView(result.room.plan, rooms: rooms, others: others) { return result }
+            }
+        }
+        return first
+    }
+
+    /// Место-кандидат: прямоугольник по осям квартиры и что он даёт соседям.
+    private struct Candidate {
+        var box: Box
+        var turned: Bool
+        /// Метры общей стены с каждой комнатой этажа.
+        var contact: [Double]
+        /// Двери соседей, целиком смотрящие в это место через стену: через них в новую комнату и войдут.
+        var doors: [(room: Int, side: WallSide, opening: WallSide.Opening)]
+        /// Двери соседей, которые место закроет частично или не вплотную, и закрытые им окна.
+        var blocked: Int
+        var windows: Int
+    }
+
+    /// Две стороны места: длинной стеной по x или против x (поперёк — вниз или вверх по квартире) и начало комнаты.
+    private static func orientations(_ candidate: Candidate) -> [(turn: Double, shift: PlanPoint)] {
+        let box = candidate.box
+        return candidate.turned
+            ? [(.pi / 2, PlanPoint(x: box.maxX, y: box.minY)), (-.pi / 2, PlanPoint(x: box.minX, y: box.maxY))]
+            : [(0, PlanPoint(x: box.minX, y: box.minY)), (.pi, PlanPoint(x: box.maxX, y: box.maxY))]
+    }
+
+    /// Комната на месте: дверь (дверь соседа напротив — такая же в её стене, иначе новая в общей стене), окно и место
+    /// в координатах скана — от комнаты, куда ведёт дверь.
+    private static func finish(_ blank: FloorPlan, turn: Double, shift: PlanPoint, chosen: Candidate, rooms: [Placed],
+                               outlines: [[PlanPoint]], preferred: Int?, windowed: Bool) -> Result {
+        var room = Placed(plan: blank, turn: turn, shift: shift)
+        var neighbour: (index: Int, plan: FloorPlan)?
+        var connected: Int?
+        for door in chosen.doors {
+            guard let plan = twin(of: door.opening, side: door.side, in: rooms[door.room], for: room) else { continue }
+            room.plan = plan
+            if connected == nil { connected = door.room }
+        }
+        // Двери напротив нет — новая в общей стене: с комнатой в фокусе, если стена с ней от 1,1 м, иначе — с самой длинной.
+        if connected == nil {
+            let wide = chosen.contact.indices.filter { chosen.contact[$0] >= 1.1 }
+            let next = preferred.flatMap { wide.contains($0) ? $0 : nil } ?? wide.max { chosen.contact[$0] < chosen.contact[$1] }
+            if let next, let pair = doors(between: rooms[next], and: room, box: chosen.box) {
+                neighbour = (next, pair.neighbour)
+                connected = next
+                room.plan = pair.room
+            }
+        }
+        if windowed, let plan = window(in: room, others: outlines) { room.plan = plan }
+
+        // Место в координатах скана — от соседа: при новом открытии квартира соберётся так же.
+        let reference = rooms[connected ?? preferred ?? 0]
+        let placement = reference.plan.placement ?? .identity
+        let origin = placement.apply(reference.toRoom(shift))
+        let rotation = placement.rotation - reference.turn + turn
+        room.plan.placement = PlanPlacement(x: origin.x, y: origin.y, rotation: atan2(sin(rotation), cos(rotation)))
+        return Result(room: room, neighbour: neighbour, connected: connected)
+    }
+
+    /// При новом открытии квартира раскладывается заново (`ApartmentLayout`, как в студии): самая длинная стена — по x.
+    /// Комнаты этажа с новой комнатой должны встать так же, как стоят сейчас, — иначе план повернётся.
+    private static func keepsView(_ plan: FloorPlan, rooms: [Placed], others: [FloorPlan]) -> Bool {
+        guard let reference = rooms.first(where: { $0.plan.floorPolygon.count >= 3 }) else { return true }
+        let plans = (rooms.map(\.plan) + others + [plan]).sorted { $0.createdAt < $1.createdAt }
+        let apartment = Apartment(id: reference.plan.apartmentID ?? reference.plan.id, name: "", rooms: plans)
+        guard let laid = ApartmentLayout(apartment).rooms.first(where: { $0.id == reference.plan.id }) else { return true }
+        let source = reference.plan.floorPolygon.map(reference.toApartment), target = laid.plan.floorPolygon
+        guard target.count == source.count,
+              let far = source.indices.max(by: { source[$0].distance(to: source[0]) < source[$1].distance(to: source[0]) }),
+              source[far].distance(to: source[0]) > 0.05 else { return true }
+        let turn = atan2(target[far].y - target[0].y, target[far].x - target[0].x) - atan2(source[far].y - source[0].y, source[far].x - source[0].x)
+        return abs(atan2(sin(turn), cos(turn))) < 0.01
+    }
+
+    /// Что место `box` закроет у соседей: двери, которые целиком смотрят в него через стену (`doors`), двери, закрытые
+    /// частично или не вплотную (`blocked`), и окна (`windows`).
+    private static func coverage(of box: Box, rooms: [Placed], sides: [[WallSide]], near: [Int])
+        -> (doors: [(room: Int, side: WallSide, opening: WallSide.Opening)], blocked: Int, windows: Int) {
+        let edges = box.edges
+        var doors: [(room: Int, side: WallSide, opening: WallSide.Opening)] = []
+        var blocked = 0, windows = 0
+        for index in near {
+            let room = rooms[index]
+            for side in sides[index] {
+                let outward = room.turned(side.normal) * -1
+                // Расстояние по лучу из точек проёма наружу до места (nil — мимо).
+                func hits(_ opening: WallSide.Opening) -> [Double?] {
+                    let steps = max(2, Int(((opening.to - opening.from) / 0.05).rounded()))
+                    return (0...steps).map { k -> Double? in
+                        let t = opening.from + (opening.to - opening.from) * Double(k) / Double(steps)
+                        return ray(room.toApartment(side.point(t)), outward, edges)
+                    }
+                }
+                for door in side.doors {
+                    let found = hits(door)
+                    if found.allSatisfy({ hit in hit.map { $0 >= gap - 0.02 && $0 <= gap + 0.08 } ?? false }) {
+                        doors.append((index, side, door))
+                    } else if found.contains(where: { hit in hit.map { $0 <= gap + 0.4 } ?? false }) {
+                        blocked += 1
+                    }
+                }
+                for window in side.windows where hits(window).contains(where: { hit in hit.map { $0 <= gap + 0.4 } ?? false }) {
+                    windows += 1
+                }
+            }
+        }
+        return (doors, blocked, windows)
+    }
+
+    /// Дверь соседа по ту сторону стены — такая же в стене новой комнаты: та же ширина, вид (дверь или проём) и тип.
+    private static func twin(of door: WallSide.Opening, side: WallSide, in neighbour: Placed, for room: Placed) -> FloorPlan? {
+        let a = room.toRoom(neighbour.toApartment(side.point(door.from)))
+        let b = room.toRoom(neighbour.toApartment(side.point(door.to)))
+        let middle = (a + b) * 0.5
+        for wall in PlanWalls.numbered(room.plan) where !wall.isPartition {
+            let (along, offset) = wall.project(middle)
+            guard offset <= -(gap - 0.03), offset >= -(gap + 0.09), along > 0, along < wall.length else { continue }
+            let ends = [wall.project(a).along, wall.project(b).along]
+            let from = max(0, ends.min() ?? 0), to = min(wall.length, ends.max() ?? 0)
+            guard to - from >= 0.3 else { continue }
+            var spec = PlanEditor.OpeningSpec(kind: door.segment.kind, wall: wall.number, from: from, width: to - from,
+                                              height: min(door.segment.height, room.plan.ceilingHeight), sill: 0)
+            spec.door = door.segment.door
+            if let done = try? PlanEditor.addOpening(room.plan, spec) { return done.plan }
+        }
+        return nil
+    }
+
+    // MARK: Дверь и окно
+
+    /// Дверь 0,8 м в общей стене: в стене соседа и напротив — в стене новой комнаты. Сначала места, где у соседа перед
+    /// дверью нет мебели, от середины общего участка к краям; нет таких — любое, где дверь помещается.
+    private static func doors(between neighbour: Placed, and room: Placed, box: Box) -> (neighbour: FloorPlan, room: FloorPlan)? {
+        let edges = box.edges
+        var spans: [(side: WallSide, from: Double, to: Double)] = []
+        for side in PlanWalls.numbered(neighbour.plan) where !side.isPartition {
+            let outward = neighbour.turned(side.normal) * -1
+            let steps = max(1, Int((side.length / 0.05).rounded()))
+            var start: Double?
+            var last = 0.0
+            for k in 0...steps {
+                let t = side.length * Double(k) / Double(steps)
+                if let hit = ray(neighbour.toApartment(side.point(t)), outward, edges), hit >= gap - 0.02, hit <= gap + 0.08 {
+                    if start == nil { start = t }
+                    last = t
+                } else if let first = start {
+                    spans.append((side, first, last))
+                    start = nil
+                }
+            }
+            if let first = start { spans.append((side, first, last)) }
+        }
+        var spots: [(side: WallSide, center: Double)] = []
+        for span in spans.sorted(by: { $0.to - $0.from > $1.to - $1.from }) where span.to - span.from >= 1.1 {
+            let low = span.from + 0.55, high = span.to - 0.55, middle = (span.from + span.to) / 2
+            var offsets = [0.0]
+            var step = 0.25
+            while step <= (high - low) / 2 + 1e-9 { offsets += [step, -step]; step += 0.25 }
+            for offset in offsets where middle + offset >= low - 1e-9 && middle + offset <= high + 1e-9 {
+                spots.append((span.side, middle + offset))
+            }
+        }
+        let doorHeight = min(2.1, min(neighbour.plan.ceilingHeight, room.plan.ceilingHeight) - 0.05)
+        let roomSides = PlanWalls.numbered(room.plan).filter { !$0.isPartition }
+        for clearOnly in [true, false] {
+            for spot in spots {
+                if clearOnly {
+                    let side = spot.side
+                    let zone = PlanRect(center: side.point(spot.center, offset: 0.5), width: 1.0, depth: 1.0, rotation: atan2(side.direction.y, side.direction.x))
+                    let blocked = neighbour.furniture.contains { !$0.isCeiling && ($0.elevation ?? 0) < 2 && $0.footprint.overlaps(zone) }
+                    if blocked { continue }
+                }
+                var spec = PlanEditor.OpeningSpec.door(wall: spot.side.number, from: spot.center - 0.4)
+                spec.height = doorHeight
+                guard let opened = try? PlanEditor.addOpening(neighbour.plan, spec) else { continue }
+                // Та же точка по ту сторону стены — в стене новой комнаты.
+                let middle = room.toRoom(neighbour.toApartment(spot.side.point(spot.center)))
+                for side in roomSides {
+                    let (along, offset) = side.project(middle)
+                    guard offset <= -(gap - 0.03), offset >= -(gap + 0.09), along >= 0.4, along <= side.length - 0.4 else { continue }
+                    var mine = spec
+                    mine.wall = side.number
+                    mine.from = along - 0.4
+                    if let done = try? PlanEditor.addOpening(room.plan, mine) { return (opened.plan, done.plan) }
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Окно 1,2 м посередине самого длинного свободного участка стены, перед которым нет других комнат: лучше — напротив
+    /// двери, потом — сбоку от неё. Свободного участка от 1,4 м нет — без окна.
+    private static func window(in room: Placed, others: [[PlanPoint]]) -> FloorPlan? {
+        let segments = others.flatMap(edges)
+        let sides = PlanWalls.numbered(room.plan).filter { !$0.isPartition }
+        let doorMiddle = room.plan.doors.first.map { ($0.start + $0.end) * 0.5 }
+        let doorSide = doorMiddle.flatMap { m in sides.min { abs($0.project(m).offset) < abs($1.project(m).offset) } }
+        var options: [(side: WallSide, from: Double, to: Double, rank: Int)] = []
+        for side in sides {
+            let outward = room.turned(side.normal) * -1
+            let rank: Int
+            if let doorSide {
+                let facing = side.normal.dot(doorSide.normal)
+                rank = facing < -0.9 ? 0 : (facing > 0.9 ? 2 : 1)
+            } else {
+                rank = 0
+            }
+            let steps = max(1, Int(((side.length - 0.2) / 0.05).rounded()))
+            var start: Double?
+            var last = 0.0
+            for k in 0...steps {
+                let t = 0.1 + (side.length - 0.2) * Double(k) / Double(steps)
+                let free = (ray(room.toApartment(side.point(t)), outward, segments) ?? .infinity) > 0.6
+                if free {
+                    if start == nil { start = t }
+                    last = t
+                } else if let first = start {
+                    options.append((side, first, last, rank))
+                    start = nil
+                }
+            }
+            if let first = start { options.append((side, first, last, rank)) }
+        }
+        let fitting = options.filter { $0.to - $0.from >= 1.4 }
+        guard let best = fitting.min(by: { $0.rank != $1.rank ? $0.rank < $1.rank : $0.to - $0.from > $1.to - $1.from }) else { return nil }
+        var spec = PlanEditor.OpeningSpec.window(wall: best.side.number, from: (best.from + best.to) / 2 - 0.6)
+        if spec.sill + spec.height > room.plan.ceilingHeight - 0.1 { spec.height = max(0.6, room.plan.ceilingHeight - 0.1 - spec.sill) }
+        return (try? PlanEditor.addOpening(room.plan, spec))?.plan
+    }
+
+    // MARK: Геометрия
+
+    /// Расстояние по лучу от `p` в сторону `direction` (единичный вектор) до ближайшего отрезка; nil — луч ни во что не упёрся.
+    private static func ray(_ p: PlanPoint, _ direction: PlanPoint, _ segments: [(PlanPoint, PlanPoint)]) -> Double? {
+        var best: Double?
+        for (a, b) in segments {
+            let e = b - a
+            let denominator = direction.cross(e)
+            guard abs(denominator) > 1e-12 else { continue }
+            let t = (a - p).cross(e) / denominator
+            let u = (a - p).cross(direction) / denominator
+            guard t > 1e-9, u >= -1e-9, u <= 1 + 1e-9 else { continue }
+            if best.map({ t < $0 }) ?? true { best = t }
+        }
+        return best
+    }
+
+    private static func edges(_ outline: [PlanPoint]) -> [(PlanPoint, PlanPoint)] {
+        outline.indices.map { (outline[$0], outline[($0 + 1) % outline.count]) }
+    }
+
+    /// Прямоугольник по осям квартиры.
+    private struct Box {
+        var minX: Double, minY: Double, maxX: Double, maxY: Double
+
+        init(minX: Double, minY: Double, maxX: Double, maxY: Double) {
+            self.minX = minX; self.minY = minY; self.maxX = maxX; self.maxY = maxY
+        }
+
+        init(_ points: [PlanPoint]) {
+            minX = points.map(\.x).min() ?? 0; minY = points.map(\.y).min() ?? 0
+            maxX = points.map(\.x).max() ?? 0; maxY = points.map(\.y).max() ?? 0
+        }
+
+        var area: Double { (maxX - minX) * (maxY - minY) }
+        var center: PlanPoint { PlanPoint(x: (minX + maxX) / 2, y: (minY + maxY) / 2) }
+        /// По часовой на экране: верх, право, низ, лево.
+        var edges: [(PlanPoint, PlanPoint)] {
+            let a = PlanPoint(x: minX, y: minY), b = PlanPoint(x: maxX, y: minY), c = PlanPoint(x: maxX, y: maxY), d = PlanPoint(x: minX, y: maxY)
+            return [(a, b), (b, c), (c, d), (d, a)]
+        }
+
+        func union(_ other: Box) -> Box {
+            Box(minX: min(minX, other.minX), minY: min(minY, other.minY), maxX: max(maxX, other.maxX), maxY: max(maxY, other.maxY))
+        }
+
+        func isNear(_ other: Box, within distance: Double) -> Bool {
+            minX - distance <= other.maxX && other.minX <= maxX + distance && minY - distance <= other.maxY && other.minY <= maxY + distance
+        }
+
+        /// Контур комнаты заходит в прямоугольник, раздутый на `margin` со всех сторон.
+        func overlaps(_ outline: [PlanPoint], margin: Double) -> Bool {
+            if PlanMath.contains(outline, center) { return true }
+            let rect = PlanRect(center: center, width: maxX - minX + margin * 2, depth: maxY - minY + margin * 2, rotation: 0)
+            return StudioRoomPlacement.edges(outline).contains { rect.crosses($0.0, $0.1) }
+        }
+
+        /// Сколько метров стен прямоугольника идёт вдоль контура комнаты через стену `gap` (± несколько сантиметров).
+        func contact(with outline: [PlanPoint]) -> Double {
+            let segments = StudioRoomPlacement.edges(outline)
+            let outward = [PlanPoint(x: 0, y: -1), PlanPoint(x: 1, y: 0), PlanPoint(x: 0, y: 1), PlanPoint(x: -1, y: 0)]
+            var total = 0.0
+            for (index, edge) in edges.enumerated() {
+                let length = edge.0.distance(to: edge.1)
+                let steps = max(1, Int((length / 0.05).rounded()))
+                for k in 0..<steps {
+                    let p = edge.0 + (edge.1 - edge.0) * ((Double(k) + 0.5) / Double(steps))
+                    if let hit = StudioRoomPlacement.ray(p, outward[index], segments), hit >= StudioRoomPlacement.gap - 0.02, hit <= StudioRoomPlacement.gap + 0.08 {
+                        total += length / Double(steps)
+                    }
+                }
+            }
+            return total
+        }
     }
 }
