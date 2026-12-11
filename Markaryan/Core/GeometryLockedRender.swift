@@ -60,6 +60,42 @@ struct LockedRenderResult {
     let score: RenderScore?
     let engine: String?
     let attempts: Int
+    /// Кредиты, которые сервер вернул за этот кадр: показан точный 3D, а не нарисованный ИИ (`RenderRefund`). 0 — не
+    /// возвращал (кадр бесплатный, уже возвращали, прошло больше 30 минут, лимит суток или оплата выключена).
+    var refundedCredits = 0
+}
+
+/// Возврат кредитов за кадр, где ИИ ни в одной попытке не удержал геометрию и показан точный 3D‑кадр.
+/// Сервер возвращает за оплаченную попытку кадра («…:a1»; ключ перерисовки он сам сводит к ней) один раз на кадр,
+/// не позже 30 минут после оплаты и не больше 5 раз в сутки; бесплатный кадр и повторный возврат узнаёт сам (`reason`).
+enum RenderRefund {
+    struct Result: Equatable {
+        let refunded: Int
+        let balance: Int?
+        let reason: String?
+    }
+
+    /// nil — сервера нет или он не ответил вовремя: тогда кадр остаётся как есть, возврата просто нет.
+    static func reject(requestKey: String) async -> Result? {
+        guard let base = AIServerConfig.baseURL else { return nil }
+        var request = AIServerConfig.request(base, "v1/ai/render/reject", method: "POST", timeout: 10)
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["requestKey": requestKey, "reason": "geometry"])
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+            return Result(refunded: max(0, (json["refundedCredits"] as? NSNumber)?.intValue ?? 0),
+                          balance: (json["balance"] as? NSNumber)?.intValue,
+                          reason: json["reason"] as? String)
+        } catch {
+            return nil
+        }
+    }
+
+    /// «Кредиты за кадр возвращены: 4» (nil — возвращено не было).
+    static func note(_ credits: Int) -> String? {
+        credits > 0 ? String(format: "Кредиты за кадр возвращены: %d".tr, credits) : nil
+    }
 }
 
 /// Один запуск функции рендера (`RenderJobState.begin`): сколько кадров он рисует и сколько перерисовок ещё может
@@ -306,10 +342,17 @@ struct LockedRenderResult {
 
         let chosen = accepted ?? best.flatMap { $0.verdict.soft ? $0 : nil }
         guard let chosen else {
-            // Ни одна попытка не удержала геометрию — точный 3D‑кадр, а не искажённый дом.
+            // Ни одна попытка не удержала геометрию — точный 3D‑кадр, а не искажённый дом. За оплаченную попытку
+            // сервер возвращает кредиты (один раз на кадр): спрашиваем, только если кадр рисовали и оплата включена.
+            var refunded = 0
+            if made > 0, let baseKey, BillingCenter.shared.me?.enabled == true,
+               let refund = await RenderRefund.reject(requestKey: "\(baseKey):a1") {
+                refunded = refund.refunded
+                if refunded > 0 { Task { await BillingCenter.shared.refresh() } }
+            }
             step(.done)
             return LockedRenderResult(image: sketch.beauty, verified: false, fallback: true, score: best?.verdict.score,
-                                      engine: nil, attempts: made)
+                                      engine: nil, attempts: made, refundedCredits: refunded)
         }
         // Якорь манеры — только у кадров, что его посылают (`useAnchor`), и только дневной/закатный: вечерний кадр
         // передал бы сумерки дневным кадрам дома. Хранится сжатым (JPEG до 1536 px — столько и уходит образцом),

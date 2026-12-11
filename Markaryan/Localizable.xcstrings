@@ -215439,6 +215439,29 @@
           }
         }
       }
+    },
+    "Кредиты за кадр возвращены: %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits for this frame refunded: %d"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créditos de este fotograma devueltos: %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已退还此画面的积分：%d"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
