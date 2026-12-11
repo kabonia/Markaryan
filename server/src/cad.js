@@ -29,6 +29,7 @@ const WORKER_DIR = () => process.env.CAD_WORKER_DIR || '/opt/smetapro-cad';
 const MEMORY_MAX = () => process.env.CAD_WORKER_MEMORY || '1500M';
 const CPU_SECONDS = () => Number(process.env.CAD_WORKER_CPU_SEC || 120);
 const TIMEOUT_MS = () => Number(process.env.CAD_WORKER_TIMEOUT_SEC || 180) * 1000;
+const CPU_USD_PER_SEC = () => Number(process.env.CAD_CPU_USD_PER_SEC || 0.0005 / 90);
 const ACTIVE_MAX = () => Number(process.env.CAD_ACTIVE_MAX || 3);
 const LIMITS = { bytes: 2 * 1024 * 1024, levels: 10, rooms: 200, walls: 2000, openings: 1000, furniture: 3000 };
 
@@ -287,11 +288,10 @@ export async function idle() {
 // MARK: маршруты /v1/ai/cad/… — index.js подключает их одной строкой и передаёт свои помощники оплаты.
 
 export const BILLING_KIND = 'cadExport';
-/** Строка себестоимости в costs.log на каждую задачу (формат «Финдира»: kind = вид списания, cpuSec, peakMb, ok, usd); ядро‑секунда ≈ 0,0005 ₽. */
+/** Строка в costs.log на каждую задачу (kind = вид списания, cpuSec, peakMb, ok, usd). Ставка — CAD_CPU_USD_PER_SEC. */
 function costLine(meta, ok) {
   const cpuSec = meta.result?.cpuSeconds ?? meta.seconds ?? 0;
-  // usd — для недельного отчёта (finance-report.mjs): ядро‑секунда VPS ≈ 0,0005 ₽, курс 90 ₽/$.
-  record({ kind: meta.billingKind || BILLING_KIND, ok, cpuSec, peakMb: meta.result?.peakMemoryMB ?? null, usd: (cpuSec * 0.0005) / 90,
+  record({ kind: meta.billingKind || BILLING_KIND, ok, cpuSec, peakMb: meta.result?.peakMemoryMB ?? null, usd: cpuSec * CPU_USD_PER_SEC(),
     credits: ok ? meta.credits || 0 : 0, calls: 0, seconds: meta.seconds, ref: meta.id });
 }
 /** Цена в кредитах: billing.PRICES.cadExport (ставит «Анализ» по расчёту «Финдира»); до этого — 0 (бесплатно). */
