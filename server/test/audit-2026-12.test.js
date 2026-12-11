@@ -273,15 +273,36 @@ test('App Store Sandbox: бюджет идущих вызовов в резер�
   const id = ID(18);
   billing.account(id, '', { attested: true });
   payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.500', 'hold-1'));
-  // Запас 65 + 1500 + 100 ₽. Смета с бюджетом $10 (×1,5 на расширение) — 1350 ₽ в резерве.
+  // Запас 65 + 1500 + 100 ₽. Смета с бюджетом $10 — 900 ₽ в резерве (расширение сверх бюджета — наш расход).
   const smetaCall = { op: 'op-smeta', credits: 100, budgetUsd: 10, ref: 'job-1' };
   billing.hold(id, 'smeta', smetaCall);
   // Пока она идёт, ещё одна такая же не начинается — 402 с текстом о лимите тестовых покупок.
   assert.throws(() => billing.hold(id, 'smeta', { ...smetaCall, op: 'op-smeta-2', ref: 'job-2' }), limitText);
+  // Вызов-приманка с той же ссылкой (ключ запроса задаёт приложение) не справился и вернул кредиты — чужой резерв цел.
+  const bait = billing.chargeCall(id, 'chat', {}, '', { attested: true, ref: 'job-1' });
+  billing.hold(id, 'chat', bait);
+  billing.refund(id, 'chat', bait.credits, { op: bait.op, ref: 'job-1' });
+  assert.throws(() => billing.hold(id, 'smeta', { ...smetaCall, op: 'op-smeta-2', ref: 'job-2' }), limitText);
+  // Задание видеокарты снимает резерв по номеру задания — только своего вида.
+  billing.release(id, { ref: 'job-1', kind: 'photo3d' });
+  assert.throws(() => billing.hold(id, 'smeta', { ...smetaCall, op: 'op-smeta-2', ref: 'job-2' }), limitText);
   // Смета закончилась — резерв снят, следующая проходит.
-  billing.release(id, { ref: 'job-1' });
+  billing.release(id, { op: 'op-smeta' });
   billing.hold(id, 'smeta', { ...smetaCall, op: 'op-smeta-3', ref: 'job-3' });
+  // Перерисовка за наш счёт не выходит за лимит вместе с резервом идущих вызовов (900 ₽ + 800 ₽ > 1665 ₽).
+  assert.equal(billing.isOverdrawn(id), false);
+  assert.equal(billing.isOverdrawn(id, 800), true);
+  const redraw = billing.holdFree(id, 'imageEdit', 600 / billing.RUB_PER_USD_COST);
+  assert.equal(billing.isOverdrawn(id, 200), true, 'идущая перерисовка — в резерве');
+  billing.release(id, { op: redraw });
   billing.release(id, { op: 'op-smeta-3' });
+  assert.equal(billing.isOverdrawn(id, 800), false);
+  // Пакет «Смета по проекту», купленный в тестовой среде, запускает свою смету: резерв — её бюджет, без расширения.
+  const pack = ID(20);
+  billing.account(pack, '', { attested: true });
+  payments.applyAppleTransaction(pack, sandboxTx(pack, 'smetapro.v2.pack.smeta', 'hold-pack'));
+  billing.hold(pack, 'smeta', { op: 'op-pack', pack: true, credits: 0, budgetUsd: 7.872, ref: 'job-pack' });
+  billing.release(pack, { op: 'op-pack' });
   // Бесплатный для аккаунта расход (пакет, перерисовки за наш счёт) у тестовых покупок тоже в счёт лимита.
   billing.spent(id, 20, { free: true });
   assert.throws(() => billing.chargeCall(id, 'chat', {}, '', { attested: true }), limitText);
@@ -289,6 +310,8 @@ test('App Store Sandbox: бюджет идущих вызовов в резер�
   const real = ID(19);
   billing.grant(real, 'credits_100', 'appstore', 'as:real-1');
   billing.hold(real, 'smeta', { op: 'r1', credits: 100, budgetUsd: 1000 });
+  assert.equal(billing.holdFree(real, 'imageEdit', 1000), null);
+  assert.equal(billing.isOverdrawn(real, 100_000), false);
   billing.spent(real, 100, { free: true });
   assert.ok(billing.chargeCall(real, 'chat', {}, '', { attested: true }).credits > 0);
 });
@@ -676,6 +699,9 @@ test('учёт: смета пакета и сбой с полным возвра
   await smeta.run({ id: 'acc-pack', installId: id, status: 'running', credits: 0, pack: true, budgetUsd: 5, op: 'op-pack' }, input);
   assert.equal(acc().costRub || 0, 0);
   assert.ok(acc().freeCostRub > 0);
+  // Строка сметы в журнале расходов — с хешем установки: отчёт отделяет расход установок только с тестовыми покупками.
+  const costRows = fs.readFileSync(path.join(config.dataDir, 'costs.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(costRows.filter((r) => r.kind === 'smeta').at(-1).who, costs.owner(id));
   // Оплачено кредитами: в счёт аккаунта — не больше бюджета сметы ($0,5 → 45 ₽), остальное — наше.
   const free0 = acc().freeCostRub;
   await smeta.run({ id: 'acc-credits', installId: id, status: 'running', credits: 18, pack: false, budgetUsd: 0.5, op: 'op-credits' }, input);

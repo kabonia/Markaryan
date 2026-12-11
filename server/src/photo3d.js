@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 import * as gpu from './gpu.js';
-import { record, billSplit } from './costs.js';
+import { record, billSplit, owner } from './costs.js';
 import { creditsWorthUsd, release } from './billing.js';
 
 const ID = /^[0-9a-f-]{36}$/;
@@ -163,12 +163,12 @@ async function pump() {
     // Время видеокарты — в журнал расходов: GPU_USD_PER_HOUR (аренда в час, $) → оценка в $; 0 — только секунды.
     const gpuSec = Math.round((Date.now() - started) / 1000);
     const gpuUsd = Number((gpuSec * (Number(process.env.GPU_USD_PER_HOUR) || 0) / 3600).toFixed(5));
-    record({ kind: 'photo3d-gpu', gpuSec, usd: gpuUsd, estimated: true,
+    record({ kind: 'photo3d-gpu', gpuSec, usd: gpuUsd, estimated: true, ...(job.installId ? { who: owner(job.installId) } : {}),
       credits: job.paid || 0, ok: job.status === 'done', ref: job.id, paidBy: 'credits' });
     // Платная часть — только у готового задания и не больше того, что принесли его кредиты; сбой (кредиты вернулись),
     // бесплатное и сверх цены — расход сервера (защита от перерасхода его не считает).
     billSplit(job.installId, gpuUsd, job.status === 'done' && job.paid > 0 ? creditsWorthUsd(job.paid) : 0);
-    release(job.installId, { ref: job.id });
+    release(job.installId, { ref: job.id, kind: 'photo3d' });
     transport.clean(id).catch(() => {});
     running = null;
     setImmediate(pump);

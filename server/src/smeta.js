@@ -28,7 +28,7 @@ import { priceEstimate } from './estimate.js';
 import { xlsxToText } from './xlsx.js';
 import * as billing from './billing.js';
 import * as pricing from './pricing.js';
-import { record, billSplit } from './costs.js';
+import { record, billSplit, owner } from './costs.js';
 import { mask } from './pii.js';
 
 const AI_TIMEOUT = 420_000;
@@ -1199,7 +1199,7 @@ export async function run(job, input) {
     // По журналу уточняется модель цены (pricing.SMETA_USD): оценка до запуска против факта, позиции, листы.
     const q = job.quote;
     // В журнал — всё потраченное сметой: запуск, оборванный перезапуском сервера, сюда не доходил.
-    record({ kind: 'smeta', usd: job.cost.usd, calls: meter.calls, credits: job.credits || 0, ok: job.status === 'done', estimated: Boolean(meter.estimated), ...(meter.widened ? { widened: meter.widened } : {}),
+    record({ kind: 'smeta', usd: job.cost.usd, ...(job.installId ? { who: owner(job.installId) } : {}), calls: meter.calls, credits: job.credits || 0, ok: job.status === 'done', estimated: Boolean(meter.estimated), ...(meter.widened ? { widened: meter.widened } : {}),
       ...(q ? { est: q.usd, quote: q.credits, positions: q.positions, pages: q.usefulPages, skipped: q.skippedPages } : {}),
       ...(job.result ? { works: job.result.sections.reduce((t, s) => t + s.items.length, 0) } : {}) });
   }
@@ -1373,7 +1373,7 @@ async function runQuote(job, input) {
     job.triageCost = usd(meter.total);
     save(job);
     // Оценка бесплатна для человека: её расход — наш (в журнале отдельной строкой).
-    record({ kind: 'smetaQuote', usd: job.triageCost, calls: meter.calls, credits: 0, ok: job.status === 'quoted', pages: job.pages, ...(job.quote ? { positions: job.quote.positions, est: job.quote.usd } : {}) });
+    record({ kind: 'smetaQuote', usd: job.triageCost, ...(job.installId ? { who: owner(job.installId) } : {}), calls: meter.calls, credits: 0, ok: job.status === 'quoted', pages: job.pages, ...(job.quote ? { positions: job.quote.positions, est: job.quote.usd } : {}) });
   }
 }
 

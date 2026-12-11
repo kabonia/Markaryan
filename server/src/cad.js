@@ -9,7 +9,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 import * as billing from './billing.js';
-import { record } from './costs.js';
+import { record, owner } from './costs.js';
 
 export const PLAN_VERSIONS = [1];
 export const FORMATS = {
@@ -301,7 +301,7 @@ export const BILLING_KIND = 'cadExport';
 function costLine(meta, ok) {
   const cpuSec = meta.result?.cpuSeconds ?? meta.seconds ?? 0;
   record({ kind: meta.billingKind || BILLING_KIND, ok, cpuSec, peakMb: meta.result?.peakMemoryMB ?? null, usd: cpuSec * CPU_USD_PER_SEC(),
-    credits: ok ? meta.credits || 0 : 0, calls: 0, seconds: meta.seconds, ref: meta.id });
+    credits: ok ? meta.credits || 0 : 0, calls: 0, seconds: meta.seconds, ref: meta.id, ...(meta.installId ? { who: owner(meta.installId) } : {}) });
 }
 /** Цена в кредитах: billing.PRICES.cadExport (ставит «Анализ» по расчёту «Финдира»); до этого — 0 (бесплатно). */
 export const priceFor = (summary) => billing.price(billingKind(summary), { rooms: summary?.rooms || 0, levels: summary?.levels || 1 });
