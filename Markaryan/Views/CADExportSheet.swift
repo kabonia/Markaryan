@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Лист Pro-экспорта IFC/STEP из «Поделиться» студии: цена → «Оплатить и собрать» → прогресс → «Поделиться файлом».
-/// Оформление — как у листов студии (StudioRenderSheet): заголовок с крестиком, карточки softCard, кнопка с градиентом.
+/// Оформление — только компоненты и токены дизайн-системы (panelCard, PrimaryButton, SecondaryActionLabel, Theme.*),
+/// без цветов вручную: лист сам подходит к темам «День» и «Вечер».
 /// Модель собирает сервер (FreeCAD); при неудаче кредиты возвращаются, списание не выше показанной цены.
 struct CADExportSheet: View {
     let format: CADExport.Format
@@ -29,7 +30,7 @@ struct CADExportSheet: View {
                 if let quote { summary(quote) }
                 if let job, !job.ready, !job.failed { progress(job) }
                 if let error {
-                    Text(error).font(.system(size: 13, weight: .semibold)).foregroundStyle(.red)
+                    Text(error).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 action
@@ -68,16 +69,25 @@ struct CADExportSheet: View {
     }
 
     private func summary(_ quote: CADExport.Quote) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: format == .ifc ? "building.2" : "cube").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent)
-                .frame(width: 36, height: 36)
-                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            Text(String(format: "Помещений: %lld · площадь %@".tr, quote.summary.rooms, Units.area(quote.summary.area)))
-                .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: format == .ifc ? "building.2" : "cube").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                Text(String(format: "Помещений: %lld · площадь %@".tr, quote.summary.rooms, Units.area(quote.summary.area)))
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            Rectangle().fill(Theme.stroke).frame(height: 0.75)
+            HStack {
+                Text("Цена").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+                Spacer(minLength: 8)
+                Text(quote.credits > 0 ? CreditsText.count(quote.credits) + " · " + billing.money(quote.credits) : "бесплатно".tr)
+                    .font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+            }
         }
         .padding(14)
-        .softCard(radius: 20)
+        .panelCard(20)
     }
 
     private func progress(_ job: CADExport.Job) -> some View {
@@ -86,7 +96,7 @@ struct CADExportSheet: View {
             Text(statusText(job)).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.muted)
         }
         .padding(14)
-        .softCard(radius: 20)
+        .panelCard(20)
     }
 
     private func statusText(_ job: CADExport.Job) -> String {
@@ -97,38 +107,16 @@ struct CADExportSheet: View {
 
     @ViewBuilder private var action: some View {
         if let file {
-            ShareLink(item: file) { primaryLabel("Поделиться файлом".tr, icon: "square.and.arrow.up", detail: nil) }
+            ShareLink(item: file) { SecondaryActionLabel(title: "Поделиться файлом", icon: "square.and.arrow.up") }
                 .buttonStyle(.pressScale)
         } else if let quote {
-            Button { Haptics.tap(); Task { await run(quote) } } label: {
-                primaryLabel(quote.credits > 0 ? "Оплатить и собрать".tr : "Собрать файл".tr, icon: working ? "hourglass" : "shippingbox",
-                             detail: quote.credits > 0 ? CreditsText.count(quote.credits) + " · " + billing.money(quote.credits) : "бесплатно".tr)
+            PrimaryButton(title: quote.credits > 0 ? "Оплатить и собрать" : "Собрать файл", icon: working ? "hourglass" : "shippingbox") {
+                Task { await run(quote) }
             }
-            .buttonStyle(.pressScale)
             .disabled(working)
         } else if error == nil {
-            ProgressView().frame(maxWidth: .infinity, minHeight: 64)
+            ProgressView().tint(Theme.accent).frame(maxWidth: .infinity, minHeight: 54)
         }
-    }
-
-    private func primaryLabel(_ title: String, icon: String, detail: String?) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 18, weight: .semibold))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .heavy))
-                if let detail { Text(detail).font(.system(size: 12.5, weight: .bold)).monospacedDigit().opacity(0.9) }
-            }
-            Spacer(minLength: 0)
-        }
-        .foregroundStyle(Theme.onAccent)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: Theme.accent.opacity(0.3), radius: 10, x: 0, y: 6)
-        .opacity(working ? 0.6 : 1)
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func loadQuote() async {
