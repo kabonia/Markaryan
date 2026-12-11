@@ -214335,6 +214335,292 @@
           }
         }
       }
+    },
+    "Розетки и силовые линии": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outlets and power lines"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enchufes y líneas de fuerza"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插座与动力线路"
+          }
+        }
+      }
+    },
+    "Холодная вода (ХВС)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cold water"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agua fría"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冷水"
+          }
+        }
+      }
+    },
+    "Горячая вода (ГВС)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hot water"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agua caliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "热水"
+          }
+        }
+      }
+    },
+    "Схема-ориентир по нормам РФ. Электромонтаж — специалист с допуском, газ — только газовая служба.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide only, based on Russian building codes. Electrical work requires a licensed electrician; gas work is for the gas utility only."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquema orientativo según las normas de Rusia. La instalación eléctrica, por un electricista autorizado; el gas, solo por la compañía de gas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅供参考，依据俄罗斯规范。电气施工须由持证电工完成，燃气只能由燃气公司处理。"
+          }
+        }
+      }
+    },
+    "Щит поставлен у входной двери — уточните, где он на самом деле.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The panel is placed next to the entry door. Check where it actually is."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cuadro se ha colocado junto a la puerta de entrada. Compruebe dónde está realmente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配电箱暂放在入户门旁，请确认其实际位置。"
+          }
+        }
+      }
+    },
+    "Кабель идёт наискось — только горизонтально и вертикально.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cable runs diagonally. Run it only horizontally and vertically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cable va en diagonal. Solo debe ir en horizontal y en vertical."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电缆斜向敷设。只能水平和垂直走线。"
+          }
+        }
+      }
+    },
+    "Горизонтальная трасса вне зоны 15 см у потолка или пола.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horizontal run is outside the 15 cm zone near the ceiling or floor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El tramo horizontal está fuera de la zona de 15 cm junto al techo o el suelo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水平走线不在距天花板或地面 15 厘米的区域内。"
+          }
+        }
+      }
+    },
+    "Трасса по стене отходит от стены.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The run leaves the wall."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El trazado se separa de la pared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿墙走线偏离了墙面。"
+          }
+        }
+      }
+    },
+    "Трасса проходит через дверной проём.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The run crosses a doorway."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El trazado atraviesa el hueco de una puerta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "走线穿过门洞。"
+          }
+        }
+      }
+    },
+    "Спуск кабеля попадает в дверной проём.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cable drop falls within a doorway."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bajada del cable cae en el hueco de una puerta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电缆下引落在门洞内。"
+          }
+        }
+      }
+    },
+    "Кабель ближе 40 см к газовой трубе — перенесите трассу (ПУЭ 2.1.56).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cable is closer than 40 cm to a gas pipe. Move the run (Russian code PUE 2.1.56)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cable está a menos de 40 cm de una tubería de gas. Mueva el trazado (norma rusa PUE 2.1.56)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电缆距燃气管不足 40 厘米，请改线（俄罗斯规范 PUE 2.1.56）。"
+          }
+        }
+      }
+    },
+    "Кабель ближе 10 см к трубе или стояку (ПУЭ 2.1.56).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cable is closer than 10 cm to a pipe or riser (Russian code PUE 2.1.56)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cable está a menos de 10 cm de una tubería o montante (norma rusa PUE 2.1.56)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电缆距管道或立管不足 10 厘米（俄罗斯规范 PUE 2.1.56）。"
+          }
+        }
+      }
+    },
+    "Розетка ближе 60 см к ванне или душу (ГОСТ Р 50571.7.701).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outlet is closer than 60 cm to a bathtub or shower (Russian standard GOST R 50571.7.701)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enchufe está a menos de 60 cm de una bañera o ducha (norma rusa GOST R 50571.7.701)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插座距浴缸或淋浴不足 60 厘米（俄罗斯标准 GOST R 50571.7.701）。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
