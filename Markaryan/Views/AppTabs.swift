@@ -1153,7 +1153,7 @@ struct ProfileTabView: View {
 
     /// «Память Ники» / «Память Макса»; своё имя помощника — «Память помощника».
     private var memoryTitle: String {
-        switch AssistantPersona.of(customName: memory.customName, voice: voiceGender) {
+        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
         case .nika: return "Память Ники"
         case .max: return "Память Макса"
         case .custom: return "Память помощника"

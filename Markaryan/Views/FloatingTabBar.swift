@@ -373,7 +373,7 @@ struct FloatingTabBar: View {
 
     /// «Скажите Нике, что сделать» — имя в дательном падеже; своё имя помощника не склоняем — «помощнику».
     private var prompt: Text {
-        switch AssistantPersona.of(customName: memory.customName, voice: voiceGender) {
+        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
         case .nika: return Text("Скажите Нике, что сделать")
         case .max: return Text("Скажите Максу, что сделать")
         case .custom: return Text("Скажите помощнику, что сделать")

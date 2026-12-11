@@ -489,11 +489,11 @@ struct AvatarButton: View {
 // MARK: - Имя помощника в подписях
 
 /// Кто помощник для подписей «Скажите Нике…», «Память Ники»: Ника или Макс — склоняем; своё имя — «помощник».
-enum AssistantPersona {
+enum AssistantNameForm {
     case nika, max, custom
 
     /// По своему имени (`AssistantMemory.customName`, пустое — имя по голосу) и голосу (`HumanVoice.voiceKey`).
-    static func of(customName: String, voice: String) -> AssistantPersona {
+    static func of(customName: String, voice: String) -> AssistantNameForm {
         let own = customName.trimmingCharacters(in: .whitespacesAndNewlines)
         if own.isEmpty { return voice == "male" ? .max : .nika }
         if own.compare("Ника", options: .caseInsensitive) == .orderedSame { return .nika }
