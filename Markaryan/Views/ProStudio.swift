@@ -123,6 +123,8 @@ struct ProStudioView: View {
     @State private var renderKind: StudioRenderResult.Kind = .draft
     /// Кредиты, возвращённые за показанный точный 3D‑кадр (строка под ним); у черновика и обычного HD — 0.
     @State private var renderRefunded = 0
+    /// Списано за показанный кадр по чеку сервера (`LockedRenderResult.chargedCredits`); nil — не сообщал.
+    @State private var renderCharged: Int?
     /// Последний запрос HD — для бесплатной перерисовки того же кадра.
     @State private var renderRun: StudioRenderRun?
     /// Точный 3D‑кадр того же вида — сравнение «3D / рендер».
@@ -1720,7 +1722,8 @@ extension ProStudioView {
                                   close: { closeResult() },
                                   before: renderKind == .draft ? nil : renderBefore,
                                   diary: diary,
-                                  refunded: renderKind == .fallback ? renderRefunded : 0)
+                                  refunded: renderKind == .fallback ? renderRefunded : 0,
+                                  charged: renderKind == .draft ? nil : renderCharged)
     }
 
     private func closeResult() {
@@ -1833,6 +1836,7 @@ extension ProStudioView {
         Haptics.success()
         renderKind = .draft
         renderRefunded = 0
+        renderCharged = nil
         renderBefore = nil
         renderPending = nil
         withAnimation(.easeInOut(duration: 0.3)) { render = image }
@@ -1862,6 +1866,7 @@ extension ProStudioView {
                 renderBefore = run.exact
                 renderKind = result.fallback ? .fallback : .hd
                 renderRefunded = result.refundedCredits
+                renderCharged = result.chargedCredits
                 presentRender(result.image)
             } catch {
                 StudioRenderRun.failed(error)
@@ -1881,6 +1886,7 @@ extension ProStudioView {
                 let result = try await StudioRedraw.run(run, job: run.job, store: store)
                 renderKind = result.fallback ? .fallback : .hd
                 renderRefunded = result.refundedCredits
+                renderCharged = result.chargedCredits
                 presentRender(result.image)
             } catch {
                 StudioRenderRun.failed(error)
@@ -2924,6 +2930,7 @@ extension ProStudioView {
         guard let image = DemoRenders.image("demo-apt-0") ?? studio.snapshot() else { return }
         renderKind = .hd
         renderRefunded = 0
+        renderCharged = nil
         renderRun = nil
         renderBefore = studio.snapshot()
         withAnimation(.easeInOut(duration: 0.3)) { render = image }

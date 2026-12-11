@@ -63,13 +63,36 @@ struct LockedRenderResult {
     /// Кредиты, которые сервер вернул за этот кадр: показан точный 3D, а не нарисованный ИИ (`RenderRefund`). 0 — не
     /// возвращал (кадр бесплатный, уже возвращали, прошло больше 30 минут, лимит суток или оплата выключена).
     var refundedCredits = 0
+    /// Списано за кадр по ответам сервера — сумма всех попыток (перерисовки после проверки сервер не берёт, если
+    /// `redrawsFree`). nil — сервер не сообщил (старый), оплата выключена или кадр не рисовали (`RenderCharge`).
+    var chargedCredits: Int? = nil
 }
 
 extension LockedRenderResult {
     /// Пометка к точному 3D‑кадру, уже переведённая: «ИИ исказил геометрию…» и, если сервер вернул кредиты за кадр,
     /// «Кредиты за кадр возвращены: N». Для плашки хода — через « · », для подписи под кадром — с новой строки.
     func fallbackMessage(_ separator: String = "\n") -> String {
-        [GeometryLockedRender.fallbackNote.tr, RenderRefund.note(refundedCredits)].compactMap { $0 }.joined(separator: separator)
+        [GeometryLockedRender.fallbackNote.tr, RenderRefund.note(refundedCredits), chargeNote].compactMap { $0 }.joined(separator: separator)
+    }
+
+    /// «Списано: 4 кредита», «Без списания кредитов» или nil (`RenderCharge.note`).
+    var chargeNote: String? { RenderCharge.note(charged: chargedCredits, refunded: refundedCredits) }
+
+    /// Итог для плашки хода: «Рендер готов · Списано: 4 кредита» или пометка точного 3D (с возвратом и списанием).
+    func doneMessage(_ separator: String = " · ") -> String {
+        fallback ? fallbackMessage(separator) : ["Рендер готов".tr, chargeNote].compactMap { $0 }.joined(separator: separator)
+    }
+}
+
+/// Сколько кадр стоил на деле — по чеку сервера (`RenderedImage.chargedCredits`), за вычетом возврата.
+enum RenderCharge {
+    /// «Списано: 4 кредита»; «Без списания кредитов» — кадр ничего не стоил (бесплатная перерисовка, пакет, кэш);
+    /// nil — сервер не сообщил, и у точного 3D, где всё списанное вернули: строки «возвращены» достаточно.
+    static func note(charged: Int?, refunded: Int) -> String? {
+        guard let charged else { return nil }
+        let net = max(0, charged - refunded)
+        if net > 0 { return String(format: "Списано: %@".tr, CreditsText.count(net)) }
+        return refunded > 0 ? nil : "Без списания кредитов".tr
     }
 }
 
@@ -278,6 +301,9 @@ enum RenderRefund {
         var accepted: Attempt? = nil
         var fix: String? = nil
         var made = 0
+        // Чек сервера по попыткам (`chargedCredits`): только при включённой оплате — иначе строки «Списано» нет.
+        let billed = BillingCenter.shared.me?.enabled == true
+        var charged: Int? = nil
         var engineRetried = false
         // Этот кадр идёт движками сервера по порядку, не закреплённым (сбой закреплённого или два его промаха подряд).
         var useAuto = false
@@ -322,6 +348,7 @@ enum RenderRefund {
                     throw error
                 }
                 made += 1
+                if billed, let cost = rendered.chargedCredits { charged = (charged ?? 0) + max(0, cost) }
                 step(.checking)
                 let verdict = await verify(rendered.image, sketch: sketch, checkOutside: checkOutside, view: request.recipe.view)
                 let current = Attempt(image: rendered.image, engine: rendered.engine, verdict: verdict)
@@ -356,11 +383,13 @@ enum RenderRefund {
             if made > 0, let baseKey, BillingCenter.shared.me?.enabled == true,
                let refund = await RenderRefund.reject(requestKey: "\(baseKey):a1") {
                 refunded = refund.refunded
-                if refunded > 0 { Task { await BillingCenter.shared.refresh() } }
+                // Остаток из ответа — сразу на экран; сервер без него — перечитать баланс.
+                if let balance = refund.balance { BillingCenter.shared.setBalance(balance) }
+                else if refunded > 0 { Task { await BillingCenter.shared.refresh() } }
             }
             step(.done)
             return LockedRenderResult(image: sketch.beauty, verified: false, fallback: true, score: best?.verdict.score,
-                                      engine: nil, attempts: made, refundedCredits: refunded)
+                                      engine: nil, attempts: made, refundedCredits: refunded, chargedCredits: charged)
         }
         // Якорь манеры — только у кадров, что его посылают (`useAnchor`), и только дневной/закатный: вечерний кадр
         // передал бы сумерки дневным кадрам дома. Хранится сжатым (JPEG до 1536 px — столько и уходит образцом),
@@ -376,7 +405,7 @@ enum RenderRefund {
         }
         step(.done)
         return LockedRenderResult(image: image, verified: chosen.verdict.strict, fallback: false, score: chosen.verdict.score,
-                                  engine: chosen.engine, attempts: made)
+                                  engine: chosen.engine, attempts: made, chargedCredits: charged)
     }
 
     private static func isStop(_ error: Error) -> Bool {
