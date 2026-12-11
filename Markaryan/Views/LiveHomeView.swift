@@ -14,12 +14,12 @@ struct LiveHomeView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Функция витрины — открывается тем же пультом, что у каталога, поиска и помощника.
-    @State private var launch: ShowcaseItem?
-    @State private var watch: ShowcaseStart?
+    @State private var launch: ShowcaseItem? = nil
+    @State private var watch: ShowcaseStart? = nil
     /// Картинка героя: рендер → 3D‑модель → план (nil — ещё грузится).
-    @State private var visual: ObjectHeroVisual?
+    @State private var visual: ObjectHeroVisual? = nil
     /// Прогулка по своему объекту.
-    @State private var liveWalk: HomeLiveWalk?
+    @State private var liveWalk: HomeLiveWalk? = nil
     @State private var showPinesEstimate = false
     @State private var showStart = false
     @State private var showTasks = false
@@ -28,8 +28,6 @@ struct LiveHomeView: View {
     @State private var newName = ""
     @State private var unsentScans = 0
     @State private var visible = true
-
-    init() {}
 
     /// Что открыть кнопкой «Сейчас».
     private enum NowAction {

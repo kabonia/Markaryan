@@ -282,8 +282,7 @@ struct LiveHomeHero: View {
                            startPoint: .top, endPoint: .bottom)
             // «Вечер»: чуть темнее и теплее, как при вечернем свете; «День» — без наложения.
             if evening {
-                Theme.heroShade.opacity(0.3)
-                Theme.meshPeach.opacity(0.4).blendMode(.multiply)
+                Theme.meshPeach.opacity(0.35).blendMode(.multiply)
             }
         }
         .animation(.easeInOut(duration: 0.6), value: evening)
