@@ -215040,160 +215040,6 @@
         }
       }
     },
-    "СП 71.13330.2017, табл. 7.5 — высококачественная штукатурка: неровности до 2 мм на 2 м": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, Table 7.5 — high-quality plaster: unevenness up to 2 mm per 2 m"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, tabla 7.5 — enlucido de alta calidad: irregularidades hasta 2 mm en 2 m"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017，表 7.5 — 高级抹灰：每 2 米不平整度不超过 2 毫米"
-          }
-        }
-      }
-    },
-    "СП 71.13330.2017, табл. 7.5 — неровности до 2 мм на 2 м": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, Table 7.5 — unevenness up to 2 mm per 2 m"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, tabla 7.5 — irregularidades hasta 2 mm en 2 m"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017，表 7.5 — 每 2 米不平整度不超过 2 毫米"
-          }
-        }
-      }
-    },
-    "СП 71.13330.2017, табл. 7.5 — отклонение от вертикали до 1 мм на 1 м": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, Table 7.5 — out of plumb up to 1 mm per 1 m"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, tabla 7.5 — desviación de la vertical hasta 1 mm por 1 m"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017，表 7.5 — 垂直偏差每米不超过 1 毫米"
-          }
-        }
-      }
-    },
-    "СП 71.13330.2017, табл. 8.5 — отклонение от горизонтали до 0,2 % (2 мм на 1 м)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, Table 8.5 — out of level up to 0.2% (2 mm per 1 m)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, tabla 8.5 — desviación de la horizontal hasta 0,2 % (2 mm por 1 m)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017，表 8.5 — 水平偏差不超过 0.2%（每米 2 毫米）"
-          }
-        }
-      }
-    },
-    "СП 71.13330.2017, табл. 7.5 — отклонение от горизонтали до 1 мм на 1 м": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, Table 7.5 — out of level up to 1 mm per 1 m"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, tabla 7.5 — desviación de la horizontal hasta 1 mm por 1 m"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017，表 7.5 — 水平偏差每米不超过 1 毫米"
-          }
-        }
-      }
-    },
-    "СП 71.13330.2017, табл. 7.6 — отклонение ширины шва ±0,5 мм": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, Table 7.6 — joint width deviation ±0.5 mm"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, tabla 7.6 — desviación del ancho de junta ±0,5 mm"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017，表 7.6 — 缝宽偏差 ±0.5 毫米"
-          }
-        }
-      }
-    },
-    "СП 71.13330.2017, табл. 7.6 — уступ между смежными плитками до 1 мм": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, Table 7.6 — lippage between adjacent tiles up to 1 mm"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017, tabla 7.6 — desnivel entre azulejos contiguos hasta 1 mm"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SP 71.13330.2017，表 7.6 — 相邻瓷砖高低差不超过 1 毫米"
-          }
-        }
-      }
-    },
     "в норме": {
       "localizations": {
         "en": {
@@ -215344,6 +215190,248 @@
           "stringUnit": {
             "state": "translated",
             "value": "此项目的“验收”中至少需要 3 项毫米测量或问题——当前 %lld 项。"
+          }
+        }
+      }
+    },
+    "ориентир по СП 71.13330.2017: стена под покраску или обои — неровности до 2 мм на 2 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guideline per SP 71.13330.2017: wall for paint or wallpaper — unevenness up to 2 mm per 2 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referencia según SP 71.13330.2017: pared para pintura o papel — irregularidades hasta 2 mm en 2 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017 参考值：刷漆或贴壁纸的墙面——每 2 米不平整度不超过 2 毫米"
+          }
+        }
+      }
+    },
+    "ориентир по СП 71.13330.2017: основание под плитку — неровности до 3 мм на 2 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guideline per SP 71.13330.2017: base for tile — unevenness up to 3 mm per 2 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referencia según SP 71.13330.2017: base para azulejo — irregularidades hasta 3 mm en 2 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017 参考值：贴砖基层——每 2 米不平整度不超过 3 毫米"
+          }
+        }
+      }
+    },
+    "ориентир по СП 71.13330.2017: просвет под 2‑метровой рейкой до 2 мм (ламинат, паркет, линолеум)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guideline per SP 71.13330.2017: gap under a 2 m straightedge up to 2 mm (laminate, parquet, linoleum)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referencia según SP 71.13330.2017: holgura bajo regla de 2 m hasta 2 mm (laminado, parqué, linóleo)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017 参考值：2 米靠尺下间隙不超过 2 毫米（强化地板、实木地板、油毡）"
+          }
+        }
+      }
+    },
+    "ориентир по СП 71.13330.2017: просвет под 2‑метровой рейкой до 4 мм (плитка)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guideline per SP 71.13330.2017: gap under a 2 m straightedge up to 4 mm (tile)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referencia según SP 71.13330.2017: holgura bajo regla de 2 m hasta 4 mm (baldosa)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017 参考值：2 米靠尺下间隙不超过 4 毫米（瓷砖）"
+          }
+        }
+      }
+    },
+    "ориентир по СП 71.13330.2017: неровности потолка до 2 мм на 2 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guideline per SP 71.13330.2017: ceiling unevenness up to 2 mm per 2 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referencia según SP 71.13330.2017: irregularidades del techo hasta 2 mm en 2 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017 参考值：天花板每 2 米不平整度不超过 2 毫米"
+          }
+        }
+      }
+    },
+    "ориентир по СП 71.13330.2017: отклонение от вертикали до 1 мм на 1 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guideline per SP 71.13330.2017: out of plumb up to 1 mm per 1 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referencia según SP 71.13330.2017: desviación de la vertical hasta 1 mm por 1 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017 参考值：垂直偏差每米不超过 1 毫米"
+          }
+        }
+      }
+    },
+    "ориентир по СП 71.13330.2017: отклонение от горизонтали до 2 мм на 1 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guideline per SP 71.13330.2017: out of level up to 2 mm per 1 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referencia según SP 71.13330.2017: desviación de la horizontal hasta 2 mm por 1 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017 参考值：水平偏差每米不超过 2 毫米"
+          }
+        }
+      }
+    },
+    "ориентир по СП 71.13330.2017: отклонение от горизонтали до 1 мм на 1 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guideline per SP 71.13330.2017: out of level up to 1 mm per 1 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referencia según SP 71.13330.2017: desviación de la horizontal hasta 1 mm por 1 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017 参考值：水平偏差每米不超过 1 毫米"
+          }
+        }
+      }
+    },
+    "ориентир по СП 71.13330.2017: отклонение ширины шва до ±0,5 мм": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guideline per SP 71.13330.2017: joint width deviation up to ±0.5 mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referencia según SP 71.13330.2017: desviación del ancho de junta hasta ±0,5 mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017 参考值：缝宽偏差不超过 ±0.5 毫米"
+          }
+        }
+      }
+    },
+    "ориентир по СП 71.13330.2017: уступ между соседними плитками до 1 мм": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guideline per SP 71.13330.2017: lippage between adjacent tiles up to 1 mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referencia según SP 71.13330.2017: desnivel entre azulejos contiguos hasta 1 mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017 参考值：相邻瓷砖高低差不超过 1 毫米"
+          }
+        }
+      }
+    },
+    "Точные допуски смотрите в действующей редакции СП и в договоре.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the current edition of the SP and your contract for exact tolerances."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulte las tolerancias exactas en la edición vigente del SP y en el contrato."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确切允差请以现行 SP 版本和合同为准。"
           }
         }
       }

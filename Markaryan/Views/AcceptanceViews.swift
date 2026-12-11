@@ -32,15 +32,6 @@ enum SurfaceKind: String, CaseIterable, Codable, Identifiable {
     }
     /// Отклонение от вертикали (стены) или горизонтали (пол), мм на 1 м.
     var slopeMMPerM: Double { isFloor ? 2 : 1 }
-    var norm: String {
-        switch self {
-        case .wallPaint: "СП 71.13330.2017, табл. 7.5 — высококачественная штукатурка: неровности до 2 мм, вертикаль до 1 мм на 1 м"
-        case .wallTile: "СП 71.13330.2017, табл. 7.4/7.5 — основание под плитку: неровности до 3 мм на 2 м"
-        case .floorLaminate: "СП 71.13330.2017, табл. 8.5 — просвет под 2‑метровой рейкой до 2 мм (ламинат, паркет, линолеум)"
-        case .floorTile: "СП 71.13330.2017, табл. 8.5 — просвет под 2‑метровой рейкой до 4 мм (плитка)"
-        case .ceiling: "СП 71.13330.2017, табл. 7.5 — неровности до 2 мм, горизонталь до 1 мм на 1 м"
-        }
-    }
 }
 
 struct AcceptanceCheck: Codable, Identifiable {
@@ -671,7 +662,7 @@ struct AcceptanceView: View {
             }
             y += 10
             if !problems.isEmpty { text("Требуется устранить замечания №\(checks.enumerated().filter { !$0.element.ok && !$0.element.fixed }.map { "\($0.offset + 1)" }.joined(separator: ", ")) до подписания акта приёма‑передачи / оплаты этапа.", .boldSystemFont(ofSize: 11)) }
-            text("Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом. Документ — техническое заключение собственника для предъявления замечаний.", .systemFont(ofSize: 9), gold, gap: 20)
+            text("Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом. Документ — техническое заключение собственника для предъявления замечаний. " + AcceptanceMeasureKind.normNote, .systemFont(ofSize: 9), gold, gap: 20)
             text("Собственник: ____________________        Представитель подрядчика / застройщика: ____________________", .systemFont(ofSize: 10.5))
             text("Подготовлено в приложении «\(Brand.name)»", .systemFont(ofSize: 9), gold)
         }
@@ -712,7 +703,7 @@ struct ManualMeasureSheet: View {
                     Text("Введите число, например 2,5").font(.caption).foregroundStyle(Theme.danger)
                 }
             } footer: {
-                Text(String(format: "Чем мерить: %@. %@".tr, kind.tool.tr, kind.norm.tr))
+                Text(String(format: "Чем мерить: %@. %@".tr, kind.tool.tr, kind.norm.tr) + " " + AcceptanceMeasureKind.normNote.tr)
             }
         }
         .navigationTitle("Замер вручную".tr).navigationBarTitleDisplayMode(.inline)
