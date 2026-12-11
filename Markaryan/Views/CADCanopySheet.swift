@@ -69,7 +69,7 @@ struct CADCanopySheet: View {
                             }
                             Rectangle().fill(Theme.stroke).frame(height: 0.75)
                             CADPriceRow(credits: quote.credits)
-                    }
+                        }
                         .padding(14)
                         .panelCard(20)
                     }
