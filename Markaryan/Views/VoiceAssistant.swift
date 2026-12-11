@@ -2121,15 +2121,11 @@ enum AssistantDataUndo {
             guard let id = existing ?? store.budgetItems.last(where: { $0.title == item })?.id else { return nil }
             return .spend(project: project, itemID: id, amount: value.rounded(), created: existing == nil)
         case .task:
-            let before = store.projectTasks.first?.id
-            action.apply(store: store)
-            guard let first = store.projectTasks.first, first.id != before else { return nil }
-            return .task(project: project, id: first.id)
+            guard let id = action.apply(store: store) else { return nil }
+            return .task(project: project, id: id)
         case .note:
-            let before = store.diary.first?.id
-            action.apply(store: store)
-            guard let first = store.diary.first, first.id != before else { return nil }
-            return .note(project: project, id: first.id)
+            guard let id = action.apply(store: store) else { return nil }
+            return .note(project: project, id: id)
         case .kind:
             action.apply(store: store)
             return nil

@@ -735,16 +735,25 @@ enum VoiceAction: Equatable {
         return .note(clean)
     }
 
-    @MainActor func apply(store: AppStore) {
+    /// Сделать. Возвращает id созданной задачи или записи журнала — по нему её можно вернуть («отмени»); иначе nil.
+    @discardableResult
+    @MainActor func apply(store: AppStore) -> UUID? {
         switch self {
         case .budget(let v): store.setBudgetLimit(v, for: store.activeProjectID)
         case .spend(let v, let item):
             if let i = store.budgetItems.firstIndex(where: { $0.title == item }) { store.budgetItems[i].actual += v.rounded() }
             else { var b = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: item); b.actual = v.rounded(); store.budgetItems.append(b) }
-        case .task(let t): store.projectTasks.insert(ProjectTask(title: t), at: 0)
-        case .note(let t): store.addDiary(t)
+        case .task(let t):
+            let task = ProjectTask(title: t)
+            store.projectTasks.insert(task, at: 0)
+            return task.id
+        case .note(let t):
+            let count = store.diary.count
+            store.addDiary(t)
+            return store.diary.count > count ? store.diary.first?.id : nil
         case .kind(let k, let floor): store.setObjectKind(k, source: .voice, floor: floor)
         }
+        return nil
     }
 }
 
