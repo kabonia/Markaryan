@@ -275,14 +275,28 @@ test('отчёт: тестовые покупки — подарок, не пр�
   billing.reset();
   const ledgerFile = path.join(config.dataDir, 'billing-ledger.log');
   fs.rmSync(ledgerFile, { force: true });
+  fs.rmSync(path.join(config.dataDir, 'costs.log'), { force: true });
   const id = ID(9);
+  billing.account(id, '', { attested: true });
   payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.100', 'rep-1'));
+  payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.500', 'rep-2'));
+  // Тестовыми кредитами потрачено на вопросы — это не выручка «чата» и не его себестоимость в таблице.
+  const costs = await import('../src/costs.js');
+  for (let i = 0; i < 30; i += 1) {
+    const paid = billing.chargeCall(id, 'chat', {}, '', { attested: true });
+    await costs.metered('chat', paid.credits, async () => { (await import('../src/util.js')).addCost({ cost: 0.05 }); }, { installId: id, free: paid.free, op: paid.op });
+  }
   billing.revoke('as:rep-1', 'appstore');
   const { execFileSync } = await import('node:child_process');
   const out = JSON.parse(execFileSync(process.execPath, ['scripts/finance-report.mjs', '--json', '--data', config.dataDir], { encoding: 'utf8' }));
   assert.equal(out.sales.purchases, 0);
   assert.equal(out.sales.moneyRefunds, 0);
-  assert.equal(out.gifts.credits.sandbox, 100);
+  assert.equal(out.kinds.find((k) => k.kind === 'chat'), undefined);
+  assert.deepEqual(out.alerts, []);
+  assert.equal(out.sandbox.purchases, 2);
+  assert.equal(out.sandbox.credits, 600);
+  assert.equal(out.sandbox.costRub, 135);
+  assert.equal(out.sandbox.allowanceRub, 1500);
 });
 
 test('сервер: номер установки строчными — та же установка, не новый аккаунт', async (t) => {
@@ -592,4 +606,41 @@ test('помощник: вопрос с фото — обычной цепочк
   calls.length = 0;
   assert.equal(await ai.chat({ tier: 'helper', system: 's', messages: [{ role: 'user', text: 'сколько плитки на 10 м²?' }] }), 'ответ');
   assert.ok(calls[0].startsWith('http://hermes.test/'), calls[0]);
+});
+
+test('учёт: смета пакета и сбой с полным возвратом — за счёт сервера, кредиты — не больше бюджета; озвучка за кредиты — платная', async (t) => {
+  billing.reset();
+  const smeta = await import('../src/smeta.js');
+  const util = await import('../src/util.js');
+  const costs = await import('../src/costs.js');
+  const id = ID(31);
+  billing.account(id, '', { attested: true });
+  // ИИ тратит $1 на каждый ответ и не справляется — смета не выходит.
+  smeta.setAgents({ json: async () => { util.addCost({ cost: 1 }); throw new util.ApiError(502, 'ИИ временно недоступен (500).'); } });
+  t.after(() => smeta.setAgents({}));
+  const input = smeta.cleanInput({ title: 'Учёт', text: 'Штукатурка стен 40 м2\nПокраска стен 40 м2' });
+  const acc = () => billing.account(id);
+  // Оплачено пакетом: единица пакета вернётся целиком — весь расход наш, против выручки аккаунта его нет.
+  await smeta.run({ id: 'acc-pack', installId: id, status: 'running', credits: 0, pack: true, budgetUsd: 5, op: 'op-pack' }, input);
+  assert.equal(acc().costRub || 0, 0);
+  assert.ok(acc().freeCostRub > 0);
+  // Оплачено кредитами: в счёт аккаунта — не больше бюджета сметы ($0,5 → 45 ₽), остальное — наше.
+  const free0 = acc().freeCostRub;
+  await smeta.run({ id: 'acc-credits', installId: id, status: 'running', credits: 18, pack: false, budgetUsd: 0.5, op: 'op-credits' }, input);
+  assert.ok(acc().costRub > 0 && acc().costRub <= 45, String(acc().costRub));
+  // Кончился наш баланс ИИ — всё вернулось, расход наш.
+  smeta.setAgents({ json: async () => { util.addCost({ cost: 1 }); throw util.outOfFunds(); } });
+  const paid0 = acc().costRub;
+  await smeta.run({ id: 'acc-broke', installId: id, status: 'running', credits: 18, pack: false, budgetUsd: 5, op: 'op-broke' }, input);
+  assert.equal(acc().costRub, paid0);
+  assert.ok(acc().freeCostRub > free0);
+  // Озвучка: новая фраза за кредиты — платный расход; сбой и бесплатная — расход сервера.
+  const phrase = (credits, fail = false) => costs.metered('tts', 0, async () => { util.addCost({ cost: 0.01 }); if (fail) throw new Error('нет звука'); return 'mp3'; },
+    { installId: id, free: (ok) => !ok || !(credits > 0) });
+  const before = acc().costRub;
+  await phrase(1);
+  assert.equal(Math.round((acc().costRub - before) * 100) / 100, 0.9);
+  await phrase(0);
+  await assert.rejects(phrase(1, true));
+  assert.equal(Math.round((acc().costRub - before) * 100) / 100, 0.9);
 });
