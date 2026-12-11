@@ -214381,6 +214381,75 @@
           }
         }
       }
+    },
+    "Разобрать мелкие детали ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detect small details with AI"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detectar detalles pequeños con IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 AI 识别小细节"
+          }
+        }
+      }
+    },
+    "Короба, балки, плинтусы, трубы — по кадрам камеры. Это платно: до 5 разборов на комнату, «Переснять» — заново. Выключено — детали найдёт лидар, остальное можно добавить вручную, кредиты не тратятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boxing, beams, skirting, pipes — from camera frames. This is paid: up to 5 analyses per room, “Rescan” starts over. When off, LiDAR finds the details, you can add the rest by hand, and no credits are spent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cajeados, vigas, zócalos, tuberías: a partir de los fotogramas de la cámara. Es de pago: hasta 5 análisis por habitación; «Repetir escaneo» empieza de nuevo. Desactivado: el LiDAR encuentra los detalles, el resto se añade a mano y no se gastan créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包管、梁、踢脚线、管道——根据相机画面识别。此功能收费：每个房间最多 5 次分析，“重新扫描”会重新开始。关闭时由激光雷达识别细节，其余可手动添加，不消耗积分。"
+          }
+        }
+      }
+    },
+    "Распознать одно фото:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognize one photo:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconocer una foto:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别一张照片："
+          }
+        }
+      }
     }
   },
   "version": "1.0"

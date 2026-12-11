@@ -243,6 +243,13 @@ struct MaterialReferencesSection: View {
                     Button { importing = true } label: { chip("Файл", "doc") }
                 }
                 .buttonStyle(PremiumPressStyle())
+                // ИИ узнаёт материал сразу после добавления — цена видна до того, как фото выбрано.
+                if BillingCenter.shared.credits(for: "vision") != nil {
+                    HStack(spacing: 6) {
+                        Text("Распознать одно фото:").font(.caption).foregroundStyle(Theme.muted)
+                        PaidNote(kind: "vision")
+                    }
+                }
             }
         }
         .padding(16).panelCard(20)
