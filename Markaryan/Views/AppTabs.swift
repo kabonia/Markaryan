@@ -421,6 +421,7 @@ private struct ProjectWorkspaceSelectionCard: View {
                     HStack(spacing: 6) {
                         Text(isActive ? "АКТИВНЫЙ ОБЪЕКТ" : "ОБЪЕКТ")
                             .font(.caption2.weight(.heavy)).tracking(0.8)
+                            .lineLimit(1).minimumScaleFactor(0.6)
                             .foregroundStyle(isActive ? Theme.accent : Theme.muted)
                         ObjectKindBadge(kind: workspace.kind)
                     }
