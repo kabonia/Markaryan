@@ -18,6 +18,8 @@
 		12A05F92ADC3E959231DBE4C /* LiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 276287B57654CF4725BF7C2F /* LiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0535AC5112474A609C984F58 /* Markaryan/Views/ARMeasureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7A221B5C03AA02418C806D /* Markaryan/Views/ARMeasureView.swift */; };
 		1C266A10FE91061E3480EABA /* Markaryan/Core/Calculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 721F8A47068F76758275BAFC /* Markaryan/Core/Calculator.swift */; };
+		2943B99F5D1E930AFF315661 /* Markaryan/Core/SurfaceShapes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A805F1CC193E56A6658A0914 /* Markaryan/Core/SurfaceShapes.swift */; };
+		D8164E63601067BE7F85CD11 /* Markaryan/Core/SurfaceCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7589AB8B6172162A1C11700C /* Markaryan/Core/SurfaceCapture.swift */; };
 		2E7482D0163F95E5A4FD5558 /* Markaryan/Core/MeasurementGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49AD955F8784D5FA0FDEC1F2 /* Markaryan/Core/MeasurementGeometry.swift */; };
 		5E53AE73BB5734CB4E6D8A0A /* Markaryan/Views/HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */; };
 		C1634090363232862531A217 /* Markaryan/Views/TileEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2634090363232862531A217 /* Markaryan/Views/TileEffects.swift */; };
@@ -59,6 +61,8 @@
 		61784222C0B589865CEAE1C0 /* Markaryan/Core/AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25EA438EC5FCD030E16558C5 /* Markaryan/Core/AppStore.swift */; };
 		62CE50039C12941EF4975E4F /* Markaryan/MarkaryanApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14600005F965A4565541595B /* Markaryan/MarkaryanApp.swift */; };
 		7EC411016DD3A84EE22689FE /* Markaryan/Views/CalculatorsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F0A62D50EEE9C1BCE3DBDD /* Markaryan/Views/CalculatorsView.swift */; };
+		DC2D761078B1134F368C33BF /* Markaryan/Views/SurfaceShapeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 885DD4246D3278D47465C56B /* Markaryan/Views/SurfaceShapeSheet.swift */; };
+		3189C3B203E19BD8F8E849FD /* Markaryan/Views/SurfaceCaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C72A6A6145A0733C47063F1D /* Markaryan/Views/SurfaceCaptureView.swift */; };
 		7FCFA250E8AB4FF673D67220 /* Markaryan/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D67512BC6A8D96BD001C0498 /* Markaryan/Assets.xcassets */; };
 		C3F27FA4314E84B8B0EBF906 /* Markaryan/FinishSwatches/texture-walnut.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4F27FA4314E84B8B0EBF906 /* Markaryan/FinishSwatches/texture-walnut.jpg */; };
 		C329DB7FFD7FF92EA7A97665 /* Markaryan/FinishSwatches/texture-tile-white.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C429DB7FFD7FF92EA7A97665 /* Markaryan/FinishSwatches/texture-tile-white.jpg */; };
@@ -372,7 +376,11 @@
 		C271BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AssistantBus.swift; sourceTree = "<group>"; };
 		49AD955F8784D5FA0FDEC1F2 /* Markaryan/Core/MeasurementGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MeasurementGeometry.swift; sourceTree = "<group>"; };
 		65F0A62D50EEE9C1BCE3DBDD /* Markaryan/Views/CalculatorsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CalculatorsView.swift; sourceTree = "<group>"; };
+		885DD4246D3278D47465C56B /* Markaryan/Views/SurfaceShapeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SurfaceShapeSheet.swift; sourceTree = "<group>"; };
+		C72A6A6145A0733C47063F1D /* Markaryan/Views/SurfaceCaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SurfaceCaptureView.swift; sourceTree = "<group>"; };
 		721F8A47068F76758275BAFC /* Markaryan/Core/Calculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Calculator.swift; sourceTree = "<group>"; };
+		A805F1CC193E56A6658A0914 /* Markaryan/Core/SurfaceShapes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SurfaceShapes.swift; sourceTree = "<group>"; };
+		7589AB8B6172162A1C11700C /* Markaryan/Core/SurfaceCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SurfaceCapture.swift; sourceTree = "<group>"; };
 		AA20000000000000000000B1 /* Markaryan/Core/Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Brand.swift; sourceTree = "<group>"; };
 		AA20000000000000000000B2 /* Markaryan/Core/SiteWeather.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SiteWeather.swift; sourceTree = "<group>"; };
 		AA20000000000000000000B3 /* Markaryan/Views/OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/OnboardingView.swift; sourceTree = "<group>"; };
@@ -664,6 +672,8 @@
 				15F62CC430A81DDBA54C69EC /* LiveActivity/Info.plist */,
 				14600005F965A4565541595B /* Markaryan/MarkaryanApp.swift */,
 				721F8A47068F76758275BAFC /* Markaryan/Core/Calculator.swift */,
+				A805F1CC193E56A6658A0914 /* Markaryan/Core/SurfaceShapes.swift */,
+				7589AB8B6172162A1C11700C /* Markaryan/Core/SurfaceCapture.swift */,
 				25EA438EC5FCD030E16558C5 /* Markaryan/Core/AppStore.swift */,
 				49AD955F8784D5FA0FDEC1F2 /* Markaryan/Core/MeasurementGeometry.swift */,
 				AA20000000000000000000B1 /* Markaryan/Core/Brand.swift */,
@@ -871,6 +881,8 @@
 				AA20000000000000000000B7 /* Markaryan/Views/FloorPlanViews.swift */,
 				AA20000000000000000000B8 /* Markaryan/Views/AIEngineSettingsView.swift */,
 				65F0A62D50EEE9C1BCE3DBDD /* Markaryan/Views/CalculatorsView.swift */,
+				885DD4246D3278D47465C56B /* Markaryan/Views/SurfaceShapeSheet.swift */,
+				C72A6A6145A0733C47063F1D /* Markaryan/Views/SurfaceCaptureView.swift */,
 				AE7A221B5C03AA02418C806D /* Markaryan/Views/ARMeasureView.swift */,
 				47B07921E26FD43440330870 /* Markaryan/Views/HomeView.swift */,
 				C2634090363232862531A217 /* Markaryan/Views/TileEffects.swift */,
@@ -1197,9 +1209,13 @@
 				F5BC80A7DB67FE1DC058BF64 /* Markaryan/Core/LiveProgress.swift in Sources */,
 				62CE50039C12941EF4975E4F /* Markaryan/MarkaryanApp.swift in Sources */,
 				1C266A10FE91061E3480EABA /* Markaryan/Core/Calculator.swift in Sources */,
+				2943B99F5D1E930AFF315661 /* Markaryan/Core/SurfaceShapes.swift in Sources */,
+				D8164E63601067BE7F85CD11 /* Markaryan/Core/SurfaceCapture.swift in Sources */,
 				61784222C0B589865CEAE1C0 /* Markaryan/Core/AppStore.swift in Sources */,
 				2E7482D0163F95E5A4FD5558 /* Markaryan/Core/MeasurementGeometry.swift in Sources */,
 				7EC411016DD3A84EE22689FE /* Markaryan/Views/CalculatorsView.swift in Sources */,
+				DC2D761078B1134F368C33BF /* Markaryan/Views/SurfaceShapeSheet.swift in Sources */,
+				3189C3B203E19BD8F8E849FD /* Markaryan/Views/SurfaceCaptureView.swift in Sources */,
 				0535AC5112474A609C984F58 /* Markaryan/Views/ARMeasureView.swift in Sources */,
 				5E53AE73BB5734CB4E6D8A0A /* Markaryan/Views/HomeView.swift in Sources */,
 				C1634090363232862531A217 /* Markaryan/Views/TileEffects.swift in Sources */,

@@ -215118,6 +215118,3318 @@
         }
       }
     },
+    "Дуга, арочный свод": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc, arched vault"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arco, bóveda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "弧形、拱顶"
+          }
+        }
+      }
+    },
+    "Полукруглый свод": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semicircular vault"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bóveda semicircular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "半圆拱顶"
+          }
+        }
+      }
+    },
+    "Купол": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dome"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cúpula"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "穹顶"
+          }
+        }
+      }
+    },
+    "Конус": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cono"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圆锥"
+          }
+        }
+      }
+    },
+    "Шатёр на 4 ската": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Four-slope hip roof"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tejado a cuatro aguas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四坡攒尖顶"
+          }
+        }
+      }
+    },
+    "Волна": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wave"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "波浪形"
+          }
+        }
+      }
+    },
+    "Прямоугольник": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rectangle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rectángulo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "矩形"
+          }
+        }
+      }
+    },
+    "Треугольник": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triangle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triángulo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三角形"
+          }
+        }
+      }
+    },
+    "Трапеция": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trapezoid"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trapecio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "梯形"
+          }
+        }
+      }
+    },
+    "Круг": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Círculo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圆形"
+          }
+        }
+      }
+    },
+    "Сектор круга": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circle sector"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sector circular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扇形"
+          }
+        }
+      }
+    },
+    "Сегмент, торец арки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segment, arch end"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segmento, testero del arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "弓形、拱端面"
+          }
+        }
+      }
+    },
+    "Контур по точкам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline by points"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contorno por puntos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按点绘制轮廓"
+          }
+        }
+      }
+    },
+    "Арочный навес, теплица, свод: пролёт, подъём, длина": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arched canopy, greenhouse, vault: span, rise, length"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marquesina arqueada, invernadero, bóveda: luz, flecha, longitud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拱形雨棚、温室、拱顶：跨度、矢高、长度"
+          }
+        }
+      }
+    },
+    "Полукруг по ширине пролёта: ангар, теплица, бочка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Half circle over the span: hangar, greenhouse, barrel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semicírculo según la luz: hangar, invernadero, barril"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按跨度的半圆：机库、温室、筒形"
+          }
+        }
+      }
+    },
+    "Купол или полусфера: диаметр основания и высота": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dome or hemisphere: base diameter and height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cúpula o semiesfera: diámetro de la base y altura"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "穹顶或半球：底径和高度"
+          }
+        }
+      }
+    },
+    "Круглая крыша беседки, башенка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round gazebo roof, turret"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Techo redondo de cenador, torrecilla"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凉亭圆顶、塔楼"
+          }
+        }
+      }
+    },
+    "Четырёхскатная шатровая крыша над прямоугольником": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Four-slope pyramid roof over a rectangle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tejado piramidal a cuatro aguas sobre un rectángulo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "矩形上的四坡攒尖屋顶"
+          }
+        }
+      }
+    },
+    "Волнистый навес или стена: ширина, высота волны, число волн": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wavy canopy or wall: width, wave height, number of waves"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marquesina o pared ondulada: ancho, altura de onda, número de ondas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "波浪形雨棚或墙：宽度、波高、波数"
+          }
+        }
+      }
+    },
+    "Длина × ширина": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length × width"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largo × ancho"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长 × 宽"
+          }
+        }
+      }
+    },
+    "Фронтон, косынка: основание и высота": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gable, gusset: base and height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frontón, cartela: base y altura"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "山墙、角撑：底边和高度"
+          }
+        }
+      }
+    },
+    "Скат вальмы, откос: два основания и высота": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hip slope, reveal: two bases and height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faldón, derrame: dos bases y altura"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斜坡、侧板：两底边和高度"
+          }
+        }
+      }
+    },
+    "Круглая площадка, клумба, люк": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round pad, flower bed, hatch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plataforma redonda, parterre, trampilla"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圆形场地、花坛、检修口"
+          }
+        }
+      }
+    },
+    "Часть круга по радиусу и углу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part of a circle by radius and angle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parte de un círculo por radio y ángulo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按半径和角度的圆的一部分"
+          }
+        }
+      }
+    },
+    "Торец арочного навеса, арочное окно: хорда и подъём": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arched canopy end, arched window: chord and rise"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testero de marquesina arqueada, ventana de arco: cuerda y flecha"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拱形雨棚端面、拱窗：弦长和矢高"
+          }
+        }
+      }
+    },
+    "Любой плоский контур: точки по порядку обхода": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any flat outline: points in walking order"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cualquier contorno plano: puntos en orden de recorrido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任意平面轮廓：按顺序输入各点"
+          }
+        }
+      }
+    },
+    "Пролёт (ширина по низу)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Span (width at the base)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luz (ancho en la base)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨度（底部宽度）"
+          }
+        }
+      }
+    },
+    "Подъём дуги (стрела)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc rise"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flecha del arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拱矢高"
+          }
+        }
+      }
+    },
+    "Длина свода": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault length"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud de la bóveda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拱顶长度"
+          }
+        }
+      }
+    },
+    "Пролёт (диаметр)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Span (diameter)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luz (diámetro)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨度（直径）"
+          }
+        }
+      }
+    },
+    "Диаметр основания": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base diameter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diámetro de la base"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底径"
+          }
+        }
+      }
+    },
+    "Высота купола": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dome height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altura de la cúpula"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "穹顶高度"
+          }
+        }
+      }
+    },
+    "Высота конуса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cone height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altura del cono"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圆锥高度"
+          }
+        }
+      }
+    },
+    "Длина основания": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base length"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largo de la base"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底边长度"
+          }
+        }
+      }
+    },
+    "Ширина основания": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base width"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancho de la base"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底边宽度"
+          }
+        }
+      }
+    },
+    "Высота шатра": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roof height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altura del tejado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屋顶高度"
+          }
+        }
+      }
+    },
+    "Ширина по прямой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Straight width"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancho en línea recta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直线宽度"
+          }
+        }
+      }
+    },
+    "Высота волны (от низа до верха)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wave height (trough to crest)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altura de onda (de valle a cresta)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "波高（波谷到波峰）"
+          }
+        }
+      }
+    },
+    "Число волн": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number of waves"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Número de ondas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "波数"
+          }
+        }
+      }
+    },
+    "Нижнее основание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottom base"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base inferior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下底"
+          }
+        }
+      }
+    },
+    "Верхнее основание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top base"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base superior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上底"
+          }
+        }
+      }
+    },
+    "Угол сектора": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sector angle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ángulo del sector"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扇形角度"
+          }
+        }
+      }
+    },
+    "Хорда (ширина по низу)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chord (width at the base)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuerda (ancho en la base)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "弦长（底部宽度）"
+          }
+        }
+      }
+    },
+    "Подъём дуги": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc rise"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flecha del arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拱矢高"
+          }
+        }
+      }
+    },
+    "По форме: арка, свод, купол, контур…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By shape: arch, vault, dome, outline…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por forma: arco, bóveda, cúpula, contorno…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按形状：拱、拱顶、穹顶、轮廓…"
+          }
+        }
+      }
+    },
+    "Посчитать площадь кривой или не прямоугольной поверхности": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculate the area of a curved or non-rectangular surface"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcular el área de una superficie curva o no rectangular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算曲面或非矩形表面的面积"
+          }
+        }
+      }
+    },
+    "Кривые поверхности": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Curved surfaces"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Superficies curvas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲面"
+          }
+        }
+      }
+    },
+    "Плоские фигуры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flat shapes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figuras planas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平面图形"
+          }
+        }
+      }
+    },
+    "Точки контура по порядку обхода, метры: «x y; x y; …»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline points in walking order, meters: “x y; x y; …”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puntos del contorno en orden de recorrido, metros: «x y; x y; …»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按顺序输入轮廓点，单位米：“x y; x y; …”"
+          }
+        }
+      }
+    },
+    "Площадь по форме": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Area by shape"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Área por forma"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按形状计算面积"
+          }
+        }
+      }
+    },
+    "Площадь поверхности (развёртка)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surface area (unfolded)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Área de la superficie (desarrollo)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表面积（展开）"
+          }
+        }
+      }
+    },
+    "Площадь в плане": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan area"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Área en planta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平面面积"
+          }
+        }
+      }
+    },
+    "Длина ребра": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hip length"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud de la arista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斜脊长度"
+          }
+        }
+      }
+    },
+    "Образующая": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slant height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generatriz"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "母线长度"
+          }
+        }
+      }
+    },
+    "Длина дуги": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc length"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud del arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "弧长"
+          }
+        }
+      }
+    },
+    "Два торца под дугой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two ends under the arc"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dos testeros bajo el arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拱下两端面"
+          }
+        }
+      }
+    },
+    "Периметр по краю": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edge perimeter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perímetro del borde"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "边缘周长"
+          }
+        }
+      }
+    },
+    "Объём под поверхностью": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume under the surface"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volumen bajo la superficie"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表面下体积"
+          }
+        }
+      }
+    },
+    "Радиус": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radius"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "半径"
+          }
+        }
+      }
+    },
+    "Подставить площадь в плане, а не развёртку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use plan area instead of unfolded area"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar el área en planta en lugar del desarrollo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用平面面积而非展开面积"
+          }
+        }
+      }
+    },
+    "Подставить площадь": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this area"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar esta área"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用此面积"
+          }
+        }
+      }
+    },
+    "Не разобрать точки: пишите пары «x y» через точку с запятой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't read the points: enter “x y” pairs separated by semicolons."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pueden leer los puntos: escriba pares «x y» separados por punto y coma."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法识别这些点：请输入以分号分隔的“x y”坐标对。"
+          }
+        }
+      }
+    },
+    "Подъём дуги больше двух пролётов — проверьте размеры.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The arc rise is more than two spans — check the dimensions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La flecha del arco supera dos luces: revise las medidas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "矢高超过两倍跨度——请检查尺寸。"
+          }
+        }
+      }
+    },
+    "Купол выше десяти диаметров — проверьте размеры.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dome is taller than ten diameters — check the dimensions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cúpula supera diez diámetros de altura: revise las medidas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "穹顶高度超过十倍直径——请检查尺寸。"
+          }
+        }
+      }
+    },
+    "Число волн — целое или половинка (1; 1,5; 2…).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number of waves must be whole or a half (1; 1.5; 2…)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El número de ondas debe ser entero o media (1; 1,5; 2…)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "波数须为整数或半数（1；1.5；2…）。"
+          }
+        }
+      }
+    },
+    "Угол сектора — до 360°.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sector angle must be up to 360°."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El ángulo del sector debe ser de hasta 360°."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扇形角度不超过 360°。"
+          }
+        }
+      }
+    },
+    "Подъём дуги больше двух хорд — проверьте размеры.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The arc rise is more than two chords — check the dimensions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La flecha del arco supera dos cuerdas: revise las medidas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "矢高超过两倍弦长——请检查尺寸。"
+          }
+        }
+      }
+    },
+    "Нужно не меньше трёх точек контура.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At least three outline points are needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se necesitan al menos tres puntos del contorno."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至少需要三个轮廓点。"
+          }
+        }
+      }
+    },
+    "Стороны контура пересекаются — введите точки по порядку обхода.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline sides cross — enter the points in walking order."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los lados del contorno se cruzan: introduzca los puntos en orden de recorrido."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮廓边相交——请按顺序输入各点。"
+          }
+        }
+      }
+    },
+    "Точки лежат на одной линии — площадь нулевая.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The points lie on one line — the area is zero."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los puntos están en una línea: el área es cero."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各点在同一直线上——面积为零。"
+          }
+        }
+      }
+    },
+    "Навес и свод по дуге": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arched canopy and vault"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marquesina y bóveda en arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拱形雨棚与拱顶"
+          }
+        }
+      }
+    },
+    "Площадь по дуге · листы · торцы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Area along the arc · sheets · ends"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Área por el arco · hojas · testeros"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿弧面积 · 板材 · 端面"
+          }
+        }
+      }
+    },
+    "Длина навеса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canopy length"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud de la marquesina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雨棚长度"
+          }
+        }
+      }
+    },
+    "Радиус дуги": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc radius"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio del arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "弧半径"
+          }
+        }
+      }
+    },
+    "Площадь покрытия по дуге": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covering area along the arc"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Área de cubierta por el arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿弧覆盖面积"
+          }
+        }
+      }
+    },
+    "Полос поперёк навеса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strips across the canopy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Franjas a lo ancho de la marquesina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雨棚横向条数"
+          }
+        }
+      }
+    },
+    "Листы к покупке": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheets to buy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hojas a comprar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需购买板材"
+          }
+        }
+      }
+    },
+    "Листы на арочный навес": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheets for an arched canopy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hojas para marquesina arqueada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拱形雨棚用板材"
+          }
+        }
+      }
+    },
+    "Свод — дуга окружности по пролёту и подъёму (полукруг — подъём равен половине пролёта). Листы кладут поперёк и гнут по дуге: из листа выходит целое число полос длиной в дугу, длинная дуга — со стыком. Полезная ширина — ширина листа минус нахлёст (сотовый поликарбонат 2,1 м — около 2,05 м). Торцы — два сегмента под дугой. Минимальный радиус гиба смотрите у производителя: для поликарбоната 8 мм — около 1,4 м.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault is a circular arc defined by span and rise (a half circle has a rise equal to half the span). Sheets are laid across and bent along the arc: each sheet gives a whole number of arc-length strips; a long arc needs a joint. Effective width is the sheet width minus the overlap (2.1 m cellular polycarbonate — about 2.05 m). The ends are two segments under the arc. Check the minimum bending radius with the manufacturer: about 1.4 m for 8 mm polycarbonate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bóveda es un arco de circunferencia según la luz y la flecha (en un semicírculo la flecha es la mitad de la luz). Las hojas se colocan a lo ancho y se curvan siguiendo el arco: de cada hoja sale un número entero de franjas de la longitud del arco; un arco largo lleva unión. El ancho útil es el ancho de la hoja menos el solape (policarbonato celular de 2,1 m: unos 2,05 m). Los testeros son dos segmentos bajo el arco. Consulte el radio mínimo de curvado con el fabricante: unos 1,4 m para policarbonato de 8 mm."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拱顶是由跨度和矢高确定的圆弧（半圆的矢高等于跨度的一半）。板材横向铺设并沿弧弯曲：每张板材可裁出整数条弧长的板条，弧长较长时需拼接。有效宽度为板宽减去搭接（2.1 米阳光板约 2.05 米）。端面为拱下的两个弓形。最小弯曲半径请咨询厂家：8 毫米阳光板约 1.4 米。"
+          }
+        }
+      }
+    },
+    "R = (пролёт²/4 + подъём²) / (2 × подъём); дуга = R × 4·atan(2 × подъём / пролёт); площадь = дуга × длина. Полосы = длина × запас / полезная ширина листа, вверх; из листа — целое число полос длиной в дугу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R = (span²/4 + rise²) / (2 × rise); arc = R × 4·atan(2 × rise / span); area = arc × length. Strips = length × reserve / effective sheet width, rounded up; each sheet gives a whole number of arc-length strips"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R = (luz²/4 + flecha²) / (2 × flecha); arco = R × 4·atan(2 × flecha / luz); área = arco × longitud. Franjas = longitud × reserva / ancho útil de la hoja, hacia arriba; de cada hoja, un número entero de franjas de la longitud del arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R = (跨度²/4 + 矢高²) / (2 × 矢高)；弧长 = R × 4·atan(2 × 矢高 / 跨度)；面积 = 弧长 × 长度。条数 = 长度 × 余量 / 板材有效宽度，向上取整；每张板材裁出整数条弧长板条"
+          }
+        }
+      }
+    },
+    "Точки контура по порядку обхода, футы: «x y; x y; …»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline points in walking order, feet: “x y; x y; …”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puntos del contorno en orden de recorrido, pies: «x y; x y; …»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按顺序输入轮廓点，单位英尺：“x y; x y; …”"
+          }
+        }
+      }
+    },
+    "Калькулятор считает в м²: площадь подставится в квадратных метрах.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The calculator works in m², so the area will be entered in square meters."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La calculadora trabaja en m²: el área se introducirá en metros cuadrados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算器以平方米计算：面积将以平方米填入。"
+          }
+        }
+      }
+    },
+    "Наведите на левую пяту арки (низ дуги) и добавьте точку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aim at the left foot of the arch (bottom of the arc) and add a point"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunte al arranque izquierdo del arco (parte baja) y añada un punto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对准拱的左拱脚（弧底）并添加点"
+          }
+        }
+      }
+    },
+    "Теперь правая пята — низ дуги с другой стороны": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now the right foot — the bottom of the arc on the other side"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora el arranque derecho: la parte baja del arco al otro lado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在是右拱脚——另一侧的弧底"
+          }
+        }
+      }
+    },
+    "Отметьте 2–6 точек по дуге, обязательно верх. Больше точек — точнее": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark 2–6 points along the arc, including the top. More points means more accuracy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marque 2–6 puntos a lo largo del arco, incluida la parte superior. Más puntos, más precisión"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿弧标记 2–6 个点，务必包括顶部。点越多越准确"
+          }
+        }
+      }
+    },
+    "Отойдите к другому концу навеса и отметьте любую точку его края": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk to the other end of the canopy and mark any point on its edge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaya al otro extremo de la marquesina y marque cualquier punto de su borde"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "走到雨棚另一端，标记其边缘上的任意一点"
+          }
+        }
+      }
+    },
+    "Наведите на левый низ арки и добавьте точку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aim at the bottom left of the arch and add a point"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunte a la parte baja izquierda del arco y añada un punto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对准拱的左下角并添加点"
+          }
+        }
+      }
+    },
+    "Теперь правый низ арки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now the bottom right of the arch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora la parte baja derecha del arco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在是拱的右下角"
+          }
+        }
+      }
+    },
+    "Отметьте 2–6 точек по дуге, обязательно верх": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark 2–6 points along the arc, including the top"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marque 2–6 puntos a lo largo del arco, incluida la parte superior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿弧标记 2–6 个点，务必包括顶部"
+          }
+        }
+      }
+    },
+    "Отметьте 3–8 точек по нижнему краю, обходя его по кругу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark 3–8 points along the bottom edge, going around it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marque 3–8 puntos por el borde inferior, rodeándolo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿底边绕一圈标记 3–8 个点"
+          }
+        }
+      }
+    },
+    "Наведите на самый верх купола": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aim at the very top of the dome"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunte a la parte más alta de la cúpula"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对准穹顶最高点"
+          }
+        }
+      }
+    },
+    "Наведите на вершину конуса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aim at the tip of the cone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunte al vértice del cono"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对准圆锥顶点"
+          }
+        }
+      }
+    },
+    "Отметьте 4 угла основания по порядку обхода": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark the 4 base corners in walking order"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marque las 4 esquinas de la base en orden de recorrido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按顺序标记底部 4 个角"
+          }
+        }
+      }
+    },
+    "Наведите на вершину шатра": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aim at the peak of the roof"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunte a la cumbre del tejado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对准屋顶顶点"
+          }
+        }
+      }
+    },
+    "Отметьте 3–8 точек по краю круга": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark 3–8 points along the edge of the circle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marque 3–8 puntos por el borde del círculo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿圆边标记 3–8 个点"
+          }
+        }
+      }
+    },
+    "Отметьте углы по порядку обхода — по краю поверхности": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark the corners in walking order — along the edge of the surface"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marque las esquinas en orden de recorrido, por el borde de la superficie"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿表面边缘按顺序标记各角"
+          }
+        }
+      }
+    },
+    "Не хватает точек: отметьте все шаги.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough points: complete every step."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan puntos: complete todos los pasos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点不够：请完成所有步骤。"
+          }
+        }
+      }
+    },
+    "Конец навеса там же, где арка: отойдите вдоль навеса к другому краю.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The canopy end is at the arch: walk along the canopy to the other edge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El extremo de la marquesina está en el arco: camine a lo largo de ella hasta el otro borde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雨棚末端与拱在同一处：请沿雨棚走到另一端。"
+          }
+        }
+      }
+    },
+    "Это не полукруг: подъём %@ при пролёте %@ — посчитано как дуга.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a half circle: rise %@ with a span of %@ — calculated as an arc."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No es un semicírculo: flecha de %@ con una luz de %@; se calculó como arco."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是半圆：跨度 %2$@ 时矢高为 %1$@——已按弧计算。"
+          }
+        }
+      }
+    },
+    "Точки дуги разбросаны на %@ — переснимите их внимательнее.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc points are scattered by %@ — mark them again more carefully."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los puntos del arco tienen una dispersión de %@: márquelos de nuevo con más cuidado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "弧上各点偏差 %@——请更仔细地重新标记。"
+          }
+        }
+      }
+    },
+    "Верх не выше края: наведите на самую высокую точку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The top is not above the edge: aim at the highest point."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La parte superior no está por encima del borde: apunte al punto más alto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顶部不高于边缘：请对准最高点。"
+          }
+        }
+      }
+    },
+    "Точки края не ложатся на круг (разброс %@) — переснимите их.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edge points don't form a circle (scatter %@) — mark them again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los puntos del borde no forman un círculo (dispersión %@): márquelos de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "边缘点不在圆上（偏差 %@）——请重新标记。"
+          }
+        }
+      }
+    },
+    "Вершина на уровне углов: наведите на самую высокую точку шатра.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The peak is level with the corners: aim at the highest point of the roof."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cumbre está al nivel de las esquinas: apunte al punto más alto del tejado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顶点与各角同高：请对准屋顶最高点。"
+          }
+        }
+      }
+    },
+    "Основание не прямоугольное (диагонали %@ и %@) — площадь приблизительная.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The base is not rectangular (diagonals %@ and %@) — the area is approximate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La base no es rectangular (diagonales %@ y %@): el área es aproximada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底部不是矩形（对角线 %@ 和 %@）——面积为近似值。"
+          }
+        }
+      }
+    },
+    "Эту форму камерой не меряют — введите размеры.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This shape can't be measured with the camera — enter the dimensions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta forma no se mide con la cámara: introduzca las medidas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此形状无法用相机测量——请输入尺寸。"
+          }
+        }
+      }
+    },
+    "Пяты слишком близко: отметьте низ дуги с двух сторон.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The feet are too close: mark the bottom of the arc on both sides."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los arranques están demasiado cerca: marque la parte baja del arco a ambos lados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两拱脚太近：请标记弧底两侧。"
+          }
+        }
+      }
+    },
+    "Пяты одна над другой: отметьте низ дуги слева и справа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One foot is above the other: mark the bottom of the arc on the left and right."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un arranque está sobre el otro: marque la parte baja del arco a izquierda y derecha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两拱脚上下重叠：请标记弧底左右两侧。"
+          }
+        }
+      }
+    },
+    "Точки дуги должны быть выше пят — отметьте дугу над ними.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc points must be above the feet — mark the arc above them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los puntos del arco deben estar por encima de los arranques: marque el arco sobre ellos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "弧上各点须高于拱脚——请标记其上方的弧。"
+          }
+        }
+      }
+    },
+    "Не получилось подобрать дугу — переснимите точки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't fit an arc — mark the points again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo ajustar un arco: marque los puntos de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法拟合弧——请重新标记各点。"
+          }
+        }
+      }
+    },
+    "Нужно не меньше трёх точек.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At least three points are needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se necesitan al menos tres puntos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至少需要三个点。"
+          }
+        }
+      }
+    },
+    "Точки лежат на одной линии — отметьте их по краю, а не в ряд.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The points lie on one line — mark them around the edge, not in a row."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los puntos están en una línea: márquelos por el borde, no en fila."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各点在同一直线上——请沿边缘标记，而不是排成一行。"
+          }
+        }
+      }
+    },
+    "Точки края на одной линии — обойдите край по кругу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edge points lie on one line — go around the edge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los puntos del borde están en una línea: rodee el borde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "边缘点在同一直线上——请绕边缘一圈。"
+          }
+        }
+      }
+    },
+    "Не получилось подобрать круг — переснимите точки края.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't fit a circle — mark the edge points again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo ajustar un círculo: marque de nuevo los puntos del borde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法拟合圆——请重新标记边缘点。"
+          }
+        }
+      }
+    },
+    "Точки не в одной плоскости (до %@). Для кривой поверхности выберите свод, купол или шатёр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The points are not in one plane (up to %@). For a curved surface, choose vault, dome or hip roof."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los puntos no están en un plano (hasta %@). Para una superficie curva, elija bóveda, cúpula o tejado a cuatro aguas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各点不在同一平面（偏差达 %@）。曲面请选择拱顶、穹顶或攒尖顶。"
+          }
+        }
+      }
+    },
+    "По точкам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By points"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por puntos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按点"
+          }
+        }
+      }
+    },
+    "По сетке лидара": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By LiDAR mesh"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por malla LiDAR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按激光雷达网格"
+          }
+        }
+      }
+    },
+    "Обойдите поверхность камерой, затем отметьте 3–12 точек вокруг неё — по земле или полу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk the camera around the surface, then mark 3–12 points around it on the ground or floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra la superficie con la cámara y luego marque 3–12 puntos a su alrededor en el suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用相机绕表面扫一圈，然后在地面上围绕它标记 3–12 个点"
+          }
+        }
+      }
+    },
+    "Медленно наведите камеру на поверхность": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slowly point the camera at the surface"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunte la cámara lentamente a la superficie"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将相机缓慢对准表面"
+          }
+        }
+      }
+    },
+    "Сначала найдите поверхность: прицел должен стать зелёным.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find the surface first: the reticle should turn green."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero encuentre la superficie: la mira debe ponerse verde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先找到表面：准星应变为绿色。"
+          }
+        }
+      }
+    },
+    "Точек: %d. Добавьте ещё или нажмите «Дальше»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Points: %d. Add more or tap “Next”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puntos: %d. Añada más o pulse «Siguiente»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已标 %d 个点。继续添加或点“下一步”"
+          }
+        }
+      }
+    },
+    "Готово: площадь по сетке лидара": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done: area from the LiDAR mesh"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: área según la malla LiDAR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成：按激光雷达网格计算面积"
+          }
+        }
+      }
+    },
+    "Сетки внутри контура почти нет. Обведите поверхность камерой со всех сторон и отметьте контур снова.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There's almost no mesh inside the outline. Scan the surface from all sides and mark the outline again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casi no hay malla dentro del contorno. Escanee la superficie desde todos los lados y marque el contorno de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮廓内几乎没有网格。请从各个方向扫描表面，然后重新标记轮廓。"
+          }
+        }
+      }
+    },
+    "Сетка не найдена — обведите поверхность камерой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No mesh found — scan the surface with the camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró malla: escanee la superficie con la cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到网格——请用相机扫描表面"
+          }
+        }
+      }
+    },
+    "Готово: размеры подобраны": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done: dimensions fitted"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: medidas ajustadas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成：已拟合尺寸"
+          }
+        }
+      }
+    },
+    "Не получилось — отмените точку или начните заново": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That didn't work — undo a point or start over"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No funcionó: deshaga un punto o empiece de nuevo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未成功——请撤销一个点或重新开始"
+          }
+        }
+      }
+    },
+    "AR приостановлен. После возврата начните заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AR is paused. Start over when you return."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AR en pausa. Empiece de nuevo al volver."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AR 已暂停。返回后请重新开始。"
+          }
+        }
+      }
+    },
+    "Камера недоступна: %@. Нажмите «Сбросить».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera unavailable: %@. Tap “Reset”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cámara no disponible: %@. Pulse «Restablecer»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机不可用：%@。请点“重置”。"
+          }
+        }
+      }
+    },
+    "Измерить камерой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure with camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medir con la cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用相机测量"
+          }
+        }
+      }
+    },
+    "Измерим форму\nкамерой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure the shape\nwith your camera."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mida la forma\ncon la cámara."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用相机\n测量形状。"
+          }
+        }
+      }
+    },
+    "Приложение подскажет, куда навести: края, несколько точек по дуге, верх. Дугу, купол или шатёр оно подберёт само.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app shows where to aim: the edges, a few points along the arc, the top. It fits the arc, dome or roof by itself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app indica dónde apuntar: los bordes, algunos puntos del arco, la parte superior. Ajusta sola el arco, la cúpula o el tejado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用会提示对准哪里：边缘、弧上几个点、顶部。它会自动拟合弧、穹顶或屋顶。"
+          }
+        }
+      }
+    },
+    "Введите размеры вручную — расчёт по форме работает и без камеры.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the dimensions manually — shape calculation works without the camera too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduzca las medidas a mano: el cálculo por forma funciona también sin cámara."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请手动输入尺寸——按形状计算无需相机也可使用。"
+          }
+        }
+      }
+    },
+    "Шаг %d из %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %d of %d"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paso %d de %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %d 步，共 %d 步"
+          }
+        }
+      }
+    },
+    "Приблизительный замер. Перед закупкой перепроверьте пролёт и высоту рулеткой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approximate measurement. Check the span and height with a tape measure before buying."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medición aproximada. Compruebe la luz y la altura con una cinta métrica antes de comprar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近似测量。购买前请用卷尺复核跨度和高度。"
+          }
+        }
+      }
+    },
+    "Площадь реальной поверхности по 3D‑сетке внутри контура.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actual surface area from the 3D mesh inside the outline."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Área real de la superficie según la malla 3D dentro del contorno."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮廓内 3D 网格的实际表面积。"
+          }
+        }
+      }
+    },
+    "Подставить размеры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use these dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar estas medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用这些尺寸"
+          }
+        }
+      }
+    },
+    "Пролёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Span"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luz"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨度"
+          }
+        }
+      }
+    },
+    "подъём": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rise"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "flecha"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "矢高"
+          }
+        }
+      }
+    },
+    "длина": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "length"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "longitud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长度"
+          }
+        }
+      }
+    },
+    "ширина": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "width"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ancho"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宽度"
+          }
+        }
+      }
+    },
+    "диаметр": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "diameter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "diámetro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直径"
+          }
+        }
+      }
+    },
+    "Контур: %d точек": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline: %d points"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contorno: %d puntos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮廓：%d 个点"
+          }
+        }
+      }
+    },
+    "Измерить арку камерой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure the arch with the camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medir el arco con la cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用相机测量拱"
+          }
+        }
+      }
+    },
+    "По 3D‑сетке лидара": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the LiDAR 3D mesh"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Según la malla 3D LiDAR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按激光雷达 3D 网格"
+          }
+        }
+      }
+    },
+    "Реальная поверхность внутри отмеченного контура. Измените размеры выше — посчитаем по форме.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The actual surface inside the marked outline. Change the dimensions above to calculate by shape."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La superficie real dentro del contorno marcado. Cambie las medidas de arriba para calcular por forma."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记轮廓内的实际表面。修改上方尺寸即可按形状计算。"
+          }
+        }
+      }
+    },
     "Впишите сумму с чека": {
       "extractionState": "manual",
       "localizations": {
