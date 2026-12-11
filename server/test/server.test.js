@@ -14,6 +14,11 @@ test('server: health, auth headers, no providers configured', async (t) => {
   assert.equal((await fetch(`${base}/v1/ai/capabilities`)).status, 400); // no install id
   const caps = await (await fetch(`${base}/v1/ai/capabilities`, { headers })).json();
   assert.equal(caps.chat, false);
+  // Обработчика сканов дома нет — 3D‑обмер дома не предлагается и не продаётся.
+  assert.equal(caps.features.houseScan, false);
+  const house = await fetch(`${base}/v1/ai/house/scans`, { method: 'POST', headers, body: JSON.stringify({ bytes: 10, sha256: 'a'.repeat(64), manifest: { lidar: true } }) });
+  assert.equal(house.status, 503);
+  assert.equal((await house.json()).disabled, 'houseScan');
   const chat = await fetch(`${base}/v1/ai/chat`, { method: 'POST', headers, body: JSON.stringify({ messages: [{ role: 'user', text: 'Привет' }] }) });
   assert.equal(chat.status, 503);
   // Человеку — без ключей и названий провайдеров (подробность — в журнале сервера).
@@ -24,7 +29,7 @@ test('server: health, auth headers, no providers configured', async (t) => {
 
 test('server: скан дома частями с докачкой', async (t) => {
   const port = PORT + 3;
-  const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: './data-test', OPENROUTER_API_KEY: '', HOUSE_WORKER: 'off' }, stdio: 'pipe' });
+  const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: './data-test', OPENROUTER_API_KEY: '', HOUSE_WORKER: 'off', HOUSE_SCANS_WITHOUT_WORKER: '1' }, stdio: 'pipe' });
   t.after(() => child.kill());
   await new Promise((resolve) => child.stdout.once('data', resolve));
   t.after(async () => (await import('node:fs')).rmSync('./data-test/house-scans', { recursive: true, force: true }));

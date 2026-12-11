@@ -102,6 +102,8 @@ enum ClaudeError: LocalizedError {
 enum AIErrorText {
     static func server(_ data: Data, status: Int, fallback: String? = nil) -> String {
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        // Функцию выключили на сервере: кнопка прячется сразу.
+        if let kind = json?["disabled"] as? String { Task { @MainActor in AIFeatures.shared.markOff(kind) } }
         return make(json?["error"] as? String ?? fallback, status: status, refunded: json?["refunded"] as? Bool == true)
     }
 
@@ -118,8 +120,18 @@ enum AIErrorText {
             if AppLanguage.isRussian || translated != message || !message.unicodeScalars.contains(where: { (0x0400...0x04FF).contains($0.value) }) {
                 return translated
             }
+            if let withNumber = numbered(message) { return withNumber }
         }
         return generic(status)
+    }
+
+    /// Ответ сервера с одним числом («…через 5 дн. …»): в каталоге он лежит шаблоном «…через %lld дн. …».
+    private static func numbered(_ message: String) -> String? {
+        guard let range = message.range(of: #"\d+"#, options: .regularExpression), let number = Int(message[range]),
+              message[range.upperBound...].range(of: #"\d"#, options: .regularExpression) == nil else { return nil }
+        let key = message.replacingCharacters(in: range, with: "%lld")
+        let format = key.tr
+        return format != key ? String(format: format, number) : nil
     }
 
     static func generic(_ status: Int) -> String {
@@ -452,8 +464,14 @@ enum ClaudePrompts {
     Хранение — в меру: в жилой комнате не больше двух высоких шкафов (гардероб, стеллаж); тумбы, комоды и полки — только там, где они нужны.
     Светильники — kind light с понятным названием: «подвесной светильник», «бра», «светодиодная подсветка». Ковёр — kind decor.
     Будь лаконичен: материалов не больше 10, советов не больше 5; описания короткие.
-    Пиши по‑русски. Бюджет — реалистичный ориентир для Сочи в рублях (отделка + мебель), без выдуманной точности.
+    Пиши по‑русски. Бюджет — реалистичный ориентир для города пользователя в рублях (отделка + мебель), без выдуманной точности.
     """
+
+    /// Подсказка дизайна с городом пользователя (бюджет — по ценам его города; без города — по средним по России).
+    static func designPrompt(city: String?) -> String {
+        let place = city?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return designSystem + (place.isEmpty ? "\nГород пользователя не указан — бюджет по средним ценам крупных городов России." : "\nГород пользователя: \(place).")
+    }
 
     /// JSON schema of the design proposal (kept as JSON text: easier to read and edit than nested Swift literals).
     static let designSchema: [String: Any] = {

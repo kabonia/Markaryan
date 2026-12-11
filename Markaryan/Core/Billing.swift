@@ -13,6 +13,14 @@ struct BillingMe: Decodable {
         /// Пакет функций: сколько единиц каждой функции даёт (nil — обычные кредиты или подписка).
         var grants: [String: Int]?
         var includes: String?
+        /// Состав пакета для карточки: по‑русски — как прислал сервер; на других языках — перевод из каталога,
+        /// а если сервер сменил текст и перевода ещё нет — nil (тогда карточка берёт описание из App Store).
+        var includesShown: String? {
+            guard let includes, !includes.isEmpty else { return nil }
+            if AppLanguage.isRussian { return includes }
+            let translated = includes.tr
+            return translated != includes ? translated : nil
+        }
     }
     var enabled: Bool
     var code: String
@@ -38,6 +46,8 @@ struct BillingMe: Decodable {
         var version: Int
         var defaultEngine: String?
         var frames: [String: [String: Int]]
+        /// Точная (дробная) цена кадра: многокадровая задача считается целиком, без округления каждого кадра.
+        var framesExact: [String: [String: Double]]?
         var defaultModel: String?
         var json: [String: Int]?
         var vision: Int?
@@ -322,7 +332,8 @@ struct BillingView: View {
                 if billing.me?.enabled == true {
                     perksStrip
                     packsCard
-                    // Пока везде — оплата через Apple (и в России); ЮKassa подключится позже (server/scripts/enable-yookassa.sh).
+                    // В приложении — только покупки через Apple (правило App Review 3.1.1): ЮKassa сюда не подключается и на оплату
+                    // на сайте не ссылаемся. Кредиты, купленные на сайте, приходят на этот аккаунт сами — это разрешено.
                     storeCard
                     if let message = billing.message { Text(message.tr).font(.footnote).foregroundStyle(Theme.muted) }
                     pricesCard
@@ -501,7 +512,7 @@ struct BillingView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ProductBadge(item: item)
                     Text(product.displayName).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                    Text((AppLanguage.isRussian ? item?.includes : nil) ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
+                    Text(item?.includesShown ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
                         .multilineTextAlignment(.leading)
                     if let trial = trialLine(product) {
                         Text(trial).font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
@@ -694,6 +705,12 @@ extension BillingCenter {
     var smetaByContent: Bool { me?.pricing?.smetaQuote == true }
 
     /// Кадр в этом разрешении (4K — панорама 360°) движком, который рисует на сервере первым.
+    /// Точная цена кадра (дробная) — для задач из многих кадров (6 граней точки 360°, кадры видеоролика).
+    func frameCreditsExact(resolution: String = "2K", engine: String? = nil) -> Double? {
+        guard let me, me.enabled, let p = me.pricing, let id = engine ?? p.defaultEngine else { return nil }
+        return p.framesExact?[id]?[resolution]
+    }
+
     func frameCredits(resolution: String = "2K", engine: String? = nil) -> Int? {
         guard let me, me.enabled else { return nil }
         if let p = me.pricing, let id = engine ?? p.defaultEngine, let c = p.frames[id]?[resolution] { return c }
