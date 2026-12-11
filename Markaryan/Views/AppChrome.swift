@@ -486,6 +486,22 @@ struct AvatarButton: View {
     }
 }
 
+// MARK: - Имя помощника в подписях
+
+/// Кто помощник для подписей «Скажите Нике…», «Память Ники»: Ника или Макс — склоняем; своё имя — «помощник».
+enum AssistantPersona {
+    case nika, max, custom
+
+    /// По своему имени (`AssistantMemory.customName`, пустое — имя по голосу) и голосу (`HumanVoice.voiceKey`).
+    static func of(customName: String, voice: String) -> AssistantPersona {
+        let own = customName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if own.isEmpty { return voice == "male" ? .max : .nika }
+        if own.compare("Ника", options: .caseInsensitive) == .orderedSame { return .nika }
+        if own.compare("Макс", options: .caseInsensitive) == .orderedSame { return .max }
+        return .custom
+    }
+}
+
 // MARK: - Шапка корней вкладок
 
 /// Шапка корня вкладки: аватар профиля слева и баланс справа (RootView.tabStack). Экраны вкладок своих аватара и

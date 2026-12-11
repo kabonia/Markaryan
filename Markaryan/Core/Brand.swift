@@ -40,6 +40,11 @@ enum Theme {
         Color(uiColor: UIColor { traits in traits.userInterfaceStyle == .dark ? evening : day })
     }
 
+    /// То же для постоянных цветов SwiftUI (`Color(red:green:blue:)`).
+    static func adaptive(_ day: Color, _ evening: Color) -> Color {
+        adaptive(UIColor(day), UIColor(evening))
+    }
+
     /// «День» в UIKit — ровно прежние значения светлой темы.
     private enum DayUI {
         static let background = UIColor(red: 0.957, green: 0.961, blue: 0.976, alpha: 1)     // #F4F5F9

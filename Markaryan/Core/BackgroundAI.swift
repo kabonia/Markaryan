@@ -136,7 +136,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         BackgroundAI.shared.reconnect()
-        UIWindow.appearance().overrideUserInterfaceStyle = .light
+        // Оформление «День»/«Вечер» (Views/AppChrome.swift): новые окна сразу в выбранной теме.
+        MainActor.assumeIsolated { UIWindow.appearance().overrideUserInterfaceStyle = AppearanceCenter.shared.interfaceStyle }
         // Откуда сборка (Xcode / TestFlight / App Store) — точно по StoreKit, один раз за запуск; до ответа — по признакам сборки.
         // В симуляторе TestFlight не бывает, а AppTransaction.shared там просит войти в Apple Account
         // и закрывает экран системным окном (скриншоты CI) — спрашиваем только на устройстве.
@@ -148,9 +149,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
         #endif
         Task { @MainActor in await BillingCenter.shared.start() }
-        // The design is light: keep every window, sheet and alert light even when the iPhone is in dark mode.
+        // Окна, листы и алерты — в теме приложения («День»/«Вечер»/как в системе), а не по случайной системной.
         NotificationCenter.default.addObserver(forName: UIWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
-            (note.object as? UIWindow)?.overrideUserInterfaceStyle = .light
+            MainActor.assumeIsolated { (note.object as? UIWindow)?.overrideUserInterfaceStyle = AppearanceCenter.shared.interfaceStyle }
         }
         return true
     }
