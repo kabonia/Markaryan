@@ -78,7 +78,7 @@ final class BillingCenter: ObservableObject {
     func start() async {
         if updates == nil {
             updates = Task { [weak self] in
-                for await result in Transaction.updates {
+                for await result in StoreKit.Transaction.updates {
                     if case .verified(let transaction) = result {
                         // Покупка закрывается, только когда сервер её засчитал: иначе App Store пришлёт её снова.
                         if await self?.deliver(result) == true { await transaction.finish() }
@@ -89,11 +89,11 @@ final class BillingCenter: ObservableObject {
         russia = await Storefront.current?.countryCode == "RUS"
         await refresh()
         // Покупки, которые не дошли до сервера раньше (не было связи, сервер не ответил), — дослать сейчас.
-        for await result in Transaction.unfinished {
+        for await result in StoreKit.Transaction.unfinished {
             if case .verified(let transaction) = result, await deliver(result) { await transaction.finish() }
         }
         var current: [String] = []
-        for await result in Transaction.currentEntitlements { current.append(result.jwsRepresentation) }
+        for await result in StoreKit.Transaction.currentEntitlements { current.append(result.jwsRepresentation) }
         if !current.isEmpty { await send(current) }
     }
 
@@ -155,8 +155,8 @@ final class BillingCenter: ObservableObject {
         message = nil
         try? await StoreKit.AppStore.sync()
         var all: [String] = []
-        for await result in Transaction.currentEntitlements { all.append(result.jwsRepresentation) }
-        for await result in Transaction.unfinished {
+        for await result in StoreKit.Transaction.currentEntitlements { all.append(result.jwsRepresentation) }
+        for await result in StoreKit.Transaction.unfinished {
             if case .verified(let transaction) = result, await deliver(result) { await transaction.finish() }
         }
         let outcomes = await sendAll(all)
@@ -178,7 +178,7 @@ final class BillingCenter: ObservableObject {
     enum Delivery: Equatable { case credited, sandbox, otherAccount, notDelivered }
 
     /// Отправить одну покупку; true — её можно закрывать (сервер её учёл или она тестовая).
-    private func deliver(_ result: VerificationResult<Transaction>) async -> Bool {
+    private func deliver(_ result: VerificationResult<StoreKit.Transaction>) async -> Bool {
         let outcome = await sendOne(result.jwsRepresentation)
         return outcome == .credited || outcome == .sandbox
     }
