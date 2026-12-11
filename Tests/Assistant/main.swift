@@ -240,6 +240,21 @@ let nothingSelected = AssistantContext(studioOpen: true, studioMode: .plan, item
 let sofaSelected = AssistantContext(studioOpen: true, studioMode: .plan, items: [AssistantItem(name: "Диван", width: 2, depth: 1, selected: true)])
 noDelete("удали это", nothingSelected)
 one("удали это", studio(.deleteSelected), sofaSelected)
+// «Удали/убери …» — только удаление: не рендер, не рулетка, не камера, не этаж, не копия, не отделка, не раздел приложения.
+for phrase in ["удали рендер", "удали видео", "убери рулетку", "убери вид сверху", "удали второй этаж", "удали копию", "убери обои",
+               "убери ламинат", "убери звук", "удали смету", "удали аккаунт", "удали объект", "убери вещи с дивана", "убери мусор у стены"] {
+    isAsk(phrase, open)
+}
+isAsk("убери рулетку")
+isAsk("удали это")
+isAsk("remove the render", englishOpen)
+// «Убраться» — прибраться, а не удалить; «удались» — получились.
+one("надо убраться в квартире", .task("Надо убраться в квартире"), closed)
+noDelete("обои удались", open)
+check(!cmds("обои удались", open).contains { if case .studio(.removeItem) = $0 { return true }; return false }, "«удались» is not a removal")
+one("убери ковер", studio(.removeItem(name: "ковер", room: nil)))
+one("ковер убери", studio(.removeItem(name: "ковер", room: nil)))
+one("удали стену 2", studio(.removeWall(room: nil, number: 2)))
 one("дублируй", studio(.duplicateSelected))
 one("скопируй", studio(.duplicateSelected))
 one("поверни на 90", studio(.rotateSelected(degrees: 90)))
@@ -367,7 +382,7 @@ noSpend("купил 20 мешков цемента")
 noSpend("купил 3 банки краски")
 noSpend("купил 2 тысячи кирпичей")
 noSpend("купили 15 листов гипсокартона")
-noSpend("купил 20 мешков по 500")
+noSpend("купил 2 мешка по 50 кг")
 noSpend("купил плитку")
 noSpend("bought 20 bags of cement", english)
 noSpend("бюджет на 3 комнаты")
@@ -390,6 +405,30 @@ check(!AssistantParser.spendWithoutAmount("купил ламинат, посчи
 isAsk("купил 20 мешков цемента")
 isAsk("купил 3 банки краски")
 isAsk("bought 20 bags of cement", english)
+
+// Количество на цену штуки — сколько заплатили.
+one("купил 20 мешков по 500", .spend(10_000, item: nil), closed)
+one("купил 20 мешков по 450 рублей", .spend(9000, item: nil), closed)
+// Трата — только то, что уже заплатили: «хочу потратить», «можно потратить?» — не запись.
+one("заплатил из бюджета 20 тысяч", .spend(20_000, item: nil), closed)
+one("купил бюджетную плитку за 20 тысяч", .spend(20_000, item: "Отделка"), closed)
+one("в 2024 году потратил 50 тысяч на плитку", .spend(50_000, item: "Отделка"), closed)
+one("потратил 5 косарей на клей", .spend(5000, item: "Отделка"), closed)
+one("бюджет на 3 комнаты 2 миллиона", .budget(2_000_000), closed)
+one("лимит бюджета 500 тысяч", .budget(500_000), closed)
+one("бюджет 5 лямов", .budget(5_000_000), closed)
+one("бюджет полмиллиона", .budget(500_000), closed)
+one("бюджет 2 миллиарда", .budget(2_000_000_000), closed)
+one("поставь бюджет 3 миллиона", .budget(3_000_000), closed)
+for phrase in ["сколько я потратил за 3 дня", "сколько потратили в 2024 году", "что я купил 5 декабря", "хочу потратить 50 тысяч на кухню",
+               "можно потратить 20 тысяч на плитку?", "надо потратить 20 тысяч", "мы вышли за бюджет на 200 тысяч", "увеличь бюджет на 100 тысяч",
+               "какой у меня бюджет на 2 этаж", "бюджет пол миллиона", "осталось 300 тысяч от бюджета", "убери из бюджета 5000",
+               "превысили бюджет на 50 тысяч", "бюджет на 2025 год"] {
+    isAsk(phrase)
+    noSpend(phrase)
+}
+isAsk("how much have I spent in 3 days", english)
+isAsk("I want to spend 5000 on tiles", english)
 
 check(plan("бюджет 500 тысяч").steps.first?.title == "Ставлю бюджет 500 000 ₽", "budget title")
 check(plan("потратил 20 тысяч на плитку").steps.first?.title == "Записываю трату 20 000 ₽ → «Отделка»", "spend title")

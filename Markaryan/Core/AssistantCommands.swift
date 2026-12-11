@@ -224,7 +224,7 @@ enum AssistantParser {
             return AssistantPlan(said: clean, steps: objects.map { AssistantStep(command: $0, title: AssistantTitles.title($0, en: en)) }, confidence: 0.9)
         }
         // «Купил 20 мешков цемента» — отчёт о покупке без суммы, а не расчёт на 20 м³: пусть переспросят, сколько заплатили.
-        if AssistantRules.spendWithoutMoney(all) { return single(.ask(clean), 0.3) }
+        if AssistantRules.spendWithoutMoney(all) || AssistantRules.aboutMoney(all) { return single(.ask(clean), 0.3) }
         if let topic = AssistantRules.help(all) { return single(.help(topic), 0.9) }
         if let special = AssistantRules.questionFeature(all) { return single(.openFeature(special), 0.85) }
         if AssistantRules.isQuestion(all) { return single(.ask(clean), 0.3) }
@@ -236,14 +236,14 @@ enum AssistantParser {
         var pending = ""
         for part in parts {
             let text = pending.isEmpty ? part : pending + " " + part
-            if let result = AssistantRules.segment(AssistantWords(AssistantText.tokens(text)), context, state) {
+            if let result = AssistantRules.checkedSegment(AssistantWords(AssistantText.tokens(text)), context, state) {
                 groups.append(AssistantGroup(text: text, before: state, result: result)); state = result.after; pending = ""
             } else if let last = groups.last, let repeated = AssistantRules.repeatInRoom(AssistantWords(AssistantText.tokens(part)), last, context) {
                 // «Положи паркет в гостиной и в кабинете» — тот же шаг для другой комнаты.
                 groups.append(repeated); state = repeated.result.after
             } else if let last = groups.last {
                 let merged = last.text + " и " + part
-                if let result = AssistantRules.segment(AssistantWords(AssistantText.tokens(merged)), context, last.before) {
+                if let result = AssistantRules.checkedSegment(AssistantWords(AssistantText.tokens(merged)), context, last.before) {
                     groups[groups.count - 1] = AssistantGroup(text: merged, before: last.before, result: result); state = result.after
                 }
             } else {
@@ -266,6 +266,57 @@ extension AssistantParser {
     /// «Купил 20 мешков цемента», «купил плитку» — трата без суммы: без сети не записываем, а просим назвать, сколько заплатили.
     static func spendWithoutAmount(_ text: String) -> Bool {
         AssistantRules.spendWithoutMoney(AssistantWords(AssistantText.tokens(AssistantText.normalize(text)).filter { $0 != "," }))
+    }
+}
+
+extension AssistantRules {
+    /// Глаголы удаления целыми словами: «удались», «убраться», «выкинул» — не просьба удалить.
+    static let deleteWords: Set<String> = ["удали", "удалить", "удалите", "удаляй", "удаляйте", "убери", "уберите", "убрать", "убирай", "убирайте",
+                                           "унеси", "унесите", "унести", "выкинь", "выкиньте", "выкини", "выкинуть", "выброси", "выбросите",
+                                           "выбросьте", "выбросить", "снеси", "снесите", "снести", "сломай", "сломайте", "сломать", "заложи",
+                                           "заложите", "заложить", "заделай", "заделайте", "заделать", "delete", "remove", "demolish", "erase"]
+    /// Перед тем, что убирают, нет предлога: «убери вещи с дивана», «мусор у стены» — диван и стена остаются.
+    static let deleteAround: Set<String> = ["с", "со", "у", "за", "под", "над", "около", "возле", "из", "от", "на", "в", "во", "к", "по", "между",
+                                            "from", "near", "under", "behind", "off", "on", "in", "at", "by", "beside", "next", "to", "between"]
+    /// Между предлогом и предметом: «с моего дивана», «from the sofa».
+    static let deleteDeterminers: Set<String> = ["the", "a", "an", "this", "that", "my", "our", "your", "его", "ее", "их", "этот", "эту", "это",
+                                                 "этого", "этой", "мой", "мою", "моего", "моей", "наш", "нашу", "нашего", "нашей", "твой",
+                                                 "твою", "твоего", "твоей", "той", "того"]
+
+    static func deletes(_ w: AssistantWords) -> Bool { w.t.contains { deleteWords.contains($0) || $0.hasPrefix("демонтир") } }
+
+    /// Часть фразы с глаголом удаления — только удаление: выбранного, предмета, стены или проёма. «Удали рендер», «убери
+    /// рулетку», «убери обои», «удали смету», «удали копию» — не рендер, не рулетка, не отделка и не копия: такое разберёт
+    /// помощник (без сети — переспросит). И наоборот: удаление без такого глагола («обои удались») — не удаление.
+    static func checkedSegment(_ w: AssistantWords, _ ctx: AssistantContext, _ state: AssistantState) -> AssistantSegment? {
+        guard let result = segment(w, ctx, state) else { return nil }
+        let deleting = deletes(w)
+        for command in result.commands {
+            let removal: Bool
+            switch command {
+            case .studio(.deleteSelected): removal = true
+            case .studio(.removeItem), .studio(.removeWall), .studio(.removeOpening):
+                guard !deleting || removalTargetFree(w, command) else { return nil }
+                removal = true
+            default: removal = false
+            }
+            if removal != deleting { return nil }
+        }
+        return result
+    }
+
+    /// То, что убирают, названо само, а не через предлог: «убери ковёр» — да; «убери вещи с дивана», «мусор у стены» — нет.
+    static func removalTargetFree(_ w: AssistantWords, _ command: AssistantCommand) -> Bool {
+        let t = w.t
+        let target: Int?
+        switch command {
+        case .studio(.removeItem): target = mentions(w).first { !isToward(w, $0) }?.start
+        case .studio(.removeWall): target = t.firstIndex { word in ["стен", "перегородк", "wall", "partition"].contains { word.hasPrefix($0) } }
+        default: return true
+        }
+        guard var k = target.map({ $0 - 1 }) else { return true }
+        while k >= 0, deleteDeterminers.contains(t[k]) { k -= 1 }
+        return k < 0 || !deleteAround.contains(t[k])
     }
 }
 
@@ -342,6 +393,7 @@ private enum AssistantText {
         "туалетe": "туалете", "сасуз": "санузел", "обьем": "объем", "обем": "объем", "кино-тур": "кинотур",
         "триде": "3d", "тридэ": "3d", "3д": "3d", "2д": "2d", "3-d": "3d", "дизаин": "дизайн", "дезайн": "дизайн",
         "колькулятор": "калькулятор", "прогуляйсь": "прогуляйся", "рулетко": "рулетка",
+        "убраться": "прибраться", "убираться": "прибираться", "уберусь": "приберусь", "уберемся": "приберемся",
     ]
 
     static func normalize(_ raw: String) -> String {
@@ -441,6 +493,8 @@ private enum AssistantText {
         "тысяча": 1000, "тысячи": 1000, "тысяч": 1000, "тысячу": 1000, "тыс": 1000, "тыщ": 1000, "тыщи": 1000, "тысячами": 1000,
         "thousand": 1000, "thousands": 1000, "миллион": 1_000_000, "миллиона": 1_000_000, "миллионов": 1_000_000, "млн": 1_000_000,
         "million": 1_000_000, "millions": 1_000_000, "лям": 1_000_000, "ляма": 1_000_000,
+        "лямов": 1_000_000, "лямы": 1_000_000, "тыщу": 1000, "косарь": 1000, "косаря": 1000, "косарей": 1000, "полмиллиона": 500_000,
+        "миллиард": 1_000_000_000, "миллиарда": 1_000_000_000, "миллиардов": 1_000_000_000, "млрд": 1_000_000_000, "billion": 1_000_000_000,
     ]
 
     static func isDigits(_ w: String) -> Bool { w.first?.isNumber == true && Double(w) != nil }
@@ -597,7 +651,8 @@ private enum AssistantRules {
         ("Доставка и техника", ["доставк", "техник", "кран", "экскаватор", "delivery", "crane", "excavator"]),
     ]
 
-    static let spendVerbs = ["потрат", "оплатил", "заплатил", "купил", "отдал", "отдали", "spent", "paid", "bought", "purchased"]
+    /// Только прошедшее: «потратил», «заплатили», «купила». «Хочу потратить», «надо купить» — не трата.
+    static let spendVerbs = ["потратил", "потрачен", "оплатил", "заплатил", "купил", "отдал", "spent", "paid", "bought", "purchased"]
 
     /// Слова сразу после суммы: «4500 на плитку», «20 тысяч за окна», «3500 сегодня». После количества — «20 мешков», «3 банки».
     static let afterMoney: Set<String> = [",", "на", "за", "в", "во", "у", "с", "со", "из", "от", "для", "под", "и", "а", "но", "уже", "всего",
@@ -610,6 +665,13 @@ private enum AssistantRules {
                              "паллет", "поддон", "комплект", "набор", "секци", "радиатор", "светильник", "розет", "выключател",
                              "bag", "cans", "roll", "sheet", "pack", "box", "bucket", "brick", "block", "board", "plank", "tile", "panel",
                              "tons", "tonne", "kg", "kilo", "bottle", "pallet", "piece", "per", "each", "apiece"]
+    /// После числа — дата, срок, этаж, комнаты: «в 2024 году», «за 3 дня», «5 декабря», «на 2 этаж», «на 3 комнаты» — не деньги.
+    static let notMoneyStems = ["год", "лет", "недел", "месяц", "минут", "секунд", "январ", "феврал", "апрел", "июн", "июл",
+                                "август", "сентябр", "октябр", "ноябр", "декабр", "этаж", "комнат", "спал", "квартир", "человек", "year",
+                                "day", "week", "month", "minute", "januar", "februar", "april", "june", "july", "august", "septemb", "octob",
+                                "novemb", "decemb", "floor", "storey", "room", "bedroom", "people", "person"]
+    static let notMoneyWords: Set<String> = ["день", "дня", "дней", "дню", "дни", "днях", "марта", "март", "мая", "май", "раз", "раза", "time",
+                                             "times", "march", "may", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
     /// «500 рублей за мешок», «за штуку», «за квадрат» — цена одной штуки, а не сколько заплатили.
     static let perUnit: Set<String> = ["штуку", "шт", "мешок", "банку", "рулон", "лист", "пачку", "упаковку", "ведро", "квадрат", "метр", "м",
                                        "м2", "м3", "кубометр", "тонну", "кг", "килограмм", "доску", "единицу", "каждый", "каждую", "каждое",
@@ -622,11 +684,14 @@ private enum AssistantRules {
         return AssistantText.quantities(t).filter { q in
             guard q.value > 0, q.unit == nil || q.unit == "rub" else { return false }
             if q.start > 0, ["по", "per", "each"].contains(t[q.start - 1]) { return false }
+            // «Пол миллиона», «пару тысяч» — сумма не названа точно: переспросит помощник.
+            if q.start > 0, ["пол", "пару", "пара", "несколько", "много", "half", "couple", "few", "several"].contains(t[q.start - 1]) { return false }
             guard let number = AssistantText.readNumber(t, q.start) else { return false }
             let next = number.next + (q.unit == "rub" ? 1 : 0)
             guard next < t.count else { return true }
             let word = t[next]
             if countStems.contains(where: { word.hasPrefix($0) }) { return false }
+            if notMoneyWords.contains(word) || notMoneyStems.contains(where: { word.hasPrefix($0) }) { return false }
             if word == "за" || word == "for", next + 1 < t.count, perUnit.contains(t[next + 1]) { return false }
             if q.unit == "rub" || afterMoney.contains(word) { return true }
             let spoken = t[q.start..<number.next].contains { AssistantText.multipliers[$0] != nil || $0 == "к" || $0 == "k" }
@@ -638,15 +703,68 @@ private enum AssistantRules {
 
     /// «Купил 20 мешков цемента», «купил плитку» — покупка без суммы и без другой команды («…посчитай, сколько ещё нужно» — расчёт).
     static func spendWithoutMoney(_ w: AssistantWords) -> Bool {
-        w.has(spendVerbs) && !w.has(["бюджет", "budget"]) && moneyAmounts(w).isEmpty && !w.has(openVerbs) && !w.has(calcVerbs) && !w.has(addVerbs)
+        w.has(spendVerbs) && !w.has(["бюджет", "budget"]) && spendAmount(w) == nil && !w.has(openVerbs) && !w.has(calcVerbs) && !w.has(addVerbs)
+    }
+
+    /// Вопрос о деньгах, а не запись: «сколько я потратил за 3 дня», «что я купил вчера», «какой у меня бюджет?».
+    static func moneyQuestion(_ w: AssistantWords, raw: String) -> Bool {
+        looksLikeQuestion(w, raw: raw) || w.t.first == "сколько" || w.t.starts(with: ["how", "much"]) || w.t.starts(with: ["how", "many"])
+    }
+
+    /// Сколько заплатили: «4500 на плитку», «20 тысяч за окна»; «20 мешков по 450» — 9 000. nil — суммы нет (переспросят).
+    static func spendAmount(_ w: AssistantWords) -> Double? {
+        if let first = moneyAmounts(w).first { return first.value }
+        let t = w.t
+        var count: Double?
+        var price: Double?
+        for q in AssistantText.quantities(t) where q.value > 0 {
+            guard let number = AssistantText.readNumber(t, q.start) else { continue }
+            let next = number.next < t.count ? t[number.next] : ""
+            if q.start > 0, ["по", "at"].contains(t[q.start - 1]) {
+                // «По 450», «по 450 рублей» — цена штуки; «по 50 кг», «по 3 метра» — не цена.
+                guard q.unit == nil || q.unit == "rub", !countStems.contains(where: { next.hasPrefix($0) }), price == nil else { return nil }
+                price = q.value
+            } else if q.unit == "pcs" || q.unit == nil && countStems.contains(where: { next.hasPrefix($0) }) {
+                guard count == nil else { return nil }
+                count = q.value
+            }
+        }
+        guard let count, let price else { return nil }
+        return count * price
+    }
+
+    static let budgetNouns: Set<String> = ["бюджет", "бюджета", "бюджете", "бюджету", "бюджетом", "budget"]
+    /// Перед словом «бюджет» — не новый бюджет: «из бюджета», «вышли за бюджет», «в рамках бюджета», «сверх бюджета».
+    static let budgetBefore: Set<String> = ["из", "от", "за", "сверх", "в", "во", "по", "вне", "без", "рамках", "пределах", "from", "over", "of",
+                                            "beyond", "within", "in", "under", "out", "above"]
+    /// Изменение или остаток, а не новый бюджет: «увеличь бюджет на 100 тысяч», «превысили бюджет», «осталось от бюджета».
+    static let budgetChanges = ["увелич", "уменьш", "добав", "прибав", "убав", "сократ", "урез", "подним", "подня", "сниз", "сниж", "вышл", "выход",
+                                "выйд", "превыс", "превыш", "перерасход", "остал", "остат", "increas", "decreas", "rais", "lower", "exceed",
+                                "overspen", "remain"]
+
+    /// «Бюджет 2 миллиона», «поставь бюджет 3 млн», «лимит бюджета 500 тысяч» — новый бюджет объекта (наибольшая сумма фразы).
+    /// Не бюджет: трата («заплатил из бюджета 20 тысяч»), «вышли за бюджет», «увеличь бюджет на…», «бюджетная плитка».
+    static func budgetValue(_ w: AssistantWords) -> Double? {
+        let t = w.t
+        guard let at = t.firstIndex(where: budgetNouns.contains), !w.has(spendVerbs) else { return nil }
+        if at > 0, budgetBefore.contains(t[at - 1]) { return nil }
+        if w.has(budgetChanges) || w.word(["over", "left", "cut", "плюс", "минус", "plus", "minus"]) { return nil }
+        return moneyAmounts(w).map(\.value).max()
+    }
+
+    /// О деньгах, но правилами не записать: «хочу потратить 50 тысяч», «увеличь бюджет на 100 тысяч», «бюджет пол миллиона».
+    /// Не калькулятор и не студия — разберёт помощник (без сети — переспросит).
+    static func aboutMoney(_ w: AssistantWords) -> Bool {
+        guard !AssistantText.quantities(w.t).isEmpty, !w.has(openVerbs), !w.has(calcVerbs), !w.has(addVerbs) else { return false }
+        return w.has(spendVerbs) || w.has(["потрат", "трат", "spend"]) || w.t.contains(where: budgetNouns.contains)
     }
 
     /// «Потратил 20 тысяч на плитку и 5 тысяч на клей» — по трате на каждую часть, где есть своя сумма.
     static func objects(_ raw: String, _ w: AssistantWords, normalized: String) -> [AssistantCommand]? {
-        if w.has(spendVerbs), !w.has(["бюджет", "budget"]) {
+        if w.has(spendVerbs), !w.has(["бюджет", "budget"]), !moneyQuestion(w, raw: raw) {
             let parts = AssistantText.split(normalized).map { AssistantWords(AssistantText.tokens($0)) }
-            if parts.count > 1, parts.allSatisfy({ !moneyAmounts($0).isEmpty }) {
-                return parts.compactMap { part in moneyAmounts(part).first.map { .spend($0.value, item: spendItem(part) ?? spendItem(w)) } }
+            if parts.count > 1, parts.allSatisfy({ spendAmount($0) != nil }) {
+                return parts.compactMap { part in spendAmount(part).map { .spend($0, item: spendItem(part) ?? spendItem(w)) } }
             }
         }
         return object(raw, w).map { [$0] }
@@ -693,10 +811,11 @@ private enum AssistantRules {
 
     static func object(_ raw: String, _ w: AssistantWords) -> AssistantCommand? {
         if let kind = objectKind(w) { return kind }
-        let numbers = moneyAmounts(w)
-        if w.has(["бюджет", "budget"]), !w.has(["потрат", "spent"]), let q = numbers.first { return .budget(q.value) }
-        if w.has(spendVerbs), let q = numbers.first {
-            return .spend(q.value, item: spendItem(w))
+        // Вопрос о деньгах («сколько я потратил за 3 дня», «какой у меня бюджет?») — не запись.
+        let question = moneyQuestion(w, raw: raw)
+        if !question, let value = budgetValue(w) { return .budget(value) }
+        if !question, w.has(spendVerbs), let value = spendAmount(w) {
+            return .spend(value, item: spendItem(w))
         }
         if w.t.starts(with: ["не", "забыть"]) || w.t.starts(with: ["не", "забудь"]), w.t.count >= 3 {
             return .task(rest(raw, skipping: [], keepTrigger: true))
@@ -1435,11 +1554,13 @@ private enum AssistantRules {
     /// «Удали задачу про клей», «убери уведомления» или закрытая студия — не сюда: фразу разберёт помощник.
     static func deletesSelection(_ w: AssistantWords, _ ctx: AssistantContext) -> Bool {
         guard ctx.studioOpen, ctx.items.isEmpty || ctx.items.contains(where: { $0.selected }) else { return false }
-        let verbs: Set<String> = ["удали", "удалить", "удалите", "убери", "уберите", "убрать", "delete", "remove"]
-        let pointers: Set<String> = ["это", "этот", "эту", "эта", "его", "ее", "выбранное", "выбранный", "выбранную", "выбранная", "выделенное",
-                                     "выделенный", "выделенную", "предмет", "объект", "вещь", "отсюда", "тут", "здесь", "вот", "пожалуйста",
-                                     "сейчас", "нафиг", "совсем", "насовсем", "вообще", "уже", "this", "it", "that", "selected", "selection", "the",
-                                     "item", "object", "thing", "please", "here", "now"]
+        let verbs: Set<String> = ["удали", "удалить", "удалите", "удаляй", "убери", "уберите", "убрать", "убирай", "delete", "remove"]
+        // «Объект» здесь — стройка человека, а не предмет: «удали объект» сюда не относится.
+        let pointers: Set<String> = ["это", "этот", "эту", "эта", "этого", "его", "ее", "их", "тот", "ту", "то", "выбранное", "выбранный",
+                                     "выбранную", "выбранная", "выделенное", "выделенный", "выделенную", "выделенная", "предмет", "штуку",
+                                     "вещь", "отсюда", "тут", "здесь", "вот", "пожалуйста", "сейчас", "нафиг", "нафик", "совсем", "насовсем",
+                                     "вообще", "уже", "тоже", "еще", "this", "it", "that", "selected", "selection", "the", "item", "thing", "one",
+                                     "please", "here", "now", "too"]
         return w.t.contains(where: verbs.contains) && w.t.allSatisfy { verbs.contains($0) || pointers.contains($0) }
     }
 
