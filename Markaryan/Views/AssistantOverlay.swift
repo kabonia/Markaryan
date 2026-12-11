@@ -443,7 +443,7 @@ struct AssistantPanel: View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.sheet, bottomLeadingRadius: 0, bottomTrailingRadius: 0,
                                            topTrailingRadius: Theme.Radius.sheet, style: .continuous)
         return shape
-            .fill(LinearGradient(colors: [Color.white, Theme.assistantTint], startPoint: .top, endPoint: .bottom))
+            .fill(LinearGradient(colors: [Theme.panel, Theme.assistantTint], startPoint: .top, endPoint: .bottom))
             .overlay(shape.fill(RadialGradient(colors: [OrbPalette.violet.opacity(0.10), .clear], center: .top, startRadius: 10, endRadius: 320)))
             .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1))
             .shadow(color: OrbPalette.indigo.opacity(0.18), radius: 28, x: 0, y: -6)
@@ -553,7 +553,7 @@ struct AssistantPanel: View {
                 .font(.subheadline.weight(.bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .foregroundStyle(filled ? Color.white : Theme.inkSecondary)
+                .foregroundStyle(filled ? Theme.onAccent : Theme.inkSecondary)
                 .padding(.horizontal, 16)
                 .frame(height: 44)
                 .background {
@@ -718,7 +718,7 @@ private struct PanelComposer: View {
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.body.weight(.heavy))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Theme.onAccent)
                     .frame(width: 46, height: 46)
                     .background(Circle().fill(LinearGradient(colors: [OrbPalette.indigo, OrbPalette.violet], startPoint: .topLeading, endPoint: .bottomTrailing)))
                     .opacity(blank ? 0.4 : 1)
