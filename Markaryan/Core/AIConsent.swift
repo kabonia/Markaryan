@@ -15,7 +15,9 @@ import Combine
 // поверх всего, даже листов и панели помощника) и строка перед запросом с содержимым:
 //     guard await AIConsent.require(forPath: path, body: body) else { throw AIConsentDeclined() }
 // «Не сейчас» помнится `quietAfterDecline` секунд: остальные запросы того же действия (перевод запроса → рендер,
-// кадры прогулки, досылка скана) не открывают окно снова, а сразу получают отказ.
+// кадры прогулки, досылка скана) не открывают окно снова, а сразу получают отказ. Окно не удалось показать
+// (приложение в фоне, Siri поверх него) — `unshown`: запросы получают отказ, но человек не отказывался, и следующий
+// запрос спросит сразу, без этой паузы.
 
 /// Что уходит нейросети: от этого зависят слова в окне.
 enum AIConsentKind: String, Codable, CaseIterable, Sendable {
@@ -72,7 +74,8 @@ final class AIConsent {
     private(set) var asking: AIConsentKind?
     /// Номер окна: растёт с каждым показом. Ответ старого окна (сторож, закрытие) не трогает новое.
     private(set) var prompt = 0
-    /// Показать окно номер `prompt`; ответ — `answer(_:prompt:)`, в любом случае (кнопка, закрыли, не удалось показать).
+    /// Показать окно номер `prompt`; ответ — в любом случае: `answer(_:prompt:)` (кнопка) или `unshown(prompt:)`
+    /// (не удалось показать, система убрала окно без ответа).
     /// Ставит `.aiConsentSheet()`; nil — спросить некому, запрос с содержимым не уходит.
     var present: ((AIConsentKind) -> Void)?
     /// Убрать окно: ответ получен (кнопка или согласие в настройках).
@@ -116,8 +119,8 @@ final class AIConsent {
         }
     }
 
-    /// Ответ из окна: «Разрешить» — true (сохраняется всегда, даже из устаревшего окна), «Не сейчас» или окно
-    /// убрали без ответа — false. `prompt` — номер окна: отказ старого окна новое не закрывает.
+    /// Ответ из окна: «Разрешить» — true (сохраняется всегда, даже из устаревшего окна), «Не сейчас» — false.
+    /// `prompt` — номер окна: отказ старого окна новое не закрывает.
     func answer(_ granted: Bool, prompt id: Int? = nil) {
         if granted {
             grant()
@@ -127,10 +130,17 @@ final class AIConsent {
         finish(false)
     }
 
-    /// Отпустить все запросы, что ждут, и убрать окно.
-    private func finish(_ granted: Bool) {
+    /// Окно номер `id` не показалось или его убрала система без ответа (нет сцены, Siri поверх приложения,
+    /// закрылась сцена): ждущие запросы получают отказ, но это не «Не сейчас» — паузы `quietAfterDecline` нет.
+    func unshown(prompt id: Int) {
+        guard id == prompt else { return }
+        finish(false, declined: false)
+    }
+
+    /// Отпустить все запросы, что ждут, и убрать окно. `declined` — человек сам нажал «Не сейчас».
+    private func finish(_ granted: Bool, declined: Bool = true) {
         guard asking != nil || !waiters.isEmpty else { return }
-        declinedAt = granted ? nil : now()
+        if granted { declinedAt = nil } else if declined { declinedAt = now() }
         asking = nil
         changed()
         let waiting = waiters

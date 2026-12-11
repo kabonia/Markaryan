@@ -137,10 +137,31 @@ await MainActor.run {
     consent.revoke()
 }
 
-// Окно показать не удалось (нет сцены): презентер отвечает «Не сейчас» сразу, изнутри present.
-await MainActor.run { consent.present = { _ in consent.answer(false, prompt: consent.prompt) } }
+// Окно показать не удалось (нет сцены, Siri поверх приложения): презентер сразу, изнутри present, отвечает
+// `unshown` — запрос не уходит, но это не «Не сейчас»: следующий запрос спрашивает сразу, без паузы.
+var unshownCalls = 0
+await MainActor.run { consent.present = { _ in unshownCalls += 1; consent.unshown(prompt: consent.prompt) } }
 check(!(await consent.require(.photo)), "sheet could not be shown → request blocked at once")
-await MainActor.run { check(consent.asking == nil && !consent.isGranted, "nothing left waiting after a synchronous decline") }
+await MainActor.run { check(consent.asking == nil && !consent.isGranted, "nothing left waiting after the sheet could not be shown") }
+check(!(await consent.require(.text)), "next request is blocked too while the sheet cannot be shown")
+check(unshownCalls == 2, "…but it tried to show the sheet again: no quiet time after unshown (\(unshownCalls))")
+await MainActor.run {
+    consent.unshown(prompt: consent.prompt - 1)
+    check(consent.asking == nil, "a stale unshown is ignored")
+    consent.present = { shown.append($0) }
+}
+let afterUnshown = Task { await consent.require(.photo) }
+check(await waitForPrompt() == .photo, "sheet shown right away once the app can show it")
+await MainActor.run {
+    consent.unshown(prompt: consent.prompt - 1)
+    check(consent.asking == .photo, "unshown of an older window does not touch the new one")
+    consent.answer(false, prompt: consent.prompt)
+}
+check(!(await afterUnshown.value), "not now from the shown sheet")
+let shownBefore = shown.count
+check(!(await consent.require(.photo)), "a real not now still starts the quiet time")
+await MainActor.run { check(shown.count == shownBefore, "no window within the quiet time after a real not now") }
+clock = clock.addingTimeInterval(AIConsent.quietAfterDecline + 1)
 
 // Старая версия текста — спросить снова.
 let old = try! JSONEncoder().encode(AIConsentRecord(version: AIConsent.version - 1, granted: true, at: clock))

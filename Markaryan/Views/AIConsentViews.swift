@@ -30,11 +30,33 @@ extension View {
 
     private static func show(_ kind: AIConsentKind) {
         let id = AIConsent.shared.prompt
-        // Приложение не на экране (фон, Siri без открытия приложения) — спросить негде: запрос не уходит.
-        guard let scene = activeScene() else {
-            AIConsent.shared.answer(false, prompt: id)
+        if let scene = scene(.foregroundActive) {
+            open(kind, prompt: id, in: scene)
             return
         }
+        // Приложение не на экране (фон, Siri без открытия приложения) — спросить негде: запрос не уходит, но человек
+        // не отказывался — без паузы после «Не сейчас».
+        guard scene(.foregroundInactive) != nil else {
+            AIConsent.shared.unshown(prompt: id)
+            return
+        }
+        // На экране, но не в фокусе: Siri поверх приложения (окно оказалось бы под ней, а запрос Siri ждёт ответа),
+        // Пункт управления, системный запрос. Подождать, пока приложение снова станет активным, недолго: Siri
+        // получит отказ и сама откроет приложение, где окно видно.
+        Task {
+            for _ in 0..<8 {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard AIConsent.shared.asking != nil, AIConsent.shared.prompt == id else { return }
+                if let scene = scene(.foregroundActive) {
+                    open(kind, prompt: id, in: scene)
+                    return
+                }
+            }
+            AIConsent.shared.unshown(prompt: id)
+        }
+    }
+
+    private static func open(_ kind: AIConsentKind, prompt id: Int, in scene: UIWindowScene) {
         let root = AIConsentRootController(kind: kind, prompt: id)
         let window = UIWindow(windowScene: scene)
         window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 100)
@@ -49,7 +71,7 @@ extension View {
         Task {
             try? await Task.sleep(for: .seconds(5))
             if root.presentedViewController == nil, AIConsent.shared.asking != nil, AIConsent.shared.prompt == id {
-                AIConsent.shared.answer(false, prompt: id)
+                AIConsent.shared.unshown(prompt: id)
             }
         }
     }
@@ -72,9 +94,8 @@ extension View {
         }
     }
 
-    private static func activeScene() -> UIWindowScene? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first { $0.activationState == .foregroundInactive }
+    private static func scene(_ state: UIScene.ActivationState) -> UIWindowScene? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == state }
     }
 
     /// POST /v1/consent: подтверждение для сервера. Старый сервер (404), нет сети — молча и без повторов.
@@ -126,14 +147,15 @@ private final class AIConsentRootController: UIViewController {
     }
 }
 
-/// Лист согласия. Убрали без ответа (закрылась сцена и т. п.) — «Не сейчас», чтобы запросы не висели.
+/// Лист согласия. Убрала система без ответа (закрылась сцена и т. п.) — запросы получают отказ, чтобы не висели,
+/// но без паузы после «Не сейчас»: человек не отказывался.
 private final class AIConsentHost: UIHostingController<AnyView> {
     var prompt = 0
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         // После ответа кнопкой запросы уже отпущены — тогда это ничего не меняет.
-        if presentingViewController == nil { AIConsent.shared.answer(false, prompt: prompt) }
+        if presentingViewController == nil { AIConsent.shared.unshown(prompt: prompt) }
     }
 }
 
@@ -161,7 +183,7 @@ struct AIConsentSheet: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .panelCard()
-                InfoNote(text: "Согласие можно отозвать: Профиль → Голосовой помощник → Конфиденциальность. Без согласия не работают чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и 3D‑обмер дома, а голосовой помощник понимает только простые команды. Калькуляторы, обычные сметы с рыночными ценами и проекты работают как обычно.")
+                InfoNote(text: "Согласие даётся один раз и действует для всех функций с ИИ — для фото, планов, документов, текста и голоса, — пока вы его не отзовёте: Профиль → Голосовой помощник → Конфиденциальность. Без согласия не работают чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и 3D‑обмер дома, а голосовой помощник понимает только простые команды. Калькуляторы, обычные сметы с рыночными ценами и проекты работают как обычно.")
                 Button { withAnimation(.snappy) { details.toggle() } } label: {
                     SecondaryActionLabel(title: details ? "Скрыть подробности" : "Подробнее", icon: details ? "chevron.up" : "list.bullet.rectangle")
                 }
@@ -202,7 +224,7 @@ struct AIConsentDetails: View {
         VStack(alignment: .leading, spacing: 12) {
             row("Что передаётся", "Фото помещений и дома, кадры сканов, планы, документы (сметы, договоры, акты), текст вопросов и голосовых команд с последними репликами разговора, название и данные объекта или сметы, город и адрес объекта, если вы его указали. От голосового помощника — ещё описание открытого экрана и то, что он о вас запомнил: имя, обращение, тип объекта, вкусы.")
             row("Зачем", "Чтобы распознать, посчитать и нарисовать то, что вы просите: смету по документам, дизайн и рендер, ответ помощника.")
-            row("Кому", "Через наш сервер — OpenRouter (США), а через него модели Anthropic, Google, OpenAI (США), DeepSeek, Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream; поиск цен в интернете — Exa (США). Ответы в чате помощника может готовить наш ИИ‑агент на модели DeepSeek (Китай). А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART) в России. Ответы голосового помощника озвучивают ElevenLabs и Microsoft (через OpenRouter) или Яндекс SpeechKit.")
+            row("Кому", "Через наш сервер — OpenRouter (США), а через него модели Anthropic, Google, OpenAI (США), DeepSeek, Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream; поиск цен в интернете — Exa (США). Ответы в чате помощника и часть разбора документов для сметы может готовить наш ИИ‑агент на модели DeepSeek (Китай). А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART) в России. Ответы голосового помощника озвучивают ElevenLabs и Microsoft (через OpenRouter) или Яндекс SpeechKit.")
             row("Без согласия", "Рыночные цены для обычной сметы ИИ ищет и без согласия: он получает только названия и количество работ и материалов и город — без фото и документов.")
             row("Как отозвать", "Профиль → Голосовой помощник → Конфиденциальность → «Отозвать согласие».")
             if let url = BillingView.privacyURL {

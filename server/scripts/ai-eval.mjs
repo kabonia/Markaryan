@@ -5,6 +5,11 @@
 //   node --env-file=.env scripts/ai-eval.mjs --suite design --models or:anthropic/claude-opus-5.5,or:anthropic/claude-sonnet-5.5 --runs 3
 //   node --env-file=.env scripts/ai-eval.mjs --suite count  --models or:anthropic/claude-opus-5.5,or:google/gemini-4-hydrogen --images ./eval-photos/count
 //   node --env-file=.env scripts/ai-eval.mjs --suite prices --models or:anthropic/claude-haiku-5.5 --batch 5 --reasoning low --engine native
+//     (так ищет сервер сейчас: плагин web / «:online» — OpenRouter объявил его устаревшим. Новый способ — инструмент
+//      openrouter:web_search, модель сама ищет по каждой позиции: добавьте --tool, движок --engine auto|native|exa|parallel,
+//      режим --mode (Exa: fast|auto|deep; Parallel: basic|advanced), --results N на поиск, --total N на запрос:
+//      node --env-file=.env scripts/ai-eval.mjs --suite prices --models or:deepseek/deepseek-v4.1-flash-1017 --batch 8 --results 10 --strict --reasoning low --tool --engine parallel --runs 3;
+//      как смета по документам сейчас — те же флаги без --tool и без --engine)
 //   node --env-file=.env scripts/ai-eval.mjs --suite render --models or:black-forest-labs/flux-3-1-image,or:google/gemini-3-pro-image --images ./eval-photos/rooms --save ./eval-renders
 //     (рендер: цена, время, ошибки — в т.ч. «нет провайдера» при OPENROUTER_DATA_COLLECTION=deny; кадры — в --save,
 //      брак геометрии по правилам приложения: python3 -I tools/render-verify/verify.py <--images> <--save>.
@@ -109,20 +114,22 @@ export function scoreCount(result, truth) {
   return { score: Math.max(0, 1 - error), got, truth };
 }
 
-/** Цены: typical внутри эталонной вилки (±15%) и есть ссылка. */
-export function scorePrices(result, refs) {
+/** Цены: typical внутри эталонной вилки (±15%), есть ссылка и ссылка на страницу города (по `local` — части адреса). */
+export function scorePrices(result, refs, local = []) {
   const rows = Array.isArray(result?.items) ? result.items : [];
-  let ok = 0, sourced = 0;
+  let ok = 0, sourced = 0, city = 0;
   const off = [];
   refs.forEach((ref, i) => {
     const row = rows[i] || {};
     const typical = Number(row.typical);
-    const hasUrl = (row.sources || []).some((s) => /^https?:\/\//.test(String(s?.url || '')));
+    const urls = (row.sources || []).map((s) => String(s?.url || '')).filter((u) => /^https?:\/\//.test(u));
+    const hasUrl = urls.length > 0;
     if (hasUrl) sourced += 1;
+    if (urls.some((u) => local.some((hint) => u.toLowerCase().includes(hint)))) city += 1;
     if (typical >= ref.low * 0.85 && typical <= ref.high * 1.15) ok += 1;
     else off.push(`${ref.name}: ${Number.isFinite(typical) ? typical : '—'} при ${ref.low}–${ref.high}`);
   });
-  return { score: refs.length ? ok / refs.length : 0, inRange: `${ok}/${refs.length}`, withLinks: `${sourced}/${refs.length}`, off };
+  return { score: refs.length ? ok / refs.length : 0, inRange: `${ok}/${refs.length}`, withLinks: `${sourced}/${refs.length}`, cityLinks: `${city}/${refs.length}`, off };
 }
 
 // ---------- вызовы моделей ----------
@@ -149,12 +156,24 @@ async function callJSON(spec, { system, messages, schema, name, maxTokens, effor
 async function callPrices(spec, { city, items }) {
   if (!spec.startsWith('or:')) throw new Error('цены с веб-поиском — только через OpenRouter');
   const started = Date.now();
-  const system = readFix('prices-system.txt').replace('{city}', city);
+  // --strict — как смета по документам (estimate.js, opts.strict): не меньше двух источников, typical — медиана города.
+  const system = readFix('prices-system.txt').replace('{city}', city)
+    + (opt.strict ? '\nМинимум 2 независимых источников на позицию; typical — медиана реальных предложений города, а не минимальная цена.' : '');
   const list = items.map((it, i) => `${i + 1}. [${it.kind === 'work' ? 'работа' : 'материал'}] ${it.name} (ед.: ${it.unit}), количество ${it.quantity}`).join('\n');
-  const web = { id: 'web', max_results: Number(opt.results || 5) };
-  if (opt.engine && opt.engine !== 'native') web.engine = opt.engine;
-  const payload = { model: `${spec.slice(3)}:online`, messages: [{ role: 'system', content: system }, { role: 'user', content: list }],
-    max_tokens: Number(opt.maxTokens || 10000), plugins: [web], usage: { include: true } };
+  const payload = { messages: [{ role: 'system', content: system }, { role: 'user', content: list }], max_tokens: Number(opt.maxTokens || 10000), usage: { include: true } };
+  if (opt.tool) {
+    // Инструмент openrouter:web_search: модель сама решает, сколько раз искать (обычно — по позиции); цена поиска — по движку.
+    const parameters = { max_results: Number(opt.results || 5) };
+    if (opt.engine && opt.engine !== 'auto') parameters.engine = opt.engine;
+    if (typeof opt.mode === 'string') parameters.mode = opt.mode;
+    if (opt.total) parameters.max_total_results = Number(opt.total);
+    if (typeof opt.context === 'string') parameters.search_context_size = opt.context;
+    Object.assign(payload, { model: spec.slice(3), tools: [{ type: 'openrouter:web_search', parameters }] });
+  } else {
+    const web = { id: 'web', max_results: Number(opt.results || 5) };
+    if (opt.engine && opt.engine !== 'native') web.engine = opt.engine;
+    Object.assign(payload, { model: `${spec.slice(3)}:online`, plugins: [web] });
+  }
   if (opt.reasoning) payload.reasoning = { effort: opt.reasoning, exclude: true };
   const base = (process.env.OPENROUTER_BASE || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
   const response = await fetch(`${base}/chat/completions`, { method: 'POST', headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(280_000) });
@@ -164,7 +183,8 @@ async function callPrices(spec, { city, items }) {
   const { parseLooseJSON } = await import('../src/util.js');
   let result = null;
   try { result = parseLooseJSON(choice?.message?.content || ''); } catch { /* не JSON */ }
-  return { result, usd: Number(body.usage?.cost) || 0, seconds: (Date.now() - started) / 1000, finish: choice?.finish_reason, promptTokens: body.usage?.prompt_tokens };
+  return { result, usd: Number(body.usage?.cost) || 0, seconds: (Date.now() - started) / 1000, finish: choice?.finish_reason, promptTokens: body.usage?.prompt_tokens,
+    searches: body.usage?.server_tool_use_details?.web_search_requests ?? null };
 }
 
 // ---------- наборы ----------
@@ -203,7 +223,7 @@ const suites = {
     for (let i = 0; i < fx.items.length; i += size) {
       const items = fx.items.slice(i, i + size);
       const call = await callPrices(spec, { city: fx.city, items });
-      out.push({ ...call, batch: `${i + 1}–${i + items.length}`, grade: scorePrices(call.result, items) });
+      out.push({ ...call, batch: `${i + 1}–${i + items.length}`, grade: { ...scorePrices(call.result, items, fx.local || []), searches: call.searches } });
     }
     return out;
   },
@@ -265,6 +285,8 @@ function selftest() {
   const refs = JSON.parse(readFix('prices-krasnodar.json')).items.slice(0, 2);
   const prices = scorePrices({ items: [{ typical: refs[0].low, sources: [{ url: 'https://x.ru' }] }, { typical: refs[1].high * 2, sources: [] }] }, refs);
   expect('цены: 1 из 2 в вилке, 1 со ссылкой', prices.inRange === '1/2' && prices.withLinks === '1/2');
+  const city = scorePrices({ items: [{ typical: refs[0].low, sources: [{ url: 'https://krasnodar.example.ru/p/1' }] }, { typical: refs[1].low, sources: [{ url: 'https://shop.example.ru/' }] }] }, refs, ['krasnodar']);
+  expect('цены: ссылка на страницу города — 1 из 2', city.cityLinks === '1/2');
   let failed = 0;
   for (const [name, ok] of checks) { console.log(`${ok ? 'ок  ' : 'FAIL'} ${name}`); if (!ok) failed += 1; }
   if (failed) { console.log(badProblems); process.exit(1); }
