@@ -220,13 +220,14 @@ function next() {
     const files = meta.formats.every((f) => fs.existsSync(path.join(out, FORMATS[f].file)));
     if (code === 0 && result && files) {
       const done = update(id, { status: 'ready', progress: 1, message: 'Файл готов', result, readyAt: new Date().toISOString(), seconds });
-      try { onDone?.(done); } catch { /* учёт не ломает выдачу */ }
+      try { onDone?.(done, true); } catch { /* учёт не ломает выдачу */ }
       console.log(`[cad] ${id} готов за ${seconds} с (CPU ${result.cpuSeconds} с): ${meta.formats.join('+')}`);
     } else {
       const reason = failure || (signal === 'SIGXCPU' || code === 152 ? 'превышен лимит процессорного времени' : code === 137 || signal === 'SIGKILL' ? 'не хватило памяти сервера' : 'ошибка обработки');
       const failed = update(id, { status: 'failed', progress: null, message: `Не удалось собрать файл: ${reason}. Кредиты возвращены.`, finishedAt: new Date().toISOString(), seconds });
       if (failed && !failed.refunded) {
         try { onFailure?.(failed); } catch (error) { console.warn(`[cad] ${id}: возврат не прошёл: ${error.message}`); }
+        try { onDone?.(failed, false); } catch { /* учёт не ломает выдачу */ }
         update(id, { refunded: true });
       }
       console.warn(`[cad] ${id}: код ${code} ${signal || ''}, ${reason}\n${tail.split('\n').slice(-8).join('\n')}`);
@@ -246,6 +247,11 @@ export async function idle() {
 // MARK: маршруты /v1/ai/cad/… — index.js подключает их одной строкой и передаёт свои помощники оплаты.
 
 export const BILLING_KIND = 'cadExport';
+/** Строка себестоимости в costs.log на каждую задачу (формат «Финдира»: kind, cpuSec, peakMb, ok); ядро‑секунда ≈ 0,0005 ₽. */
+function costLine(meta, ok) {
+  record({ kind: 'freecadExport', ok, cpuSec: meta.result?.cpuSeconds ?? meta.seconds ?? null, peakMb: meta.result?.peakMemoryMB ?? null,
+    credits: ok ? meta.credits || 0 : 0, usd: 0, calls: 0, seconds: meta.seconds, ref: meta.id });
+}
 /** Цена в кредитах: billing.PRICES.cadExport (ставит «Анализ» по расчёту «Финдира»); до этого — 0 (бесплатно). */
 export const priceFor = (summary) => billing.price(BILLING_KIND, { rooms: summary?.rooms || 0, levels: summary?.levels || 1 });
 
@@ -253,7 +259,7 @@ export const priceFor = (summary) => billing.price(BILLING_KIND, { rooms: summar
 export function start({ refund }) {
   setHooks({
     refund: (meta) => refund('cad', meta.installId, '', meta.credits || 0, 0, BILLING_KIND, { op: meta.op, ref: meta.id }),
-    done: (meta) => record({ kind: BILLING_KIND, usd: 0, calls: 0, credits: meta.credits || 0, ok: true, seconds: meta.seconds, cpuSeconds: meta.result?.cpuSeconds }),
+    done: (meta, ok) => costLine(meta, ok),
   });
   resume();
   setInterval(() => cleanup(), 6 * 3600_000).unref();
