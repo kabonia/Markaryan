@@ -213882,7 +213882,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Outline points in walking order, metres: “x y; x y; …”"
+            "value": "Outline points in walking order, meters: “x y; x y; …”"
           }
         },
         "es": {
@@ -214608,6 +214608,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "R = (跨度²/4 + 矢高²) / (2 × 矢高)；弧长 = R × 4·atan(2 × 矢高 / 跨度)；面积 = 弧长 × 长度。条数 = 长度 × 余量 / 板材有效宽度，向上取整；每张板材裁出整数条弧长板条"
+          }
+        }
+      }
+    },
+    "Точки контура по порядку обхода, футы: «x y; x y; …»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline points in walking order, feet: “x y; x y; …”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puntos del contorno en orden de recorrido, pies: «x y; x y; …»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按顺序输入轮廓点，单位英尺：“x y; x y; …”"
+          }
+        }
+      }
+    },
+    "Калькулятор считает в м²: площадь подставится в квадратных метрах.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The calculator works in m², so the area will be entered in square meters."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La calculadora trabaja en m²: el área se introducirá en metros cuadrados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算器以平方米计算：面积将以平方米填入。"
           }
         }
       }

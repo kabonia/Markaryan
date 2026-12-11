@@ -35,13 +35,30 @@ struct SurfaceShapeSheet: View {
 
     init(onUse: @escaping (String) -> Void) { self.onUse = onUse }
 
+    // Ввод в метрах или футах — как выбрано в профиле (Units.imperial); расчёт всегда в метрах.
+    private let imperial = Units.imperial
+    private static let foot = 0.3048
+    private func isLength(_ param: SurfaceParam) -> Bool { param.unit == "м" }
+    private func unitLabel(_ param: SurfaceParam) -> String { isLength(param) && imperial ? "ft" : param.unit.tr }
+    /// Начальное значение поля в единицах человека: в футах — пересчёт метров с одним знаком.
+    private func initialText(_ param: SurfaceParam) -> String {
+        guard imperial, isLength(param), let meters = CalculationEngine.parse(param.initial) else { return param.initial }
+        return CalculationEngine.format((meters / Self.foot * 10).rounded() / 10)
+    }
+    /// Число из поля в метрах (или как есть — для градусов и штук).
+    private func number(_ param: SurfaceParam) -> Double? {
+        guard let value = CalculationEngine.parse(texts[param.id] ?? initialText(param)) else { return nil }
+        return isLength(param) && imperial ? value * Self.foot : value
+    }
+    /// Точки контура в метрах.
+    private var pointsInMeters: [(x: Double, y: Double)]? {
+        SurfaceGeometry.parsePoints(pointsText).map { pts in imperial ? pts.map { ($0.x * Self.foot, $0.y * Self.foot) } : pts }
+    }
+
     private var measure: Result<SurfaceMeasure, Error> {
-        var numbers: [String: Double] = [:]
-        for param in kind.params {
-            if let value = CalculationEngine.parse(texts[param.id] ?? param.initial) { numbers[param.id] = value }
-        }
-        let points = kind == .polygon ? (SurfaceGeometry.parsePoints(pointsText) ?? []) : []
-        if kind == .polygon && SurfaceGeometry.parsePoints(pointsText) == nil {
+        let numbers = currentNumbers
+        let points = kind == .polygon ? (pointsInMeters ?? []) : []
+        if kind == .polygon && pointsInMeters == nil {
             return .failure(SurfaceShapeError(message: "Не разобрать точки: пишите пары «x y» через точку с запятой."))
         }
         return Result { try SurfaceGeometry.measure(kind, numbers, points: points) }
@@ -60,15 +77,16 @@ struct SurfaceShapeSheet: View {
                     ParamCard(kind.title, icon: kind.icon, palette: .teal) {
                         Text(kind.summary.tr).font(.caption).foregroundStyle(Theme.muted)
                         SurfaceProfilePreview(kind: kind, measure: try? measure.get(), values: currentNumbers,
-                                              points: kind == .polygon ? (SurfaceGeometry.parsePoints(pointsText) ?? []) : [])
+                                              points: kind == .polygon ? (pointsInMeters ?? []) : [])
                             .frame(height: 120).frame(maxWidth: .infinity)
                         if kind == .polygon {
-                            Text("Точки контура по порядку обхода, метры: «x y; x y; …»").font(.caption).foregroundStyle(Theme.muted)
+                            Text(imperial ? "Точки контура по порядку обхода, футы: «x y; x y; …»" : "Точки контура по порядку обхода, метры: «x y; x y; …»")
+                                .font(.caption).foregroundStyle(Theme.muted)
                             TextField("0 0; 6 0; 6 4", text: $pointsText, axis: .vertical).lineLimit(2...6)
                                 .font(.body.monospacedDigit()).padding(12).fieldSurface(14).focused($focused, equals: "points")
                         } else {
                             ForEach(kind.params) { param in
-                                NumberInputField(title: "\(param.title.tr), \(param.unit.tr)", text: textBinding(param), id: param.id, focused: $focused)
+                                NumberInputField(title: "\(param.title.tr), \(unitLabel(param))", text: textBinding(param), id: param.id, focused: $focused)
                             }
                         }
                     }
@@ -89,15 +107,18 @@ struct SurfaceShapeSheet: View {
             Label(error.localizedDescription.tr, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger)
         case .success(let m):
             ParamCard("Результат", icon: "equal", palette: .green) {
-                row("Площадь поверхности (развёртка)", m.area, "м²")
-                if kind.isCurved { row("Площадь в плане", m.projection, "м²") }
-                if let arc = m.arcLength { row(kind == .hipRoof ? "Длина ребра" : (kind == .cone ? "Образующая" : "Длина дуги"), arc, "м") }
-                if let ends = m.endsArea { row("Два торца под дугой", ends, "м²") }
-                row("Периметр по краю", m.perimeter, "м")
-                if let volume = m.volume { row("Объём под поверхностью", volume, "м³") }
-                if let r = m.radius { row("Радиус", r, "м") }
+                row("Площадь поверхности (развёртка)", Units.area(m.area, digits: 2))
+                if kind.isCurved { row("Площадь в плане", Units.area(m.projection, digits: 2)) }
+                if let arc = m.arcLength { row(kind == .hipRoof ? "Длина ребра" : (kind == .cone ? "Образующая" : "Длина дуги"), Units.length(arc)) }
+                if let ends = m.endsArea { row("Два торца под дугой", Units.area(ends, digits: 2)) }
+                row("Периметр по краю", Units.length(m.perimeter))
+                if let volume = m.volume { row("Объём под поверхностью", Units.volume(volume)) }
+                if let r = m.radius { row("Радиус", Units.length(r)) }
                 if kind.isCurved {
                     Toggle("Подставить площадь в плане, а не развёртку", isOn: $useProjection).font(.caption)
+                }
+                if imperial {
+                    Text("Калькулятор считает в м²: площадь подставится в квадратных метрах.").font(.caption).foregroundStyle(Theme.muted)
                 }
                 PrimaryButton(title: "Подставить площадь", icon: "arrow.down.to.line") {
                     let value = useProjection && kind.isCurved ? m.projection : m.area
@@ -107,17 +128,17 @@ struct SurfaceShapeSheet: View {
         }
     }
 
-    private func row(_ title: String, _ value: Double, _ unit: String) -> some View {
+    private func row(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title.tr).foregroundStyle(Theme.muted)
             Spacer()
-            Text("\(CalculationEngine.format(value)) \(unit.tr)").font(.headline.monospacedDigit()).foregroundStyle(Theme.ink)
+            Text(value).font(.headline.monospacedDigit()).foregroundStyle(Theme.ink)
         }
     }
 
     private var currentNumbers: [String: Double] {
         var numbers: [String: Double] = [:]
-        for param in kind.params { numbers[param.id] = CalculationEngine.parse(texts[param.id] ?? param.initial) }
+        for param in kind.params { numbers[param.id] = number(param) }
         return numbers
     }
 
@@ -126,7 +147,7 @@ struct SurfaceShapeSheet: View {
     }
 
     private func textBinding(_ param: SurfaceParam) -> Binding<String> {
-        Binding(get: { texts[param.id] ?? param.initial }, set: { texts[param.id] = $0 })
+        Binding(get: { texts[param.id] ?? initialText(param) }, set: { texts[param.id] = $0 })
     }
 }
 

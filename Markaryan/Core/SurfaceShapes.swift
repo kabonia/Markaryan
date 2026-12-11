@@ -151,16 +151,13 @@ enum SurfaceGeometry {
     // MARK: Контур по точкам
 
     /// Точки контура из текста: «0 0; 4 0; 4 3; 0 3» — пары x y через пробел, точку с запятой или с новой строки.
-    /// Десятичная запятая допускается («2,5 1»). Возвращает nil, если пару не разобрать.
+    /// Числа — как в калькуляторах (CalculationEngine.parse): «2,5 1» и «2.5 1». Возвращает nil, если пару не разобрать.
     static func parsePoints(_ text: String) -> [(x: Double, y: Double)]? {
         let groups = text.split(whereSeparator: { $0 == ";" || $0 == "\n" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         var points: [(x: Double, y: Double)] = []
         for group in groups {
             let parts = group.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "/" }).map(String.init)
-            guard parts.count == 2,
-                  let x = Double(parts[0].replacingOccurrences(of: ",", with: ".")),
-                  let y = Double(parts[1].replacingOccurrences(of: ",", with: ".")),
-                  x.isFinite, y.isFinite else { return nil }
+            guard parts.count == 2, let x = CalculationEngine.parse(parts[0]), let y = CalculationEngine.parse(parts[1]) else { return nil }
             points.append((x, y))
         }
         return points
