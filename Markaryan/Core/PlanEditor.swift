@@ -145,6 +145,8 @@ enum PlanEditor {
         let segment = try opening(spec, id: UUID(), in: plan, ignoring: nil)
         var edited = plan
         edited.segments.append(segment)
+        // Стена 1 — с входом: новая дверь может им стать, и номера стен сдвинутся (детали, мебель и замеры — за своей).
+        edited = renumbered(edited, from: plan)
         edited.editedAt = Date()
         return (edited, segment.id)
     }
@@ -158,6 +160,7 @@ enum PlanEditor {
         if segment.kind == .door, segment.door == nil, old.kind == .door { segment.door = old.door }
         var edited = plan
         edited.segments[index] = segment
+        edited = renumbered(edited, from: plan)
         edited.editedAt = Date()
         return edited
     }
@@ -239,6 +242,7 @@ enum PlanEditor {
     static func removeOpening(_ plan: FloorPlan, id: UUID) -> FloorPlan {
         var edited = plan
         edited.segments.removeAll { $0.id == id && $0.kind != .wall }
+        edited = renumbered(edited, from: plan)
         edited.editedAt = Date()
         return edited
     }
@@ -750,11 +754,15 @@ extension PlanEditor {
         return try placeWall(plan, from: from + direction * low, to: from + direction * high)
     }
 
-    /// Номера стен после правки, которая добавила или убрала стену: детали со скана и мебель «у стены N» остаются у той же
-    /// стены (по сегменту), у убранной — без номера.
+    /// Номера стен после правки, которая добавила или убрала стену, дверь или проём (стена 1 — с входом): детали со
+    /// скана, мебель «у стены N» и замеры остаются у той же стены (по сегменту и стороне), у убранной — без номера.
     static func renumbered(_ edited: FloorPlan, from original: FloorPlan) -> FloorPlan {
-        let before = Dictionary(PlanWalls.numbered(original).map { ($0.number, $0.segment.id) }, uniquingKeysWith: { a, _ in a })
-        let after = Dictionary(PlanWalls.numbered(edited).map { ($0.segment.id, $0.number) }, uniquingKeysWith: { a, _ in a })
+        // Сторона стены: у перегородки две стороны на одном сегменте, у каждой свой номер.
+        func key(_ side: WallSide) -> String {
+            "\(side.segment.id)" + ((side.segment.end - side.segment.start).cross(side.normal) > 0 ? "+" : "-")
+        }
+        let before = Dictionary(PlanWalls.numbered(original).map { ($0.number, key($0)) }, uniquingKeysWith: { a, _ in a })
+        let after = Dictionary(PlanWalls.numbered(edited).map { (key($0), $0.number) }, uniquingKeysWith: { a, _ in a })
         func map(_ number: Int?) -> Int? {
             guard let number, let id = before[number] else { return number }
             return after[id]
@@ -778,6 +786,26 @@ extension PlanEditor {
             return p
         }
         return plan
+    }
+
+    /// План правят (черновик снят с `original`), а в хранилище тем временем дописались детали и замеры скана — их ищет
+    /// ИИ уже после сохранения скана (`stored`). Черновик сохраняется поверх, поэтому новые детали (каких не было в
+    /// `original`) и замеры, если они появились или сменились, переносятся в него — в номера его стен (у убранных
+    /// стен — без номера, их замеры — долой).
+    static func carryingLateScan(_ draft: FloorPlan, original: FloorPlan, stored: FloorPlan) -> FloorPlan {
+        let known = Set(original.features.map(\.id))
+        let added = stored.features.filter { !known.contains($0.id) }
+        let surveyChanged = stored.survey != original.survey
+        guard !added.isEmpty || surveyChanged else { return draft }
+        var late = draft
+        late.features = added
+        late.survey = stored.survey
+        late.proposals = []
+        late = renumbered(late, from: stored)
+        var out = draft
+        out.features = PlanFeatures.merge(draft.features, adding: late.features)
+        if surveyChanged { out.survey = late.survey }
+        return out
     }
 
     /// Проверенная новая стена: длина 0,3…50 м, концы не упираются в дверь или окно, не поверх другой стены.

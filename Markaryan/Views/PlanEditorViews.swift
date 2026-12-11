@@ -1547,6 +1547,8 @@ struct PlanEditorView: View {
     let planID: FloorPlan.ID
 
     @State private var draft: FloorPlan?
+    /// План, с которого снят черновик: что дописалось в хранилище после (детали и замеры скана), переносится при сохранении.
+    @State private var original: FloorPlan?
     @State private var history: [FloorPlan] = []
     @State private var error: String?
     @State private var notice: String?
@@ -1643,7 +1645,12 @@ struct PlanEditorView: View {
         .sheet(isPresented: $showOpenings) {
             OpeningsListView(plans: draft.map { [$0] } ?? [], onSave: { writeType($0) })
         }
-        .onAppear { if draft == nil { draft = store.floorPlans.first { $0.id == planID } } }
+        .onAppear {
+            if draft == nil {
+                draft = store.floorPlans.first { $0.id == planID }
+                original = draft
+            }
+        }
     }
 
     private func content(_ plan: FloorPlan) -> some View {
@@ -1976,7 +1983,10 @@ struct PlanEditorView: View {
     }
 
     private func save() {
-        guard let draft else { return }
+        guard var draft else { return }
+        if let original, let stored = store.floorPlans.first(where: { $0.id == planID }) {
+            draft = PlanEditor.carryingLateScan(draft, original: original, stored: stored)
+        }
         store.savePlan(draft)
         store.track("plan_edited")
         Haptics.success()

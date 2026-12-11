@@ -705,6 +705,29 @@
         }
       }
     },
+    "%@ от начала стены, %@ от пола": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ from the wall start, %@ above the floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ desde el inicio de la pared, %@ sobre el piso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "距墙起点 %@，离地 %@"
+          }
+        }
+      }
+    },
     "%@, этаж %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -12335,6 +12358,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "价格仅为 Opus 的一半"
+          }
+        }
+      }
+    },
+    "Вдоль нижнего края": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Along the lower edge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A lo largo del borde inferior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿下边缘"
           }
         }
       }
@@ -27437,6 +27483,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "项目采购"
+          }
+        }
+      }
+    },
+    "Заложение": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horizontal run"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proyección horizontal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水平投影"
           }
         }
       }
@@ -49538,6 +49607,29 @@
         }
       }
     },
+    "Нижний край от пола": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lower edge above floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borde inferior sobre el suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下边缘离地高度"
+          }
+        }
+      }
+    },
     "Нижняя граница бюджета, руб.": {
       "extractionState": "manual",
       "localizations": {
@@ -62287,6 +62379,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "挑檐封底板"
+          }
+        }
+      }
+    },
+    "Подъём": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rise"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desnivel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高差"
           }
         }
       }
@@ -110040,6 +110155,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置"
+          }
+        }
+      }
+    },
+    "уклон %@ на 10 футов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "slope %@ per 10 ft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pendiente %@ por 10 pies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每10英尺坡度 %@"
           }
         }
       }
@@ -212342,7 +212480,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "drop %@"
+            "value": "height difference %@"
           }
         },
         "es": {
@@ -236393,29 +236531,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "严重"
-          }
-        }
-      }
-    },
-    "%@ м от начала стены, %@ м от пола": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ m from the wall start, %@ m above the floor"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ m desde el inicio de la pared, %@ m sobre el piso"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "距墙起点 %@ m，离地 %@ m"
           }
         }
       }

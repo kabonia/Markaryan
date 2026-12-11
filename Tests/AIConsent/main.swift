@@ -180,5 +180,34 @@ check(AIConsentDeclined().errorDescription?.isEmpty == false, "declined message"
 let declinedText = AIConsentDeclined.key.lowercased()
 check(!["сеть", "интернет", "доступ", "разреш", "отмен", "лимит"].contains { declinedText.contains($0) }, "declined text has no trigger words")
 
+// Переключатель включили снова сразу после «Не сейчас» — это новое действие человека: окно снова, а не тихий отказ.
+let toggled = await MainActor.run { () -> AIConsent in
+    let c = AIConsent(defaults: UserDefaults(suiteName: suite + "-toggle")!, now: { clock })
+    c.close = {}
+    return c
+}
+var toggleShown = 0
+await MainActor.run { toggled.present = { _ in toggleShown += 1 } }
+func waitForToggle() async -> Bool {
+    for _ in 0..<200 {
+        if await MainActor.run(body: { toggled.asking != nil }) { return true }
+        await Task.yield()
+    }
+    return false
+}
+let firstSwitch = Task { await toggled.require(.photo, askAgain: true) }
+check(await waitForToggle(), "switch on asks")
+await MainActor.run { toggled.answer(false, prompt: toggled.prompt) }
+check(!(await firstSwitch.value), "not now → switch goes off")
+check(!(await toggled.require(.photo)), "a chained request right after not now stays quiet")
+let secondSwitch = Task { await toggled.require(.photo, askAgain: true) }
+check(await waitForToggle(), "switching on again right away asks again")
+await MainActor.run {
+    check(toggleShown == 2, "two windows for two switch-ons (\(toggleShown))")
+    toggled.answer(true, prompt: toggled.prompt)
+}
+check(await secondSwitch.value, "allowed on the second switch-on")
+UserDefaults.standard.removePersistentDomain(forName: suite + "-toggle")
+
 defaults.removePersistentDomain(forName: suite)
 if failures == 0 { print("AI consent tests passed") } else { print("\(failures) AI consent test(s) failed"); exit(1) }

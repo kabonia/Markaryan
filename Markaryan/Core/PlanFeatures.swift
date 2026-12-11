@@ -207,6 +207,27 @@ enum FeatureText {
 
     static func tr(_ key: String) -> String { localize(key) }
 
+    /// Американские единицы (футы, дюймы): приложение ставит по выбору «м / ft» (`Units.imperial`); в Core и тестах —
+    /// метрические.
+    static var imperial: () -> Bool = { false }
+
+    /// Малый размер (неровность, завал, просвет): «4 мм» или «0.16″».
+    static func fine(_ meters: Double) -> String {
+        guard imperial() else { return "\(Int((abs(meters) * 1000).rounded())) " + tr("мм") }
+        guard meters.isFinite, abs(meters) < 1_000 else { return "?" }
+        let inches = abs(meters) / 0.0254
+        let text = String(format: inches < 1 ? "%.2f" : "%.1f", inches)
+        return (decimalComma ? text.replacingOccurrences(of: ".", with: ",") : text) + "″"
+    }
+
+    /// Длина: «2,7 м» или «8′ 10″».
+    static func span(_ meters: Double) -> String {
+        guard imperial() else { return m(meters) + " " + tr("м") }
+        guard meters.isFinite, abs(meters) < 100_000 else { return "?" }
+        let inches = Int((abs(meters) / 0.0254).rounded())
+        return inches >= 12 ? "\(inches / 12)′ \(inches % 12)″" : "\(inches)″"
+    }
+
     /// Перевод шаблона и подстановка «%@» по порядку (без String(format:): неверный перевод не уронит приложение).
     static func fill(_ key: String, _ args: String...) -> String {
         let parts = tr(key).components(separatedBy: "%@")
@@ -556,7 +577,7 @@ enum PlanFeatures {
         out.length = out.length ?? find.length
         out.bottom = out.bottom ?? find.bottom
         out.shape = out.shape ?? find.shape
-        out.radius = out.radius ?? find.radius
+        if out.shape == find.shape { out.radius = out.radius ?? find.radius }
         if out.count <= 1 { out.count = max(1, find.count) }
         out.note = mark.note ?? find.note
         if lidar && !find.needsCheck { out.needsCheck = false }
@@ -658,9 +679,20 @@ enum PlanFeatures {
         }
     }
 
+    /// Один и тот же скат. Соседние скаты всегда касаются (конёк, ендова, излом мансарды): один и тот же — только
+    /// смотрит туда же и заметно перекрывается (тот же скат с нового прохода сдвинут на сантиметры). Отметка без
+    /// размеров (со скана: поворот не знает) — тот скат, на который показали.
+    static func sameSlope(_ a: PlanFeature, _ b: PlanFeature) -> Bool {
+        guard let ra = a.planRect, let rb = b.planRect else { return false }
+        let sized = a.width != nil && a.depth != nil && b.width != nil && b.depth != nil
+        if sized && cos(a.rotation - b.rotation) <= 0.9 { return false }
+        return ra.grown(by: -0.1).overlaps(rb.grown(by: -0.1))
+    }
+
     private static func same(_ a: PlanFeature, _ b: PlanFeature) -> Bool {
         guard family(a.kind) == family(b.kind) else { return false }
         if let x = a.opening, let y = b.opening { return x == y && a.kind == b.kind }
+        if a.kind == .slopedCeiling, b.kind == .slopedCeiling, a.planRect != nil, b.planRect != nil { return sameSlope(a, b) }
         if let ra = a.planRect, let rb = b.planRect {
             // Обе на плане: места пересекаются (мелкие и штучные — рядом).
             if ra.grown(by: 0.05).overlaps(rb.grown(by: 0.05)) { return true }
@@ -691,6 +723,12 @@ enum PlanFeatures {
             out = new
             out.id = old.id
             fill(&out, from: old)
+            if new.source == .lidar {
+                // Форма — по новому скану как есть: nil у лидара — простая (прямоугольный короб, арка по подъёму), а не
+                // «не знаю»; скругление прежней формы к новой не относится.
+                out.shape = new.shape
+                out.radius = new.radius
+            }
             if old.source == .photo && new.source == .lidar && new.kind == .ledge && specific.contains(old.kind) { out.kind = old.kind }
             out.title = new.title ?? old.title
             out.note = new.note ?? old.note
@@ -714,7 +752,8 @@ enum PlanFeatures {
         target.length = target.length ?? source.length
         target.bottom = target.bottom ?? source.bottom
         target.shape = target.shape ?? source.shape
-        target.radius = target.radius ?? source.radius
+        // Скругление или скос — только той же формы (у «романтики» R 150 не переносится на эллипс).
+        if target.shape == source.shape { target.radius = target.radius ?? source.radius }
     }
 }
 
@@ -762,6 +801,7 @@ extension PlanFeatures {
         guard !items.isEmpty else { return x }
         let outline = plan.outline
         let walls = plan.walls.map { ($0.start, $0.end) }
+        let numbered = items.contains { $0.kind == .slopedCeiling && $0.wall != nil } ? PlanWalls.numbered(plan) : []
         let ceiling = plan.ceilingHeight
         func onWall(_ p: PlanPoint, _ tolerance: Double) -> Bool {
             walls.contains { PlanMath.distance(p, toSegment: $0.0, $0.1) < tolerance }
@@ -785,7 +825,15 @@ extension PlanFeatures {
                 let bottom = max(0, f.bottom ?? 0)
                 let partial = f.kind == .ledge || f.kind == .radiatorBox || f.kind == .tileLedge
                 guard let h = ok(f.height) ?? (partial ? nil : ok(ceiling - bottom)) else { continue }
-                let toCeiling = bottom + h >= ceiling - 0.05
+                // До потолка — или до низа короба на потолке, балки, перепада потолка прямо над ним (кухонный угол: стояк
+                // в коробе под коробом вдоль стены): верх закрыт, его не отделывать и уголком не обходить.
+                let top = bottom + h
+                let toCeiling = top >= ceiling - 0.05 || (!partial && items.contains { g in
+                    guard [.ceilingBox, .ceilingLevel, .beam, .crossbar].contains(g.kind), let above = g.planRect, let drop = ok(g.height) else {
+                        return false
+                    }
+                    return abs((g.bottom ?? ceiling - drop) - top) <= 0.05 && above.grown(by: 0.03).overlaps(rect)
+                })
                 if f.shape?.isBevel == true {
                     // Скошенный короб в углу: катеты по двум стенам закрыты, отделывается гипотенуза (углы 135° — без уголка).
                     let face = (w * w + d * d).squareRoot()
@@ -840,9 +888,20 @@ extension PlanFeatures {
                 x.volumeTaken += n * w * above
                 let c = rect.corners
                 // Стороны прямоугольника: 0 — нижний край (−y детали), 1 — торец +x, 2 — верхний край, 3 — торец −x.
-                if onWall((c[0] + c[1]) * 0.5, 0.15) { x.wallArea -= n * w * max(0, ceiling - low) }
+                // Стена под скатом («колено») — у нижнего края или записанная у ската (лидар записывает её до 30 см).
+                let lowEdge = (c[0] + c[1]) * 0.5
+                let knee = onWall(lowEdge, 0.15) || f.wall.flatMap { number in numbered.first { $0.number == number } }
+                    .map { PlanMath.distance(lowEdge, toSegment: $0.start, $0.end) < 0.3 } == true
+                if knee { x.wallArea -= n * w * max(0, ceiling - low) }
                 for side in [1, 3] where onWall((c[side] + c[(side + 1) % 4]) * 0.5, 0.15) { x.wallArea -= n * above }
-                x.outerCorners += n * (onWall((c[2] + c[3]) * 0.5, 0.15) ? 0 : w)
+                // Верхний край у плоского потолка — внутренний угол, без уголка. Скат кончается ниже потолка (больше чем на
+                // 5 см: измеренный верх ската ложится в сантиметре-двух от потолка) — от его верха до потолка вертикальная
+                // грань (отделка как у боковин коробов на потолке) и наружный угол.
+                let drop = ceiling - low - rise
+                if drop > 0.05 && !onWall((c[2] + c[3]) * 0.5, 0.15) {
+                    x.outerCorners += n * w
+                    x.ceilingArea += n * w * drop
+                }
             case .arch:
                 x.arches += Int(n)
                 let w = ok(f.width) ?? 0.9, rise = ok(f.height) ?? 0
@@ -978,7 +1037,9 @@ extension PlanFeature {
         case .box, .protrusion, .ledge, .radiatorBox, .tileLedge, .pilasterTrim, .podium, .step:
             guard let w = ok(width), let d = ok(depth) else { return nil }
             let bottom = max(0, self.bottom ?? 0)
-            guard let h = ok(height) ?? ok(ceiling - bottom) else { return nil }
+            // Без высоты до потолка — только короб, выступ и обрамление пилястры; уступ, ступень, подиум — неизвестно.
+            let toCeiling = kind == .box || kind == .protrusion || kind == .pilasterTrim
+            guard let h = ok(height) ?? (toCeiling ? ok(ceiling - bottom) : nil) else { return nil }
             return n * w * d * h * (shape?.isBevel == true ? 0.5 : 1)
         case .niche:
             guard let w = ok(width), let d = ok(depth), let h = ok(height) else { return nil }
@@ -1047,6 +1108,12 @@ struct RoomSurvey: Codable, Equatable {
         var columns: Int
         var rows: Int
         var mm: [Int16]
+        /// У стены: во сколько раз клетка вдоль стены длиннее `cell` — план подогнали по рулетке (высоты не меняются);
+        /// nil — как снято.
+        var along: Double? = nil
+
+        /// Шаг клеток вдоль стены (у пола и потолка — просто клетка), м.
+        var alongCell: Double { cell * (along ?? 1) }
 
         static let unseen = Int16.min
 
@@ -1138,6 +1205,8 @@ struct RoomSurvey: Codable, Equatable {
         func plane(_ p: Plane?) -> Plane? {
             guard var p else { return nil }
             p.direction += turn
+            // Уклон — перепад на метр плана: план растянули — на метр приходится меньше.
+            if scale > 0 { p.slope /= scale }
             p.bump = p.bump.map(map)
             p.dip = p.dip.map(map)
             if var grid = p.grid {
@@ -1157,6 +1226,10 @@ struct RoomSurvey: Codable, Equatable {
             var w = wall
             w.middle = wall.middle.map(map)
             w.facing = wall.facing.map { $0 + turn }
+            if scale > 0, abs(scale - 1) > 1e-9, var grid = w.grid {
+                grid.along = (grid.along ?? 1) * scale
+                w.grid = grid
+            }
             return w
         }
         out.corners = corners.map { corner in
@@ -1272,13 +1345,17 @@ extension RoomSurvey {
 
     /// Сводка в переводе: пол, потолок, высота, стены по номерам (худшие сверху не сортируются — по номерам), углы.
     func lines() -> [Line] {
-        let mm = FeatureText.tr("мм")
-        func millimetres(_ metres: Double) -> String { "\(Int((abs(metres) * 1000).rounded())) \(mm)" }
+        func millimetres(_ metres: Double) -> String { FeatureText.fine(metres) }
+        // Уклон: на 1 м или (в американских единицах) на 10 футов.
+        func slope(_ value: Double) -> String {
+            FeatureText.imperial() ? FeatureText.fill("уклон %@ на 10 футов", FeatureText.fine(value * 3.048))
+                : FeatureText.fill("уклон %@ на 1 м", millimetres(value))
+        }
         var out: [Line] = []
         if let floor {
             var detail = [FeatureText.fill("просвет под 2‑м правилом %@", millimetres(floor.flatness))]
             if floor.slope * 1000 >= 1 {
-                detail.append(FeatureText.fill("уклон %@ на 1 м", millimetres(floor.slope)))
+                detail.append(slope(floor.slope))
             }
             detail.append(FeatureText.fill("до горизонтали в среднем %@", millimetres(floor.fillMean)))
             out.append(Line(id: "floor", title: FeatureText.tr("Пол"), value: FeatureText.fill("перепад %@", millimetres(floor.range)),
@@ -1286,21 +1363,22 @@ extension RoomSurvey {
         }
         if let ceiling {
             var detail: [String] = []
-            if ceiling.slope * 1000 >= 1 { detail.append(FeatureText.fill("уклон %@ на 1 м", millimetres(ceiling.slope))) }
+            if ceiling.slope * 1000 >= 1 { detail.append(slope(ceiling.slope)) }
             detail.append(FeatureText.fill("просвет под 2‑м правилом %@", millimetres(ceiling.flatness)))
             let grade: Grade = ceiling.range <= 0.005 ? .good : (ceiling.range <= 0.02 ? .fair : .poor)
             out.append(Line(id: "ceiling", title: FeatureText.tr("Потолок"), value: FeatureText.fill("перепад %@", millimetres(ceiling.range)),
                             detail: detail.joined(separator: ", "), grade: grade))
         }
         if let height {
-            out.append(Line(id: "height", title: FeatureText.tr("Высота"), value: FeatureText.m(height) + " " + FeatureText.tr("м"), detail: nil, grade: .good))
+            out.append(Line(id: "height", title: FeatureText.tr("Высота"), value: FeatureText.span(height), detail: nil, grade: .good))
         }
-        // Низкую стену (под скатом, перегородку) мерили не до потолка — завал с высотой, на которую мерили.
+        // Низкую стену (под скатом, перегородку) мерили не до потолка — завал с высотой, на которую мерили. Высоты
+        // комнаты нет (потолок и пол не сняты) — высота при каждой стене: дошли ли до потолка, неизвестно.
         let roomHeight = height ?? walls.map(\.height).max() ?? 0
         for wall in walls {
             let lean = wall.plumb >= 0 ? "верх в комнату" : "верх от комнаты"
-            let size = wall.height < roomHeight - 0.3
-                ? FeatureText.fill("завал %@ на высоту %@", millimetres(wall.plumb), FeatureText.m(wall.height) + " " + FeatureText.tr("м"))
+            let size = height == nil || wall.height < roomHeight - 0.3
+                ? FeatureText.fill("завал %@ на высоту %@", millimetres(wall.plumb), FeatureText.span(wall.height))
                 : FeatureText.fill("завал %@", millimetres(wall.plumb))
             let plumb = abs(wall.plumb) >= 0.003 ? size + " (" + FeatureText.tr(lean) + ")" : FeatureText.tr("вертикальна")
             let detail = [FeatureText.fill("неровности %@", millimetres(wall.range)),

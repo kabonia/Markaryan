@@ -1979,7 +1979,16 @@ enum DrawingsPDF {
         }
         if !details.isEmpty {
             let corniceNote = details.cornice > 0.01 ? "потолочный плинтус \(meters(details.cornice)) п.м" : "см. ведомость деталей"
-            rows.append(["в т. ч. детали помещения", "Боковины балок и коробов — как потолок", area(details.ceilingArea), "Боковины коробов, откосы ниш, верх уступов — как стены",
+            // Скаты и скошенные короба не только добавляют отделку, но и убирают стены (под скатом, за скосом): число в
+            // строке стен — итог, оно бывает и меньше нуля.
+            let counted = plan.features.filter(\.countsInEstimate)
+            let slopes = counted.contains { $0.kind == .slopedCeiling }
+            let bevels = counted.contains { $0.shape?.isBevel == true }
+            let ceilingNote = slopes ? "Боковины балок и коробов, скаты сверх их проекции — как потолок" : "Боковины балок и коробов — как потолок"
+            let wallNote = slopes || bevels
+                ? "Боковины коробов, откосы ниш, верх уступов — как стены, за вычетом стен под скатами и за скошенными коробами (итог)"
+                : "Боковины коробов, откосы ниш, верх уступов — как стены"
+            rows.append(["в т. ч. детали помещения", ceilingNote, area(details.ceilingArea), wallNote,
                          area(details.wallArea), "Плинтус вокруг коробов и уступов", meters(details.skirting), corniceNote])
         }
         // ГОСТ 21.501 form: room | ceiling | area | walls | area | skirting | area | note

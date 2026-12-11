@@ -112,10 +112,12 @@ enum PlanFeatureText {
         return parts.joined(separator: " · ")
     }
 
-    /// Объём, м³: до 1 м³ — две цифры после запятой, дальше — одна.
+    /// Объём, м³: до 1 м³ — две цифры после запятой, дальше — одна. В американских единицах — кубические футы, как
+    /// «sq ft» у площади (`Units.volume` даёт ярды с одной цифрой: короб трубы 0,03 м³ вышел бы «0.0 yd³»).
     static func cubic(_ volume: Double) -> String {
-        let text = String(format: volume < 1 ? "%.2f" : "%.1f", volume)
-        return (FeatureText.decimalComma ? text.replacingOccurrences(of: ".", with: ",") : text) + " " + "м³".tr
+        let feet = volume * 35.3147
+        let text = Units.imperial ? String(format: feet < 100 ? "%.1f" : "%.0f", feet) : String(format: volume < 1 ? "%.2f" : "%.1f", volume)
+        return (FeatureText.decimalComma ? text.replacingOccurrences(of: ".", with: ",") : text) + " " + (Units.imperial ? "cu ft" : "м³".tr)
     }
 
     /// Все детали списком — для голосового помощника (`helperScreen(details:)`) и чтобы отправить текстом.
@@ -392,6 +394,14 @@ struct PlanFeaturesList: View {
         let ceiling = plan.ceilingHeight
         let span = PlanFeatureShape.span(f, ceiling: ceiling)
         var list: [Field] = []
+        if f.kind == .slopedCeiling {
+            // Скат: вдоль нижнего края, заложение (по плану), подъём и высота нижнего края над полом.
+            list.append(Field(title: "Вдоль нижнего края", key: \.width, fallback: size.along, range: 20...2000))
+            list.append(Field(title: "Заложение", key: \.depth, fallback: size.across, range: 10...1000))
+            list.append(Field(title: "Подъём", key: \.height, fallback: spec.height ?? 1.2, range: 5...800))
+            list.append(Field(title: "Нижний край от пола", key: \.bottom, fallback: span.bottom, range: 0...800))
+            return list
+        }
         if spec.mark == .round {
             list.append(Field(title: "Диаметр", key: \.width, fallback: size.along, range: 1...80))
         } else if spec.vertical {
@@ -417,7 +427,7 @@ struct PlanFeaturesList: View {
     private func editor(_ f: PlanFeature) -> some View {
         let spec = PlanFeatureShape.spec(f.kind)
         return VStack(spacing: 10) {
-            if !walls.isEmpty && (spec.mount == .wall || spec.linear) { wallPicker(f) }
+            if !walls.isEmpty && (spec.mount == .wall || spec.linear || f.kind == .slopedCeiling) { wallPicker(f) }
             ForEach(fields(f), id: \.title) { field in
                 FeatureSizeRow(title: field.title, meters: f[keyPath: field.key] ?? field.fallback, range: field.range) { value in
                     update(f.id) { $0[keyPath: field.key] = value }
@@ -496,7 +506,10 @@ struct PlanFeaturesList: View {
         // Размер поменяли — деталь у стены по‑прежнему спиной к стене; руками проверено.
         if let number = feature.wall, feature.center != nil, let wall = walls.first(where: { $0.number == number }) {
             let spec = PlanFeatureShape.spec(feature.kind)
-            if spec.mount == .wall || (spec.linear && !spec.vertical) { feature = PlanFeatureShape.place(feature, on: wall) }
+            // Скат — нижним краем на своей стене («колено»): иначе правка заложения уводила его край от стены.
+            if spec.mount == .wall || (spec.linear && !spec.vertical) || feature.kind == .slopedCeiling {
+                feature = PlanFeatureShape.place(feature, on: wall)
+            }
         }
         feature.needsCheck = false
         features[index] = feature
@@ -765,31 +778,31 @@ struct RoomSurveySection: View {
         }
     }
 
-    /// «1,3 м от начала стены, 0,9 м от пола: +6 мм (выступает)».
-    private static func cellText(place: String, mm: Int) -> String {
-        let sign = mm > 0 ? "+" : ""
+    /// «1,3 м от начала стены, 0,9 м от пола: +6 мм (выступает)» (в американских единицах — футы и дюймы).
+    private static func cellText(place: String, value: Double) -> String {
+        let mm = Int((value * 1000).rounded())
+        let sign = mm > 0 ? "+" : (mm < 0 ? "−" : "")
         let meaning: String = mm > 0 ? "(выступает)".tr : (mm < 0 ? "(впадина)".tr : "")
-        return place + ": " + sign + "\(mm) " + "мм".tr + (meaning.isEmpty ? "" : " " + meaning)
+        return place + ": " + sign + FeatureText.fine(Double(abs(mm)) / 1000) + (meaning.isEmpty ? "" : " " + meaning)
     }
 
     @ViewBuilder private func legend(_ map: Map) -> some View {
-        let scale = SurveyHeatMap.scale(map.grid)
+        let scale = FeatureText.fine(Double(SurveyHeatMap.scale(map.grid)) / 1000)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("−\(scale) " + "мм".tr).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text("−" + scale).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
                 LinearGradient(colors: [SurveyHeatMap.low, SurveyHeatMap.middle, SurveyHeatMap.high], startPoint: .leading, endPoint: .trailing)
                     .frame(height: 8)
                     .clipShape(Capsule())
-                Text("+\(scale) " + "мм".tr).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text("+" + scale).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
             }
             .accessibilityHidden(true)
             if let cell, let value = map.grid.value(cell.i, cell.j) {
-                let mm = Int((value * 1000).rounded())
                 let place = map.wall
-                    ? String(format: "%@ м от начала стены, %@ м от пола".tr, FeatureText.m(map.grid.cell * (Double(cell.i) + 0.5)),
-                             FeatureText.m(map.grid.cell * (Double(cell.j) + 0.5)))
+                    ? String(format: "%@ от начала стены, %@ от пола".tr, FeatureText.span(map.grid.alongCell * (Double(cell.i) + 0.5)),
+                             FeatureText.span(map.grid.cell * (Double(cell.j) + 0.5)))
                     : String(format: "клетка %lld × %lld".tr, cell.i + 1, cell.j + 1)
-                Text(Self.cellText(place: place, mm: mm))
+                Text(Self.cellText(place: place, value: value))
                     .font(.caption.monospacedDigit()).foregroundStyle(Theme.inkSecondary)
             } else {
                 Text(map.wall ? "Красное — бугор, синее — яма; низ карты — пол. Нажмите на клетку.".tr

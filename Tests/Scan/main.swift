@@ -1461,5 +1461,182 @@ do {
     check(layer < 0.006, "plaster layer: short crooked box walls do not set the whole room — \(layer)")
 }
 
+// Геометрия помещения 9 (второе ревью): чего лидар не должен выдумывать и что должен видеть точнее.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    let plain = room(outline, walls(outline))
+    // Наклонный пол (лоджия, гараж, старый пол) — не ступени: уклон в сводке лидара.
+    for slope in [0.01, 0.02] {
+        var mesh = TestMesh()
+        mesh.shell(4, 3, 2.7) { surface, _ in surface == "floor" }
+        mesh.warped(v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0), normal: v3(0, 0, 1)) { slope * $0.x }
+        let analysis = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plain, floorY: 0)
+        check(!analysis.features.contains { $0.kind == .step || $0.kind == .podium }, "floor sloped \(slope): no steps, got [\(kinds(analysis.features))]")
+        near(analysis.survey?.floor?.slope ?? 0, slope, 0.004, "floor sloped \(slope): survey slope")
+    }
+    // Плавная яма 6 см — не ступень вниз (ступень вырезала бы яму из сводки, и пол вышел бы ровным).
+    var pit = TestMesh()
+    pit.shell(4, 3, 2.7) { surface, _ in surface == "floor" }
+    pit.warped(v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0), normal: v3(0, 0, 1)) { p in
+        -0.06 * max(0, 1 - (pow(p.x - 2.5, 2) + pow(p.y - 1.5, 2)) / 0.81)
+    }
+    let dip = ScanFeatureFinder.analyze(chunks: [pit.chunk()], plan: plain, floorY: 0)
+    check(!dip.features.contains { $0.kind == .step || $0.kind == .podium }, "smooth 6 cm pit: not a step, got [\(kinds(dip.features))]")
+    check((dip.survey?.floor?.range ?? 0) > 0.03, "smooth 6 cm pit: the survey sees it, range \(dip.survey?.floor?.range ?? 0)")
+    check(dip.survey?.floor.map { RoomSurvey.grade(floor: $0) } != .good, "smooth 6 cm pit: the floor is not graded flat")
+
+    // Обычная дверь: сканер не снял откос чуть выше полосы поиска свода — не арка (был «романтика» с углом 8 × 80 см).
+    var door = PlanSegment(kind: .door, start: pt(1.9, 3), end: pt(1.0, 3), height: 2.05)
+    door.elevation = 0
+    let doorPlan = room(outline, walls(outline) + [door])
+    for gapTop in [1.25, 1.6] {
+        for both in [false, true] {
+            var mesh = TestMesh()
+            mesh.shell(4, 3, 2.7, wallStep: 0.0125) { surface, p in
+                guard surface == "bottom" else { return false }
+                if within(p.x, 1.0, 1.9) && p.z < 2.05 { return true }
+                return within(p.z, 1.15, gapTop) && (within(p.x, 0.96, 1.0) || (both && within(p.x, 1.9, 1.94)))
+            }
+            let found = ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: doorPlan, floorY: 0)
+            check(!found.contains { $0.kind == .arch }, "plain door, jamb unseen up to \(gapTop)\(both ? " both sides" : ""): no arch, got [\(kinds(found))]")
+        }
+    }
+    // Скос сеткой в одном верхнем углу двери (20 × 10 см) — не полуарка.
+    var corner = TestMesh()
+    corner.shell(4, 3, 2.7, wallStep: 0.0125) { surface, p in
+        guard surface == "bottom", within(p.x, 1.0, 1.9), p.z < 2.05 else { return false }
+        let dx = p.x - 1.0
+        return !(dx < 0.2 && p.z > 2.05 - 0.1 * (1 - dx / 0.2))
+    }
+    let cornerFound = ScanFeatureFinder.find(chunks: [corner.chunk()], plan: doorPlan, floorY: 0)
+    check(!cornerFound.contains { $0.kind == .arch }, "door with one chamfered head corner: no half arch, got [\(kinds(cornerFound))]")
+
+    // Полукруглая арка 0,9 м, края RoomPlan на 2 см шире и на 2 см уже настоящих: края — по простенкам, форма — полукруг
+    // (было: при уже — лучковая, при шире — высокий эллипс).
+    let wide = [pt(0, 0), pt(5, 0), pt(5, 4), pt(0, 4)]
+    for wider in [0.0, 0.02, -0.02] {
+        var opening = PlanSegment(kind: .opening, start: pt(0, 2.45 + wider), end: pt(0, 1.55 - wider), height: 2.45)
+        opening.elevation = 0
+        let plan = room(wide, walls(wide) + [opening])
+        var mesh = TestMesh()
+        mesh.shell(5, 4, 2.7, wallStep: 0.0125) { surface, p in
+            surface == "left" && abs(p.y - 2) < 0.45
+                && p.z < 2 + ArchProfile.lift(p.y - 2, shape: .semicircle, halfWidth: 0.45, rise: 0.45, radius: nil)
+        }
+        let arch = ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: plan, floorY: 0).first { $0.kind == .arch }
+        check(arch?.shape == .semicircle, "semicircle, RoomPlan \(wider): shape \(arch?.shape?.rawValue ?? "none")")
+        near(arch?.height ?? 0, 0.45, 0.015, "semicircle, RoomPlan \(wider): rise")
+        near(arch?.bottom ?? 0, 2.0, 0.015, "semicircle, RoomPlan \(wider): spring")
+        check(arch?.needsCheck == false, "semicircle, RoomPlan \(wider): no check needed")
+        near(arch?.width ?? 0, 0.9 + 2 * wider, 1e-6, "semicircle, RoomPlan \(wider): width stays the opening's")
+    }
+
+    // Угол кухни: под потолочным коробом (низ 2,4 м) — вертикальный короб в углу, прямоугольный и скошенный, до низа
+    // потолочного короба (было: только потолочный короб).
+    for bevel in [false, true] {
+        var mesh = TestMesh()
+        func inBevel(_ p: SIMD3<Double>) -> Bool { (p.x - 3.65) / 0.35 > p.y / 0.25 }
+        mesh.shell(4, 3, 2.7) { surface, p in
+            switch surface {
+            case "top": return p.z > 2.4 || p.x > (bevel ? 3.65 : 3.7)
+            case "right": return (p.y < 0.35 && p.z > 2.4) || p.y < 0.25
+            case "left": return p.y < 0.35 && p.z > 2.4
+            case "floor": return bevel ? inBevel(p) : (p.x > 3.7 && p.y < 0.25)
+            case "ceiling": return p.y < 0.35
+            default: return false
+            }
+        }
+        mesh.block(0, 0, 4, 0.35, 2.4, 2.7, ["+y", "-h"])                                  // короб под потолком
+        if bevel {
+            let face = v3(-0.25, 0.35, 0) / (0.25 * 0.25 + 0.35 * 0.35).squareRoot()
+            mesh.quad(v3(3.65, 0, 0), v3(0.35, 0.25, 0), v3(0, 0, 2.4), normal: face, step: 0.025)
+        } else {
+            mesh.block(3.7, 0, 4, 0.25, 0, 2.4, ["+y", "-x"])
+        }
+        let found = ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: plain, floorY: 0)
+        let box = found.first { $0.kind == .box }
+        check(found.contains { $0.kind == .ceilingBox }, "kitchen corner\(bevel ? " (bevel)" : ""): ceiling box found, got [\(kinds(found))]")
+        check(box != nil, "kitchen corner\(bevel ? " (bevel)" : ""): corner box found under the ceiling box, got [\(kinds(found))]")
+        near(box?.height ?? 0, 2.4, 0.04, "kitchen corner\(bevel ? " (bevel)" : ""): box up to the ceiling box")
+        check((box?.shape?.isBevel ?? false) == bevel, "kitchen corner: bevel shape \(bevel)")
+    }
+
+    // Окно-раздача на кухню (низ 0,9 м), пол кухни за ним на 2 см выше — не порог.
+    var hatch = PlanSegment(kind: .opening, start: pt(2.6, 3), end: pt(1.4, 3), height: 0.6)
+    hatch.elevation = 0.9
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, p in surface == "bottom" && within(p.x, 1.4, 2.6) && within(p.z, 0.9, 1.5) }
+    mesh.quad(v3(1.2, 3.1, 0.02), v3(1.6, 0, 0), v3(0, 1.3, 0), normal: v3(0, 0, 1))
+    let hatchFound = ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: room(outline, walls(outline) + [hatch]), floorY: 0)
+    check(!hatchFound.contains { $0.kind == .threshold }, "pass-through hatch: no threshold, got [\(kinds(hatchFound))]")
+}
+
+// Скат по фото (ScanDetailsProjection): у `hit` скатов нет — луч из середины рамки уходит сквозь скат в стену за ним.
+do {
+    /// Кадр камеры в `eye`, смотрящей на `target` (координаты скана: x, вверх, z; на плане — (x, z)), и рамка (0…1) видимой
+    /// части точек `samples` — как её присылает ИИ.
+    func photo(_ id: String, eye: SIMD3<Double>, target: SIMD3<Double>, samples: [SIMD3<Double>]) -> (ScanKeyframe, [Double])? {
+        let w = 1440.0, h = 1920.0, fx = 1450.0
+        func unit(_ a: SIMD3<Double>) -> SIMD3<Double> { a / (a * a).sum().squareRoot() }
+        func cross(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> SIMD3<Double> {
+            SIMD3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+        }
+        let f = unit(target - eye), r = unit(cross(f, SIMD3(0, 1, 0))), u = cross(r, f)
+        var box = [2.0, 2.0, -1.0, -1.0], seen = 0
+        for p in samples {
+            let d = p - eye, z = (d * f).sum()
+            guard z > 0.05 else { continue }
+            let x = (w / 2 + fx * (d * r).sum() / z) / w, y = (h / 2 - fx * (d * u).sum() / z) / h
+            guard x >= 0, x <= 1, y >= 0, y <= 1 else { continue }
+            seen += 1
+            box = [min(box[0], x), min(box[1], y), max(box[2], x), max(box[3], y)]
+        }
+        guard seen >= 20 else { return nil }
+        let frame = ScanKeyframe(id: id, jpeg: Data([1]), cameraToWorld: [r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, -f.x, -f.y, -f.z, 0, eye.x, eye.y, eye.z, 1],
+                                 fx: fx, fy: fx, cx: w / 2, cy: h / 2, imageWidth: w, imageHeight: h, turn: 0, look: .wall)
+        return (frame, box)
+    }
+    /// Скат: нижний край x0…x1 на высоте 1,2 м у z = zLow, верхний — у потолка 2,7 м у z = zHigh.
+    func slope(_ x0: Double, _ x1: Double, zLow: Double, zHigh: Double) -> [SIMD3<Double>] {
+        (0...40).flatMap { i in
+            (0...40).map { j in
+                let a = Double(i) / 40, b = Double(j) / 40
+                return SIMD3(x0 + (x1 - x0) * a, 1.2 + 1.5 * b, zLow + (zHigh - zLow) * b)
+            }
+        }
+    }
+    func item(_ frame: String, _ box: [Double], length: Double) -> ScanDetailItem {
+        ScanDetailItem(frame: frame, kind: .slopedCeiling, title: "Скат", lengthM: length, heightM: 1.5, depthM: 2, box: box, confidence: 0.7)
+    }
+    // Снято в сторону колена (у y = 0): середина рамки — на стене выше ската; низ был на 0,6 м выше, длина — по рамке.
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 5), pt(0, 5)]
+    let plan = room(outline, walls(outline))
+    let sides = PlanWalls.numbered(plan)
+    if let (frame, box) = photo("knee", eye: SIMD3(2, 1.45, 4), target: SIMD3(2, 1.45 + 4 * tan(10 * Double.pi / 180), 0),
+                                samples: slope(0.5, 3.5, zLow: 0, zHigh: 2)) {
+        let centre = ScanDetailsProjection.hit(frame, u: (box[0] + box[2]) / 2, v: (box[1] + box[3]) / 2, plan: plan, walls: sides, floorY: 0)
+        var throughSlope = false
+        if case .wall? = centre?.surface { throughSlope = true }
+        check(throughSlope, "photo slope: the box centre ray goes through the slope to the knee wall")
+        let f = ScanDetailsProjection.feature(item(frame.id, box, length: 3), frame: frame, plan: plan, walls: sides, floorY: 0)
+        near(f.bottom ?? 0, 1.2, 0.05, "photo slope seen towards its knee wall: low edge")
+        near(f.width ?? 0, 3, 1e-9, "photo slope seen towards its knee wall: length as the AI gave it")
+        near(f.center?.y ?? 0, 1, 0.05, "photo slope seen towards its knee wall: middle half the run off the wall")
+        check(f.wall == wallNumberAt(plan, 2, 0), "photo slope seen towards its knee wall: on that wall")
+    } else { check(false, "photo slope: the knee-wall view sees the slope") }
+    // Двускатная мансарда 6 × 4, конёк над y = 2: каждый скат снят из другой половины — два ската, а не один над коньком.
+    let attic = [pt(0, 0), pt(6, 0), pt(6, 4), pt(0, 4)]
+    let atticPlan = room(attic, walls(attic))
+    if let (a, boxA) = photo("A", eye: SIMD3(3, 1.5, 3), target: SIMD3(3, 1.95, 1), samples: slope(0, 6, zLow: 0, zHigh: 2)),
+       let (b, boxB) = photo("B", eye: SIMD3(3, 1.5, 1), target: SIMD3(3, 1.95, 3), samples: slope(0, 6, zLow: 4, zHigh: 2)) {
+        let found = ScanDetailsProjection.features([item(a.id, boxA, length: 6), item(b.id, boxB, length: 6)], frames: [a, b],
+                                                   plan: atticPlan, floorY: 0).filter { $0.kind == .slopedCeiling }
+        check(found.count == 2, "photo gable: two slopes stay two, got \(found.count)")
+        check(Set(found.compactMap(\.wall)) == Set([wallNumberAt(atticPlan, 3, 0), wallNumberAt(atticPlan, 3, 4)].compactMap { $0 }),
+              "photo gable: each slope at its own knee wall")
+        for f in found { near(f.bottom ?? 0, 1.2, 0.05, "photo gable: low edge") }
+    } else { check(false, "photo gable: both views see their slope") }
+}
+
 print(failures == 0 ? "Scan cleanup, column and detail tests passed: \(passed)" : "Scan cleanup, column and detail tests: \(failures) problems")
 if failures > 0 { exit(1) }
