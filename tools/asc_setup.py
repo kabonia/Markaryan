@@ -9,7 +9,7 @@
 """
 import base64, hashlib, json, os, plistlib, subprocess, sys, time, urllib.error, urllib.request
 
-BUNDLE = "com.sochiart.markaryan"
+BUNDLE = os.environ.get("BUNDLE_ID") or "com.sochiart.markaryan"  # переменная репозитория BUNDLE_ID
 VERSION = os.environ.get("ASC_VERSION", "1.3")
 BUILD = os.environ.get("ASC_BUILD", "121")
 SHOT = os.path.join(os.path.dirname(__file__), "..", ".github", "asc", "review.png")
