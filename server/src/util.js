@@ -139,6 +139,26 @@ export function markUnmetered() {
   const meter = costScope.getStore();
   if (meter) meter.unmetered = true;
 }
+/** Потрачено впустую за счёт сервера (кадр подстраховки, прерванный более быстрым): в учёт, но не в цену для человека. */
+export function addWaste(usd) {
+  const meter = costScope.getStore();
+  const cost = Number(usd);
+  if (!meter || !(cost > 0)) return;
+  meter.wasted = (meter.wasted || 0) + cost;
+}
+/**
+ * Провайдер без цены в ответе (Hermes, GigaChat, Yandex): оценка вызова из UNMETERED_USD («hermes=0.002,yandex=0.003»),
+ * чтобы расход не выглядел нулевым. Только в учёт (meter.unmeteredUsd), не в цену для человека.
+ */
+export function addUnmeteredEstimate(provider) {
+  const meter = costScope.getStore();
+  if (!meter) return;
+  const table = Object.fromEntries(String(process.env.UNMETERED_USD || '').split(',').map((x) => x.split('=').map((y) => y.trim())).filter(([k, v]) => k && Number(v) >= 0));
+  meter.unmeteredCalls = (meter.unmeteredCalls || 0) + 1;
+  const usd = Number(table[provider]);
+  if (usd > 0) meter.unmeteredUsd = (meter.unmeteredUsd || 0) + usd;
+  (meter.unmeteredBy ||= {})[provider] = (meter.unmeteredBy[provider] || 0) + 1;
+}
 export function addCost(usage, { estimated = false } = {}) {
   const meter = costScope.getStore();
   const cost = Number(usage?.cost);

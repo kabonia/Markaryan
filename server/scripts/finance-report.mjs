@@ -68,7 +68,8 @@ const kinds = {};
 const K = (kind) => (kinds[kind] ||= { calls: 0, paidCalls: 0, zeroCalls: 0, failed: 0, usd: 0, paidUsd: 0, zeroUsd: 0, ratios: [], credits: 0, packUses: 0, packListCredits: 0, refunds: 0 });
 for (const r of costs) {
   const k = K(r.kind || 'unknown');
-  const usd = Number(r.usd) || 0;
+  // Плюс расход за счёт сервера вне цены: прерванные кадры подстраховки, оценка провайдеров без цены.
+  const usd = (Number(r.usd) || 0) + (Number(r.wasted) || 0) + (Number(r.unmeteredUsd) || 0);
   k.calls += 1; k.usd += usd;
   if (r.ok === false) k.failed += 1;
   if ((Number(r.credits) || 0) > 0) { k.paidCalls += 1; k.paidUsd += usd; } else { k.zeroCalls += 1; k.zeroUsd += usd; }

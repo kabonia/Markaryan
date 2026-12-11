@@ -280,3 +280,24 @@ test('снятые с продажи пакеты на сайте не купи�
   billing.revoke('yk:plan-1', 'yookassa', { fraction: 0.5, refundId: 'r-1' });
   assert.equal(billing.account(id).autopay.on, false);
 });
+
+test('учёт: прерванный кадр подстраховки и провайдеры без цены — в журнал, но не в цену', async () => {
+  const util = await import('../src/util.js');
+  const before = process.env.UNMETERED_USD;
+  process.env.UNMETERED_USD = 'hermes=0.002';
+  try {
+    const meter = util.newMeter();
+    await util.withCost(meter, async () => {
+      util.addCost({ cost: 0.05 });
+      util.addWaste(0.04);
+      util.markUnmetered(); util.addUnmeteredEstimate('hermes');
+      util.addUnmeteredEstimate('gigachat');
+    });
+    assert.equal(meter.total, 0.05);
+    assert.equal(meter.wasted, 0.04);
+    assert.equal(meter.unmeteredUsd, 0.002);
+    assert.deepEqual(meter.unmeteredBy, { hermes: 1, gigachat: 1 });
+  } finally {
+    if (before === undefined) delete process.env.UNMETERED_USD; else process.env.UNMETERED_USD = before;
+  }
+});

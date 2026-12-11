@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, hasHermesJson } from './config.js';
 import * as hermes from './providers/hermes.js';
-import { ApiError, request, readJSON, parseLooseJSON, mapLimit, addCost, outOfFunds, isOutOfFunds, checkBudget, markUnmetered } from './util.js';
+import { ApiError, request, readJSON, parseLooseJSON, mapLimit, addCost, outOfFunds, isOutOfFunds, checkBudget, markUnmetered, addUnmeteredEstimate } from './util.js';
 import { PRICE_SEARCH_USD } from './pricing.js';
 import { normalizePlace } from './market.js';
 
@@ -123,7 +123,7 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
   const system = useHermes ? knowledgeSystem : webSystem;
   // Hermes (профиль smeta-json): цены из знания рынка; при сбое — OpenRouter (веб, если живой).
   if (useHermes) {
-    markUnmetered();
+    markUnmetered(); addUnmeteredEstimate('hermes');
     try {
       const result = await hermes.json({ system, messages: [{ role: 'user', text: list }], maxTokens: 8_000, timeoutMs: 420_000 });
       const items = Array.isArray(result) ? result : result?.items;

@@ -43,6 +43,8 @@ export async function metered(kind, credits, fn, { budgetUsd = Infinity, install
     // paidBy — чем оплачен вызов: credits, pack, free (квота дня, бесплатная функция), redraw (перерисовка за счёт сервера).
     const by = typeof paidBy === 'function' ? paidBy() : paidBy;
     const link = { ...(by ? { paidBy: by } : {}), ...(op ? { op } : {}), ...(typeof ref === 'string' && ref.length <= 300 ? { ref } : {}), ...(installId ? { who: owner(installId) } : {}) };
-    record({ kind, ...link, usd: Number(meter.total.toFixed(5)), calls: meter.calls, credits: credits || 0, ok, estimated: Boolean(meter.estimated), ...(Number.isFinite(budgetUsd) ? { budget: Number(budgetUsd.toFixed(4)) } : {}), ...about });
+    // Расход за счёт сервера, не входящий в цену: прерванные кадры подстраховки, провайдеры без цены (оценка).
+    const hidden = { ...(meter.wasted ? { wasted: Number(meter.wasted.toFixed(5)) } : {}), ...(meter.unmeteredCalls ? { unmetered: meter.unmeteredBy, unmeteredUsd: Number((meter.unmeteredUsd || 0).toFixed(5)) } : {}) };
+    record({ kind, ...link, ...hidden, usd: Number(meter.total.toFixed(5)), calls: meter.calls, credits: credits || 0, ok, estimated: Boolean(meter.estimated), ...(Number.isFinite(budgetUsd) ? { budget: Number(budgetUsd.toFixed(4)) } : {}), ...about });
   }
 }
