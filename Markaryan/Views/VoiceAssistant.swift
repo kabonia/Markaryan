@@ -40,6 +40,11 @@ import Network
     @Published private(set) var paidShortfall = false
     /// Последний ответ — правилами на устройстве (сервер недоступен).
     @Published private(set) var offline = false
+    /// Человек не дал согласия на обработку нейросетью: до конца разговора фразы не уходят с телефона — простые команды
+    /// разбираем правилами на устройстве (`AIConsentRefusal`). Новый разговор спросит согласие снова.
+    @Published private(set) var noConsent = false
+    /// Почему без согласия только простые команды и как передумать — уже сказали в этом разговоре: дальше коротко.
+    private var noConsentExplained = false
     /// В этом разговоре человек уже что‑то сказал (иначе панель показывает подсказку «Скажите, например…»).
     @Published private(set) var heardSomething = false
     /// Панель разговора открыта.
@@ -195,6 +200,8 @@ import Network
             outcome = nil
             usedStudio = false
             offline = false
+            noConsent = false
+            noConsentExplained = false
             heardSomething = false
             transcript = ""
             awaitingReply = false
@@ -262,6 +269,32 @@ import Network
     /// ответ и делает, дальше — обычный разговор голосом. Ответ сервера уже есть: второй раз не спрашиваем.
     func continueFromSiri(said: String, reply: AssistantReply, request: AssistantRequest) {
         guard !sampleMode else { return }
+        let myTurn = openForSiri(said: said)
+        Task {
+            // Приложение могло только запуститься: дать экранам и хранилищу появиться.
+            _ = await waitUntil(seconds: 4, { HelperCenter.shared.store != nil })
+            try? await Task.sleep(for: .milliseconds(400))
+            guard turn == myTurn, panelOpen else { return }
+            await perform(reply, said: said, request: request, turn: myTurn)
+        }
+    }
+
+    /// Siri не смогла спросить согласие на обработку нейросетью (окно — только в открытом приложении): приложение
+    /// открылось — фраза уходит в панель, как будто её сказали здесь, и окно согласия покажется над панелью.
+    /// `refusedAt` — когда Siri получила отказ: ещё несколько секунд проверка отвечает «нет» без окна (`askServer`).
+    func askFromSiri(said: String, refusedAt: Date) {
+        guard !sampleMode else { return }
+        let myTurn = openForSiri(said: said)
+        Task {
+            _ = await waitUntil(seconds: 4, { HelperCenter.shared.store != nil })
+            try? await Task.sleep(for: .milliseconds(400))
+            guard turn == myTurn, panelOpen else { return }
+            await handle(said, typed: true, consentRetry: refusedAt)
+        }
+    }
+
+    /// Панель для фразы из Siri: новая или продолженная беседа, фраза в панели, помощник «думает». Возвращает номер хода.
+    private func openForSiri(said: String) -> Int {
         collapseTask?.cancel()
         if !panelOpen {
             panelOpen = true
@@ -269,6 +302,8 @@ import Network
             outcome = nil
             usedStudio = false
             offline = false
+            noConsent = false
+            noConsentExplained = false
             awaitingReply = false
             quickFailures = 0
         }
@@ -288,14 +323,7 @@ import Network
         lastSpokeAt = Date()
         lastActivity = Date()
         phase = .thinking
-        let myTurn = turn
-        Task {
-            // Приложение могло только запуститься: дать экранам и хранилищу появиться.
-            _ = await waitUntil(seconds: 4, { HelperCenter.shared.store != nil })
-            try? await Task.sleep(for: .milliseconds(400))
-            guard turn == myTurn, panelOpen else { return }
-            await perform(reply, said: said, request: request, turn: myTurn)
-        }
+        return turn
     }
 
     /// Касание шара в панели или на экране.
@@ -688,7 +716,7 @@ import Network
 
     // MARK: Думать и отвечать
 
-    private func handle(_ text: String, typed: Bool = false) async {
+    private func handle(_ text: String, typed: Bool = false, consentRetry: Date? = nil) async {
         let myTurn = turn
         lastActivity = Date()
         // Помощник спросил «делаем?»: «да» — делает, «нет» — ничего не трогает (без сервера и кредитов). Другая фраза —
@@ -734,6 +762,14 @@ import Network
             keepListening(turn: myTurn)
             return
         }
+        // Согласия на обработку нейросетью нет — до конца разговора фраза не уходит с телефона: простые команды — сами.
+        if noConsent {
+            lastSpokeAt = Date()
+            phase = .thinking
+            outcome = nil
+            await fallback(text, noConsent: true, turn: myTurn)
+            return
+        }
         phase = .thinking
         offline = false
         outcome = nil
@@ -747,7 +783,7 @@ import Network
             self.fillerSpeaking = false
         }
         do {
-            let reply = try await AssistantClient.ask(request)
+            let reply = try await askServer(request, consentRetry: consentRetry, turn: myTurn)
             filler.cancel()
             guard turn == myTurn else { return }
             if !reply.addressed, reply.actions.isEmpty {
@@ -768,8 +804,30 @@ import Network
             lastSpokeAt = Date()
             await letFillerFinish(turn: myTurn)
             guard turn == myTurn else { return }
+            // Не дали согласия на обработку нейросетью — тоже не «нет связи»: простые команды разберём сами.
+            if AIConsentRefusal.matches(error) {
+                await fallback(text, noConsent: true, turn: myTurn)
+                return
+            }
             // Кончились кредиты или дневной лимит — это не «нет связи»: простые команды выполним сами и скажем как есть.
             await fallback(text, refusal: Self.refusal(error), turn: myTurn)
+        }
+    }
+
+    /// Запрос к серверу. `consentRetry` — фраза пришла из Siri, которая не смогла спросить согласие (окно — только в
+    /// открытом приложении): несколько секунд после её отказа проверка согласия отвечает «нет» без окна. Отказ пришёл
+    /// мгновенно (окна не было) — дождаться конца этих секунд и спросить ещё раз, уже с окном.
+    private func askServer(_ request: AssistantRequest, consentRetry refusedAt: Date?, turn myTurn: Int) async throws -> AssistantReply {
+        let started = Date()
+        do {
+            return try await AssistantClient.ask(request)
+        } catch let error where AIConsentRefusal.matches(error) {
+            guard let refusedAt, Date().timeIntervalSince(started) < AIConsentRefusal.unseenWithin else { throw error }
+            let wait = refusedAt.addingTimeInterval(AIConsentRefusal.quietSeconds + 0.5).timeIntervalSinceNow
+            guard wait > 0 else { throw error }
+            try? await Task.sleep(for: .seconds(min(wait, AIConsentRefusal.quietSeconds + 0.5)))
+            guard turn == myTurn, panelOpen else { throw error }
+            return try await AssistantClient.ask(request)
         }
     }
 
@@ -1073,7 +1131,7 @@ import Network
     private func confirmHeld(said: String, turn myTurn: Int) async {
         guard let waiting = held else { return }
         dropHeld()
-        history.append(AssistantTurn(role: "user", text: said))
+        if !noConsent { history.append(AssistantTurn(role: "user", text: said)) }
         outcome = nil
         // Кино‑прогулка: съёмку начинает её экран; ход виден там и на плашке задач.
         if let start = waiting.start {
@@ -1353,13 +1411,18 @@ import Network
     }
 
     private func remember(user: String, assistant: String) {
+        // Без согласия на обработку нейросетью реплики не копятся в нити: она уходит на сервер с будущими запросами.
+        if noConsent {
+            lastActivity = Date()
+            return
+        }
         history.append(AssistantTurn(role: "user", text: user))
         appendAssistant(assistant)
     }
 
     /// Слова помощника — в нить разговора (второй круг дописывает итог к той же реплике человека).
     private func appendAssistant(_ text: String) {
-        if !text.isEmpty { history.append(AssistantTurn(role: "assistant", text: text)) }
+        if !text.isEmpty, !noConsent { history.append(AssistantTurn(role: "assistant", text: text)) }
         if history.count > 24 { history.removeFirst(history.count - 24) }
         lastActivity = Date()
     }
@@ -1655,9 +1718,11 @@ import Network
 
     // MARK: Без сервера: правила на устройстве
 
-    /// Сервер не ответил (нет связи) или отказал (кредиты, лимит): простые команды разбираем правилами на устройстве.
-    private func fallback(_ text: String, refusal: (status: Int, message: String)? = nil, turn myTurn: Int) async {
-        offline = refusal == nil
+    /// Сервер не ответил (нет связи) или отказал (кредиты, лимит), или нет согласия на обработку нейросетью (`noConsent`):
+    /// простые команды разбираем правилами на устройстве.
+    private func fallback(_ text: String, refusal: (status: Int, message: String)? = nil, noConsent: Bool = false, turn myTurn: Int) async {
+        offline = refusal == nil && !noConsent
+        if noConsent { self.noConsent = true }
         let plan = AssistantParser.parse(text, context: context())
         let steps = plan.steps.filter {
             switch $0.command {
@@ -1682,8 +1747,16 @@ import Network
                 afterTurn(expectReply: true, turn: myTurn)
                 return
             }
-            await voice.sayOnDevice("Не получается связаться с сервером, поэтому сейчас я понимаю только простые команды. Например: «открой смету» или «покажи в 3D».".tr,
-                                    emotion: "sorry")
+            let words: String
+            if !noConsent {
+                words = "Не получается связаться с сервером, поэтому сейчас я понимаю только простые команды. Например: «открой смету» или «покажи в 3D».".tr
+            } else if noConsentExplained {
+                words = "Без согласия на обработку нейросетью понимаю только простые команды — например, «открой смету».".tr
+            } else {
+                noConsentExplained = true
+                words = "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — закройте панель и спросите ещё раз.".tr
+            }
+            await voice.sayOnDevice(words, emotion: "sorry")
             afterTurn(expectReply: false, turn: myTurn)
             return
         }

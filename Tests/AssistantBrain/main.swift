@@ -408,5 +408,13 @@ for not in ["отмени встречу в пятницу", "верни ков�
     check(!AssistantSpeech.isUndo(not), "not undo: \(not)")
 }
 
+// Отказ в согласии на обработку нейросетью узнаётся по типу ошибки; другие ошибки — не отказ.
+struct AIConsentDeclined: LocalizedError { var errorDescription: String? { "Нужно согласие" } }
+struct NotConsent: Error {}
+check(AIConsentRefusal.matches(AIConsentDeclined()), "consent refusal recognized")
+check(!AIConsentRefusal.matches(NotConsent()), "other error is not a consent refusal")
+check(!AIConsentRefusal.matches(NSError(domain: "test", code: 1)), "NSError is not a consent refusal")
+check(!AIConsentRefusal.matches(CancellationError()), "cancellation is not a consent refusal")
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

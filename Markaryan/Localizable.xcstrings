@@ -203021,6 +203021,121 @@
         }
       }
     },
+    "Без согласия — понимаю простые команды": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No consent — I understand simple commands"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin consentimiento: entiendo órdenes sencillas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未同意——只能听懂简单指令"
+          }
+        }
+      }
+    },
+    "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — закройте панель и спросите ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without your consent to AI processing, I only understand simple commands — for example, “open the estimate”. If you change your mind, close the panel and ask again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin tu consentimiento para el procesamiento con IA, solo entiendo órdenes sencillas, por ejemplo, «abre el presupuesto». Si cambias de opinión, cierra el panel y vuelve a preguntar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未经你同意进行 AI 处理，我只能听懂简单指令，例如“打开预算”。如果改变主意，请关闭面板后再问一次。"
+          }
+        }
+      }
+    },
+    "Без согласия на обработку нейросетью понимаю только простые команды — например, «открой смету».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without consent to AI processing, I only understand simple commands — for example, “open the estimate”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin consentimiento para el procesamiento con IA, solo entiendo órdenes sencillas, por ejemplo, «abre el presupuesto»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未同意 AI 处理时，我只能听懂简单指令，例如“打开预算”。"
+          }
+        }
+      }
+    },
+    "Сначала нужно ваше согласие на обработку фраз нейросетью — открываю приложение.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First I need your consent to process your phrases with AI — opening the app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero necesito tu consentimiento para procesar tus frases con IA; abro la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要先征得你同意用 AI 处理你的话——正在打开应用。"
+          }
+        }
+      }
+    },
+    "Хорошо — без согласия ваши фразы нейросети не отправляю. Передумаете — спросите снова.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okay — without your consent I don't send your phrases to AI. If you change your mind, just ask again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De acuerdo: sin tu consentimiento no envío tus frases a la IA. Si cambias de opinión, vuelve a preguntar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好的——未经你同意，我不会把你的话发送给 AI。如果改变主意，再问一次就行。"
+          }
+        }
+      }
+    },
     "Напишите — я отвечу голосом и здесь": {
       "extractionState": "manual",
       "localizations": {

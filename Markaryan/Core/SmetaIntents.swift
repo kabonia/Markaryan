@@ -204,6 +204,10 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
                 throw needsToContinueInForegroundError("Это удобнее показать в приложении — открываю.") {
                     await VoiceAssistantModel.shared.continueFromSiri(said: words, reply: reply, request: sent)
                 }
+            case .consent(let words, let refusedAt):
+                throw needsToContinueInForegroundError("Сначала нужно ваше согласие на обработку фраз нейросетью — открываю приложение.") {
+                    await VoiceAssistantModel.shared.askFromSiri(said: words, refusedAt: refusedAt)
+                }
             }
         }
         return .result(dialog: "Давайте продолжим в приложении — там я покажу всё на экране.")
@@ -222,6 +226,9 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         case question(String)
         /// Нужен экран: приложение откроется и выполнит ответ (`continueFromSiri`).
         case openApp(AssistantReply, AssistantRequest)
+        /// Нет согласия на обработку нейросетью, а окно согласия есть только в открытом приложении: оно откроется, фраза
+        /// уйдёт в панель помощника, и согласие спросят там (`askFromSiri`).
+        case consent(said: String, refusedAt: Date)
     }
 
     /// Нить разговора с Siri: «посчитай плитку» → «какая площадь?» → «двадцать метров». Через 5 минут — заново.
@@ -269,9 +276,16 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         }
         let request = makeRequest(said, store: store)
         let reply: AssistantReply
+        let started = Date()
         do {
             reply = try await AssistantClient.ask(request)
         } catch {
+            // Нет согласия на обработку нейросетью. Окна не было (приложение не на экране) — спросим в приложении;
+            // человек сам нажал «Не сейчас» — так и ответить.
+            if AIConsentRefusal.matches(error) {
+                if Date().timeIntervalSince(started) < AIConsentRefusal.unseenWithin { return .consent(said: said, refusedAt: Date()) }
+                return .answer("Хорошо — без согласия ваши фразы нейросети не отправляю. Передумаете — спросите снова.".tr)
+            }
             return .answer(Self.failure(error))
         }
         AssistantMemory.shared.apply(remember: reply.remember, forget: reply.forget)

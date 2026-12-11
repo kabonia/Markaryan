@@ -34,6 +34,8 @@ struct HelperMessage: Identifiable {
     @Published var notice: String?
     /// Последняя ошибка — нехватка кредитов: в сообщении кнопка «Пополнить».
     @Published var needsTopUp = false
+    /// Плашка — о согласии на обработку нейросетью, а не о сбое: без кнопки «Написать в поддержку».
+    @Published private(set) var consentNotice = false
     /// Tour: nil — off, -1 — the offer, 0… — steps.
     @Published var tourStep: Int?
     weak var store: AppStore?
@@ -264,6 +266,12 @@ struct HelperMessage: Identifiable {
         do {
             for try await chunk in engine.stream(system: systemPrompt, turns: turns, maxTokens: 900) { messages[index].text += chunk }
             if messages[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClaudeError.emptyAnswer }
+        } catch let error where AIConsentRefusal.matches(error) {
+            // Нет согласия на обработку нейросетью: не сбой — без тихого повтора (он спросил бы снова), отчёта и извинений.
+            // Оператору нейросеть не нужна: кнопка «Позвать оператора» остаётся.
+            messages[index].text = error.localizedDescription
+            messages[index].offersOperator = true
+            return
         } catch {
             // Fix it ourselves first: one quiet retry without streaming.
             do {
@@ -285,6 +293,12 @@ struct HelperMessage: Identifiable {
 
     /// Call from any `catch`: shows a short apology with what to do next and sends a report.
     nonisolated func failed(_ error: Error, action: String? = nil) {
+        // Не дали согласия на обработку нейросетью — не сбой: без извинений и отчёта, только как дать согласие.
+        if AIConsentRefusal.matches(error) {
+            let text = error.localizedDescription
+            Task { @MainActor in self.showConsentNotice(text) }
+            return
+        }
         let description = error.localizedDescription
         // Ошибки сервера и ИИ уже говорят, что случилось и что делать; «не хватает кредитов» — с кнопкой «Пополнить».
         let topUp = (error as? ClaudeError)?.needsTopUp ?? false
@@ -292,8 +306,15 @@ struct HelperMessage: Identifiable {
         Task { @MainActor in self.handleFailure(description: description, action: action, topUp: topUp, explained: explained) }
     }
 
+    private func showConsentNotice(_ text: String) {
+        needsTopUp = false
+        consentNotice = true
+        notice = text
+    }
+
     private func handleFailure(description: String, action: String?, topUp: Bool = false, explained: Bool = false) {
         if description.lowercased().contains("отмен") || description.lowercased().contains("cancel") { return }
+        consentNotice = false
         // Кончились кредиты — в сообщении сразу кнопка «Пополнить», а не только текст «зайдите в Профиль…».
         let lower = description.lowercased()
         needsTopUp = topUp || (lower.contains("кредит") && (lower.contains("недостаточно") || lower.contains("пополните")))
@@ -407,7 +428,8 @@ struct HelperNoticeBanner: View {
     @ViewBuilder private var banner: some View {
         if let notice = helper.notice {
             HStack(alignment: .top, spacing: 12) {
-                GradientIconTile(helper.needsTopUp ? "creditcard.fill" : "sparkles", palette: helper.needsTopUp ? .amber : .violet, size: 38)
+                GradientIconTile(helper.needsTopUp ? "creditcard.fill" : helper.consentNotice ? "hand.raised.fill" : "sparkles",
+                                 palette: helper.needsTopUp ? .amber : .violet, size: 38)
                 VStack(alignment: .leading, spacing: 10) {
                     Text(notice).font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     if helper.needsTopUp {
@@ -417,7 +439,7 @@ struct HelperNoticeBanner: View {
                                 .background(Theme.accentGradient, in: Capsule())
                         }
                         .buttonStyle(.pressScale)
-                    } else {
+                    } else if !helper.consentNotice {
                         Button { helper.notice = nil; showSupport = true } label: {
                             Label("Написать в поддержку", systemImage: "bubble.left.and.bubble.right.fill").font(.footnote.weight(.bold))
                                 .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.accent)
