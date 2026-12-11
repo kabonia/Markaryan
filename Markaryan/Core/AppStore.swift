@@ -1374,6 +1374,8 @@ extension SmetaProBackup {
     }
 
     /// - Parameter silent: background refresh (launch) never shows alerts; only a manual refresh reports the result.
+    private static var silentPriceFetch: (city: String, at: Date)?
+
     func refreshPriceBook(silent: Bool = false) async {
         installPriceHooks()
         guard let region = userRegion else {
@@ -1384,6 +1386,11 @@ extension SmetaProBackup {
             if !silent { priceSyncMessage = "Сервер рыночных цен не настроен." }
             return
         }
+        // Тихое обновление (возврат в приложение) — не чаще раза в 30 минут на город: цены собираются раз в неделю,
+        // а каждое применение прайса перерисовывает всё приложение.
+        let throttleKey = region.city
+        if silent, let last = Self.silentPriceFetch, last.city == throttleKey, Date().timeIntervalSince(last.at) < 30 * 60 { return }
+        Self.silentPriceFetch = (throttleKey, Date())
         do {
             var request = URLRequest(url: url)
             request.timeoutInterval = silent ? 8 : 20
@@ -1398,6 +1405,8 @@ extension SmetaProBackup {
             let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
             let market = try decoder.decode(PriceBook.self, from: data)
             guard !market.lines.isEmpty else { throw PriceBookError.empty }
+            // Тот же прайс того же города — применять нечего (лишняя перерисовка всего приложения).
+            if silent, !priceBook.isBase, priceBook.city == market.city, priceBook.updatedAt == market.updatedAt { return }
             // Market lines replace the base guide line by line; lines without market data stay as a marked guide
             // (with the region coefficient: Voronezh is not priced like Moscow).
             let byCode = Dictionary(market.lines.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
