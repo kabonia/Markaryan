@@ -135,6 +135,21 @@ if let data = described.data(using: .utf8), let json = try? JSONSerialization.js
     check(false, "AI: details parse")
 }
 
+// Скат потолка для ИИ: вид, размер и высота нижнего края — высокий шкаф под него не встанет.
+do {
+    var attic = base
+    attic.features = [PlanFeature(kind: .slopedCeiling, center: pt(3, 0.75), width: 6, depth: 1.5, height: 1.2, bottom: 1.3, source: .lidar)]
+    let text = PlanWalls.aiDescription(attic)
+    check(text.contains("Скат потолка"), "AI: the note explains the slope")
+    if let data = text.data(using: .utf8), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       let details = json["details"] as? [[String: Any]], let slope = details.first {
+        check(slope["type"] as? String == "скат потолка" && slope["size"] as? String == "600×150×120 см", "AI: slope type and size — \(slope)")
+        near(slope["bottom"] as? Double ?? 0, 1.3, 1e-9, "AI: slope low edge")
+    } else {
+        check(false, "AI: slope parse")
+    }
+}
+
 // 4. Комната повёрнута на 30° и сдвинута, normalize ставит её ровно: детали едут вместе со стенами, расчёт тот же.
 func turned(_ plan: FloorPlan, _ angle: Double, _ shift: PlanPoint) -> FloorPlan {
     let c = cos(angle), s = sin(angle)
@@ -209,6 +224,94 @@ do {
     check(RoomMaterials.partitionFreeEnds(stub) == 1, "partition with a free end")
     let free = WallBody(plan: stub).pieces.filter(\.inner)
     check(free.count == 1 && free[0].capEnd && !free[0].capStart, "free end: jamb only at the free end")
+}
+
+// Толщины черновых слоёв по геометрии помещения со скана: штукатурка до ровной стены + 5 мм, стяжка до горизонтали
+// + 30 мм, наливной пол + 3 мм; перепад пола больше 30 мм — наливному полу нужна стяжка.
+do {
+    func wall(_ number: Int, fill: Double, coverage: Double = 1) -> RoomSurvey.Wall {
+        RoomSurvey.Wall(number: number, plumb: 0, height: 2.7, range: 0, flatness: 0, fillMean: fill, fillMax: 2 * fill, coverage: coverage, grid: nil)
+    }
+    var survey = RoomSurvey()
+    survey.walls = [wall(1, fill: 0.012), wall(2, fill: 0.004), wall(3, fill: 0.012), wall(4, fill: 0.004)]
+    survey.floor = RoomSurvey.Plane(slope: 0.002, direction: 0, range: 0.014, flatness: 0.004, fillMean: 0.007, fillMax: 0.014,
+                                    bump: nil, dip: nil, coverage: 0.9, grid: nil)
+    near(survey.plasterLayer(minimum: 0.005) ?? 0, 0.013, 1e-9, "survey layers: mean plaster to plumb + 5 mm")
+    near(survey.plasterLayer(minimum: 0, walls: [1]) ?? 0, 0.012, 1e-9, "survey layers: one wall")
+    let layers = SurveyLayers(survey)
+    check(layers.plasterMM == 15, "survey layers: plaster rounded up to 5 mm — \(String(describing: layers.plasterMM))")
+    check(layers.screedMM == 40, "survey layers: screed 7 + 30 → 40 mm — \(String(describing: layers.screedMM))")
+    check(layers.selfLevelingMM == 10, "survey layers: self-leveling 7 + 3 → 10 mm — \(String(describing: layers.selfLevelingMM))")
+    check(!layers.needsScreed, "survey layers: 14 mm range fits self-leveling")
+    var works = RoomWorks.suggested(for: .living)
+    works.fit(to: layers)
+    check(works.plasterThicknessMM == 15 && works.screedThicknessMM == 40 && works.selfLevelingMM == 10, "survey layers: works take the thicknesses")
+    var deep = survey
+    deep.floor?.fillMax = 0.045
+    deep.floor?.fillMean = 0.08
+    let deepLayers = SurveyLayers(deep)
+    check(deepLayers.needsScreed, "survey layers: a 45 mm pit needs screed first")
+    check(deepLayers.screedMM == 100 && deepLayers.selfLevelingMM == 30, "survey layers: within the steppers' ranges")
+    check(SurveyLayers(RoomSurvey()).isEmpty, "survey layers: nothing seen — nothing suggested")
+    // Объём воздуха: высота по скану, если она есть.
+    var plan = base
+    near(plan.airVolume, 30 * 2.7, 1e-9, "air volume: plan height")
+    survey.height = 2.64
+    plan.survey = survey
+    near(plan.airVolume, 30 * 2.64, 1e-9, "air volume: measured height")
+    plan.ceilingHeight = 2.4
+    near(plan.airVolume, 30 * 2.4, 1e-9, "air volume: height changed by hand wins over the scan")
+    // Кнопка «Взять толщины со скана» — только у включённых работ: толщину выключенной (задана вручную) не трогает.
+    var some = RoomWorks()
+    some.plaster = true
+    some.selfLevelingMM = 5
+    some.screedThicknessMM = 50
+    some.fit(to: layers, onlyEnabled: true)
+    check(some.plasterThicknessMM == 15 && some.selfLevelingMM == 5 && some.screedThicknessMM == 50,
+          "survey layers: only enabled works take the thicknesses — \(some.plasterThicknessMM) \(some.selfLevelingMM) \(some.screedThicknessMM)")
+}
+
+// Номера стен в замерах после правки плана: у каждой стены — один номер, замеры убранной стены уходят вместе с ней.
+do {
+    let room = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var plan = FloorPlan(name: "r", source: .lidar, segments: room.indices.map {
+        PlanSegment(kind: .wall, start: room[$0], end: room[($0 + 1) % 4], height: 2.7)
+    }, objects: [], floorPolygon: room, ceilingHeight: 2.7, modelFilename: nil)
+    let sides = PlanWalls.numbered(plan)
+    var survey = RoomSurvey()
+    survey.walls = sides.map { side in
+        RoomSurvey.Wall(number: side.number, plumb: 0.001 * Double(side.number), height: 2.7, range: 0.004, flatness: 0.002,
+                        fillMean: 0.002, fillMax: 0.004, coverage: 0.8, grid: nil,
+                        middle: side.point(side.length / 2, offset: 0), facing: atan2(side.normal.y, side.normal.x))
+    }
+    survey.corners = sides.map { side in
+        let next = side.number % sides.count + 1
+        return RoomSurvey.Corner(walls: [side.number, next].sorted(), point: side.end, angle: 90)
+    }
+    plan.survey = survey
+    let edited = try! PlanEditor.removeWall(plan, number: 2)
+    let walls = edited.survey?.walls ?? []
+    check(walls.map(\.number) == [1, 2, 3], "survey after removing wall 2: walls 1, 2, 3 — \(walls.map(\.number))")
+    check(walls.map(\.plumb) == [0.001, 0.003, 0.004], "survey after removing wall 2: walls 3 and 4 became 2 and 3 — \(walls.map(\.plumb))")
+    let corners = edited.survey?.corners.map(\.walls) ?? []
+    check(corners.count == 2 && corners.allSatisfy { $0.allSatisfy { (1...3).contains($0) } },
+          "survey after removing wall 2: its two corners are gone — \(corners)")
+    let ids = edited.survey?.lines().map(\.id) ?? []
+    check(Set(ids).count == ids.count && ids.contains("wall2") && !ids.contains("wall4"), "survey after removing wall 2: unique line ids — \(ids)")
+    // Две стены слили в одну (чистка контура): остаётся лучше увиденная, угол между ними — внутри стены, его нет.
+    var merged = RoomSurvey()
+    merged.walls = [RoomSurvey.Wall(number: 1, plumb: 0.001, height: 2.7, range: 0, flatness: 0, fillMean: 0, fillMax: 0, coverage: 0.4, grid: nil),
+                    RoomSurvey.Wall(number: 2, plumb: 0.002, height: 2.7, range: 0, flatness: 0, fillMean: 0, fillMax: 0, coverage: 0.9, grid: nil),
+                    RoomSurvey.Wall(number: 3, plumb: 0.003, height: 2.7, range: 0, flatness: 0, fillMean: 0, fillMax: 0, coverage: 0.7, grid: nil)]
+    merged.corners = [RoomSurvey.Corner(walls: [1, 2], point: pt(2, 0), angle: 179), RoomSurvey.Corner(walls: [2, 3], point: pt(4, 0), angle: 90)]
+    let joined = merged.renumbered { [1: 1, 2: 1, 3: 2][$0] }
+    check(joined.walls.map(\.number) == [1, 2] && joined.walls.first?.plumb == 0.002,
+          "survey merge: one wall 1 (the better seen one), wall 3 → 2 — \(joined.walls.map { ($0.number, $0.plumb) })")
+    check(joined.corners.map(\.walls) == [[1, 2]], "survey merge: the 179° corner inside the merged wall is gone — \(joined.corners.map(\.walls))")
+    // Перенумерованная стена важнее той, что осталась со старым номером.
+    let moved = merged.renumbered { $0 == 1 ? 2 : nil }
+    check(moved.walls.map(\.number) == [2, 3] && moved.walls.first?.plumb == 0.001,
+          "survey renumber: the moved wall wins over the stale one — \(moved.walls.map { ($0.number, $0.plumb) })")
 }
 
 print(failures == 0 ? "Scan detail materials tests passed: \(passed)" : "Scan detail materials tests: \(failures) problems")

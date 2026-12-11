@@ -8,7 +8,7 @@ import { ApiError } from './util.js';
 
 /** Виды деталей — строго как PlanFeature.Kind (raw values) в приложении. */
 export const KINDS = [
-  'box', 'protrusion', 'ledge', 'niche', 'pilasterTrim', 'beam', 'crossbar', 'ceilingLevel', 'ceilingBox', 'cornice',
+  'box', 'protrusion', 'ledge', 'niche', 'pilasterTrim', 'beam', 'crossbar', 'ceilingLevel', 'ceilingBox', 'slopedCeiling', 'cornice',
   'arch', 'transom', 'windowSill', 'step', 'podium', 'threshold', 'skirting', 'molding', 'rail', 'cornerProfile',
   'panelJoint', 'tileLedge', 'pipe', 'riser', 'radiator', 'radiatorBox', 'vent', 'socket', 'lightSwitch', 'spotlight',
   'lamp', 'curtainRail', 'other',
@@ -70,7 +70,7 @@ export const SYSTEM = `Ты — опытный прораб‑отделочни
 
 Ищи внимательно, по всей площади кадра, особенно в углах, у пола и у потолка:
 - стены: короба (box) — у стены или в углу, от пола до потолка или до другого короба; выступы стены, пилоны и колонны у стены (protrusion); полки‑уступы на высоте — выступ не до потолка, сверху горизонталь (ledge); ниши (niche); обрамления и наличники выступов (pilasterTrim);
-- потолок: балки (beam); поперечины, ригели от стены до стены (crossbar); перепады уровня потолка (ceilingLevel); короба на потолке, в том числе под шторы и подсветку (ceilingBox); потолочные плинтусы, карнизы и молдинги у потолка (cornice);
+- потолок: балки (beam); поперечины, ригели от стены до стены (crossbar); перепады уровня потолка (ceilingLevel); короба на потолке, в том числе под шторы и подсветку (ceilingBox); наклонные скаты потолка — мансарда, скос под лестницей или крышей (slopedCeiling); потолочные плинтусы, карнизы и молдинги у потолка (cornice);
 - проёмы: арки (arch); фрамуги — узкие окна над дверью или под потолком (transom); подоконники (windowSill);
 - пол: ступени и перепады пола (step); подиумы (podium); пороги и стыки разных покрытий (threshold); плинтусы (skirting);
 - отделка стен: молдинги на стенах (molding); рейки, реечные панели и профили панелей (rail); угловые профили и уголки (cornerProfile); стыки и раскладка панелей (panelJoint); уступы и полки в плитке, фартуки, выступы под инсталляцию (tileLedge);

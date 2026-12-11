@@ -163,6 +163,7 @@ struct RoomMaterialsView: View {
                 }
                 Toggle("Наливной пол", isOn: $works.selfLeveling)
                 if works.selfLeveling { stepper("Толщина", value: $works.selfLevelingMM, range: 2...30, step: 1, text: "\(Int(works.selfLevelingMM)) " + "мм".tr) }
+                surveyHint
             }
             card {
                 choice("Шпаклёвка стен", Binding(get: { works.resolvedPutty }, set: { works.putty = $0 }), PuttyFinish.allCases) { $0.title }
@@ -282,6 +283,44 @@ struct RoomMaterialsView: View {
                 Label(current + " " + "мм".tr, systemImage: "chevron.up.chevron.down").font(.subheadline.weight(.semibold))
             }
         }
+    }
+
+    /// Толщины по лидару: стены и пол измерены сканом — средний слой до ровной плоскости. Кнопка подставляет их.
+    @ViewBuilder private var surveyHint: some View {
+        if let survey = plan.survey, works.plaster || works.screed || works.selfLeveling {
+            let layers = SurveyLayers(survey)
+            let parts = surveyParts(layers)
+            if !parts.isEmpty {
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("По лидару: ".tr + parts.joined(separator: ", "), systemImage: "ruler")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.muted)
+                    if works.selfLeveling && !works.screed && layers.needsScreed {
+                        Label("Перепад пола больше 30 мм — под наливной пол нужна стяжка.", systemImage: "exclamationmark.triangle")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.danger)
+                    }
+                    // Только включённые работы: кнопка меняет то, что видно в подсказке выше.
+                    let fitted: RoomWorks = { var w = works; w.fit(to: layers, onlyEnabled: true); return w }()
+                    if fitted != works {
+                        Button("Взять толщины со скана") {
+                            withAnimation(.snappy) { works.fit(to: layers, onlyEnabled: true) }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                    }
+                }
+            }
+        }
+    }
+
+    /// «штукатурка 20 мм, стяжка 45 мм» — по включённым работам.
+    private func surveyParts(_ layers: SurveyLayers) -> [String] {
+        var parts: [String] = []
+        if works.plaster, let mm = layers.plasterMM { parts.append(String(format: "штукатурка %lld мм".tr, Int(mm))) }
+        if works.screed, let mm = layers.screedMM { parts.append(String(format: "стяжка %lld мм".tr, Int(mm))) }
+        if works.selfLeveling, let mm = layers.selfLevelingMM { parts.append(String(format: "наливной пол %lld мм".tr, Int(mm))) }
+        return parts
     }
 
     private func stepper(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double, text: String) -> some View {

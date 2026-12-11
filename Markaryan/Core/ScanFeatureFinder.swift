@@ -1,8 +1,9 @@
 import Foundation
 
 // MARK: - Детали помещения по сетке лидара
-// RoomPlan даёт стены, двери, окна и предметы, но не видит короб у стояка, уступ у стены, нишу, балку и поперечину
-// под потолком, перепад потолка, ступень и подиум, скруглённый верх арки, стояк, потолочный плинтус. Их ищем по сетке
+// RoomPlan даёт стены, двери, окна и предметы, но не видит короб у стояка (и скошенный в углу), уступ у стены, нишу,
+// балку и поперечину под потолком, перепад и скат потолка, ступень и подиум, перепад пола в проёме, форму арки и толщину
+// её свода, стояк, потолочный плинтус. Их ищем по сетке
 // ARKit (`LidarChunk`), как колонны (`ColumnFinder`): точки всех поверхностей с нормалями → плоские куски параллельно
 // стенам, под потолком и над полом → детали `PlanFeature` (источник `.lidar`) в координатах комнаты.
 // Пороги — под точность сетки лидара: шум по глубине 1–2 см, треугольники в несколько сантиметров.
@@ -110,13 +111,32 @@ enum ScanFeatureFinder {
         let scan = FeatureScan(mesh: mesh, plan: plan, floorY: floorY, walls: walls)
         return scan.run()
     }
+
+    /// Детали и геометрия помещения (неровности, уклоны, завал стен, углы, высота — `RoomSurvey`) за один разбор
+    /// сетки — после скана, по полной сетке.
+    struct Analysis {
+        var features: [PlanFeature]
+        var survey: RoomSurvey?
+    }
+
+    static func analyze(chunks: [LidarChunk], plan: FloorPlan, floorY: Float, pointLimit: Int = 400_000) -> Analysis {
+        analyze(in: meshPoints(chunks, limit: pointLimit), plan: plan, floorY: floorY)
+    }
+
+    static func analyze(in mesh: [ScanMeshPoint], plan: FloorPlan, floorY: Float) -> Analysis {
+        let walls = PlanWalls.numbered(plan)
+        guard mesh.count >= 50, plan.outline.count >= 3, !walls.isEmpty else { return Analysis(features: [], survey: nil) }
+        let scan = FeatureScan(mesh: mesh, plan: plan, floorY: floorY, walls: walls)
+        let features = scan.run()
+        return Analysis(features: features, survey: scan.survey())
+    }
 }
 
 // MARK: - Разбор
 
 /// Один разбор одной комнаты: точки в координатах комнаты, уровни пола и потолка, плоскости стен, затем проходы
 /// по стенам, потолку, полу, проёмам, стоякам и потолочному плинтусу.
-private final class FeatureScan {
+final class FeatureScan {
     struct Point {
         var x: Double
         var y: Double
@@ -162,6 +182,8 @@ private final class FeatureScan {
         var v1: Double
         var h: Double
         var area: Double
+        /// Разброс высоты внутри куска (10–90 %), м: верх ступени и низ балки плоские, наклонный пол — нет.
+        var spread = 0.0
         var lu: Double { u1 - u0 }
         var lv: Double { v1 - v0 }
     }
@@ -174,6 +196,10 @@ private final class FeatureScan {
     var up: [Int] = []
     var down: [Int] = []
     var slanted: [Int] = []
+    /// Наклонные вниз (12…72° от горизонтали) — кандидаты в скаты потолка; `onSlope` — точки найденных скатов
+    /// (они не потолок, не балки и не карниз).
+    var tilted: [Int] = []
+    var onSlope: [Bool] = []
     var ceiling = 2.7
     /// Потолок виден сеткой (уровень найден по точкам, а не взят из плана).
     var ceilingSeen = false
@@ -247,16 +273,21 @@ private final class FeatureScan {
             else if point.nz > 0.85 { up.append(index) }
             else if point.nz < -0.85 { down.append(index) }
             else if point.nz <= -0.3 { slanted.append(index) }
+            if point.nz < -0.3 && point.nz > -0.978 { tilted.append(index) }
         }
+        onSlope = [Bool](repeating: false, count: points.count)
         for index in walls.indices { walls[index].d0 = wallPlane(walls[index].side) }
     }
 
     func run() -> [PlanFeature] {
         wallPass()
         acceptBodies()
+        bevelPass()
         risers()
+        slopePass()
         ceilingPass()
         floorPass()
+        doorLevels()
         arches()
         transoms()
         cornicePass()
@@ -427,7 +458,7 @@ private final class FeatureScan {
     /// Связные куски точек на развёртке стены (клетки 5 × 5 см, отступы соседей ближе 4 см).
     private func groups(_ samples: [Sample], length: Double) -> [[Sample]] {
         guard samples.count >= 8 else { return [] }
-        var cells = Cells(x0: -0.1, y0: -0.1, x1: length + 0.1, y1: ceiling + 0.15, cell: 0.05)
+        var cells = ScanCells(x0: -0.1, y0: -0.1, x1: length + 0.1, y1: ceiling + 0.15, cell: 0.05)
         var cellOf = [Int](repeating: -1, count: samples.count)
         for (k, sample) in samples.enumerated() {
             guard let i = cells.index(sample.s, sample.h) else { continue }
@@ -587,7 +618,7 @@ private final class FeatureScan {
     /// Тонкое вертикальное тело (до 20 см) у стены или в углу от пола до потолка: внизу, посередине и вверху.
     private func risers() {
         let b = plan.bounds
-        var cells = Cells(x0: b.minX - 0.2, y0: b.minY - 0.2, x1: b.maxX + 0.2, y1: b.maxY + 0.2, cell: 0.03)
+        var cells = ScanCells(x0: b.minX - 0.2, y0: b.minY - 0.2, x1: b.maxX + 0.2, y1: b.maxY + 0.2, cell: 0.03)
         let total = cells.nx * cells.ny
         var low = [Int32](repeating: 0, count: total), high = [Int32](repeating: 0, count: total)
         var mid: [(index: Int, cell: Int, wall: Int, r: Double)] = []
@@ -659,7 +690,7 @@ private final class FeatureScan {
         }
     }
 
-    private func cellSum(_ counts: [Int32], cells: Cells, rect: PlanRect) -> Int32 {
+    private func cellSum(_ counts: [Int32], cells: ScanCells, rect: PlanRect) -> Int32 {
         let corners = rect.corners
         let minX = corners.map(\.x).min() ?? 0, maxX = corners.map(\.x).max() ?? 0
         let minY = corners.map(\.y).min() ?? 0, maxY = corners.map(\.y).max() ?? 0
@@ -680,7 +711,7 @@ private final class FeatureScan {
 
     private func patches(_ indices: [Int], tolerance: Double) -> [Patch] {
         let b = plan.bounds
-        var cells = Cells(x0: b.minX - 0.2, y0: b.minY - 0.2, x1: b.maxX + 0.2, y1: b.maxY + 0.2, cell: 0.05)
+        var cells = ScanCells(x0: b.minX - 0.2, y0: b.minY - 0.2, x1: b.maxX + 0.2, y1: b.maxY + 0.2, cell: 0.05)
         var cellOf = [Int](repeating: -1, count: indices.count)
         for (k, index) in indices.enumerated() {
             let p = points[index]
@@ -697,20 +728,23 @@ private final class FeatureScan {
         var out: [Patch] = []
         for key in groups.keys.sorted() {
             guard let group = groups[key], group.count >= 8 else { continue }
-            var us: [Double] = [], vs: [Double] = []
+            var us: [Double] = [], vs: [Double] = [], hs: [Double] = []
             var area = 0.0, sum = 0.0
             for index in group {
                 let p = points[index]
                 us.append(p.x * c + p.y * s)
                 vs.append(-p.x * s + p.y * c)
+                hs.append(p.h)
                 area += p.a
                 sum += p.h * p.a
             }
             us.sort()
             vs.sort()
+            hs.sort()
             let q = Self.edge(group.count)
             out.append(Patch(u0: Self.at(us, q) - Self.pad, u1: Self.at(us, 1 - q) + Self.pad,
-                             v0: Self.at(vs, q) - Self.pad, v1: Self.at(vs, 1 - q) + Self.pad, h: sum / max(1e-9, area), area: area))
+                             v0: Self.at(vs, q) - Self.pad, v1: Self.at(vs, 1 - q) + Self.pad, h: sum / max(1e-9, area), area: area,
+                             spread: Self.at(hs, 0.9) - Self.at(hs, 0.1)))
         }
         return out
     }
@@ -732,7 +766,7 @@ private final class FeatureScan {
                     guard alongU || alongV else { continue }
                     let area = a.area + b.area
                     patches[i] = Patch(u0: min(a.u0, b.u0), u1: max(a.u1, b.u1), v0: min(a.v0, b.v0), v1: max(a.v1, b.v1),
-                                       h: (a.h * a.area + b.h * b.area) / max(1e-9, area), area: area)
+                                       h: (a.h * a.area + b.h * b.area) / max(1e-9, area), area: area, spread: max(a.spread, b.spread))
                     patches.remove(at: j)
                     changed = true
                     break search
@@ -747,7 +781,7 @@ private final class FeatureScan {
         return PlanPoint(x: u * c - v * s, y: u * s + v * c)
     }
 
-    private func wallGap(_ p: PlanPoint) -> Double {
+    func wallGap(_ p: PlanPoint) -> Double {
         plan.walls.map { PlanMath.distance(p, toSegment: $0.start, $0.end) }.min() ?? .infinity
     }
 
@@ -763,7 +797,7 @@ private final class FeatureScan {
         let candidates = down.filter { index in
             let p = points[index]
             let drop = ceiling - p.h
-            return p.inside && !p.blockedHigh && drop >= 0.04 && drop <= 0.72
+            return p.inside && !p.blockedHigh && !onSlope[index] && drop >= 0.04 && drop <= 0.72
         }
         let roomArea = max(0.5, plan.area)
         for patch in mergedStrips(patches(candidates, tolerance: 0.035)) {
@@ -771,7 +805,8 @@ private final class FeatureScan {
             guard lu > 0, lv > 0 else { continue }
             let long = max(lu, lv), short = min(lu, lv)
             let coverage = patch.area / (lu * lv)
-            guard patch.area >= 0.04, long >= 0.35, coverage >= 0.3 else { continue }
+            // Низ балки и короба плоский: кусок с разбросом высоты — пологий скат или неровный потолок, не деталь.
+            guard patch.area >= 0.04, long >= 0.35, coverage >= 0.3, patch.spread <= 0.04 else { continue }
             let drop = ceiling - patch.h
             let centre = planPoint(u: (patch.u0 + patch.u1) / 2, v: (patch.v0 + patch.v1) / 2)
             let axisU = PlanPoint(x: cos(frame), y: sin(frame)), axisV = PlanPoint(x: -sin(frame), y: cos(frame))
@@ -825,13 +860,22 @@ private final class FeatureScan {
     private func floorPass() {
         let candidates = up.filter { index in
             let p = points[index]
-            return p.inside && !p.blocked && p.h >= 0.03 && p.h <= 0.5
+            return p.inside && !p.blocked && ((p.h >= 0.03 && p.h <= 0.5) || (p.h <= -0.03 && p.h >= -0.3))
         }
         for patch in patches(candidates, tolerance: 0.025) {
             let lu = patch.lu, lv = patch.lv
             guard lu >= 0.35, lv >= 0.35, patch.area >= 0.25 else { continue }
             let coverage = patch.area / (lu * lv)
-            guard coverage >= 0.5 else { continue }
+            // Верх ступени и подиума плоский; пол с уклоном (балкон, гараж) поднимается плавно — это не ступень.
+            guard coverage >= 0.5, patch.spread <= 0.025 else { continue }
+            if patch.h < 0 {
+                // Часть пола ниже основного (утопленная зона, плитка ниже ламината): ступень вниз.
+                let centre = planPoint(u: (patch.u0 + patch.u1) / 2, v: (patch.v0 + patch.v1) / 2)
+                features.append(PlanFeature(kind: .step, center: centre, rotation: frame, width: lu, depth: lv, height: -patch.h,
+                                            bottom: patch.h, source: .lidar, confidence: min(1, coverage) * min(1, patch.area / 0.6),
+                                            needsCheck: true, note: "ниже основного пола"))
+                continue
+            }
             let centre = planPoint(u: (patch.u0 + patch.u1) / 2, v: (patch.v0 + patch.v1) / 2)
             let rect = PlanRect(center: centre, width: lu, depth: lv, rotation: frame)
             if bodies.contains(where: { $0.rect.grown(by: 0.05).overlaps(rect.grown(by: -0.05)) }) { continue }
@@ -849,7 +893,8 @@ private final class FeatureScan {
     // MARK: Арки
 
     /// Арка: над проёмом (дверь или проём без двери) стена спускается к краям дугой. По каждой полоске 2,5 см вдоль
-    /// проёма — самая нижняя точка стены над ним; дуга (полуэллипс) по этим точкам даёт пяту и подъём.
+    /// проёма — самая нижняя точка стены над ним; по этим точкам подбирается форма (`fitArch`: полуциркульная,
+    /// эллипс, лучковая, «романтика», трапеция, полуарка) — пята, подъём, скругление; толщина свода — по его точкам.
     private func arches() {
         for wall in walls {
             let side = wall.side
@@ -883,30 +928,347 @@ private final class FeatureScan {
                 }
                 let seen = Double(xs.count) / Double(count)
                 guard xs.count >= 8, seen >= 0.5 else { continue }
-                // p = пята + подъём · √(1 − ((x − середина) / полуширина)²) — наименьшими квадратами.
+                // Свод виден: профиль меняется по высоте хотя бы на 6 см (у обычной двери верх ровный).
+                guard let lowest = ps.min(), let highest = ps.max(), highest - lowest >= 0.06 else { continue }
+                // Форма — по профилю в осях детали (x — по её оси, от середины проёма).
                 let middle = (opening.from + opening.to) / 2, half = max(0.05, (opening.to - opening.from) / 2)
-                var n = 0.0, sf = 0.0, sff = 0.0, sp = 0.0, sfp = 0.0
-                var fs: [Double] = []
-                for (x, p) in zip(xs, ps) {
-                    let t = (x - middle) / half
-                    let f = max(0, 1 - t * t).squareRoot()
-                    fs.append(f)
-                    n += 1; sf += f; sff += f * f; sp += p; sfp += f * p
+                let sign = PlanPoint(x: cos(wall.rotation), y: sin(wall.rotation)).dot(side.direction) >= 0 ? 1.0 : -1.0
+                guard let fit = Self.fitArch(xs.map { sign * ($0 - middle) }, ps, half: half) else { continue }
+                let rise = fit.rise, spring = fit.spring
+                guard rise >= 0.07, fit.rms <= 0.03 + 0.15 * rise, spring >= 1.0, spring + rise <= ceiling + 0.05 else { continue }
+                var arch = PlanFeature(kind: .arch, wall: side.number, center: side.point(middle), rotation: wall.rotation,
+                                       width: opening.to - opening.from, height: rise, bottom: spring, source: .lidar,
+                                       confidence: min(1, seen), needsCheck: fit.rms > 0.025 || seen < 0.8, opening: segment.id,
+                                       shape: fit.shape, radius: fit.radius)
+                arch.depth = soffitDepth(wall, from: opening.from, to: opening.to, spring: spring, top: spring + rise)
+                features.append(arch)
+            }
+        }
+    }
+
+    /// Подбор формы арки по профилю свода (x — от середины проёма, p — высота низа стены над ним): эллипс и лучковая —
+    /// по два параметра (пята, подъём); «романтика», трапеция и полуарка — ещё и размер скругления или скоса. Форма
+    /// сложнее берётся, только если заметно точнее (на четверть и на 3 мм).
+    struct ArchFit {
+        var shape: PlanFeature.Shape
+        var spring: Double
+        var rise: Double
+        var radius: Double?
+        var rms: Double
+    }
+
+    static func fitArch(_ xs: [Double], _ ps: [Double], half a: Double) -> ArchFit? {
+        let n = Double(xs.count)
+        guard xs.count >= 4, a > 0.05 else { return nil }
+        /// Пята по форме `lift` (наименьшие квадраты при заданной форме) и разброс.
+        func score(_ lift: (Double) -> Double) -> (spring: Double, rms: Double) {
+            var sum = 0.0
+            var lifts = [Double](repeating: 0, count: xs.count)
+            for k in xs.indices { lifts[k] = lift(xs[k]); sum += ps[k] - lifts[k] }
+            let spring = sum / n
+            var squares = 0.0
+            for k in xs.indices { let r = ps[k] - spring - lifts[k]; squares += r * r }
+            return (spring, (squares / n).squareRoot())
+        }
+        var simple: ArchFit?
+        // Эллипс (полукруг): p = пята + подъём · √(1 − (x/a)²) — наименьшими квадратами.
+        var sf = 0.0, sff = 0.0, sp = 0.0, sfp = 0.0
+        var fs: [Double] = []
+        for (x, p) in zip(xs, ps) {
+            let t = x / a
+            let f = max(0, 1 - t * t).squareRoot()
+            fs.append(f)
+            sf += f; sff += f * f; sp += p; sfp += f * p
+        }
+        let det = n * sff - sf * sf
+        if det > 1e-6 {
+            let rise = (n * sfp - sf * sp) / det
+            let spring = (sp - rise * sf) / n
+            var squares = 0.0
+            for (f, p) in zip(fs, ps) { let r = p - spring - rise * f; squares += r * r }
+            if rise > 0 {
+                simple = ArchFit(shape: abs(rise - a) <= 0.1 * a ? .semicircle : .ellipse, spring: spring, rise: rise, radius: nil,
+                                 rms: (squares / n).squareRoot())
+            }
+        }
+        // Лучковая: дуга окружности с подъёмом f (перебор), пята — наименьшими квадратами.
+        var f = 0.04
+        while f <= a * 0.98 {
+            let rise = f
+            let result = score { ArchProfile.lift($0, shape: .segmental, halfWidth: a, rise: rise, radius: nil) }
+            if result.rms < (simple?.rms ?? .infinity) - 1e-9 {
+                simple = ArchFit(shape: rise >= 0.95 * a ? .semicircle : .segmental, spring: result.spring, rise: rise, radius: nil, rms: result.rms)
+            }
+            f += 0.01
+        }
+        // Три параметра: скругление/скос по горизонтали `c` и подъём — грубо через 2 см, затем точнее через 5 мм.
+        var complex: ArchFit?
+        for shape in [PlanFeature.Shape.romance, .trapezoid, .halfArchStart, .halfArchEnd] {
+            let half = shape == .halfArchStart || shape == .halfArchEnd
+            let cMax = half ? 2 * a : a
+            var best: ArchFit?
+            func trial(_ c: Double, _ rise: Double) {
+                guard c >= 0.08, c <= cMax, rise >= 0.05 else { return }
+                let result = score { ArchProfile.lift($0, shape: shape, halfWidth: a, rise: rise, radius: c) }
+                if result.rms < (best?.rms ?? .infinity) {
+                    best = ArchFit(shape: shape, spring: result.spring, rise: rise, radius: c, rms: result.rms)
                 }
-                let det = n * sff - sf * sf
-                guard det > 1e-6 else { continue }
-                let rise = (n * sfp - sf * sp) / det
-                let spring = (sp - rise * sf) / n
-                var squares = 0.0
-                for (f, p) in zip(fs, ps) {
-                    let residual = p - spring - rise * f
-                    squares += residual * residual
+            }
+            var c = 0.08
+            while c <= cMax + 1e-9 {
+                var rise = 0.05
+                while rise <= 1.2 { trial(c, rise); rise += 0.02 }
+                c += 0.02
+            }
+            if let coarse = best {
+                var c = (coarse.radius ?? 0.08) - 0.02
+                while c <= (coarse.radius ?? 0.08) + 0.02 + 1e-9 {
+                    var rise = coarse.rise - 0.02
+                    while rise <= coarse.rise + 0.02 + 1e-9 { trial(c, rise); rise += 0.005 }
+                    c += 0.005
                 }
-                let rms = (squares / n).squareRoot()
-                guard rise >= 0.07, rms <= 0.03 + 0.15 * rise, spring >= 1.0, spring + rise <= ceiling + 0.05 else { continue }
-                features.append(PlanFeature(kind: .arch, wall: side.number, center: side.point(middle), rotation: wall.rotation,
-                                            width: opening.to - opening.from, height: rise, bottom: spring, source: .lidar,
-                                            confidence: min(1, seen), needsCheck: rms > 0.025 || seen < 0.8, opening: segment.id))
+            }
+            if let best, best.rms < (complex?.rms ?? .infinity) { complex = best }
+        }
+        guard let simple else { return complex }
+        if let complex, complex.rms < 0.75 * simple.rms, simple.rms - complex.rms > 0.003 { return complex }
+        return simple
+    }
+
+    /// Толщина свода арки (откос на толщину стены): точки свода над проёмом смотрят вниз или вдоль стены, лежат за
+    /// поверхностью стены; глубина — по самым дальним (2 %). nil — свода не видно.
+    private func soffitDepth(_ wall: Wall, from: Double, to: Double, spring: Double, top: Double) -> Double? {
+        let side = wall.side
+        var depths: [Double] = []
+        var area = 0.0
+        for p in points {
+            guard p.h >= spring - 0.02, p.h <= top + 0.04, p.nz < 0.5 else { continue }
+            guard abs(p.nx * side.normal.x + p.ny * side.normal.y) < 0.5 else { continue }
+            let rel = p.plan - side.start
+            let s = rel.dot(side.direction)
+            guard s >= from + 0.04, s <= to - 0.04 else { continue }
+            let r = rel.dot(side.normal) - wall.d0
+            guard r <= -0.015, r >= -0.7 else { continue }
+            depths.append(-r)
+            area += p.a
+        }
+        guard area >= 0.02, depths.count >= 12 else { return nil }
+        depths.sort()
+        let depth = Self.at(depths, 0.98) + Self.pad
+        guard depth >= 0.05, depth <= 0.7, Self.at(depths, 0.98) - Self.at(depths, 0.02) >= 0.5 * depth else { return nil }
+        return depth
+    }
+
+    // MARK: Скошенные короба в углах
+
+    /// Угол двух стен (общий конец ближе 15 см, угол 30–150°): точка пересечения поверхностей стен и направления от
+    /// угла вдоль каждой стены.
+    private func corner(_ a: Int, _ b: Int) -> (point: PlanPoint, alongA: PlanPoint, alongB: PlanPoint)? {
+        let sa = walls[a].side, sb = walls[b].side
+        guard abs(sa.direction.cross(sb.direction)) > 0.5 else { return nil }
+        let pairs: [(PlanPoint, PlanPoint, Double, Double)] = [
+            (sa.start, sb.start, 1, 1), (sa.start, sb.end, 1, -1), (sa.end, sb.start, -1, 1), (sa.end, sb.end, -1, -1)
+        ]
+        guard let shared = pairs.first(where: { $0.0.distance(to: $0.1) < 0.15 }) else { return nil }
+        let pa = sa.start + sa.normal * walls[a].d0, pb = sb.start + sb.normal * walls[b].d0
+        let denominator = sa.direction.cross(sb.direction)
+        let t = (pb - pa).cross(sb.direction) / denominator
+        let point = pa + sa.direction * t
+        guard point.distance(to: shared.0) < 0.4 else { return nil }
+        return (point, sa.direction * shared.2, sb.direction * shared.3)
+    }
+
+    /// Короб в углу гранью наискосок (треугольный на плане, частый у стояков): вертикальная грань между соседними
+    /// стенами смотрит в комнату между их нормалями (±30° от биссектрисы), идёт от пола до потолка (или до верха
+    /// видимой части стен). Катеты — по стенам от угла: деталь `box` формы `bevel`, стена — та, где катет длиннее.
+    private func bevelPass() {
+        let top = visibleTop
+        guard top > 1.2 else { return }
+        for a in walls.indices {
+            for b in walls.indices where b > a {
+                guard let corner = corner(a, b) else { continue }
+                let nA = walls[a].side.normal, nB = walls[b].side.normal
+                let bisector = nA + nB
+                guard bisector.length > 0.5 else { continue }
+                let middle = bisector * (1 / bisector.length)
+                var picked: [Int] = []
+                var sum = PlanPoint(x: 0, y: 0)
+                for index in vertical {
+                    let p = points[index]
+                    guard p.inside, !p.blocked, p.h >= 0.1, p.h <= top - 0.05 else { continue }
+                    let facing = PlanPoint(x: p.hx, y: p.hy)
+                    guard facing.dot(middle) > 0.85, facing.dot(nA) < 0.97, facing.dot(nB) < 0.97 else { continue }
+                    let rel = p.plan - corner.point
+                    let ua = rel.dot(corner.alongA), ub = rel.dot(corner.alongB)
+                    guard ua > 0.015, ub > 0.015, ua < 0.9, ub < 0.9 else { continue }
+                    picked.append(index)
+                    sum = sum + facing * p.a
+                }
+                guard picked.count >= 20, sum.length > 1e-9 else { continue }
+                let face = sum * (1 / sum.length)
+                let ca = corner.alongA.dot(face), cb = corner.alongB.dot(face)
+                guard ca > 0.3, cb > 0.3 else { continue }
+                let offsets = picked.map { (points[$0].plan - corner.point).dot(face) }.sorted()
+                let t = Self.at(offsets, 0.5)
+                guard t > 0.05, Self.at(offsets, 0.9) - Self.at(offsets, 0.1) <= 0.04 else { continue }
+                let legA = t / ca, legB = t / cb
+                // Сетка ARKit скругляет каждый внутренний угол полосой наискосок в 5–8 см — это не короб: катеты от 12 см.
+                guard legA >= 0.12, legB >= 0.12, legA <= 0.9, legB <= 0.9 else { continue }
+                let onFace = picked.filter { abs((points[$0].plan - corner.point).dot(face) - t) <= 0.04 }
+                let heights = onFace.map { points[$0].h }.sorted()
+                let q = Self.edge(heights.count)
+                let h0 = Self.at(heights, q) - Self.pad, h1 = Self.at(heights, 1 - q) + Self.pad
+                guard h0 <= 0.15, h1 >= top - 0.15 else { continue }
+                let diagonal = (legA * legA + legB * legB).squareRoot()
+                let seen = onFace.reduce(0) { $0 + points[$1].a }
+                let coverage = seen / max(1e-6, diagonal * (h1 - max(0, h0)))
+                guard coverage >= 0.35 else { continue }
+                let mainIsA = legA >= legB
+                let main = mainIsA ? a : b
+                let along = mainIsA ? legA : legB, across = mainIsA ? legB : legA
+                let alongDir = mainIsA ? corner.alongA : corner.alongB, acrossDir = mainIsA ? corner.alongB : corner.alongA
+                let wall = walls[main]
+                let centre = corner.point + alongDir * (along / 2) + acrossDir * (across / 2)
+                let rect = PlanRect(center: centre, width: along, depth: across, rotation: wall.rotation)
+                if bodies.contains(where: { $0.rect.grown(by: -0.02).overlaps(rect.grown(by: -0.02)) }) { continue }
+                if plan.columns.contains(where: { $0.rect.grown(by: 0.03).overlaps(rect.grown(by: -0.03)) }) { continue }
+                let feature = PlanFeature(kind: .box, wall: wall.side.number, center: centre, rotation: wall.rotation, width: along,
+                                          depth: across, height: ceiling, bottom: 0, source: .lidar,
+                                          confidence: min(1, coverage) * min(1, seen / 0.3), needsCheck: coverage < 0.6 || reachLimited,
+                                          shape: alongDir.dot(rect.axisX) > 0 ? .bevel : .bevelEnd)
+                bodies.append(Body(feature: feature, rect: rect, support: seen))
+                features.append(feature)
+            }
+        }
+    }
+
+    // MARK: Скаты потолка
+
+    /// Скат потолка (мансарда, скос под лестницей): плоская поверхность вниз под 12–72° к горизонтали от 0,4 м².
+    /// Точки — по направлению нормали (по 10°), затем клетками 10 см по плоскости ската (одна плоскость ±5 см).
+    /// Размеры: вдоль нижнего края (`width`), заложение (`depth`), подъём (`height`), низ (`bottom`); +y детали — вверх
+    /// по скату. Нижний край у стены — её номер (стена под скатом, «колено»).
+    private func slopePass() {
+        let candidates = tilted.filter { points[$0].inside && !points[$0].blockedHigh && points[$0].h >= 0.5 }
+        guard candidates.count >= 30 else { return }
+        func bin(_ p: Point) -> Int {
+            let azimuth = atan2(p.ny, p.nx)
+            return min(35, max(0, Int(((azimuth + Double.pi) / (2 * Double.pi) * 36).rounded(.down)))) % 36
+        }
+        var bins = [Double](repeating: 0, count: 36)
+        for index in candidates { bins[bin(points[index])] += points[index].a }
+        var used = Set<Int>()
+        let b = plan.bounds
+        for _ in 0..<6 {
+            guard let best = (0..<36).filter({ !used.contains($0) }).max(by: { bins[$0] < bins[$1] }), bins[best] >= 0.25 else { break }
+            let group = Set([best - 1, best, best + 1].map { ($0 + 36) % 36 })
+            used.formUnion(group)
+            let members = candidates.filter { !onSlope[$0] && group.contains(bin(points[$0])) }
+            var gx = 0.0, gy = 0.0, tangent = 0.0, total = 0.0
+            for index in members {
+                let p = points[index]
+                let flat = (p.nx * p.nx + p.ny * p.ny).squareRoot()
+                gx += p.hx * p.a; gy += p.hy * p.a
+                tangent += flat / max(0.05, abs(p.nz)) * p.a
+                total += p.a
+            }
+            guard total >= 0.3, (gx * gx + gy * gy) > 1e-12 else { continue }
+            let g = PlanPoint(x: gx, y: gy) * (1 / (gx * gx + gy * gy).squareRoot())
+            let k = tangent / total
+            var cells = ScanCells(x0: b.minX - 0.2, y0: b.minY - 0.2, x1: b.maxX + 0.2, y1: b.maxY + 0.2, cell: 0.1)
+            var cellOf = [Int](repeating: -1, count: members.count)
+            for (m, index) in members.enumerated() {
+                let p = points[index]
+                guard let i = cells.index(p.x, p.y) else { continue }
+                cells.add(i, value: p.h - k * p.plan.dot(g), weight: p.a)
+                cellOf[m] = i
+            }
+            let labels = cells.label(minArea: 0.0015, reach: 2, tolerance: 0.05)
+            var parts: [Int32: [Int]] = [:]
+            for (m, index) in members.enumerated() where cellOf[m] >= 0 && labels[cellOf[m]] >= 0 {
+                parts[labels[cellOf[m]], default: []].append(index)
+            }
+            for key in parts.keys.sorted() {
+                guard let part = parts[key] else { continue }
+                let area = part.reduce(0) { $0 + points[$1].a }
+                guard area >= 0.4 else { continue }
+                // Плоскость ската h = c + k′·s (s — вдоль g) наименьшими квадратами.
+                var sw = 0.0, ss = 0.0, sh = 0.0, sss = 0.0, ssh = 0.0
+                for index in part {
+                    let p = points[index], w = p.a, sAlong = p.plan.dot(g)
+                    sw += w; ss += w * sAlong; sh += w * p.h; sss += w * sAlong * sAlong; ssh += w * sAlong * p.h
+                }
+                let det = sw * sss - ss * ss
+                guard det > 1e-9 else { continue }
+                let slope = (sw * ssh - ss * sh) / det, c0 = (sh - slope * ss) / sw
+                guard slope >= 0.21, slope <= 3.1 else { continue }
+                let e = PlanPoint(x: g.y, y: -g.x)
+                let us = part.map { points[$0].plan.dot(e) }.sorted(), vs = part.map { points[$0].plan.dot(g) }.sorted()
+                let q = Self.edge(part.count)
+                let u0 = Self.at(us, q) - Self.pad, u1 = Self.at(us, 1 - q) + Self.pad
+                let s0 = Self.at(vs, q) - Self.pad, s1 = Self.at(vs, 1 - q) + Self.pad
+                let width = u1 - u0, run = s1 - s0
+                guard width >= 0.4, run >= 0.3 else { continue }
+                let coverage = area / (1 + slope * slope).squareRoot() / (width * run)
+                guard coverage >= 0.3 else { continue }
+                let low = c0 + slope * s0, rise = slope * run
+                let centre = e * ((u0 + u1) / 2) + g * ((s0 + s1) / 2)
+                let lowEdge = e * ((u0 + u1) / 2) + g * s0
+                let knee = walls.filter { abs($0.side.normal.dot(g)) > 0.9 }
+                    .min { PlanMath.distance(lowEdge, toSegment: $0.side.start, $0.side.end) < PlanMath.distance(lowEdge, toSegment: $1.side.start, $1.side.end) }
+                let wallNumber = knee.flatMap { PlanMath.distance(lowEdge, toSegment: $0.side.start, $0.side.end) < 0.3 ? $0.side.number : nil }
+                features.append(PlanFeature(kind: .slopedCeiling, wall: wallNumber, center: centre, rotation: atan2(e.y, e.x), width: width,
+                                            depth: run, height: rise, bottom: max(0, low), source: .lidar,
+                                            confidence: min(1, coverage) * min(1, area / 1.0), needsCheck: coverage < 0.55))
+                for index in part { onSlope[index] = true }
+            }
+        }
+    }
+
+    // MARK: Перепад пола у проёмов
+
+    /// Пол за дверью или проёмом выше или ниже пола комнаты на 1–25 см (плитка в коридоре и ламинат в комнате,
+    /// порог, ступень в проёме): пол сразу за проёмом (30 см – 1,2 м за стеной) против пола перед ним (5–60 см в комнату).
+    /// Деталь — `threshold` в проёме, высота — перепад, заметка — выше или ниже.
+    private func doorLevels() {
+        func median(_ items: [(h: Double, a: Double)]) -> Double {
+            let sorted = items.sorted { $0.h < $1.h }
+            let half = sorted.reduce(0) { $0 + $1.a } / 2
+            var sum = 0.0
+            for item in sorted {
+                sum += item.a
+                if sum >= half { return item.h }
+            }
+            return sorted.last?.h ?? 0
+        }
+        for wall in walls {
+            let side = wall.side
+            for opening in side.doors where opening.to - opening.from >= 0.5 {
+                let s0 = opening.from + 0.08, s1 = opening.to - 0.08
+                var near: [(h: Double, a: Double)] = [], beyond: [(h: Double, a: Double)] = []
+                for index in up {
+                    let p = points[index]
+                    guard abs(p.h) <= 0.3, !p.blocked else { continue }
+                    let rel = p.plan - side.start
+                    let s = rel.dot(side.direction)
+                    guard s >= s0, s <= s1 else { continue }
+                    let r = rel.dot(side.normal) - wall.d0
+                    if r >= 0.05 && r <= 0.6 && p.inside {
+                        near.append((p.h, p.a))
+                    } else if r <= -0.3 && r >= -1.2 && !p.inside {
+                        beyond.append((p.h, p.a))
+                    }
+                }
+                let nearArea = near.reduce(0) { $0 + $1.a }, beyondArea = beyond.reduce(0) { $0 + $1.a }
+                guard nearArea >= 0.03, beyondArea >= 0.03 else { continue }
+                let difference = median(beyond) - median(near)
+                guard abs(difference) >= 0.01, abs(difference) <= 0.25 else { continue }
+                features.append(PlanFeature(kind: .threshold, wall: side.number, center: side.point(opening.middle, offset: wall.d0),
+                                            rotation: wall.rotation, width: opening.to - opening.from, depth: 0.06, height: abs(difference),
+                                            length: opening.to - opening.from, bottom: 0, source: .lidar,
+                                            confidence: min(1, min(nearArea, beyondArea) / 0.15),
+                                            needsCheck: abs(difference) < 0.015 || min(nearArea, beyondArea) < 0.08,
+                                            note: difference > 0 ? "за проёмом пол выше" : "за проёмом пол ниже", opening: opening.segment.id))
             }
         }
     }
@@ -946,7 +1308,7 @@ private final class FeatureScan {
             let side = wall.side
             var binArea = [Double](repeating: 0, count: corniceBins[w].count)
             var sizes: [Double] = []
-            for index in slanted {
+            for index in slanted where !onSlope[index] {
                 let p = points[index]
                 guard p.inside, p.nz <= -0.3, p.nz >= -0.9 else { continue }
                 let flat = (p.nx * p.nx + p.ny * p.ny).squareRoot()
@@ -985,7 +1347,7 @@ private final class FeatureScan {
 // MARK: - Сетка клеток
 
 /// Клетки на плоскости: площадь точек и среднее значение (отступ, высота); связные куски занятых клеток.
-private struct Cells {
+struct ScanCells {
     let x0: Double
     let y0: Double
     let cell: Double

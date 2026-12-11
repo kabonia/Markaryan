@@ -1787,7 +1787,7 @@ enum DrawingsPDF {
         var parts: [String?] = []
         switch f.kind {
         case .box, .protrusion, .ledge, .radiatorBox, .tileLedge, .pilasterTrim, .radiator, .step, .podium:
-            parts = [joined([f.width, f.depth, f.height])]
+            parts = [joined([f.width, f.depth, f.height]), f.shape?.isBevel == true ? f.shape?.title : nil]
         case .niche:
             parts = [joined([f.width, f.height]), mmText(f.depth).map { "гл. \($0)" }]
         case .beam, .crossbar, .ceilingBox:
@@ -1795,7 +1795,11 @@ enum DrawingsPDF {
         case .ceilingLevel:
             parts = [joined([f.width, f.depth]), mmText(f.height).map { "перепад \($0)" }]
         case .arch:
-            parts = [mmText(f.width).map { "ш. \($0)" }, mmText(f.height).map { "подъём \($0)" }]
+            parts = [mmText(f.width).map { "ш. \($0)" }, mmText(f.height).map { "подъём \($0)" },
+                     mmText(f.radius).map { "R \($0)" }, f.shape.map { $0.title }]
+        case .slopedCeiling:
+            parts = [joined([f.width, f.depth]), mmText(f.height).map { "подъём \($0)" }, mmText(f.bottom).map { "низ \($0)" },
+                     f.slopeAngle.map { "\(Int($0.rounded()))°" }]
         case .cornice, .skirting, .molding, .curtainRail, .threshold:
             parts = [mmText(f.length ?? f.width).map { "дл. \($0)" }, mmText(f.height).map { "h \($0)" }]
         case .rail, .cornerProfile, .panelJoint:
@@ -1828,6 +1832,11 @@ enum DrawingsPDF {
             let inward = rect.axisY
             var labelAt: PlanPoint? = center
             switch feature.kind {
+            case .box where feature.shape?.isBevel == true:
+                // Скошенный короб в углу: треугольник — катеты по стенам, гипотенуза — грань в комнату.
+                let triangle = PlanFeatureShape.bevelTriangle(rect, shape: feature.shape).map { t.p($0) }
+                line(cg, triangle + [triangle[0]], s2)
+                labelAt = center + inward * (rect.depth / 2 + 0.18)
             case .box, .protrusion, .ledge, .radiatorBox, .tileLedge, .pilasterTrim, .radiator:
                 line(cg, closed, s2)
                 line(cg, [corners[0], corners[2]], s3)
@@ -1838,6 +1847,13 @@ enum DrawingsPDF {
                 labelAt = center + inward * (rect.depth / 2 + 0.18)
             case .beam, .crossbar, .ceilingBox, .ceilingLevel:
                 line(cg, closed, s3, dash: [mm(5), mm(1.2), mm(1), mm(1.2)])
+            case .slopedCeiling:
+                // Скат: контур штрихпунктиром и стрелка вниз по скату (к нижнему краю, −y детали).
+                line(cg, closed, s3, dash: [mm(5), mm(1.2), mm(1), mm(1.2)])
+                let tip = center - inward * (rect.depth * 0.35), tail = center + inward * (rect.depth * 0.35)
+                line(cg, [t.p(tail), t.p(tip)], s3)
+                let side = rect.axisX * min(0.12, rect.width * 0.1), back = inward * min(0.12, rect.depth * 0.1)
+                line(cg, [t.p(tip + back + side), t.p(tip), t.p(tip + back - side)], s3)
             case .step, .podium:
                 line(cg, closed, s2)
             case .pipe, .riser:
