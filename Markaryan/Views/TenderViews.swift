@@ -225,6 +225,8 @@ struct TenderDetailView: View {
     @State private var reviewed: TenderRating?
     /// Согласие заказчика показать итог на странице подрядчика (`publish`); без него — только рейтинг.
     @State private var reviewConsent = false
+    /// Перерисовка в момент, когда сервер начинает принимать приёмку: кнопка появляется сама.
+    @State private var clock = Date()
     /// Тендера нет на сервере (удалён или открыт на другом устройстве) — два ответа «не найден» подряд.
     @State private var notFound = false
     @State private var notice: String?
@@ -448,31 +450,31 @@ struct TenderDetailView: View {
 
     /// После работ: приёмка лидаром → итог в рейтинг подрядчика.
     private func afterWork(_ t: Tender, winner: TenderBid) -> some View {
-        let checks = acceptanceCounts(t)
+        // Что уйдёт наружу — видно до отправки: ровно те пункты, по которым сервер сам посчитает «в норме»,
+        // и те же числа на кнопке. Фото «дефектов не видно», исправленное и старые замеры без чисел не уходят.
+        let sent = acceptanceSent(t)
+        let okCount = sent.filter { $0.ok == true }.count
+        let defects = sent.filter { $0.kind == AcceptanceItem.defectKind }.count
+        // Дата открытия приёмки видна сразу, ещё до замеров, — а не только из ответа сервера.
+        let opens = center.reviewOpens(t)
+        let reviewLocked = opens.map { $0 > max(clock, Date()) } ?? false
         return VStack(alignment: .leading, spacing: 10) {
             Text("ПОСЛЕ РАБОТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text(String(format: "Примите работу с iPhone Pro: ровность стен и пола по нормам и дефекты по фото. Итог уйдёт в рейтинг «%@». Рейтинг по замерам не накрутить отзывами.".tr, winner.name))
                 .font(.footnote).foregroundStyle(Theme.muted)
             NavigationLink { AcceptanceView() } label: { SecondaryActionLabel(title: "Приёмка работ", icon: "checkmark.seal") }
                 .buttonStyle(PremiumPressStyle())
-            // Что уйдёт наружу — видно до отправки. Сервер считает только проверки числами и замечания по фото.
-            let items = acceptanceItems(t)
-            let countable = AcceptanceMeasure.payload(items).count
-            // Дата открытия приёмки видна сразу, ещё до замеров, — а не только из ответа сервера.
-            let opens = center.reviewOpens(t)
-            let reviewLocked = opens.map { $0 > Date() } ?? false
             if let opens, reviewLocked {
                 Label {
-                    Text(String(format: "Оценить можно с %@ — через 7 дней после выбора подрядчика".tr, opens.formatted(date: .long, time: .omitted)))
+                    Text(String(format: "Итог можно отправить с %@: сервер принимает приёмку не сразу после выбора подрядчика, а когда работы сделаны.".tr,
+                                opens.formatted(date: .long, time: .shortened)))
                         .font(.footnote).foregroundStyle(Theme.ink)
                 } icon: { Image(systemName: "calendar").foregroundStyle(Theme.accent) }
             }
-            if countable >= 3 {
+            if sent.count >= 3 {
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: 6) {
-                        let measured = items.filter { $0.kind != AcceptanceItem.defectKind && $0.ok != nil }.prefix(AcceptanceItem.maxPerRequest)
-                        ForEach(Array(measured.enumerated()), id: \.offset) { _, item in reviewRow(item) }
-                        let defects = items.filter { $0.kind == AcceptanceItem.defectKind }.count
+                        ForEach(Array(sent.filter { $0.kind != AcceptanceItem.defectKind }.enumerated()), id: \.offset) { _, item in reviewRow(item) }
                         if defects > 0 {
                             Label {
                                 Text(String(format: "Замечания по фото: %lld".tr, defects)).font(.footnote).foregroundStyle(Theme.ink)
@@ -485,7 +487,7 @@ struct TenderDetailView: View {
                     }
                     .padding(.top, 6)
                 } label: {
-                    Text(String(format: ("Что уйдёт: %lld " + ShoppingText.plural(countable, "пункт", "пункта", "пунктов")).tr, countable))
+                    Text(String(format: ("Что уйдёт: %lld " + ShoppingText.plural(sent.count, "пункт", "пункта", "пунктов")).tr, sent.count))
                         .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
@@ -498,16 +500,16 @@ struct TenderDetailView: View {
                     Text(reviewConsent ? "Итог увидят другие заказчики на странице подрядчика." : "Без галочки итог пойдёт только в рейтинг, на странице подрядчика его не будет.")
                         .captionStyle()
                     Button {
-                        let payload = AcceptanceMeasure.payload(items)
+                        let payload = sent.map(\.json)
                         let publish = reviewConsent
-                        Task { reviewed = await center.review(t, checks: checks.total, ok: checks.ok, defects: checks.defects, items: payload, publish: publish); if reviewed != nil { Haptics.success() } }
+                        Task { reviewed = await center.review(t, checks: sent.count, ok: okCount, defects: defects, items: payload, publish: publish); if reviewed != nil { Haptics.success() } }
                     } label: {
-                        SecondaryActionLabel(title: String(format: "Отправить итог в рейтинг: %lld из %lld в норме".tr, checks.ok, checks.total), icon: "star.fill")
+                        SecondaryActionLabel(title: String(format: "Отправить итог в рейтинг: %lld из %lld в норме".tr, okCount, sent.count), icon: "star.fill")
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
             } else {
-                Text(String(format: "Нужно хотя бы 3 проверки в мм или замечания в «Приёмке» этого объекта — сейчас %lld.".tr, countable)).font(.caption2).foregroundStyle(Theme.muted)
+                Text(String(format: "Нужно хотя бы 3 проверки в мм или замечания в «Приёмке» этого объекта — сейчас %lld.".tr, sent.count)).font(.caption2).foregroundStyle(Theme.muted)
             }
             if let r = reviewed, let share = r.share {
                 Label {
@@ -516,6 +518,11 @@ struct TenderDetailView: View {
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
+        .task(id: opens) {
+            guard let opens, opens > Date() else { return }
+            try? await Task.sleep(for: .seconds(opens.timeIntervalSinceNow + 1))
+            clock = Date()
+        }
     }
 
     private func acceptanceChecks(_ t: Tender) -> [AcceptanceCheck] {
@@ -523,13 +530,8 @@ struct TenderDetailView: View {
         return UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([AcceptanceCheck].self, from: $0) } ?? []
     }
 
-    private func acceptanceCounts(_ t: Tender) -> (total: Int, ok: Int, defects: Int) {
-        let list = acceptanceChecks(t)
-        return (list.count, list.filter { $0.ok || $0.fixed }.count, list.filter { !$0.ok }.count)
-    }
-
-    /// Проверки числами для сервера: по ним он сам считает «в норме», и приёмка идёт в открытый каталог.
-    private func acceptanceItems(_ t: Tender) -> [AcceptanceItem] { acceptanceChecks(t).compactMap(\.item) }
+    /// Пункты для сервера: по ним он сам считает «в норме», и приёмка идёт в открытый каталог.
+    private func acceptanceSent(_ t: Tender) -> [AcceptanceItem] { AcceptanceMeasure.sendable(acceptanceChecks(t).compactMap(\.item)) }
 
     /// Строка предпросмотра: значок статуса, вид проверки, «Отклонение … · допуск …» в единицах из «м / ft».
     private func reviewRow(_ item: AcceptanceItem) -> some View {

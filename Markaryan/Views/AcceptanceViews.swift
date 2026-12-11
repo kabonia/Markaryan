@@ -50,15 +50,19 @@ struct AcceptanceCheck: Codable, Identifiable {
     var measure: String? = nil
     var deviationMm: Double? = nil
     var toleranceMm: Double? = nil
+    /// Замер лидаром iPhone (точность ±2 мм); ручные замеры рейкой, уровнем, щупом — nil.
+    var lidar: Bool? = nil
 }
 
 extension AcceptanceCheck {
     var measureKind: AcceptanceMeasureKind? { measure.flatMap(AcceptanceMeasureKind.init(rawValue:)) }
 
-    /// Пункт для рейтинга подрядчика: замер числами или неисправленное замечание по фото. Остальное не отправляется.
+    /// Пункт для рейтинга подрядчика: замер числами или неисправленное замечание по фото. Исправленное не отправляется
+    /// (так и написано в «Что уйдёт»), остальное тоже.
     var item: AcceptanceItem? {
+        guard !fixed else { return nil }
         if let measure, let deviationMm, let toleranceMm { return AcceptanceItem(kind: measure, deviationMm: deviationMm, toleranceMm: toleranceMm) }
-        if kind == .defect && !ok && !fixed { return AcceptanceItem(kind: AcceptanceItem.defectKind) }
+        if kind == .defect && !ok { return AcceptanceItem(kind: AcceptanceItem.defectKind) }
         return nil
     }
 
@@ -70,11 +74,11 @@ extension AcceptanceCheck {
     }
 
     /// Замер в акт: вид проверки, комната, отклонение против допуска.
-    static func measured(_ kind: AcceptanceMeasureKind, room: String, deviationMm: Double, detail: String? = nil) -> AcceptanceCheck {
+    static func measured(_ kind: AcceptanceMeasureKind, room: String, deviationMm: Double, detail: String? = nil, lidar: Bool = false) -> AcceptanceCheck {
         let ok = AcceptanceMeasure.ok(deviationMm: deviationMm, toleranceMm: kind.toleranceMm)
         return AcceptanceCheck(kind: .flatness, room: room, title: "\(kind.title.tr): \(ok ? "в норме".tr : "отклонение".tr)",
                                detail: detail ?? String(format: "Замер: %@".tr, kind.tool.tr), norm: kind.norm, ok: ok,
-                               measure: kind.rawValue, deviationMm: deviationMm, toleranceMm: kind.toleranceMm)
+                               measure: kind.rawValue, deviationMm: deviationMm, toleranceMm: kind.toleranceMm, lidar: lidar ? true : nil)
     }
 }
 
@@ -102,7 +106,24 @@ enum AcceptanceUnits {
 
     func load(object: UUID?) {
         objectKey = object?.uuidString ?? "loose"
-        if let data = UserDefaults.standard.data(forKey: "acceptance.\(objectKey)"), let list = try? JSONDecoder().decode([AcceptanceCheck].self, from: data) { checks = list } else { checks = [] }
+        if let data = UserDefaults.standard.data(forKey: "acceptance.\(objectKey)"), let list = try? JSONDecoder().decode([AcceptanceCheck].self, from: data) {
+            checks = list.map { var c = $0; c.norm = Self.plainNorm(c.norm); return c }
+        } else { checks = [] }
+    }
+
+    /// Старые замеры лидаром хранили норму с номером таблицы СП — номера таблиц не пишем: такие подписи заменяем
+    /// ориентиром того же вида проверки (он переведён), остальные тексты не трогаем.
+    static func plainNorm(_ norm: String) -> String {
+        let old: [String: AcceptanceMeasureKind] = [
+            "СП 71.13330.2017, табл. 7.5 — высококачественная штукатурка: неровности до 2 мм, вертикаль до 1 мм на 1 м": .flatnessWallPaint,
+            "СП 71.13330.2017, табл. 7.4/7.5 — основание под плитку: неровности до 3 мм на 2 м": .flatnessWallTile,
+            "СП 71.13330.2017, табл. 8.5 — просвет под 2‑метровой рейкой до 2 мм (ламинат, паркет, линолеум)": .flatnessFloorLaminate,
+            "СП 71.13330.2017, табл. 8.5 — просвет под 2‑метровой рейкой до 4 мм (плитка)": .flatnessFloorTile,
+            "СП 71.13330.2017, табл. 7.5 — неровности до 2 мм, горизонталь до 1 мм на 1 м": .flatnessCeiling,
+        ]
+        if let kind = old[norm] { return kind.norm }
+        guard norm.hasPrefix("СП 71.13330.2017, табл."), let dash = norm.range(of: " — ") else { return norm }
+        return "ориентир по СП 71.13330.2017: " + norm[dash.upperBound...]
     }
     private func save() { if let data = try? JSONEncoder().encode(checks) { UserDefaults.standard.set(data, forKey: "acceptance.\(objectKey)") } }
 
@@ -355,10 +376,18 @@ struct FlatnessScanView: View {
     }
 
     private func resultCard(_ r: FlatnessResult) -> some View {
-        let ok = r.okFlat && r.okSlope
+        // Вердикт — как у пунктов акта и на сервере: строго |отклонение| ≤ допуск. Запас на точность лидара (±2 мм)
+        // не прибавляем, а подсказываем перепроверить правилом, если превышение в пределах этой точности.
+        let flat = AcceptanceMeasureKind.flatness(surface: surface.rawValue)
+        let slope = AcceptanceMeasureKind.slope(surface: surface.rawValue)
+        let okFlat = flat.map { AcceptanceMeasure.ok(deviationMm: r.spanMM, toleranceMm: $0.toleranceMm) } ?? r.okFlat
+        let okSlope = slope.map { AcceptanceMeasure.ok(deviationMm: r.slopeMMPerM, toleranceMm: $0.toleranceMm) } ?? r.okSlope
+        let ok = okFlat && okSlope
+        let borderline = !ok && r.okFlat && r.okSlope
         return VStack(alignment: .leading, spacing: 10) {
             Image(uiImage: r.image).resizable().scaledToFit().frame(maxHeight: 220).clipShape(RoundedRectangle(cornerRadius: 14))
-            Label(ok ? "В норме" : "Есть отклонения от нормы", systemImage: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+            Label((ok ? "В норме" : borderline ? "Чуть больше допуска — перепроверьте правилом" : "Есть отклонения от нормы").tr,
+                  systemImage: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                 .font(.headline).foregroundStyle(ok ? Theme.success : Theme.danger)
             Text("Неровность (просвет): \(fmt(r.spanMM)) мм при норме до \(fmt(surface.flatnessMM)) мм · горб \(fmt(r.bumpMM)) мм, яма \(fmt(r.dipMM)) мм")
                 .font(.footnote)
@@ -371,11 +400,11 @@ struct FlatnessScanView: View {
                 Button {
                     let lidar = String(format: "Лидар: горб %@, яма %@, площадь %@".tr, AcceptanceUnits.text(r.bumpMM), AcceptanceUnits.text(r.dipMM), Units.area(r.areaM2))
                     var checks: [AcceptanceCheck] = []
-                    if let flat = AcceptanceMeasureKind.flatness(surface: surface.rawValue) {
-                        checks.append(.measured(flat, room: room, deviationMm: r.spanMM, detail: lidar))
+                    if let flat {
+                        checks.append(.measured(flat, room: room, deviationMm: r.spanMM, detail: lidar, lidar: true))
                     }
-                    if let slope = AcceptanceMeasureKind.slope(surface: surface.rawValue) {
-                        checks.append(.measured(slope, room: room, deviationMm: r.slopeMMPerM, detail: "Лидар iPhone".tr))
+                    if let slope {
+                        checks.append(.measured(slope, room: room, deviationMm: r.slopeMMPerM, detail: "Лидар iPhone".tr, lidar: true))
                     }
                     onSave(checks, r.image); dismiss()
                 } label: { SecondaryActionLabel(title: "В акт", icon: "doc.badge.plus") }
@@ -599,7 +628,10 @@ struct AcceptanceView: View {
             PrimaryButton(title: "Акт осмотра (PDF)", icon: "doc.richtext") { if let url = AcceptanceAct.pdf(checks: acceptance.checks, store: store, images: acceptance.image) { act = SharedFile(url: url); Haptics.success() } }
             if !problems.isEmpty {
                 Button {
-                    for c in problems { store.projectTasks.insert(ProjectTask(title: "Устранить: \(c.title) (\(c.room))", notes: c.detail + "\n" + c.norm), at: 0) }
+                    for c in problems {
+                        let notes = [c.measureText, c.detail, c.norm.tr].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+                        store.projectTasks.insert(ProjectTask(title: "Устранить: \(c.title) (\(c.room))", notes: notes), at: 0)
+                    }
                     tasksAdded = true; Haptics.success()
                 } label: { SecondaryActionLabel(title: tasksAdded ? "Замечания в задачах объекта" : "Замечания → задачи бригаде", icon: tasksAdded ? "checkmark" : "checklist") }
                 .buttonStyle(PremiumPressStyle()).disabled(tasksAdded)
@@ -663,7 +695,12 @@ struct AcceptanceView: View {
             }
             y += 10
             if !problems.isEmpty { text("Требуется устранить замечания №\(checks.enumerated().filter { !$0.element.ok && !$0.element.fixed }.map { "\($0.offset + 1)" }.joined(separator: ", ")) до подписания акта приёма‑передачи / оплаты этапа.", .boldSystemFont(ofSize: 11)) }
-            text("Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом. Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.", .systemFont(ofSize: 9), gold, gap: 20)
+            // Откуда числа: лидар (и старые замеры ровности — они все лидаром) или ручные замеры рейкой, уровнем, щупом.
+            let byLidar = checks.contains { $0.lidar == true || ($0.kind == .flatness && $0.measure == nil) }
+            let byHand = checks.contains { $0.measure != nil && $0.lidar != true }
+            let source = [byLidar ? "Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом." : nil,
+                          byHand ? "Ручные замеры — рейкой, уровнем или щупом, как указано в пункте." : nil].compactMap { $0 }.joined(separator: " ")
+            text((source.isEmpty ? "" : source + " ") + "Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.", .systemFont(ofSize: 9), gold, gap: 20)
             text("Собственник: ____________________        Представитель подрядчика / застройщика: ____________________", .systemFont(ofSize: 10.5))
             text("Подготовлено в приложении «\(Brand.name)»", .systemFont(ofSize: 9), gold)
         }
@@ -694,7 +731,8 @@ struct ManualMeasureSheet: View {
             }
             Section {
                 HStack {
-                    TextField(kind.perMeter ? (Units.imperial ? "Отклонение на 1 фут" : "Отклонение на 1 м") : "Отклонение (просвет)", text: $value).keyboardType(.decimalPad)
+                    TextField(kind.perMeter ? (Units.imperial ? "Отклонение на 1 фут" : "Отклонение на 1 м")
+                              : kind == .tileJoint ? "Отклонение от проектной ширины" : "Отклонение (просвет)", text: $value).keyboardType(.decimalPad)
                     Text(AcceptanceUnits.unit(perMeter: kind.perMeter)).foregroundStyle(Theme.muted)
                 }
                 LabeledContent("Допуск", value: AcceptanceUnits.text(kind.toleranceMm, perMeter: kind.perMeter))

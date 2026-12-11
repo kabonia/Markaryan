@@ -215761,28 +215761,6 @@
         }
       }
     },
-    "Ширина шва плитки": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tile joint width"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ancho de junta de azulejo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "瓷砖缝宽"
-          }
-        }
-      }
-    },
     "Уступ между плитками": {
       "localizations": {
         "en": {
@@ -215933,28 +215911,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "偏差"
-          }
-        }
-      }
-    },
-    "Оценить можно с %@ — через 7 дней после выбора подрядчика": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can rate from %@ — 7 days after choosing the contractor"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Puede valorar desde el %@, 7 días después de elegir al contratista"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可于 %@ 起评价——选择承包商 7 天后"
           }
         }
       }
@@ -216505,6 +216461,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "偏差与 SP 允差对比：平整度、垂直度、瓷砖缝"
+          }
+        }
+      }
+    },
+    "Чуть больше допуска — перепроверьте правилом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slightly over tolerance — recheck with a straightedge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algo por encima de la tolerancia: compruébelo con una regla"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "略超允差——请用靠尺复核"
+          }
+        }
+      }
+    },
+    "Отклонение ширины шва плитки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tile joint width deviation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desviación del ancho de junta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瓷砖缝宽偏差"
+          }
+        }
+      }
+    },
+    "Отклонение от проектной ширины": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deviation from the design width"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desviación respecto al ancho de proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与设计缝宽的偏差"
+          }
+        }
+      }
+    },
+    "Итог можно отправить с %@: сервер принимает приёмку не сразу после выбора подрядчика, а когда работы сделаны.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can send the result from %@: the server accepts the inspection not right after the contractor is chosen, but once the work is done."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podrá enviar el resultado a partir del %@: el servidor no acepta la recepción justo después de elegir al contratista, sino cuando la obra está terminada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可从 %@ 起发送结果：服务器不会在选定承包商后立即接受验收，而是在完工后接受。"
           }
         }
       }

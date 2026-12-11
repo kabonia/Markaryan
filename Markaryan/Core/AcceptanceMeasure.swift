@@ -1,8 +1,9 @@
 import Foundation
 
 // MARK: - Приёмка в мм: вид проверки, допуск по СП 71.13330.2017, отклонение, ввод и вид чисел в мм или дюймах.
-// Чистый Foundation (Tests/Acceptance). «В норме» на сервере каталога считается так же: |отклонение| ≤ допуск.
-// Наружу (в рейтинг подрядчика) уходят только числа: kind, deviationMm, toleranceMm — без фото, адресов и имён.
+// Чистый Foundation (Tests/Acceptance). «В норме» на сервере каталога считается так же: |отклонение| ≤ допуск,
+// по числам, округлённым как в теле запроса. Наружу (в рейтинг подрядчика) уходят только числа: kind, deviationMm,
+// toleranceMm, для вертикали и горизонтали — lengthM; без фото, адресов и имён.
 
 /// Что меряли. rawValue — `kind` для сервера (до 40 знаков).
 enum AcceptanceMeasureKind: String, CaseIterable, Codable, Identifiable {
@@ -29,7 +30,7 @@ enum AcceptanceMeasureKind: String, CaseIterable, Codable, Identifiable {
         case .verticalWall: return "Вертикаль стены"
         case .slopeFloor: return "Горизонталь пола"
         case .horizontalCeiling: return "Горизонталь потолка"
-        case .tileJoint: return "Ширина шва плитки"
+        case .tileJoint: return "Отклонение ширины шва плитки"
         case .tileLippage: return "Уступ между плитками"
         }
     }
@@ -112,18 +113,22 @@ struct AcceptanceItem: Equatable {
     /// Не больше пунктов за один запрос (лимит тела /review).
     static let maxPerRequest = 200
 
-    /// Как решает сервер: замечание — не в норме; замер — |отклонение| ≤ допуск; иначе пункт не считается.
+    /// Как решает сервер: замечание — не в норме; замер известного вида — |отклонение| ≤ допуск; иначе пункт не считается
+    /// (неизвестный вид сервер тоже не считает).
     var ok: Bool? {
         if kind == Self.defectKind { return false }
-        guard let deviationMm, let toleranceMm, toleranceMm > 0, deviationMm.isFinite else { return nil }
+        guard AcceptanceMeasureKind(rawValue: kind) != nil,
+              let deviationMm, let toleranceMm, toleranceMm > 0, deviationMm.isFinite else { return nil }
         return AcceptanceMeasure.ok(deviationMm: deviationMm, toleranceMm: toleranceMm)
     }
 
-    /// Тело для JSON: числа до 0,1 мм (до 0,01 для допусков меньше 1 мм).
+    /// Тело для JSON: числа до 0,1 мм (до 0,01 мм для значений меньше 1 мм). Вертикаль и горизонталь уже пересчитаны
+    /// на 1 м — так и пишем `lengthM: 1`: сервер считает их допуск как мм/м × lengthM, а без длины пункт не засчитывает.
     var json: [String: Any] {
         var out: [String: Any] = ["kind": String(kind.prefix(40))]
         if let deviationMm { out["deviationMm"] = AcceptanceMeasure.round(deviationMm) }
         if let toleranceMm { out["toleranceMm"] = AcceptanceMeasure.round(toleranceMm) }
+        if AcceptanceMeasureKind(rawValue: kind)?.perMeter == true { out["lengthM"] = 1.0 }
         return out
     }
 }
@@ -132,29 +137,37 @@ enum AcceptanceMeasure {
     static let mmPerInch = 25.4
     static let mmPerFootPerMmPerMeter = 0.3048   // мм/м → мм/фут
 
-    static func ok(deviationMm: Double, toleranceMm: Double) -> Bool { abs(deviationMm) <= toleranceMm + 1e-9 }
+    /// Сервер сравнивает числа, уже округлённые в `json`, — здесь так же, иначе 2,03 мм при допуске 2 мм
+    /// было бы «отклонением» в акте и «в норме» в рейтинге.
+    static func ok(deviationMm: Double, toleranceMm: Double) -> Bool { abs(Self.round(deviationMm)) <= Self.round(toleranceMm) + 1e-9 }
 
     static func round(_ mm: Double) -> Double {
         let step = abs(mm) < 1 ? 100.0 : 10.0
         return (mm * step).rounded() / step
     }
 
-    /// Пункты для отправки: только те, что сервер посчитает, не больше лимита.
-    static func payload(_ items: [AcceptanceItem]) -> [[String: Any]] {
-        items.filter { $0.ok != nil }.prefix(AcceptanceItem.maxPerRequest).map(\.json)
+    /// Пункты, которые уйдут: только те, что сервер посчитает, не больше лимита. Одни и те же — для «Что уйдёт»,
+    /// чисел на кнопке и тела запроса.
+    static func sendable(_ items: [AcceptanceItem]) -> [AcceptanceItem] {
+        Array(items.filter { $0.ok != nil }.prefix(AcceptanceItem.maxPerRequest))
     }
+
+    static func payload(_ items: [AcceptanceItem]) -> [[String: Any]] { sendable(items).map(\.json) }
 
     // MARK: Вид чисел и ввод
 
-    /// «2,5 мм», «1 мм/м» или «0.10″», «0.01″/ft». Разделитель и группировка — по языку, как у Units.length.
+    /// «2,5 мм», «1 мм/м» или «0.079″», «0.012″/ft». Показываем то же округлённое число, что уходит на сервер.
+    /// Дюймы — с тремя знаками (с четырьмя меньше 0,05″): допуск, введённый так, как он показан, остаётся в норме.
+    /// Разделитель и группировка — по языку, как у Units.length.
     static func format(mm: Double, perMeter: Bool = false, imperial: Bool, locale: Locale,
                        mmLabel: String = "мм", perMeterLabel: String = "мм/м") -> String {
+        let shown = Self.round(mm)
         if imperial {
-            let inches = (perMeter ? mm * mmPerFootPerMmPerMeter : mm) / mmPerInch
-            return number(inches, digits: 2, locale: locale) + "″" + (perMeter ? "/ft" : "")
+            let inches = (perMeter ? shown * mmPerFootPerMmPerMeter : shown) / mmPerInch
+            return number(inches, digits: abs(inches) < 0.05 ? 4 : 3, minDigits: 2, locale: locale) + "″" + (perMeter ? "/ft" : "")
         }
-        let digits = mm == mm.rounded() ? 0 : (abs(mm) < 1 ? 2 : 1)
-        return number(mm, digits: digits, locale: locale) + " " + (perMeter ? perMeterLabel : mmLabel)
+        let digits = shown == shown.rounded() ? 0 : (abs(shown) < 1 ? 2 : 1)
+        return number(shown, digits: digits, locale: locale) + " " + (perMeter ? perMeterLabel : mmLabel)
     }
 
     /// Ввод человека («2,5», «0.1», «-3») в мм; в дюймах — если включены футы.
@@ -169,10 +182,10 @@ enum AcceptanceMeasure {
         return perMeter ? mm / mmPerFootPerMmPerMeter : mm
     }
 
-    static func number(_ value: Double, digits: Int, locale: Locale) -> String {
+    static func number(_ value: Double, digits: Int, minDigits: Int? = nil, locale: Locale) -> String {
         let f = NumberFormatter()
         f.locale = locale
-        f.minimumFractionDigits = digits
+        f.minimumFractionDigits = min(minDigits ?? digits, digits)
         f.maximumFractionDigits = digits
         return f.string(from: NSNumber(value: value)) ?? String(value)
     }
