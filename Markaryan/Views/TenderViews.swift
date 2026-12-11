@@ -223,7 +223,7 @@ struct TenderDetailView: View {
     @State private var byLines = false
     @State private var confirm: TenderBid?
     @State private var reviewed: TenderRating?
-    /// Согласие заказчика показать итог приёмки в рейтинге подрядчика — до отправки.
+    /// Согласие заказчика показать итог на странице подрядчика (`publish`); без него — только рейтинг.
     @State private var reviewConsent = false
     /// Тендера нет на сервере (удалён или открыт на другом устройстве) — два ответа «не найден» подряд.
     @State private var notFound = false
@@ -455,12 +455,13 @@ struct TenderDetailView: View {
                 .font(.footnote).foregroundStyle(Theme.muted)
             NavigationLink { AcceptanceView() } label: { SecondaryActionLabel(title: "Приёмка работ", icon: "checkmark.seal") }
                 .buttonStyle(PremiumPressStyle())
-            if checks.total >= 3 {
-                // Что уйдёт наружу — видно до отправки; без галочки заказчика не отправляем.
-                let items = acceptanceItems(t)
+            // Что уйдёт наружу — видно до отправки. Сервер считает только проверки числами и замечания по фото.
+            let items = acceptanceItems(t)
+            let countable = AcceptanceMeasure.payload(items).count
+            if countable >= 3 {
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        ForEach(Array(items.filter { $0.ok != nil }.prefix(AcceptanceItem.maxPerRequest).enumerated()), id: \.offset) { _, item in
                             Text(reviewLine(item)).font(.caption).monospacedDigit().foregroundStyle(Theme.ink)
                         }
                         Text("Уходят только числа: вид проверки, отклонение и допуск в мм. Без фото, адресов, имён и комнат. Исправленные замечания и старые замеры без чисел не отправляются.")
@@ -468,23 +469,30 @@ struct TenderDetailView: View {
                     }
                     .padding(.top, 6)
                 } label: {
-                    Text(String(format: "Что уйдёт: %lld пунктов".tr, min(items.count, AcceptanceItem.maxPerRequest))).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(String(format: "Что уйдёт: %lld пунктов".tr, countable)).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
                 }
                 .tint(Theme.accent)
-                Toggle(isOn: $reviewConsent) {
-                    Text(String(format: "Согласен(на) показать итог приёмки в рейтинге «%@»".tr, winner.name)).font(.caption).foregroundStyle(Theme.ink)
+                if let opens = center.reviewOpens(t), opens > Date() {
+                    Label(String(format: "Оценить можно с %@ — через 7 дней после выбора подрядчика".tr, opens.formatted(date: .long, time: .omitted)), systemImage: "calendar")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                } else {
+                    Toggle(isOn: $reviewConsent) {
+                        Text(String(format: "Показать итог на странице «%@»".tr, winner.name)).font(.caption).foregroundStyle(Theme.ink)
+                    }
+                    .tint(Theme.accent)
+                    Text(reviewConsent ? "Итог увидят другие заказчики на странице подрядчика." : "Без галочки итог пойдёт только в рейтинг, на странице подрядчика его не будет.")
+                        .font(.caption2).foregroundStyle(Theme.muted)
+                    Button {
+                        let payload = AcceptanceMeasure.payload(items)
+                        let publish = reviewConsent
+                        Task { reviewed = await center.review(t, checks: checks.total, ok: checks.ok, defects: checks.defects, items: payload, publish: publish); if reviewed != nil { Haptics.success() } }
+                    } label: {
+                        SecondaryActionLabel(title: "Отправить итог в рейтинг: \(checks.ok) из \(checks.total) в норме", icon: "star.fill")
+                    }
+                    .buttonStyle(PremiumPressStyle())
                 }
-                .tint(Theme.accent)
-                Button {
-                    let payload = AcceptanceMeasure.payload(items)
-                    Task { reviewed = await center.review(t, checks: checks.total, ok: checks.ok, defects: checks.defects, items: payload); if reviewed != nil { Haptics.success() } }
-                } label: {
-                    SecondaryActionLabel(title: "Отправить итог в рейтинг: \(checks.ok) из \(checks.total) в норме", icon: "star.fill")
-                }
-                .buttonStyle(PremiumPressStyle())
-                .disabled(!reviewConsent)
             } else {
-                Text("Нужно хотя бы 3 проверки в «Приёмке» этого объекта.").font(.caption2).foregroundStyle(Theme.muted)
+                Text(String(format: "Нужно хотя бы 3 проверки в мм или замечания в «Приёмке» этого объекта — сейчас %lld.".tr, countable)).font(.caption2).foregroundStyle(Theme.muted)
             }
             if let r = reviewed, let share = r.share {
                 Label("Рейтинг обновлён: \(Int((share * 100).rounded())) % в норме", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success)

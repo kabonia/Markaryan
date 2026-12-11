@@ -214710,28 +214710,6 @@
         }
       }
     },
-    "Согласен(на) показать итог приёмки в рейтинге «%@»": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I agree to show the acceptance result in the rating of “%@”"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Acepto mostrar el resultado de la recepción en la calificación de «%@»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我同意在“%@”的评分中显示验收结果"
-          }
-        }
-      }
-    },
     "Замечание по фото": {
       "localizations": {
         "en": {
@@ -215256,6 +215234,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "偏差"
+          }
+        }
+      }
+    },
+    "Оценить можно с %@ — через 7 дней после выбора подрядчика": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can rate from %@ — 7 days after choosing the contractor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede valorar desde el %@, 7 días después de elegir al contratista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可于 %@ 起评价——选择承包商 7 天后"
+          }
+        }
+      }
+    },
+    "Показать итог на странице «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the result on the “%@” page"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar el resultado en la página de «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“%@”页面显示结果"
+          }
+        }
+      }
+    },
+    "Итог увидят другие заказчики на странице подрядчика.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other clients will see the result on the contractor's page."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otros clientes verán el resultado en la página del contratista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他客户将在承包商页面看到结果。"
+          }
+        }
+      }
+    },
+    "Без галочки итог пойдёт только в рейтинг, на странице подрядчика его не будет.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without the checkbox the result only counts toward the rating and is not shown on the contractor's page."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin la casilla, el resultado solo cuenta para la calificación y no aparece en la página del contratista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不勾选时，结果只计入评分，不会显示在承包商页面上。"
+          }
+        }
+      }
+    },
+    "Нужно хотя бы 3 проверки в мм или замечания в «Приёмке» этого объекта — сейчас %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At least 3 measurements in mm or defects are needed in this site's “Acceptance” — now %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se necesitan al menos 3 mediciones en mm o defectos en la «Recepción» de esta obra; ahora hay %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此项目的“验收”中至少需要 3 项毫米测量或问题——当前 %lld 项。"
           }
         }
       }
