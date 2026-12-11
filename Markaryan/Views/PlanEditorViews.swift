@@ -13,7 +13,7 @@ struct FurnitureEditorView: View {
     enum StudioMode: String, CaseIterable, Identifiable {
         case model, plan, render
         var id: String { rawValue }
-        var title: String { switch self { case .model: return "3D"; case .plan: return "План"; case .render: return "Рендер" } }
+        var title: String { switch self { case .model: return "3D"; case .plan: return "2D"; case .render: return "Рендер" } }
         var icon: String { switch self { case .model: return "cube"; case .plan: return "square.grid.3x3"; case .render: return "sparkles" } }
     }
     @EnvironmentObject private var store: AppStore
@@ -108,6 +108,17 @@ struct FurnitureEditorView: View {
         .toolbar(expanded ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(expanded)
         .toolbar {
+            // Название комнаты и подпись «Студия комнаты» в две строки: рядом с «Отмена», «?» и «Сохранить» одна длинная строка обрезалась до «Студия…».
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(plan.map { $0.name.isEmpty ? "Комната".tr : $0.name } ?? "Комната".tr)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Text("Студия комнаты").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+            }
             ToolbarItem(placement: .cancellationAction) {
                 Button("Отмена") { if changed { confirmDiscard = true } else { dismiss() } }
             }
