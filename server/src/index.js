@@ -376,6 +376,8 @@ function refund(kind, installId, ip, amount, costUsd = 0, billingKind, which = {
 // Повтор платного запроса с тем же ключом (приложение переспросило после обрыва связи или таймаута): тот же ответ
 // без второго списания; идёт — ждём его. Хранится 30 минут, не больше 1000 ответов.
 const PAID_KEEP_MS = 30 * 60_000;
+/** Вторые круги помощника, уже выданные бесплатно (ключ первого круга) — по одному на фразу. */
+const assistantFollowUps = new Set();
 const paidAnswers = new Map();
 async function paidCall(call, fn) {
   const { installId, ref } = call;
@@ -882,6 +884,14 @@ async function handle(req, res) {
     const built = assistant.prompt(input);
     const model = config.openrouter.assistantModels[0];
     const units = sized(req, 'assistant', { model, price: modelPrice(model), ...textSize(built.system, built.messages, JSON.stringify(built.schema).length), maxTokens: assistant.MAX_TOKENS });
+    // Второй круг (доклад о сделанном после действий в приложении) — часть той же фразы: одно списание на фразу.
+    // Приложение шлёт parentKey — requestKey первого круга; бесплатно только если тот оплачен в последние 30 минут, один раз.
+    const parent = typeof body.parentKey === 'string' && body.parentKey.length <= 300 ? `${installId}\nassistant\n${body.parentKey}` : null;
+    if (parent && paidAnswers.has(parent) && !paidAnswers.get(parent).pending && !assistantFollowUps.has(parent)) {
+      assistantFollowUps.add(parent);
+      if (assistantFollowUps.size > 2000) assistantFollowUps.delete(assistantFollowUps.values().next().value);
+      return send(res, 200, await metered('assistant', 0, () => assistant.ask(input, built), { installId, free: true, op: 'follow-up', ref: body.parentKey }));
+    }
     return send(res, 200, await paidCall({ kind: 'assistant', installId, ip, units, attested, ref: input.requestKey }, () => assistant.ask(input, built)));
   }
 
