@@ -148,6 +148,10 @@ struct CADJobControls: View {
             .disabled(runner.working)
         } else if runner.error == nil {
             ProgressView().tint(Theme.accent).frame(maxWidth: .infinity, minHeight: 54)
+        } else {
+            // Первая загрузка не удалась (нет связи): цену и оплаченную задачу можно запросить снова.
+            PrimaryButton(title: "Повторить", icon: "arrow.clockwise") { Task { await runner.retry() } }
+                .disabled(runner.loading)
         }
     }
 }

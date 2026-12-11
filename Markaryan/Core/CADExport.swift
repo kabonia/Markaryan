@@ -42,9 +42,13 @@ enum CADExport {
         var pieces: [CADWalls.Piece] = []
         for (number, room) in rooms.enumerated() {
             let outline = room.plan.outline
-            let inside = outline.isEmpty ? PlanPoint(x: 0, y: 0)
-                : PlanPoint(x: outline.map { $0.x }.reduce(0, +) / Double(outline.count), y: outline.map { $0.y }.reduce(0, +) / Double(outline.count))
             for segment in room.plan.walls where segment.length > 0.05 {
+                // Где комната — для каждой стены отдельно: у Г-образной комнаты средняя точка контура может быть снаружи.
+                let middle = (segment.start + segment.end) * 0.5
+                let along = segment.end - segment.start
+                let normal = PlanPoint(x: -along.y / along.length, y: along.x / along.length)
+                let probe = middle + normal * 0.05
+                let inside = PlanMath.contains(outline, probe) ? probe : middle - normal * 0.05
                 pieces.append(CADWalls.Piece(start: segment.start, end: segment.end, height: max(segment.height, room.plan.ceilingHeight), room: number, inside: inside))
             }
         }
@@ -141,11 +145,12 @@ enum CADExport {
     }
 
     enum Failure: LocalizedError {
-        case noServer, server(String)
+        /// notFound — задачи на сервере нет (удалена или срок хранения вышел); остальное — временный сбой.
+        case noServer, server(String), notFound(String)
         var errorDescription: String? {
             switch self {
             case .noServer: return "Сервер экспорта недоступен. Проверьте интернет.".tr
-            case .server(let text): return text
+            case .server(let text), .notFound(let text): return text
             }
         }
     }
@@ -186,13 +191,20 @@ enum CADExport {
     }
     static func forgetRequestKey(for key: String) { store(requestKeysKey, key, nil) }
 
+    /// Записи «ключ → значение» с временем: при переполнении уходят самые старые, а не случайные (и никогда — только что записанная).
+    private static let storedLimit = 100
     private static func stored(_ name: String) -> [String: String] {
-        (UserDefaults.standard.dictionary(forKey: name) as? [String: String]) ?? [:]
+        let all = (UserDefaults.standard.dictionary(forKey: name) as? [String: String]) ?? [:]
+        return all.compactMapValues { entry in entry.split(separator: "|", maxSplits: 1).last.map(String.init) }
     }
     private static func store(_ name: String, _ key: String, _ value: String?) {
-        var all = stored(name)
-        all[key] = value
-        if all.count > 30 { all = Dictionary(uniqueKeysWithValues: all.prefix(30).map { ($0.key, $0.value) }) }
+        var all = (UserDefaults.standard.dictionary(forKey: name) as? [String: String]) ?? [:]
+        all[key] = value.map { "\(Int(Date().timeIntervalSince1970))|\($0)" }
+        if all.count > storedLimit {
+            let stamp = { (entry: String) -> Int in Int(entry.split(separator: "|", maxSplits: 1).first ?? "") ?? 0 }
+            let oldest = all.filter { $0.key != key }.sorted { stamp($0.value) < stamp($1.value) }.prefix(all.count - storedLimit)
+            for entry in oldest { all[entry.key] = nil }
+        }
         UserDefaults.standard.set(all, forKey: name)
     }
 
@@ -219,7 +231,8 @@ enum CADExport {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             // Текст на языке приложения; 503 с `disabled` — сервер без FreeCAD: кнопки экспорта прячутся сразу.
-            throw Failure.server(AIErrorText.server(data, status: status, fallback: "Сервер экспорта недоступен. Проверьте интернет.".tr))
+            let text = AIErrorText.server(data, status: status, fallback: "Сервер экспорта недоступен. Проверьте интернет.".tr)
+            throw status == 404 ? Failure.notFound(text) : Failure.server(text)
         }
         return try JSONDecoder().decode(T.self, from: data)
     }
