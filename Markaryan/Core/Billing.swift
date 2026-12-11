@@ -633,38 +633,7 @@ struct BillingView: View {
     }
 }
 
-/// Balance in the top right corner: credits and a gold «+» to top up; opens «Тарифы и баланс».
-struct BalanceChip: View {
-    @ObservedObject private var billing = BillingCenter.shared
-
-    /// «Баланс: 21 кредит. Пополнить» — русские формы по числу; на других языках — ключ каталога.
-    private var balanceLabel: String {
-        let credits = billing.me?.credits ?? 0
-        if AppLanguage.isRussian { return "Баланс: " + CreditsText.count(credits) + ". Пополнить" }
-        return String(format: "Баланс: %lld кредитов. Пополнить".tr, credits)
-    }
-
-    var body: some View {
-        HStack(spacing: 7) {
-            CreditCoin(size: 24)
-            VStack(alignment: .leading, spacing: -1) {
-                Text(billing.me.map { "\($0.credits)" } ?? "—").font(.system(.headline, design: .rounded, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                    .contentTransition(.numericText()).animation(.snappy, value: billing.me?.credits)
-                Text("баланс").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
-            }
-            .lineLimit(1)
-            .fixedSize()
-            Image(systemName: "plus").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.onAccent)
-                .frame(width: 30, height: 30).background(Theme.orange, in: Circle())
-        }
-        .padding(.leading, 6).padding(.trailing, 6).padding(.vertical, 5)
-        .background(Theme.panel, in: Capsule())
-        .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(balanceLabel)
-        .task { if billing.me == nil { await billing.refresh() } }
-    }
-}
+// «Баланс» в шапке вкладок — BalanceChip (Views/AppChrome.swift).
 
 // MARK: - Понятные цены: значок кредита, сумма в деньгах, значок пакета
 
