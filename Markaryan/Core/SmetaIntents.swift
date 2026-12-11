@@ -244,15 +244,21 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     private var held: Held?
     /// Как вернуть последнюю трату, бюджет, задачу или запись («Siri, спроси СметаПро» → «отмени»).
     private var lastUndo: AssistantDataUndo?
+    /// Её строка в журнале «Что делал ИИ»: «отмени» через Siri отменяет через журнал.
+    private var lastUndoEntry: UUID?
+    /// Для журнала: просьба, по которой Siri действует (после «да» — исходная, а не «да»).
+    private var journalSaid = ""
 
     func handle(_ said: String) async -> Outcome {
-        if Date().timeIntervalSince(lastAt) > 5 * 60 { history.removeAll(); lastUndo = nil }
+        if Date().timeIntervalSince(lastAt) > 5 * 60 { history.removeAll(); lastUndo = nil; lastUndoEntry = nil }
         lastAt = Date()
         let store = SmetaIntentStore.store()
         // «Отмени» сразу после записи через Siri — без сервера.
         if let undo = lastUndo, held == nil, AssistantSpeech.isUndo(said) {
             lastUndo = nil
-            let ok = undo.revert(store: store)
+            let entry = lastUndoEntry
+            lastUndoEntry = nil
+            let ok = undo.revert(entry: entry, store: store)
             if ok { store.flush() }
             let words = ok ? (HumanVoice.voiceSetting == "male" ? "Вернул как было." : "Вернула как было.").tr : "Это уже поменяли — возвращать нечего".tr
             remember(said, words)
@@ -264,6 +270,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             if Date().timeIntervalSince(waiting.at) < VoiceAssistantModel.heldLimit {
                 switch AssistantConfirm.answer(said) {
                 case .yes:
+                    journalSaid = waiting.request.text
                     return await run(waiting.steps, reply: waiting.reply, request: waiting.request, said: said, store: store)
                 case .no:
                     let words = "Хорошо, ничего не меняю.".tr
@@ -278,6 +285,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         // (без попытки отсюда: отказ без окна на несколько секунд закрыл бы и окно в приложении).
         guard AIConsent.shared.isGranted else { return .consent(said: said, refusedAt: nil) }
         let request = makeRequest(said, store: store)
+        journalSaid = said
         let reply: AssistantReply
         let started = Date()
         do {
@@ -416,6 +424,11 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         }
         lastUndo = AssistantDataUndo.apply(action, store: store)
         store.track("siri_assistant_action")
+        // «Что делал ИИ» (на этом iPhone): строка с «Отменить», как у голосовой панели.
+        AssistantDataUndo.installJournalUndo()
+        let entry = AIActionLog.shared.record(source: .voice, tool: AssistantJournal.tool(for: command) ?? name, title: action.title.tr,
+                                              said: journalSaid, project: store.activeProjectID, undo: lastUndo?.journal)
+        lastUndoEntry = lastUndo == nil ? nil : entry.id
         return AssistantResult(name: name, ok: true, text: action.title.tr)
     }
 

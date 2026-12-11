@@ -625,6 +625,64 @@ enum AssistantToolCatalog {
     ]
 }
 
+// MARK: - «Что делал ИИ»: какие действия помощника попадают в журнал
+
+/// Журнал на устройстве (AIActionLog, «История кредитов» → «ИИ») — о том, что помощник поменял за человека: бюджет,
+/// траты, задачи, записи, правки в студии, плане, мебели, списке покупок, объекте и смете. Переходы, вид (камера, свет,
+/// этаж), вопросы не записываются, платное (рендер, видеоролик) — тоже: у него своя строка в истории кредитов.
+enum AssistantJournal {
+    /// Экраны, где каждое действие помощника — правка данных.
+    static let editingScreens: Set<String> = ["furniture", "plan", "shop", "obj", "estimate"]
+
+    /// Действие экрана (`AssistantScreens`) — в журнал? Вопросы («Узнать…», «Назвать…») — нет.
+    static func recordsScreenAction(_ name: String, tools: [AssistantTool]) -> Bool {
+        guard !AssistantToolCatalog.isQuery(name, in: tools) else { return false }
+        let key = AssistantActionMapper.normalized(name)
+        if key == "calc.save" { return true }
+        guard let dot = key.firstIndex(of: ".") else { return false }
+        return editingScreens.contains(String(key[..<dot]))
+    }
+
+    /// Имя для журнала, если команда меняет данные человека; nil — переход, вид, вопрос или платное.
+    static func tool(for command: AssistantCommand) -> String? {
+        switch command {
+        case .budget: return "global.budget"
+        case .spend: return "global.spend"
+        case .task: return "global.task"
+        case .note: return "global.note"
+        case .objectKind: return "global.objectKind"
+        case .studio(let studio): return tool(for: studio)
+        default: return nil
+        }
+    }
+
+    static func tool(for command: StudioCommand) -> String? {
+        switch command {
+        case .add: return "studio.add"
+        case .deleteSelected: return "studio.deleteSelected"
+        case .duplicateSelected: return "studio.duplicateSelected"
+        case .rotateSelected: return "studio.rotateSelected"
+        case .finish: return "studio.finish"
+        case .undo: return "studio.undo"
+        case .redo: return "studio.redo"
+        case .removeItem: return "studio.removeItem"
+        case .moveItem: return "studio.moveItem"
+        case .rotateItem: return "studio.rotateItem"
+        case .resizeItem: return "studio.resizeItem"
+        case .recolorItem: return "studio.recolorItem"
+        case .replaceItem: return "studio.replaceItem"
+        case .addWall: return "studio.addWall"
+        case .removeWall: return "studio.removeWall"
+        case .setWallLength: return "studio.setWallLength"
+        case .setCeilingHeight: return "studio.setCeilingHeight"
+        case .addOpening: return "studio.addOpening"
+        case .removeOpening: return "studio.removeOpening"
+        // Вид, прогулка, вопросы — не правка; рендер и видеоролик — в истории кредитов.
+        default: return nil
+        }
+    }
+}
+
 // MARK: - Действие сервера → команда приложения
 
 /// Действие из ответа сервера → `AssistantCommand`. Терпимо к форме: имя без области («removeItem»), с «_» и «-»,

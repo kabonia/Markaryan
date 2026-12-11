@@ -49,6 +49,7 @@ import Network
     private var consentRefusedAt: Date?
     /// Просьба, которую без согласия понять не удалось: после «Разрешить» помощник ответит на неё.
     private var consentPendingPhrase: String?
+    private var consentPendingSource: AIActionSource = .voice
     /// Окно согласия из панели уже открывается: второе нажатие не нужно.
     private var offeringConsent = false
     /// В этом разговоре человек уже что‑то сказал (иначе панель показывает подсказку «Скажите, например…»).
@@ -146,6 +147,11 @@ import Network
     private var dataUndo: AssistantDataUndo?
     /// Отмена действия, которое выполняется сейчас (становится `dataUndo`, когда действие стало последним итогом).
     private var freshUndo: AssistantDataUndo?
+    /// Строка журнала «Что делал ИИ» для `dataUndo`: «Отменить» в панели отменяет через журнал.
+    private var dataUndoEntry: UUID?
+    /// Для журнала: фраза, по которой помощник действует (после «да» — исходная просьба), и как её дали.
+    private var journalSaid = ""
+    private var journalSource: AIActionSource = .voice
 
     private init() {
         bus.studioDone.receive(on: DispatchQueue.main).sink { [weak self] outcome in
@@ -294,7 +300,7 @@ import Network
             _ = await waitUntil(seconds: 4, { HelperCenter.shared.store != nil })
             try? await Task.sleep(for: .milliseconds(400))
             guard turn == myTurn, panelOpen else { return }
-            await handle(said, typed: true, consentRetry: refusedAt)
+            await handle(said, typed: true, source: .voice, consentRetry: refusedAt)
         }
     }
 
@@ -320,6 +326,8 @@ import Network
         needsSettings = false
         heardSomething = true
         transcript = String(said.prefix(AssistantLimits.text))
+        journalSaid = said
+        journalSource = .voice
         turn += 1
         listenID += 1
         stopRecognition()
@@ -384,6 +392,8 @@ import Network
         lastActivity = .distantPast
         dropHeld()
         dataUndo = nil
+        dataUndoEntry = nil
+        journalSaid = ""
     }
 
     // MARK: Слушать
@@ -720,9 +730,12 @@ import Network
 
     // MARK: Думать и отвечать
 
-    private func handle(_ text: String, typed: Bool = false, consentRetry: Date? = nil) async {
+    /// source — как дали фразу, для журнала «Что делал ИИ» (nil — по `typed`: текстом или голосом).
+    private func handle(_ text: String, typed: Bool = false, source: AIActionSource? = nil, consentRetry: Date? = nil) async {
         let myTurn = turn
         lastActivity = Date()
+        journalSaid = text
+        journalSource = source ?? (typed ? .text : .voice)
         // Помощник спросил «делаем?»: «да» — делает, «нет» — ничего не трогает (без сервера и кредитов). Другая фраза —
         // новая просьба: вопрос снят, отложенное не делается.
         if let waiting = held {
@@ -886,11 +899,12 @@ import Network
             return
         }
         let phrase = consentPendingPhrase
+        let source = consentPendingSource
         leaveNoConsent()
         if let phrase {
             transcript = phrase
             offeringConsent = false
-            await handle(phrase, typed: true)
+            await handle(phrase, typed: true, source: source)
             return
         }
         beginSpeaking()
@@ -985,11 +999,16 @@ import Network
         var ends = false
         for action in actions {
             freshUndo = nil
-            switch await run(action) {
+            // Имя для журнала — до действия: экран может закрыться (план сохранён).
+            let journalTool = journalName(action)
+            let done = await run(action)
+            let entry = journalTool.flatMap { journal($0, done) }
+            switch done {
             case .done(let result):
                 if let result {
                     outcome = result
                     dataUndo = freshUndo
+                    dataUndoEntry = freshUndo == nil ? nil : entry
                 }
                 let text = [result?.title, result?.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
                 results.append(AssistantResult(name: action.name, ok: true, text: text))
@@ -1200,6 +1219,8 @@ import Network
         guard let waiting = held else { return }
         dropHeld()
         if !noConsent { history.append(AssistantTurn(role: "user", text: said)) }
+        // В журнал «Что делал ИИ» — исходная просьба, а не «да».
+        journalSaid = waiting.said
         outcome = nil
         // Кино‑прогулка: съёмку начинает её экран; ход виден там и на плашке задач.
         if let start = waiting.start {
@@ -1627,6 +1648,36 @@ import Network
         return await execute(command)
     }
 
+    /// Имя действия для журнала «Что делал ИИ»; nil — переход, вид, вопрос или платное (`AssistantJournal`).
+    private func journalName(_ action: AssistantAction) -> String? {
+        let screens = AssistantScreens.shared
+        if screens.handles(action.name) {
+            return AssistantJournal.recordsScreenAction(action.name, tools: screens.top?.tools ?? []) ? action.name : nil
+        }
+        return AssistantActionMapper.command(action, context: context()).flatMap { AssistantJournal.tool(for: $0) }
+    }
+
+    /// Записать действие в журнал (на этом iPhone): что сделано или почему не вышло, фраза, объект и как вернуть.
+    /// Возвращает строку, если её можно отменить.
+    @discardableResult
+    private func journal(_ tool: String, _ done: ActionResult, title fallback: String? = nil) -> UUID? {
+        AssistantDataUndo.installJournalUndo()
+        let log = AIActionLog.shared
+        let project = store?.activeProjectID
+        switch done {
+        case .done(let result):
+            guard let title = [result?.title, fallback].compactMap({ $0 }).first(where: { !$0.isEmpty }) else { return nil }
+            let undo = freshUndo?.journal
+            let entry = log.record(source: journalSource, tool: tool, title: title, said: journalSaid, project: project, undo: undo)
+            return undo == nil ? nil : entry.id
+        case .failed(let message):
+            log.record(source: journalSource, tool: tool, title: message, said: journalSaid, ok: false, project: project)
+            return nil
+        case .ended:
+            return nil
+        }
+    }
+
     private func execute(_ command: AssistantCommand) async -> ActionResult {
         switch command {
         case .openTab(let tab):
@@ -1823,9 +1874,11 @@ import Network
                 words = "Не получается связаться с сервером, поэтому сейчас я понимаю только простые команды. Например: «открой смету» или «покажи в 3D».".tr
             } else if noConsentExplained {
                 consentPendingPhrase = text
+                consentPendingSource = journalSource
                 words = "Без согласия на обработку нейросетью понимаю только простые команды — например, «открой смету».".tr
             } else {
                 consentPendingPhrase = text
+                consentPendingSource = journalSource
                 noConsentExplained = true
                 words = "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — скажите «даю согласие» или нажмите кнопку ниже.".tr
             }
@@ -1908,12 +1961,15 @@ import Network
             }
             armPaid(risk)
             freshUndo = nil
-            switch await execute(step.command) {
+            let done = await execute(step.command)
+            let entry = AssistantJournal.tool(for: step.command).flatMap { journal($0, done, title: step.title.tr) }
+            switch done {
             case .done(let result):
                 if let result {
                     last = result
                     outcome = result
                     dataUndo = freshUndo
+                    dataUndoEntry = freshUndo == nil ? nil : entry
                 }
             case .failed(let message):
                 return (last, message, false)
@@ -1992,8 +2048,10 @@ import Network
     private func revertLast() async -> AssistantOutcome? {
         if let undo = dataUndo {
             dataUndo = nil
+            let entry = dataUndoEntry
+            dataUndoEntry = nil
             guard let store else { return nil }
-            let ok = undo.revert(store: store)
+            let ok = undo.revert(entry: entry, store: store)
             let result = AssistantOutcome(title: ok ? "" : "Это уже поменяли — возвращать нечего".tr, detail: nil, ok: ok, undoable: false)
             outcome = result
             return result
@@ -2313,5 +2371,85 @@ enum AssistantDataUndo {
             store.diary.remove(at: i)
             return true
         }
+    }
+}
+
+// MARK: - «Что делал ИИ»: отмена из журнала
+
+extension AssistantDataUndo {
+    /// Объект, в котором действие сделано.
+    var project: UUID? {
+        switch self {
+        case .budget(let project, _, _): return project
+        case .spend(let project, _, _, _), .task(let project, _), .note(let project, _): return project
+        }
+    }
+
+    /// Как вернуть — в виде строки журнала (AIUndo): вид, что было до действия, и объект.
+    var journal: AIUndo {
+        var undo: AIUndo
+        switch self {
+        case .budget(let project, let previous, let set):
+            return .budget(project: project, previous: previous > 0 ? previous : nil, value: set)
+        case .spend(_, let itemID, let amount, let created): undo = .spend(item: itemID, amount: amount, created: created)
+        case .task(_, let id): undo = .task(id)
+        case .note(_, let id): undo = .note(id)
+        }
+        if let project { undo.values["project"] = project.uuidString }
+        return undo
+    }
+
+    init?(journal undo: AIUndo) {
+        let project = undo.uuid("project")
+        switch undo.kind {
+        case "budget":
+            guard let project, let value = undo.number("value") else { return nil }
+            self = .budget(project: project, previous: undo.number("previous") ?? 0, set: value)
+        case "spend":
+            guard let item = undo["item"], let amount = undo.number("amount") else { return nil }
+            self = .spend(project: project, itemID: item, amount: amount, created: undo.flag("created"))
+        case "task":
+            guard let id = undo.uuid("id") else { return nil }
+            self = .task(project: project, id: id)
+        case "note":
+            guard let id = undo.uuid("id") else { return nil }
+            self = .note(project: project, id: id)
+        default:
+            return nil
+        }
+    }
+
+    @MainActor private static var journalInstalled = false
+
+    /// «Отменить» в «Истории кредитов» → «ИИ» для трат, бюджета, задач и записей помощника. Панель и Siri отменяют
+    /// через тот же журнал — строка там помечается «Отменено». Ставится при запуске (AppStore → HelperCenter.store).
+    @MainActor static func installJournalUndo() {
+        guard !journalInstalled else { return }
+        journalInstalled = true
+        for kind in ["budget", "spend", "task", "note"] {
+            // Журнал зовёт отмену на том же потоке, что и кнопку, — главном.
+            AIActionLog.shared.handleUndo(kind) { undo in MainActor.assumeIsolated { Self.revert(journal: undo) } }
+        }
+    }
+
+    /// Вернуть по строке журнала. Трата, задача и запись — в своём объекте: если открыт другой, он на миг
+    /// открывается, как у Siri. false — возвращать уже нечего (поменяли руками, удалили, объекта нет).
+    @MainActor static func revert(journal undo: AIUndo) -> Bool {
+        guard let change = AssistantDataUndo(journal: undo) else { return false }
+        let store = SmetaIntentStore.store()
+        if case .budget = change { return change.revert(store: store) }
+        guard let project = change.project, project != store.activeProjectID else { return change.revert(store: store) }
+        guard store.projectWorkspaces.contains(where: { $0.id == project }) else { return false }
+        return SmetaIntentStore.within(project, store: store) { change.revert(store: store) }
+    }
+}
+
+extension AssistantDataUndo {
+    /// «Отмени» в панели или у Siri: через журнал — строка в «Истории кредитов» станет «Отменено», а уже отменённое там
+    /// второй раз не вернётся. Строки нет (журнал стёрли) — напрямую.
+    @MainActor func revert(entry: UUID?, store: AppStore) -> Bool {
+        Self.installJournalUndo()
+        if let entry, AIActionLog.shared.entry(entry) != nil { return AIActionLog.shared.undo(entry) }
+        return revert(store: store)
     }
 }

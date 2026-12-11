@@ -418,5 +418,54 @@ for no in ["не согласен", "не разрешаю", "нет", "откр
     check(!AssistantSpeech.asksForConsent(no), "not asking for consent: \(no)")
 }
 
+// MARK: «Что делал ИИ»: что записывается в журнал
+
+let journalCommands: [(AssistantCommand, String?)] = [
+    (.budget(300_000), "global.budget"), (.spend(4500, item: "Отделка"), "global.spend"), (.task("купить клей"), "global.task"),
+    (.note("пришла плитка"), "global.note"), (.objectKind(kind: "apartment", floor: 5), "global.objectKind"),
+    (.studio(.add(kind: "sofa", room: nil, near: "window")), "studio.add"), (.studio(.deleteSelected), "studio.deleteSelected"),
+    (.studio(.removeItem(name: "ковёр", room: nil)), "studio.removeItem"), (.studio(.undo), "studio.undo"),
+    (.studio(.addWall(room: nil, axis: nil, at: nil)), "studio.addWall"), (.studio(.recolorItem(name: nil, color: "#8C8C8C")), "studio.recolorItem"),
+    // Переходы, вид, вопросы и платное (у него строка в истории кредитов) — нет.
+    (.openTab(.estimate), nil), (.openStudio(project: nil, mode: nil), nil), (.calculator(kind: "tile", values: [:]), nil),
+    (.studio(.mode(.plan)), nil), (.studio(.camera(.top)), nil), (.studio(.level(2)), nil), (.studio(.render), nil),
+    (.studio(.cineTour), nil), (.studio(.walk), nil), (.studio(.selectItem(name: "диван", room: nil)), nil),
+    (.studio(.listItems(room: nil)), nil), (.support(operator: false), nil), (.cancel, nil),
+]
+for (command, expected) in journalCommands {
+    check(AssistantJournal.tool(for: command) == expected, "journal tool for \(caseName(command)): \(String(describing: AssistantJournal.tool(for: command)))")
+}
+// Имена журнала — настоящие инструменты каталога.
+let toolNames = Set(allTools.map(\.name))
+let studioSamples: [StudioCommand] = [
+    .mode(.plan), .add(kind: "sofa", room: nil, near: nil), .deleteSelected, .duplicateSelected, .rotateSelected(degrees: 90),
+    .finish(surface: .floor, query: "дуб", room: nil), .daylight(hour: 18), .camera(.top), .level(1), .undo, .redo, .measure,
+    .render, .walk, .cineTour, .removeItem(name: "ковёр", room: nil), .selectItem(name: "диван", room: nil),
+    .moveItem(name: nil, direction: "left", meters: 1, toward: nil), .rotateItem(name: nil, degrees: 90),
+    .resizeItem(name: nil, width: 1, depth: nil, height: nil), .recolorItem(name: nil, color: "#FFFFFF"),
+    .replaceItem(name: "стол", kind: "круглый стол"), .addWall(room: nil, axis: nil, at: nil), .removeWall(room: nil, number: 1),
+    .setWallLength(room: nil, number: 1, meters: 3), .setCeilingHeight(room: nil, meters: 2.7),
+    .addOpening(kind: "door", room: nil, wall: nil, width: nil), .removeOpening(kind: nil, room: nil, wall: nil),
+    .listItems(room: nil), .listDetails(room: nil),
+]
+check(Set(studioSamples.map(caseName)) == allStudio, "journal: a sample of every studio command")
+let studioViews: Set<String> = ["mode", "daylight", "camera", "level", "measure", "render", "walk", "cineTour", "selectItem", "listItems", "listDetails"]
+for studio in studioSamples {
+    let name = AssistantJournal.tool(for: studio)
+    check((name == nil) == studioViews.contains(caseName(studio)), "journal: studio \(caseName(studio)) → \(String(describing: name))")
+    if let name { check(name == "studio." + caseName(studio) && toolNames.contains(name), "journal name is a catalog tool: \(name)") }
+}
+for (command, _) in journalCommands {
+    if let name = AssistantJournal.tool(for: command) { check(toolNames.contains(name), "journal name is a catalog tool: \(name)") }
+}
+let screenTools = [AssistantTool("plan.rooms", "Узнать площадь комнат"), AssistantTool("plan.addWall", "Добавить стену‑перегородку")]
+for name in ["plan.addWall", "plan.save", "plan.undo", "furniture.remove", "shop.add", "shop.clearDone", "obj.payStage", "obj.taskDone",
+             "estimate.set", "estimate.section", "calc.save"] {
+    check(AssistantJournal.recordsScreenAction(name, tools: screenTools), "journal records screen action \(name)")
+}
+for name in ["plan.rooms", "calc.set", "calc.calculate", "calc.reset", "global.openTab", "studio.mode", "walk.start", "nothing"] {
+    check(!AssistantJournal.recordsScreenAction(name, tools: screenTools), "journal skips screen action \(name)")
+}
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

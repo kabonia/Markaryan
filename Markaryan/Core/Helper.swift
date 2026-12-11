@@ -38,7 +38,10 @@ struct HelperMessage: Identifiable {
     @Published private(set) var consentNotice = false
     /// Tour: nil — off, -1 — the offer, 0… — steps.
     @Published var tourStep: Int?
-    weak var store: AppStore?
+    weak var store: AppStore? {
+        // Приложение запустилось: «Отменить» в «Что делал ИИ» работает и до первого разговора с помощником.
+        didSet { if store != nil { AssistantDataUndo.installJournalUndo() } }
+    }
     private var lastReports: [String: Date] = [:]
     /// Функция, которую попросили открыть («открой 3D‑студию»): главная открывает её через общий пульт функций.
     @Published var pendingFeature: String?
