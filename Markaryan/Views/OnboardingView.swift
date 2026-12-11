@@ -448,7 +448,7 @@ struct OnboardingView: View {
                     GlassChip(preset, selected: objectName == preset.tr) { objectName = preset.tr }
                 }
             }
-            Text("Можно пропустить — объект создадите позже. Данные хранятся на вашем iPhone.").font(.caption2).foregroundStyle(Theme.muted)
+            Text("Можно пропустить — объект создадите позже. Объект хранится на вашем iPhone, а ИИ получает данные только с вашего согласия и только для функций, которые вы запускаете.").font(.caption2).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -481,7 +481,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 12) {
             trust("gift.fill", "Калькуляторы, сканы, AR‑рулетка и прогулка — бесплатно")
             trust("arrow.uturn.backward.circle.fill", "Если ИИ не справился — кредиты вернутся сами")
-            trust("lock.fill", "Ваши сметы, сканы и фото видны только вам")
+            trust("hand.raised.fill", "Фото и документы уходят ИИ только с вашего согласия")
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .softCard(fill: Theme.accentTint)

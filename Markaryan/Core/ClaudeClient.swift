@@ -275,11 +275,17 @@ struct ClaudeClient {
         return .api("Claude ответил с кодом \(status).")
     }
 
+    /// Согласие на обработку ИИ до первого байта: свой ключ на этом iPhone — запрос идёт прямо к Anthropic или OpenRouter.
+    private static func consent(_ turns: [ClaudeTurn]) async throws {
+        guard await AIConsent.require(turns.contains { $0.image != nil } ? .photo : .text) else { throw AIConsentDeclined() }
+    }
+
     /// Streams the answer text piece by piece (the reply appears while Claude is still writing).
     func stream(system: String, turns: [ClaudeTurn], maxTokens: Int = 2000) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    try await Self.consent(turns)
                     let body: [String: Any] = ["model": model, "max_tokens": maxTokens, "system": system, "messages": Self.messages(turns), "stream": true]
                     let (bytes, response) = try await Self.session.bytes(for: try request(body: body))
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -314,6 +320,7 @@ struct ClaudeClient {
 
     /// Plain (non-streaming) answer.
     func complete(system: String, turns: [ClaudeTurn], maxTokens: Int = 1500) async throws -> String {
+        try await Self.consent(turns)
         let body: [String: Any] = ["model": model, "max_tokens": maxTokens, "system": system, "messages": Self.messages(turns)]
         let (data, response) = try await Self.session.data(for: try request(body: body))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -344,6 +351,7 @@ struct ClaudeClient {
     }
 
     private func structuredStream(system: String, turns: [ClaudeTurn], toolName: String, toolDescription: String, schema: [String: Any], maxTokens: Int) async throws -> (data: Data, model: String?) {
+        try await Self.consent(turns)
         // Some models do not accept a forced tool_choice, so the tool is offered with "auto"
         // and the prompt insists on calling it. A plain JSON text answer is accepted too.
         let strictSystem = system + "\n\nОтвечай ТОЛЬКО вызовом инструмента \(toolName), без текста до или после."

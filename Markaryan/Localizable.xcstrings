@@ -8886,6 +8886,29 @@
         }
       }
     },
+    "Без согласия": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without consent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin consentimiento"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不同意时"
+          }
+        }
+      }
+    },
     "Без стен": {
       "extractionState": "manual",
       "localizations": {
@@ -10921,6 +10944,29 @@
         }
       }
     },
+    "В чате": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In chat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天"
+          }
+        }
+      }
+    },
     "В шапке — ваши название, логотип и реквизиты.": {
       "localizations": {
         "en": {
@@ -11971,25 +12017,25 @@
         }
       }
     },
-    "Ваши сметы, сканы и фото видны только вам": {
+    "Ваши фразы распознаёт iPhone. Текст фразы, несколько последних реплик, описание открытого экрана и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone (и в его резервной копии iCloud, если она включена); наш сервер её не сохраняет.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your estimates, scans and photos are visible only to you"
+            "value": "Your iPhone recognizes your phrases. Our server sends the text of the phrase, the last few turns, a description of the open screen and what the assistant remembers about you to third-party AI services — OpenRouter (Anthropic, Google, OpenAI), GigaChat or YandexGPT — only to answer. The assistant’s voice is synthesized: ElevenLabs, Microsoft or Yandex SpeechKit read out the answer text. What it remembers about you is stored on this iPhone (and in its iCloud backup, if that is on); our server does not keep it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus presupuestos, escaneos y fotos solo los ves tú"
+            "value": "El iPhone reconoce tus frases. Nuestro servidor envía el texto de la frase, los últimos turnos, una descripción de la pantalla abierta y lo que el asistente recuerda de ti a servicios de IA de terceros (OpenRouter con Anthropic, Google y OpenAI, GigaChat o YandexGPT) solo para responder. La voz del asistente es síntesis de voz: ElevenLabs, Microsoft o Yandex SpeechKit leen el texto de la respuesta. Lo que recuerda de ti se guarda en este iPhone (y en su copia de seguridad de iCloud, si está activada); nuestro servidor no lo guarda."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的估价、扫描和照片仅您本人可见"
+            "value": "你的话由 iPhone 识别。我们的服务器会把这句话的文字、最近几轮对话、当前屏幕的描述以及助手记住的关于你的信息发送给第三方 AI 服务——OpenRouter（Anthropic、Google、OpenAI）、GigaChat 或 YandexGPT——仅用于回答。助手的声音是语音合成：回答文字由 ElevenLabs、Microsoft 或 Yandex SpeechKit 朗读。助手记住的关于你的信息保存在这部 iPhone 上（如果开启了 iCloud 备份，也会包含在备份中）；我们的服务器不会保存。"
           }
         }
       }
@@ -12748,6 +12794,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "恢复原始模型"
+          }
+        }
+      }
+    },
+    "Вернуть как было": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert the change"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revertir el cambio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复原样"
           }
         }
       }
@@ -14200,6 +14269,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "弗拉季高加索"
+          }
+        }
+      }
+    },
+    "Вместе с запросом могут уйти последние реплики разговора и данные объекта или сметы, с которыми вы работаете, а от голосового помощника — ещё описание открытого экрана и то, что он о вас запомнил. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Along with the request, we may send the last turns of the conversation and data from the project or estimate you are working on; the voice assistant also sends a description of the open screen and what it remembers about you. This may include personal data — yours or other people’s. We send it only to fulfil your request."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Junto con la solicitud pueden enviarse los últimos turnos de la conversación y los datos del proyecto o presupuesto con el que trabajas; el asistente de voz envía además una descripción de la pantalla abierta y lo que recuerda de ti. Pueden incluir datos personales, tuyos o de otras personas. Solo los enviamos para completar tu solicitud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随请求一起发送的还可能有最近几轮对话，以及你正在处理的项目或预算的数据；语音助手还会发送当前屏幕的描述和它记住的关于你的信息。其中可能包含个人数据——你的或他人的。我们仅为完成你的请求而发送这些数据。"
           }
         }
       }
@@ -18478,6 +18570,29 @@
         }
       }
     },
+    "Голосом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By voice"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por voz"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音"
+          }
+        }
+      }
+    },
     "Голубой туман": {
       "extractionState": "manual",
       "localizations": {
@@ -20413,6 +20528,52 @@
         }
       }
     },
+    "Дано %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Given %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otorgado %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同意 %@"
+          }
+        }
+      }
+    },
+    "Дано %@ на прежний текст — нужно новое согласие": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Given %@ for the previous text — new consent needed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otorgado %@ para el texto anterior: hace falta un nuevo consentimiento"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 同意的是旧版文本——需要重新同意"
+          }
+        }
+      }
+    },
     "Дата": {
       "extractionState": "manual",
       "localizations": {
@@ -20432,6 +20593,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "日期"
+          }
+        }
+      }
+    },
+    "Дать согласие": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give consent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dar consentimiento"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同意"
           }
         }
       }
@@ -27851,6 +28035,29 @@
         }
       }
     },
+    "Зачем": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para qué"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用途"
+          }
+        }
+      }
+    },
     "Защита": {
       "extractionState": "manual",
       "localizations": {
@@ -28989,6 +29196,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 正在选择材质、调整光线和构图…"
+          }
+        }
+      }
+    },
+    "ИИ пока ничего не делал": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI hasn’t done anything yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA aún no ha hecho nada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 还没有执行任何操作"
           }
         }
       }
@@ -32372,6 +32602,29 @@
         }
       }
     },
+    "Как отозвать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to withdraw"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo retirarlo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何撤回"
+          }
+        }
+      }
+    },
     "Как пользоваться": {
       "localizations": {
         "en": {
@@ -35161,6 +35414,29 @@
         }
       }
     },
+    "Когда вы попросите помощника поставить бюджет, записать трату или добавить задачу, это появится здесь — с кнопкой «Отменить».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you ask the assistant to set a budget, log an expense or add a task, it will show up here with an Undo button."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando le pidas al asistente fijar un presupuesto, anotar un gasto o añadir una tarea, aparecerá aquí con el botón «Deshacer»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当你让助手设置预算、记录支出或添加任务时，会显示在这里，并带有“撤销”按钮。"
+          }
+        }
+      }
+    },
     "Код вам пришлёт владелец объекта.": {
       "extractionState": "manual",
       "localizations": {
@@ -35779,6 +36055,29 @@
         }
       }
     },
+    "Кому": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To whom"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A quién"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接收方"
+          }
+        }
+      }
+    },
     "Консоль": {
       "extractionState": "manual",
       "localizations": {
@@ -36025,6 +36324,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "轮廓线相交。请沿轮廓边缘依次标记各个角点。"
+          }
+        }
+      }
+    },
+    "Конфиденциальность": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacidad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐私"
           }
         }
       }
@@ -43114,25 +43436,25 @@
         }
       }
     },
-    "Можно пропустить — объект создадите позже. Данные хранятся на вашем iPhone.": {
+    "Можно пропустить — объект создадите позже. Объект хранится на вашем iPhone, а ИИ получает данные только с вашего согласия и только для функций, которые вы запускаете.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can skip this and create a project later. Data is stored on your iPhone."
+            "value": "You can skip this and create a project later. The project is stored on your iPhone, and AI receives data only with your consent and only for the features you use."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes omitirlo y crear el proyecto después. Los datos se guardan en tu iPhone."
+            "value": "Puedes omitirlo y crear el proyecto después. El proyecto se guarda en tu iPhone, y la IA solo recibe datos con tu consentimiento y solo para las funciones que usas."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可以跳过，稍后再创建项目。数据保存在您的iPhone上。"
+            "value": "可以跳过，稍后再创建项目。项目保存在您的 iPhone 上，AI 只有在您同意后、且仅为您使用的功能才会收到数据。"
           }
         }
       }
@@ -49054,6 +49376,29 @@
         }
       }
     },
+    "Нет согласия": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No consent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin consentimiento"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未同意"
+          }
+        }
+      }
+    },
     "Ниже этого уровня ничего нет.": {
       "extractionState": "manual",
       "localizations": {
@@ -49957,6 +50302,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "需要 iOS 18"
+          }
+        }
+      }
+    },
+    "Нужно согласие на передачу данных ИИ‑сервисам: запрос не отправлен, кредиты не списаны. Дать согласие: Профиль → Голосовой помощник → Конфиденциальность.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consent is needed to send data to AI services: the request was not sent and no credits were charged. To give consent: Profile → Voice Assistant → Privacy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hace falta tu consentimiento para enviar datos a servicios de IA: la solicitud no se envió y no se cobraron créditos. Para darlo: Perfil → Asistente de voz → Privacidad."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要你同意将数据发送给 AI 服务：请求未发送，未扣除积分。如需同意：我的 → 语音助手 → 隐私。"
           }
         }
       }
@@ -51324,6 +51692,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "处理中…"
+          }
+        }
+      }
+    },
+    "Обработка нейросетью": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI processing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procesamiento con IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 处理"
           }
         }
       }
@@ -55036,6 +55427,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "1米宽散水"
+          }
+        }
+      }
+    },
+    "Отозвано %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdrawn %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirado %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已撤回 %@"
+          }
+        }
+      }
+    },
+    "Отозвать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdraw"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤回"
+          }
+        }
+      }
+    },
+    "Отозвать согласие": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdraw consent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirar el consentimiento"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤回同意"
+          }
+        }
+      }
+    },
+    "Отозвать согласие?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdraw consent?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Retirar el consentimiento?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤回同意？"
           }
         }
       }
@@ -61646,6 +62129,29 @@
         }
       }
     },
+    "Подробнее": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver detalles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看详情"
+          }
+        }
+      }
+    },
     "Подскажет нормы и расход, разберёт смету или фото, покажет, что где.": {
       "extractionState": "manual",
       "localizations": {
@@ -67366,6 +67872,29 @@
         }
       }
     },
+    "Профиль → Голосовой помощник → Конфиденциальность → «Отозвать согласие».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile → Voice Assistant → Privacy → “Withdraw consent”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perfil → Asistente de voz → Privacidad → «Retirar el consentimiento»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的 → 语音助手 → 隐私 → “撤回同意”。"
+          }
+        }
+      }
+    },
     "Профильная труба и прокат": {
       "extractionState": "manual",
       "localizations": {
@@ -69411,6 +69940,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "请允许应用将图片保存到“照片”。"
+          }
+        }
+      }
+    },
+    "Разрешить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许"
           }
         }
       }
@@ -71742,6 +72294,29 @@
         }
       }
     },
+    "Рыночные цены для обычной сметы ИИ ищет и без согласия: он получает только названия и количество работ и материалов и город — без фото и документов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI looks up market prices for a regular estimate even without consent: it receives only the names and quantities of works and materials and the city — no photos or documents."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA busca precios de mercado para un presupuesto normal incluso sin consentimiento: solo recibe los nombres y las cantidades de trabajos y materiales y la ciudad, sin fotos ni documentos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即使不同意，AI 也会为普通预算查询市场价格：它只接收工程和材料的名称、数量以及城市，不含照片和文档。"
+          }
+        }
+      }
+    },
     "Рядов лаг": {
       "extractionState": "manual",
       "localizations": {
@@ -72908,6 +73483,29 @@
         }
       }
     },
+    "Само": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
+          }
+        }
+      }
+    },
     "Самое нужное в одном месте: дизайн по фото, AR‑рулетка, счёт по фото и быстрые калькуляторы.": {
       "extractionState": "manual",
       "localizations": {
@@ -74021,6 +74619,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "移到下一部分（不要重叠）再拍一张"
+          }
+        }
+      }
+    },
+    "Сделано": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hecho"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成"
           }
         }
       }
@@ -76284,6 +76905,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐藏"
+          }
+        }
+      }
+    },
+    "Скрыть подробности": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar detalles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起详情"
           }
         }
       }
@@ -78875,6 +79519,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "现代风"
+          }
+        }
+      }
+    },
+    "Согласие дано": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consent given"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consentimiento otorgado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同意"
+          }
+        }
+      }
+    },
+    "Согласие можно отозвать: Профиль → Голосовой помощник → Конфиденциальность. Без согласия ИИ-функции с фото, документами и голосом не работают, а сметы, калькуляторы и проекты работают как обычно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can withdraw consent in Profile → Voice Assistant → Privacy. Without it, AI features with photos, documents and voice don’t work, while estimates, calculators and projects work as usual."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes retirar el consentimiento en Perfil → Asistente de voz → Privacidad. Sin él, las funciones de IA con fotos, documentos y voz no funcionan; los presupuestos, calculadoras y proyectos funcionan como siempre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你可以在 个人资料 → 语音助手 → 隐私 中撤回同意。不同意时，涉及照片、文档和语音的 AI 功能无法使用，估算、计算器和项目照常使用。"
+          }
+        }
+      }
+    },
+    "Согласие можно отозвать: Профиль → Голосовой помощник → Конфиденциальность. Без согласия не работают чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и 3D‑обмер дома, а голосовой помощник понимает только простые команды. Калькуляторы, обычные сметы с рыночными ценами и проекты работают как обычно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can withdraw consent in Profile → Voice Assistant → Privacy. Without consent, AI chat, design and rendering, recognition of photos, plans and documents, estimates from documents and the 3D house measurement don’t work, and the voice assistant understands only simple commands. Calculators, regular estimates with market prices and projects work as usual."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes retirar el consentimiento en Perfil → Asistente de voz → Privacidad. Sin consentimiento no funcionan el chat con IA, el diseño y el render, el reconocimiento de fotos, planos y documentos, el presupuesto a partir de documentos ni la medición 3D de la casa, y el asistente de voz solo entiende comandos sencillos. Las calculadoras, los presupuestos normales con precios de mercado y los proyectos funcionan como siempre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你可以在“我的 → 语音助手 → 隐私”中撤回同意。不同意时，AI 聊天、设计与渲染、照片/平面图/文档识别、按项目文件编制预算和 3D 房屋测量都无法使用，语音助手只能理解简单指令。计算器、带市场价格的普通预算和项目照常使用。"
           }
         }
       }
@@ -88943,6 +89656,29 @@
         }
       }
     },
+    "Фото и документы уходят ИИ только с вашего согласия": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos and documents go to AI only with your consent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fotos y los documentos solo se envían a la IA con tu consentimiento"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片和文档仅在您同意后才会发送给 AI"
+          }
+        }
+      }
+    },
     "Фото или PDF сметы → сверка с ценами города со ссылками: где завышено, сколько переплата и что забыли.": {
       "localizations": {
         "en": {
@@ -89076,6 +89812,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "样品照片"
+          }
+        }
+      }
+    },
+    "Фото помещений и дома, кадры сканов, планы, документы (сметы, договоры, акты), текст вопросов и голосовых команд с последними репликами разговора, название и данные объекта или сметы, город и адрес объекта, если вы его указали. От голосового помощника — ещё описание открытого экрана и то, что он о вас запомнил: имя, обращение, тип объекта, вкусы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos of rooms and the house, scan frames, floor plans, documents (estimates, contracts, acceptance certificates), the text of questions and voice commands with the last turns of the conversation, the project or estimate name and data, the city and the project address if you entered it. From the voice assistant, also a description of the open screen and what it remembers about you: your name, how to address you, the project type and your tastes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos de las estancias y de la casa, fotogramas de escaneos, planos, documentos (presupuestos, contratos, actas), el texto de preguntas y comandos de voz con los últimos turnos de la conversación, el nombre y los datos del proyecto o presupuesto, la ciudad y la dirección de la obra, si la indicaste. Del asistente de voz, además, una descripción de la pantalla abierta y lo que recuerda de ti: tu nombre, cómo dirigirse a ti, el tipo de proyecto y tus gustos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间和房屋的照片、扫描帧、平面图、文档（预算、合同、验收单），问题和语音指令的文字及最近几轮对话，项目或预算的名称和数据，城市以及你填写的项目地址。语音助手还会发送当前屏幕的描述和它记住的关于你的信息：姓名、称呼、项目类型和喜好。"
           }
         }
       }
@@ -89258,6 +90017,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此视角照片"
+          }
+        }
+      }
+    },
+    "Фото, документы, планы, текст запросов и голосовых команд и то, что помощник о вас запомнил, уходят сторонним ИИ‑сервисам только с вашего согласия.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos, documents, plans, the text of requests and voice commands and what the assistant remembers about you are sent to third-party AI services only with your consent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fotos, los documentos, los planos, el texto de las solicitudes y de los comandos de voz y lo que el asistente recuerda de ti solo se envían a servicios de IA de terceros con tu consentimiento."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片、文档、平面图、请求和语音指令的文字以及助手记住的关于你的信息，只有在你同意后才会发送给第三方 AI 服务。"
           }
         }
       }
@@ -91522,6 +92304,29 @@
         }
       }
     },
+    "Чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и 3D‑обмер дома перестанут работать, пока вы снова не дадите согласие, а голосовой помощник будет понимать только простые команды. Калькуляторы, обычные сметы и проекты работают как обычно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI chat, design and rendering, recognition of photos, plans and documents, estimates from documents and the 3D house measurement will stop working until you give consent again, and the voice assistant will understand only simple commands. Calculators, regular estimates and projects work as usual."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El chat con IA, el diseño y el render, el reconocimiento de fotos, planos y documentos, el presupuesto a partir de documentos y la medición 3D de la casa dejarán de funcionar hasta que vuelvas a dar tu consentimiento, y el asistente de voz solo entenderá comandos sencillos. Las calculadoras, los presupuestos normales y los proyectos funcionan como siempre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你再次同意之前，AI 聊天、设计与渲染、照片/平面图/文档识别、按项目文件编制预算和 3D 房屋测量都将停止工作，语音助手只能理解简单指令。计算器、普通预算和项目照常使用。"
+          }
+        }
+      }
+    },
     "Чебоксары": {
       "extractionState": "manual",
       "localizations": {
@@ -91860,6 +92665,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "2–10分钟后模型完成：用手指旋转；在“测量”中点击两个点。"
+          }
+        }
+      }
+    },
+    "Через наш сервер — OpenRouter (США), а через него модели Anthropic, Google, OpenAI (США), DeepSeek, Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream; поиск цен в интернете — Exa (США). Ответы в чате помощника может готовить наш ИИ‑агент на модели DeepSeek (Китай). А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART) в России. Ответы голосового помощника озвучивают ElevenLabs и Microsoft (через OpenRouter) или Яндекс SpeechKit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Through our server to OpenRouter (USA), and through it to models by Anthropic, Google, OpenAI (USA), DeepSeek, Black Forest Labs FLUX (Germany) and ByteDance Seedream (China, Singapore) if you chose Seedream; web price search by Exa (USA). Helper chat answers may be prepared by our AI agent running on DeepSeek (China). Also GigaChat (Sber) and Yandex (YandexGPT, YandexART) in Russia. The voice assistant’s answers are voiced by ElevenLabs and Microsoft (via OpenRouter) or Yandex SpeechKit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A través de nuestro servidor, a OpenRouter (EE. UU.) y, a través de él, a modelos de Anthropic, Google, OpenAI (EE. UU.), DeepSeek, Black Forest Labs FLUX (Alemania) y ByteDance Seedream (China, Singapur), si elegiste Seedream; la búsqueda de precios en internet la hace Exa (EE. UU.). Las respuestas del chat del asistente puede prepararlas nuestro agente de IA basado en DeepSeek (China). Además, GigaChat (Sber) y Yandex (YandexGPT, YandexART) en Rusia. Las respuestas del asistente de voz las leen ElevenLabs y Microsoft (a través de OpenRouter) o Yandex SpeechKit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过我们的服务器发送到 OpenRouter（美国），再经由它发送到 Anthropic、Google、OpenAI（美国）、DeepSeek、Black Forest Labs FLUX（德国）以及 ByteDance Seedream（中国、新加坡；如果你选择了 Seedream）的模型；联网查价由 Exa（美国）完成。助手聊天的回答可能由我们基于 DeepSeek（中国）的 AI 代理生成。此外还有俄罗斯的 GigaChat（Sber）和 Yandex（YandexGPT、YandexART）。语音助手的回答由 ElevenLabs 和 Microsoft（经由 OpenRouter）或 Yandex SpeechKit 朗读。"
           }
         }
       }
@@ -92345,6 +93173,29 @@
         }
       }
     },
+    "Что передаётся": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What is sent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué se envía"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "传输内容"
+          }
+        }
+      }
+    },
     "Что поменять? ИИ переделает концепцию, рендер учтёт правки.": {
       "localizations": {
         "en": {
@@ -92363,6 +93214,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "想改哪里？AI 会按你的要求调整方案，效果图也会同步更新。"
+          }
+        }
+      }
+    },
+    "Что помощник сделал по вашей просьбе. Журнал хранится только на этом iPhone 90 дней; «Забыть всё» в настройках помощника стирает его.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the assistant did at your request. The log is kept only on this iPhone for 90 days; “Forget everything” in the assistant settings erases it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que el asistente hizo a petición tuya. El registro se guarda solo en este iPhone durante 90 días; «Olvidar todo» en los ajustes del asistente lo borra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助手按你的要求完成的操作。记录仅保存在这台 iPhone 上，保留 90 天；在助手设置中点“全部忘记”即可清除。"
           }
         }
       }
@@ -92633,6 +93507,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "这是什么房间？"
+          }
+        }
+      }
+    },
+    "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ‑сервисам — OpenRouter, Anthropic, Google, OpenAI, DeepSeek и другим (весь список — в «Подробнее»). Большинство из них находится за пределами России: в США, Германии, Китае и Сингапуре.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To complete your request, we will send %@ through our server to third-party AI services — OpenRouter, Anthropic, Google, OpenAI, DeepSeek and others (full list under “Show details”). Most of them are outside Russia: in the USA, Germany, China and Singapore."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para completar tu solicitud, enviaremos %@ a través de nuestro servidor a servicios de IA de terceros: OpenRouter, Anthropic, Google, OpenAI, DeepSeek y otros (la lista completa está en «Ver detalles»). La mayoría está fuera de Rusia: en EE. UU., Alemania, China y Singapur."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为完成你的请求，我们会通过我们的服务器把%@发送给第三方 AI 服务：OpenRouter、Anthropic、Google、OpenAI、DeepSeek 等（完整列表见“查看详情”）。其中大多数位于俄罗斯境外：美国、德国、中国和新加坡。"
+          }
+        }
+      }
+    },
+    "Чтобы распознать, посчитать и нарисовать то, что вы просите: смету по документам, дизайн и рендер, ответ помощника.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To recognize, calculate and draw what you ask for: an estimate from documents, a design and render, the assistant’s answer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para reconocer, calcular y dibujar lo que pides: un presupuesto a partir de documentos, un diseño y render, la respuesta del asistente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于识别、计算和绘制你所请求的内容：根据文档生成估算、设计和渲染、助手的回答。"
           }
         }
       }
@@ -95960,6 +96880,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "炉灶"
+          }
+        }
+      }
+    },
+    "ваши документы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your documents"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tus documentos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的文档"
+          }
+        }
+      }
+    },
+    "ваши фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tus fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的照片"
           }
         }
       }
@@ -108153,6 +109119,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "特维尔"
+          }
+        }
+      }
+    },
+    "текст вашего запроса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the text of your request"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el texto de tu solicitud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的请求文字"
+          }
+        }
+      }
+    },
+    "текст вашей фразы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the text of what you said"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el texto de tu frase"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你所说内容的文字"
           }
         }
       }
@@ -205063,29 +206075,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "可以说什么"
-          }
-        }
-      }
-    },
-    "Ваши фразы распознаёт iPhone и обрабатывает наш сервер с ИИ — только чтобы понять просьбу. Голос помощника — синтез речи. Память о вас хранится только на этом телефоне.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your phrases are recognized by iPhone and processed by our AI server — only to understand the request. The assistant's voice is synthesized speech. What it remembers about you is stored only on this phone."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El iPhone reconoce tus frases y nuestro servidor con IA las procesa, solo para entender la petición. La voz del asistente es síntesis de voz. Lo que recuerda de ti se guarda solo en este teléfono."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你的话由 iPhone 识别，并由我们的 AI 服务器处理——仅用于理解请求。助手的声音是语音合成。关于你的记忆只保存在这部手机上。"
           }
         }
       }

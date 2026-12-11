@@ -153,6 +153,7 @@ enum MaterialRecognizer {
         source.recognizing = true
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Распознавание по фото работает через сервер приложения.") }
         guard let jpeg = source.jpeg else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
         var request = AIServerConfig.request(base, "v1/ai/material-identify", method: "POST", timeout: 120)
         request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": "Студия комнаты: поставить предмет или отделку", "room": room,
                                                                        "requestKey": UUID().uuidString])
@@ -183,6 +184,8 @@ enum MaterialRecognizer {
     static func identify(_ item: MaterialReference, screen: String, room: String) async throws -> MaterialReference {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Распознавание материалов работает через сервер приложения.") }
         guard let jpeg = item.jpeg else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        // Из файла (PDF, документ) уходит и его текст — в окне это «документы».
+        guard await AIConsent.require(item.fileText.isEmpty ? .photo : .document) else { throw AIConsentDeclined() }
         var request = AIServerConfig.request(base, "v1/ai/material-identify", method: "POST", timeout: 120)
         request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": screen, "room": room, "fileName": item.fileName, "text": item.fileText,
                                                                        "requestKey": UUID().uuidString])

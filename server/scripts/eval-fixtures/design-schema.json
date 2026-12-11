@@ -1,0 +1,286 @@
+{
+ "type": "object",
+ "properties": {
+  "title": {
+   "type": "string",
+   "description": "Короткое название концепции"
+  },
+  "style": {
+   "type": "string"
+  },
+  "summary": {
+   "type": "string",
+   "description": "2–4 предложения: идея и почему она подходит этой планировке"
+  },
+  "roomPurpose": {
+   "type": "string",
+   "description": "Назначение помещения, например: гостиная-кухня"
+  },
+  "items": {
+   "type": "array",
+   "description": "Мебель и оборудование: что, какого размера и к чему привязано (без координат)",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Название по‑русски, например «Диван 2200» или «Тумба с раковиной 600»"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "sofa",
+       "bed",
+       "table",
+       "chair",
+       "storage",
+       "kitchen",
+       "appliance",
+       "toilet",
+       "sink",
+       "shower",
+       "bathtub",
+       "washer",
+       "mirror",
+       "towel",
+       "bath",
+       "decor",
+       "plant",
+       "light",
+       "desk",
+       "tv"
+      ]
+     },
+     "width": {
+      "type": "number",
+      "description": "Метры вдоль стены, к которой предмет стоит спиной (длинная сторона)"
+     },
+     "depth": {
+      "type": "number",
+      "description": "Метры от стены"
+     },
+     "height": {
+      "type": "number",
+      "description": "Высота, метры"
+     },
+     "count": {
+      "type": "integer",
+      "description": "Сколько одинаковых, обычно 1"
+     },
+     "placement": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "corner",
+       "free",
+       "mounted",
+       "ceiling"
+      ]
+     },
+     "wall": {
+      "type": "integer",
+      "description": "Номер стены, 0 — любая"
+     },
+     "relation": {
+      "type": "string",
+      "enum": [
+       "none",
+       "nextTo",
+       "front",
+       "around",
+       "opposite",
+       "above",
+       "under"
+      ]
+     },
+     "target": {
+      "type": "integer",
+      "description": "Номер предмета в items (с 1), к которому привязка; 0 — нет"
+     },
+     "prefer": {
+      "type": "string",
+      "enum": [
+       "none",
+       "window",
+       "door",
+       "farFromDoor",
+       "water"
+      ]
+     },
+     "optional": {
+      "type": "boolean"
+     },
+     "zone": {
+      "type": "string",
+      "description": "Зона комнаты или пустая строка"
+     }
+    },
+    "required": [
+     "name",
+     "kind",
+     "width",
+     "depth",
+     "height",
+     "count",
+     "placement",
+     "wall",
+     "relation",
+     "target",
+     "prefer",
+     "optional",
+     "zone"
+    ]
+   }
+  },
+  "palette": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "description": "Цвет в HEX, например #E8DFD3"
+   }
+  },
+  "materials": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "where": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "where",
+     "amount"
+    ]
+   }
+  },
+  "lighting": {
+   "type": "string"
+  },
+  "tips": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "budgetMin": {
+   "type": "number",
+   "description": "Нижняя граница бюджета, руб."
+  },
+  "budgetMax": {
+   "type": "number",
+   "description": "Верхняя граница бюджета, руб."
+  },
+  "renderPrompt": {
+   "type": "string",
+   "description": "Описание интерьера для фотореалистичной визуализации, 1–3 предложения"
+  },
+  "renderPromptEnglish": {
+   "type": "string",
+   "description": "The same interior description in English, max 200 characters"
+  },
+  "floor": {
+   "type": "object",
+   "description": "Отделка пола",
+   "properties": {
+    "material": {
+     "type": "string",
+     "description": "Например: инженерная доска дуб, укладка ёлочкой"
+    },
+    "color": {
+     "type": "string",
+     "description": "HEX основного цвета"
+    },
+    "details": {
+     "type": "string",
+     "description": "Укладка, плинтус, стыки, зоны плитки"
+    },
+    "english": {
+     "type": "string",
+     "description": "Precise English description for an image model"
+    }
+   },
+   "required": [
+    "material",
+    "color",
+    "details",
+    "english"
+   ]
+  },
+  "walls": {
+   "type": "object",
+   "description": "Отделка стен",
+   "properties": {
+    "material": {
+     "type": "string"
+    },
+    "color": {
+     "type": "string"
+    },
+    "details": {
+     "type": "string",
+     "description": "Покраска/штукатурка/панели, молдинги, акцентная стена, фартук кухни"
+    },
+    "english": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "material",
+    "color",
+    "details",
+    "english"
+   ]
+  },
+  "ceiling": {
+   "type": "object",
+   "description": "Потолок",
+   "properties": {
+    "material": {
+     "type": "string"
+    },
+    "color": {
+     "type": "string"
+    },
+    "details": {
+     "type": "string",
+     "description": "Гипсокартон/натяжной, уровни, теневой профиль, карниз, споты, треки, подсветка"
+    },
+    "english": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "material",
+    "color",
+    "details",
+    "english"
+   ]
+  }
+ },
+ "required": [
+  "title",
+  "style",
+  "summary",
+  "roomPurpose",
+  "floor",
+  "walls",
+  "ceiling",
+  "items",
+  "palette",
+  "materials",
+  "lighting",
+  "tips",
+  "budgetMin",
+  "budgetMax",
+  "renderPrompt",
+  "renderPromptEnglish"
+ ]
+}
