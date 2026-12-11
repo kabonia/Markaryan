@@ -290,6 +290,10 @@ enum ScanDetailsProjection {
         } else if spec.linear {
             f.length = item.lengthM ?? item.widthM
             f.depth = item.depthM ?? (item.lengthM != nil ? item.widthM : nil)
+        } else if item.kind == .slopedCeiling {
+            // Скат (так и в запросе к ИИ): lengthM — нижний край вдоль стены, depthM — заложение, heightM — подъём.
+            f.width = item.lengthM ?? item.widthM
+            f.depth = item.depthM
         } else {
             f.width = item.widthM ?? item.lengthM
             f.depth = item.depthM
@@ -361,9 +365,22 @@ enum ScanDetailsProjection {
                 f.bottom = 0
             }
             // У стены (карниз, плинтус, порог, короб потолка вдоль стены) — её номер; линейная деталь — вдоль неё.
-            if let wall = PlanFeatureShape.nearestWall(middle, walls: walls, within: 0.5) {
+            // Скат — нижним краем к ближайшей стене (колено мансарды; середина ската — в половине заложения от неё):
+            // поворот по рамке на кадре зависит от того, откуда снимали, а низ ската — всегда у стены.
+            let slope = item.kind == .slopedCeiling
+            let reach = slope ? max(0.5, PlanFeatureShape.extent(f).across / 2 + 0.5) : 0.5
+            if let wall = PlanFeatureShape.nearestWall(middle, walls: walls, within: reach) {
                 f.wall = wall.number
-                if spec.linear { f.rotation = PlanFeatureShape.rotation(facing: wall) }
+                if slope {
+                    if !countable {
+                        let spans = [across, upDown].compactMap { $0 }
+                        f.width = plausible(spans.map { abs($0.dot(wall.direction)) }.max()) ?? f.width
+                        f.depth = plausible(spans.map { abs($0.dot(wall.normal)) }.max()) ?? f.depth
+                    }
+                    f = PlanFeatureShape.place(f, on: wall)
+                } else if spec.linear {
+                    f.rotation = PlanFeatureShape.rotation(facing: wall)
+                }
             }
         }
         return f
@@ -537,8 +554,11 @@ enum ScanDetailsProjection {
             }
         }
         g.center = point
-        if let wall = PlanFeatureShape.nearestWall(point, walls: walls, within: spec.mount == .wall ? 0.6 : 0.5) {
-            if spec.mount == .wall {
+        // Скат — нижним краем к ближайшей стене (см. `feature`).
+        let slope = g.kind == .slopedCeiling
+        let reach = slope ? max(0.5, PlanFeatureShape.extent(g).across / 2 + 0.5) : spec.mount == .wall ? 0.6 : 0.5
+        if let wall = PlanFeatureShape.nearestWall(point, walls: walls, within: reach) {
+            if spec.mount == .wall || slope {
                 g = PlanFeatureShape.place(g, on: wall)
             } else {
                 g.wall = wall.number
@@ -756,7 +776,11 @@ enum PlanFeatureShape {
         case .wall:
             if let wall { f = place(f, on: wall, along: wall.length / 2) } else { f.center = middle }
         case .ceiling, .floor:
-            if spec.linear, let wall {
+            if kind == .slopedCeiling {
+                // Скат — нижним краем на стене, верхним — у потолка.
+                f.height = max(0.3, ceiling - (f.bottom ?? 1.2))
+                if let wall { f = place(f, on: wall, along: wall.length / 2) } else { f.center = middle }
+            } else if spec.linear, let wall {
                 f = place(f, on: wall, along: wall.length / 2)
             } else {
                 f.center = middle

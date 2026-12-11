@@ -314,5 +314,209 @@ do {
           "survey renumber: the moved wall wins over the stale one — \(moved.walls.map { ($0.number, $0.plumb) })")
 }
 
+// Скаты: соседние (конёк двускатной мансарды) касаются — это два ската, не один; тот же скат с нового прохода — один.
+// Расчёт: верхний край у плоского потолка — без уголка; скат кончается ниже потолка — грань до потолка и уголок;
+// стена под скатом — и записанная у ската (лидар пишет её до 30 см от нижнего края).
+do {
+    let room = [pt(0, 0), pt(5, 0), pt(5, 4), pt(0, 4)]
+    let plan = FloorPlan(name: "мансарда", source: .lidar, segments: room.indices.map {
+        PlanSegment(kind: .wall, start: room[$0], end: room[($0 + 1) % 4], height: 2.7)
+    }, objects: [], floorPolygon: room, ceilingHeight: 2.7, modelFilename: nil)
+    let sides = PlanWalls.numbered(plan)
+    let topWall = sides.first { abs($0.start.y) < 1e-9 && abs($0.end.y) < 1e-9 }?.number
+    let bottomWall = sides.first { abs($0.start.y - 4) < 1e-9 && abs($0.end.y - 4) < 1e-9 }?.number
+    let north = PlanFeature(kind: .slopedCeiling, wall: topWall, center: pt(2.5, 1.0), rotation: 0, width: 5, depth: 2, height: 1.5,
+                            bottom: 1.2, source: .lidar)
+    let south = PlanFeature(kind: .slopedCeiling, wall: bottomWall, center: pt(2.5, 3.0), rotation: Double.pi, width: 5, depth: 2,
+                            height: 1.5, bottom: 1.2, source: .lidar)
+    check(PlanFeatures.merge([], adding: [north, south]).count == 2, "gable: two slopes meeting at the ridge stay two")
+    var again = north
+    again.id = UUID()
+    again.center = pt(2.53, 1.02)
+    again.depth = 2.06
+    check(PlanFeatures.merge([north], adding: [again]).count == 1, "gable: the same slope from the next pass is one")
+    func extras(_ features: [PlanFeature]) -> PlanFeatures.Extras {
+        var p = plan
+        p.features = features
+        return PlanFeatures.extras(p)
+    }
+    // Скат от колена 1,2 м до потолка 2,7 м: верхний край — внутренний угол с потолком.
+    let full = PlanFeature(kind: .slopedCeiling, wall: topWall, center: pt(2.5, 0.75), rotation: 0, width: 5, depth: 1.5, height: 1.5,
+                           bottom: 1.2, source: .lidar)
+    let x1 = extras([full])
+    // Скат от стены до стены: над ним на торцевых стенах — треугольники 1,5 × 1,5 м, их тоже не отделывать.
+    let gables = 2 * 1.5 * 1.5 / 2
+    near(x1.outerCorners, 0, 1e-9, "slope up to the ceiling: no corner bead on its top edge")
+    near(x1.ceilingArea, 5 * ((1.5 * 1.5 + 1.5 * 1.5).squareRoot() - 1.5), 1e-9, "slope up to the ceiling: only the slope itself")
+    near(x1.wallArea, -5 * 1.5 - gables, 1e-9, "slope up to the ceiling: knee wall above 1,2 m and the end triangles are gone")
+    // Кончается на 30 см ниже потолка: грань 5 × 0,3 м и уголок 5 м.
+    var short = full
+    short.height = 1.2
+    short.depth = 1.2
+    let x2 = extras([short])
+    near(x2.outerCorners, 5, 1e-9, "slope below the ceiling: corner bead along its top edge")
+    near(x2.ceilingArea, 5 * ((1.2 * 1.2 + 1.2 * 1.2).squareRoot() - 1.2) + 5 * 0.3, 1e-9, "slope below the ceiling: the face up to the ceiling")
+    // Нижний край в 25 см от стены, стена записана у ската — под ним стена всё равно не отделывается.
+    var off = full
+    off.center = pt(2.5, 1.0)
+    near(extras([off]).wallArea, -5 * 1.5 - gables, 1e-9, "slope 25 cm off its knee wall: the recorded wall is the knee wall")
+    off.wall = nil
+    near(extras([off]).wallArea, -gables, 1e-9, "slope 25 cm off any wall and no wall recorded: the wall under it stays")
+}
+
+// Короб до низа короба на потолке (кухонный угол): верх закрыт — без уголка по верху и без отделки верха.
+do {
+    let room = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var plan = FloorPlan(name: "кухня", source: .lidar, segments: room.indices.map {
+        PlanSegment(kind: .wall, start: room[$0], end: room[($0 + 1) % 4], height: 2.7)
+    }, objects: [], floorPolygon: room, ceilingHeight: 2.7, modelFilename: nil)
+    let riser = PlanFeature(kind: .box, center: pt(3.85, 0.125), rotation: 0, width: 0.3, depth: 0.25, height: 2.4, bottom: 0, source: .lidar)
+    let overhead = PlanFeature(kind: .ceilingBox, center: pt(2, 0.175), rotation: 0, width: 4, depth: 0.35, height: 0.3, bottom: 2.4, source: .lidar)
+    plan.features = [riser]
+    let alone = PlanFeatures.extras(plan)
+    near(alone.outerCorners, 2.4 + 0.55, 1e-6, "box below the ceiling: corner bead up the edge and round its top")
+    plan.features = [riser, overhead]
+    let under = PlanFeatures.extras(plan)
+    near(under.outerCorners, 2.4 + 4, 1e-6, "box under a ceiling box: its top is closed (beads: its edge and the ceiling box)")
+    near(under.ceilingTaken, 0.3 * 0.25, 1e-9, "box under a ceiling box: the underside above it is not finished")
+    near(under.wallArea - alone.wallArea, -0.3 * 0.25, 1e-9, "box under a ceiling box: no top to finish")
+}
+
+// Объём детали без высоты: до потолка — только короб, выступ, обрамление пилястры; подиум и ступень — неизвестно.
+do {
+    check(PlanFeature(kind: .podium, width: 1.5, depth: 1.2).volume(ceiling: 2.7) == nil, "volume: a podium without a height is unknown")
+    check(PlanFeature(kind: .step, width: 5, depth: 1).volume(ceiling: 2.7) == nil, "volume: a step without a height is unknown")
+    check(PlanFeature(kind: .ledge, width: 2, depth: 0.2).volume(ceiling: 2.7) == nil, "volume: a ledge without a height is unknown")
+    near(PlanFeature(kind: .box, width: 0.3, depth: 0.25).volume(ceiling: 2.7) ?? 0, 0.3 * 0.25 * 2.7, 1e-9, "volume: a box without a height goes up to the ceiling")
+}
+
+// Повторный скан меняет форму: короб стал прямоугольным — без скоса; арка стала эллипсом — без скругления «романтики».
+do {
+    let bevel = PlanFeature(kind: .box, wall: 1, center: pt(3.85, 0.125), rotation: 0, width: 0.3, depth: 0.25, height: 2.7, bottom: 0,
+                            source: .lidar, shape: .bevelEnd)
+    var plain = bevel
+    plain.id = UUID()
+    plain.shape = nil
+    let boxes = PlanFeatures.merge([bevel], adding: [plain])
+    check(boxes.count == 1 && boxes.first?.shape == nil, "rescan: a bevel box found rectangular is rectangular — \(String(describing: boxes.first?.shape))")
+    let opening = UUID()
+    let romance = PlanFeature(kind: .arch, wall: 2, center: pt(0, 1.45), rotation: 0, width: 0.9, height: 0.3, bottom: 1.8, source: .lidar,
+                              opening: opening, shape: .romance, radius: 0.15)
+    var ellipse = romance
+    ellipse.id = UUID()
+    ellipse.shape = .ellipse
+    ellipse.radius = nil
+    let arches = PlanFeatures.merge([romance], adding: [ellipse])
+    check(arches.count == 1 && arches.first?.shape == .ellipse && arches.first?.radius == nil,
+          "rescan: an arch found as an ellipse keeps no romance corner — \(String(describing: arches.first?.radius))")
+    // Фото без формы дополняет лидар формой и скруглением; чужое скругление к другой форме не переносится.
+    var photo = romance
+    photo.id = UUID()
+    photo.source = .photo
+    photo.shape = .trapezoid
+    photo.radius = 0.4
+    let kept = PlanFeatures.merge([romance], adding: [photo])
+    check(kept.first?.shape == .romance && kept.first?.radius == 0.15, "photo after lidar: lidar shape and corner stay")
+}
+
+// Перегородка: две стороны — два номера, и после правки плана у каждой стороны свои детали и замеры.
+do {
+    let room = [pt(0, 0), pt(6, 0), pt(6, 4), pt(0, 4)]
+    var plan = FloorPlan(name: "две зоны", source: .lidar, segments: room.indices.map {
+        PlanSegment(kind: .wall, start: room[$0], end: room[($0 + 1) % 4], height: 2.7)
+    } + [PlanSegment(kind: .wall, start: pt(3, 0), end: pt(3, 2.5), height: 2.7)], objects: [], floorPolygon: room, ceilingHeight: 2.7,
+                         modelFilename: nil)
+    let sides = PlanWalls.numbered(plan)
+    let partition = sides.filter { abs($0.start.x - 3) < 1e-9 && abs($0.end.x - 3) < 1e-9 }
+    check(partition.count == 2, "partition: two sides — \(partition.map(\.number))")
+    var survey = RoomSurvey()
+    survey.walls = sides.map { side in
+        RoomSurvey.Wall(number: side.number, plumb: 0.001 * Double(side.number), height: 2.7, range: 0, flatness: 0, fillMean: 0,
+                        fillMax: 0, coverage: 0.5 + 0.05 * Double(side.number), grid: nil,
+                        middle: side.point(side.length / 2, offset: 0), facing: atan2(side.normal.y, side.normal.x))
+    }
+    plan.survey = survey
+    plan.features = partition.map { side in
+        PlanFeature(kind: .niche, wall: side.number, center: side.point(1, offset: 0), width: 0.5, depth: 0.1, height: 0.5, source: .lidar)
+    }
+    let edited = try! PlanEditor.addWall(plan, from: pt(4.5, 4), to: pt(4.5, 3)).plan
+    let after = PlanWalls.numbered(edited)
+    for side in partition {
+        let same = after.first { abs($0.start.x - 3) < 1e-9 && $0.normal.dot(side.normal) > 0.9 }
+        let measured = edited.survey?.walls.first { abs($0.plumb - 0.001 * Double(side.number)) < 1e-9 }
+        check(same != nil && measured?.number == same?.number,
+              "partition side \(side.number): its survey follows it — \(String(describing: measured?.number)) vs \(String(describing: same?.number))")
+        check(edited.features.contains { abs($0.center?.distance(to: side.point(1, offset: 0)) ?? 9) < 1e-9 && $0.wall == same?.number },
+              "partition side \(side.number): its niche keeps its side")
+    }
+    check((edited.survey?.walls.count ?? 0) == 6, "partition: no side loses its survey — \(edited.survey?.walls.count ?? 0)")
+}
+
+// Стена 1 — с входом: убрали, перенесли или добавили дверь — номера стен меняются, замеры и детали идут за стеной.
+do {
+    let room = [pt(0, 0), pt(5, 0), pt(5, 4), pt(0, 4)]
+    var plan = FloorPlan(name: "вход", source: .lidar, segments: room.indices.map {
+        PlanSegment(kind: .wall, start: room[$0], end: room[($0 + 1) % 4], height: 2.7)
+    }, objects: [], floorPolygon: room, ceilingHeight: 2.7, modelFilename: nil)
+    var entrance = PlanSegment(kind: .door, start: pt(3, 4), end: pt(2.1, 4), height: 2.05)
+    entrance.elevation = 0
+    plan.segments.append(entrance)
+    let sides = PlanWalls.numbered(plan)
+    var survey = RoomSurvey()
+    survey.walls = sides.map { side in
+        RoomSurvey.Wall(number: side.number, plumb: 0.001 * Double(side.number), height: 2.7, range: 0, flatness: 0, fillMean: 0,
+                        fillMax: 0, coverage: 0.8, grid: nil, middle: side.point(side.length / 2, offset: 0), facing: atan2(side.normal.y, side.normal.x))
+    }
+    plan.survey = survey
+    plan.features = [PlanFeature(kind: .box, wall: sides[2].number, center: sides[2].point(1, offset: 0.125), width: 0.3, depth: 0.25,
+                                 source: .lidar)]
+    func follows(_ edited: FloorPlan, _ title: String) {
+        let now = PlanWalls.numbered(edited)
+        let ok = (edited.survey?.walls ?? []).allSatisfy { wall in
+            guard let middle = wall.middle, let side = now.first(where: { $0.number == wall.number }) else { return false }
+            return PlanMath.distance(middle, toSegment: side.start, side.end) < 1e-6
+        }
+        check(ok && edited.survey?.walls.count == 4, "\(title): every survey wall keeps its number on the plan")
+        let box = edited.features.first
+        let side = now.first { $0.number == box?.wall }
+        check(side.map { PlanMath.distance(box?.center ?? pt(9, 9), toSegment: $0.start, $0.end) < 0.2 } == true, "\(title): the box keeps its wall")
+    }
+    let removed = PlanEditor.removeOpening(plan, id: entrance.id)
+    check(PlanWalls.numbered(removed).first { $0.number == 1 }.map { abs($0.start.y - 4) > 1e-9 } == true, "no door: wall 1 is another wall")
+    follows(removed, "door removed")
+    let added = try! PlanEditor.addOpening(removed, PlanEditor.OpeningSpec(kind: .door, wall: 3, from: 1, width: 0.9, height: 2.05, sill: 0,
+                                                                        hingeAtEnd: false, window: nil, door: nil)).plan
+    follows(added, "door added")
+    // Детали и замеры, найденные уже после сохранения скана, в план, который тем временем поправили.
+    var stored = plan
+    stored.survey = survey
+    let late = PlanFeature(kind: .niche, wall: sides[1].number, center: sides[1].point(2, offset: 0), width: 0.5, depth: 0.1, height: 0.5,
+                           source: .lidar)
+    stored.features.append(late)
+    var original = plan
+    original.survey = nil
+    let draft = PlanEditor.removeOpening(original, id: entrance.id)
+    let carried = PlanEditor.carryingLateScan(draft, original: original, stored: stored)
+    follows(carried, "late survey into an edited draft")
+    let niche = carried.features.first { $0.kind == .niche }
+    let nicheSide = PlanWalls.numbered(carried).first { $0.number == niche?.wall }
+    check(nicheSide.map { PlanMath.distance(late.center ?? pt(9, 9), toSegment: $0.start, $0.end) < 1e-6 } == true,
+          "late detail into an edited draft: on its own wall")
+}
+
+// Подгонка плана по рулетке (+4 %): клетки карты стены вдоль неё длиннее, уклон пола на метр меньше.
+do {
+    var survey = RoomSurvey()
+    survey.walls = [RoomSurvey.Wall(number: 1, plumb: 0, height: 2.7, range: 0, flatness: 0, fillMean: 0, fillMax: 0, coverage: 0.9,
+                                    grid: RoomSurvey.Grid(x0: 0, y0: 0, cell: 0.2, columns: 25, rows: 13, mm: [Int16](repeating: 0, count: 325)))]
+    survey.floor = RoomSurvey.Plane(slope: 0.01, direction: 0, range: 0.04, flatness: 0.002, fillMean: 0.02, fillMax: 0.04, bump: nil,
+                                    dip: nil, coverage: 0.9, grid: nil)
+    let scaled = survey.mapped({ $0 * 1.04 }, scale: 1.04)
+    near(scaled.walls.first?.grid?.alongCell ?? 0, 0.208, 1e-9, "calibrated: wall cells along the wall")
+    near(scaled.walls.first?.grid?.cell ?? 0, 0.2, 1e-9, "calibrated: wall cells up the wall stay")
+    near(scaled.floor?.slope ?? 0, 0.01 / 1.04, 1e-12, "calibrated: floor slope per metre")
+    check(survey.mapped({ $0 }).walls.first?.grid?.along == nil, "not calibrated: nothing to scale")
+}
+
 print(failures == 0 ? "Scan detail materials tests passed: \(passed)" : "Scan detail materials tests: \(failures) problems")
 if failures > 0 { exit(1) }

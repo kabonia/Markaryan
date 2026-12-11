@@ -92,7 +92,10 @@ final class AIConsent {
     // MARK: Спросить
 
     /// Перед запросом к ИИ: true — можно отправлять. Согласия нет — окно (один раз на все запросы, что ждут).
-    static func require(_ kind: AIConsentKind) async -> Bool { await shared.require(kind) }
+    /// `askAgain` — человек сам включил функцию (переключатель): спросить и сразу после «Не сейчас».
+    static func require(_ kind: AIConsentKind, askAgain: Bool = false) async -> Bool {
+        await shared.require(kind, askAgain: askAgain)
+    }
 
     /// То же по адресу запроса: цены, возможности сервера, озвучка ответа — без согласия (`kind(forPath:body:)`).
     nonisolated static func require(forPath path: String, body: [String: Any]? = nil) async -> Bool {
@@ -100,10 +103,10 @@ final class AIConsent {
         return await shared.require(kind)
     }
 
-    func require(_ kind: AIConsentKind) async -> Bool {
+    func require(_ kind: AIConsentKind, askAgain: Bool = false) async -> Bool {
         if isGranted { return true }
-        // «Не сейчас» только что: остальные запросы того же действия не спрашивают снова.
-        if let declinedAt, now().timeIntervalSince(declinedAt) < Self.quietAfterDecline { return false }
+        // «Не сейчас» только что: остальные запросы того же действия не спрашивают снова (но не новое действие человека).
+        if !askAgain, let declinedAt, now().timeIntervalSince(declinedAt) < Self.quietAfterDecline { return false }
         guard let present else { return false }
         return await withCheckedContinuation { continuation in
             waiters.append(continuation)
