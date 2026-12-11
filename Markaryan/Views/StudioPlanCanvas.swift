@@ -233,7 +233,8 @@ struct StudioPlanCanvas: View {
     /// Лист вкладок поднялся, опустился или сменилось «сюда встанет»: то, с чем работают, — над листом, а после листа план
     /// возвращается на место (`StudioPlanModel.sheetMoved`).
     fileprivate func sheetMoved() {
-        guard isActive else { return }
+        // Лист опустился, потому что выбрали инструмент: план уже поднят над его карточкой (`revealTool`) — не возвращаем.
+        guard isActive, sheetBottom > 0 || tool == .select else { return }
         let model = model, room = focusRoom, top = insets.top, bottom = sheetBottom, landing = landing
         Task { @MainActor in model.sheetMoved(bottom: bottom, top: top, room: room, landing: landing) }
     }
@@ -455,7 +456,10 @@ private struct StudioPlanFollow: ViewModifier {
             .onChange(of: canvas.selectionAnchorPoint) { _, point in canvas.actions.selectionAnchor?(point) }
             .onChange(of: canvas.selection) { _, _ in canvas.revealSelection() }
             .onChange(of: canvas.selectionBottom) { _, _ in canvas.revealSelection() }
-            .onChange(of: canvas.isActive) { _, _ in canvas.revealSelection() }
+            .onChange(of: canvas.isActive) { _, _ in
+                canvas.revealSelection()
+                canvas.sheetMoved()
+            }
             .onChange(of: model.pickedWall) { _, pick in
                 canvas.actions.wallPicked?(pick)
                 canvas.revealTool(cardHeight: cardHeight)
@@ -465,7 +469,7 @@ private struct StudioPlanFollow: ViewModifier {
                 if !shown, canvas.tool == .select { model.pickedWall = nil }
             }
             .onChange(of: canvas.landing) { _, _ in canvas.sheetMoved() }
-            .onChange(of: canvas.sheetBottom) { _, _ in canvas.sheetMoved() }
+            .onChange(of: canvas.sheetBottom, initial: true) { _, _ in canvas.sheetMoved() }
             .onChange(of: cardHeight) { _, height in canvas.revealTool(cardHeight: height) }
     }
 }
@@ -1429,6 +1433,8 @@ final class StudioPlanModel: ObservableObject {
     private func untouched(since lift: (before: CGSize, after: CGSize, zoom: CGFloat)) -> Bool {
         func same(_ a: CGSize, _ b: CGSize) -> Bool { abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1 }
         guard abs(zoomValue - lift.zoom) < 0.0001 else { return false }
+        // Вид с тех пор вели заново (вписывание, приближение комнаты) — это уже не сдвиг ради листа, хоть план и там же.
+        if let lastTarget, !(abs(lastTarget.zoom - lift.zoom) < 0.0001 && same(lastTarget.pan, lift.after)) { return false }
         if same(panValue, lift.after) { return true }
         guard let animation, !animation.isCancelled, let lastTarget else { return false }
         return abs(lastTarget.zoom - lift.zoom) < 0.0001 && same(lastTarget.pan, lift.after)

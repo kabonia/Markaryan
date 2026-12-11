@@ -655,18 +655,24 @@ extension PlanEditor {
 
     /// Перегородка, как `partition`, но конец не упирается в дверь или окно: если на этом месте до проёма меньше 15 см,
     /// стена встаёт на ближайшее место, где проём не мешает (шаг 5 см в обе стороны, не дальше `reach` м и не ближе 30 см
-    /// к стене). Свободного места рядом нет — как `partition` (та же ошибка). `shift` — сдвиг, метры (0 — на месте).
+    /// к стене — ни к наружной, ни к другой перегородке). Свободного места рядом нет — как `partition` (та же ошибка). `shift` — сдвиг, метры (0 — на месте).
     static func partitionClear(_ plan: FloorPlan, axis: String?, at: Double, reach: Double = 1.5) throws -> (plan: FloorPlan, id: UUID, shift: Double) {
         let line = try partitionLine(plan, axis: axis, at: at)
         let openings = plan.doors + plan.windows
         func clear(_ line: PartitionLine) -> Bool {
             openings.allSatisfy { o in [line.from, line.to].allSatisfy { PlanMath.distance($0, toSegment: o.start, o.end) >= 0.15 - 1e-9 } }
         }
+        /// Оба конца у одной стены (ближе 30 см) — новая встала бы вплотную вдоль неё.
+        func besideWall(_ line: PartitionLine) -> Bool {
+            plan.walls.contains { w in
+                PlanMath.distance(line.from, toSegment: w.start, w.end) < 0.3 && PlanMath.distance(line.to, toSegment: w.start, w.end) < 0.3
+            }
+        }
         if !clear(line), reach > 0 {
             for k in 1...max(1, Int((reach / 0.05).rounded())) {
                 for sign in [1.0, -1.0] {
                     let offset = line.offset + sign * Double(k) * 0.05
-                    guard let moved = try? partitionLine(plan, alongX: line.alongX, offset: offset), clear(moved),
+                    guard let moved = try? partitionLine(plan, alongX: line.alongX, offset: offset), clear(moved), !besideWall(moved),
                           let placed = try? placeWall(plan, from: moved.from, to: moved.to) else { continue }
                     return (placed.plan, placed.id, offset - line.offset)
                 }

@@ -1150,6 +1150,9 @@ final class ProStudioController: NSObject, ObservableObject {
         return nil
     }
 
+    /// Камеру взяли (жест, кнопки, ползунок высоты): отложенное меню комнаты уже не откроется.
+    func cancelRoomMenu() { roomMenuToken += 1 }
+
     func tap(_ point: CGPoint) {
         // Любое касание отменяет отложенное меню комнаты; «второе касание пола» — только сразу за касанием пола.
         roomMenuToken += 1
@@ -1227,10 +1230,14 @@ final class ProStudioController: NSObject, ObservableObject {
         guard !screen.isEmpty else { return nil }
         var reach: CGFloat = 24
         if screen.count == 4 {
-            let sides = (0..<4).map { k in
-                hypot(screen[k].point.x - screen[(k + 1) % 4].point.x, screen[k].point.y - screen[(k + 1) % 4].point.y)
+            // Простыми шагами: одно выражение с hypot и индексами компилятор не успевал вывести (ошибка сборки).
+            var short = CGFloat.greatestFiniteMagnitude
+            for k in 0..<4 {
+                let a: CGPoint = screen[k].point
+                let b: CGPoint = screen[(k + 1) % 4].point
+                let side: CGFloat = hypot(a.x - b.x, a.y - b.y)
+                short = min(short, side)
             }
-            let short = sides.min() ?? 0
             guard short >= 36 else { return nil }
             reach = min(24, max(10, short * 0.35))
         }
@@ -1601,6 +1608,8 @@ final class ProStudioController: NSObject, ObservableObject {
     /// уходящего этажа откладывается, у нового — возвращается (снимок этажа отменяется только на нём самом).
     func setLevel(_ newLevel: Int) {
         guard levels.contains(newLevel), newLevel != level || rooms.isEmpty else { return }
+        // Сначала снять выбор: начатая за угол правка размера сохраняется (и уходит в проект) до снимка планов этажа.
+        selection = nil
         for index in rooms.indices { syncPlan(index) }
         // Концепция, выбранная у комнаты, переживает смену этажа: вернулись на этаж — та же, а не последняя.
         for room in rooms { if let id = room.proposalID { proposalChoices[room.id] = id } }
@@ -1608,7 +1617,6 @@ final class ProStudioController: NSObject, ObservableObject {
         for i in next.indices {
             if let id = proposalChoices[next[i].id], next[i].plan.proposals.contains(where: { $0.id == id }) { next[i].proposalID = id }
         }
-        selection = nil
         clearMeasure()
         eyeRoom = nil
         eyeLevelInside = false
@@ -2768,6 +2776,7 @@ struct ProStudioSceneView: UIViewRepresentable {
         rig.canDoubleTap = { [weak controller] in controller.map { $0.tool != .measure && !$0.brush } ?? false }
         // «Весь дом» снаружи — облёт: щипок к глазам не опускает камеру.
         rig.canEyeLevel = { [weak controller] in controller.map { !($0.wholeHouse && $0.housePreset == .outside) } ?? true }
+        rig.onInteract = { [weak controller] in controller?.cancelRoomMenu() }
         rig.install(on: view, camera: controller.camera, yieldTo: [pan, hold])
         // Плитку каталога тянут над 3D: пунктир под пальцем, отпустили — предмет там (ProStudioSceneCatalog.swift).
         view.addInteraction(UIDropInteraction(delegate: context.coordinator))
