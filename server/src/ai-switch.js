@@ -1,7 +1,7 @@
 // Аварийный выключатель ИИ-функций: выключенная функция сразу отвечает 503 с code «feature_disabled» (ничего
 // не списывается), а /v1/ai/capabilities сообщает приложению, что выключено, — оно прячет кнопку.
-// Где выключить: переменная AI_DISABLED=chat,imageEdit,… (до перезапуска) или файл DATA_DIR/ai-switch.json
-// {"disabled": ["imageEdit"]} — он перечитывается сам в течение нескольких секунд, без перезапуска.
+// Где выключить: переменная AI_OFF (или AI_DISABLED) = chat,imageEdit,… или all; либо файл DATA_DIR/ai-off.json
+// (или ai-switch.json) {"disabled": ["imageEdit"]} — файл перечитывается сам за несколько секунд, без перезапуска.
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
@@ -15,19 +15,23 @@ const ROUTES = {
   '/v1/ai/image-edit': 'imageEdit', '/v1/ai/image': 'image',
 };
 
-let cache = { at: 0, dir: null, mtime: -1, list: [] };
-const file = () => path.join(config.dataDir, 'ai-switch.json');
+const FILES = ['ai-off.json', 'ai-switch.json'];
+const caches = new Map();
 
-function fromFile(now) {
-  if (now - cache.at < 3_000 && cache.dir === config.dataDir) return cache.list;
-  cache.at = now; cache.dir = config.dataDir;
+function fromFile(name, now) {
+  const file = path.join(config.dataDir, name);
+  const cache = caches.get(file) || { at: 0, mtime: -1, list: [] };
+  caches.set(file, cache);
+  if (now - cache.at < 3_000) return cache.list;
+  cache.at = now;
   let mtime = -1;
-  try { mtime = fs.statSync(file()).mtimeMs; } catch { cache.mtime = -1; cache.list = []; return cache.list; }
+  try { mtime = fs.statSync(file).mtimeMs; } catch { cache.mtime = -1; cache.list = []; return cache.list; }
   if (mtime !== cache.mtime) {
     cache.mtime = mtime;
     try {
-      const parsed = JSON.parse(fs.readFileSync(file(), 'utf8'));
-      cache.list = Array.isArray(parsed?.disabled) ? parsed.disabled.map(String) : [];
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const list = Array.isArray(parsed) ? parsed : parsed?.disabled ?? parsed?.off;
+      cache.list = Array.isArray(list) ? list.map(String) : [];
     } catch { cache.list = []; }
   }
   return cache.list;
@@ -35,8 +39,8 @@ function fromFile(now) {
 
 /** Выключенные функции сейчас (переменная окружения + файл). */
 export function disabled(now = Date.now()) {
-  const env = String(process.env.AI_DISABLED || '').split(',').map((s) => s.trim()).filter(Boolean);
-  return [...new Set([...env, ...fromFile(now)])].filter((f) => FEATURES.includes(f) || f === 'all');
+  const env = `${process.env.AI_OFF || ''},${process.env.AI_DISABLED || ''}`.split(',').map((s) => s.trim()).filter(Boolean);
+  return [...new Set([...env, ...FILES.flatMap((name) => fromFile(name, now))])].filter((f) => FEATURES.includes(f) || f === 'all');
 }
 
 export const off = (feature) => { const list = disabled(); return list.includes('all') || list.includes(feature); };
@@ -57,6 +61,8 @@ export function featureOf(method, pathname) {
 export function guard(method, pathname) {
   const feature = featureOf(method, pathname);
   if (feature && off(feature)) {
-    throw new ApiError(503, 'Эта функция временно выключена — мы уже разбираемся. Кредиты не списаны.', { code: 'feature_disabled', retryable: true });
+    const error = new ApiError(503, 'Функция временно выключена — мы уже разбираемся. Кредиты не списаны.', { code: 'feature_disabled', retryable: true });
+    error.disabled = feature; // приложение прячет кнопку этого вида сразу
+    throw error;
   }
 }

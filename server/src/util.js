@@ -177,7 +177,7 @@ export function publicMessage(error) {
 
 /** Тело ответа с ошибкой: текст для человека и `refunded`, если кредиты за этот вызов вернулись целиком. */
 export function errorBody(error) {
-  return { error: publicMessage(error), ...(error?.refunded ? { refunded: true } : {}), ...(error instanceof ApiError && error.code ? { code: error.code } : {}),
+  return { error: publicMessage(error), ...(error?.refunded ? { refunded: true } : {}), ...(error instanceof ApiError && error.code ? { code: error.code } : {}), ...(error instanceof ApiError && error.disabled ? { disabled: error.disabled } : {}),
     ...(error instanceof ApiError && error.retryable ? { retryable: true } : {}) };
 }
 

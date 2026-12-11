@@ -273,6 +273,8 @@ export async function analyze(body, { meter } = {}) {
     max_tokens: 12_000,
     response_format: { type: 'json_object' },
     reasoning: { effort: body?.effort === 'high' ? 'high' : 'medium', exclude: true },
+    // Запрет хранить и учить на запросе — как у остальных запросов (OPENROUTER_DATA_COLLECTION=deny).
+    ...(config.openrouter.dataCollection === 'deny' ? { provider: { data_collection: 'deny' } } : {}),
     usage: { include: true },
   };
   // Схема — текстом: строгий json_schema у части маршрутов Gemini режет вложенные массивы.

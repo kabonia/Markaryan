@@ -70,7 +70,7 @@ async function orAlive() {
           const probe = await fetch(`${config.openrouter.base}/chat/completions`, {
             method: 'POST',
             headers: { ...auth, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: config.openrouter.helperModels[0], messages: [{ role: 'user', content: '.' }], max_tokens: 1 }),
+            body: JSON.stringify({ model: config.openrouter.helperModels[0], messages: [{ role: 'user', content: '.' }], max_tokens: 1, ...noTraining() }),
             signal: AbortSignal.timeout(30_000),
           });
           live = probe.ok;
@@ -95,6 +95,9 @@ export function sanitize(row) {
   return { name: clean(row.name, 120), unit: clean(row.unit, 20), quantity: num(row.quantity), low, typical, high,
     example: clean(row.example, 140), kind: row.kind === 'work' ? 'work' : 'material', sources };
 }
+
+/** OPENROUTER_DATA_COLLECTION=deny: только провайдеры, которые не хранят запросы и не учатся на них. */
+const noTraining = () => (config.openrouter.dataCollection === 'deny' ? { provider: { data_collection: 'deny' } } : {});
 
 async function askModel(city, items, opts = {}) {
   const { apiKey, base, helperModels } = config.openrouter;
@@ -135,7 +138,7 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
     body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: list }],
       // Думающие модели тратят токены ответа на рассуждение: короткое рассуждение и запас 10 000,
       // чтобы JSON с ценами не обрывался на середине (обрыв — повтор и двойной расход).
-      max_tokens: opts.maxTokens || 10_000, reasoning: { effort: 'low', exclude: true }, plugins: [{ id: 'web', max_results: opts.maxResults || 5 }], usage: { include: true } }),
+      max_tokens: opts.maxTokens || 10_000, reasoning: { effort: 'low', exclude: true }, ...noTraining(), plugins: [{ id: 'web', max_results: opts.maxResults || 5 }], usage: { include: true } }),
   }, 240_000);
   const body = await readJSON(response);
   addCost(body?.usage);

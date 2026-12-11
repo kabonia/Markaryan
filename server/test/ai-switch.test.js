@@ -27,14 +27,19 @@ test('аварийный выключатель: файл и переменна�
     const body = errorBody(caught);
     assert.equal(body.code, 'feature_disabled');
     assert.match(body.error, /временно выключена/);
+    assert.equal(body.disabled, 'imageEdit');
     assert.throws(() => sw.guard('POST', '/v1/ai/smeta/0f8fad5b-d9cb-469f-a165-70867728950e/start'));
     // Чтение готовой сметы не трогаем.
     assert.doesNotThrow(() => sw.guard('GET', '/v1/ai/smeta/0f8fad5b-d9cb-469f-a165-70867728950e'));
-    process.env.AI_DISABLED = 'all';
+    fs.writeFileSync(path.join(dir, 'ai-off.json'), JSON.stringify({ disabled: ['tts'] }));
+    assert.equal(sw.off('tts'), false); // кеш файла — 3 с
+    assert.ok(sw.disabled(Date.now() + 20_000).includes('tts'));
+    process.env.AI_OFF = 'all';
     assert.throws(() => sw.guard('POST', '/v1/ai/chat'));
     assert.equal(sw.featureOf('POST', '/v1/ai/house/scans'), 'houseScan');
   } finally {
     delete process.env.AI_DISABLED;
+    delete process.env.AI_OFF;
     config.dataDir = before;
     fs.rmSync(dir, { recursive: true, force: true });
   }
