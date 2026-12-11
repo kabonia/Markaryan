@@ -18,7 +18,15 @@ struct DuoSceneView: UIViewRepresentable {
     var measure: [SIMD3<Float>] = []
     var onMeasure: ((SIMD3<Float>) -> Void)? = nil
 
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate, SCNSceneRendererDelegate {
+        /// CI‑диагностика: первый нарисованный кадр (поток рендера).
+        var firstLogged = false
+        let serial = FFLog.next()
+        func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
+            guard !firstLogged else { return }
+            firstLogged = true
+            FFLog.write("view \(serial) first frame")
+        }
         var parent: DuoSceneView
         weak var view: SCNView?
         var shown: [DesignFurniture] = []
@@ -160,7 +168,16 @@ struct DuoSceneView: UIViewRepresentable {
         view.antialiasingMode = .multisampling4X
         view.backgroundColor = UIColor(Theme.panel)
         context.coordinator.view = view
+        FFLog.write("view \(context.coordinator.serial) makeUIView")
+        view.delegate = context.coordinator
         context.coordinator.build()
+        FFLog.write("view \(context.coordinator.serial) scene built")
+        for delay in [3.0, 6.0, 10.0, 20.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak coordinator = context.coordinator, weak view] in
+                guard let coordinator, let view else { return }
+                FFLog.write("view \(coordinator.serial) check +\(Int(delay)) s: frame \(coordinator.firstLogged ? "есть" : "НЕТ"), bounds \(Int(view.bounds.width))×\(Int(view.bounds.height)), window \(view.window != nil), hidden \(view.isHidden), alpha \(view.alpha), isPlaying \(view.isPlaying)")
+            }
+        }
         view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
         pan.maximumNumberOfTouches = 1
@@ -183,6 +200,34 @@ struct DuoSceneView: UIViewRepresentable {
             coordinator.scheduleRebuild()
         } else {
             coordinator.highlight()
+        }
+    }
+}
+
+/// CI‑диагностика: журнал «когда 3D нарисовало первый кадр» — секунды от старта процесса, в Documents/demo-frames/ff-log.txt.
+enum FFLog {
+    private static var counter = 0
+    private static let lock = NSLock()
+    static func next() -> Int { lock.lock(); defer { lock.unlock() }; counter += 1; return counter }
+    static let start: Date = {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else { return Date() }
+        let tv = info.kp_proc.p_un.__p_starttime
+        return Date(timeIntervalSince1970: Double(tv.tv_sec) + Double(tv.tv_usec) / 1_000_000)
+    }()
+    static func write(_ text: String) {
+        lock.lock(); defer { lock.unlock() }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo-frames", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("ff-log.txt")
+        let line = String(format: "%@ pid %d +%.2f с: %@\n", Locale.preferredLanguages.first ?? "?", Int32(getpid()), Date().timeIntervalSince(start), text)
+        guard let data = line.data(using: .utf8) else { return }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile(); handle.write(data); try? handle.close()
+        } else {
+            try? data.write(to: url)
         }
     }
 }
