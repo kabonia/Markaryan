@@ -209,6 +209,9 @@ export function applyAppleTransaction(installId, tx) {
   const result = billing.grant(installId, p.id, 'appstore', `as:${tx.transactionId}`, {
     until: tx.expiresDate ? new Date(tx.expiresDate).toISOString() : undefined, trial: Boolean(p.plan) && isFreeTrial(tx), sandbox,
     chain: tx.originalTransactionId ? `as:${tx.originalTransactionId}` : undefined,
+    // Продление или новая покупка — по признаку Apple; Apple ID покупателя — для лимитов тестовых покупок.
+    reason: typeof tx.transactionReason === 'string' ? tx.transactionReason.toUpperCase() : undefined,
+    appleAccount: sandbox && tx.appTransactionId ? `at:${tx.appTransactionId}` : undefined,
   });
   if (result.limited) return { status: 'sandbox' };
   return { status: 'ok', duplicate: result.duplicate, ...(sandbox ? { sandbox: true } : {}) };

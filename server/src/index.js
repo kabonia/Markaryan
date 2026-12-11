@@ -245,6 +245,8 @@ const frameHashOf = (image) => crypto.createHash('sha256').update(String(image |
  */
 function freeRedraw(installId, key, units, { frame, attested = true } = {}) {
   if (!freeRedraws() || !billing.enabled() || typeof key !== 'string') return false;
+  // Платные функции аккаунта остановлены (расход больше оплаты, лимит тестовых покупок) — и перерисовок за наш счёт нет.
+  if (billing.isOverdrawn(installId)) return false;
   // ATTEST_STRICT=…,redraw — перерисовки за счёт сервера только подлинному приложению.
   if (!attested && billing.attestStrict().has('redraw')) return false;
   const base = userRedrawBase(key);
@@ -390,6 +392,8 @@ function consume(kind, installId, ip, units, billingKind, attested = false, ref 
   const free = !(paid.credits > 0 || paid.pack);
   try {
     if (free) limitConsume(kind, installId, ip); else limitConsumePaid(installId);
+    // Тестовые покупки App Store: бюджет вызова — в резерв до его конца (402, если лимит не позволяет).
+    billing.hold(installId, bk, paid);
   } catch (error) {
     billing.refund(installId, bk, paid.credits, { costUsd: 0, op: paid.op });
     throw error;
@@ -674,7 +678,12 @@ async function handle(req, res) {
     const me = billing.me(installId, { ip, attested, ...devGiftOptions() });
     return send(res, 200, pricingV2(req) ? { ...me, pricing: pricingTable() } : me);
   }
-  if (req.method === 'POST' && url.pathname === '/v1/billing/apple') return send(res, 200, { ...payments.appleSync(installId, await readBody(req, 1024 * 1024)), me: billing.me(installId, { ip, attested, ...devGiftOptions() }) });
+  if (req.method === 'POST' && url.pathname === '/v1/billing/apple') {
+    const synced = payments.appleSync(installId, await readBody(req, 1024 * 1024));
+    // Тот же баланс, что и /v1/billing/me (с таблицей цен): приложение заменяет им свой — цены не откатываются к старым.
+    const me = billing.me(installId, { ip, attested, ...devGiftOptions() });
+    return send(res, 200, { ...synced, me: pricingV2(req) ? { ...me, pricing: pricingTable() } : me });
+  }
   // Из приложения автосписание можно только выключить (App Store 3.1.1): включают его при оплате на сайте.
   if (req.method === 'POST' && url.pathname === '/v1/billing/autopay') {
     const body = await readBody(req, 4096);
@@ -973,6 +982,8 @@ async function handle(req, res) {
     } catch (error) {
       if (paid) { refund('tts', installId, ip, paid.credits, 0, 'tts', paid); markRefunded(error, paid); }
       throw error;
+    } finally {
+      if (paid) billing.release(installId, { op: paid.op });
     }
   }
 

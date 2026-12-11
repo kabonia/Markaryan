@@ -8,7 +8,7 @@ import { config } from './config.js';
 import { ApiError } from './util.js';
 import * as gpu from './gpu.js';
 import { record, billSplit } from './costs.js';
-import { creditsWorthUsd } from './billing.js';
+import { creditsWorthUsd, release } from './billing.js';
 
 const ID = /^[0-9a-f-]{36}$/;
 const INSTALL = /^[0-9A-Za-z-]{8,64}$/;
@@ -229,6 +229,7 @@ async function pump() {
     // Платная часть — только у готового задания и не больше того, что принесли его кредиты; сбой (кредиты вернулись),
     // бесплатное и сверх цены — расход сервера (защита от перерасхода его не считает).
     billSplit(job.installId, gpuUsd, job.status === 'done' && job.paid > 0 ? creditsWorthUsd(job.paid) : 0);
+    release(job.installId, { ref: job.id });
     transport.clean(id).catch(() => {});
     running = null;
     setImmediate(pump);

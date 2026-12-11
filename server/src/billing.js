@@ -350,8 +350,20 @@ export function account(installId, ip = '', { attested = false } = {}) {
 /**
  * Аккаунт потратил на ИИ больше, чем принёс (оплаты + подарки по худшей цене кредита) — дальше только после проверки
  * поддержкой. Обычно так не бывает (вызовы ограничены бюджетом), это страховка: возврат денег за уже потраченное и т. п.
+ * У аккаунта с тестовыми покупками App Store в счёт идёт и бесплатный расход с первой из них (пакет, перерисовки, сбои):
+ * денег за них нет, лимит — запас этих покупок.
  */
-const overdrawn = (acc) => (acc.costRub || 0) > (acc.netRub || 0) + (acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + 100;
+const used = (acc) => (acc.costRub || 0) + (acc.sandbox ? Math.max(0, (acc.freeCostRub || 0) - (acc.sandbox.freeBase || 0)) : 0);
+const allowance = (acc) => (acc.netRub || 0) + (acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + 100;
+const overdrawn = (acc) => used(acc) > allowance(acc);
+/** Чем объяснить остановку: у аккаунта только с тестовыми покупками — лимитом тестовых покупок, а не возвратом денег. */
+const limitText = (acc) => (acc.sandbox && !(acc.netRub > 0) ? SANDBOX_LIMIT_TEXT
+  : 'Функции ИИ для этого аккаунта приостановлены: расходы превысили оплату (например, после возврата денег за покупку). Напишите в поддержку — разберёмся.');
+/** Остановлены ли платные функции (перерисовки за счёт сервера тоже не даём). */
+export function isOverdrawn(installId) {
+  const acc = enabled() ? load().accounts[installId] : null;
+  return Boolean(acc && overdrawn(acc));
+}
 
 export function findByCode(code) {
   const wanted = String(code || '').toUpperCase().replace(/\s/g, '').replace(/[‐-―]/g, '-');
@@ -384,9 +396,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
   const what = { op, ...(ref ? { ref } : {}), ...(title ? { title } : {}), ...ledgerUnits(units) };
   const s = load();
   const acc = account(installId, ip, { attested });
-  if (overdrawn(acc)) {
-    throw new ApiError(402, 'Функции ИИ для этого аккаунта приостановлены: расходы превысили оплату (например, после возврата денег за покупку). Напишите в поддержку — разберёмся.');
-  }
+  if (overdrawn(acc)) throw new ApiError(402, limitText(acc));
   const pool = freeKind(kind);
   // ATTEST_STRICT=tts,helper,…: бесплатная квота этих видов — только подлинному приложению (App Attest); иначе — за кредиты.
   const strict = attestStrict();
@@ -498,6 +508,7 @@ function remember(acc, use) {
  */
 export function settle(installId, kind, units, costUsd, extraCredits = 0, paid = null) {
   if (!enabled()) return 0;
+  if (paid?.op) release(installId, { op: paid.op });
   const change = settleCredits(installId, kind, units, costUsd, extraCredits, paid);
   // Сколько в итоге списано за операцию (с доплатой или сверкой) — для «фактически списано» и возврата за брак.
   const use = paid?.op ? load().accounts[installId]?.packUses?.find((u) => u.op === paid.op) : null;
@@ -649,6 +660,7 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
   const fresh = index >= 0 && (exact ? Date.now() - uses[index].at < USE_MAX_AGE_MS : Date.now() - uses[index].at < 3_600_000);
   const [last] = fresh ? uses.splice(index, 1) : [];
   const tag = opFields({ op: op ?? last?.op, ref: cleanRef(ref) ?? last?.ref });
+  release(installId, { op: op ?? last?.op, ref: cleanRef(ref) });
   if (last && Object.keys(last.used || {}).length) {
     for (const [k, n] of Object.entries(last.used)) acc.packs[k] = (acc.packs[k] || 0) + n;
     log({ installId, type: 'pack-refund', kind, used: last.used, balance: acc.credits, ...tag });
@@ -737,15 +749,16 @@ export function netRub(p, source) {
  * or a repeated App Store sync never pays twice. `until` — for App Store subscriptions, their own expiry date.
  * `trial` — бесплатный пробный период подписки: подписка активна до конца пробного периода, на пробу — TRIAL_CREDITS
  * (один раз на аккаунт), полный пакет кредитов — с первой оплатой (она придёт отдельной транзакцией).
- * `sandbox` — тестовая покупка App Store (правила — у grantSandbox), `chain` — её цепочка подписки (originalTransactionId).
+ * `sandbox` — тестовая покупка App Store (правила — у grantSandbox), `chain` — её цепочка подписки (originalTransactionId),
+ * `reason` — PURCHASE или RENEWAL (transactionReason Apple), `appleAccount` — Apple ID покупателя (appTransactionId), если есть.
  */
-export function grant(installId, productId, source, ref, { until, trial = false, sandbox = false, chain } = {}) {
+export function grant(installId, productId, source, ref, { until, trial = false, sandbox = false, chain, reason, appleAccount } = {}) {
   const p = product(productId);
   if (!p) throw new ApiError(400, 'Неизвестный тариф.');
   const s = load();
   if (s.refs[ref]) return { duplicate: true, account: s.accounts[installId] };
   const acc = account(installId);
-  if (sandbox) return grantSandbox(s, acc, installId, p, source, ref, { until, trial, chain });
+  if (sandbox) return grantSandbox(s, acc, installId, p, source, ref, { until, trial, chain, reason, appleAccount });
   let credits = p.credits;
   if (trial) {
     credits = acc.trialAt ? 0 : Math.min(TRIAL_CREDITS, p.credits);
@@ -777,13 +790,16 @@ export function grant(installId, productId, source, ref, { until, trial = false,
 /**
  * Тестовые покупки App Store (среда Sandbox: проверка Apple, TestFlight) денег не приносят. Проверяющий Apple покупает
  * именно так, против боевого сервера, и должен получить всё, что купил. TestFlight открыт по публичной ссылке, поэтому
- * настоящий расход на ИИ по таким покупкам ограничен, а не число кредитов на экране:
- * - новая покупка (кредиты, пакет, первая оплата подписки и каждого её тарифа) — полностью, не больше
- *   SANDBOX_GRANTS_PER_DAY (10) в сутки на установку; сверх — запись без кредитов (повтор той же покупки — «уже учтена»);
+ * ограничен настоящий расход на ИИ по таким покупкам, а не число кредитов на экране:
+ * - новая покупка (кредиты, пакет, первая оплата подписки и каждого её тарифа, повторная подписка, переход на тариф выше —
+ *   по признаку Apple transactionReason PURCHASE) — полностью, не больше SANDBOX_GRANTS_PER_DAY (10) в сутки на установку
+ *   и на Apple ID; сверх — и покупки, скрытые на сервере (BILLING_HIDDEN, снятые с продажи), — запись без кредитов;
  * - продление тестовой подписки (каждые несколько минут) — подписка продлевается, без новых кредитов и вне счёта: иначе
  *   у проверяющего «кончается» Pro, а App Store пишет «подписка активна»; пробный период — как у настоящей, один раз;
- * - запас на расход ИИ (freeRub, как у подарков) — сколько дала бы настоящая покупка, но не больше SANDBOX_RUB_PER_30_DAYS
- *   (1000 ₽) на установку за 30 дней: дальше платные функции останавливает защита от перерасхода (overdrawn);
+ * - запас на расход ИИ (freeRub, как у подарков) — сколько дала бы настоящая покупка, но за сутки не больше
+ *   SANDBOX_RUB_PER_DAY (1500 ₽) на установку и на Apple ID и SANDBOX_RUB_PER_DAY_TOTAL (5000 ₽) на всех: дальше платные
+ *   функции останавливает защита от перерасхода (overdrawn), понятным текстом. У аккаунта с тестовыми покупками она
+ *   считает и бесплатный расход (пакет, перерисовки, сбои) и резервирует бюджет идущих вызовов (hold);
  * - выручкой не считается (net 0); в журнале — 'sandbox' (покупка, пробный период), 'sandbox-renewal', 'sandbox-limit';
  *   в refs — sandbox: true; настоящие тариф, пробный период и автоплатёж человека не трогает.
  */
@@ -793,58 +809,126 @@ const envLimit = (name, fallback) => {
   return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : fallback;
 };
 const SANDBOX_PER_DAY = () => envLimit('SANDBOX_GRANTS_PER_DAY', 10);
-const SANDBOX_RUB = () => envLimit('SANDBOX_RUB_PER_30_DAYS', 1000);
-const SANDBOX_WINDOW_MS = 30 * 86_400_000;
+const SANDBOX_RUB = () => envLimit('SANDBOX_RUB_PER_DAY', 1500);
+const SANDBOX_RUB_TOTAL = () => envLimit('SANDBOX_RUB_PER_DAY_TOTAL', 5000);
+export const SANDBOX_LIMIT_TEXT = 'Лимит функций ИИ по тестовым покупкам App Store исчерпан: деньги за них не списываются, поэтому расход ограничен. Новая тестовая покупка добавит лимит (не больше дневного).';
 
-function grantSandbox(s, acc, installId, p, source, ref, { until, trial, chain }) {
+/** Счётчики тестовых покупок за сутки (UTC): у установки, у Apple ID и у всех вместе. */
+function sandboxDay(s, acc, appleAccount, day) {
+  const box = (acc.sandbox ||= {});
+  // Бесплатный расход считается против лимита с первой тестовой покупки (что было до неё — не в счёт).
+  box.freeBase ??= acc.freeCostRub || 0;
+  if (box.day !== day) { box.day = day; box.grants = 0; box.rub = 0; }
+  box.paid ||= {};
+  const all = (s.sandbox ||= {});
+  if (all.day !== day) { all.day = day; all.rub = 0; all.accounts = {}; }
+  all.accounts ||= {};
+  const who = appleAccount ? (all.accounts[appleAccount] ||= { grants: 0, rub: 0 }) : null;
+  return { box, all, who };
+}
+
+function grantSandbox(s, acc, installId, p, source, ref, { until, trial, chain, reason, appleAccount }) {
   const now = Date.now();
   const at = new Date(now).toISOString();
-  const box = (acc.sandbox ||= {});
   const day = at.slice(0, 10);
-  if (box.day !== day) { box.day = day; box.grants = 0; }
-  if (!box.since || now - Date.parse(box.since) >= SANDBOX_WINDOW_MS) { box.since = at; box.rub = 0; }
-  box.paid ||= {};
+  const { box, all, who } = sandboxDay(s, acc, appleAccount, day);
   // Цепочка подписки (originalTransactionId) и тариф: первая оплата каждого тарифа даёт кредиты, продления — нет.
+  // Повторная подписка и переход на тариф выше — новая покупка (Apple: PURCHASE), даже в той же цепочке.
   const link = p.plan && chain ? `${chain}:${p.id}` : null;
-  const what = trial ? 'trial' : link && box.paid[link] ? 'renewal' : (box.grants || 0) >= SANDBOX_PER_DAY() ? 'limit' : 'purchase';
+  const renewal = Boolean(link && box.paid[link]) && reason !== 'PURCHASE';
+  // Скрытые на сервере и снятые с продажи приложение не показывает — тестовая покупка их не засчитывается.
+  const hidden = HIDDEN_PRODUCTS.has(p.id) || RETIRED_PACKS.some((r) => r.id === p.id);
+  const capped = (box.grants || 0) >= SANDBOX_PER_DAY() || (who && who.grants >= SANDBOX_PER_DAY());
+  const what = hidden ? 'limit' : trial ? 'trial' : renewal ? 'renewal' : capped ? 'limit' : 'purchase';
   let credits = 0;
   if (what === 'trial') { credits = box.trialAt ? 0 : Math.min(TRIAL_CREDITS, p.credits); box.trialAt ||= at; }
   if (what === 'purchase') {
     credits = p.credits;
     box.grants = (box.grants || 0) + 1;
+    if (who) who.grants += 1;
     if (link) box.paid[link] = at;
     if (p.grants) {
       acc.packs ||= {};
       for (const [kind, count] of Object.entries(p.grants)) acc.packs[kind] = (acc.packs[kind] || 0) + count;
     }
   }
-  // Запас на расход ИИ: как у настоящей покупки (пробный — как у пробного), в пределах SANDBOX_RUB за 30 дней.
+  // Запас на расход ИИ: как у настоящей покупки (пробный — как у пробного), в пределах лимитов суток.
   const worth = what === 'purchase' ? netRub(p, 'appstore') : credits * CREDIT_FLOOR_RUB;
-  const free = round2(Math.min(worth, Math.max(0, SANDBOX_RUB() - (box.rub || 0))));
+  const room = Math.min(SANDBOX_RUB() - (box.rub || 0), who ? SANDBOX_RUB() - who.rub : Infinity, SANDBOX_RUB_TOTAL() - (all.rub || 0));
+  const free = round2(Math.max(0, Math.min(worth, room)));
   if (free > 0) {
     box.rub = round2((box.rub || 0) + free);
+    if (who) who.rub = round2(who.rub + free);
+    all.rub = round2((all.rub || 0) + free);
     acc.freeRub = round2((acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + free);
   }
   acc.credits += credits;
-  // Подписка — пока App Store её продлевает (до конца этой транзакции); настоящую действующую подписку не заменяет,
-  // более позднюю тестовую — тоже (продления приходят не по порядку).
-  let planSet = false;
-  if (p.plan) {
+  // Подписка — пока App Store её продлевает (до конца этой транзакции); настоящую действующую подписку не заменяет.
+  // Новая тестовая покупка (переход на другой тариф) заменяет тестовую подписку сразу; продление — только более
+  // позднее (продления приходят не по порядку).
+  if (p.plan && what !== 'limit') {
     const end = until ? Date.parse(until) : now + p.days * 86_400_000;
     const current = acc.plan && Date.parse(acc.plan.until) > now ? acc.plan : null;
-    if (!current || (current.sandbox && end >= Date.parse(current.until))) {
+    if (!current || (current.sandbox && (what !== 'renewal' || end >= Date.parse(current.until)))) {
       acc.plan = { id: p.plan, product: p.id, until: new Date(end).toISOString(), source, ref, sandbox: true, trial: what === 'trial' || undefined };
-      planSet = true;
     }
   }
-  const nothing = what === 'limit' && !planSet;
-  s.refs[ref] = { installId, product: p.id, source, at, credits, net: 0, sandbox: true, ...(free > 0 ? { free } : {}),
+  s.refs[ref] = { installId, product: p.id, source, at, credits, net: 0, sandbox: true, ...(free > 0 ? { free, day, ...(appleAccount ? { appleAccount } : {}) } : {}),
     ...(what !== 'purchase' ? { [what]: true } : {}) };
-  // В «Историю кредитов» и отчёт — покупка и пробный период; продления и сверх потолка — отдельные типы.
+  // В «Историю кредитов» и отчёт — покупка и пробный период; продления и сверх лимита — отдельные типы.
   const type = what === 'purchase' || what === 'trial' ? 'sandbox' : `sandbox-${what}`;
-  log({ installId, type, product: p.id, source, ref, credits, net: 0, ...(what === 'trial' ? { trial: true } : {}), ...(free > 0 ? { free } : {}), balance: acc.credits });
+  log({ installId, type, product: p.id, source, ref, credits, net: 0, ...(what === 'trial' ? { trial: true } : {}), ...(what === 'limit' ? { reason: hidden ? 'hidden' : 'cap' } : {}),
+    ...(free > 0 ? { free } : {}), balance: acc.credits });
   saveNow();
-  return { duplicate: false, ...(nothing ? { limited: true } : {}), account: acc };
+  return { duplicate: false, ...(what === 'limit' ? { limited: true } : {}), account: acc };
+}
+
+/** Тестовую покупку отменили в тот же день (переход на тариф выше, возврат): её запас возвращается в лимиты суток. */
+function releaseSandbox(s, acc, entry, rub) {
+  if (!(rub > 0) || !entry.day) return;
+  const box = acc.sandbox;
+  if (box?.day === entry.day) box.rub = round2(Math.max(0, (box.rub || 0) - rub));
+  const all = s.sandbox;
+  if (all?.day === entry.day) {
+    all.rub = round2(Math.max(0, (all.rub || 0) - rub));
+    const who = entry.appleAccount ? all.accounts?.[entry.appleAccount] : null;
+    if (who) who.rub = round2(Math.max(0, who.rub - rub));
+  }
+}
+
+// Бюджеты идущих вызовов аккаунтов с тестовыми покупками (в памяти): пока расход вызова не записан, защита от
+// перерасхода видит его потолок — параллельные вызовы и долгие сметы не проходят мимо лимита. Снимается, когда вызов
+// закончен (settle, refund, release), иначе — по истечении времени операции.
+const holds = new Map();
+function heldRub(installId, now = Date.now()) {
+  const mine = holds.get(installId);
+  if (!mine) return 0;
+  let sum = 0;
+  for (const [op, h] of mine) { if (h.until <= now) mine.delete(op); else sum += h.rub; }
+  if (!mine.size) holds.delete(installId);
+  return sum;
+}
+const SMETA_WIDEN = () => Math.max(1, Number(process.env.SMETA_WIDEN_MAX) || 1.5);
+/**
+ * Платный вызов аккаунта с тестовыми покупками App Store: зарезервировать его бюджет (у сметы — с расширением) или 402,
+ * если с ним расход превысит лимит. Настоящих покупателей не касается. Вызывать сразу после chargeCall (при 402 —
+ * вернуть списанное).
+ */
+export function hold(installId, kind, paid) {
+  if (!enabled() || !paid?.op || paid.free || !(paid.credits > 0 || paid.pack)) return;
+  const acc = load().accounts[installId];
+  if (!acc?.sandbox) return;
+  const rub = (Number(paid.budgetUsd) || 0) * RUB_PER_USD_COST * (kind === 'smeta' ? SMETA_WIDEN() : 1);
+  if (used(acc) + heldRub(installId) + rub > allowance(acc)) throw new ApiError(402, limitText(acc));
+  if (!holds.has(installId)) holds.set(installId, new Map());
+  holds.get(installId).set(paid.op, { rub, ref: paid.ref, until: Date.now() + runningMs(kind) });
+}
+/** Вызов закончен — снять резерв его бюджета (по номеру операции или ссылке на результат). */
+export function release(installId, { op, ref } = {}) {
+  const mine = holds.get(installId);
+  if (!mine || (!op && !ref)) return;
+  for (const [key, h] of mine) if ((op && key === op) || (ref && h.ref === ref)) mine.delete(key);
+  if (!mine.size) holds.delete(installId);
 }
 
 /**
@@ -871,15 +955,22 @@ export function revoke(ref, source, { fraction = 1, refundId } = {}) {
     taken = Math.round((entry.credits ?? p.credits) * share);
     acc.credits -= taken;
     acc.netRub = round2((acc.netRub || 0) - (entry.net || 0) * share);
-    // Тестовая покупка: вместе с кредитами — и запас на расход ИИ, который она дала.
-    if (entry.free) acc.freeRub = round2((acc.freeRub || 0) - entry.free * share);
+    // Тестовая покупка: вместе с кредитами — и запас на расход ИИ, который она дала (в тот же день он возвращается в
+    // лимиты суток: переход на тариф выше получит запас заново).
+    if (entry.free) {
+      const back = round2(entry.free * share);
+      acc.freeRub = round2((acc.freeRub || 0) - back);
+      releaseSandbox(s, acc, entry, back);
+    }
     // Единицы пакета — только у покупки, которая их дала (тестовая сверх потолка, продление и пробный период — без них).
     if (p.grants && acc.packs && !(entry.limit || entry.renewal || entry.trial)) for (const [kind, count] of Object.entries(p.grants)) acc.packs[kind] = Math.max(0, (acc.packs[kind] || 0) - Math.round(count * share));
     // Тестовая покупка заканчивает только тестовую подписку — настоящую человека не трогает.
     if (whole && p.plan && acc.plan?.product === p.id && (!acc.plan.ref || acc.plan.ref === ref) && (!entry.sandbox || acc.plan.sandbox)) { acc.plan.until = new Date().toISOString(); acc.plan.monthly = undefined; }
     // Деньги за тариф вернули (целиком или частично) — автоплатёж выключается: иначе продление спишет снова на следующий день.
     if (p.plan && acc.autopay?.on && !entry.sandbox) { acc.autopay.on = false; acc.autopay.offReason = 'refund'; }
-    log({ installId: entry.installId, type: whole && before === 0 ? 'revoke' : 'prorate', ref, source, credits: -taken, balance: acc.credits, ...(refundId ? { refundId } : {}), ...(entry.sandbox ? { sandbox: true } : {}) });
+    // Тестовая покупка, которая ничего не давала (продление, сверх лимита): в «Историю кредитов» не пишем «Возврат» с +0.
+    const type = entry.sandbox && !taken ? 'sandbox-revoke' : whole && before === 0 ? 'revoke' : 'prorate';
+    log({ installId: entry.installId, type, ref, source, credits: -taken, balance: acc.credits, ...(refundId ? { refundId } : {}), ...(entry.sandbox ? { sandbox: true } : {}) });
   }
   saveNow();
   return { status: 'revoked', credits: taken };
