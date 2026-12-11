@@ -92,6 +92,8 @@ struct ProStudioView: View {
     @ObservedObject private var billing = BillingCenter.shared
     @AppStorage("coach.proStudio") private var coachSeen = false
     @AppStorage("coach.studio2") private var coach2Seen = false
+    /// Подсказка первого входа вот‑вот появится — подсказка о щипке ждёт её конца (иначе обе разом и показ сгорает).
+    @State private var coachPending = false
     @State private var renderAsk = false
     @State private var savedShown = false
     @State private var savedTick = 0
@@ -262,7 +264,6 @@ struct ProStudioView: View {
         .background { keyboardShortcuts }
         .background { chromeEvents }
         .statusBarHidden(false)
-        .modifier(StudioIntroGate(active: configure == nil && !isDemo))
         .onAppear(perform: appear)
         .onDisappear(perform: disappear)
         .onReceive(AssistantBus.shared.studio) { handle($0) }
@@ -359,9 +360,11 @@ extension ProStudioView {
         StudioPrefs.shared.apply(to: studio)
         // Второе касание пола той же комнаты в 3D — то же меню комнаты у пальца, что на плане.
         studio.onRoomMenu = { room, point in openRoomMenu(room, at: point) }
-        if firstVisit {
+        // Открыли сразу на панели (голосом, из другого экрана) — подсказку первого входа не прячем под лист: она будет в следующий раз.
+        if firstVisit && startPanel == nil {
             coach2Seen = true
             coachSeen = true
+            coachPending = true
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 700_000_000)
                 // Подсказки — когда 3D уже нарисовано, а не поверх заставки «Строим 3D…» (не дольше 15 с ожидания).
@@ -371,6 +374,7 @@ extension ProStudioView {
                     waited += 1
                 }
                 withAnimation(.easeInOut(duration: 0.25)) { studio.coachStep = 0 }
+                coachPending = false
             }
         }
         if let startPanel {
@@ -957,6 +961,7 @@ extension ProStudioView {
         if ScreenshotRoute.current != nil { return false }
         #endif
         return configure == nil && studio.mode == .inside && !studio.rooms.isEmpty
+            && !firstVisit && !coachPending && studio.coachStep == nil
     }
 
     private var brushCapsule: some View {
@@ -2524,12 +2529,21 @@ extension ProStudioView {
             if renderBusy { reply("Рисуем фотореалистичный рендер этого вида…".tr); return }
             // Голосом цену на кнопке не видели: бесплатно — сразу, иначе вопрос с ценой (кадр — в выбранной пропорции).
             // Цена ещё грузится — не спрашиваем «цена…», а просим повторить, когда баланс придёт.
-            if StudioRenderPricing.hd().isLoading {
+            let hdPrice = StudioRenderPricing.hd()
+            if hdPrice.isLoading {
                 Task { await BillingCenter.shared.refresh() }
                 reply("Баланс загружается…".tr, ok: false)
                 return
             }
-            if StudioRenderPricing.hd() == .free {
+            // «Да» с этой же ценой уже сказали в панели помощника (не раньше 10 с) — без второго вопроса на экране.
+            let agreedCredits: Int? = {
+                switch hdPrice {
+                case .pack: return 0
+                case .credits(let n): return n
+                default: return nil
+                }
+            }()
+            if hdPrice == .free || AssistantBus.shared.takeConfirmed(.render, credits: agreedCredits) {
                 inThreeD { startHD() }
                 reply("Рисую фотореализм…".tr)
             } else {
@@ -3760,19 +3774,6 @@ private struct StudioItemsSeen: Equatable {
 
     init(_ rooms: [StudioRoom]) {
         for room in rooms { names[room.id] = room.furniture.map(\.name) }
-    }
-}
-
-/// Первое знакомство со студией («что это и как устроено»). В демо и на снимках экрана не показывается.
-private struct StudioIntroGate: ViewModifier {
-    let active: Bool
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if active {
-            content.featureIntro(.proStudio)
-        } else {
-            content
-        }
     }
 }
 

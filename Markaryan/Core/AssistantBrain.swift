@@ -37,15 +37,12 @@ enum AssistantValue: Codable, Hashable, Sendable {
         }
     }
 
-    /// Число: из числа или из строки («2,5», «2.5 м»).
+    /// Число: из числа или из строки («2,5», «2.5 м», «20,000», «1 500 000»).
     var number: Double? {
         switch self {
         case .number(let n): return n.isFinite ? n : nil
         case .bool: return nil
-        case .string(let s):
-            let cleaned = s.replacingOccurrences(of: ",", with: ".")
-                .filter { $0.isNumber || $0 == "." || $0 == "-" }
-            return Double(cleaned)
+        case .string(let s): return AssistantNumber.parse(s)
         }
     }
 
@@ -128,16 +125,28 @@ struct AssistantReply: Codable, Hashable, Sendable {
     var expectReply: Bool
     /// Интонация: neutral, good, sorry, excited.
     var emotion: String
+    /// false — фраза была не к помощнику (люди говорят между собой, телевизор): он молчит и слушает дальше.
+    var addressed: Bool
+    /// Что из `AssistantSpeech.capabilities` сервер понял (пусто — старый сервер: второго круга не будет).
+    var capabilities: [String]
 
     init(say: String, actions: [AssistantAction] = [], remember: [String] = [], forget: [String] = [],
-         expectReply: Bool = false, emotion: String = "neutral") {
+         expectReply: Bool = false, emotion: String = "neutral", addressed: Bool = true, capabilities: [String] = []) {
         self.say = say
         self.actions = actions
         self.remember = remember
         self.forget = forget
         self.expectReply = expectReply
         self.emotion = emotion
+        self.addressed = addressed
+        self.capabilities = capabilities
     }
+
+    /// Сервер умеет второй круг: итоги действий он примет как итоги, а не как новую просьбу.
+    var reportsResults: Bool { capabilities.contains("results") }
+
+    /// Ответ стоит выполнять: фраза к помощнику и в ответе есть что сказать или сделать.
+    var isMeaningful: Bool { addressed && (!say.isEmpty || !actions.isEmpty || !remember.isEmpty || !forget.isEmpty) }
 
     static let emotions: Set<String> = ["neutral", "good", "sorry", "excited"]
 
@@ -160,6 +169,270 @@ struct AssistantReply: Codable, Hashable, Sendable {
         expectReply = expect?.bool ?? false
         let mood = (AssistantAnyKey.string(c, ["emotion", "mood"]) ?? "neutral").lowercased()
         emotion = Self.emotions.contains(mood) ? mood : "neutral"
+        // Нет поля (старый сервер) — фраза к помощнику.
+        addressed = (try? c.decode(AssistantValue.self, forKey: AssistantAnyKey("addressed")))?.bool ?? true
+        capabilities = AssistantAnyKey.strings(c, "capabilities").filter { AssistantSpeech.capabilities.contains($0) }
+    }
+}
+
+/// Что вышло с действием — для второго круга: помощник докладывает итог своими словами.
+struct AssistantResult: Codable, Hashable, Sendable {
+    var name: String
+    var ok: Bool
+    /// Что получилось или почему нет: «В спальне: кровать, шкаф, комод», «Не нашла ковёр».
+    var text: String
+
+    init(name: String, ok: Bool, text: String) {
+        self.name = name
+        self.ok = ok
+        self.text = text
+    }
+}
+
+// MARK: - Речь, которую не нужно отправлять
+
+enum AssistantSpeech {
+    /// Что новое приложение умеет — сервер включает распознавание посторонней речи, второй круг и сводку проектов.
+    static let capabilities = ["ignore", "results", "app"]
+
+    /// Междометия и «да/нет», когда помощник ничего не спрашивал, обрывок в одну букву — не к помощнику:
+    /// на сервер не уходит (и не тратит кредиты), помощник слушает дальше.
+    static func isNoise(_ text: String, expectingReply: Bool) -> Bool {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        let words = lower.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        guard !words.isEmpty else { return true }
+        // Китайский: один иероглиф бывает целой просьбой («停») — по длине не судим.
+        let cjk = lower.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
+        if !cjk, words.joined().count < 2 { return true }
+        if expectingReply { return false }
+        return words.count <= 2 && words.allSatisfy { interjections.contains($0) }
+    }
+
+    /// «Даю согласие», «ладно, согласен», «разрешаю», «I agree», «acepto», «我同意»: после отказа в согласии на обработку
+    /// нейросетью человек передумал — помощник покажет окно согласия («Разрешить» нажимает сам человек). С отрицанием
+    /// («не согласен», «не разрешаю», «I don't agree», «我不同意») и «согласуй смету» — нет.
+    static func asksForConsent(_ text: String) -> Bool {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        if ["不", "别", "没"].contains(where: lower.contains) { return false }
+        if lower.contains("同意") || lower.contains("允许") { return true }
+        let words = lower.split { !$0.isLetter }.map(String.init)
+        guard !words.isEmpty, words.count <= 8 else { return false }
+        let negations: Set<String> = ["не", "нет", "ни", "без", "no", "not", "dont", "don", "never", "nunca", "sin"]
+        if words.contains(where: negations.contains) { return false }
+        let consent: Set<String> = [
+            "согласие", "согласия", "согласен", "согласна", "согласны", "соглашаюсь", "согласиться", "согласимся",
+            "разрешаю", "разрешить", "разреши", "разрешите", "разрешаем",
+            "consent", "agree", "agreed", "allow", "accept",
+            "consiento", "consentimiento", "acepto", "permito", "autorizo",
+        ]
+        return words.contains(where: consent.contains)
+    }
+
+    /// «Отмени», «верни как было», «undo» — вся фраза про отмену последнего действия (а не «отмени встречу в пятницу»).
+    static func isUndo(_ text: String) -> Bool {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        let compact = lower.filter { !$0.isWhitespace && !$0.isPunctuation }
+        if ["撤销", "撤回", "撤销上一步", "恢复原样", "还原"].contains(compact) { return true }
+        let words = lower.split { !$0.isLetter }.map(String.init)
+        guard !words.isEmpty, words.count <= 5 else { return false }
+        let strong: Set<String> = ["отмени", "отменить", "отмените", "верни", "вернуть", "верните", "undo", "revert", "deshaz", "deshacer"]
+        let soft: Set<String> = ["как", "было", "последнее", "последнюю", "последний", "это", "все", "назад", "пожалуйста", "ну", "давай",
+                                 "трату", "запись", "задачу", "бюджет", "действие", "that", "it", "last", "please", "the", "change", "lo", "eso",
+                                 "ultimo", "último", "por", "favor", "cambio"]
+        return words.contains(where: strong.contains) && words.allSatisfy { strong.contains($0) || soft.contains($0) }
+    }
+
+    private static let interjections: Set<String> = [
+        "а", "о", "э", "эм", "эээ", "ммм", "мм", "м", "угу", "ага", "ну", "ой", "ах", "ох", "эх", "хм", "да", "нет", "так", "вот",
+        "uh", "um", "uhm", "hmm", "mm", "oh", "ah", "yeah", "yes", "no", "ok", "okay", "eh", "mhm",
+        "si", "sí", "pues", "bueno", "vale", "嗯", "啊", "哦", "呃", "对", "是",
+    ]
+}
+
+// MARK: - «Да» или «нет» на вопрос «делаем?»
+
+/// Ответ на подтверждение (трата, бюджет, удаление, платное) — разбирается на телефоне, без сервера и кредитов.
+/// «Да, давай», «да, удали стену» — да; «нет», «не надо», «да нет», «не удаляй стену», «стоп» — нет; уточнение или новая
+/// просьба («да, только пять тысяч», «нет, убери стол», «да, и ещё задачу») — ни то ни другое: подтверждение снимается,
+/// фраза уходит помощнику как обычно. Ошибка в сторону «нет» или «другое» безопасна — ничего не делается без «да».
+enum AssistantConfirm {
+    enum Answer: Equatable { case yes, no, other }
+
+    /// strict — вопрос о платном (рендер, кино‑прогулка): «да» засчитывается только чистое («да», «да, делаем», «конечно»),
+    /// без правила «да + та же просьба своими словами».
+    static func answer(_ text: String, strict: Bool = false) -> Answer {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        // Китайский пишется без пробелов: «好的», «不要» — целиком.
+        let compact = lower.filter { !$0.isWhitespace && !$0.isPunctuation && !$0.isSymbol }
+        if chineseNo.contains(compact) { return .no }
+        if chineseYes.contains(compact) { return .yes }
+        let words = lower.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        guard !words.isEmpty, words.count <= 6 else { return .other }
+        let phrase = words.joined(separator: " ")
+        // «Не надо», «не удаляй стену», «не» — отказ, о чём бы ни шла речь дальше.
+        if words == ["не"] || noPhrases.contains(where: { phrase == $0 || phrase.hasPrefix($0 + " ") }) { return .no }
+        if words.contains(where: noWords.contains) || noPhrases.contains(where: { contains(phrase, $0) }) {
+            // Чистое «нет» («да нет, не надо», «я передумал») — отказ; «нет, убери стол» — новая просьба.
+            let negation = Set(noPhrases.filter { contains(phrase, $0) }.flatMap { $0.split(separator: " ").map(String.init) })
+            let rest = words.filter { !noWords.contains($0) && !negation.contains($0) && !yesWords.contains($0) && !fillers.contains($0) }
+            return rest.isEmpty ? .no : .other
+        }
+        // «Давай отменим», «хорошо, без рендера», «давай потом», «я подумаю», “okay, skip it” — отказ, хоть и начинается
+        // с согласия; «давай отменим и поставь диван» — новая просьба.
+        let agreeing = yesPhrases.contains { contains(phrase, $0) }
+        let declines = { (w: String) in declineStems.contains { w.hasPrefix($0) } || !agreeing && declineWords.contains(w) }
+        if words.contains(where: declines) {
+            let rest = words.filter { !declines($0) && !yesWords.contains($0) && !fillers.contains($0) && !softWords.contains($0) && !declineObjects.contains($0) }
+            return rest.isEmpty ? .no : .other
+        }
+        // «Да», «да, давай», «конечно, записывай», «sí, de acuerdo» — только согласие и вежливые слова.
+        let agreed = words.contains(where: yesWords.contains) || agreeing
+        // «Sure, go ahead», «да, без проблем» — фраза согласия целиком тоже не «остаток».
+        let unphrased = yesPhrases.reduce(" \(phrase) ") { $0.replacingOccurrences(of: " \($1) ", with: " ") }
+        let rest = unphrased.split(separator: " ").map(String.init).filter { !yesWords.contains($0) && !fillers.contains($0) }
+        if agreed, rest.isEmpty { return .yes }
+        guard !strict else { return .other }
+        // «Да, удали стену» — согласие и та же просьба своими словами. Числа, «только», «но», «и ещё», «на кухне» —
+        // уточнение или новая просьба, «можно дешевле?» — вопрос: пусть разберётся помощник.
+        if let lead = words.first(where: { !fillers.contains($0) }), yesWords.contains(lead),
+           !rest.contains(where: { w in w.contains(where: \.isNumber) || numberWords.contains(w) || hedges.contains(w) || doubtStems.contains { w.hasPrefix($0) } }) {
+            return .yes
+        }
+        return .other
+    }
+
+    /// Целое слово или фраза из слов: «не надо» в «нет не надо» — да, «нет» в «нетрудно» — нет.
+    private static func contains(_ phrase: String, _ part: String) -> Bool {
+        " \(phrase) ".contains(" \(part) ")
+    }
+
+    private static let yesWords: Set<String> = [
+        "да", "ага", "угу", "давай", "давайте", "конечно", "подтверждаю", "верно", "точно", "согласен", "согласна", "делай",
+        "делайте", "делаем", "запускай", "запускайте", "записывай", "записывайте", "удаляй", "удаляйте", "ок", "окей", "хорошо",
+        "можно", "поехали", "правильно", "именно", "го", "заказывай", "снимай", "снимайте", "снимаем", "рисуй", "рисуйте", "рисуем",
+        "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "confirm", "confirmed", "correct", "right", "go", "proceed",
+        "si", "sí", "vale", "claro", "adelante", "hazlo", "correcto", "confirmo", "dale",
+    ]
+    private static let yesPhrases = ["do it", "go ahead", "of course", "de acuerdo", "por supuesto", "так и есть", "все верно",
+                                     "без проблем", "без вопросов", "no problem", "sin problema"]
+    /// Отказ после «да»: «отменим», «передумал», «потом», «позже», «подумаю», «откажусь», “skip”, “later”.
+    private static let declineStems = ["отмен", "передума", "подума", "потом", "позже", "попозже", "отказ", "откажу", "skip", "later",
+                                       "cancel", "luego", "despues", "después"]
+    /// «Без рендера», “without it”, «sin eso» — отказ (но «без проблем» — согласие).
+    private static let declineWords: Set<String> = ["без", "without", "sin"]
+    /// От чего отказываются: «без рендера», «давай без него», “skip it”.
+    private static let declineObjects: Set<String> = ["рендер", "рендера", "него", "нее", "этого", "съемки", "съемок", "кино", "прогулки",
+                                                      "кинопрогулки", "видео", "видеоролика", "ролика", "render", "eso", "esto"]
+    /// Смягчение отказа: «может, потом», «лучше позже», “maybe later”.
+    private static let softWords: Set<String> = ["может", "быть", "наверное", "пока", "лучше", "тогда", "maybe", "perhaps", "then",
+                                                 "quizas", "quizás", "mejor", "tal", "vez"]
+    /// Сомнение или вопрос о цене после «да»: «можно дешевле?», «а почему так дорого» — не согласие.
+    private static let doubtStems = ["дешев", "дорог", "сколько", "почему", "зачем", "cheap", "expensive", "why", "how", "cuanto",
+                                     "cuánto", "caro", "barat"]
+    /// Вежливые и пустые слова: в «ну да, пожалуйста» и «нет, спасибо» смысла не меняют.
+    private static let fillers: Set<String> = [
+        "ну", "так", "вот", "же", "уж", "пожалуйста", "спасибо", "я", "это", "все", "последнее",
+        "please", "do", "it", "thanks", "thank", "you", "i", "that", "this", "por", "favor", "gracias", "eso",
+    ]
+    private static let noWords: Set<String> = [
+        "нет", "неа", "отмена", "отмени", "отменить", "стоп", "стой", "погоди", "подожди", "передумал", "передумала", "отбой",
+        "no", "nope", "nah", "cancel", "stop", "wait",
+        "cancela", "cancelar", "espera",
+    ]
+    private static let noPhrases = [
+        "не надо", "не нужно", "не делай", "не записывай", "не удаляй", "не убирай", "не запускай", "не стоит", "не сейчас", "не хочу",
+        "don t", "do not", "not now", "never mind", "no lo hagas", "ahora no",
+    ]
+    /// После «да» — уточнение или новая просьба, а не повтор той же.
+    private static let hedges: Set<String> = [
+        "но", "только", "а", "и", "еще", "лучше", "на", "в", "во", "к", "для", "по", "за", "вместо", "не",
+        "but", "only", "and", "also", "instead", "for", "to", "in", "at", "on", "not",
+        "pero", "solo", "sólo", "y", "también", "para", "en", "a", "con",
+    ]
+    private static let numberWords: Set<String> = [
+        "ноль", "один", "одну", "одна", "два", "две", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять",
+        "сто", "двести", "тысяча", "тысячи", "тысяч", "миллион", "миллиона", "миллионов", "полтора", "половину",
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "hundred", "thousand", "million",
+        "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "cien", "mil",
+    ]
+    private static let chineseYes: Set<String> = ["是", "是的", "好", "好的", "对", "对的", "确认", "可以", "行", "嗯好", "好吧", "没问题"]
+    private static let chineseNo: Set<String> = ["不", "不要", "不用", "取消", "算了", "别", "不是", "不行", "等等", "停"]
+}
+
+// MARK: - Нет согласия на обработку нейросетью
+
+/// Человек не дал согласия на обработку нейросетью («Не сейчас» в окне согласия, `AIConsentDeclined`): запрос не ушёл,
+/// кредиты целы. Это не сбой и не «нет связи».
+enum AIConsentRefusal {
+    /// Отказ пришёл быстрее — окна не было: спросить было негде (приложение не на экране) или отказ ещё «свежий»
+    /// (`AIConsent.quietAfterDecline`). Нажать «Не сейчас» так быстро человек не успеет: окно только выезжает.
+    static let unseenWithin: TimeInterval = 0.6
+}
+
+// MARK: - Что делать только после «да»
+
+/// Действие, которое трудно вернуть или которое тратит деньги: удаление, стены, бюджет, траты, платное. Такое помощник
+/// делает только после явного «да» (`AssistantConfirm`), остальное — сразу. Вопрос с подробностями (сумма, статья,
+/// номер стены, цена) составляет приложение.
+enum AssistantRisk: Equatable, Sendable {
+    case budget(Double)
+    case spend(Double, item: String?)
+    /// Предмет по названию; nil — выбранный.
+    case removeItem(String?)
+    /// Стена по номеру; nil — последняя перегородка или выбранная.
+    case removeWall(Int?)
+    case wallLength(number: Int, meters: Double)
+    /// kind: door, window, arch, opening; nil — любой проём.
+    case removeOpening(kind: String?, wall: Int?)
+    case shopRemove(String)
+    case shopClearDone
+    case payStage(String, amount: Double?)
+    case unpayStage(String)
+    case resetCalculator
+    case render
+    case cineTour
+
+    /// Платное: вопрос называет цену; без загруженного баланса не запускается.
+    var isPaid: Bool { self == .render || self == .cineTour }
+
+    /// Нужен ли вопрос перед действием сервера (инструмент экрана, общий или студии).
+    static func of(_ action: AssistantAction, context: AssistantContext) -> AssistantRisk? {
+        let a = AssistantActionMapper.Args(action)
+        switch AssistantActionMapper.normalized(action.name) {
+        case "furniture.remove", "plan.removeobject": return .removeItem(a.string("name"))
+        case "plan.removewall": return .removeWall(a.int("number", "wall"))
+        case "plan.setwalllength":
+            guard let number = a.int("number", "wall"), let meters = a.number("meters", "length") else { return nil }
+            return .wallLength(number: number, meters: meters)
+        case "plan.removeopening": return .removeOpening(kind: a.string("kind"), wall: a.int("wall"))
+        case "shop.remove": return .shopRemove(a.string("name") ?? "")
+        case "shop.cleardone": return .shopClearDone
+        case "obj.paystage": return .payStage(a.string("stage") ?? "", amount: a.number("amount"))
+        case "obj.unpaystage": return .unpayStage(a.string("stage") ?? "")
+        case "calc.reset": return .resetCalculator
+        default: break
+        }
+        return AssistantActionMapper.command(action, context: context).flatMap(of)
+    }
+
+    /// Нужен ли вопрос перед командой (ответ сервера или разбор фразы на телефоне).
+    static func of(_ command: AssistantCommand) -> AssistantRisk? {
+        switch command {
+        case .budget(let value): return .budget(value)
+        case .spend(let value, let item): return .spend(value, item: item)
+        case .studio(let studio):
+            switch studio {
+            case .deleteSelected: return .removeItem(nil)
+            case .removeItem(let name, _): return .removeItem(name)
+            case .removeWall(_, let number): return .removeWall(number)
+            case .setWallLength(_, let number, let meters): return .wallLength(number: number, meters: meters)
+            case .removeOpening(let kind, _, let wall): return .removeOpening(kind: kind, wall: wall)
+            case .render: return .render
+            case .cineTour: return .cineTour
+            default: return nil
+            }
+        default: return nil
+        }
     }
 }
 
@@ -248,7 +521,16 @@ struct AssistantTurn: Codable, Hashable, Sendable {
 
 /// Что помощник может сделать в приложении — описания по‑русски, аргументы «тип — описание»
 /// (тип: string, number, int, bool; «?» — необязательный). Сервер приводит значения к объявленному типу.
+/// Инструменты, которые не меняют, а узнают, начинают описание со слов «Узнать» или «Назвать»: после них помощник
+/// получает результат вторым кругом и отвечает своими словами.
 enum AssistantToolCatalog {
+    /// Инструмент «узнать» (описание начинается с «Узнать» / «Назвать»).
+    static func isQuery(_ name: String, in tools: [AssistantTool]) -> Bool {
+        guard let tool = tools.first(where: { $0.name == name }) else { return false }
+        let head = tool.description.lowercased()
+        return head.hasPrefix("узнать") || head.hasPrefix("назвать")
+    }
+
     static let tabs = "string — home (главная), estimate (смета), design (дизайн), project (объект), profile (профиль)"
     static let room = "string? — комната: часть названия («спальня», «гостиная»); нет — текущая"
     static let itemName = "string — предмет, как его назвал человек: «ковёр», «диван», «большой шкаф»"
@@ -312,7 +594,7 @@ enum AssistantToolCatalog {
         AssistantTool("studio.measure", "Включить рулетку"),
         AssistantTool("studio.render", "Сделать фотореалистичный рендер текущего вида"),
         AssistantTool("studio.walk", "Начать прогулку по проекту"),
-        AssistantTool("studio.cineTour", "Снять кино‑тур по проекту"),
+        AssistantTool("studio.cineTour", "Снять видеоролик прогулки по проекту"),
         AssistantTool("studio.removeItem", "Убрать предмет по названию", args: ["name": itemName, "room": room]),
         AssistantTool("studio.selectItem", "Выбрать предмет по названию", args: ["name": itemName, "room": room]),
         AssistantTool("studio.moveItem", "Сдвинуть предмет: в сторону, на расстояние или к чему‑то",
@@ -356,6 +638,64 @@ enum AssistantToolCatalog {
         AssistantTool("studio.searchCatalog", "Найти мебель в каталоге студии", args: ["query": "string — что искать: «диван», «торшер»"]),
         AssistantTool("studio.aspect", "Формат кадра для снимка", args: ["aspect": "string — 4:3, 16:9, 9:16"]),
     ]
+}
+
+// MARK: - «Что делал ИИ»: какие действия помощника попадают в журнал
+
+/// Журнал на устройстве (AIActionLog, «История кредитов» → «ИИ») — о том, что помощник поменял за человека: бюджет,
+/// траты, задачи, записи, правки в студии, плане, мебели, списке покупок, объекте и смете. Переходы, вид (камера, свет,
+/// этаж), вопросы не записываются, платное (рендер, видеоролик) — тоже: у него своя строка в истории кредитов.
+enum AssistantJournal {
+    /// Экраны, где каждое действие помощника — правка данных.
+    static let editingScreens: Set<String> = ["furniture", "plan", "shop", "obj", "estimate"]
+
+    /// Действие экрана (`AssistantScreens`) — в журнал? Вопросы («Узнать…», «Назвать…») — нет.
+    static func recordsScreenAction(_ name: String, tools: [AssistantTool]) -> Bool {
+        guard !AssistantToolCatalog.isQuery(name, in: tools) else { return false }
+        let key = AssistantActionMapper.normalized(name)
+        if key == "calc.save" { return true }
+        guard let dot = key.firstIndex(of: ".") else { return false }
+        return editingScreens.contains(String(key[..<dot]))
+    }
+
+    /// Имя для журнала, если команда меняет данные человека; nil — переход, вид, вопрос или платное.
+    static func tool(for command: AssistantCommand) -> String? {
+        switch command {
+        case .budget: return "global.budget"
+        case .spend: return "global.spend"
+        case .task: return "global.task"
+        case .note: return "global.note"
+        case .objectKind: return "global.objectKind"
+        case .studio(let studio): return tool(for: studio)
+        default: return nil
+        }
+    }
+
+    static func tool(for command: StudioCommand) -> String? {
+        switch command {
+        case .add: return "studio.add"
+        case .deleteSelected: return "studio.deleteSelected"
+        case .duplicateSelected: return "studio.duplicateSelected"
+        case .rotateSelected: return "studio.rotateSelected"
+        case .finish: return "studio.finish"
+        case .undo: return "studio.undo"
+        case .redo: return "studio.redo"
+        case .removeItem: return "studio.removeItem"
+        case .moveItem: return "studio.moveItem"
+        case .rotateItem: return "studio.rotateItem"
+        case .resizeItem: return "studio.resizeItem"
+        case .recolorItem: return "studio.recolorItem"
+        case .replaceItem: return "studio.replaceItem"
+        case .addWall: return "studio.addWall"
+        case .removeWall: return "studio.removeWall"
+        case .setWallLength: return "studio.setWallLength"
+        case .setCeilingHeight: return "studio.setCeilingHeight"
+        case .addOpening: return "studio.addOpening"
+        case .removeOpening: return "studio.removeOpening"
+        // Вид, прогулка, вопросы — не правка; рендер и видеоролик — в истории кредитов.
+        default: return nil
+        }
+    }
 }
 
 // MARK: - Действие сервера → команда приложения
@@ -829,6 +1169,16 @@ enum AssistantLimits {
     static let toolCharacters = 14000
     static let details = 4000
     static let say = 700
+    /// Сводка проектов человека (объект, бюджет, задачи, планы) — до 3000 знаков.
+    static let app = 3000
+    /// Второй круг: не больше 8 итогов действий по 600 знаков; что уже сказано — до 700.
+    static let results = 8
+    static let resultText = 600
+
+    /// Итоги действий для второго круга в пределах договора.
+    static func results(_ list: [AssistantResult]) -> [AssistantResult] {
+        Array(list.prefix(results)).map { AssistantResult(name: clip($0.name, 64), ok: $0.ok, text: clip($0.text, resultText)) }
+    }
 
     static func clip(_ text: String, _ limit: Int) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1067,9 +1417,10 @@ enum SpeechChunker {
     static let firstLimit = 90
     static let limit = 220
 
-    static func sentences(_ text: String) -> [String] {
+    /// language — язык приложения ("ru", "en", "es", "zh"); nil — угадать по буквам строки.
+    static func sentences(_ text: String, language: String? = nil) -> [String] {
         var pieces: [String] = []
-        for line in cleanLines(text).components(separatedBy: "\n") {
+        for line in cleanLines(text, language: language).components(separatedBy: "\n") {
             for sentence in split(line) {
                 if sentence.count <= limit { pieces.append(sentence) } else { pieces += hardSplit(sentence, limit: limit) }
             }
@@ -1097,8 +1448,8 @@ enum SpeechChunker {
     }
 
     /// Текст для голоса одной строкой.
-    static func clean(_ text: String) -> String {
-        cleanLines(text).components(separatedBy: "\n").joined(separator: " ")
+    static func clean(_ text: String, language: String? = nil) -> String {
+        cleanLines(text, language: language).components(separatedBy: "\n").joined(separator: " ")
             .replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
     }
 
@@ -1117,7 +1468,7 @@ enum SpeechChunker {
     }
 
     /// Очистка с сохранением строк: строки списков и заголовков заканчиваются точкой.
-    static func cleanLines(_ input: String) -> String {
+    static func cleanLines(_ input: String, language: String? = nil) -> String {
         var text = input.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         text = re(text, "⟦[^⟧]*⟧", " ")
         text = text.replacingOccurrences(of: "⟦", with: " ").replacingOccurrences(of: "⟧", with: " ")
@@ -1137,7 +1488,7 @@ enum SpeechChunker {
             line = line.replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "|", with: " ")
             line = re(line, "(^|[^\\p{L}\\p{N}])_([^_]+)_(?=$|[^\\p{L}\\p{N}])", "$1$2")
             line = String(String.UnicodeScalarView(line.unicodeScalars.filter { !isEmoji($0) }))
-            line = symbols(line)
+            line = symbols(line, language: language)
             line = re(line, "\\s+", " ").trimmingCharacters(in: .whitespaces)
             line = re(line, "\\s+([.,!?;:…])", "$1")
             line = line.replacingOccurrences(of: "...", with: "…")
@@ -1150,20 +1501,128 @@ enum SpeechChunker {
         return lines.joined(separator: "\n")
     }
 
-    /// Знаки → слова: ₽ → «руб.», м² → «кв. м», м³ → «куб. м», × → «на» (по‑английски — свои слова).
-    static func symbols(_ input: String) -> String {
-        let russian = input.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
-        var text = input
-        let pairs: [(String, String)] = russian
-            ? [("₽", " руб."), ("руб..", "руб."), ("м²", " кв. м"), ("m²", " кв. м"), ("м³", " куб. м"), ("m³", " куб. м"), ("±", " плюс-минус "),
-               ("≈", " около "), ("→", " — "), ("№", " номер "), ("&", " и "), ("°C", " градусов"), ("²", ""), ("³", "")]
-            : [("₽", " rubles"), ("м²", " square meters"), ("m²", " square meters"), ("м³", " cubic meters"), ("m³", " cubic meters"),
-               ("±", " plus or minus "), ("≈", " about "), ("→", " — "), ("№", " number "), ("&", " and "), ("°C", " degrees"), ("²", ""), ("³", "")]
+    /// Знаки → слова: ₽ → «руб.», м² → «кв. м», м³ → «куб. м», × → «на» (по‑английски — свои слова, футы и дюймы).
+    /// language — язык приложения: английская фраза с русским названием комнаты читается по‑английски; nil — угадать по буквам.
+    static func symbols(_ input: String, language: String? = nil) -> String {
+        let russian = language.map { $0.hasPrefix("ru") } ?? input.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+        let lang = russian ? "ru" : language.map { String($0.prefix(2)) } ?? "en"
+        var text = re(input, "(\\d)′\\s*0″", "$1′")   // «8′ 0″» → «8 feet»: ноль дюймов не произносим
+        if !russian {
+            // «0,45 m» → «0.45 m» (по‑английски и по‑китайски дробь с точкой); кавычки — “ ” (испанский оставляет « »).
+            text = re(text, "₽\\s?(\\d(?:[\\d,.]*\\d)?)", "$1 ₽")   // «₽2,000» → «2,000 rubles»
+            if language.map({ $0.hasPrefix("en") || $0.hasPrefix("zh") }) ?? false {
+                text = re(text, "(?<![\\d,])(\\d+),(\\d{1,2})(?![\\d,])", "$1.$2")
+                text = text.replacingOccurrences(of: "«", with: "“").replacingOccurrences(of: "»", with: "”")
+            }
+        }
+        text = imperialWords(text, lang)
+        let pairs: [(String, String)]
+        switch lang {
+        case "ru":
+            pairs = [("₽", " руб."), ("руб..", "руб."), ("м²", " кв. м"), ("m²", " кв. м"), ("м³", " куб. м"), ("m³", " куб. м"), ("±", " плюс-минус "),
+                     ("≈", " около "), ("→", " — "), ("№", " номер "), ("&", " и "), ("°C", " градусов"), ("²", ""), ("³", "")]
+        case "es":
+            pairs = [("₽", " rublos"), ("м²", " metros cuadrados"), ("m²", " metros cuadrados"), ("м³", " metros cúbicos"), ("m³", " metros cúbicos"),
+                     ("±", " más o menos "), ("≈", " unos "), ("→", " — "), ("№", " número "), ("&", " y "), ("°C", " grados"), ("²", ""), ("³", "")]
+        case "zh":
+            pairs = [("₽", "卢布"), ("м²", "平方米"), ("m²", "平方米"), ("м³", "立方米"), ("m³", "立方米"), ("±", "正负"), ("≈", "约"), ("→", "—"),
+                     ("№", "第"), ("&", "和"), ("°C", "摄氏度"), ("²", ""), ("³", "")]
+        default:
+            pairs = [("₽", " rubles"), ("м²", " square meters"), ("m²", " square meters"), ("м³", " cubic meters"), ("m³", " cubic meters"),
+                     ("±", " plus or minus "), ("≈", " about "), ("→", " — "), ("№", " number "), ("&", " and "), ("°C", " degrees"), ("²", ""), ("³", "")]
+        }
         for (from, to) in pairs { text = text.replacingOccurrences(of: from, with: to) }
-        let by = russian ? "на" : "by"
+        let by = ["ru": "на", "es": "por", "zh": "乘"][lang] ?? "by"
         text = re(text, "(\\d)\\s*[xх×]\\s*(\\d)", "$1 \(by) $2")
         text = text.replacingOccurrences(of: "×", with: " \(by) ")
         return text
+    }
+
+    /// Футы и дюймы словами на языке голоса: «8′ 1″» → «8 feet 1 inch», «8 футов 1 дюйм», «8 pies 1 pulgada», «8英尺1英寸»;
+    /// «215 sq ft» → «215 квадратных футов». Иначе русский и испанский голос читают штрихи и «sq ft» как есть.
+    static func imperialWords(_ input: String, _ lang: String) -> String {
+        guard input.contains("′") || input.contains("″") || input.contains("sq ft") || input.contains("yd³") else { return input }
+        func ru(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
+            let n10 = n % 10, n100 = n % 100
+            if n10 == 1 && n100 != 11 { return one }
+            return (2...4).contains(n10) && !(12...14).contains(n100) ? few : many
+        }
+        func feet(_ n: Int) -> String {
+            switch lang {
+            case "ru": return "\(n) " + ru(n, "фут", "фута", "футов")
+            case "es": return n == 1 ? "1 pie" : "\(n) pies"
+            case "zh": return "\(n)英尺"
+            default: return n == 1 ? "1 foot" : "\(n) feet"
+            }
+        }
+        func inches(_ n: Int) -> String {
+            switch lang {
+            case "ru": return "\(n) " + ru(n, "дюйм", "дюйма", "дюймов")
+            case "es": return n == 1 ? "1 pulgada" : "\(n) pulgadas"
+            case "zh": return "\(n)英寸"
+            default: return n == 1 ? "1 inch" : "\(n) inches"
+            }
+        }
+        let halfInch = ["ru": "полдюйма", "es": "media pulgada", "zh": "0.5英寸"][lang] ?? "half an inch"
+        func inchesAndHalf(_ n: Int) -> String {
+            guard n > 0 else { return halfInch }
+            switch lang {
+            case "ru": return n == 1 ? "полтора дюйма" : "\(n) с половиной " + ru(n, "дюйм", "дюйма", "дюймов")
+            case "es": return n == 1 ? "1 pulgada y media" : "\(n) pulgadas y media"
+            case "zh": return "\(n).5英寸"
+            default: return "\(n) and a half inches"
+            }
+        }
+        let join = lang == "zh" ? "" : " "
+        let andHalfInch = ["ru": " и полдюйма", "es": " y media pulgada", "zh": "0.5英寸"][lang] ?? " and a half inch"
+        let n = "(?<![\\d.,])(\\d+)"
+        var text = input
+        text = replace(text, n + "′\\s*0 ½″") { feet(Int($0[1]) ?? 0) + andHalfInch }
+        text = replace(text, n + "′\\s*(\\d+) ½″") { feet(Int($0[1]) ?? 0) + join + inchesAndHalf(Int($0[2]) ?? 0) }
+        text = replace(text, n + "′\\s*(\\d+)″") { feet(Int($0[1]) ?? 0) + join + inches(Int($0[2]) ?? 0) }
+        text = replace(text, n + " ½″") { inchesAndHalf(Int($0[1]) ?? 0) }
+        text = replace(text, n + "″") { inches(Int($0[1]) ?? 0) }
+        text = replace(text, n + "′") { feet(Int($0[1]) ?? 0) }
+        text = text.replacingOccurrences(of: "½″", with: halfInch)
+        // Площадь и объём: число перед «sq ft» и «yd³» (у русских — по последним цифрам; дробь — «фута»).
+        text = replace(text, "(?<![\\d.,])(\\d+)([.,]\\d+)?\\s?(sq ft|yd³)") { g in
+            let number = g[1] + g[2], count = Int(g[1]) ?? 0, fraction = !g[2].isEmpty, area = g[3] == "sq ft"
+            switch lang {
+            case "ru":
+                let word = fraction ? (area ? "квадратного фута" : "кубического ярда")
+                    : area ? ru(count, "квадратный фут", "квадратных фута", "квадратных футов") : ru(count, "кубический ярд", "кубических ярда", "кубических ярдов")
+                return number + " " + word
+            case "es":
+                let one = count == 1 && !fraction
+                return number + (area ? (one ? " pie cuadrado" : " pies cuadrados") : (one ? " yarda cúbica" : " yardas cúbicas"))
+            case "zh": return number + (area ? "平方英尺" : "立方码")
+            default:
+                let one = count == 1 && !fraction && g[0].first == "1"
+                return number + (area ? (one ? " square foot" : " square feet") : (one ? " cubic yard" : " cubic yards"))
+            }
+        }
+        let rest: [(String, String)]
+        switch lang {
+        case "ru": rest = [("sq ft", "кв. футов"), ("yd³", "куб. ярдов"), ("″", " дюйма"), ("′", " фута"), (" ½", " с половиной"), ("½", "половина")]
+        case "es": rest = [("sq ft", "pies cuadrados"), ("yd³", "yardas cúbicas"), ("″", " pulgadas"), ("′", " pies"), (" ½", " y medio"), ("½", "medio")]
+        case "zh": rest = [("sq ft", "平方英尺"), ("yd³", "立方码"), ("″", "英寸"), ("′", "英尺"), (" ½", ".5"), ("½", "0.5")]
+        default: rest = [("sq ft", "square feet"), ("yd³", "cubic yards"), ("″", " inches"), ("′", " feet"), (" ½", " and a half"), ("½", "half")]
+        }
+        for (from, to) in rest { text = text.replacingOccurrences(of: from, with: to) }
+        return text
+    }
+
+    /// Замена по образцу, где новый текст считает функция (группы: [вся находка, $1, $2…]).
+    static func replace(_ text: String, _ pattern: String, _ make: ([String]) -> String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return text }
+        let ns = text as NSString
+        var out = "", last = 0
+        for m in regex.matches(in: text, options: [], range: NSRange(location: 0, length: ns.length)) {
+            out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
+            out += make((0..<m.numberOfRanges).map { i in m.range(at: i).location == NSNotFound ? "" : ns.substring(with: m.range(at: i)) })
+            last = m.range.location + m.range.length
+        }
+        return out + ns.substring(from: last)
     }
 
     /// Сокращения, после которых точка не конец предложения.
@@ -1186,7 +1645,7 @@ enum SpeechChunker {
             let ch = chars[i]
             current.append(ch)
             if ".!?…".contains(ch) {
-                while i + 1 < chars.count, ".!?…»\")".contains(chars[i + 1]) {
+                while i + 1 < chars.count, ".!?…»”\")".contains(chars[i + 1]) {
                     i += 1
                     current.append(chars[i])
                 }

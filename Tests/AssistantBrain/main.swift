@@ -325,6 +325,24 @@ check(SpeechChunker.sentences("Привет! Это первый ответ. В�
 check(SpeechChunker.sentences("Площадь 20 кв. м. Цена 5 тыс. руб. за метр.") == ["Площадь 20 кв. м.", "Цена 5 тыс. руб. за метр."], "abbreviations do not end sentences")
 check(SpeechChunker.sentences("Длина 2.5 метра. Ширина 3.") == ["Длина 2.5 метра.", "Ширина 3."], "decimal point is not a sentence end")
 check(SpeechChunker.sentences("😊 **").isEmpty && SpeechChunker.sentences("").isEmpty, "nothing to say")
+// Язык приложения, а не буквы: английская фраза с русским названием комнаты читается по‑английски; футы и дюймы — словами.
+check(SpeechChunker.clean("Done: wall 2 in «Гостиная», 12 m².", language: "en") == "Done: wall 2 in “Гостиная”, 12 square meters.", "en with a Russian room name")
+check(SpeechChunker.clean("Wall 3: 12′ 0″. Ceiling: 8′ 10 ½″.", language: "en") == "Wall 3: 12 feet. Ceiling: 8 feet 10 and a half inches.", "feet and inches aloud")
+check(SpeechChunker.clean("Painting: 200 sq ft, 5 ½″ gap", language: "en") == "Painting: 200 square feet, 5 and a half inches gap", "sq ft and half inches")
+check(SpeechChunker.clean("Sofa 1,80 × 0,90 m, 0,45 m to the wall, ₽54,900", language: "en") == "Sofa 1.80 by 0.90 m, 0.45 m to the wall, 54,900 rubles", "decimal comma in English")
+check(SpeechChunker.clean("Sofá «Luna» 1,80 m", language: "es") == "Sofá «Luna» 1,80 m", "Spanish keeps «» and the decimal comma")
+check(SpeechChunker.clean("Готово: «Гостиная», 2,5 м", language: "ru") == "Готово: «Гостиная», 2,5 м", "Russian unchanged")
+check(SpeechChunker.sentences("Opening “House in the Pines.” Next step.", language: "en") == ["Opening “House in the Pines.”", "Next step."], "closing curly quote stays with its sentence")
+// Футы и дюймы — словами на языке голоса: «1 inch», «2 фута 11 с половиной дюймов», «pies», «英尺».
+check(SpeechChunker.clean("Make wall 3 8′ 1″ long? Move 1′ 0 ½″, then ½″.", language: "en")
+      == "Make wall 3 8 feet 1 inch long? Move 1 foot and a half inch, then half an inch.", "en: 1 inch, 1 foot, half an inch")
+check(SpeechChunker.clean("1 sq ft, 1,312 sq ft, 20.5 yd³", language: "en") == "1 square foot, 1,312 square feet, 20.5 cubic yards", "en: square foot, cubic yards")
+check(SpeechChunker.clean("Стена 3: 13′ 1 ½″, проём 2′ 11 ½″, 21′ 2″, покраска 215 sq ft, 2,5 sq ft", language: "ru")
+      == "Стена 3: 13 футов полтора дюйма, проём 2 фута 11 с половиной дюймов, 21 фут 2 дюйма, покраска 215 квадратных футов, 2,5 квадратного фута",
+      "ru: feet and inches in Russian words")
+check(SpeechChunker.clean("¿Hacer la pared 3 de 8′ 1″ de largo? 12 m², 200 sq ft", language: "es")
+      == "¿Hacer la pared 3 de 8 pies 1 pulgada de largo? 12 metros cuadrados, 200 pies cuadrados", "es: pies, pulgadas, metros cuadrados")
+check(SpeechChunker.clean("改为 8′ 1″，2′ 11 ½″，200 sq ft", language: "zh") == "改为 8英尺1英寸，2英尺11.5英寸，200平方英尺", "zh: 英尺 and 英寸")
 let words = Array(repeating: "слово", count: 120)
 let chunks = SpeechChunker.sentences(words.joined(separator: " "))
 check(chunks.first.map { $0.count <= SpeechChunker.firstLimit } == true && chunks.allSatisfy { $0.count <= SpeechChunker.limit }, "long text: chunk sizes \(chunks.map(\.count))")
@@ -339,6 +357,158 @@ check(AssistantVocabulary.furnitureKind("кухня") == "kitchen" && AssistantV
 check(AssistantVocabulary.calculatorKind("плитка") == "tiles" && AssistantVocabulary.calculatorKind("screed") == "screed", "calculator kinds")
 check(AssistantVocabulary.contactTrade("электрик") == "electrician" && AssistantVocabulary.contactRole("прораб") == "foreman" && AssistantVocabulary.contactRole("УК") == "management", "contacts")
 check(AssistantVocabulary.spendItem("плитка") == "Отделка" && AssistantVocabulary.spendItem("Кровля") == "Кровля" && AssistantVocabulary.spendItem("подарок") == "подарок", "spend items")
+
+// MARK: Числа, посторонняя речь, второй круг
+
+check(AssistantNumber.parse("20,000") == 20_000 && AssistantNumber.parse("1,500,000") == 1_500_000, "thousands with commas")
+check(AssistantNumber.parse("1.500.000") == 1_500_000 && AssistantNumber.parse("1 500") == 1_500, "thousands with dots and spaces")
+check(AssistantNumber.parse("2,5") == 2.5 && AssistantNumber.parse("0,125") == 0.125 && AssistantNumber.parse("2.5 м") == 2.5, "decimals")
+check(AssistantNumber.parse("1,234.5") == 1234.5 && AssistantNumber.parse("1.234,5") == 1234.5, "mixed separators")
+check(AssistantNumber.parse("-90") == -90 && AssistantNumber.parse("−15") == -15 && AssistantNumber.parse("abc") == nil, "signs and garbage")
+check(AssistantValue.string("бюджет 20,000").number == 20_000 && AssistantValue.string("2,5 м").number == 2.5, "AssistantValue numbers")
+check(AssistantActionMapper.number(.string("1,500,000")) == 1_500_000, "mapper: grouped number")
+check(AssistantVocabulary.amount("budget 20,000") == 20_000 && AssistantVocabulary.amount("2,5 метра") == 2.5, "offline parser: grouped number and decimal")
+check(AssistantNumber.ungroup("на 0,125 и 2,5") == "на 0,125 и 2,5" && AssistantNumber.ungroup("20,000 и 1.500.000") == "20000 и 1500000", "ungroup keeps decimals")
+
+let quiet = reply(#"{"addressed":false,"say":"","actions":[]}"#)
+check(quiet?.addressed == false && quiet?.isMeaningful == false, "not addressed")
+check(reply(#"{"say":"Привет"}"#)?.addressed == true && reply(#"{"say":"Привет","addressed":"true"}"#)?.isMeaningful == true, "old server: addressed by default")
+check(reply(#"{"addressed":true,"say":"","actions":[]}"#)?.isMeaningful == false, "empty reply is not meaningful")
+check(AssistantSpeech.isNoise("угу", expectingReply: false) && AssistantSpeech.isNoise("Ну да", expectingReply: false), "interjections are noise")
+check(!AssistantSpeech.isNoise("да", expectingReply: true) && !AssistantSpeech.isNoise("убери ковёр", expectingReply: false), "answers and requests are not")
+check(AssistantSpeech.isNoise("а", expectingReply: true) && AssistantSpeech.isNoise(" ,. ", expectingReply: true), "one letter or nothing")
+check(!AssistantSpeech.isNoise("停", expectingReply: false) && AssistantSpeech.isNoise("嗯", expectingReply: false), "Chinese: one character can be a request")
+let queryTools = [AssistantTool("studio.listItems", "Назвать, что стоит в комнате"), AssistantTool("studio.removeItem", "Убрать предмет"),
+                  AssistantTool("plan.info", "Узнать размеры комнаты")]
+check(AssistantToolCatalog.isQuery("studio.listItems", in: queryTools) && AssistantToolCatalog.isQuery("plan.info", in: queryTools), "query tools")
+check(!AssistantToolCatalog.isQuery("studio.removeItem", in: queryTools) && !AssistantToolCatalog.isQuery("nope", in: queryTools), "action tools")
+check(AssistantToolCatalog.studio.filter { AssistantToolCatalog.isQuery($0.name, in: AssistantToolCatalog.studio) }.map(\.name) == ["studio.listItems", "studio.listDetails"], "studio query tools")
+let clipped = AssistantLimits.results((0..<12).map { AssistantResult(name: "studio.removeItem", ok: $0 % 2 == 0, text: String(repeating: "т", count: 900)) })
+check(clipped.count == 8 && clipped.allSatisfy { $0.text.count <= 600 } && clipped[1].ok == false, "results clipped")
+
+// MARK: «Да» или «нет» на подтверждение
+
+for yes in ["да", "Да.", "да, давай", "Да, конечно, записывай", "ага", "угу", "давай", "конечно", "верно", "всё верно", "удаляй", "так и есть",
+            "ну да", "да пожалуйста", "да, удали стену", "да, убирай её", "yes", "Yeah, do it", "okay do it", "go ahead", "sure", "yes, remove it",
+            "sí", "sí, de acuerdo", "vale", "好的", "是的。", "确认"] {
+    check(AssistantConfirm.answer(yes) == .yes, "confirm yes: \(yes)")
+}
+for no in ["нет", "Нет!", "не", "не надо", "да нет, не надо", "нет, давай", "нет, спасибо", "отмена", "отмени", "отмени это", "стоп", "подожди",
+           "я передумал", "не записывай", "не удаляй стену", "не сейчас", "no", "nope", "don't", "don't do that", "cancel", "never mind",
+           "no, espera", "no lo hagas", "不要", "取消", "算了"] {
+    check(AssistantConfirm.answer(no) == .no, "confirm no: \(no)")
+}
+for other in ["да, только сумма пять тысяч", "да, но на клей", "да, и ещё добавь задачу", "да, удали стену три", "да на кухне",
+              "нет, убери стол", "нет, запиши 5000", "не так, сумма другая", "запиши ещё задачу купить клей", "сколько я потратил", "", "  ",
+              "нетрудно было бы проверить", "да не на плитку а на клей и вообще пересчитай всё", "sí, para la cocina", "yes but make it 5000",
+              "no, make it 5000", "好的谢谢你帮我再算一下"] {
+    check(AssistantConfirm.answer(other) == .other, "confirm other: \(other)")
+}
+// Платное (рендер, кино‑прогулка): только чистое «да»; отказ, «потом» и вопрос о цене кредиты не тратят.
+for yes in ["да", "да, делаем", "конечно", "давай", "да, снимай", "хорошо", "да, без проблем", "yes", "sure, go ahead", "sí, adelante", "好的"] {
+    check(AssistantConfirm.answer(yes, strict: true) == .yes, "paid yes: \(yes)")
+}
+for no in ["давай отменим", "давай потом", "давай позже", "хорошо, без рендера", "давай без рендера", "давай без видеоролика", "не надо видео", "хорошо, я подумаю", "может, потом",
+           "okay, skip it", "sure, maybe later", "sí, luego", "нет", "не надо"] {
+    check(AssistantConfirm.answer(no, strict: true) == .no, "paid no: \(no)")
+}
+for other in ["можно дешевле?", "да ладно", "да, а сколько это стоит?", "да, только вертикально", "ok, but why so expensive",
+              "давай отменим и поставь диван"] {
+    check(AssistantConfirm.answer(other, strict: true) == .other, "paid other: \(other)")
+}
+check(AssistantConfirm.answer("давай отменим") == .no && AssistantConfirm.answer("хорошо, без рендера") == .no, "decline after a yes word")
+check(AssistantConfirm.answer("можно дешевле?") == .other && AssistantConfirm.answer("да, без проблем") == .yes, "price question, yes phrase")
+
+// MARK: Что делать только после «да»
+
+func risk(_ name: String, _ args: [String: AssistantValue] = [:]) -> AssistantRisk? { AssistantRisk.of(action(name, args), context: context) }
+check(risk("global.budget", ["amount": .number(2_000_000)]) == .budget(2_000_000), "risk: budget")
+if case .spend(4500, let item)? = risk("global.spend", ["amount": .number(4500), "item": .string("плитка")]) {
+    check(item == AssistantVocabulary.spendItem("плитка"), "risk: spend item as the mapper reads it")
+} else { check(false, "risk: spend") }
+check(risk("studio.removeItem", ["name": .string("ковёр")]) == .removeItem("ковёр"), "risk: remove item")
+check(risk("studio.deleteSelected") == .removeItem(nil), "risk: delete selected")
+check(risk("studio.removeWall", ["number": .number(3)]) == .removeWall(3), "risk: remove wall")
+check(risk("studio.setWallLength", ["number": .number(2), "meters": .number(3.5)]) == .wallLength(number: 2, meters: 3.5), "risk: wall length")
+check(risk("studio.removeOpening", ["kind": .string("door")])?.isPaid == false, "risk: remove opening")
+check(risk("studio.render") == .render && risk("studio.render")?.isPaid == true && risk("studio.cineTour")?.isPaid == true, "risk: paid")
+check(risk("plan.removeWall", ["number": .number(1)]) == .removeWall(1) && risk("furniture.remove", ["name": .string("тумба")]) == .removeItem("тумба"), "risk: plan editor")
+check(risk("shop.clearDone") == .shopClearDone && risk("shop.remove", ["name": .string("клей")]) == .shopRemove("клей"), "risk: shopping")
+check(risk("obj.payStage", ["stage": .string("аванс")]) == .payStage("аванс", amount: nil) && risk("calc.reset") == .resetCalculator, "risk: stage and calculator")
+for safe in ["studio.add", "studio.moveItem", "studio.addWall", "studio.finish", "studio.undo", "global.task", "global.note", "global.openTab",
+             "global.calculator", "shop.add", "shop.check", "obj.taskDone", "plan.undo", "plan.save", "calc.calculate", "nope.nothing"] {
+    check(risk(safe, ["name": .string("стол"), "kind": .string("sofa"), "text": .string("купить клей"), "tab": .string("home")]) == nil, "risk: safe \(safe)")
+}
+check(AssistantRisk.of(.spend(20, item: nil)) == .spend(20, item: nil) && AssistantRisk.of(.studio(.deleteSelected)) == .removeItem(nil), "risk: offline commands")
+check(AssistantRisk.of(.task("купить клей")) == nil && AssistantRisk.of(.studio(.undo)) == nil, "risk: offline safe")
+
+// MARK: «Отмени» — без сервера
+
+for undo in ["отмени", "Отмени!", "отмени последнее", "верни как было", "отмени трату", "ну верни назад", "undo", "undo that", "deshacer", "撤销"] {
+    check(AssistantSpeech.isUndo(undo), "undo: \(undo)")
+}
+for not in ["отмени встречу в пятницу", "верни ковёр в гостиную", "отменить подписку на журнал", "убери ковёр", "", "как было бы лучше"] {
+    check(!AssistantSpeech.isUndo(not), "not undo: \(not)")
+}
+
+// После отказа в согласии: «даю согласие» голосом открывает окно согласия; отрицание и «согласуй» — нет.
+for yes in ["даю согласие", "ладно, согласен", "Хорошо, согласна", "разрешаю", "хорошо, разрешаю обработку", "согласие даю",
+            "I agree", "ok, I consent", "allow", "acepto", "doy mi consentimiento", "同意", "好的，我同意"] {
+    check(AssistantSpeech.asksForConsent(yes), "asks for consent: \(yes)")
+}
+for no in ["не согласен", "не разрешаю", "нет", "открой смету", "согласуй смету с заказчиком", "I don't agree", "no acepto",
+           "我不同意", "без согласия", "да", "потратил 5000 на плитку", ""] {
+    check(!AssistantSpeech.asksForConsent(no), "not asking for consent: \(no)")
+}
+
+// MARK: «Что делал ИИ»: что записывается в журнал
+
+let journalCommands: [(AssistantCommand, String?)] = [
+    (.budget(300_000), "global.budget"), (.spend(4500, item: "Отделка"), "global.spend"), (.task("купить клей"), "global.task"),
+    (.note("пришла плитка"), "global.note"), (.objectKind(kind: "apartment", floor: 5), "global.objectKind"),
+    (.studio(.add(kind: "sofa", room: nil, near: "window")), "studio.add"), (.studio(.deleteSelected), "studio.deleteSelected"),
+    (.studio(.removeItem(name: "ковёр", room: nil)), "studio.removeItem"), (.studio(.undo), "studio.undo"),
+    (.studio(.addWall(room: nil, axis: nil, at: nil)), "studio.addWall"), (.studio(.recolorItem(name: nil, color: "#8C8C8C")), "studio.recolorItem"),
+    // Переходы, вид, вопросы и платное (у него строка в истории кредитов) — нет.
+    (.openTab(.estimate), nil), (.openStudio(project: nil, mode: nil), nil), (.calculator(kind: "tile", values: [:]), nil),
+    (.studio(.mode(.plan)), nil), (.studio(.camera(.top)), nil), (.studio(.level(2)), nil), (.studio(.render), nil),
+    (.studio(.cineTour), nil), (.studio(.walk), nil), (.studio(.selectItem(name: "диван", room: nil)), nil),
+    (.studio(.listItems(room: nil)), nil), (.support(operator: false), nil), (.cancel, nil),
+]
+for (command, expected) in journalCommands {
+    check(AssistantJournal.tool(for: command) == expected, "journal tool for \(caseName(command)): \(String(describing: AssistantJournal.tool(for: command)))")
+}
+// Имена журнала — настоящие инструменты каталога.
+let toolNames = Set(allTools.map(\.name))
+let studioSamples: [StudioCommand] = [
+    .mode(.plan), .add(kind: "sofa", room: nil, near: nil), .deleteSelected, .duplicateSelected, .rotateSelected(degrees: 90),
+    .finish(surface: .floor, query: "дуб", room: nil), .daylight(hour: 18), .camera(.top), .level(1), .undo, .redo, .measure,
+    .render, .walk, .cineTour, .removeItem(name: "ковёр", room: nil), .selectItem(name: "диван", room: nil),
+    .moveItem(name: nil, direction: "left", meters: 1, toward: nil), .rotateItem(name: nil, degrees: 90),
+    .resizeItem(name: nil, width: 1, depth: nil, height: nil), .recolorItem(name: nil, color: "#FFFFFF"),
+    .replaceItem(name: "стол", kind: "круглый стол"), .addWall(room: nil, axis: nil, at: nil), .removeWall(room: nil, number: 1),
+    .setWallLength(room: nil, number: 1, meters: 3), .setCeilingHeight(room: nil, meters: 2.7),
+    .addOpening(kind: "door", room: nil, wall: nil, width: nil), .removeOpening(kind: nil, room: nil, wall: nil),
+    .listItems(room: nil), .listDetails(room: nil),
+]
+check(Set(studioSamples.map(caseName)) == allStudio, "journal: a sample of every studio command")
+let studioViews: Set<String> = ["mode", "daylight", "camera", "level", "measure", "render", "walk", "cineTour", "selectItem", "listItems", "listDetails"]
+for studio in studioSamples {
+    let name = AssistantJournal.tool(for: studio)
+    check((name == nil) == studioViews.contains(caseName(studio)), "journal: studio \(caseName(studio)) → \(String(describing: name))")
+    if let name { check(name == "studio." + caseName(studio) && toolNames.contains(name), "journal name is a catalog tool: \(name)") }
+}
+for (command, _) in journalCommands {
+    if let name = AssistantJournal.tool(for: command) { check(toolNames.contains(name), "journal name is a catalog tool: \(name)") }
+}
+let screenTools = [AssistantTool("plan.rooms", "Узнать площадь комнат"), AssistantTool("plan.addWall", "Добавить стену‑перегородку")]
+for name in ["plan.addWall", "plan.save", "plan.undo", "furniture.remove", "shop.add", "shop.clearDone", "obj.payStage", "obj.taskDone",
+             "estimate.set", "estimate.section", "calc.save"] {
+    check(AssistantJournal.recordsScreenAction(name, tools: screenTools), "journal records screen action \(name)")
+}
+for name in ["plan.rooms", "calc.set", "calc.calculate", "calc.reset", "global.openTab", "studio.mode", "walk.start", "nothing"] {
+    check(!AssistantJournal.recordsScreenAction(name, tools: screenTools), "journal skips screen action \(name)")
+}
 
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

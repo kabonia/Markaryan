@@ -105,7 +105,8 @@ struct FurnitureEditorView: View {
         .navigationTitle("Студия комнаты").helperScreen("Студия комнаты")
         .assistantScreen("furniture", title: "Студия комнаты".tr, tools: Self.assistantTools,
                          details: { assistantDetails }, handle: { action in voiceHandle(action) })
-        .featureIntro(.roomStudio)
+        // Первый вход ведёт подсказка о жестах (StudioCoach); памятка — по «?», чтобы не накрывать её.
+        .featureIntro(.roomStudio, auto: false)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(expanded ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(expanded)

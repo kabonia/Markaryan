@@ -218,12 +218,114 @@ one("add a lamp in the bedroom", studio(.add(kind: "light", room: "bedroom", nea
 check(plan("поставь диван у окна в гостиной", open).steps.first?.title == "Ставлю диван у окна в гостиной", "add title")
 check(plan("поставь диван в гостиной", rooms).steps.first?.title == "Ставлю диван в комнате «Гостиная»", "add title with room name")
 check(plan("put a sofa by the window", englishOpen).steps.first?.title == "Placing a sofa by the window", "add title en")
+// Английские подписи: кавычки “ ”, статьи бюджета и темы справки по‑английски; футы — если выбраны в профиле.
+var imperialOpen = englishOpen; imperialOpen.imperial = true
+var imperialClosed = english; imperialClosed.imperial = true
+func title(_ s: String, _ ctx: AssistantContext) -> String { plan(s, ctx).steps.first?.title ?? "" }
+check(title("put a sofa in the master suite", AssistantContext(studioOpen: true, studioMode: .plan, roomNames: ["Master suite"], english: true))
+      == "Placing a sofa in “Master suite”", "en room name in curly quotes")
+check(title("spent 2000 on tiles", english) == "Recording ₽2,000 → “Finishes”", "en budget article")
+check(title("find a tile store nearby", english) == "Looking for “tile store” near the site", "en stores title")
+check(title("how to scan a room", english) == "Opening help: scanning", "en help topic")
+check(title("open the demo", english) == "Opening the “House in the Pines” demo", "en demo title")
+check(title("добавь перегородку в мансарде", englishOpen) == "Adding a partition wall in the attic", "en attic")
+check(title("replace the sofa with a bed", englishOpen) == "Replacing sofa with “bed”", "en replace title")
+check(!["put a sofa in the master suite", "spent 2000 on tiles", "find a tile store nearby", "open the demo", "replace the sofa with a bed"]
+    .contains { title($0, englishOpen).contains("«") || title($0, english).contains("«") }, "no «» in English titles")
+// Футы, дюймы, кв. футы → метры в команде; подпись — в футах, если они выбраны.
+calc("how much paint for 200 square feet", "paint", ["area": 18.580608], english)
+calc("tiles for 40 sq ft", "tiles", ["area": 3.7161216], english)
+one("make wall 3 12 feet", studio(.setWallLength(room: nil, number: 3, meters: 3.6576000000000004)), englishOpen)
+one("move the sofa 2 feet to the left", studio(.moveItem(name: "sofa", direction: "left", meters: 0.6096, toward: nil)), englishOpen)
+check(title("make wall 3 12 feet", imperialOpen) == "Wall 3: 12′ 0″", "imperial wall title")
+check(title("make wall 3 12 feet", englishOpen) == "Wall 3: 3.66 m", "metric wall title")
+check(title("ceiling 2.7", imperialOpen) == "Ceiling: 8′ 10 ½″", "imperial ceiling title")
+check(title("make the sofa 6 feet 6 inches wide", imperialOpen) == "Resizing sofa: width 6′ 6″", "feet and inches")
+check(title("make the sofa 2 by 1 meters", imperialOpen) == "Resizing sofa: 6′ 6 ½″ × 3′ 3 ½″", "imperial size pair")
+check(title("make the sofa 2 by 1 meters", englishOpen) == "Resizing sofa: 2 × 1 m", "metric size pair")
+check(title("paint for 200 sq ft", imperialClosed) == "Calculating painting: 200 sq ft", "imperial area title")
+check(title("ceiling 2.7 in the kitchen", englishOpen) == "Ceiling: 2.7 m in the kitchen", "«in» is not inches")
+check(title("стена 3 длиной 4 метра", open) == "Стена 3: 4 м", "ru wall title unchanged")
+check(title("wall 3 is 99999999999999999999 meters", imperialOpen) == "Wall 3: 100000000000000000000 m", "huge length stays in meters")
+calc("tiles for 200 ft²", "tiles", ["area": 18.580608], imperialClosed)
+calc("tiles for 200 ft.²", "tiles", ["area": 18.580608], imperialClosed)
+calc("tiles for 200 ft2", "tiles", ["area": 18.580608], imperialClosed)
+calc("concrete 3 yd³", "concreteMix", ["volume": 2.293664573952], imperialClosed)
+one("make wall 3 8 ft 2 in", studio(.setWallLength(room: nil, number: 3, meters: 2.4892)), imperialOpen)
+// «Убери рулетку» не делает соседний «поставь диван» удалением; «убери диван и стол» — убрать оба.
+let sofaAndTable = AssistantContext(studioOpen: true, studioMode: .plan, items: [AssistantItem(name: "Диван", kind: "sofa", width: 2, depth: 1),
+                                                                                AssistantItem(name: "Стол", kind: "table", width: 1.2, depth: 0.8)])
+for s in ["поставь диван у окна и убери рулетку", "стена 3 4 метра и удали рендер", "добавь окно и убери вид сверху",
+          "поставь стол и убери вещи с дивана", "удали рендер и поставь диван"] { isAsk(s, open) }
+isAsk("поставь диван и убери", sofaAndTable)
+for s in ["add a window and remove the render", "put a sofa and remove the render"] { isAsk(s, englishOpen) }
+expect("поставь стол, убери, пожалуйста, диван", [studio(.add(kind: "table", room: nil, near: nil)), studio(.removeItem(name: "диван", room: nil))], sofaAndTable)
+expect("убери диван и стол", [studio(.removeItem(name: "диван", room: nil)), studio(.removeItem(name: "стол", room: nil))], sofaAndTable)
+expect("убери диван и поставь кресло", [studio(.removeItem(name: "диван", room: nil)), studio(.add(kind: "chair", room: nil, near: nil))], sofaAndTable)
+one("убери, пожалуйста, диван", studio(.removeItem(name: "диван", room: nil)), sofaAndTable)
+one("выбрось диван", studio(.removeItem(name: "диван", room: nil)), sofaAndTable)
+one("удалим диван", studio(.removeItem(name: "диван", room: nil)), sofaAndTable)
+one("заложим окно", studio(.removeOpening(kind: "window", room: nil, wall: nil)))
+calc("заложить фундамент 10 на 10", "slab", ["length": 10, "width": 10])
+calc("посчитай штукатурку чтобы заделать стены 20 м2", "plaster", ["area": 20])
+isAsk("заложи окно в смету", open)
+// Деньги: «на пол 50 тысяч» — пол, сумма названа; «пол миллиона» — не точно; «по 50» без рублей — не цена.
+one("потратил на пол 50 тысяч", .spend(50_000, item: nil), closed)
+one("купил ламинат на пол 40 тысяч", .spend(40_000, item: "Отделка"), closed)
+isAsk("бюджет пол миллиона")
+isAsk("set the budget to half a million", english)
+one("set the budget to a million", .budget(1_000_000), english)
+noSpend("купил 20 мешков цемента по 50")
+noSpend("купил 3 банки краски по 10")
+noSpend("bought 20 bags at 50", english)
+one("bought 20 bags at 500", .spend(10_000, item: nil), english)
+one("заплатил 5000 человеку за вывоз мусора", .spend(5000, item: nil), closed)
+one("потратил 5000 летом на краску", .spend(5000, item: "Отделка"), closed)
+one("заплатил 5000 неделю назад за доставку", .spend(5000, item: "Доставка и техника"), closed)
+one("заплатил 5000 месяц назад за доставку", .spend(5000, item: "Доставка и техника"), closed)
+isAsk("потратил 50 тысяч 2 недели назад на плитку")
+one("подними бюджет до 3 миллионов", .budget(3_000_000), closed)
+one("increase the budget to 3 million", .budget(3_000_000), english)
+isAsk("увеличь бюджет на 100 тысяч до 3 миллионов")
 check(plan("поставь диван", open).confidence >= 0.85, "add confidence")
 check(plan("диван", open).confidence >= 0.5 && plan("диван", open).confidence < 0.85, "bare kind is partial")
 
 // Выбранное
 one("удали", studio(.deleteSelected))
 one("убери это", studio(.deleteSelected))
+one("удали выбранное", studio(.deleteSelected))
+one("delete it", studio(.deleteSelected), englishOpen)
+// Удаление — только выбранного предмета открытой студии.
+func noDelete(_ s: String, _ ctx: AssistantContext) {
+    let got = cmds(s, ctx)
+    check(!got.contains(studio(.deleteSelected)), "«\(s)» must not delete the selection, got \(got)")
+}
+noDelete("удали", closed)
+noDelete("убери это", closed)
+noDelete("удали задачу про клей", closed)
+noDelete("удали задачу про клей", open)
+noDelete("убери уведомления", open)
+noDelete("удали последнюю трату", open)
+noDelete("remove the reminder", englishOpen)
+let nothingSelected = AssistantContext(studioOpen: true, studioMode: .plan, items: [AssistantItem(name: "Диван", width: 2, depth: 1)])
+let sofaSelected = AssistantContext(studioOpen: true, studioMode: .plan, items: [AssistantItem(name: "Диван", width: 2, depth: 1, selected: true)])
+noDelete("удали это", nothingSelected)
+one("удали это", studio(.deleteSelected), sofaSelected)
+// «Удали/убери …» — только удаление: не рендер, не рулетка, не камера, не этаж, не копия, не отделка, не раздел приложения.
+for phrase in ["удали рендер", "удали видео", "убери рулетку", "убери вид сверху", "удали второй этаж", "удали копию", "убери обои",
+               "убери ламинат", "убери звук", "удали смету", "удали аккаунт", "удали объект", "убери вещи с дивана", "убери мусор у стены"] {
+    isAsk(phrase, open)
+}
+isAsk("убери рулетку")
+isAsk("удали это")
+isAsk("remove the render", englishOpen)
+// «Убраться» — прибраться, а не удалить; «удались» — получились.
+one("надо убраться в квартире", .task("Надо убраться в квартире"), closed)
+noDelete("обои удались", open)
+check(!cmds("обои удались", open).contains { if case .studio(.removeItem) = $0 { return true }; return false }, "«удались» is not a removal")
+one("убери ковер", studio(.removeItem(name: "ковер", room: nil)))
+one("ковер убери", studio(.removeItem(name: "ковер", room: nil)))
+one("удали стену 2", studio(.removeWall(room: nil, number: 2)))
 one("дублируй", studio(.duplicateSelected))
 one("скопируй", studio(.duplicateSelected))
 one("поверни на 90", studio(.rotateSelected(degrees: 90)))
@@ -342,6 +444,63 @@ one("надо купить клей", .task("Надо купить клей"), c
 one("запиши в журнал залили стяжку", .note("Залили стяжку"), closed)
 one("заметка: привезли окна", .note("Привезли окна"), closed)
 one("remind me to call the plumber", .task("Call the plumber"), english)
+// Трата — только названные деньги: количество («20 мешков») и цена штуки («по 500») — не сумма.
+func noSpend(_ s: String, _ ctx: AssistantContext = closed) {
+    let got = cmds(s, ctx)
+    check(!got.contains { if case .spend = $0 { return true }; if case .budget = $0 { return true }; return false }, "«\(s)» is not money, got \(got)")
+}
+noSpend("купил 20 мешков цемента")
+noSpend("купил 3 банки краски")
+noSpend("купил 2 тысячи кирпичей")
+noSpend("купили 15 листов гипсокартона")
+noSpend("купил 2 мешка по 50 кг")
+noSpend("купил плитку")
+noSpend("bought 20 bags of cement", english)
+noSpend("бюджет на 3 комнаты")
+one("купил 20 мешков цемента за 5000", .spend(5000, item: nil), closed)
+one("купил 3 банки краски за 2400", .spend(2400, item: "Отделка"), closed)
+one("потратил 4500 на 20 мешков", .spend(4500, item: nil), closed)
+one("отдал 5000 электрику", .spend(5000, item: "Инженерия"), closed)
+one("заплатил 30 тысяч плиточнику", .spend(30_000, item: "Отделка"), closed)
+one("bought tiles for 4500", .spend(4500, item: "Отделка"), english)
+one("заплатил 4500 за плитку", .spend(4500, item: "Отделка"), closed)
+one("купил 20 плиток на 6000", .spend(6000, item: "Отделка"), closed)
+one("spent 4500 on cement bags", .spend(4500, item: nil), english)
+check(AssistantParser.spendWithoutAmount("купил 20 мешков цемента"), "spend without amount: bags")
+check(AssistantParser.spendWithoutAmount("купил плитку"), "spend without amount: no number")
+check(AssistantParser.spendWithoutAmount("bought 20 bags of cement"), "spend without amount en")
+check(!AssistantParser.spendWithoutAmount("потратил 4500 на плитку"), "spend with amount")
+check(!AssistantParser.spendWithoutAmount("бюджет 2 миллиона"), "budget is not a spend")
+check(!AssistantParser.spendWithoutAmount("купить плитку"), "task to buy is not a spend")
+check(!AssistantParser.spendWithoutAmount("купил ламинат, посчитай сколько нужно на 20 квадратов"), "purchase with a calculation is the calculation")
+isAsk("купил 20 мешков цемента")
+isAsk("купил 3 банки краски")
+isAsk("bought 20 bags of cement", english)
+
+// Количество на цену штуки — сколько заплатили.
+one("купил 20 мешков по 500", .spend(10_000, item: nil), closed)
+one("купил 20 мешков по 450 рублей", .spend(9000, item: nil), closed)
+// Трата — только то, что уже заплатили: «хочу потратить», «можно потратить?» — не запись.
+one("заплатил из бюджета 20 тысяч", .spend(20_000, item: nil), closed)
+one("купил бюджетную плитку за 20 тысяч", .spend(20_000, item: "Отделка"), closed)
+one("в 2024 году потратил 50 тысяч на плитку", .spend(50_000, item: "Отделка"), closed)
+one("потратил 5 косарей на клей", .spend(5000, item: "Отделка"), closed)
+one("бюджет на 3 комнаты 2 миллиона", .budget(2_000_000), closed)
+one("лимит бюджета 500 тысяч", .budget(500_000), closed)
+one("бюджет 5 лямов", .budget(5_000_000), closed)
+one("бюджет полмиллиона", .budget(500_000), closed)
+one("бюджет 2 миллиарда", .budget(2_000_000_000), closed)
+one("поставь бюджет 3 миллиона", .budget(3_000_000), closed)
+for phrase in ["сколько я потратил за 3 дня", "сколько потратили в 2024 году", "что я купил 5 декабря", "хочу потратить 50 тысяч на кухню",
+               "можно потратить 20 тысяч на плитку?", "надо потратить 20 тысяч", "мы вышли за бюджет на 200 тысяч", "увеличь бюджет на 100 тысяч",
+               "какой у меня бюджет на 2 этаж", "бюджет пол миллиона", "осталось 300 тысяч от бюджета", "убери из бюджета 5000",
+               "превысили бюджет на 50 тысяч", "бюджет на 2025 год"] {
+    isAsk(phrase)
+    noSpend(phrase)
+}
+isAsk("how much have I spent in 3 days", english)
+isAsk("I want to spend 5000 on tiles", english)
+
 check(plan("бюджет 500 тысяч").steps.first?.title == "Ставлю бюджет 500 000 ₽", "budget title")
 check(plan("потратил 20 тысяч на плитку").steps.first?.title == "Записываю трату 20 000 ₽ → «Отделка»", "spend title")
 

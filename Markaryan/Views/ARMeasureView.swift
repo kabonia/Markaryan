@@ -369,6 +369,8 @@ struct ARMeasureView: View {
     @EnvironmentObject private var store: AppStore
     @StateObject private var model = ARMeasureModel()
     @State private var showTransfer = false
+    /// «?» — памятка (экран без навигационной панели: кнопка «?» модификатора тут не видна).
+    @State private var showHelp = false
     @State private var snapshot: UIImage?
     @State private var showShare = false
     @State private var showLengthTransfer = false
@@ -412,6 +414,7 @@ struct ARMeasureView: View {
             .onAppear { model.checkExistingAccess() }
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.mode)
             .helperScreen("AR‑замер").featureIntro(.ar)
+            .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .ar) }
             .confirmationDialog("Использовать площадь в расчёте", isPresented: $showTransfer, titleVisibility: .visible) {
                 ForEach([CalculationKind.tiles, .screed, .paint, .plaster, .drywall, .insulation]) { kind in Button(kind.title.tr) { transfer(kind, key: "area", value: model.area) } }
             }
@@ -448,6 +451,7 @@ struct ARMeasureView: View {
             }
             Spacer()
             if cameraOn { TorchButton() }
+            CircleGlassButton("questionmark", label: "Как пользоваться", tone: cameraOn ? .dark : .light) { showHelp = true }
             CircleGlassButton("xmark", label: "Закрыть AR", tone: cameraOn ? .dark : .light) { dismiss() }
         }
         .padding(.horizontal, 20)
