@@ -459,7 +459,7 @@ private struct ProjectWorkspaceSelectionCard: View {
     }
 }
 
-private struct NewProjectSheet: View {
+struct NewProjectSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var address = ""
@@ -681,7 +681,7 @@ struct ProjectTasksView: View {
     }
 }
 
-private struct ProjectTaskRow: View {
+struct ProjectTaskRow: View {
     let task: ProjectTask
     let objectName: String
     let onStatus: () -> Void
@@ -746,7 +746,7 @@ private struct ProjectTaskRow: View {
 }
 
 /// Правка задачи: всё, что задали при создании, плюс телефон и Telegram исполнителя и удаление с подтверждением.
-private struct ProjectTaskEditor: View {
+struct ProjectTaskEditor: View {
     @Environment(\.dismiss) private var dismiss
     let original: ProjectTask
     let shared: Bool
@@ -917,7 +917,7 @@ final class TaskContactPickerDelegate: NSObject, CNContactPickerDelegate {
     }
 }
 
-private struct NewProjectTaskSheet: View {
+struct NewProjectTaskSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var assignee = ""

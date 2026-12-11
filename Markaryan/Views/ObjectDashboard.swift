@@ -545,7 +545,14 @@ extension ObjectDashboard {
     ]
 
     /// Что видит помощник: бюджет и траты, перерасход, график платежей с отметками оплаты, открытые задачи.
-    @MainActor var assistantDetails: String {
+    @MainActor var assistantDetails: String { Self.assistantDetails(store: store) }
+
+    /// То же для любого экрана объекта: вкладки «Работы» и «Деньги» подключают эти инструменты помощника.
+    @MainActor static func assistantDetails(store: AppStore) -> String {
+        let limit = store.budgetLimit(for: store.activeProjectID)
+        let planned = store.budgetPlanned
+        let actual = store.budgetActual
+        let overspent = store.budgetItems.filter { $0.included && $0.planned > 0 && $0.actual > $0.planned * 1.05 }
         var lines = ["Объект «\(store.projectDisplayName)»."]
         var money = "Бюджет: мой \(limit > 0 ? CalculationEngine.money(limit) : "не задан"), смета (план) \(planned > 0 ? CalculationEngine.money(planned) : "нет")"
         money += ", потрачено \(CalculationEngine.money(actual))."
@@ -566,7 +573,7 @@ extension ObjectDashboard {
     }
 
     /// Этап по номеру или названию.
-    @MainActor private func voiceStage(_ text: String) -> (index: Int, stage: PaymentStage)? {
+    @MainActor private static func voiceStage(_ text: String, store: AppStore) -> (index: Int, stage: PaymentStage)? {
         let stages = store.paymentStages
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let number = Int(clean), stages.indices.contains(number - 1) { return (number - 1, stages[number - 1]) }
@@ -574,18 +581,19 @@ extension ObjectDashboard {
         return index.flatMap { stages.indices.contains($0) ? ($0, stages[$0]) : nil }
     }
 
-    @MainActor func voiceHandle(_ action: AssistantAction) -> AssistantOutcome? {
+    @MainActor func voiceHandle(_ action: AssistantAction) -> AssistantOutcome? { Self.voiceHandle(action, store: store) }
+
+    @MainActor static func voiceHandle(_ action: AssistantAction, store: AppStore) -> AssistantOutcome? {
         switch action.name {
         case "obj.payStage", "obj.unpayStage":
             guard !store.paymentStages.isEmpty else {
                 return AssistantScreenText.failed("Графика платежей ещё нет".tr, detail: "Составьте его в карточке «Платежи по договору»".tr)
             }
             let name = action.string("stage") ?? ""
-            guard let (index, stage) = voiceStage(name) else {
+            guard let (index, stage) = voiceStage(name, store: store) else {
                 return AssistantScreenText.failed(String(format: "Нет такого этапа: %@".tr, name),
                                                   detail: store.paymentStages.map { $0.title.tr }.joined(separator: ", "))
             }
-            let store = self.store
             let object = store.activeProjectID
             let previous = store.paymentPaid(stage)
             if action.name == "obj.unpayStage" {
