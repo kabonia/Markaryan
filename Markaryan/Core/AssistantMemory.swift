@@ -121,12 +121,20 @@ import Combine
     // MARK: Диск
 
     private static func load() -> AssistantMemoryStore {
-        let url = UserDataPaths.assistantMemory
-        guard let data = try? Data(contentsOf: url),
+        excludeStoredFileFromBackup()
+        guard let data = try? Data(contentsOf: UserDataPaths.assistantMemory),
               let decoded = try? JSONDecoder().decode(AssistantMemoryStore.self, from: data) else { return AssistantMemoryStore() }
-        // Файл прежних версий мог лежать в резервной копии — убрать его оттуда сразу, не дожидаясь новой записи.
-        disk.async { excludeFromBackup(url) }
         return decoded
+    }
+
+    /// Файл прежних версий мог лежать в резервной копии — убрать его оттуда сразу, не дожидаясь новой записи. Зовётся и
+    /// при запуске приложения (HelperCenter): помощника могут ни разу не открыть.
+    nonisolated static func excludeStoredFileFromBackup() {
+        let url = UserDataPaths.assistantMemory
+        disk.async {
+            guard FileManager.default.fileExists(atPath: url.path) else { return }
+            excludeFromBackup(url)
+        }
     }
 
     private func save() {
@@ -150,5 +158,5 @@ import Combine
         try? target.setResourceValues(values)
     }
 
-    private static let disk = DispatchQueue(label: "assistant.memory.disk", qos: .utility)
+    nonisolated private static let disk = DispatchQueue(label: "assistant.memory.disk", qos: .utility)
 }
