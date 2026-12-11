@@ -2276,8 +2276,6 @@ struct WalkthroughView: View {
     /// открыли экран снова, пока они рисуются, — второй платный запуск не начинаем, а показываем ход того.
     @State private var runningTasks: Set<String> = []
     @State private var confirmLive360 = false
-    /// «360° здесь»: точка, которую нарисуем после вопроса о цене.
-    @State private var here360: CapturePoint?
     /// Рендер улицы 360°: кольцо точек вокруг дома.
     @State private var confirmStreet = false
     /// Цены под кнопками (считаются по файлам на диске — не на каждом кадре прогулки): 360° комнат, улицы, кино.
@@ -2286,14 +2284,6 @@ struct WalkthroughView: View {
     static var startStop: WalkStop?
     /// Студия просит открыть сразу кино‑прогулку (команда «.cineTour»): одноразовый флаг.
     static var startCine = false
-    /// «360° здесь» из студии: встать там, где камера студии, и открыть 360° этой точки (нарисовать, если ещё нет).
-    /// Одноразово, как `startCine`. Комната — номер комнаты карты прогулки (или студии, если совпадает), точка —
-    /// координаты прогулки; если точка не в этой комнате — встаём в середину комнаты.
-    static var start360At: StudioEyePosition?
-    /// То же, уже переведённое в координаты прогулки (`StudioLive360.prepare`): главнее `start360At`.
-    static var start360Spot: StudioEyePosition?
-    /// На кнопке студии было «смотреть» (точка готова): если всё же надо рисовать — сначала спросить цену.
-    static var start360Ask = false
     struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
     struct CineCover: Identifiable { let id = UUID(); let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
     struct EstimateTarget: Identifiable { let id = UUID(); let plan: FloorPlan; let proposal: DesignProposal }
@@ -2386,12 +2376,6 @@ struct WalkthroughView: View {
         }
         .statusBarHidden()
         .task {
-            let here = Self.start360Spot ?? Self.start360At
-            let askHere = Self.start360Ask
-            Self.start360Spot = nil
-            Self.start360At = nil
-            Self.start360Ask = false
-            if here != nil { model.autoTour = false }
             let key = PhotoTourStore.key(model.map)
             tourInfo = (PhotoTourStore.exists(key), PhotoTourStore.poses(model.map).count)
             cineReady = CineWalkStore.ready(key)
@@ -2400,9 +2384,8 @@ struct WalkthroughView: View {
             // Сцена прогулки — для 4K и пересъёмки видео кино‑прогулки по точной геометрии.
             CineWalkPipeline.liveStage = model.stage
             // Открыли у окна («Вид из окна») или на остановке маршрута — там и остаёмся, 360° не перехватывает вход.
-            await model.load360(autoEnter: !model.startAtWindow && Self.startStop == nil && here == nil)
+            await model.load360(autoEnter: !model.startAtWindow && Self.startStop == nil)
             refreshPrices()
-            if let here { await open360(here, ask: askHere) }
             if let stop = Self.startStop {
                 Self.startStop = nil
                 // Сразу на остановке — и маршрут с неё же (иначе карточка звала «к входной двери», стоя у фасада).
@@ -2437,13 +2420,6 @@ struct WalkthroughView: View {
             Button("Отмена", role: .cancel) {}
         } message: {
             Text("ИИ нарисует ракурсы комнат в фотокачестве, а iPhone соберёт из них видео с движением камеры. 2–3 минуты, можно свернуть.")
-        }
-        .confirmationDialog(here360Question, isPresented: Binding(get: { here360 != nil }, set: { if !$0 { here360 = nil } }),
-                            titleVisibility: .visible, presenting: here360) { point in
-            Button("Сделать живой рендер 360°") { Task { await makeLive360(only: [point.id]) } }
-            Button("Отмена", role: .cancel) {}
-        } message: { _ in
-            Text("ИИ нарисует фотореалистичный вид 360° из этой точки строго по вашей 3D‑модели. Оплата один раз: дальше открывается бесплатно.")
         }
         .confirmationDialog(live360Question, isPresented: $confirmLive360, titleVisibility: .visible) {
             Button("Сделать живой рендер 360°") { Task { await makeLive360() } }
@@ -2899,14 +2875,9 @@ struct WalkthroughView: View {
 
     /// Сколько точек ещё не нарисовано (плашка окна квартиры считается одной точкой). Точка с гранью точного 3D
     /// (ИИ исказил геометрию) готовой не считается — её рисуем заново.
-    private func missing360(streetOnly: Bool, only: Set<String>? = nil) -> (plate: Bool, ring: [CapturePoint], rooms: [CapturePoint]) {
+    private func missing360(streetOnly: Bool) -> (plate: Bool, ring: [CapturePoint], rooms: [CapturePoint]) {
         let key = model.lookKey
         let graph = model.captureGraph
-        // «360° здесь»: только эта точка — без плашки окна и улицы.
-        if let only {
-            let rooms = graph.points.filter { only.contains($0.id) && !$0.exterior && WalkthroughModel.needs360($0, key: key) }
-            return (false, [], rooms)
-        }
         let ring = graph.points.filter { $0.exterior && WalkthroughModel.needs360($0, key: key) }
         guard !streetOnly else { return (false, ring, []) }
         let plate = model.stage?.backdrop != nil && WalkthroughModel.needsPlate(key: key)
@@ -2937,44 +2908,6 @@ struct WalkthroughView: View {
     private var streetPrice: String { prices.street }
     private var streetQuestion: String { "Рендер улицы 360°".tr + " · " + streetPrice }
 
-    /// «360° здесь · 24 кредита»: вопрос перед рисованием одной точки.
-    private var here360Question: String {
-        let head = "360° здесь".tr
-        guard let credits = Live360V2.price(points: 1), BillingCenter.shared.me?.enabled == true else {
-            return head + " · " + "оплата один раз".tr
-        }
-        return head + " · " + CreditsText.count(credits)
-    }
-
-    /// «360° здесь» из студии: встать в комнате там, где стояла камера студии, взгляд — тот же; ближайшая точка съёмки
-    /// этой комнаты готова — сразу 360°, нет — рисуем только её (цена была на кнопке студии; если там было «смотреть»,
-    /// а точку надо рисовать — сначала спросим).
-    private func open360(_ eye: StudioEyePosition, ask: Bool) async {
-        let map = model.map
-        guard !map.rooms.isEmpty else { return }
-        let index = map.room(at: eye.point) ?? (map.rooms.indices.contains(eye.room) ? eye.room : 0)
-        let room = map.rooms[index]
-        let spot = room.plan.contains(eye.point) ? eye.point : room.label
-        let points = model.captureGraph.points.filter { $0.room == index && !$0.exterior }
-        model.enter(at: WalkPose(x: spot.x, y: spot.y, yaw: eye.yaw), caption: room.name)
-        guard let point = points.min(by: { $0.point.distance(to: spot) < $1.point.distance(to: spot) }) else {
-            note = "В этой комнате нет места для точки 360°."
-            return
-        }
-        if !WalkthroughModel.needs360(point, key: model.lookKey) {
-            // Точка готова: model.enter уже входит в ближайшую готовую точку этой комнаты.
-            if !model.in360 { model.enter360() }
-            return
-        }
-        // Не входить в соседнюю готовую точку: эту сейчас нарисуем.
-        model.leave360()
-        if ask {
-            here360 = point
-        } else {
-            await makeLive360(only: [point.id])
-        }
-    }
-
     /// Пересчитать цены (после открытия, рендера и съёмки).
     private func refreshPrices() {
         prices = (price360(streetOnly: false), price360(streetOnly: true), cinePrice, cineQuestion)
@@ -2984,7 +2917,7 @@ struct WalkthroughView: View {
     /// дома, затем точки комнат по ходу тура. Точки — по одной (шесть граней точки и так рисуются параллельно, а 2K‑эскизы
     /// двух точек сразу — это память на грани вылета); каждая готовая сразу видна в 360°, сбой одной не останавливает
     /// остальные. Готовое сохраняется по точкам: при повторе рисуются только недостающие и те, где ИИ исказил геометрию.
-    private func makeLive360(streetOnly: Bool = false, only: Set<String>? = nil) async {
+    private func makeLive360(streetOnly: Bool = false) async {
         guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice(), live360Progress == nil else { return }
         // Рендер 360° этого дома уже идёт (экран закрыли и открыли снова): второй запуск оплатил бы те же точки ещё
         // раз и снял бы «Стоп», нажатый для первого. Показываем ход того.
@@ -3000,20 +2933,15 @@ struct WalkthroughView: View {
         let key = model.lookKey
         let graph = model.captureGraph
         Live360Store.saveGraph(graph, key: key)
-        let missing = missing360(streetOnly: streetOnly, only: only)
+        let missing = missing360(streetOnly: streetOnly)
         let total = (missing.plate ? 1 : 0) + missing.ring.count + missing.rooms.count
-        guard total > 0 else {
-            await model.load360(autoEnter: only == nil)
-            refreshPrices()
-            if only != nil { model.enter360() }
-            return
-        }
+        guard total > 0 else { await model.load360(); refreshPrices(); return }
         RenderJobs.clear(key)
         let liveID = live360IDs[streetOnly ? 1 : 0]
         live360TaskID = liveID
         live360Progress = (0, total)
         defer { live360Progress = nil }
-        let title = (only != nil ? "360° здесь" : streetOnly ? "Улица в 360°" : "Живой рендер 360°").tr
+        let title = (streetOnly ? "Улица в 360°" : "Живой рендер 360°").tr
         // Точка — около полутора минут (шесть граней параллельно, проверка и склейка).
         let perPoint = 100.0
         LiveProgress.shared.start(liveID, kind: "walk", title: title, symbol: "sparkles",

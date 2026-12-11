@@ -2,12 +2,13 @@ import SwiftUI
 import SceneKit
 import Metal
 
-// MARK: - «Снимок этого вида»: черновик (бесплатно, сразу), рендер HD (цена на кнопке), 360° здесь и кино‑прогулка
+// MARK: - «Снимок этого вида»: черновик (бесплатно, сразу), рендер HD (цена на кнопке), 360° и кино‑прогулка
 //
 // Здесь — всё для рендера из студии: карточка под живым 3D (`StudioRenderCard`), рамка выбранной пропорции над 3D
 // (`StudioAspectFrame`), маленькая плашка хода (`StudioRenderProgress`), экран готового кадра (`StudioRenderResult`),
 // цены с кнопок (`StudioRenderPricing`), сам запрос HD (`StudioRenderRun`), бесплатная перерисовка (`StudioRedraw`)
-// и «360° здесь» (`StudioLive360`). Где что стоит на экране и когда открывается — решает ProStudio.swift.
+// и цена кино‑прогулки по карте прогулки студии (`StudioLive360`). Где что стоит на экране и когда открывается —
+// решает ProStudio.swift.
 
 /// Пропорция снимка: 4:3, 16:9, 9:16.
 enum StudioRenderAspect: String, CaseIterable, Identifiable {
@@ -75,7 +76,7 @@ enum StudioPrice: Equatable {
         }
     }
 
-    /// Короткая цена в строку кнопки («360° здесь · 24»): число кредитов без слова, остальное — как `text`.
+    /// Короткая цена в строку кнопки («Кино‑прогулка · 24»): число кредитов без слова, остальное — как `text`.
     var short: String {
         if case .credits(let n) = self { return "\(n)" }
         return text
@@ -90,22 +91,18 @@ enum StudioPrice: Equatable {
 }
 
 /// Цены кнопок «Снимка этого вида» — из тех же источников, что и сами функции: кадр HD — `GeometryLockedRender.credits`
-/// (одна цена кадра по движку сервера), 360° точки — `Live360V2.price`, кино‑прогулка — `CineWalkPipeline.price`
-/// по карте той прогулки, что откроет студия. Пакет функции — «Из пакета»; оплата выключена — «бесплатно».
+/// (одна цена кадра по движку сервера), кино‑прогулка — `CineWalkPipeline.price` по карте той прогулки, что откроет
+/// студия. Пакет функции — «Из пакета»; оплата выключена — «бесплатно». У «Живого рендера 360°» цены на карточке нет:
+/// цену по числу точек показывает кнопка самой прогулки.
 @MainActor enum StudioRenderPricing {
     /// «Рендер HD»: один кадр.
     static func hd() -> StudioPrice {
         price(frames: 1, credits: GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit"))
     }
 
-    /// «360° здесь»: одна точка — шесть кадров. С `studio` — по точке, которую снимет прогулка: уже нарисована —
-    /// «бесплатно» (откроется готовая); nil — снять негде (камера не у комнаты).
-    static func live360(studio: ProStudioController? = nil) -> StudioPrice? {
-        if let studio {
-            guard let spot = StudioLive360.spot(studio) else { return nil }
-            if spot.ready { return .free }
-        }
-        return price(frames: 6, credits: Live360V2.price(points: 1))
+    /// 360° одной точки — шесть кадров (`Live360V2.price`). Карточка эту цену не показывает (см. `StudioRenderCard.live360`).
+    static func live360() -> StudioPrice? {
+        price(frames: 6, credits: Live360V2.price(points: 1))
     }
 
     /// «Кино‑прогулка»: недостающие кадры по карте прогулки студии (готовые оплачены — 0 → «бесплатно»).
@@ -145,13 +142,14 @@ enum StudioPrice: Equatable {
 // MARK: - Карточка «Снимок этого вида»
 
 /// Карточка внизу под живым 3D (не системный лист: 3D, ползунок высоты и голос остаются доступны): заголовок
-/// и пропорции 4:3 | 16:9 | 9:16, «Черновик — бесплатно, сразу» и «Рендер HD — цена» рядом, «360° здесь · цена»
+/// и пропорции 4:3 | 16:9 | 9:16, «Черновик — бесплатно, сразу» и «Рендер HD — цена» рядом, «Живой рендер 360°»
 /// и «Кино‑прогулка · цена», внизу — обещание про перерисовку и цену. Действия выполняет студия.
-/// `studio` — посчитать цены 360° и кино по месту камеры и подготовить «360° здесь» (точка прогулки);
+/// `studio` — посчитать цену кино‑прогулки по карте прогулки студии;
 /// `floating` — на iPad карточка плавает (все углы скруглены); `onHeight` — высота карточки для раскладки хрома.
 struct StudioRenderCard: View {
     @Binding var aspect: StudioRenderAspect
     let hd: StudioPrice
+    /// Цена 360° одной точки — карточка её не показывает (см. `live360Title`); параметр оставлен для прежних вызовов.
     let live360: StudioPrice?
     let cine: StudioPrice?
     let balance: Int?
@@ -170,14 +168,11 @@ struct StudioRenderCard: View {
     @ObservedObject private var billing = BillingCenter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var pull: CGFloat = 0
-    /// Цены 360° и кино по месту камеры (считаются при открытии карточки).
+    /// Цена кино‑прогулки по карте прогулки студии (считается при открытии карточки).
     @State private var walk: WalkInfo?
-    @State private var note: String?
     @State private var refreshing = false
 
     private struct WalkInfo: Equatable {
-        var live360: StudioPrice?
-        var hereReady: Bool
         var cine: StudioPrice?
     }
 
@@ -210,10 +205,6 @@ struct StudioRenderCard: View {
     private var shownBalance: Int? { balance ?? StudioRenderPricing.balance }
     /// Не хватает на HD: сколько нужно (кнопка зовёт «Пополнить»).
     private var hdShortfall: Int? { StudioRenderPricing.shortfall(hdPrice, balance: shownBalance) }
-    private var live360Price: StudioPrice? {
-        guard let walk else { return live360 }
-        return walk.live360
-    }
     private var cinePrice: StudioPrice? { walk?.cine ?? cine }
     /// Бесплатная перерисовка, обещанная внизу, есть на самом деле (сервер её даёт или оплата выключена).
     private var redrawPromised: Bool { StudioRedraw.supported || StudioRenderPricing.billingUnavailable }
@@ -227,7 +218,10 @@ struct StudioRenderCard: View {
             }
             if showsWalks {
                 HStack(spacing: 8) {
-                    walkButton(live360Title, enabled: live360Enabled, accessibility: live360Accessibility) { tap360() }
+                    walkButton(live360Title, enabled: true, accessibility: live360Title) {
+                        Haptics.tap()
+                        live360Here()
+                    }
                     walkButton(cineTitle, enabled: cinePrice?.isLoading != true, accessibility: cineAccessibility) {
                         Haptics.tap()
                         cineWalk()
@@ -424,25 +418,11 @@ struct StudioRenderCard: View {
         return "Рендер HD".tr + ", " + (price.isLoading ? "цена…".tr : price.text)
     }
 
-    // MARK: 360° здесь и кино‑прогулка
+    // MARK: Живой рендер 360° и кино‑прогулка
 
-    private var live360Title: String {
-        let title = "360° здесь".tr
-        if walk?.hereReady == true { return title + " · " + "смотреть".tr }
-        guard let price = live360Price else { return title }
-        return title + " · " + price.short
-    }
-
-    private var live360Enabled: Bool {
-        if walk != nil, walk?.live360 == nil { return false }
-        return live360Price?.isLoading != true
-    }
-
-    private var live360Accessibility: String {
-        if walk?.hereReady == true { return "360° здесь".tr + ", " + "смотреть".tr }
-        guard let price = live360Price else { return "360° здесь".tr }
-        return "360° здесь".tr + ", " + price.text
-    }
+    /// «Живой рендер 360°» — без цены: строка открывает прогулку, а цену 360° по числу точек показывает её кнопка
+    /// «Живой рендер 360°» (цена одной точки здесь ввела бы в заблуждение).
+    private var live360Title: String { "Живой рендер 360°".tr }
 
     private var cineTitle: String {
         let title = "Кино‑прогулка".tr
@@ -475,35 +455,15 @@ struct StudioRenderCard: View {
         .accessibilityLabel(Text(accessibility))
     }
 
-    /// «360° здесь»: прогулка встанет туда, где камера студии, и снимет (или сразу откроет) 360° этой точки.
-    private func tap360() {
-        Haptics.tap()
-        if let studio {
-            guard StudioLive360.prepare(studio, shownReady: walk?.hereReady) else {
-                note = "Повернитесь к комнате — 360° снимается внутри неё".tr
-                return
-            }
-        }
-        live360Here()
-    }
-
     private func updateWalk() {
         guard let studio, showsWalks else { return }
-        let spot = StudioLive360.spot(studio)
-        let point: StudioPrice? = spot.map { $0.ready ? .free : StudioRenderPricing.live360() ?? .loading }
-        walk = WalkInfo(live360: point, hereReady: spot?.ready == true, cine: StudioRenderPricing.cine(studio: studio))
+        walk = WalkInfo(cine: StudioRenderPricing.cine(studio: studio))
     }
 
     // MARK: Низ карточки
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let note {
-                Text(note)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.danger)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             Text((redrawPromised ? "Не понравился рендер — перерисовка бесплатно. Цена всегда на кнопке, до запуска."
                                  : "Цена всегда на кнопке, до запуска.").tr)
                 .font(.system(size: 12, weight: .medium))
@@ -1257,30 +1217,17 @@ struct StudioRenderRun {
     }
 }
 
-// MARK: - «360° здесь»
+// MARK: - Цена кино‑прогулки
 
-/// «360° здесь» из студии: та же прогулка, что открывает студия, встаёт туда, где камера студии, и снимает 360° ближайшей
-/// точки съёмки этой комнаты (шесть кадров, один раз; готовая точка открывается сразу и бесплатно).
+/// Цена кино‑прогулки для карточки «Снимок этого вида»: карта той прогулки, что откроет студия, и сколько опорных кадров
+/// в ней ещё нарисовать. Имя осталось от «360° здесь» (360° у камеры студии), которого сейчас нет.
 @MainActor enum StudioLive360 {
-    /// Точка прогулки для «360° здесь»: где встать (координаты карты прогулки, комната — номер в ней), какую точку снимать,
-    /// готова ли она уже и как называется комната.
-    struct Spot: Equatable {
-        let eye: StudioEyePosition
-        let point: CapturePoint
-        let ready: Bool
-        let room: String
-    }
-
-    /// Карта прогулки, которую откроет студия (`ProStudioView.openWalk`): этаж дома, квартира или одна комната,
-    /// и проёмы лестниц в полу этажа (над ними точек съёмки нет).
+    /// Карта прогулки, которую откроет студия (`ProStudioView.openWalk`): этаж дома, квартира или одна комната.
     private struct Walk {
         let map: WalkMap
-        let holes: [[PlanPoint]]
-        let key: String
-        let points: [CapturePoint]
     }
 
-    /// Карта и точки — по правке студии (`revision`) и этажу: собираются один раз, а не на каждой перерисовке.
+    /// Карта — по правке студии (`revision`) и этажу: собирается один раз, а не на каждой перерисовке.
     private static var cache: (studio: ObjectIdentifier, revision: Int, level: Int, rooms: Int, walk: Walk)?
     private static var cineCache: (studio: ObjectIdentifier, revision: Int, level: Int, at: Date, frames: Int, credits: Int?)?
 
@@ -1296,7 +1243,6 @@ struct StudioRenderRun {
             return plan
         }
         var map: WalkMap?
-        var holes: [[PlanPoint]] = []
         // Дом в несколько этажей: прогулка по всему дому с открытого этажа (как `openWalk`).
         if studio.levels.count > 1, let first = studio.plans.first {
             var all = studio.plans
@@ -1305,7 +1251,6 @@ struct StudioRenderRun {
             if let house = WalkHouse(apartment: apartment) {
                 let floor = house.floor(studio.level) ?? house.floors[0]
                 map = floor.map
-                holes = house.cuts(level: floor.level).values.flatMap(\.floorHoles)
             }
         }
         if map == nil {
@@ -1316,48 +1261,9 @@ struct StudioRenderRun {
             }
         }
         guard let map else { return nil }
-        let walk = Walk(map: map, holes: holes, key: Live360Store.key(rooms: map.rooms.map(\.plan)),
-                        points: CapturePoints.rooms(map: map, holes: holes))
+        let walk = Walk(map: map)
         cache = (id, studio.revision, studio.level, studio.rooms.count, walk)
         return walk
-    }
-
-    /// Точка «360° здесь»: комната, где стоит камера (иначе та, что видна), и ближайшая к камере точка съёмки в ней.
-    static func spot(_ studio: ProStudioController) -> Spot? {
-        guard studio.mode != .outside, let walk = walk(studio) else { return nil }
-        let eye = studio.eyePosition()
-        let index = eye.map(\.room) ?? studio.visibleRoom()
-        guard studio.rooms.indices.contains(index) else { return nil }
-        let room = studio.rooms[index]
-        guard let target = walk.map.rooms.firstIndex(where: { $0.id == room.plan.id }) else { return nil }
-        let walkRoom = walk.map.rooms[target]
-        // Студия держит комнату в своих координатах квартиры, прогулка — в своих: перевод по контуру комнаты.
-        let (turn, shift) = StudioRoom.transform(from: room.plan.floorPolygon, to: walkRoom.plan.floorPolygon)
-        let c = cos(turn), s = sin(turn)
-        func toWalk(_ p: PlanPoint) -> PlanPoint { PlanPoint(x: p.x * c - p.y * s + shift.x, y: p.x * s + p.y * c + shift.y) }
-        var here = walkRoom.label
-        var yaw = 0.0
-        // Камера студии — в координатах своей комнаты (`StudioEyePosition`): в прогулку — тем же переводом по контуру.
-        if let eye {
-            let inside = toWalk(eye.point)
-            if walkRoom.plan.contains(inside) { here = inside }
-            yaw = eye.yaw + turn
-        }
-        let candidates = walk.points.filter { $0.room == target && !$0.exterior }
-        guard let best = candidates.min(by: { $0.point.distance(to: here) < $1.point.distance(to: here) }) else { return nil }
-        return Spot(eye: StudioEyePosition(room: target, point: here, yaw: yaw), point: best,
-                    ready: !WalkthroughModel.needs360(best, key: walk.key), room: walkRoom.name)
-    }
-
-    /// Подготовить прогулку к «360° здесь» (`WalkthroughView.start360Spot` — уже в координатах прогулки; он главнее
-    /// `start360At`, который студия может поставить следом): после этого студия открывает прогулку как обычно.
-    /// `shownReady` — на кнопке было «смотреть» (точка готова): если всё же надо рисовать, прогулка сначала спросит цену.
-    /// false — снять негде (нет комнаты с местом для точки).
-    @discardableResult static func prepare(_ studio: ProStudioController, shownReady: Bool? = nil) -> Bool {
-        guard let spot = spot(studio) else { return false }
-        WalkthroughView.start360Spot = spot.eye
-        WalkthroughView.start360Ask = shownReady ?? spot.ready
-        return true
     }
 
     /// Сколько опорных кадров нарисует кино‑прогулка (0 — все готовы). nil — комнат нет.
@@ -1394,7 +1300,7 @@ struct StudioRenderSheet: View {
     let hdPrice: String?
     /// Рендер уже рисуется.
     let busy: Bool
-    /// Строки «360° здесь» и «Кино‑прогулка» (у комнат; снаружи их нет).
+    /// Строки «Живой рендер 360°» и «Кино‑прогулка» (у комнат; снаружи их нет). Обе открывают прогулку.
     let showsWalks: Bool
     let draft: () -> Void
     let hd: () -> Void

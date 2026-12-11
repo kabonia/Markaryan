@@ -218,7 +218,7 @@ struct StudioCatalogCommand: Identifiable {
                              words: ["поделиться", "отправить", "ссылка", "share", "send", "link"]),
         StudioCatalogCommand(id: "cine", title: "Видео‑прогулка", icon: "film",
                              words: ["видео", "прогулка", "ролик", "video", "walk", "movie"]),
-        StudioCatalogCommand(id: "360", title: "360° здесь", icon: "rotate.3d",
+        StudioCatalogCommand(id: "360", title: "Живой рендер 360°", icon: "rotate.3d",
                              words: ["360", "панорама", "обзор", "panorama"]),
         StudioCatalogCommand(id: "share-plan", title: "Поделиться планом", icon: "doc.richtext",
                              words: ["pdf", "чертеж", "чертёж", "план", "plan", "drawing"]),

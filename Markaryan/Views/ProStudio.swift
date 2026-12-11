@@ -1696,7 +1696,6 @@ extension ProStudioView {
                          showsWalks: !studio.rooms.isEmpty && studio.mode != .outside,
                          draft: { makeDraft() },
                          makeHD: { startHD() },
-                         // Карточка уже поставила прогулку в точку камеры (`StudioLive360.prepare`).
                          live360Here: { openWalk() },
                          cineWalk: { openCine() },
                          topUp: { billingOpen = true },
@@ -2852,7 +2851,7 @@ extension ProStudioView {
         case "draft": inThreeD { makeDraft() }
         // HD бесплатно — сразу; платно — карточка с ценой на кнопке (без согласия кредиты не тратятся).
         case "hd": inThreeD { if StudioRenderPricing.hd() == .free { startHD() } else { openRenderCard() } }
-        case "360": open360Here()
+        case "360": openWalk()
         case "cine": openCine()
         case "camera-eye": cameraToEyes()
         case "camera-top": cameraToTop()
@@ -2885,16 +2884,6 @@ extension ProStudioView {
         let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
         StudioCatalogMemory.shared.pendingQuery = clean.isEmpty ? nil : clean
         openTab(.furniture)
-    }
-
-    /// «360° здесь»: прогулка встаёт там, где камера 3D (в координатах прогулки), и снимает или открывает 360° этой точки.
-    private func open360Here() {
-        guard !studio.rooms.isEmpty else { return }
-        guard StudioLive360.prepare(studio) else {
-            studio.toast = "Повернитесь к комнате — 360° снимается внутри неё".tr
-            return
-        }
-        openWalk()
     }
 
     /// «Кино‑прогулка»: прогулка сразу запускает кино по комнатам.
