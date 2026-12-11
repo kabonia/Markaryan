@@ -215,7 +215,7 @@ struct SurfaceCaptureView: View {
     var body: some View {
         ZStack {
             if cameraOn {
-                Color.black.ignoresSafeArea()
+                // Фон не задаём: ARView во весь экран сам тёмный до первого кадра (правило тем «День»/«Вечер» — без .black).
                 SurfaceCaptureCamera(model: model).ignoresSafeArea().hidesAssistantOrb()
                 reticle
             } else {
@@ -247,14 +247,14 @@ struct SurfaceCaptureView: View {
         .onDisappear { model.stop() }
     }
 
-    /// Прицел как в AR‑рулетке: белый, изумрудный — когда поверхность найдена.
+    /// Прицел как в AR‑рулетке: светлый (Theme.onAccent), мятный — когда поверхность найдена.
     private var reticle: some View {
         ZStack {
-            Circle().strokeBorder(model.ready ? Theme.mint : Color.white.opacity(0.8), lineWidth: 2).frame(width: 46, height: 46)
+            Circle().strokeBorder(model.ready ? Theme.mint : Theme.onAccent.opacity(0.8), lineWidth: 2).frame(width: 46, height: 46)
                 .scaleEffect(model.ready ? 1 : 0.85)
-            Image(systemName: "plus").font(.system(size: 22, weight: .semibold)).foregroundStyle(model.ready ? Theme.mint : .white)
+            Image(systemName: "plus").font(.system(size: 22, weight: .semibold)).foregroundStyle(model.ready ? Theme.mint : Theme.onAccent)
         }
-        .shadow(color: .black.opacity(0.35), radius: 3)
+        .shadow(color: Theme.darkGlass, radius: 3)
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: model.ready)
         .accessibilityHidden(true)
     }
@@ -262,7 +262,7 @@ struct SurfaceCaptureView: View {
     private var topBar: some View {
         HStack(spacing: 10) {
             if cameraOn {
-                Text(model.kind.title.tr).font(.headline).foregroundStyle(.white)
+                Text(model.kind.title.tr).font(.headline).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 16).frame(minHeight: 44)
                     .glassSurface(in: Capsule(), tone: .dark)
             } else {
