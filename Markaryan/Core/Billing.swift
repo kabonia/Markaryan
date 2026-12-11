@@ -13,6 +13,14 @@ struct BillingMe: Decodable {
         /// Пакет функций: сколько единиц каждой функции даёт (nil — обычные кредиты или подписка).
         var grants: [String: Int]?
         var includes: String?
+        /// Состав пакета для карточки: по‑русски — как прислал сервер; на других языках — перевод из каталога,
+        /// а если сервер сменил текст и перевода ещё нет — nil (тогда карточка берёт описание из App Store).
+        var includesShown: String? {
+            guard let includes, !includes.isEmpty else { return nil }
+            if AppLanguage.isRussian { return includes }
+            let translated = includes.tr
+            return translated != includes ? translated : nil
+        }
     }
     var enabled: Bool
     var code: String
@@ -504,7 +512,7 @@ struct BillingView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ProductBadge(item: item)
                     Text(product.displayName).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                    Text((AppLanguage.isRussian ? item?.includes : nil) ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
+                    Text(item?.includesShown ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
                         .multilineTextAlignment(.leading)
                     if let trial = trialLine(product) {
                         Text(trial).font(.caption.weight(.semibold)).foregroundStyle(Theme.success)

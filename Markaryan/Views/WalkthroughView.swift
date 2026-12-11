@@ -2502,7 +2502,7 @@ struct WalkthroughView: View {
         cine.cancel()
         cineTask?.cancel()
         cineTask = nil
-        note = "Съёмка остановлена. Кадры сохранены — «Снять → Видеоролик прогулки» снимет видео бесплатно.".tr
+        note = "Съёмка остановлена. Кадры сохранены — «Снять → Видеоролик прогулки» соберёт видео бесплатно.".tr
     }
 
     /// Кадры → iPhone снимает кино‑прогулку; не вышло — показываем хотя бы кадры.
@@ -2605,7 +2605,7 @@ struct WalkthroughView: View {
                 cineCover = CineCover(video: video, track: result.track, frames: result.frames)
             } else {
                 LiveProgress.shared.finish(liveID, stage: "Кадры готовы — видео снимем в следующий раз".tr, action: "Открыть".tr)
-                note = "Кадры видеоролика сохранены, видео не получилось — «Снять → Видеоролик прогулки» снимет его бесплатно.".tr
+                note = "Кадры видеоролика сохранены, видео не получилось — «Снять → Видеоролик прогулки» соберёт его бесплатно.".tr
                 if !result.frames.isEmpty { photoTour = PhotoTourCover(frames: result.frames) }
             }
         } catch is CancellationError {
@@ -2880,9 +2880,7 @@ struct WalkthroughView: View {
                 Button { startExport(vertical: true, uhd: false) } label: { Label("Быстрое видео 1080p — для мессенджеров", systemImage: "paperplane") }
             }
         } label: {
-            // Свой ключ: в меню и фото, и видео — по‑английски «Capture», а не общий «Take photo».
-            Label(aiBusy ? "Рисуем…".tr : Bundle.main.localizedString(forKey: "walk.capture", value: "Снять", table: nil),
-                  systemImage: "camera.fill").font(.subheadline.weight(.semibold))
+            Label((aiBusy ? "Рисуем…" : "Снять").tr, systemImage: "camera.fill").font(.subheadline.weight(.semibold))
                 .lineLimit(1).fixedSize()
                 .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Theme.accentGradient, in: Capsule())
@@ -2963,7 +2961,7 @@ struct WalkthroughView: View {
         // раз и снял бы «Стоп», нажатый для первого. Показываем ход того.
         if let other = live360IDs.first(where: { id in TaskCenter.shared.running.contains { $0.id == id } }) {
             live360TaskID = other
-            note = "Фото 360° уже рисуется — ход на плашке задач."
+            note = "Фото 360° уже рисуются — ход на плашке задач."
             return
         }
         model.stopTour()
@@ -3115,8 +3113,8 @@ struct WalkthroughView: View {
         if done == total {
             Haptics.success()
             store.registerMeaningfulAction()
-            LiveProgress.shared.finish(liveID, stage: (streetOnly ? "Фото 360° улицы готово — гуляйте" : "Фото 360° комнат готово — гуляйте").tr, action: "Гулять".tr)
-            note = "Фото 360° сохранено: в следующий раз откроется сразу и бесплатно. Золотые кольца на полу — переходы между точками."
+            LiveProgress.shared.finish(liveID, stage: (streetOnly ? "Фото 360° улицы готово — гуляйте" : "Фото 360° готовы — гуляйте").tr, action: "Гулять".tr)
+            note = "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Золотые кольца на полу — переходы между точками."
         } else {
             let text = String(format: "Готово %lld из %lld точек 360°. Нажмите кнопку рендера ещё раз — дорисуем только недостающие.".tr, done, total)
             // Точный 3D вместо грани показан, но не считается готовым: та же кнопка перерисует эти точки.
