@@ -214220,6 +214220,121 @@
           }
         }
       }
+    },
+    "Смета дома считает до 40 × 30 м — расчёт идёт по 40 × 30. Для большего здания — «Смета по документам».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The house estimate covers up to 40 × 30 m — it is calculated as 40 × 30. For a larger building, use “Estimate from documents”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto de la casa llega hasta 40 × 30 m: se calcula como 40 × 30. Para un edificio mayor, usa «Presupuesto por documentos»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋预算最大支持 40 × 30 米——将按 40 × 30 计算。更大的建筑请使用“按文件做预算”。"
+          }
+        }
+      }
+    },
+    "Не удалось запустить. Попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start. Please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo iniciar. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动。请重试。"
+          }
+        }
+      }
+    },
+    "Расчёт покрывает ваш пакет смет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your estimates pack covers this calculation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu paquete de presupuestos cubre este cálculo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的预算套餐可覆盖本次计算。"
+          }
+        }
+      }
+    },
+    "Из пакета смет и ещё около %lld кредитов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From your estimates pack plus about %lld credits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Del paquete de presupuestos y unos %lld créditos más."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从预算套餐扣除，另需约 %lld 点数。"
+          }
+        }
+      }
+    },
+    "Позиций: %lld. Около %lld кредитов, не больше %lld — итог по факту, лишнее вернётся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items: %lld. About %lld credits, no more than %lld — the final amount is based on actual use; any excess is returned."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partidas: %lld. Unos %lld créditos, no más de %lld: el total es según el uso real y el exceso se devuelve."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目：%lld。约 %lld 点数，最多 %lld——按实际结算，多扣部分将退回。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
