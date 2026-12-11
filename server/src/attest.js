@@ -160,7 +160,9 @@ function load() {
 }
 function persist() {
   fs.mkdirSync(config.dataDir, { recursive: true });
-  fs.writeFileSync(file(), JSON.stringify(state), { mode: 0o600 });
+  // Атомарно: обрыв посреди записи не оставит обрезанный файл ключей (все установки пришлось бы проверять заново).
+  fs.writeFileSync(`${file()}.tmp`, JSON.stringify(state), { mode: 0o600 });
+  fs.renameSync(`${file()}.tmp`, file());
 }
 export function reset() { state = { keys: {}, stats: {} }; challenges.clear(); }
 

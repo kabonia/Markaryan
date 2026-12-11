@@ -1080,7 +1080,12 @@ export function planTotals(priced) {
 const jobs = new Map();
 const jobDir = () => path.join(config.dataDir, 'smeta-jobs');
 const jobFile = (id) => path.join(jobDir(), `${id}.json`);
-const save = (job) => { fs.mkdirSync(jobDir(), { recursive: true }); fs.writeFileSync(jobFile(job.id), JSON.stringify(job)); };
+const save = (job) => {
+  fs.mkdirSync(jobDir(), { recursive: true });
+  // Атомарно: задание, оборванное на середине записи, не теряется при перезапуске (resume читает этот файл).
+  fs.writeFileSync(`${jobFile(job.id)}.tmp`, JSON.stringify(job));
+  fs.renameSync(`${jobFile(job.id)}.tmp`, jobFile(job.id));
+};
 const waiters = new Map();
 /** Still working: a quote being counted or an estimate being made. */
 const busy = (status) => status === 'running' || status === 'quote';
