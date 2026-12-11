@@ -102,6 +102,8 @@ enum ClaudeError: LocalizedError {
 enum AIErrorText {
     static func server(_ data: Data, status: Int, fallback: String? = nil) -> String {
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        // Функцию выключили на сервере: кнопка прячется сразу.
+        if let kind = json?["disabled"] as? String { Task { @MainActor in AIFeatures.shared.markOff(kind) } }
         return make(json?["error"] as? String ?? fallback, status: status, refunded: json?["refunded"] as? Bool == true)
     }
 

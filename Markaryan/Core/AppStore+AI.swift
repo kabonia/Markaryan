@@ -51,6 +51,7 @@ extension AppStore {
             return
         }
         aiCapabilities = caps
+        AIFeatures.shared.update(caps.features)
     }
     func testClaude() async -> String {
         guard let claude = claudeClient else { return "ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist и пересоберите приложение." }

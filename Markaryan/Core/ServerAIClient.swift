@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SwiftUI
 import StoreKit
 
 /// Common interface of the AI the app talks to: the app's AI server (release) or Claude directly (owner's debug builds).
@@ -190,9 +191,11 @@ struct AICapabilities: Decodable {
     var renderModels: [ImageEngine] = []
     /// Версия рецептов рендера на сервере (0 — сервер не знает рецептов: просьба уходит готовым текстом).
     var recipe = 0
+    /// Аварийный выключатель сервера: вид функции → включена ли (нет вида — включена).
+    var features: [String: Bool] = [:]
 
     init() {}
-    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe }
+    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe, features }
     /// Lenient: an older server without some fields still works.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -205,7 +208,43 @@ struct AICapabilities: Decodable {
         designModels = (try? c.decode([AIModelInfo].self, forKey: .designModels)) ?? []
         renderModels = (try? c.decode([ImageEngine].self, forKey: .renderModels)) ?? []
         recipe = (try? c.decodeIfPresent(Int.self, forKey: .recipe)) ?? 0
+        features = (try? c.decodeIfPresent([String: Bool].self, forKey: .features)) ?? [:]
     }
+}
+
+/// Какие ИИ-функции сервер сейчас выключил (аварийный выключатель). Виды — как на сервере: chat, design,
+/// priceEstimate, assistant, tts, scanDetails, material, roof, imageEdit, image, smeta, houseScan.
+/// Обновляется из /v1/ai/capabilities и сразу — по ответу 503 с полем `disabled`.
+/// Кнопке: `.aiFeature("imageEdit")` — пока функция выключена, кнопки нет.
+@MainActor final class AIFeatures: ObservableObject {
+    static let shared = AIFeatures()
+    @Published private(set) var off: Set<String> = []
+
+    func isEnabled(_ kind: String) -> Bool { !off.contains(kind) && !off.contains("all") }
+
+    func update(_ features: [String: Bool]) {
+        let now = Set(features.filter { !$0.value }.map(\.key))
+        if now != off { off = now }
+    }
+
+    /// Сервер ответил «временно выключена» — прячем сразу, не дожидаясь следующей проверки возможностей.
+    func markOff(_ kind: String) {
+        guard !off.contains(kind) else { return }
+        off.insert(kind)
+    }
+}
+
+private struct AIFeatureGate: ViewModifier {
+    let kind: String
+    @ObservedObject private var features = AIFeatures.shared
+    func body(content: Content) -> some View {
+        if features.isEnabled(kind) { content }
+    }
+}
+
+extension View {
+    /// Прячет кнопку или раздел, пока сервер держит эту ИИ-функцию выключенной.
+    func aiFeature(_ kind: String) -> some View { modifier(AIFeatureGate(kind: kind)) }
 }
 
 /// Client of the app's AI server (GigaChat / YandexGPT behind it, keys only on the server).
