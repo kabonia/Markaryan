@@ -496,10 +496,11 @@ struct AssistantPanel: View {
 
     private var status: String {
         switch model.phase {
-        case .listening: return "Слушаю…".tr
+        case .listening: return (model.confirmQuestion == nil ? "Слушаю…" : "Скажите «да» или «нет»").tr
         case .thinking: return "Думаю…".tr
         case .speaking: return (model.working ? "Делаю…" : "Говорю…").tr
         case .idle:
+            if model.confirmQuestion != nil { return (model.typing ? "Напишите «да» или «нет»" : "Да или нет — кнопки ниже").tr }
             if model.offline { return "Без связи — понимаю простые команды".tr }
             if model.needsTopUp { return "Нужны кредиты — простые команды работают".tr }
             if model.typing { return "Напишите, что сделать".tr }
@@ -510,9 +511,11 @@ struct AssistantPanel: View {
     // MARK: Кнопки под разговором
 
     @ViewBuilder private var chips: some View {
-        let showsUndo = model.canUndo
-        let shows3D = model.usedStudio && AssistantBus.shared.studioMode != .inside
-        if model.working || showsUndo || shows3D || model.needsSettings || model.needsTopUp {
+        // Вопрос «делаем?» — только «Да» и «Не надо»: остальные кнопки вернутся после ответа.
+        let asking = model.confirmQuestion != nil
+        let showsUndo = model.canUndo && !asking
+        let shows3D = model.usedStudio && AssistantBus.shared.studioMode != .inside && !asking
+        if model.working || asking || showsUndo || shows3D || model.needsSettings || model.needsTopUp {
             HStack(spacing: 10) {
                 if model.working {
                     HStack(spacing: 8) {
@@ -522,6 +525,10 @@ struct AssistantPanel: View {
                     .padding(.horizontal, 14)
                     .frame(height: 44)
                     .background(Theme.panelRaised, in: Capsule())
+                }
+                if asking, !model.working {
+                    chip("Да, сделать", icon: "checkmark", filled: true) { model.confirmTapped() }
+                    chip("Не надо", icon: "xmark", filled: false) { model.declineTapped() }
                 }
                 if model.needsSettings {
                     chip("Открыть настройки", icon: "gearshape", filled: true) { model.openSettings() }

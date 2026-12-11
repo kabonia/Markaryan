@@ -85,6 +85,20 @@ test('подсказка: живая речь, женский и мужской 
   assert.deepEqual(schema.properties.emotion.enum, ['neutral', 'good', 'sorry', 'excited']);
 });
 
+test('подсказка: заметки студии — только когда есть инструменты студии, без выдуманных цен', () => {
+  const studio = assistant.systemPrompt(assistant.normalize({ text: 'открой настройки', tools: TOOLS, persona: { voice: 'female', name: 'Аня' } }));
+  assert.match(studio, /В СТУДИИ/);
+  assert.match(studio, /what = settings, а не профиль/);
+  assert.match(studio, /ты цену не называй/);
+  assert.match(studio, /studio\.elevateItem/);
+  assert.match(studio, /сама не предлагай/);
+  const male = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: TOOLS, persona: { voice: 'male', name: 'Миша' } }));
+  assert.match(male, /сам не предлагай/);
+  assert.doesNotMatch(male, /Убрала|задала вопрос|сама не предлагай/);
+  const plain = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: [TOOLS[0], TOOLS[4]], persona: { voice: 'female', name: 'Аня' } }));
+  assert.doesNotMatch(plain, /В СТУДИИ/);
+});
+
 test('ответ: только присланные инструменты и описанные аргументы, типы, фраза без разметки', () => {
   const input = assistant.normalize({ text: 'открой студию и убери ковёр', tools: TOOLS, memory: ['Зовут Сергей'] });
   const reply = assistant.normalizeReply({
@@ -293,4 +307,15 @@ test('кэшируемая часть подсказки одинакова дл
   // Имя по умолчанию — как в приложении.
   assert.equal(assistant.normalize({ text: 'x' }).persona.name, 'Ника');
   assert.equal(assistant.normalize({ text: 'x', persona: { voice: 'male' } }).persona.name, 'Макс');
+});
+
+test('подсказка: удаление, стены, бюджет и траты переспрашивает приложение; трата — только деньги, не количество', () => {
+  const female = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: TOOLS, persona: { voice: 'female', name: 'Аня' } }));
+  assert.match(female, /приложение само переспросит/);
+  assert.match(female, /не переспрашивай сама;/);
+  assert.match(female, /купил 20 мешков цемента» — спроси, сколько заплатил/);
+  assert.match(female, /отменить словом «отмени»/);
+  const male = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: TOOLS, persona: { voice: 'male', name: 'Миша' } }));
+  assert.match(male, /не переспрашивай сам;/);
+  assert.match(male, /Удалять что‑то сам не предлагай/);
 });

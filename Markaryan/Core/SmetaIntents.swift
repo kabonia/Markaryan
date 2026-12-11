@@ -227,11 +227,46 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     /// Нить разговора с Siri: «посчитай плитку» → «какая площадь?» → «двадцать метров». Через 5 минут — заново.
     private var history: [AssistantTurn] = []
     private var lastAt = Date.distantPast
+    /// Трата или бюджет ждут «да» (Siri переспросила): что сделать после ответа.
+    private struct Held {
+        var steps: [(action: AssistantAction, command: AssistantCommand?)]
+        var reply: AssistantReply
+        var request: AssistantRequest
+        var at = Date()
+    }
+    private var held: Held?
+    /// Как вернуть последнюю трату, бюджет, задачу или запись («Siri, спроси СметаПро» → «отмени»).
+    private var lastUndo: AssistantDataUndo?
 
     func handle(_ said: String) async -> Outcome {
-        if Date().timeIntervalSince(lastAt) > 5 * 60 { history.removeAll() }
+        if Date().timeIntervalSince(lastAt) > 5 * 60 { history.removeAll(); lastUndo = nil }
         lastAt = Date()
         let store = SmetaIntentStore.store()
+        // «Отмени» сразу после записи через Siri — без сервера.
+        if let undo = lastUndo, held == nil, AssistantSpeech.isUndo(said) {
+            lastUndo = nil
+            let ok = undo.revert(store: store)
+            if ok { store.flush() }
+            let words = ok ? (HumanVoice.voiceSetting == "male" ? "Вернул как было." : "Вернула как было.").tr : "Это уже поменяли — возвращать нечего".tr
+            remember(said, words)
+            return .answer(words)
+        }
+        // Ответ на «записать трату …?»: «да» — записываем, «нет» — ничего не трогаем; другая фраза — новая просьба.
+        if let waiting = held {
+            held = nil
+            if Date().timeIntervalSince(waiting.at) < VoiceAssistantModel.heldLimit {
+                switch AssistantConfirm.answer(said) {
+                case .yes:
+                    return await run(waiting.steps, reply: waiting.reply, request: waiting.request, said: said, store: store)
+                case .no:
+                    let words = "Хорошо, ничего не меняю.".tr
+                    remember(said, words)
+                    return .answer(words)
+                case .other:
+                    break
+                }
+            }
+        }
         let request = makeRequest(said, store: store)
         let reply: AssistantReply
         do {
@@ -247,6 +282,27 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             remember(said, reply.say)
             return .openApp(reply, request)
         }
+        // Трата и бюджет — только после «да»: то, что до них (задача, заметка), — сразу; Siri переспросит с суммой.
+        if let cut = commands.firstIndex(where: { $0.command.flatMap(AssistantRisk.of).map { !$0.isPaid } ?? false }) {
+            var done: [AssistantResult] = []
+            for item in commands[..<cut] {
+                guard let command = item.command else { continue }
+                if let result = execute(command, name: item.action.name, store: store) { done.append(result) }
+            }
+            if !done.isEmpty { store.flush() }
+            let rest = Array(commands[cut...])
+            held = Held(steps: rest, reply: reply, request: request)
+            let question = VoiceAssistantModel.question(for: rest.compactMap { $0.command.flatMap(AssistantRisk.of) }, store: store)
+            remember(said, question)
+            return .question(question)
+        }
+        return await run(commands, reply: reply, request: request, said: said, store: store)
+    }
+
+    /// Сделать без экрана и сказать итог (второй круг — если считали или что‑то не вышло). said — последняя фраза
+    /// человека (после вопроса — его «да»), она и ответ идут в нить разговора.
+    private func run(_ commands: [(action: AssistantAction, command: AssistantCommand?)], reply: AssistantReply, request: AssistantRequest,
+                     said: String, store: AppStore) async -> Outcome {
         var results: [AssistantResult] = []
         for item in commands {
             guard let command = item.command else {
@@ -263,7 +319,8 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             next.results = AssistantLimits.results(results)
             next.spoken = reply.say
             next.app = AssistantKnowledge.snapshot(store)
-            next.requestKey = request.requestKey.map { $0 + ":2" }
+            next.parentKey = request.requestKey
+            next.requestKey = UUID().uuidString
             if let final = try? await AssistantClient.ask(next), !final.say.isEmpty {
                 AssistantMemory.shared.apply(remember: final.remember, forget: final.forget)
                 remember(said, final.say)
@@ -338,7 +395,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         case .calculator(let kind, let values): return Self.calculate(kind, values: values, store: store, name: name)
         default: return nil
         }
-        action.apply(store: store)
+        lastUndo = AssistantDataUndo.apply(action, store: store)
         store.track("siri_assistant_action")
         return AssistantResult(name: name, ok: true, text: action.title.tr)
     }

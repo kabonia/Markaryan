@@ -223,6 +223,8 @@ enum AssistantParser {
             if objects.count == 1 { return single(objects[0], 0.9) }
             return AssistantPlan(said: clean, steps: objects.map { AssistantStep(command: $0, title: AssistantTitles.title($0, en: en)) }, confidence: 0.9)
         }
+        // «Купил 20 мешков цемента» — отчёт о покупке без суммы, а не расчёт на 20 м³: пусть переспросят, сколько заплатили.
+        if AssistantRules.spendWithoutMoney(all) { return single(.ask(clean), 0.3) }
         if let topic = AssistantRules.help(all) { return single(.help(topic), 0.9) }
         if let special = AssistantRules.questionFeature(all) { return single(.openFeature(special), 0.85) }
         if AssistantRules.isQuestion(all) { return single(.ask(clean), 0.3) }
@@ -257,6 +259,13 @@ enum AssistantParser {
         commands = AssistantRules.finish(commands, context)
         let steps = commands.map { AssistantStep(command: $0, title: AssistantTitles.title($0, en: en)) }
         return AssistantPlan(said: clean, steps: steps, confidence: confidence)
+    }
+}
+
+extension AssistantParser {
+    /// «Купил 20 мешков цемента», «купил плитку» — трата без суммы: без сети не записываем, а просим назвать, сколько заплатили.
+    static func spendWithoutAmount(_ text: String) -> Bool {
+        AssistantRules.spendWithoutMoney(AssistantWords(AssistantText.tokens(AssistantText.normalize(text)).filter { $0 != "," }))
     }
 }
 
@@ -581,20 +590,56 @@ private enum AssistantRules {
     // MARK: Объект: бюджет, трата, задача, запись (как VoiceAction)
 
     static let spendItems: [(String, [String])] = [
-        ("Отделка", ["плитк", "клей", "краск", "обо", "ламинат", "штукатур", "отделк", "шпакл", "tile", "paint", "wallpaper", "laminate"]),
+        ("Отделка", ["плитк", "плиток", "плиточ", "клей", "краск", "обо", "ламинат", "штукатур", "отделк", "шпакл", "tile", "paint", "wallpaper", "laminate"]),
         ("Кровля", ["кровл", "крыш", "черепиц", "roof"]), ("Фундамент", ["фундамент", "бетон", "арматур", "concrete", "foundation", "rebar"]),
         ("Инженерия", ["электрик", "кабел", "труб", "сантех", "котел", "wiring", "plumb", "pipe", "boiler"]), ("Фасад", ["фасад", "сайдинг", "facade", "siding"]),
         ("Коробка", ["коробк", "кирпич", "газобетон", "блок", "брус", "brick", "block", "timber"]),
         ("Доставка и техника", ["доставк", "техник", "кран", "экскаватор", "delivery", "crane", "excavator"]),
     ]
 
-    static let spendVerbs = ["потрат", "оплатил", "заплатил", "купил", "отдал", "отдали", "spent", "paid"]
+    static let spendVerbs = ["потрат", "оплатил", "заплатил", "купил", "отдал", "отдали", "spent", "paid", "bought", "purchased"]
 
+    /// Слова сразу после суммы: «4500 на плитку», «20 тысяч за окна», «3500 сегодня». После количества — «20 мешков», «3 банки».
+    static let afterMoney: Set<String> = [",", "на", "за", "в", "во", "у", "с", "со", "из", "от", "для", "под", "и", "а", "но", "уже", "всего",
+                                          "итого", "сегодня", "вчера", "позавчера", "утром", "днем", "вечером", "наличными", "наличкой", "налом",
+                                          "картой", "переводом", "потом", "затем", "плюс", "on", "for", "at", "in", "to", "from", "by", "with",
+                                          "and", "then", "today", "yesterday", "already", "total", "cash", "card"]
+    /// То, что считают штуками, а не рублями: «20 мешков цемента», «3 банки краски», «2 тысячи кирпичей».
+    static let countStems = ["мешк", "мешок", "мешоч", "банк", "банок", "рулон", "лист", "пачк", "пачек", "упаков", "ведр", "ведер", "штук",
+                             "кирпич", "блок", "доск", "досок", "плитк", "плиток", "панел", "тонн", "кг", "килограм", "грамм", "бутыл", "канистр",
+                             "паллет", "поддон", "комплект", "набор", "секци", "радиатор", "светильник", "розет", "выключател",
+                             "bag", "cans", "roll", "sheet", "pack", "box", "bucket", "brick", "block", "board", "plank", "tile", "panel",
+                             "tons", "tonne", "kg", "kilo", "bottle", "pallet", "piece", "per", "each", "apiece"]
+    /// «500 рублей за мешок», «за штуку», «за квадрат» — цена одной штуки, а не сколько заплатили.
+    static let perUnit: Set<String> = ["штуку", "шт", "мешок", "банку", "рулон", "лист", "пачку", "упаковку", "ведро", "квадрат", "метр", "м",
+                                       "м2", "м3", "кубометр", "тонну", "кг", "килограмм", "доску", "единицу", "каждый", "каждую", "каждое",
+                                       "каждая", "each", "piece", "unit", "bag", "can", "roll", "sheet", "pack", "box", "bucket"]
+
+    /// Суммы денег: с «руб» и «₽» или без единицы — но не количество («купил 20 мешков») и не цена штуки («по 500»).
+    /// Голое число без «тысяч» меньше 1000 перед словом («заплатил 800 сантехнику») — тоже не сумма: переспросит помощник.
     static func moneyAmounts(_ w: AssistantWords) -> [AssistantText.Quantity] {
-        AssistantText.quantities(w.t).filter { ($0.unit == nil || $0.unit == "rub") && $0.value > 0 }
+        let t = w.t
+        return AssistantText.quantities(t).filter { q in
+            guard q.value > 0, q.unit == nil || q.unit == "rub" else { return false }
+            if q.start > 0, ["по", "per", "each"].contains(t[q.start - 1]) { return false }
+            guard let number = AssistantText.readNumber(t, q.start) else { return false }
+            let next = number.next + (q.unit == "rub" ? 1 : 0)
+            guard next < t.count else { return true }
+            let word = t[next]
+            if countStems.contains(where: { word.hasPrefix($0) }) { return false }
+            if word == "за" || word == "for", next + 1 < t.count, perUnit.contains(t[next + 1]) { return false }
+            if q.unit == "rub" || afterMoney.contains(word) { return true }
+            let spoken = t[q.start..<number.next].contains { AssistantText.multipliers[$0] != nil || $0 == "к" || $0 == "k" }
+            return spoken || q.value >= 1000
+        }
     }
 
     static func spendItem(_ w: AssistantWords) -> String? { spendItems.first { _, stems in w.has(stems) }?.0 }
+
+    /// «Купил 20 мешков цемента», «купил плитку» — покупка без суммы и без другой команды («…посчитай, сколько ещё нужно» — расчёт).
+    static func spendWithoutMoney(_ w: AssistantWords) -> Bool {
+        w.has(spendVerbs) && !w.has(["бюджет", "budget"]) && moneyAmounts(w).isEmpty && !w.has(openVerbs) && !w.has(calcVerbs) && !w.has(addVerbs)
+    }
 
     /// «Потратил 20 тысяч на плитку и 5 тысяч на клей» — по трате на каждую часть, где есть своя сумма.
     static func objects(_ raw: String, _ w: AssistantWords, normalized: String) -> [AssistantCommand]? {
@@ -1360,7 +1405,7 @@ private enum AssistantRules {
             if w.has(["против", "налево", "влево", "left", "counter"]) || w.word(["минус", "minus"]) { degrees = -abs(degrees) }
             return (.rotateSelected(degrees: degrees), 0.9, nil)
         }
-        if w.has(["удали", "удалить", "убери", "убрать", "delete", "remove"]) { return (.deleteSelected, 0.9, nil) }
+        if deletesSelection(w, ctx) { return (.deleteSelected, 0.9, nil) }
         if w.has(["дублир", "продублир", "копи", "скопир", "дубликат", "duplicat", "copy", "clone"]) || w.phrase("еще такой же") || w.phrase("еще один такой") {
             return (.duplicateSelected, 0.9, nil)
         }
@@ -1384,6 +1429,18 @@ private enum AssistantRules {
             return (.finish(surface: spokenSurface, query: text, room: spokenRoom), query != nil ? 0.9 : 0.65, "finish")
         }
         return nil
+    }
+
+    /// «Убери это», «удали выбранное», «delete it» — выбранный предмет открытой студии, и только он.
+    /// «Удали задачу про клей», «убери уведомления» или закрытая студия — не сюда: фразу разберёт помощник.
+    static func deletesSelection(_ w: AssistantWords, _ ctx: AssistantContext) -> Bool {
+        guard ctx.studioOpen, ctx.items.isEmpty || ctx.items.contains(where: { $0.selected }) else { return false }
+        let verbs: Set<String> = ["удали", "удалить", "удалите", "убери", "уберите", "убрать", "delete", "remove"]
+        let pointers: Set<String> = ["это", "этот", "эту", "эта", "его", "ее", "выбранное", "выбранный", "выбранную", "выбранная", "выделенное",
+                                     "выделенный", "выделенную", "предмет", "объект", "вещь", "отсюда", "тут", "здесь", "вот", "пожалуйста",
+                                     "сейчас", "нафиг", "совсем", "насовсем", "вообще", "уже", "this", "it", "that", "selected", "selection", "the",
+                                     "item", "object", "thing", "please", "here", "now"]
+        return w.t.contains(where: verbs.contains) && w.t.allSatisfy { verbs.contains($0) || pointers.contains($0) }
     }
 
     /// «Открой студию», «открой проект Дача», «покажи гостиную в 3D».

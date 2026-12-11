@@ -325,5 +325,56 @@ check(AssistantToolCatalog.studio.filter { AssistantToolCatalog.isQuery($0.name,
 let clipped = AssistantLimits.results((0..<12).map { AssistantResult(name: "studio.removeItem", ok: $0 % 2 == 0, text: String(repeating: "т", count: 900)) })
 check(clipped.count == 8 && clipped.allSatisfy { $0.text.count <= 600 } && clipped[1].ok == false, "results clipped")
 
+// MARK: «Да» или «нет» на подтверждение
+
+for yes in ["да", "Да.", "да, давай", "Да, конечно, записывай", "ага", "угу", "давай", "конечно", "верно", "всё верно", "удаляй", "так и есть",
+            "ну да", "да пожалуйста", "да, удали стену", "да, убирай её", "yes", "Yeah, do it", "okay do it", "go ahead", "sure", "yes, remove it",
+            "sí", "sí, de acuerdo", "vale", "好的", "是的。", "确认"] {
+    check(AssistantConfirm.answer(yes) == .yes, "confirm yes: \(yes)")
+}
+for no in ["нет", "Нет!", "не", "не надо", "да нет, не надо", "нет, давай", "нет, спасибо", "отмена", "отмени", "отмени это", "стоп", "подожди",
+           "я передумал", "не записывай", "не удаляй стену", "не сейчас", "no", "nope", "don't", "don't do that", "cancel", "never mind",
+           "no, espera", "no lo hagas", "不要", "取消", "算了"] {
+    check(AssistantConfirm.answer(no) == .no, "confirm no: \(no)")
+}
+for other in ["да, только сумма пять тысяч", "да, но на клей", "да, и ещё добавь задачу", "да, удали стену три", "да на кухне",
+              "нет, убери стол", "нет, запиши 5000", "не так, сумма другая", "запиши ещё задачу купить клей", "сколько я потратил", "", "  ",
+              "нетрудно было бы проверить", "да не на плитку а на клей и вообще пересчитай всё", "sí, para la cocina", "yes but make it 5000",
+              "no, make it 5000", "好的谢谢你帮我再算一下"] {
+    check(AssistantConfirm.answer(other) == .other, "confirm other: \(other)")
+}
+
+// MARK: Что делать только после «да»
+
+func risk(_ name: String, _ args: [String: AssistantValue] = [:]) -> AssistantRisk? { AssistantRisk.of(action(name, args), context: context) }
+check(risk("global.budget", ["amount": .number(2_000_000)]) == .budget(2_000_000), "risk: budget")
+if case .spend(4500, let item)? = risk("global.spend", ["amount": .number(4500), "item": .string("плитка")]) {
+    check(item == AssistantVocabulary.spendItem("плитка"), "risk: spend item as the mapper reads it")
+} else { check(false, "risk: spend") }
+check(risk("studio.removeItem", ["name": .string("ковёр")]) == .removeItem("ковёр"), "risk: remove item")
+check(risk("studio.deleteSelected") == .removeItem(nil), "risk: delete selected")
+check(risk("studio.removeWall", ["number": .number(3)]) == .removeWall(3), "risk: remove wall")
+check(risk("studio.setWallLength", ["number": .number(2), "meters": .number(3.5)]) == .wallLength(number: 2, meters: 3.5), "risk: wall length")
+check(risk("studio.removeOpening", ["kind": .string("door")])?.isPaid == false, "risk: remove opening")
+check(risk("studio.render") == .render && risk("studio.render")?.isPaid == true && risk("studio.cineTour")?.isPaid == true, "risk: paid")
+check(risk("plan.removeWall", ["number": .number(1)]) == .removeWall(1) && risk("furniture.remove", ["name": .string("тумба")]) == .removeItem("тумба"), "risk: plan editor")
+check(risk("shop.clearDone") == .shopClearDone && risk("shop.remove", ["name": .string("клей")]) == .shopRemove("клей"), "risk: shopping")
+check(risk("obj.payStage", ["stage": .string("аванс")]) == .payStage("аванс", amount: nil) && risk("calc.reset") == .resetCalculator, "risk: stage and calculator")
+for safe in ["studio.add", "studio.moveItem", "studio.addWall", "studio.finish", "studio.undo", "global.task", "global.note", "global.openTab",
+             "global.calculator", "shop.add", "shop.check", "obj.taskDone", "plan.undo", "plan.save", "calc.calculate", "nope.nothing"] {
+    check(risk(safe, ["name": .string("стол"), "kind": .string("sofa"), "text": .string("купить клей"), "tab": .string("home")]) == nil, "risk: safe \(safe)")
+}
+check(AssistantRisk.of(.spend(20, item: nil)) == .spend(20, item: nil) && AssistantRisk.of(.studio(.deleteSelected)) == .removeItem(nil), "risk: offline commands")
+check(AssistantRisk.of(.task("купить клей")) == nil && AssistantRisk.of(.studio(.undo)) == nil, "risk: offline safe")
+
+// MARK: «Отмени» — без сервера
+
+for undo in ["отмени", "Отмени!", "отмени последнее", "верни как было", "отмени трату", "ну верни назад", "undo", "undo that", "deshacer", "撤销"] {
+    check(AssistantSpeech.isUndo(undo), "undo: \(undo)")
+}
+for not in ["отмени встречу в пятницу", "верни ковёр в гостиную", "отменить подписку на журнал", "убери ковёр", "", "как было бы лучше"] {
+    check(!AssistantSpeech.isUndo(not), "not undo: \(not)")
+}
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }
