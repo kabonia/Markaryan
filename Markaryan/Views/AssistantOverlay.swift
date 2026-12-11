@@ -516,7 +516,9 @@ struct AssistantPanel: View {
         let asking = model.confirmQuestion != nil
         let showsUndo = model.canUndo && !asking
         let shows3D = model.usedStudio && AssistantBus.shared.studioMode != .inside && !asking
-        if model.working || asking || showsUndo || shows3D || model.needsSettings || model.needsTopUp {
+        // Отказали в согласии на обработку нейросетью — передумать можно одной кнопкой (окно согласия).
+        let showsConsent = model.noConsent && model.phase == .idle && !asking
+        if model.working || asking || showsUndo || shows3D || model.needsSettings || model.needsTopUp || showsConsent {
             HStack(spacing: 10) {
                 if model.working {
                     HStack(spacing: 8) {
@@ -536,6 +538,9 @@ struct AssistantPanel: View {
                 }
                 if model.needsTopUp, !model.working {
                     chip("Пополнить баланс", icon: "plus.circle.fill", filled: true) { model.openBilling() }
+                }
+                if showsConsent, !model.working {
+                    chip("Дать согласие", icon: "hand.raised.fill", filled: true) { model.giveConsent() }
                 }
                 if showsUndo, !model.working {
                     chip("Отменить", icon: "arrow.uturn.backward", filled: false) { model.undoLast() }

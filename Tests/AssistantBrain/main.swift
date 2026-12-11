@@ -408,13 +408,15 @@ for not in ["отмени встречу в пятницу", "верни ков�
     check(!AssistantSpeech.isUndo(not), "not undo: \(not)")
 }
 
-// Отказ в согласии на обработку нейросетью узнаётся по типу ошибки; другие ошибки — не отказ.
-struct AIConsentDeclined: LocalizedError { var errorDescription: String? { "Нужно согласие" } }
-struct NotConsent: Error {}
-check(AIConsentRefusal.matches(AIConsentDeclined()), "consent refusal recognized")
-check(!AIConsentRefusal.matches(NotConsent()), "other error is not a consent refusal")
-check(!AIConsentRefusal.matches(NSError(domain: "test", code: 1)), "NSError is not a consent refusal")
-check(!AIConsentRefusal.matches(CancellationError()), "cancellation is not a consent refusal")
+// После отказа в согласии: «даю согласие» голосом открывает окно согласия; отрицание и «согласуй» — нет.
+for yes in ["даю согласие", "ладно, согласен", "Хорошо, согласна", "разрешаю", "хорошо, разрешаю обработку", "согласие даю",
+            "I agree", "ok, I consent", "allow", "acepto", "doy mi consentimiento", "同意", "好的，我同意"] {
+    check(AssistantSpeech.asksForConsent(yes), "asks for consent: \(yes)")
+}
+for no in ["не согласен", "не разрешаю", "нет", "открой смету", "согласуй смету с заказчиком", "I don't agree", "no acepto",
+           "我不同意", "без согласия", "да", "потратил 5000 на плитку", ""] {
+    check(!AssistantSpeech.asksForConsent(no), "not asking for consent: \(no)")
+}
 
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

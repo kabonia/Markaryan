@@ -266,7 +266,7 @@ struct HelperMessage: Identifiable {
         do {
             for try await chunk in engine.stream(system: systemPrompt, turns: turns, maxTokens: 900) { messages[index].text += chunk }
             if messages[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClaudeError.emptyAnswer }
-        } catch let error where AIConsentRefusal.matches(error) {
+        } catch let error as AIConsentDeclined {
             // Нет согласия на обработку нейросетью: не сбой — без тихого повтора (он спросил бы снова), отчёта и извинений.
             // Оператору нейросеть не нужна: кнопка «Позвать оператора» остаётся.
             messages[index].text = error.localizedDescription
@@ -294,7 +294,7 @@ struct HelperMessage: Identifiable {
     /// Call from any `catch`: shows a short apology with what to do next and sends a report.
     nonisolated func failed(_ error: Error, action: String? = nil) {
         // Не дали согласия на обработку нейросетью — не сбой: без извинений и отчёта, только как дать согласие.
-        if AIConsentRefusal.matches(error) {
+        if error is AIConsentDeclined {
             let text = error.localizedDescription
             Task { @MainActor in self.showConsentNotice(text) }
             return
@@ -341,7 +341,9 @@ struct HelperMessage: Identifiable {
         if explained, !description.isEmpty { return what + " " + description }
         let lower = description.lowercased()
         let advice: String
-        if lower.contains("интернет") || lower.contains("offline") || lower.contains("connection") || lower.contains("сеть") || lower.contains("timed out") || lower.contains("время ожидания") {
+        // «Сеть», «сети», но не «нейросеть»: ошибка нейросети — не обрыв связи.
+        let network = lower.range(of: "(^|[^а-яё])сет(ь|и|ью)([^а-яё]|$)", options: .regularExpression) != nil
+        if lower.contains("интернет") || lower.contains("offline") || lower.contains("connection") || network || lower.contains("timed out") || lower.contains("время ожидания") {
             advice = "Похоже, пропал интернет. Проверьте связь и нажмите ещё раз — всё, что вы ввели, сохранилось.".tr
         } else if lower.contains("лимит") || lower.contains("429") {
             advice = "Сегодняшний лимит ИИ закончился. Калькуляторы и сметы работают как обычно, а ИИ снова будет доступен завтра.".tr

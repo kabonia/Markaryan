@@ -204056,25 +204056,48 @@
         }
       }
     },
-    "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — закройте панель и спросите ещё раз.": {
+    "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — скажите «даю согласие» или нажмите кнопку ниже.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Without your consent to AI processing, I only understand simple commands — for example, “open the estimate”. If you change your mind, close the panel and ask again."
+            "value": "Without your consent to AI processing, I only understand simple commands — for example, “open the estimate”. If you change your mind, say “I consent” or tap the button below."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin tu consentimiento para el procesamiento con IA, solo entiendo órdenes sencillas, por ejemplo, «abre el presupuesto». Si cambias de opinión, cierra el panel y vuelve a preguntar."
+            "value": "Sin tu consentimiento para el procesamiento con IA, solo entiendo órdenes sencillas, por ejemplo, «abre el presupuesto». Si cambias de opinión, di «doy mi consentimiento» o toca el botón de abajo."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未经你同意进行 AI 处理，我只能听懂简单指令，例如“打开预算”。如果改变主意，请关闭面板后再问一次。"
+            "value": "未经你同意进行 AI 处理，我只能听懂简单指令，例如“打开预算”。如果改变主意，请说“我同意”，或点下面的按钮。"
+          }
+        }
+      }
+    },
+    "Спасибо! Теперь я понимаю любые просьбы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thank you! Now I understand any request."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¡Gracias! Ahora entiendo cualquier petición."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "谢谢！现在我能听懂任何请求了。"
           }
         }
       }

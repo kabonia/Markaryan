@@ -227,8 +227,8 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         /// Нужен экран: приложение откроется и выполнит ответ (`continueFromSiri`).
         case openApp(AssistantReply, AssistantRequest)
         /// Нет согласия на обработку нейросетью, а окно согласия есть только в открытом приложении: оно откроется, фраза
-        /// уйдёт в панель помощника, и согласие спросят там (`askFromSiri`).
-        case consent(said: String, refusedAt: Date)
+        /// уйдёт в панель помощника, и согласие спросят там (`askFromSiri`). `refusedAt` — Siri уже получила отказ.
+        case consent(said: String, refusedAt: Date?)
     }
 
     /// Нить разговора с Siri: «посчитай плитку» → «какая площадь?» → «двадцать метров». Через 5 минут — заново.
@@ -274,15 +274,18 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
                 }
             }
         }
+        // Нет согласия на обработку нейросетью — спросить его можно только в открытом приложении: туда и передаём фразу
+        // (без попытки отсюда: отказ без окна на несколько секунд закрыл бы и окно в приложении).
+        guard AIConsent.shared.isGranted else { return .consent(said: said, refusedAt: nil) }
         let request = makeRequest(said, store: store)
         let reply: AssistantReply
         let started = Date()
         do {
             reply = try await AssistantClient.ask(request)
         } catch {
-            // Нет согласия на обработку нейросетью. Окна не было (приложение не на экране) — спросим в приложении;
+            // Согласие отозвали, пока Siri спрашивала. Окна не было (приложение не на экране) — спросим в приложении;
             // человек сам нажал «Не сейчас» — так и ответить.
-            if AIConsentRefusal.matches(error) {
+            if error is AIConsentDeclined {
                 if Date().timeIntervalSince(started) < AIConsentRefusal.unseenWithin { return .consent(said: said, refusedAt: Date()) }
                 return .answer("Хорошо — без согласия ваши фразы нейросети не отправляю. Передумаете — спросите снова.".tr)
             }

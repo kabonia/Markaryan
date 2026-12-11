@@ -208,6 +208,26 @@ enum AssistantSpeech {
         return words.count <= 2 && words.allSatisfy { interjections.contains($0) }
     }
 
+    /// «Даю согласие», «ладно, согласен», «разрешаю», «I agree», «acepto», «我同意»: после отказа в согласии на обработку
+    /// нейросетью человек передумал — помощник покажет окно согласия («Разрешить» нажимает сам человек). С отрицанием
+    /// («не согласен», «не разрешаю», «I don't agree», «我不同意») и «согласуй смету» — нет.
+    static func asksForConsent(_ text: String) -> Bool {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        if ["不", "别", "没"].contains(where: lower.contains) { return false }
+        if lower.contains("同意") || lower.contains("允许") { return true }
+        let words = lower.split { !$0.isLetter }.map(String.init)
+        guard !words.isEmpty, words.count <= 8 else { return false }
+        let negations: Set<String> = ["не", "нет", "ни", "без", "no", "not", "dont", "don", "never", "nunca", "sin"]
+        if words.contains(where: negations.contains) { return false }
+        let consent: Set<String> = [
+            "согласие", "согласия", "согласен", "согласна", "согласны", "соглашаюсь", "согласиться", "согласимся",
+            "разрешаю", "разрешить", "разреши", "разрешите", "разрешаем",
+            "consent", "agree", "agreed", "allow", "accept",
+            "consiento", "consentimiento", "acepto", "permito", "autorizo",
+        ]
+        return words.contains(where: consent.contains)
+    }
+
     /// «Отмени», «верни как было», «undo» — вся фраза про отмену последнего действия (а не «отмени встречу в пятницу»).
     static func isUndo(_ text: String) -> Bool {
         let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
@@ -341,17 +361,12 @@ enum AssistantConfirm {
 
 // MARK: - Нет согласия на обработку нейросетью
 
-/// Человек не дал согласия на обработку нейросетью («Не сейчас» в окне согласия): запрос не ушёл, кредиты целы. Это не
-/// сбой и не «нет связи». Ошибку бросает проверка перед запросом к ИИ (`AIConsentDeclined`, Core/AIConsent.swift);
-/// узнаём её по имени типа, чтобы помощник собирался и без модуля согласия.
+/// Человек не дал согласия на обработку нейросетью («Не сейчас» в окне согласия, `AIConsentDeclined`): запрос не ушёл,
+/// кредиты целы. Это не сбой и не «нет связи».
 enum AIConsentRefusal {
-    /// Сколько секунд после отказа проверка отвечает «нет» сразу, без окна (`AIConsent.quietAfterDecline`).
-    static let quietSeconds: TimeInterval = 10
-    /// Отказ пришёл быстрее — окна не было: спросить было негде (Siri без открытого приложения) или отказ ещё «свежий».
-    /// Нажать «Не сейчас» так быстро человек не успеет: окно только выезжает.
+    /// Отказ пришёл быстрее — окна не было: спросить было негде (приложение не на экране) или отказ ещё «свежий»
+    /// (`AIConsent.quietAfterDecline`). Нажать «Не сейчас» так быстро человек не успеет: окно только выезжает.
     static let unseenWithin: TimeInterval = 0.6
-
-    static func matches(_ error: Error) -> Bool { String(describing: type(of: error)) == "AIConsentDeclined" }
 }
 
 // MARK: - Что делать только после «да»

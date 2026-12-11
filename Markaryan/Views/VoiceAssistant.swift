@@ -40,11 +40,17 @@ import Network
     @Published private(set) var paidShortfall = false
     /// Последний ответ — правилами на устройстве (сервер недоступен).
     @Published private(set) var offline = false
-    /// Человек не дал согласия на обработку нейросетью: до конца разговора фразы не уходят с телефона — простые команды
-    /// разбираем правилами на устройстве (`AIConsentRefusal`). Новый разговор спросит согласие снова.
+    /// Человек не дал согласия на обработку нейросетью (`AIConsentDeclined`): до конца разговора фразы не уходят с телефона —
+    /// простые команды разбираем правилами на устройстве. «Дать согласие» (кнопка или голосом) или новый разговор — окно снова.
     @Published private(set) var noConsent = false
     /// Почему без согласия только простые команды и как передумать — уже сказали в этом разговоре: дальше коротко.
     private var noConsentExplained = false
+    /// Когда отказали в согласии: несколько секунд после отказа окно не покажется (`AIConsent.quietAfterDecline`).
+    private var consentRefusedAt: Date?
+    /// Просьба, которую без согласия понять не удалось: после «Разрешить» помощник ответит на неё.
+    private var consentPendingPhrase: String?
+    /// Окно согласия из панели уже открывается: второе нажатие не нужно.
+    private var offeringConsent = false
     /// В этом разговоре человек уже что‑то сказал (иначе панель показывает подсказку «Скажите, например…»).
     @Published private(set) var heardSomething = false
     /// Панель разговора открыта.
@@ -200,8 +206,7 @@ import Network
             outcome = nil
             usedStudio = false
             offline = false
-            noConsent = false
-            noConsentExplained = false
+            leaveNoConsent()
             heardSomething = false
             transcript = ""
             awaitingReply = false
@@ -279,10 +284,10 @@ import Network
         }
     }
 
-    /// Siri не смогла спросить согласие на обработку нейросетью (окно — только в открытом приложении): приложение
-    /// открылось — фраза уходит в панель, как будто её сказали здесь, и окно согласия покажется над панелью.
-    /// `refusedAt` — когда Siri получила отказ: ещё несколько секунд проверка отвечает «нет» без окна (`askServer`).
-    func askFromSiri(said: String, refusedAt: Date) {
+    /// Нет согласия на обработку нейросетью, а окно согласия есть только в открытом приложении: приложение открылось —
+    /// фраза из Siri уходит в панель, как будто её сказали здесь, и окно согласия покажется над панелью.
+    /// `refusedAt` — Siri уже получила отказ: ещё несколько секунд проверка отвечает «нет» без окна (`askServer`).
+    func askFromSiri(said: String, refusedAt: Date?) {
         guard !sampleMode else { return }
         let myTurn = openForSiri(said: said)
         Task {
@@ -302,8 +307,7 @@ import Network
             outcome = nil
             usedStudio = false
             offline = false
-            noConsent = false
-            noConsentExplained = false
+            leaveNoConsent()
             awaitingReply = false
             quickFailures = 0
         }
@@ -763,10 +767,17 @@ import Network
             return
         }
         // Согласия на обработку нейросетью нет — до конца разговора фраза не уходит с телефона: простые команды — сами.
+        // Согласие уже дали (кнопкой в панели или в настройках) — снова обычный разговор.
+        if noConsent, AIConsent.shared.isGranted { leaveNoConsent() }
         if noConsent {
             lastSpokeAt = Date()
-            phase = .thinking
             outcome = nil
+            // «Даю согласие», «согласен» — окно согласия: «Разрешить» человек нажимает сам.
+            if AssistantSpeech.asksForConsent(text) {
+                await offerConsent(turn: myTurn)
+                return
+            }
+            phase = .thinking
             await fallback(text, noConsent: true, turn: myTurn)
             return
         }
@@ -777,7 +788,8 @@ import Network
         // Сервер думает дольше обычного — короткое «секунду», как сказал бы человек. Ответ его не ждёт.
         let filler = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3.2))
-            guard let self, !Task.isCancelled, self.turn == myTurn, self.phase == .thinking else { return }
+            // Окно согласия на экране — человек читает: не перебиваем.
+            guard let self, !Task.isCancelled, self.turn == myTurn, self.phase == .thinking, AIConsent.shared.asking == nil else { return }
             self.fillerSpeaking = true
             await self.voice.say((Self.fillers.randomElement() ?? "Секунду…").tr)
             self.fillerSpeaking = false
@@ -805,7 +817,8 @@ import Network
             await letFillerFinish(turn: myTurn)
             guard turn == myTurn else { return }
             // Не дали согласия на обработку нейросетью — тоже не «нет связи»: простые команды разберём сами.
-            if AIConsentRefusal.matches(error) {
+            if error is AIConsentDeclined {
+                consentRefusedAt = Date()
                 await fallback(text, noConsent: true, turn: myTurn)
                 return
             }
@@ -821,14 +834,69 @@ import Network
         let started = Date()
         do {
             return try await AssistantClient.ask(request)
-        } catch let error where AIConsentRefusal.matches(error) {
+        } catch let error as AIConsentDeclined {
             guard let refusedAt, Date().timeIntervalSince(started) < AIConsentRefusal.unseenWithin else { throw error }
-            let wait = refusedAt.addingTimeInterval(AIConsentRefusal.quietSeconds + 0.5).timeIntervalSinceNow
+            let quiet = AIConsent.quietAfterDecline + 0.5
+            let wait = refusedAt.addingTimeInterval(quiet).timeIntervalSinceNow
             guard wait > 0 else { throw error }
-            try? await Task.sleep(for: .seconds(min(wait, AIConsentRefusal.quietSeconds + 0.5)))
+            try? await Task.sleep(for: .seconds(min(wait, quiet)))
             guard turn == myTurn, panelOpen else { throw error }
             return try await AssistantClient.ask(request)
         }
+    }
+
+    // MARK: Согласие на обработку нейросетью
+
+    /// Новый разговор или согласие дали: снова обычный разговор с сервером.
+    private func leaveNoConsent() {
+        noConsent = false
+        noConsentExplained = false
+        consentRefusedAt = nil
+        consentPendingPhrase = nil
+    }
+
+    /// Кнопка «Дать согласие» в панели (после отказа): окно согласия.
+    func giveConsent() {
+        guard noConsent, !offeringConsent else { return }
+        Haptics.tap()
+        collapseTask?.cancel()
+        let myTurn = turn
+        Task { await offerConsent(turn: myTurn) }
+    }
+
+    /// Окно согласия по просьбе человека. «Разрешить» — помощник отвечает на просьбу, которую без согласия не понял, или
+    /// слушает; «Не сейчас» — остаются простые команды. Голосом согласие не дают: в окне нужно нажать самому.
+    private func offerConsent(turn myTurn: Int) async {
+        guard !offeringConsent else { return }
+        offeringConsent = true
+        defer { offeringConsent = false }
+        phase = .thinking
+        // Только что отказали — несколько секунд проверка отвечает «нет» без окна: дождаться их конца.
+        if let refused = consentRefusedAt {
+            let quiet = AIConsent.quietAfterDecline + 0.3
+            let wait = refused.addingTimeInterval(quiet).timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(for: .seconds(min(wait, quiet))) }
+        }
+        guard turn == myTurn, panelOpen else { return }
+        let granted = await AIConsent.require(.voice)
+        guard turn == myTurn, panelOpen else { return }
+        guard granted else {
+            consentRefusedAt = Date()
+            afterTurn(expectReply: false, turn: myTurn)
+            return
+        }
+        let phrase = consentPendingPhrase
+        leaveNoConsent()
+        if let phrase {
+            transcript = phrase
+            offeringConsent = false
+            await handle(phrase, typed: true)
+            return
+        }
+        beginSpeaking()
+        Haptics.success()
+        await voice.say("Спасибо! Теперь я понимаю любые просьбы.".tr, emotion: "good")
+        afterTurn(expectReply: true, turn: myTurn)
     }
 
     private static let fillers = ["Секунду…", "Так, сейчас посмотрю.", "Минутку."]
@@ -1371,7 +1439,7 @@ import Network
             stopAudio()
             // Открывается кино‑прогулка — панель ждёт её вопроса о цене («Кино‑прогулка — 24 кредита. Снимаем?»).
             let cineComing = voiceCineAt.map { Date().timeIntervalSince($0) < 60 } ?? false
-            scheduleCollapse(after: cineComing ? 30 : (canUndo || usedStudio ? 12 : 7))
+            scheduleCollapse(after: cineComing ? 30 : (noConsent ? 15 : (canUndo || usedStudio ? 12 : 7)))
         }
     }
 
@@ -1722,7 +1790,10 @@ import Network
     /// простые команды разбираем правилами на устройстве.
     private func fallback(_ text: String, refusal: (status: Int, message: String)? = nil, noConsent: Bool = false, turn myTurn: Int) async {
         offline = refusal == nil && !noConsent
-        if noConsent { self.noConsent = true }
+        if noConsent {
+            self.noConsent = true
+            consentPendingPhrase = nil
+        }
         let plan = AssistantParser.parse(text, context: context())
         let steps = plan.steps.filter {
             switch $0.command {
@@ -1751,10 +1822,12 @@ import Network
             if !noConsent {
                 words = "Не получается связаться с сервером, поэтому сейчас я понимаю только простые команды. Например: «открой смету» или «покажи в 3D».".tr
             } else if noConsentExplained {
+                consentPendingPhrase = text
                 words = "Без согласия на обработку нейросетью понимаю только простые команды — например, «открой смету».".tr
             } else {
+                consentPendingPhrase = text
                 noConsentExplained = true
-                words = "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — закройте панель и спросите ещё раз.".tr
+                words = "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — скажите «даю согласие» или нажмите кнопку ниже.".tr
             }
             await voice.sayOnDevice(words, emotion: "sorry")
             afterTurn(expectReply: false, turn: myTurn)
