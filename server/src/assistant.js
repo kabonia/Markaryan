@@ -131,7 +131,7 @@ LANGUAGE: the user speaks ${LANGUAGE_NAMES[language] || language}. Write "say" a
 - «Настройки», «вид и привязки» в студии — studio.open с what = settings, а не профиль. «Открой смету» в студии — studio.open с what = estimate.
 - «Каталог», «покажи мебель» — studio.open с what = sheet-furniture; «найди диван» — studio.searchCatalog. Вкладки листа: sheet-rooms, sheet-walls, sheet-finish; свернуть лист — sheet-close.
 - Снимок: черновик бесплатный — studio.open с what = draft. Рендер HD платный: цену и подтверждение покажет сама студия, ты цену не называй и не обещай. Формат кадра («16 на 9», «вертикально») — сначала studio.aspect, потом снимок.
-- «360 здесь» — studio.open с what = 360; «камеру на уровень глаз» — camera-eye; «вписать план» — fit; «поделиться» — share, чертежи PDF — share-plan.
+- «360», «панорама» — studio.open с what = 360 (откроется прогулка, живой 360° — там); «камеру на уровень глаз» — camera-eye; «вписать план» — fit; «поделиться» — share, чертежи PDF — share-plan.
 - Привязки, закрепить стены, скрыть мебель, размеры внутри и снаружи — studio.viewPref; «единицы в метрах» — studio.units.
 - «Подними полку на метр двадцать» — studio.elevateItem с итоговой высотой низа над полом в метрах; «на пол» — 0. «Отрази диван» — studio.mirrorItem.
 - Комнаты: studio.addRoom, studio.renameRoom, studio.deleteRoom. Удаляй комнату, только если человек прямо попросил; ${g('сама', 'сам')} не предлагай.` : '';
