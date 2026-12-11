@@ -943,6 +943,8 @@ struct HouseScanUploader {
 
     /// Пакует папку скана (если ещё не упакована) и отправляет; `progress` — доля 0…1.
     func upload(folder: URL, frames: Int, lidar: Bool, progress: @escaping @MainActor (Double, String) -> Void) async throws -> Remote {
+        // Кадры дома уходят на сервер и к ИИ: согласие — до упаковки и для досылки уже начатой загрузки тоже.
+        guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
         let zip = folder.appendingPathComponent("scan.zip")
         var state = HouseScanStore.state(of: folder) ?? HouseScanStore.State(frames: frames)
         // Ключ скана — один на скан и навсегда: повтор после обрыва связи не создаёт и не оплачивает второй скан.
@@ -982,7 +984,6 @@ struct HouseScanUploader {
         } else if let existing {
             return existing // уже загружен раньше
         } else {
-            guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
             var create = request("v1/ai/house/scans", method: "POST")
             create.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var payload: [String: Any] = ["bytes": size, "sha256": sha, "manifest": ["frames": frames, "lidar": lidar, "device": HouseScanRecorder.deviceModel, "kind": "house"]]

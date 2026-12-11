@@ -136,7 +136,7 @@ struct AssistantSettingsView: View {
 
             Section {
                 Label {
-                    Text("Ваши фразы распознаёт iPhone. Текст фразы и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ-сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится только на этом телефоне.")
+                    Text("Ваши фразы распознаёт iPhone. Текст фразы, несколько последних реплик, описание открытого экрана и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone (и в его резервной копии iCloud, если она включена); наш сервер её не сохраняет.")
                         .font(.footnote)
                         .foregroundStyle(Theme.muted)
                 } icon: {

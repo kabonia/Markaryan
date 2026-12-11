@@ -3,8 +3,9 @@ import UIKit
 
 // MARK: - Согласие на обработку нейросетью: окно перед первым запросом и экран «Конфиденциальность»
 // (Профиль → Голосовой помощник → Конфиденциальность). Логика — Core/AIConsent.swift.
-// Окно открывается листом поверх верхнего экрана (как выбор контакта): ИИ часто зовут из уже открытого листа,
-// а лист с корня поверх другого листа не показывается — запрос ждал бы ответа вечно.
+// Окно — в своём UIWindow поверх всего: над листами приложения и над панелью помощника (её окно — normal+50).
+// Так показ не зависит от того, что сейчас открывается или закрывается (камера, выбор фото, «Файлы»), и чужой код,
+// закрывающий листы приложения, окно согласия не уберёт.
 
 extension View {
     /// Ставится один раз на корень приложения: окно согласия поверх любого экрана и ответ на сервер.
@@ -14,35 +15,66 @@ extension View {
 }
 
 @MainActor enum AIConsentPresenter {
+    /// Окно согласия на экране (nil — нет).
+    private static var window: UIWindow?
+    /// Окно приложения, которое было главным до окна согласия: вернуть ему клавиатуру и VoiceOver.
+    private static weak var previousKey: UIWindow?
+
     static func install() {
         let consent = AIConsent.shared
         guard consent.present == nil else { return }
         consent.report = { send($0) }
         consent.present = { show($0) }
+        consent.close = { close() }
     }
 
     private static func show(_ kind: AIConsentKind) {
-        guard let top = ContactActions.topController() else {
-            AIConsent.shared.answer(false)
+        let id = AIConsent.shared.prompt
+        // Приложение не на экране (фон, Siri без открытия приложения) — спросить негде: запрос не уходит.
+        guard let scene = activeScene() else {
+            AIConsent.shared.answer(false, prompt: id)
             return
         }
-        let host = UIHostingController(rootView: AnyView(EmptyView()))
-        host.rootView = AnyView(AIConsentSheet(kind: kind) { [weak host] granted in
-            AIConsent.shared.answer(granted)
-            host?.dismiss(animated: true)
-        })
-        // Только кнопками: «Разрешить» или «Не сейчас» (смахнуть нельзя — ответ нужен запросу, который ждёт).
-        host.isModalInPresentation = true
-        if let sheet = host.sheetPresentationController {
-            sheet.detents = [.large()]
-            sheet.preferredCornerRadius = 28
-        }
-        top.present(host, animated: true)
-        // Экран не дал показать лист (идёт другая анимация) — не держать запрос: «Не сейчас».
+        let root = AIConsentRootController(kind: kind, prompt: id)
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 100)
+        window.backgroundColor = .clear
+        // Та же тема, что у приложения.
+        window.overrideUserInterfaceStyle = scene.windows.first { $0.windowLevel == .normal }?.overrideUserInterfaceStyle ?? .unspecified
+        window.rootViewController = root
+        previousKey = scene.windows.first { $0.isKeyWindow }
+        window.makeKeyAndVisible()
+        self.window = window
+        // Сторож: лист так и не показался (приложение ушло в фон до показа) — не держать запросы.
         Task {
-            try? await Task.sleep(for: .seconds(2))
-            if host.presentingViewController == nil, AIConsent.shared.asking != nil { AIConsent.shared.answer(false) }
+            try? await Task.sleep(for: .seconds(5))
+            if root.presentedViewController == nil, AIConsent.shared.asking != nil, AIConsent.shared.prompt == id {
+                AIConsent.shared.answer(false, prompt: id)
+            }
         }
+    }
+
+    /// Ответ получен (кнопка или согласие в настройках): убрать лист и окно, вернуть главное окно приложению.
+    private static func close() {
+        guard let window else { return }
+        self.window = nil
+        let restore = previousKey
+        previousKey = nil
+        let hide = {
+            window.isHidden = true
+            // Пока закрывалось, могло открыться новое окно согласия — тогда главным остаётся оно.
+            if Self.window == nil { restore?.makeKey() }
+        }
+        if let sheet = window.rootViewController?.presentedViewController, !sheet.isBeingDismissed {
+            sheet.dismiss(animated: true, completion: hide)
+        } else {
+            hide()
+        }
+    }
+
+    private static func activeScene() -> UIWindowScene? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first { $0.activationState == .foregroundInactive }
     }
 
     /// POST /v1/consent: подтверждение для сервера. Старый сервер (404), нет сети — молча и без повторов.
@@ -52,6 +84,56 @@ extension View {
         var request = AIServerConfig.request(base, "v1/consent", method: "POST", timeout: 15)
         request.httpBody = body
         Task.detached(priority: .utility) { _ = try? await URLSession.shared.data(for: request) }
+    }
+}
+
+/// Прозрачный корень окна согласия: показывает лист, когда сам уже на экране (раньше UIKit лист не покажет).
+private final class AIConsentRootController: UIViewController {
+    private let kind: AIConsentKind
+    private let prompt: Int
+    private var shown = false
+
+    init(kind: AIConsentKind, prompt: Int) {
+        self.kind = kind
+        self.prompt = prompt
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !shown else { return }
+        shown = true
+        let id = prompt
+        let host = AIConsentHost(rootView: AnyView(AIConsentSheet(kind: kind) { granted in
+            AIConsent.shared.answer(granted, prompt: id)
+        }))
+        host.prompt = id
+        // Только кнопками: «Разрешить» или «Не сейчас» (смахнуть нельзя — ответ нужен запросу, который ждёт).
+        host.isModalInPresentation = true
+        if let sheet = host.sheetPresentationController {
+            sheet.detents = [.large()]
+            sheet.preferredCornerRadius = 28
+        }
+        present(host, animated: true)
+    }
+}
+
+/// Лист согласия. Убрали без ответа (закрылась сцена и т. п.) — «Не сейчас», чтобы запросы не висели.
+private final class AIConsentHost: UIHostingController<AnyView> {
+    var prompt = 0
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // После ответа кнопкой запросы уже отпущены — тогда это ничего не меняет.
+        if presentingViewController == nil { AIConsent.shared.answer(false, prompt: prompt) }
     }
 }
 
@@ -70,31 +152,45 @@ struct AIConsentSheet: View {
                     Text("Обработка нейросетью").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                 }
                 .padding(.top, 8)
-                Text(String(format: "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ-сервисам. Часть из них находится за пределами России — в США, странах ЕС и Азии.".tr, kind.what.tr))
-                    .foregroundStyle(Theme.ink)
-                Text("ИИ-сервисы получают фото и видео помещений, планы, документы, текст запросов и голосовых команд. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.")
-                    .foregroundStyle(Theme.ink)
-                Text("Согласие можно отозвать: Профиль → Голосовой помощник → Конфиденциальность. Без согласия ИИ-функции с фото, документами и голосом не работают, а сметы, калькуляторы и проекты работают как обычно.")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
-                if details { AIConsentDetails() }
-                VStack(spacing: 10) {
-                    Button { Haptics.success(); onAnswer(true) } label: {
-                        Text("Разрешить").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent).tint(Theme.accent)
-                    Button { withAnimation(.snappy) { details.toggle() } } label: {
-                        Text(details ? "Скрыть подробности" : "Подробнее").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered).tint(Theme.accent)
-                    Button { onAnswer(false) } label: {
-                        Text("Не сейчас").frame(maxWidth: .infinity).padding(.vertical, 4)
-                    }
-                    .foregroundStyle(Theme.muted)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(String(format: "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ‑сервисам — OpenRouter, Anthropic, Google, OpenAI, DeepSeek и другим (весь список — в «Подробнее»). Большинство из них находится за пределами России: в США, Германии, Китае и Сингапуре.".tr, kind.what.tr))
+                    Text("Вместе с запросом могут уйти последние реплики разговора и данные объекта или сметы, с которыми вы работаете, а от голосового помощника — ещё описание открытого экрана и то, что он о вас запомнил. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.")
                 }
-                .padding(.top, 4)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .panelCard()
+                InfoNote(text: "Согласие можно отозвать: Профиль → Голосовой помощник → Конфиденциальность. Без согласия не работают чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и 3D‑обмер дома, а голосовой помощник понимает только простые команды. Калькуляторы, обычные сметы с рыночными ценами и проекты работают как обычно.")
+                Button { withAnimation(.snappy) { details.toggle() } } label: {
+                    SecondaryActionLabel(title: details ? "Скрыть подробности" : "Подробнее", icon: details ? "chevron.up" : "list.bullet.rectangle")
+                }
+                .buttonStyle(PremiumPressStyle())
+                if details {
+                    AIConsentDetails()
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .panelCard()
+                }
             }
             .padding(24)
             .readableWidth(560)
+        }
+        // Ответы всегда видны, без прокрутки, и на маленьком экране, и с крупным шрифтом.
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 4) {
+                PrimaryButton(title: "Разрешить", icon: "checkmark") { onAnswer(true) }
+                Button { onAnswer(false) } label: {
+                    Text("Не сейчас").font(.headline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).frame(minHeight: 44)
+                }
+                .buttonStyle(PremiumPressStyle())
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
+            .readableWidth(560)
+            .frame(maxWidth: .infinity)
+            .background(Theme.background)
         }
         .screenBackground(mesh: false)
     }
@@ -104,9 +200,10 @@ struct AIConsentSheet: View {
 struct AIConsentDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            row("Что передаётся", "Фото и видео помещений, документы (сметы, договоры, акты), текст голосовых команд и вопросов, планы помещений и адрес объекта, если вы его указали.")
+            row("Что передаётся", "Фото помещений и дома, кадры сканов, планы, документы (сметы, договоры, акты), текст вопросов и голосовых команд с последними репликами разговора, название и данные объекта или сметы, город и адрес объекта, если вы его указали. От голосового помощника — ещё описание открытого экрана и то, что он о вас запомнил: имя, обращение, тип объекта, вкусы.")
             row("Зачем", "Чтобы распознать, посчитать и нарисовать то, что вы просите: смету по документам, дизайн и рендер, ответ помощника.")
-            row("Кому", "Через наш сервер — OpenRouter (США), а через него Anthropic, Google, OpenAI (США), Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream. А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART, SpeechKit) в России.")
+            row("Кому", "Через наш сервер — OpenRouter (США), а через него модели Anthropic, Google, OpenAI (США), DeepSeek, Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream; поиск цен в интернете — Exa (США). Ответы в чате помощника может готовить наш ИИ‑агент на модели DeepSeek (Китай). А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART) в России. Ответы голосового помощника озвучивают ElevenLabs и Microsoft (через OpenRouter) или Яндекс SpeechKit.")
+            row("Без согласия", "Рыночные цены для обычной сметы ИИ ищет и без согласия: он получает только названия и количество работ и материалов и город — без фото и документов.")
             row("Как отозвать", "Профиль → Голосовой помощник → Конфиденциальность → «Отозвать согласие».")
             if let url = BillingView.privacyURL {
                 Link("Политика конфиденциальности", destination: url).font(.subheadline.weight(.semibold))
@@ -137,12 +234,11 @@ struct AIConsentSettingsView: View {
                     StatusTag(consent.isGranted ? "Согласие дано" : "Нет согласия", kind: consent.isGranted ? .success : .neutral)
                 }
                 if let record = consent.record {
-                    Text(String(format: (record.granted ? "Дано %@" : "Отозвано %@").tr,
-                                record.at.formatted(date: .abbreviated, time: .shortened)))
+                    Text(String(format: Self.caption(record).tr, record.at.formatted(date: .abbreviated, time: .shortened)))
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
             } footer: {
-                Text("Фото, документы, планы, текст запросов и голосовых команд уходят сторонним ИИ-сервисам только с вашего согласия.")
+                Text("Фото, документы, планы, текст запросов и голосовых команд и то, что помощник о вас запомнил, уходят сторонним ИИ‑сервисам только с вашего согласия.")
             }
             Section { AIConsentDetails().padding(.vertical, 4) }
             Section {
@@ -166,7 +262,13 @@ struct AIConsentSettingsView: View {
                 Haptics.success()
             }
         } message: {
-            Text("ИИ-функции с фото, документами и голосом перестанут работать, пока вы снова не дадите согласие. Сметы, калькуляторы и проекты работают как обычно.")
+            Text("Чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и 3D‑обмер дома перестанут работать, пока вы снова не дадите согласие, а голосовой помощник будет понимать только простые команды. Калькуляторы, обычные сметы и проекты работают как обычно.")
         }
+    }
+
+    /// Подпись под статусом: согласие на прежний текст (после новой версии) — не «Дано», а «нужно новое».
+    static func caption(_ record: AIConsentRecord) -> String {
+        if !record.granted { return "Отозвано %@" }
+        return record.version < AIConsent.version ? "Дано %@ на прежний текст — нужно новое согласие" : "Дано %@"
     }
 }

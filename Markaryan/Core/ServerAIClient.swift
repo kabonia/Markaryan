@@ -366,9 +366,10 @@ struct ServerAIClient: AIEngine {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    guard await AIConsent.require(.text) else { throw AIConsentDeclined() }
                     var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "maxTokens": maxTokens, "stream": true]
                     if let tier { body["tier"] = tier }
+                    // Вид содержимого — по телу: с фото в разговоре окно скажет «ваши фото», а не «текст вашего запроса».
+                    guard await AIConsent.require(forPath: "v1/ai/chat", body: body) else { throw AIConsentDeclined() }
                     let (bytes, response) = try await Self.session.bytes(for: try request("v1/ai/chat", body: body, accept: "text/event-stream"))
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200...299).contains(status) else {

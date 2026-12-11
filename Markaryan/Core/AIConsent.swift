@@ -11,9 +11,11 @@ import Combine
 // повторов. Новая версия текста или списка стран (`version`) — окно снова. «Не сейчас» отменяет действие:
 // запрос не уходит, кредиты не списываются; сметы, калькуляторы и проекты работают и без согласия.
 //
-// Подключение — модификатор `.aiConsentSheet()` на корне приложения (ставит, кто показывает окно: лист поверх
-// верхнего экрана, даже если открыт другой лист) и строка перед запросом с содержимым:
+// Подключение — модификатор `.aiConsentSheet()` на корне приложения (ставит, кто показывает окно: своё окно
+// поверх всего, даже листов и панели помощника) и строка перед запросом с содержимым:
 //     guard await AIConsent.require(forPath: path, body: body) else { throw AIConsentDeclined() }
+// «Не сейчас» помнится `quietAfterDecline` секунд: остальные запросы того же действия (перевод запроса → рендер,
+// кадры прогулки, досылка скана) не открывают окно снова, а сразу получают отказ.
 
 /// Что уходит нейросети: от этого зависят слова в окне.
 enum AIConsentKind: String, Codable, CaseIterable, Sendable {
@@ -22,10 +24,10 @@ enum AIConsentKind: String, Codable, CaseIterable, Sendable {
     /// Русский ключ («мы передадим … нейросетям»), экран переводит.
     var what: String {
         switch self {
-        case .photo: return "фото"
-        case .document: return "документ"
+        case .photo: return "ваши фото"
+        case .document: return "ваши документы"
         case .voice: return "текст вашей фразы"
-        case .text: return "текст запроса"
+        case .text: return "текст вашего запроса"
         }
     }
 }
@@ -39,10 +41,9 @@ struct AIConsentRecord: Codable, Equatable, Sendable {
 
 /// Человек не дал согласия — действие отменено, запрос не ушёл.
 struct AIConsentDeclined: LocalizedError {
-    var errorDescription: String? {
-        let key = "Нужно согласие на обработку нейросетью. Запрос не отправлен, кредиты не списаны."
-        return Bundle.main.localizedString(forKey: key, value: key, table: nil)
-    }
+    /// Без слов «сеть», «доступ», «разреш»: по ним помощник принял бы отказ за обрыв связи или системное разрешение.
+    static let key = "Нужно согласие на передачу данных ИИ‑сервисам: запрос не отправлен, кредиты не списаны. Дать согласие: Профиль → Голосовой помощник → Конфиденциальность."
+    var errorDescription: String? { Bundle.main.localizedString(forKey: Self.key, value: Self.key, table: nil) }
 }
 
 @MainActor
@@ -51,6 +52,9 @@ final class AIConsent {
     /// Версия текста согласия и списка стран. Поменялись — окно покажется снова.
     static let version = 1
     static let storageKey = "aiConsent.record"
+    /// Сколько секунд после «Не сейчас» запросы не спрашивают снова, а сразу получают отказ: одно решение — на всё
+    /// действие (цепочки и циклы запросов), но через несколько секунд человек может нажать ещё раз и увидеть окно.
+    static let quietAfterDecline: TimeInterval = 10
 
     #if canImport(Combine)
     let objectWillChange = ObservableObjectPublisher()
@@ -59,14 +63,20 @@ final class AIConsent {
     private let defaults: UserDefaults
     private let now: () -> Date
     private var waiters: [CheckedContinuation<Bool, Never>] = []
+    /// Когда нажали «Не сейчас» (для `quietAfterDecline`).
+    private var declinedAt: Date?
 
     /// Последний ответ (nil — ещё не спрашивали).
     private(set) var record: AIConsentRecord?
     /// Окно сейчас на экране (о чём спрашиваем).
     private(set) var asking: AIConsentKind?
-    /// Показать окно; ответ — `answer(_:)`, в любом случае (кнопка, смахнули, не удалось показать).
+    /// Номер окна: растёт с каждым показом. Ответ старого окна (сторож, закрытие) не трогает новое.
+    private(set) var prompt = 0
+    /// Показать окно номер `prompt`; ответ — `answer(_:prompt:)`, в любом случае (кнопка, закрыли, не удалось показать).
     /// Ставит `.aiConsentSheet()`; nil — спросить некому, запрос с содержимым не уходит.
     var present: ((AIConsentKind) -> Void)?
+    /// Убрать окно: ответ получен (кнопка или согласие в настройках).
+    var close: () -> Void = {}
     /// Отправить ответ на сервер (приложение ставит POST /v1/consent; ошибки и 404 глотает).
     var report: (AIConsentRecord) -> Void = { _ in }
 
@@ -92,33 +102,57 @@ final class AIConsent {
 
     func require(_ kind: AIConsentKind) async -> Bool {
         if isGranted { return true }
+        // «Не сейчас» только что: остальные запросы того же действия не спрашивают снова.
+        if let declinedAt, now().timeIntervalSince(declinedAt) < Self.quietAfterDecline { return false }
         guard let present else { return false }
         return await withCheckedContinuation { continuation in
             waiters.append(continuation)
             // Одно окно на все запросы, что ждут ответа.
             guard asking == nil else { return }
             asking = kind
+            prompt += 1
             changed()
             present(kind)
         }
     }
 
-    /// Ответ из окна: «Согласен» — true, «Не сейчас» или закрыли лист — false.
-    func answer(_ granted: Bool) {
+    /// Ответ из окна: «Разрешить» — true (сохраняется всегда, даже из устаревшего окна), «Не сейчас» или окно
+    /// убрали без ответа — false. `prompt` — номер окна: отказ старого окна новое не закрывает.
+    func answer(_ granted: Bool, prompt id: Int? = nil) {
+        if granted {
+            grant()
+            return
+        }
+        if let id, id != prompt { return }
+        finish(false)
+    }
+
+    /// Отпустить все запросы, что ждут, и убрать окно.
+    private func finish(_ granted: Bool) {
         guard asking != nil || !waiters.isEmpty else { return }
-        if granted { grant() }
+        declinedAt = granted ? nil : now()
         asking = nil
         changed()
         let waiting = waiters
         waiters.removeAll()
         for waiter in waiting { waiter.resume(returning: granted) }
+        close()
     }
 
     // MARK: Дать и отозвать (Помощник → Конфиденциальность)
 
-    func grant() { store(AIConsentRecord(version: Self.version, granted: true, at: now())) }
+    /// Дать согласие (кнопка в окне или в настройках): запросы, что ждут, уходят.
+    func grant() {
+        declinedAt = nil
+        store(AIConsentRecord(version: Self.version, granted: true, at: now()))
+        finish(true)
+    }
 
-    func revoke() { store(AIConsentRecord(version: Self.version, granted: false, at: now())) }
+    /// Отозвать: следующий запрос с содержимым снова спросит.
+    func revoke() {
+        declinedAt = nil
+        store(AIConsentRecord(version: Self.version, granted: false, at: now()))
+    }
 
     private func store(_ value: AIConsentRecord) {
         record = value
@@ -143,7 +177,11 @@ final class AIConsent {
         let name = String(clean.dropFirst("v1/ai/".count))
         func starts(_ prefix: String) -> Bool { name == prefix || name.hasPrefix(prefix + "/") }
         if ["price-estimate", "capabilities", "attest", "tts"].contains(where: starts) { return nil }
-        if starts("smeta") { return .document }
+        // Смета по документам — «документы»; смета без файлов (только описание) — «текст вашего запроса».
+        if starts("smeta") {
+            if let docs = body?["docs"] as? [Any], docs.isEmpty { return .text }
+            return .document
+        }
         if ["image-edit", "material-identify", "scan-details", "house/scans"].contains(where: starts) { return .photo }
         if starts("assistant") { return .voice }
         if let body, hasImage(body) { return .photo }
