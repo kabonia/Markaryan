@@ -1571,5 +1571,72 @@ do {
     check(!hatchFound.contains { $0.kind == .threshold }, "pass-through hatch: no threshold, got [\(kinds(hatchFound))]")
 }
 
+// Скат по фото (ScanDetailsProjection): у `hit` скатов нет — луч из середины рамки уходит сквозь скат в стену за ним.
+do {
+    /// Кадр камеры в `eye`, смотрящей на `target` (координаты скана: x, вверх, z; на плане — (x, z)), и рамка (0…1) видимой
+    /// части точек `samples` — как её присылает ИИ.
+    func photo(_ id: String, eye: SIMD3<Double>, target: SIMD3<Double>, samples: [SIMD3<Double>]) -> (ScanKeyframe, [Double])? {
+        let w = 1440.0, h = 1920.0, fx = 1450.0
+        func unit(_ a: SIMD3<Double>) -> SIMD3<Double> { a / (a * a).sum().squareRoot() }
+        func cross(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> SIMD3<Double> {
+            SIMD3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+        }
+        let f = unit(target - eye), r = unit(cross(f, SIMD3(0, 1, 0))), u = cross(r, f)
+        var box = [2.0, 2.0, -1.0, -1.0], seen = 0
+        for p in samples {
+            let d = p - eye, z = (d * f).sum()
+            guard z > 0.05 else { continue }
+            let x = (w / 2 + fx * (d * r).sum() / z) / w, y = (h / 2 - fx * (d * u).sum() / z) / h
+            guard x >= 0, x <= 1, y >= 0, y <= 1 else { continue }
+            seen += 1
+            box = [min(box[0], x), min(box[1], y), max(box[2], x), max(box[3], y)]
+        }
+        guard seen >= 20 else { return nil }
+        let frame = ScanKeyframe(id: id, jpeg: Data([1]), cameraToWorld: [r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, -f.x, -f.y, -f.z, 0, eye.x, eye.y, eye.z, 1],
+                                 fx: fx, fy: fx, cx: w / 2, cy: h / 2, imageWidth: w, imageHeight: h, turn: 0, look: .wall)
+        return (frame, box)
+    }
+    /// Скат: нижний край x0…x1 на высоте 1,2 м у z = zLow, верхний — у потолка 2,7 м у z = zHigh.
+    func slope(_ x0: Double, _ x1: Double, zLow: Double, zHigh: Double) -> [SIMD3<Double>] {
+        (0...40).flatMap { i in
+            (0...40).map { j in
+                let a = Double(i) / 40, b = Double(j) / 40
+                return SIMD3(x0 + (x1 - x0) * a, 1.2 + 1.5 * b, zLow + (zHigh - zLow) * b)
+            }
+        }
+    }
+    func item(_ frame: String, _ box: [Double], length: Double) -> ScanDetailItem {
+        ScanDetailItem(frame: frame, kind: .slopedCeiling, title: "Скат", lengthM: length, heightM: 1.5, depthM: 2, box: box, confidence: 0.7)
+    }
+    // Снято в сторону колена (у y = 0): середина рамки — на стене выше ската; низ был на 0,6 м выше, длина — по рамке.
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 5), pt(0, 5)]
+    let plan = room(outline, walls(outline))
+    let sides = PlanWalls.numbered(plan)
+    if let (frame, box) = photo("knee", eye: SIMD3(2, 1.45, 4), target: SIMD3(2, 1.45 + 4 * tan(10 * Double.pi / 180), 0),
+                                samples: slope(0.5, 3.5, zLow: 0, zHigh: 2)) {
+        let centre = ScanDetailsProjection.hit(frame, u: (box[0] + box[2]) / 2, v: (box[1] + box[3]) / 2, plan: plan, walls: sides, floorY: 0)
+        var throughSlope = false
+        if case .wall? = centre?.surface { throughSlope = true }
+        check(throughSlope, "photo slope: the box centre ray goes through the slope to the knee wall")
+        let f = ScanDetailsProjection.feature(item(frame.id, box, length: 3), frame: frame, plan: plan, walls: sides, floorY: 0)
+        near(f.bottom ?? 0, 1.2, 0.05, "photo slope seen towards its knee wall: low edge")
+        near(f.width ?? 0, 3, 1e-9, "photo slope seen towards its knee wall: length as the AI gave it")
+        near(f.center?.y ?? 0, 1, 0.05, "photo slope seen towards its knee wall: middle half the run off the wall")
+        check(f.wall == wallNumberAt(plan, 2, 0), "photo slope seen towards its knee wall: on that wall")
+    } else { check(false, "photo slope: the knee-wall view sees the slope") }
+    // Двускатная мансарда 6 × 4, конёк над y = 2: каждый скат снят из другой половины — два ската, а не один над коньком.
+    let attic = [pt(0, 0), pt(6, 0), pt(6, 4), pt(0, 4)]
+    let atticPlan = room(attic, walls(attic))
+    if let (a, boxA) = photo("A", eye: SIMD3(3, 1.5, 3), target: SIMD3(3, 1.95, 1), samples: slope(0, 6, zLow: 0, zHigh: 2)),
+       let (b, boxB) = photo("B", eye: SIMD3(3, 1.5, 1), target: SIMD3(3, 1.95, 3), samples: slope(0, 6, zLow: 4, zHigh: 2)) {
+        let found = ScanDetailsProjection.features([item(a.id, boxA, length: 6), item(b.id, boxB, length: 6)], frames: [a, b],
+                                                   plan: atticPlan, floorY: 0).filter { $0.kind == .slopedCeiling }
+        check(found.count == 2, "photo gable: two slopes stay two, got \(found.count)")
+        check(Set(found.compactMap(\.wall)) == Set([wallNumberAt(atticPlan, 3, 0), wallNumberAt(atticPlan, 3, 4)].compactMap { $0 }),
+              "photo gable: each slope at its own knee wall")
+        for f in found { near(f.bottom ?? 0, 1.2, 0.05, "photo gable: low edge") }
+    } else { check(false, "photo gable: both views see their slope") }
+}
+
 print(failures == 0 ? "Scan cleanup, column and detail tests passed: \(passed)" : "Scan cleanup, column and detail tests: \(failures) problems")
 if failures > 0 { exit(1) }

@@ -314,12 +314,19 @@ enum ScanDetailsProjection {
         case .wall(let number):
             guard let wall = walls.first(where: { $0.number == number }) else { return f }
             f.wall = number
+            // Скат: луч из середины рамки проходит сквозь него (скатов у `hit` нет) и упирается в стену за ним — в колено.
+            // Рамка на стене — не нижний край и не длина ската: размеры — как сказал ИИ, низ — на подъём ниже потолка.
+            let slope = item.kind == .slopedCeiling
             var along = centre.along ?? 0
             if let l = same(left)?.along, let r = same(right)?.along {
                 along = (l + r) / 2
-                if !countable, !spec.vertical, spec.mark != .round, let span = plausible(abs(r - l)) {
+                if !slope, !countable, !spec.vertical, spec.mark != .round, let span = plausible(abs(r - l)) {
                     if spec.linear { f.length = f.length ?? span } else { f.width = span }
                 }
+            }
+            if slope {
+                f.bottom = max(0, plan.ceilingHeight - (f.height ?? spec.height ?? 0))
+                return PlanFeatureShape.place(f, on: wall, along: along)
             }
             var low: Double?
             if let t = same(top), let b = same(bottom) {
@@ -409,6 +416,8 @@ enum ScanDetailsProjection {
 
     private static func same(_ a: PlanFeature, _ b: PlanFeature) -> Bool {
         guard a.kind == b.kind else { return false }
+        // Скаты — как в `PlanFeatures.same`: два ската у конька — два, хотя их середины ближе половины длины.
+        if a.kind == .slopedCeiling, a.planRect != nil, b.planRect != nil { return PlanFeatures.sameSlope(a, b) }
         if let p = a.center, let q = b.center {
             if a.count > 1 || b.count > 1 { return p.distance(to: q) < 1.5 }
             let size = max(a.width ?? a.length ?? 0, b.width ?? b.length ?? 0)
@@ -493,7 +502,9 @@ enum ScanDetailsProjection {
         for a in 0..<(seen.count - 1) {
             for b in (a + 1)..<seen.count {
                 let x = seen[a], y = seen[b]
-                guard items[x.index].kind == items[y.index].kind, x.frame.id != y.frame.id,
+                // Скат по двум кадрам не сводится: середины рамок — разные его места (снизу видна ближняя, высокая часть),
+                // а два ската у конька, снятые друг напротив друга, сошлись бы над коньком в один.
+                guard items[x.index].kind == items[y.index].kind, items[x.index].kind != .slopedCeiling, x.frame.id != y.frame.id,
                       distance(x.ray.origin, y.ray.origin) > 0.3, dot(x.ray.direction, y.ray.direction) < cos(0.035),
                       let meet = closest(x.ray, y.ray), meet.ta > 0.3, meet.tb > 0.3, meet.ta < 12, meet.tb < 12 else { continue }
                 let range = max(meet.ta, meet.tb)
