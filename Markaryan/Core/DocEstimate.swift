@@ -774,12 +774,9 @@ enum CSVTable {
         return String(format: "%.\(max(0, min(digits, 6)))f", value).replacingOccurrences(of: ".", with: ",")
     }
 
-    /// Ячейка в кавычках; «=…» и «@…» не становятся формулой.
-    static func cell(_ text: String) -> String {
-        var value = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        if let first = value.first, first == "=" || first == "@" { value = "'" + value }
-        return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-    }
+    /// Ячейка в кавычках; текст, начинающийся с =, +, -, @, табуляции или перевода строки (в том числе после пробелов),
+    /// не становится формулой Excel. Обычные числа («-12,50») остаются числами.
+    static func cell(_ text: String) -> String { ProposalCSV.cell(text) }
 
     static func line(_ cells: [String]) -> String { cells.map { cell($0) }.joined(separator: ";") }
 
