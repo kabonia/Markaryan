@@ -230024,6 +230024,29 @@
           }
         }
       }
+    },
+    "Задача не найдена — соберите файл заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The job was not found — build the file again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró la tarea: vuelve a generar el archivo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到任务，请重新生成文件。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

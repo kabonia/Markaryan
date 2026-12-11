@@ -64,4 +64,20 @@ let topWall = walls.first { !$0.shared && abs($0.start.y - $0.end.y) < 1e-9 && $
 near(min(topWall.start.x, topWall.end.x), -0.075, "top wall of A starts at the outer corner")
 near(max(topWall.start.x, topWall.end.x), 4.1, "top wall of A runs to the partition axis and meets B's top wall there")
 
+// Г-образная комната (коридор с плечами 1,2 м): «снаружи» определяется у каждой стены; внутренний угол без дыры.
+let lOutline = [p(0, 0), p(4, 0), p(4, 1.2), p(1.2, 1.2), p(1.2, 3), p(0, 3)]
+let lPieces: [CADWalls.Piece] = lOutline.indices.map { k in
+    let s = lOutline[k], e = lOutline[(k + 1) % lOutline.count]
+    let mid = (s + e) * 0.5, d = e - s
+    let n = PlanPoint(x: -d.y / d.length, y: d.x / d.length)
+    let probe = mid + n * 0.05
+    return CADWalls.Piece(start: s, end: e, height: 2.7, room: 0, inside: PlanMath.contains(lOutline, probe) ? probe : mid - n * 0.05)
+}
+let lWalls = CADWalls.merge(lPieces, standard: 0.15)
+check(lWalls.count == 6, "L room: 6 walls")
+let lEnds = lWalls.flatMap { [$0.start, $0.end] }
+for corner in [p(-0.075, -0.075), p(4.075, -0.075), p(4.075, 1.275), p(1.275, 1.275), p(1.275, 3.075), p(-0.075, 3.075)] {
+    check(lEnds.filter { $0.distance(to: corner) < 1e-6 }.count == 2, "L corner \(corner) shared by two walls")
+}
+
 print("CAD walls tests passed: \(passed)")

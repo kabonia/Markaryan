@@ -11,12 +11,15 @@ final class CADJobRunner: ObservableObject {
     @Published private(set) var files: [URL] = []
     @Published private(set) var error: String?
     @Published private(set) var working = false
+    @Published private(set) var loading = false
 
     private var payload: [String: Any] = [:]
     private var formats: [String] = []
     private var title = ""
     private var key = ""
     private var task: Task<Void, Never>?
+    /// Номер текущего описания: ответы, пришедшие для прежнего описания (человек успел поменять размеры), отбрасываются.
+    private var generation = 0
 
     /// Уже оплачено и не провалилось: дальше только следим, нового списания нет.
     var hasPaidJob: Bool { job.map { !$0.failed } ?? false }
@@ -24,6 +27,8 @@ final class CADJobRunner: ObservableObject {
     /// Новое описание (план или навес): показать уже оплаченную задачу, если она есть, и свежую цену.
     func prepare(payload: [String: Any], formats: [String], title: String) async {
         cancel()
+        generation += 1
+        let current = generation
         self.payload = payload
         self.formats = formats
         self.title = title
@@ -32,25 +37,48 @@ final class CADJobRunner: ObservableObject {
         job = nil
         files = []
         error = nil
-        if let id = CADExport.rememberedJob(key), let saved = try? await CADExport.status(id) {
-            if saved.failed {
+        loading = true
+        defer { if current == generation { loading = false } }
+        if let id = CADExport.rememberedJob(key) {
+            do {
+                let saved = try await CADExport.status(id)
+                guard current == generation else { return }
+                if saved.failed {
+                    CADExport.remember(nil, for: key)
+                    CADExport.forgetRequestKey(for: key)
+                } else {
+                    job = saved
+                    follow()
+                }
+            } catch CADExport.Failure.notFound {
+                // Задачи на сервере больше нет (срок хранения вышел) — можно собрать заново.
+                guard current == generation else { return }
                 CADExport.remember(nil, for: key)
-                CADExport.forgetRequestKey(for: key)
-            } else {
-                job = saved
+            } catch {
+                // Временный сбой: задача, скорее всего, есть — показываем её и следим, а не предлагаем платить снова.
+                guard current == generation else { return }
+                job = CADExport.Job(id: id, status: "queued", progress: nil, message: nil, queuePosition: nil, files: [], cutting: nil)
                 follow()
             }
         }
         do {
-            quote = try await CADExport.quote(plan: payload, formats: formats)
+            let fresh = try await CADExport.quote(plan: payload, formats: formats)
+            guard current == generation else { return }
+            quote = fresh
         } catch {
+            guard current == generation else { return }
             if job == nil { self.error = error.localizedDescription }
         }
     }
 
+    /// «Повторить» после неудачной первой загрузки.
+    func retry() async {
+        await prepare(payload: payload, formats: formats, title: title)
+    }
+
     /// «Оплатить и собрать»: списание не выше показанной цены.
     func start() {
-        guard let quote, !working else { return }
+        guard let quote, !working, !hasPaidJob else { return }
         cancel()
         task = Task { [weak self] in await self?.run(quote) }
     }
@@ -71,42 +99,62 @@ final class CADJobRunner: ObservableObject {
     private func run(_ quote: CADExport.Quote) async {
         working = true
         error = nil
+        let current = generation, key = self.key, payload = self.payload, formats = self.formats, title = self.title
+        let requestKey = CADExport.requestKey(for: key)
         let started: CADExport.Job
         do {
-            started = try await CADExport.start(plan: payload, formats: formats, title: title, maxCredits: quote.credits,
-                                                requestKey: CADExport.requestKey(for: key))
+            // Оплата не отменяется вместе с листом: запрос идёт до конца, номер задачи запоминается всегда —
+            // иначе оплаченная задача потерялась бы, если лист закрыли, пока ждали ответа.
+            started = try await Task.detached {
+                try await CADExport.start(plan: payload, formats: formats, title: title, maxCredits: quote.credits, requestKey: requestKey)
+            }.value
         } catch {
             working = false
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, current == generation else { return }
             self.error = error.localizedDescription
             // Цена могла измениться (сервер не берёт больше показанной) — показываем свежую.
-            if let fresh = try? await CADExport.quote(plan: payload, formats: formats) { self.quote = fresh }
+            if let fresh = try? await CADExport.quote(plan: payload, formats: formats), current == generation { self.quote = fresh }
             return
         }
-        job = started
         CADExport.remember(started.id, for: key)
         Task { await BillingCenter.shared.refresh() }
+        guard !Task.isCancelled, current == generation else { working = false; return }
+        job = started
         await watch(started)
     }
 
-    /// Ждём готовности (не дольше 15 минут на одно открытие листа) и скачиваем файлы. Ошибка сети не теряет задачу.
+    /// Ждём готовности (не дольше 15 минут на одно открытие листа) и скачиваем файлы. Сбой сети не обрывает слежение:
+    /// повторяем с паузой до срока; задача пропала на сервере — так и говорим.
     private func watch(_ start: CADExport.Job) async {
         working = true
         error = nil
         defer { working = false }
-        var current = start
+        let current = generation
+        var state = start
         let deadline = Date().addingTimeInterval(15 * 60)
+        var pause = 1.5
         do {
-            while !current.ready && !current.failed {
+            while !state.ready && !state.failed {
                 guard Date() < deadline else {
                     error = "Файл ещё собирается — загляните чуть позже.".tr
                     return
                 }
-                try await Task.sleep(for: .seconds(1.5))
-                current = try await CADExport.status(current.id)
-                job = current
+                try await Task.sleep(for: .seconds(pause))
+                do {
+                    state = try await CADExport.status(state.id)
+                    pause = 1.5
+                    guard current == generation else { return }
+                    job = state
+                } catch CADExport.Failure.notFound {
+                    throw CADExport.Failure.notFound("Задача не найдена — соберите файл заново.".tr)
+                } catch is CancellationError {
+                    return
+                } catch {
+                    pause = min(pause * 2, 20)   // временный сбой — подождём и спросим снова
+                }
             }
-            if current.failed {
+            guard current == generation else { return }
+            if state.failed {
                 CADExport.remember(nil, for: key)
                 CADExport.forgetRequestKey(for: key)
                 error = "Не удалось собрать файл. Кредиты возвращены.".tr
@@ -114,12 +162,17 @@ final class CADJobRunner: ObservableObject {
                 return
             }
             var urls: [URL] = []
-            for format in current.files {
-                urls.append(try await CADExport.download(jobID: current.id, format: format, name: title))
+            for format in state.files {
+                urls.append(try await CADExport.download(jobID: state.id, format: format, name: title))
             }
+            guard current == generation else { return }
             files = urls
         } catch is CancellationError {
             return
+        } catch CADExport.Failure.notFound(let text) {
+            CADExport.remember(nil, for: key)
+            job = nil
+            error = text
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }

@@ -57,19 +57,22 @@ struct CADCanopySheet: View {
                     profileField("Решётка ферм", \.web)
                     profileField("Прогоны", \.purlin)
                 }
-                if let quote = runner.quote, quoted == canopy || runner.hasPaidJob {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 12) {
-                            CADIconTile(icon: "ruler")
-                            Text(String(format: "Рам: %lld · площадь %@".tr, quote.summary.frames ?? 0, Units.area(quote.summary.area ?? 0)))
-                                .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                            Spacer(minLength: 0)
-                        }
-                        Rectangle().fill(Theme.stroke).frame(height: 0.75)
-                        CADPriceRow(credits: quote.credits)
+                if quoted == canopy {
+                    // Цена и задача — только для тех размеров, для которых посчитаны; поменяли размеры — «Посчитать цену».
+                    if let quote = runner.quote {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 12) {
+                                CADIconTile(icon: "ruler")
+                                Text(String(format: "Рам: %lld · площадь %@".tr, quote.summary.frames ?? 0, Units.area(quote.summary.area ?? 0)))
+                                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                                Spacer(minLength: 0)
+                            }
+                            Rectangle().fill(Theme.stroke).frame(height: 0.75)
+                            CADPriceRow(credits: quote.credits)
                     }
-                    .padding(14)
-                    .panelCard(20)
+                        .padding(14)
+                        .panelCard(20)
+                    }
                     if let cutting = runner.job?.cutting { cuttingCard(cutting) }
                     CADJobControls(runner: runner)
                 } else {
@@ -79,10 +82,7 @@ struct CADCanopySheet: View {
                         quoted = snapshot
                         Task { await runner.prepare(payload: snapshot.json(name: title), formats: ["ifc", "step", "csv"], title: title) }
                     }
-                    if let error = runner.error {
-                        Text(error).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.danger)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    .disabled(runner.working || runner.loading)
                 }
             }
             .padding(.horizontal, 18)

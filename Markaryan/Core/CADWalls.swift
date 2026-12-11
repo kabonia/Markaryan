@@ -73,7 +73,8 @@ enum CADWalls {
         return joinEnds(walls)
     }
 
-    /// Концы стен дотягиваются до оси соседней непараллельной стены (только удлинение, не больше 0,5 м): в углах оси
+    /// Концы стен дотягиваются до оси соседней непараллельной стены (удлинение до 0,5 м; во внутреннем углу — укорочение
+    /// до полутолщины соседней): в углах оси
     /// сходятся в одну точку — обработчик делает стык «на ус» без дыры t × t; перегородка доходит до оси наружной
     /// стены — обработчик подрезает её по грани (Т-стык).
     static func joinEnds(_ input: [Wall]) -> [Wall] {
@@ -98,8 +99,14 @@ enum CADWalls {
                     let gain = (w.start - point).cross(du) / denominator
                     let along = (w.start - point).cross(outward) / denominator
                     let reach = w.thickness / 2 + 0.05
-                    guard gain > 1e-6, gain <= 0.5, along >= -reach, along <= d.length + reach else { continue }
-                    if best == nil || gain < best!.gain { best = (point + outward * gain, gain) }
+                    guard along >= -reach, along <= d.length + reach else { continue }
+                    // Удлинение — до любой соседней оси; укорочение (внутренний угол, концы уже зашли за пересечение) —
+                    // только у конца соседней стены и не дальше её полутолщины, чтобы Т-стыки не подрезались.
+                    let nearEnd = along <= reach || along >= d.length - reach
+                    let lengthen = gain > 1e-6 && gain <= 0.5
+                    let shorten = nearEnd && gain < -1e-6 && gain >= -(w.thickness / 2 + 0.01)
+                    guard lengthen || shorten else { continue }
+                    if best == nil || abs(gain) < abs(best!.gain) { best = (point + outward * gain, gain) }
                 }
                 if let best {
                     // Не продлеваем туда, где на той же линии уже стоит параллельная стена (ступенька между комнатами).
@@ -111,7 +118,7 @@ enum CADWalls {
                         guard d.length > 0.05, abs(outward.cross(d)) / d.length < 0.05,
                               abs((w.start - point).dot(side)) < sharedGap else { return false }
                         let a = (w.start - point).dot(outward), b = (w.end - point).dot(outward)
-                        return min(max(a, b), best.gain) - max(min(a, b), 0) > 0.01
+                        return best.gain > 0 && min(max(a, b), best.gain) - max(min(a, b), 0) > 0.01
                     }
                     if !blocked {
                         if atEnd { walls[index].end = best.point } else { walls[index].start = best.point }
