@@ -237,6 +237,13 @@ struct CIStudioCheck: View {
         await step("цвет", .recolorItem(name: nil, color: "#336699")) { [self] in
             item?.color?.uppercased() == "#336699" ? nil : "цвет \(item?.color ?? "нет")"
         }
+        // Тот же цвет ещё раз: правки нет — ни пустого шага «Отменить», ни кнопки «Отменить» у ответа (она отменила бы
+        // прошлую, чужую правку).
+        let editsBefore = studio.editCount
+        await step("тот же цвет", .recolorItem(name: nil, color: "#336699")) { [self] in
+            if studio.editCount != editsBefore { return "записан пустой шаг «Отменить»" }
+            return answer?.undoable == true ? "у ответа «Отменить», а правки не было" : nil
+        }
         await step("отразить", .mirrorItem(name: nil)) { [self] in item?.mirrored == true ? nil : "не отражено" }
         await step("поднять на 20 см", .elevateItem(name: nil, meters: 0.2)) { [self] in
             Self.near(item?.elevation, 0.2) ? nil : "над полом \(item?.elevation ?? 0)"

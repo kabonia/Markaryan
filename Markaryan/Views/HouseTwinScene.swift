@@ -1008,12 +1008,22 @@ struct TwinObjectState: Codable, Equatable {
 
 struct TwinSceneView: UIViewRepresentable {
     @ObservedObject var controller: TwinSceneController
+    /// SceneKit нарисовал первый кадр (один раз на вид): студия до него держит заставку «Строим 3D…».
+    var onFirstFrame: (() -> Void)? = nil
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, SCNSceneRendererDelegate {
         let controller: TwinSceneController
         weak var panRecognizer: UIPanGestureRecognizer?
         weak var lookRecognizer: UIPanGestureRecognizer?
+        var onFirstFrame: (() -> Void)?
+        private var frameSeen = false
         init(_ controller: TwinSceneController) { self.controller = controller }
+        /// Первый кадр — на главный поток, один раз (вызов идёт с потока отрисовки; риг камеры передаёт его сюда).
+        func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
+            guard !frameSeen else { return }
+            frameSeen = true
+            DispatchQueue.main.async { [weak self] in self?.onFirstFrame?() }
+        }
         /// В точке 360° палец осматривает вокруг (камера стоит в точке съёмки — иначе кадр ИИ «поедет»).
         @MainActor @objc func look(_ g: UIPanGestureRecognizer) {
             guard let view = g.view else { return }
@@ -1050,6 +1060,9 @@ struct TwinSceneView: UIViewRepresentable {
         view.autoenablesDefaultLighting = false
         view.antialiasingMode = .multisampling4X
         view.backgroundColor = .clear
+        // До рига: его часы передают вызовы отрисовки прежнему делегату — первый кадр дойдёт до координатора.
+        context.coordinator.onFirstFrame = onFirstFrame
+        view.delegate = context.coordinator
         let twinController = controller
         let rig = twinController.cameraRig
         rig.keepOutside = true
@@ -1061,6 +1074,7 @@ struct TwinSceneView: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: SCNView, context: Context) {
+        context.coordinator.onFirstFrame = onFirstFrame
         // Пока двигаем предмет — камера стоит, палец двигает предмет.
         // В точке 360° вращения вокруг дома нет: только осмотреться на месте.
         let inside360 = controller.live360Current != nil

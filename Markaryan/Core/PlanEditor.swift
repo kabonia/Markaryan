@@ -649,12 +649,44 @@ extension PlanEditor {
     /// at — где: доля 0…1 поперёк стены от меньшей координаты; больше 1 — метры от того же края. Высота — потолок комнаты.
     /// Не ставит стену ближе 30 см к краю, вплотную к двери или окну и поверх существующей стены.
     static func partition(_ plan: FloorPlan, axis: String?, at: Double) throws -> (plan: FloorPlan, id: UUID) {
+        let line = try partitionLine(plan, axis: axis, at: at)
+        return try placeWall(plan, from: line.from, to: line.to)
+    }
+
+    /// Перегородка, как `partition`, но конец не упирается в дверь или окно: если на этом месте до проёма меньше 15 см,
+    /// стена встаёт на ближайшее место, где проём не мешает (шаг 5 см в обе стороны, не дальше `reach` м и не ближе 30 см
+    /// к стене). Свободного места рядом нет — как `partition` (та же ошибка). `shift` — сдвиг, метры (0 — на месте).
+    static func partitionClear(_ plan: FloorPlan, axis: String?, at: Double, reach: Double = 1.5) throws -> (plan: FloorPlan, id: UUID, shift: Double) {
+        let line = try partitionLine(plan, axis: axis, at: at)
+        let openings = plan.doors + plan.windows
+        func clear(_ line: PartitionLine) -> Bool {
+            openings.allSatisfy { o in [line.from, line.to].allSatisfy { PlanMath.distance($0, toSegment: o.start, o.end) >= 0.15 - 1e-9 } }
+        }
+        if !clear(line), reach > 0 {
+            for k in 1...max(1, Int((reach / 0.05).rounded())) {
+                for sign in [1.0, -1.0] {
+                    let offset = line.offset + sign * Double(k) * 0.05
+                    guard let moved = try? partitionLine(plan, alongX: line.alongX, offset: offset), clear(moved),
+                          let placed = try? placeWall(plan, from: moved.from, to: moved.to) else { continue }
+                    return (placed.plan, placed.id, offset - line.offset)
+                }
+            }
+        }
+        let placed = try placeWall(plan, from: line.from, to: line.to)
+        return (placed.plan, placed.id, 0)
+    }
+
+    /// Линия перегородки от контура до контура: `alongX` — идёт вдоль x; `offset` — метры от меньшей координаты поперёк.
+    private struct PartitionLine {
+        var from: PlanPoint, to: PlanPoint, alongX: Bool, offset: Double
+    }
+
+    private static func partitionLine(_ plan: FloorPlan, axis: String?, at: Double) throws -> PartitionLine {
         let outline = plan.outline
         guard outline.count >= 3 else { throw EditError.value("В этом плане нет контура пола — перегородку ставить некуда.") }
         guard at.isFinite, at > 0 else { throw EditError.value("Место перегородки — доля от 0 до 1 или метры от края.") }
         let xs = outline.map(\.x), ys = outline.map(\.y)
-        let minX = xs.min() ?? 0, maxX = xs.max() ?? 0, minY = ys.min() ?? 0, maxY = ys.max() ?? 0
-        let spanX = maxX - minX, spanY = maxY - minY
+        let spanX = (xs.max() ?? 0) - (xs.min() ?? 0), spanY = (ys.max() ?? 0) - (ys.min() ?? 0)
         // true — стена идёт вдоль x (y постоянный), false — вдоль y (x постоянный).
         let alongX: Bool
         switch axis?.lowercased() {
@@ -664,7 +696,14 @@ extension PlanEditor {
         default: alongX = spanX < spanY
         }
         let span = alongX ? spanY : spanX
-        let offset = at > 1 ? at : at * span
+        return try partitionLine(plan, alongX: alongX, offset: at > 1 ? at : at * span)
+    }
+
+    private static func partitionLine(_ plan: FloorPlan, alongX: Bool, offset: Double) throws -> PartitionLine {
+        let outline = plan.outline
+        let xs = outline.map(\.x), ys = outline.map(\.y)
+        let minX = xs.min() ?? 0, maxX = xs.max() ?? 0, minY = ys.min() ?? 0, maxY = ys.max() ?? 0
+        let span = alongX ? maxY - minY : maxX - minX
         guard offset >= 0.3 - 1e-9, span - offset >= 0.3 - 1e-9 else {
             throw EditError.value("Перегородка слишком близко к стене — нужно хотя бы 30 см до неё.")
         }
@@ -674,7 +713,7 @@ extension PlanEditor {
         guard let longest = inside.max(by: { $0.upperBound - $0.lowerBound < $1.upperBound - $1.lowerBound }) else {
             throw EditError.value("Здесь перегородку не поставить: линия не проходит через комнату.")
         }
-        return try placeWall(plan, from: origin + direction * longest.lowerBound, to: origin + direction * longest.upperBound)
+        return PartitionLine(from: origin + direction * longest.lowerBound, to: origin + direction * longest.upperBound, alongX: alongX, offset: offset)
     }
 
     /// Стена от точки до точки (метры плана). Концы за контуром обрезаются по нему, конец ближе 15 см к контуру

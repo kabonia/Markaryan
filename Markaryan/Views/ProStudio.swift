@@ -159,6 +159,8 @@ struct ProStudioView: View {
     /// «Удалено: диван · Отменить» — после удаления и замены предмета.
     @State private var undoNote: String?
     @State private var undoTick = 0
+    /// Когда показана плашка «Удалено · Отменить»: ответ, пришедший позже (не вместе с ней), её сменяет.
+    @State private var undoShownAt = Date.distantPast
     /// Что было в комнатах до правки — понять, что предмет удалили или заменили.
     @State private var itemsSeen = StudioItemsSeen()
     /// Высота тела без клавиатуры (для расчёта, сколько закрывает клавиатура).
@@ -271,7 +273,12 @@ struct ProStudioView: View {
         .onChange(of: studio.selection) { _, _ in publish() }
         .onChange(of: studio.revision) { _, _ in publish() }
         .onChange(of: studio.estimate.total) { old, new in showDelta(new - old) }
-        .onChange(of: studio.toast) { _, text in scheduleToastHide(text) }
+        .onChange(of: studio.toast) { _, text in
+            scheduleToastHide(text)
+            // Новое сообщение важнее старой плашки «Удалено · Отменить»: она стоит над тостом и прятала ответы
+            // («Гостиная: 8 предметов») до 4 с. Отменить по-прежнему можно кнопкой ↶ внизу.
+            if text != nil, undoNote != nil, Date().timeIntervalSince(undoShownAt) > 0.6 { hideUndoNote() }
+        }
         .modifier(StudioPriceRefresh(studio: studio))
     }
 
@@ -351,6 +358,12 @@ extension ProStudioView {
             coachSeen = true
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 700_000_000)
+                // Подсказки — когда 3D уже нарисовано, а не поверх заставки «Строим 3D…» (не дольше 15 с ожидания).
+                var waited = 0
+                while studio.mode == .inside, !studio.sceneDrawn, waited < 150 {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    waited += 1
+                }
                 withAnimation(.easeInOut(duration: 0.25)) { studio.coachStep = 0 }
             }
         }
@@ -420,7 +433,8 @@ extension ProStudioView {
         if renderCardOpen { closeRenderCard(); return }
         if studio.panel != nil, wideLayout { withAnimation(.snappy) { studio.panel = nil }; return }
         if !wideLayout, sheetDetent == .full { collapseSheet(); return }
-        if !persist || isDemo, studio.canUndo { leaveAsk = true; return }
+        // Правки на других этажах тоже считаются: у каждого этажа своя история «Отменить».
+        if !persist || isDemo, studio.hasUndoableEdits { leaveAsk = true; return }
         leave()
     }
 
@@ -514,9 +528,11 @@ extension ProStudioView {
 
     private var stage: some View {
         ZStack {
-            if !studio.rooms.isEmpty { ProStudioSceneView(studio: studio) }
+            // Пока SceneKit не нарисовал первый кадр (первое открытие после установки — сборка шейдеров), над 3D —
+            // «Строим 3D: стены, свет, мебель…», а не пустое место.
+            if !studio.rooms.isEmpty { ProStudioSceneView(studio: studio).overlay { StudioSceneLoadingCover(studio: studio) } }
             if studio.mode == .outside {
-                if let twin = studio.twin { TwinSceneView(controller: twin) } else { Self.stageColor }
+                if let twin = studio.twin { StudioTwinStage(twin: twin) } else { Self.stageColor }
             }
             if planMounted, !studio.rooms.isEmpty { planCanvas }
             if studio.mode == .inside { StudioLabelsOverlay(labels: studio.labels) }
@@ -898,7 +914,7 @@ extension ProStudioView {
     @ViewBuilder private var statusChips: some View {
         let lock = prefs.lockWalls && studio.mode == .plan && !studio.rooms.isEmpty
         let hidden = studio.furnitureHiddenByPrefs && studio.mode != .outside && !studio.rooms.isEmpty
-        let demo = isDemo && studio.canUndo && studio.mode != .outside && !renderCardOpen
+        let demo = isDemo && studio.hasUndoableEdits && studio.mode != .outside && !renderCardOpen
         let ready = renderPending != nil
         // Лист на весь экран встаёт сразу под «×» — плашки его не закрывают.
         if lock || hidden || demo || ready, !toastAtBottom {
@@ -2380,6 +2396,10 @@ extension ProStudioView {
     // MARK: Голос: команды помощника в открытой студии
 
     private func reply(_ title: String, detail: String? = nil, ok: Bool = true, undoable: Bool = false) {
+        // «Отменить» у ответа — только если команда записала шаг: правка, которая ничего не поменяла (тот же цвет, тот же
+        // угол), шага не пишет, и кнопка отменила бы прошлую, чужую правку.
+        var undoable = undoable
+        if undoable, let mark = StudioVoice.editsAtCommand, studio.editCount == mark { undoable = false }
         let outcome = AssistantOutcome(title: title, detail: detail, ok: ok, undoable: undoable)
         studio.voiceOutcome = outcome
         AssistantBus.shared.studioDone.send(outcome)
@@ -2388,6 +2408,7 @@ extension ProStudioView {
     }
 
     private func handle(_ command: StudioCommand) {
+        StudioVoice.editsAtCommand = studio.editCount
         switch command {
         case .mode(let mode):
             voiceMode(mode)
@@ -2779,8 +2800,12 @@ extension ProStudioView {
         if share > 1 { share /= max(0.5, max(plan.width, plan.depth)) }
         share = min(0.9, max(0.1, share))
         let cleanAxis = axis.flatMap { ["x", "y", "along", "across"].contains($0.lowercased()) ? $0.lowercased() : nil }
-        voicePlanEdit(index, title: String(format: "Стена добавлена — %@".tr, roomLabel(index))) {
-            try PlanEditor.partition($0, axis: cleanAxis, at: share).plan
+        // Место не названо — стена встаёт у середины, где не мешают дверь и окно; названо — сдвигается не дальше 50 см.
+        let reach = at == nil ? 1.5 : 0.5
+        let shift = (try? PlanEditor.partitionClear(plan, axis: cleanAxis, at: share, reach: reach))?.shift ?? 0
+        let detail = abs(shift) > 0.001 ? String(format: "Мешала дверь или окно — стена сдвинута на %@".tr, prefs.units.length(abs(shift))) : nil
+        voicePlanEdit(index, title: String(format: "Стена добавлена — %@".tr, roomLabel(index)), detail: detail) {
+            try PlanEditor.partitionClear($0, axis: cleanAxis, at: share, reach: reach).plan
         }
     }
 
@@ -3085,6 +3110,7 @@ extension ProStudioView {
     private func showUndoNote(_ text: String) {
         let tick = undoTick + 1
         undoTick = tick
+        undoShownAt = Date()
         withAnimation(reduceMotion ? nil : .snappy) { undoNote = text }
         // VoiceOver читает дольше — тост держится дольше.
         let seconds: UInt64 = UIAccessibility.isVoiceOverRunning ? 8 : 4
@@ -3729,6 +3755,9 @@ struct ProStudioCard: View {
 
 /// Голос: вид мебели → запись каталога, сначала из подходящих комнате.
 enum StudioVoice {
+    /// Сколько шагов «Отменить» было записано, когда пришла последняя команда (`handle`): ответ с «Отменить» — только
+    /// если с тех пор шаг добавился.
+    @MainActor static var editsAtCommand: Int?
     static func entry(kind: String, roomKind: RoomKind) -> FurnitureCatalog.Entry? {
         let k = kind.lowercased()
         func matches(_ entry: FurnitureCatalog.Entry) -> Bool {

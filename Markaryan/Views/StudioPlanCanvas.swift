@@ -230,11 +230,12 @@ struct StudioPlanCanvas: View {
         Task { @MainActor in model.revealTool(room: room, bottom: bottom, top: top) }
     }
 
-    /// «Сюда встанет» оказалось под поднятым листом — план сдвигается, чтобы место было видно над ним.
-    fileprivate func revealLanding() {
-        guard isActive, let landing, sheetBottom > 0 else { return }
-        let model = model, top = insets.top, bottom = sheetBottom
-        Task { @MainActor in model.revealLanding(landing, bottom: bottom, top: top) }
+    /// Лист вкладок поднялся, опустился или сменилось «сюда встанет»: то, с чем работают, — над листом, а после листа план
+    /// возвращается на место (`StudioPlanModel.sheetMoved`).
+    fileprivate func sheetMoved() {
+        guard isActive else { return }
+        let model = model, room = focusRoom, top = insets.top, bottom = sheetBottom, landing = landing
+        Task { @MainActor in model.sheetMoved(bottom: bottom, top: top, room: room, landing: landing) }
     }
 
     /// Приблизить текущую комнату — над листом предмета или вкладок, если он поднят.
@@ -463,8 +464,8 @@ private struct StudioPlanFollow: ViewModifier {
             .onChange(of: model.showLength) { _, shown in
                 if !shown, canvas.tool == .select { model.pickedWall = nil }
             }
-            .onChange(of: canvas.landing) { _, _ in canvas.revealLanding() }
-            .onChange(of: canvas.sheetBottom) { _, _ in canvas.revealLanding() }
+            .onChange(of: canvas.landing) { _, _ in canvas.sheetMoved() }
+            .onChange(of: canvas.sheetBottom) { _, _ in canvas.sheetMoved() }
             .onChange(of: cardHeight) { _, height in canvas.revealTool(cardHeight: height) }
     }
 }
@@ -1376,34 +1377,81 @@ final class StudioPlanModel: ObservableObject {
     /// Прямоугольник на экране уходит под лист или карточку снизу: план сдвигается вверх (не выше `top`).
     private func reveal(_ rect: CGRect, bottom: CGFloat, top: CGFloat) {
         guard size.height > 0 else { return }
+        let shift = revealShift(rect, bottom: bottom, top: top)
+        guard shift != 0 else { return }
+        set(zoom: zoomValue, pan: CGSize(width: panValue.width, height: panValue.height + shift), animated: true)
+    }
+
+    /// На сколько поднять план (отрицательное — вверх; 0 — не нужно), чтобы `rect` вышел над нижней кромкой `bottom`,
+    /// но верх не ушёл выше `top`.
+    private func revealShift(_ rect: CGRect, bottom: CGFloat, top: CGFloat) -> CGFloat {
         let floor = size.height - bottom
-        guard rect.maxY > floor else { return }
+        guard rect.maxY > floor else { return 0 }
         var shift = floor - rect.maxY
         if rect.minY + shift < top { shift = min(0, top - rect.minY) }
-        guard shift < -1 else { return }
-        set(zoom: zoomValue, pan: CGSize(width: panValue.width, height: panValue.height + shift), animated: true)
+        return shift < -1 ? shift : 0
+    }
+
+    /// Точки, которые не должны прятаться под листом или карточкой: выбранная стена, иначе вся комната.
+    private func toolPoints(room: Int) -> [PlanPoint] {
+        if let pick = pickedWall, let side = side(pick), source.indices.contains(pick.room) {
+            return [source[pick.room].toApartment(side.start), source[pick.room].toApartment(side.end)]
+        }
+        return placed.indices.contains(room) ? placed[room].outline : []
+    }
+
+    // MARK: Лист вкладок
+
+    /// План сдвинут ради поднятого листа вкладок: где был до сдвига (`before`), куда встал (`after`), при каком масштабе.
+    private var sheetLift: (before: CGSize, after: CGSize, zoom: CGFloat)?
+    /// Куда ведёт последняя анимация вида (`set`): пока она идёт, план «не тронут», хоть и не доехал.
+    private var lastTarget: (zoom: CGFloat, pan: CGSize)?
+
+    /// Лист вкладок поменял высоту (`bottom` — его верх от низа экрана, 0 — лист опущен) или сменилось «сюда встанет».
+    /// Лист поднят — то, с чем работают (место «сюда встанет», иначе выбранная стена или текущая комната; высокая — её верх
+    /// с подписью), выходит над ним; масштаб тот же. Лист опустился — план, сдвинутый ради листа и с тех пор не тронутый
+    /// (ни рукой, ни вписыванием), едет обратно, на своё место (над половинным листом — насколько нужно).
+    func sheetMoved(bottom: CGFloat, top: CGFloat, room: Int, landing: StudioLanding?) {
+        guard size.height > 0, drag.isFree else { return }
+        if let lift = sheetLift, !untouched(since: lift) { sheetLift = nil }
+        let base = sheetLift?.before ?? panValue
+        var target = base
+        if bottom > 0, let keep = sheetKeep(room: room, landing: landing, bottom: bottom, top: top) {
+            // Рамка — как она стояла бы при плане на прежнем месте (сдвиг плана по вертикали = сдвиг на экране).
+            target.height += revealShift(keep.rect.offsetBy(dx: 0, dy: base.height - panValue.height), bottom: keep.bottom, top: keep.top)
+        }
+        sheetLift = abs(target.height - base.height) > 1 ? (base, target, zoomValue) : nil
+        guard abs(target.height - panValue.height) > 1 || abs(target.width - panValue.width) > 1 else { return }
+        set(zoom: zoomValue, pan: target, animated: true)
+    }
+
+    /// После сдвига ради листа вид не трогали: он там же (или ещё едет туда) и масштаб прежний.
+    private func untouched(since lift: (before: CGSize, after: CGSize, zoom: CGFloat)) -> Bool {
+        func same(_ a: CGSize, _ b: CGSize) -> Bool { abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1 }
+        guard abs(zoomValue - lift.zoom) < 0.0001 else { return false }
+        if same(panValue, lift.after) { return true }
+        guard let animation, !animation.isCancelled, let lastTarget else { return false }
+        return abs(lastTarget.zoom - lift.zoom) < 0.0001 && same(lastTarget.pan, lift.after)
+    }
+
+    /// Что держать над поднятым листом (рамка на экране сейчас, с полями) и кромки для `revealShift`.
+    private func sheetKeep(room: Int, landing: StudioLanding?, bottom: CGFloat, top: CGFloat) -> (rect: CGRect, bottom: CGFloat, top: CGFloat)? {
+        if let landing, let rect = screenBox(landing.apartmentCorners(in: source)) {
+            return (rect.insetBy(dx: 0, dy: -30), bottom + 8, top + 8)
+        }
+        guard let rect = screenBox(toolPoints(room: room)) else { return nil }
+        let available = size.height - bottom - top - 20
+        let target = rect.height > available ? CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: max(40, available)) : rect
+        return (target.insetBy(dx: 0, dy: -18), bottom, top + 8)
     }
 
     /// Инструмент открыт: выбранная стена (или вся комната) не остаётся под карточкой инструмента.
     func revealTool(room: Int, bottom: CGFloat, top: CGFloat) {
-        guard drag.isFree else { return }
-        var points: [PlanPoint] = []
-        if let pick = pickedWall, let side = side(pick), source.indices.contains(pick.room) {
-            points = [source[pick.room].toApartment(side.start), source[pick.room].toApartment(side.end)]
-        } else if placed.indices.contains(room) {
-            points = placed[room].outline
-        }
-        guard let rect = screenBox(points) else { return }
+        guard drag.isFree, let rect = screenBox(toolPoints(room: room)) else { return }
         // Комната выше свободного места целиком не влезет — достаточно, чтобы был виден её верх с подписью.
         let available = size.height - bottom - top - 20
         let target = rect.height > available ? CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: max(40, available)) : rect
         reveal(target.insetBy(dx: 0, dy: -18), bottom: bottom, top: top + 8)
-    }
-
-    /// «Сюда встанет» под поднятым листом вкладок: место выходит над листом.
-    func revealLanding(_ landing: StudioLanding, bottom: CGFloat, top: CGFloat) {
-        guard drag.isFree, let rect = screenBox(landing.apartmentCorners(in: source)) else { return }
-        reveal(rect.insetBy(dx: 0, dy: -30), bottom: bottom + 8, top: top + 8)
     }
 
     /// Приблизить комнату: она занимает около 70% свободного места над листом снизу (`bottom`).
@@ -1454,6 +1502,7 @@ final class StudioPlanModel: ObservableObject {
     private func set(zoom: CGFloat, pan: CGSize, animated: Bool) {
         animation?.cancel()
         navigator.stop()
+        lastTarget = (zoom, pan)
         guard animated, !UIAccessibility.isReduceMotionEnabled else {
             zoomValue = zoom; panValue = pan; transformToken &+= 1
             return
@@ -2293,7 +2342,8 @@ final class StudioPlanModel: ObservableObject {
         let d = target - fixed
         func clamp(_ v: Double) -> Double { min(12, max(0.03, v)) }
         func snap(_ v: Double) -> Double { clamp((v / step).rounded() * step) }
-        let rawWidth = abs(d.dot(rect.axisX)), rawDepth = abs(d.dot(rect.axisY))
+        // Палец ушёл за неподвижный угол — предмет не растёт зеркально обратно, а остаётся минимальным (как в 3D).
+        let rawWidth = max(0, d.dot(rect.axisX) * corner.0), rawDepth = max(0, d.dot(rect.axisY) * corner.1)
         var width = flush.width ? clamp(rawWidth) : snap(rawWidth)
         var depth = flush.depth ? clamp(rawDepth) : snap(rawDepth)
         var value = original
@@ -2441,18 +2491,26 @@ final class StudioPlanModel: ObservableObject {
         }
     }
 
-    // Поворот двумя пальцами
-    private var twoFingerRotation: (ref: StudioItemRef, original: DesignFurniture)?
+    // Поворот двумя пальцами. `arm` — угол пальцев, с которого поворот включился: до 12° (как в 3D,
+    // `ProStudioController.rotationDeadZone`) щипок только приближает план, а предмет стоит; дальше он идёт за пальцами
+    // от этого места, без скачка на 12°.
+    private var twoFingerRotation: (ref: StudioItemRef, original: DesignFurniture, arm: Double?)?
 
     func rotation(_ state: UIGestureRecognizer.State, radians: CGFloat) {
         guard let host else { return }
         switch state {
         case .began:
             guard host.tool == .select, host.planLayers.furniture, let ref = selectedItem(host.selection)?.ref, drag.isIdle else { return }
-            twoFingerRotation = (ref, source[ref.room].furniture[ref.item])
+            twoFingerRotation = (ref, source[ref.room].furniture[ref.item], nil)
         case .changed:
-            guard let start = twoFingerRotation else { return }
-            rotateItem(room: start.ref.room, item: start.ref.item, original: start.original, to: start.original.rotation + Double(radians) * 180 / .pi)
+            guard var start = twoFingerRotation else { return }
+            let degrees = Double(radians) * 180 / .pi
+            if start.arm == nil {
+                guard abs(degrees) >= ProStudioController.rotationDeadZone else { return }
+                start.arm = degrees
+                twoFingerRotation = start
+            }
+            rotateItem(room: start.ref.room, item: start.ref.item, original: start.original, to: start.original.rotation + degrees - (start.arm ?? degrees))
         default:
             guard twoFingerRotation != nil else { return }
             twoFingerRotation = nil

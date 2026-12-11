@@ -216451,6 +216451,52 @@
           }
         }
       }
+    },
+    "Мешала дверь или окно — стена сдвинута на %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A door or window was in the way — the wall was moved by %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una puerta o ventana estorbaba: la pared se desplazó %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门或窗挡住了——墙已移动 %@"
+          }
+        }
+      }
+    },
+    "Стена добавлена рядом с серединой: посередине мешала дверь или окно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall added next to the middle: a door or window was in the way there"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pared añadida junto al centro: allí estorbaba una puerta o ventana"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙已加在中间附近：正中间有门或窗挡住"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -151,6 +151,8 @@ extension ProStudioController {
         camera.simdPosition = pose.eye
         camera.simdOrientation = pose.orientation
         SCNTransaction.commit()
+        // Лист после этого опустится или поднимется — `stageInsetsChanged` впишет комнату заново, пока камеру не трогали.
+        framedRoom = (rooms[index].id, pose.eye)
         pivot = SCNVector3(pose.pivot.x, pose.pivot.y, pose.pivot.z)
         view?.defaultCameraController.target = pivot
     }

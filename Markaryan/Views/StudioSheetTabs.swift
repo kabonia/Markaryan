@@ -1604,8 +1604,12 @@ private struct StudioWallsTab: View {
         }
     }
 
+    /// Посередине мешает дверь или окно — стена встаёт рядом, где они не мешают (и тост говорит об этом).
     private func partition(_ room: Int) {
-        edit(room, notice: "Стена добавлена посередине комнаты".tr) { try PlanEditor.partition($0, axis: nil, at: 0.5).plan }
+        guard studio.rooms.indices.contains(room) else { return }
+        let shift = (try? PlanEditor.partitionClear(studio.rooms[room].plan, axis: nil, at: 0.5))?.shift ?? 0
+        let notice = abs(shift) > 0.001 ? "Стена добавлена рядом с серединой: посередине мешала дверь или окно".tr : "Стена добавлена посередине комнаты".tr
+        edit(room, notice: notice) { try PlanEditor.partitionClear($0, axis: nil, at: 0.5).plan }
     }
 
     private func straighten(_ room: Int) {

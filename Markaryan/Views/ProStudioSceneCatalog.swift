@@ -256,7 +256,7 @@ extension ProStudioController {
             snapEngaged = result.engaged
             if result.item != rooms[grip.room].furniture[grip.item] {
                 if !grip.changed {
-                    pushHistory()
+                    pushGestureStep()
                     resizing = (corner: grip.corner, room: grip.room, item: grip.item, start: grip.start, scale: grip.scale, changed: true)
                 }
                 setFurnitureLive(result.item, room: grip.room, item: grip.item)
@@ -267,13 +267,22 @@ extension ProStudioController {
         if ended { finishResize() }
     }
 
-    /// Палец отпустил угол: была правка — комната перестраивается и сохраняется (один шаг «Отменить»).
+    /// Палец отпустил угол: была правка — комната перестраивается и сохраняется (один шаг «Отменить»). Размер вернули
+    /// как был — правки нет: ни шага «Отменить», ни сохранения (узел уже растянут обратно).
     private func finishResize() {
         guard let grip = resizing else { return }
         resizing = nil
         pendingCorner = nil
         snapEngaged = false
-        if grip.changed { commit(grip.room) } else { refreshMarkers() }
+        if grip.changed, rooms.indices.contains(grip.room), rooms[grip.room].furniture.indices.contains(grip.item),
+           rooms[grip.room].furniture[grip.item] == grip.start {
+            dropGestureStep()
+            refreshMarkers()
+        } else if grip.changed {
+            commit(grip.room)
+        } else {
+            refreshMarkers()
+        }
     }
 
     /// Размер предмета, когда угол `grip.corner` ведут к точке `target` (координаты комнаты); `tolerance` — 8 точек экрана
@@ -288,16 +297,19 @@ extension ProStudioController {
         let step = prefs.snapGrid ? StudioPrefs.gridStep : 0.01
         var goal = target
         var engaged = false
+        // Какая сторона прижата к стене: её размер берётся как есть — округление шагом сдвинуло бы край от стены или в
+        // стену на полшага (до 5 см с сеткой), как на плане.
+        var flush = (width: false, depth: false)
         // Подвижный угол — к стенам, параллельным сторонам предмета (со стороны, куда его ведут).
         if snapsToWalls, rooms.indices.contains(grip.room) {
             for side in PlanWalls.numbered(rooms[grip.room].plan) {
                 let normal = side.normal
-                for (axis, sign) in [(rect.axisX, corner.0), (rect.axisY, corner.1)] where abs(abs(normal.dot(axis)) - 1) < 0.02 {
+                for (axis, sign, isWidth) in [(rect.axisX, corner.0, true), (rect.axisY, corner.1, false)] where abs(abs(normal.dot(axis)) - 1) < 0.02 {
                     guard normal.dot(axis * sign) < 0 else { continue }
                     let gap = (goal - side.start).dot(normal) - LayoutRules.wallGap
                     if abs(gap) < tolerance, PlanMath.distance(goal, toSegment: side.start, side.end) < 0.6 {
                         goal = goal - normal * gap
-                        engaged = true
+                        if isWidth { flush.width = true } else { flush.depth = true }
                     }
                 }
             }
@@ -306,18 +318,25 @@ extension ProStudioController {
         func clamp(_ v: Double) -> Double { min(12, max(0.03, v)) }
         func snap(_ v: Double) -> Double { clamp((v / step).rounded() * step) }
         func centimetres(_ v: Double) -> Double { (v * 100).rounded() / 100 }
-        var width = snap(abs(d.dot(rect.axisX))), depth = snap(abs(d.dot(rect.axisY)))
+        // Вдоль сторон предмета, со стороны угла: палец ушёл за неподвижный угол — предмет не выворачивается наизнанку
+        // и не растёт снова, а остаётся самым малым.
+        let rawWidth = max(0, d.dot(rect.axisX) * corner.0), rawDepth = max(0, d.dot(rect.axisY) * corner.1)
+        var width = flush.width ? clamp(rawWidth) : snap(rawWidth)
+        var depth = flush.depth ? clamp(rawDepth) : snap(rawDepth)
         var value = original
         if prefs.keepProportions, original.width > 0.001, original.depth > 0.001 {
             let k = max(width / original.width, depth / original.depth)
             let factor = min(12 / max(original.width, original.depth), max(0.03 / min(original.width, original.depth), k))
-            width = clamp(centimetres(original.width * factor))
-            depth = clamp(centimetres(original.depth * factor))
+            // Пропорции важнее стены: прижатой остаётся только та сторона, что и задаёт множитель.
+            if abs(original.width * factor - width) > 0.0005 { flush.width = false }
+            if abs(original.depth * factor - depth) > 0.0005 { flush.depth = false }
+            width = clamp(flush.width ? original.width * factor : centimetres(original.width * factor))
+            depth = clamp(flush.depth ? original.depth * factor : centimetres(original.depth * factor))
             value.height = min(8, max(0.02, centimetres(original.estimatedHeight * factor)))
         } else if snapsToObjects, rooms.indices.contains(grip.room) {
-            // Соседи, стоящие так же ровно: край предмета встаёт по их краю.
+            // Соседи, стоящие так же ровно: край предмета встаёт по их краю; край, уже прижатый к стене, остаётся у стены.
             let others = rooms[grip.room].furniture.enumerated().filter { $0.offset != grip.item }.map(\.element)
-            for (axis, sign, isWidth) in [(rect.axisX, corner.0, true), (rect.axisY, corner.1, false)] {
+            for (axis, sign, isWidth) in [(rect.axisX, corner.0, true), (rect.axisY, corner.1, false)] where !(isWidth ? flush.width : flush.depth) {
                 let edge = fixed + axis * (sign * (isWidth ? width : depth))
                 search: for other in others {
                     let o = other.footprint
@@ -340,7 +359,8 @@ extension ProStudioController {
         value.x = center.x
         value.y = center.y
         value.wall = original.wall
-        return (value, engaged)
+        // Щелчок — и когда край встал к соседу, и когда прижался к стене.
+        return (value, engaged || flush.width || flush.depth)
     }
 
     /// Узел предмета тянется под новый размер сразу, до перестройки модели: ширина и глубина — по осям предмета,
