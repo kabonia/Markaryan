@@ -154,7 +154,7 @@ function inputTokens(messages, extraChars = 0) {
  * так, чтобы даже самая дорогая из оставшихся моделей не вышла за остаток бюджета. Не помещается и короткий ответ —
  * отказ до вызова (ничего не потрачено).
  */
-function capToBudget(payload, { minOut = 600, extraChars = 0 } = {}) {
+export function capToBudget(payload, { minOut = 600, extraChars = 0 } = {}) {
   const left = budgetLeft();
   if (left === Infinity) return payload;
   const primary = modelPrice(payload.model);

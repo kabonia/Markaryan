@@ -21,6 +21,8 @@ export function init(api) {
 }
 
 export const enabled = () => process.env.HOUSE_WORKER !== 'off' && fs.existsSync(PYTHON());
+/** Принимать (и продавать) новые сканы: есть обработчик или явно разрешено копить их до его подключения. */
+export const accepting = () => enabled() || process.env.HOUSE_SCANS_WITHOUT_WORKER === '1';
 
 export function enqueue(id) {
   if (!queue.includes(id) && running !== id) queue.push(id);

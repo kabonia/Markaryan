@@ -2,11 +2,14 @@
 // {t, kind, usd, calls, credits, estimated}. Отчёт: node scripts/cost-report.mjs [дней].
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { config } from './config.js';
 import { newMeter, withCost } from './util.js';
 import * as billing from './billing.js';
 
 const file = () => path.join(config.dataDir, 'costs.log');
+/** Чей расход — хеш установки (не сам ID): по нему и номеру операции журнал сводится с billing-ledger без личных данных. */
+export const owner = (installId) => (installId ? crypto.createHash('sha256').update(`costs:${installId}`).digest('hex').slice(0, 16) : undefined);
 
 export function record(entry) {
   try {
@@ -20,7 +23,7 @@ export function record(entry) {
  * `budgetUsd` — потолок расхода этого вызова (дальше ИИ не вызывается), `installId` — чей расход (учёт по аккаунту),
  * `free` — бесплатный вызов. Потраченное ($) — в `track.usd` и, при ошибке, в `error.costUsd` (для честного возврата).
  */
-export async function metered(kind, credits, fn, { budgetUsd = Infinity, installId, free = false, track, units } = {}) {
+export async function metered(kind, credits, fn, { budgetUsd = Infinity, installId, free = false, track, units, op, ref, paidBy } = {}) {
   const meter = newMeter(budgetUsd);
   let ok = false;
   try {
@@ -36,6 +39,12 @@ export async function metered(kind, credits, fn, { budgetUsd = Infinity, install
     // Для цены по размеру задачи — что это была за задача (модель, разрешение, оценка): по журналу уточняются оценки.
     const about = units?.v2 ? { est: units.estUsd, quote: units.credits, ...(units.model ? { model: units.model } : {}), ...(units.resolution ? { res: units.resolution } : {}),
       ...(units.images ? { images: units.images } : {}), ...(units.chars ? { chars: units.chars } : {}), ...(units.missing !== undefined ? { missing: units.missing } : {}) } : {};
-    record({ kind, usd: Number(meter.total.toFixed(5)), calls: meter.calls, credits: credits || 0, ok, estimated: Boolean(meter.estimated), ...(Number.isFinite(budgetUsd) ? { budget: Number(budgetUsd.toFixed(4)) } : {}), ...about });
+    // op — номер операции в billing-ledger, ref — ключ задачи приложения, who — хеш установки: маржа по операциям.
+    // paidBy — чем оплачен вызов: credits, pack, free (квота дня, бесплатная функция), redraw (перерисовка за счёт сервера).
+    const by = typeof paidBy === 'function' ? paidBy() : paidBy;
+    const link = { ...(by ? { paidBy: by } : {}), ...(op ? { op } : {}), ...(typeof ref === 'string' && ref.length <= 300 ? { ref } : {}), ...(installId ? { who: owner(installId) } : {}) };
+    // Расход за счёт сервера, не входящий в цену: прерванные кадры подстраховки, провайдеры без цены (оценка).
+    const hidden = { ...(meter.wasted ? { wasted: Number(meter.wasted.toFixed(5)) } : {}), ...(meter.unmeteredCalls ? { unmetered: meter.unmeteredBy, unmeteredUsd: Number((meter.unmeteredUsd || 0).toFixed(5)) } : {}) };
+    record({ kind, ...link, ...hidden, usd: Number(meter.total.toFixed(5)), calls: meter.calls, credits: credits || 0, ok, estimated: Boolean(meter.estimated), ...(Number.isFinite(budgetUsd) ? { budget: Number(budgetUsd.toFixed(4)) } : {}), ...about });
   }
 }

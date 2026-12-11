@@ -28,6 +28,8 @@ export function creditsForRub(kind, rub) {
   return Math.max(1, Math.ceil(exact - 1e-6));
 }
 export const creditsForUsd = (kind, usd) => creditsForRub(kind, (Number(usd) || 0) * RUB_PER_USD);
+/** Точные (дробные) кредиты за себестоимость — для многокадровых задач: округляется итог задачи, а не каждый кадр. */
+export const exactCreditsForUsd = (kind, usd) => ((Number(usd) || 0) * RUB_PER_USD * (1 + markup(kind))) / netPerCredit(kind);
 
 // MARK: Кадры (рендер, фотореализм, панорама 360°)
 

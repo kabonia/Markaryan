@@ -3,7 +3,7 @@
 // and OpenAI or Black Forest Labs directly. Every address is configurable, so calls can go through a proxy abroad.
 // Engine ids look like "openrouter:google/gemini-3-pro-image", "openai:gpt-image-2.6-sunburst", "bfl:flux-3-image".
 import { config } from '../config.js';
-import { ApiError, request, readJSON, sleep, addCost, budgetLeft } from '../util.js';
+import { ApiError, request, readJSON, sleep, addCost, addWaste, budgetLeft } from '../util.js';
 import { frameUsd } from '../pricing.js';
 
 const TITLES = {
@@ -242,8 +242,9 @@ async function bflImage(model, { image, prompt, aspectRatio, references = [], se
  *  `signal` — отмена (кадр уже готов у другого движка или вышел общий срок). */
 export function render(engine, params, signal) {
   if (engine.vendor === 'openrouter') return openrouterImage(engine.model, params, signal);
-  if (engine.vendor === 'openai') return openaiImage(engine.model, params, signal);
-  return bflImage(engine.model, params, signal);
+  // Прямые OpenAI и BFL цену не сообщают: в счётчик — оценка кадра (иначе расход виден как 0 $).
+  const direct = engine.vendor === 'openai' ? openaiImage(engine.model, params, signal) : bflImage(engine.model, params, signal);
+  return direct.then((image) => { addCost({ cost: costOf(engine, params) }, { estimated: true }); return image; });
 }
 
 // MARK: Здоровье движков: кто сейчас падает или тормозит — в конец очереди (быстрый движок первым, качество — по порядку)
@@ -330,7 +331,11 @@ export async function renderWithFallback(engines, params, { deadlineMs = config.
           if (done) return;
           noteSuccess(engine, Date.now() - run.at);
           running.delete(engine.id);
-          for (const other of running.values()) console.warn(`[images] ${other.engine.id} cancelled: ${engine.id} was faster`);
+          for (const other of running.values()) {
+            console.warn(`[images] ${other.engine.id} cancelled: ${engine.id} was faster`);
+            // Прерванный кадр подстраховки провайдер, скорее всего, уже посчитал: это наш расход, не человека.
+            addWaste(other.cost);
+          }
           stop(() => resolve({ image, engine }));
         }, (error) => {
           running.delete(engine.id);
