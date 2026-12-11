@@ -29,6 +29,7 @@ import { xlsxToText } from './xlsx.js';
 import * as billing from './billing.js';
 import * as pricing from './pricing.js';
 import { record } from './costs.js';
+import { mask } from './pii.js';
 
 const AI_TIMEOUT = 420_000;
 const MAX_PAGES = 100;
@@ -1114,16 +1115,17 @@ export function cleanInput(body) {
     name: str(d?.name, 120) || 'Документ',
     kind: DOC_KINDS[d?.kind] ? d.kind : 'other',
     // Excel (.xlsx) comes as the file itself: every sheet becomes text with tab-separated cells.
-    text: typeof d?.xlsx === 'string' && d.xlsx.length > 100 ? xlsxToText(d.xlsx) : String(d?.text ?? '').slice(0, 120_000),
+    text: mask(typeof d?.xlsx === 'string' && d.xlsx.length > 100 ? xlsxToText(d.xlsx) : String(d?.text ?? '').slice(0, 120_000)),
     pages: (Array.isArray(d?.pages) ? d.pages : []).filter((p) => typeof p?.image === 'string' && p.image.length > 100).filter(() => (pages += 1) <= MAX_PAGES)
-      .map((p) => ({ image: p.image, text: String(p?.text ?? '').slice(0, 12_000) })),
+      .map((p) => ({ image: p.image, text: mask(String(p?.text ?? '').slice(0, 12_000)) })),
   })).filter((d) => d.pages.length || d.text.trim());
-  const text = String(body?.text ?? '').slice(0, 60_000).trim();
+  // Телефоны, почта, паспорт и счета из документов к ИИ не уходят и на сервере не хранятся (pii.js).
+  const text = mask(String(body?.text ?? '').slice(0, 60_000).trim());
   if (!docs.length && !text) throw new ApiError(400, 'Добавьте документы или перечень работ.');
   const o = body?.options || {};
   const pct = (v, d, max) => (Number.isFinite(Number(v)) ? Math.min(Math.max(Number(v), 0), max) : d);
   return {
-    title: str(body?.title, 120), city: str(body?.city, 60) || 'Москва', docs, text,
+    title: mask(str(body?.title, 120)), city: str(body?.city, 60) || 'Москва', docs, text,
     // Delivery: trips counted from the purchase (default), or — if the user chose it — a percent of materials instead.
     options: { ...taxOptions(o), deliveryMode: o.deliveryMode === 'percent' ? 'percent' : 'lines', deliveryPct: o.deliveryMode === 'percent' ? pct(o.deliveryPct, 4, 20) : 0, contingencyPct: pct(o.contingencyPct, 5, 30) },
   };
