@@ -981,7 +981,7 @@ struct MyFilesView: View {
                     ContentUnavailableView {
                         Label("Пока пусто", systemImage: "folder")
                     } description: {
-                        Text("Сделайте рендер, кино‑прогулку или видео — файлы появятся здесь.")
+                        Text("Сделайте рендер, видеоролик прогулки или видео — файлы появятся здесь.")
                     } actions: {
                         Button("Открыть «Дизайн»") {
                             Haptics.tap()

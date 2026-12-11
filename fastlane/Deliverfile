@@ -1,6 +1,6 @@
 # Тексты страницы App Store из fastlane/metadata → App Store Connect.
 # Сборку, скриншоты и отправку на проверку не трогаем — только тексты.
-app_identifier "com.sochiart.markaryan"
+app_identifier(ENV["BUNDLE_ID"].to_s.empty? ? "com.sochiart.markaryan" : ENV["BUNDLE_ID"])
 metadata_path "./fastlane/metadata"
 skip_binary_upload true
 skip_screenshots true

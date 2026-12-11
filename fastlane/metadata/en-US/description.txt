@@ -4,7 +4,8 @@ DESIGN AND 3D
 • LiDAR room scan: an accurate floor plan in a minute — walls, windows, doors and areas.
 • Design from a photo: your room in a new style in a minute, with your own materials and furniture.
 • Finish try-on: photograph your room and try wall colors, hardwood, laminate, tile or microcement — with true-to-life light and shadows.
-• Cinematic walkthrough: a photorealistic 4K video of your future renovation — the camera glides through the rooms like gimbal footage.
+• Walk video: a photorealistic 4K video of your future renovation — the camera glides through the rooms like gimbal footage.
+• 360° photos of rooms and the street: stand at any point and look around.
 • 3D walkthrough of your home with a floor-plan mini-map: switch between "With design" and "As it is now", day and evening.
 • 4K photos and tour videos for Reels, Stories, listings and your contractor.
 
@@ -26,7 +27,7 @@ STAY ON BUDGET
 • Renovation inspection: LiDAR checks wall and floor flatness, AI finds defects — a ready PDF report.
 
 FREE AND FAIR
-Calculators, room scan, AR tape measure, Photo 3D Scan and the 3D walkthrough are free. AI features use credits; if the AI fails, your credits are returned. Your estimates and scans are visible only to you.
+Calculators, room scan, AR tape measure, Photo 3D Scan and the 3D walkthrough are free. AI features use credits; if the AI fails, your credits are returned. Your estimates and scans are visible only to you and the people you share them with.
 
 Support is right in the app: Profile → Support.
 

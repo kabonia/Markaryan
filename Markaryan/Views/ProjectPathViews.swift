@@ -72,7 +72,7 @@ struct FeatureLauncher: ViewModifier {
             .fullScreenCover(isPresented: $demoTour) {
                 if let demo = DemoRenders.apartment {
                     if let video = DemoCine.video("demo-walk") {
-                        CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Пример кино‑прогулки".tr)
+                        CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Пример видеоролика прогулки".tr)
                     } else {
                         PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Пример: кадры прогулки".tr)
                     }
