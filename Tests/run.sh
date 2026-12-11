@@ -9,6 +9,16 @@ PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swif
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" Tests/main.swift -o "$OUT/markaryan-calc-tests"
 "$OUT/markaryan-calc-tests"
 
+# Поверхности любой формы: свод, полукруг, купол, конус, шатёр, волна, контур; арочный навес и листы по дуге.
+swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" Tests/SurfaceShapes/main.swift -o "$OUT/markaryan-surface-tests"
+"$OUT/markaryan-surface-tests"
+# Обмер формы камерой: дуга по пятам и точкам, купол и круг по краю, шатёр, контур в любой плоскости, площадь по сетке лидара.
+swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" "$CORE/SurfaceCapture.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/LidarMesher.swift" Tests/SurfaceCapture/main.swift -o "$OUT/markaryan-surface-capture-tests"
+"$OUT/markaryan-surface-capture-tests"
+# Эталоны FreeCAD 26.3 (Tests/Fixtures/surfaces-golden.json, tools/freecad/surfaces_golden.py): площади, дуги, торцы, объёмы, раскрой листов.
+swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" Tests/SurfaceGolden/main.swift -o "$OUT/markaryan-surface-golden-tests"
+"$OUT/markaryan-surface-golden-tests"
+
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-plan-tests"
 "$OUT/markaryan-plan-tests"
@@ -38,7 +48,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 "$OUT/markaryan-levels-tests"
 
 # Скан → точный план: прямые углы, стены точно в углах, колонны и пилоны (PlanCleanup, ColumnFinder).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanDetailsClient.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanDetailsClient.swift" "$CORE/AIConsent.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
 "$OUT/markaryan-scan-tests"
 # Детали помещения в расчёте: стены, потолок, плинтус, уголки, карниз, арки (PlanFeatures.extras, RoomMaterials, PlanWalls).
 # shellcheck disable=SC2086
@@ -89,8 +99,14 @@ swiftc -swift-version 5 -O "$CORE/WowMath.swift" Tests/Wow/main.swift -o "$OUT/m
 swiftc -swift-version 5 -O "$CORE/BudgetActivityAttributes.swift" Tests/BudgetActivity/main.swift -o "$OUT/markaryan-budget-activity-tests"
 "$OUT/markaryan-budget-activity-tests"
 # История кредитов и архив «Оплаченные»: ответ сервера, статусы, фильтры, дни, итоги, «Открыть» → файл или архив.
-swiftc -swift-version 5 -O "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
 "$OUT/markaryan-credits-history-tests"
+# «Что делал ИИ»: журнал действий помощника на устройстве — порядок, 90 дней / 500 строк, отмена, файл, удаление.
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swift -o "$OUT/markaryan-ai-action-log-tests"
+"$OUT/markaryan-ai-action-log-tests"
+# Согласие на обработку нейросетью: какие запросы его требуют, одно окно на все ждущие, «Не сейчас», отзыв, версия.
+swiftc -swift-version 5 -O "$CORE/AIConsent.swift" Tests/AIConsent/main.swift -o "$OUT/markaryan-ai-consent-tests"
+"$OUT/markaryan-ai-consent-tests"
 # Долгие рендеры ИИ: срок по активному времени, повторы и возврат из фона, ключ задачи ↔ плашка, ход по этапам (RenderPolicy).
 swiftc -swift-version 5 -O "$CORE/RenderPolicy.swift" "$CORE/RenderRecipe.swift" "$CORE/RenderVerifier.swift" Tests/Render/main.swift -o "$OUT/markaryan-render-tests"
 "$OUT/markaryan-render-tests"
@@ -115,7 +131,7 @@ echo "== Cine (keyframes along the real tour) =="
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" "$CORE/CinePath.swift" Tests/Cine/main.swift -o "$OUT/markaryan-cine-tests"
 "$OUT/markaryan-cine-tests"
 # Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
-swiftc -swift-version 5 -O "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
 "$OUT/markaryan-data-deletion-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
@@ -134,3 +150,9 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/Walkthrough.swift" "$CORE/ProjectK
 # Мастера и магазины: телефоны и ссылки, специальности по работам, книга контактов, запрос мастеру без цены рынка, ИНН, итог разговора (Craftsmen).
 swiftc -swift-version 5 -O "$CORE/Craftsmen.swift" Tests/Contacts/main.swift -o "$OUT/markaryan-contacts-tests"
 "$OUT/markaryan-contacts-tests"
+# Приёмка в мм: допуски СП, «в норме» как на сервере, пункты для рейтинга подрядчика, мм и дюймы.
+swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main.swift -o "$OUT/markaryan-acceptance-tests"
+"$OUT/markaryan-acceptance-tests"
+# Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек.
+swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
+"$OUT/markaryan-smeta-tests"

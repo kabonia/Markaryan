@@ -69,6 +69,8 @@ struct FluxClient {
 
     /// Sends the image with the prompt, waits for the result (usually 5–30 s) and downloads it.
     func edit(_ image: UIImage, prompt: String) async throws -> UIImage {
+        // Свой ключ на этом iPhone: фото уходит прямо в Black Forest Labs — сначала согласие.
+        guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
         guard let jpeg = Self.jpeg(image) else { throw FluxError.message("Не удалось подготовить изображение.") }
         var request = URLRequest(url: Self.base.appendingPathComponent(model.rawValue))
         request.httpMethod = "POST"
@@ -88,6 +90,7 @@ struct FluxClient {
 
     /// FLUX.2 [pro] text-to-image: a finished photo from a detailed description (no input image → no layout blocks).
     func generate(prompt: String, width: Int = 1536, height: Int = 1024) async throws -> UIImage {
+        guard await AIConsent.require(.text) else { throw AIConsentDeclined() }
         var request = URLRequest(url: Self.base.appendingPathComponent("flux-2-pro"))
         request.httpMethod = "POST"
         request.setValue(apiKey, forHTTPHeaderField: "x-key")

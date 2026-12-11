@@ -9,7 +9,7 @@
 """
 import base64, hashlib, json, os, plistlib, subprocess, sys, time, urllib.error, urllib.request
 
-BUNDLE = "com.sochiart.markaryan"
+BUNDLE = os.environ.get("BUNDLE_ID") or "com.sochiart.markaryan"  # переменная репозитория BUNDLE_ID
 VERSION = os.environ.get("ASC_VERSION", "1.3")
 BUILD = os.environ.get("ASC_BUILD", "121")
 SHOT = os.path.join(os.path.dirname(__file__), "..", ".github", "asc", "review.png")
@@ -24,11 +24,38 @@ IAPS = [  # productId, имя (внутреннее), цена USD, RU (назв
     ("smetapro.v2.credits.100", "100 credits", "14.99", ("100 кредитов", "Кредиты на функции ИИ"), ("100 credits", "Credits for AI features")),
     ("smetapro.v2.credits.500", "500 credits", "69.99", ("500 кредитов", "Кредиты на функции ИИ"), ("500 credits", "Credits for AI features")),
     ("smetapro.v2.credits.1500", "1500 credits", "189.99", ("1500 кредитов", "Кредиты на функции ИИ"), ("1500 credits", "Credits for AI features")),
-    ("smetapro.v2.pack.renovation", "Renovation pack", "22.99", ("Ремонт квартиры", "6 дизайнов, 20 кадров, цены, смета до 6 листов"),
-     ("Apartment renovation", "6 designs, 20 renders, prices, 6-sheet estimate")),
-    ("smetapro.v2.pack.smeta", "Estimate pack", "13.99", ("Смета по проекту", "Смета по документам до 10 листов и цены"),
-     ("Project estimate", "Estimate from documents, up to 10 sheets")),
+    ("smetapro.v2.pack.renovation", "Renovation pack", "22.99", ("Ремонт квартиры", "6 дизайнов, 20 кадров, цены, смета до 260 позиций"),
+     ("Apartment renovation", "6 designs, 20 renders, prices, estimate up to 260 items")),
+    ("smetapro.v2.pack.smeta", "Estimate pack", "13.99", ("Смета по проекту", "Смета по документам до 420 позиций и цены"),
+     ("Project estimate", "Estimate from documents, up to 420 items, and prices")),
 ]
+# Другие языки App Store (приложение вне России показывает описание покупки из App Store). Описание — не длиннее 55 знаков.
+_ES_CREDITS = "Créditos para funciones de IA"
+IAP_MORE = {
+    "smetapro.v2.credits.100": {"es": ("100 créditos", _ES_CREDITS), "zh-Hans": ("100 积分", "用于 AI 功能的积分")},
+    "smetapro.v2.credits.500": {"es": ("500 créditos", _ES_CREDITS), "zh-Hans": ("500 积分", "用于 AI 功能的积分")},
+    "smetapro.v2.credits.1500": {"es": ("1500 créditos", _ES_CREDITS), "zh-Hans": ("1500 积分", "用于 AI 功能的积分")},
+    "smetapro.v2.pack.renovation": {"es": ("Reforma de piso", "Presupuesto hasta 260 partidas, 6 diseños, 20 imágenes"),
+                                    "zh-Hans": ("公寓装修", "6 套设计、20 张效果图、价格、最多 260 项的预算")},
+    "smetapro.v2.pack.smeta": {"es": ("Presupuesto de proyecto", "Presupuesto de documentos hasta 420 partidas y precios"),
+                               "zh-Hans": ("项目预算", "按文件编制预算（最多 420 项）及价格")},
+}
+SUB_MORE = {
+    "smetapro.pro.monthly2": {"es": ("Pro — mensual", "100 créditos cada mes"), "zh-Hans": ("专业版 — 月度", "每月 100 积分")},
+    "smetapro.pro.yearly2": {"es": ("Pro — anual", "80 créditos cada mes"), "zh-Hans": ("专业版 — 年度", "每月 80 积分")},
+    "smetapro.business.monthly2": {"es": ("Empresa — mensual", "360 créditos cada mes"), "zh-Hans": ("企业版 — 月度", "每月 360 积分")},
+}
+
+
+def wanted(pid, ru, en, more):
+    """Тексты покупки по языкам App Store: ru, en-US и (если заданы) es-ES, es-MX, zh-Hans."""
+    out = {"ru": ru, "en-US": en}
+    extra = more.get(pid, {})
+    if "es" in extra: out["es-ES"] = out["es-MX"] = extra["es"]
+    if "zh-Hans" in extra: out["zh-Hans"] = extra["zh-Hans"]
+    for locale, (title, desc) in out.items():
+        assert len(title) <= 35 and len(desc) <= 55, (pid, locale)
+    return out
 SUBS = [  # productId, период, цена USD, RU, EN
     ("smetapro.pro.monthly2", "ONE_MONTH", "12.99", ("Про — месяц", "100 кредитов каждый месяц"), ("Pro — monthly", "100 credits every month")),
     ("smetapro.pro.yearly2", "ONE_YEAR", "119.99", ("Про — год", "80 кредитов каждый месяц"), ("Pro — yearly", "80 credits every month")),
@@ -156,12 +183,7 @@ def setup_iaps(app, all_territories):
                 iid = api("POST", "v2/inAppPurchases", {"data": {"type": "inAppPurchases", "attributes": {
                     "name": name, "productId": pid, "inAppPurchaseType": "CONSUMABLE", "reviewNote": NOTE},
                     "relationships": {"app": rel("apps", app)}}})["data"]["id"]
-            locs = {l["attributes"]["locale"] for l in get_all(f"v2/inAppPurchases/{iid}/inAppPurchaseLocalizations?limit=50")}
-            for locale, (title, desc) in (("ru", ru), ("en-US", en)):
-                if locale not in locs:
-                    api("POST", "v1/inAppPurchaseLocalizations", {"data": {"type": "inAppPurchaseLocalizations",
-                        "attributes": {"locale": locale, "name": title, "description": desc},
-                        "relationships": {"inAppPurchaseV2": rel("inAppPurchases", iid)}}})
+            iap_texts(pid, iid, ru, en)
             schedule = api("GET", f"v2/inAppPurchases/{iid}/iapPriceSchedule", ok_missing=True)
             if not (schedule and schedule.get("data")):
                 points = get_all(f"v2/inAppPurchases/{iid}/pricePoints?filter[territory]=USA&limit=200")
@@ -182,6 +204,31 @@ def setup_iaps(app, all_territories):
             state = api("GET", f"v2/inAppPurchases/{iid}")["data"]["attributes"].get("state")
             note(f"Покупка {pid}", f"${usd} — {state}")
         attempt(f"Покупка {pid}", one)
+
+
+def iap_texts(pid, iid, ru, en):
+    """Названия и описания покупки: недостающие языки создаются, устаревшие тексты исправляются (PATCH)."""
+    locs = {l["attributes"]["locale"]: l for l in get_all(f"v2/inAppPurchases/{iid}/inAppPurchaseLocalizations?limit=50")}
+    changed = []
+    for locale, (title, desc) in wanted(pid, ru, en, IAP_MORE).items():
+        loc = locs.get(locale)
+        if not loc:
+            attempt(f"Текст {pid} {locale}", lambda locale=locale, title=title, desc=desc: api("POST", "v1/inAppPurchaseLocalizations", {"data": {
+                "type": "inAppPurchaseLocalizations", "attributes": {"locale": locale, "name": title, "description": desc},
+                "relationships": {"inAppPurchaseV2": rel("inAppPurchases", iid)}}}))
+            changed.append(f"+{locale}")
+        elif (loc["attributes"].get("name"), loc["attributes"].get("description")) != (title, desc):
+            attempt(f"Текст {pid} {locale}", lambda loc=loc, title=title, desc=desc: api("PATCH", f"v1/inAppPurchaseLocalizations/{loc['id']}", {"data": {
+                "type": "inAppPurchaseLocalizations", "id": loc["id"], "attributes": {"name": title, "description": desc}}}))
+            changed.append(locale)
+    note(f"Тексты {pid}", f"обновлены: {changed or 'без изменений'}")
+
+
+def iaps_texts(app):
+    """Только тексты покупок (без цен и доступности) — после смены описаний (режим iaptexts)."""
+    existing = {p["attributes"]["productId"]: p["id"] for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200")}
+    for pid, name, usd, ru, en in IAPS:
+        if pid in existing: attempt(f"Тексты {pid}", lambda pid=pid, ru=ru, en=en: iap_texts(pid, existing[pid], ru, en))
 
 
 # ---------- подписки ----------
@@ -253,15 +300,22 @@ def sub_ids(app):
 
 
 def sub_texts(app):
-    """Названия и описания подписок RU/EN — как в SUBS (сколько кредитов в месяц)."""
+    """Названия и описания подписок по языкам — как в SUBS и SUB_MORE (сколько кредитов в месяц); недостающие языки создаются."""
     subs = sub_ids(app)
     for pid, period, usd, ru, en in SUBS:
         sid = subs.get(pid)
         if not sid: continue
         changed = []
-        for loc in get_all(f"v1/subscriptions/{sid}/subscriptionLocalizations?limit=50"):
+        wants = wanted(pid, ru, en, SUB_MORE)
+        locs = get_all(f"v1/subscriptions/{sid}/subscriptionLocalizations?limit=50")
+        for locale in set(wants) - {l["attributes"]["locale"] for l in locs}:
+            attempt(f"Текст {pid} {locale}", lambda locale=locale, sid=sid: api("POST", "v1/subscriptionLocalizations", {"data": {
+                "type": "subscriptionLocalizations", "attributes": {"locale": locale, "name": wants[locale][0], "description": wants[locale][1]},
+                "relationships": {"subscription": rel("subscriptions", sid)}}}))
+            changed.append(f"+{locale}")
+        for loc in locs:
             locale = loc["attributes"]["locale"]
-            want = {"ru": ru, "en-US": en}.get(locale)
+            want = wants.get(locale)
             if want and (loc["attributes"].get("name"), loc["attributes"].get("description")) != want:
                 attempt(f"Текст {pid} {locale}", lambda loc=loc, want=want: api("PATCH", f"v1/subscriptionLocalizations/{loc['id']}", {"data": {
                     "type": "subscriptionLocalizations", "id": loc["id"], "attributes": {"name": want[0], "description": want[1]}}}))
@@ -761,6 +815,8 @@ def main():
     app = (get_all(f"v1/apps?filter[bundleId]={BUNDLE}") or [{}])[0].get("id")
     if not app:
         note("App Store Connect", "приложение не найдено", "error"); sys.exit(1)
+    if "iaptexts" in mode:
+        attempt("Тексты покупок", lambda: iaps_texts(app))
     if "subtexts" in mode:
         attempt("Тексты подписок", lambda: sub_texts(app))
     if "trial" in mode:

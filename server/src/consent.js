@@ -27,15 +27,17 @@ export function record(installId, body, now = new Date()) {
   const kind = String(body?.kind ?? 'ai').trim();
   if (!/^[a-z][a-z0-9_-]{0,31}$/.test(kind)) throw new ApiError(400, 'Неизвестный вид согласия.');
   const version = Number.isInteger(body?.version) && body.version >= 0 && body.version < 10_000 ? body.version : 0;
-  if (typeof body?.accepted !== 'boolean') throw new ApiError(400, 'Нет ответа: accepted.');
+  // Приложение шлёт {version, granted, at}; accepted — то же самое (первая версия счётчика).
+  const accepted = typeof body?.granted === 'boolean' ? body.granted : body?.accepted;
+  if (typeof accepted !== 'boolean') throw new ApiError(400, 'Нет ответа: granted.');
   const s = load();
   const day = now.toISOString().slice(0, 10);
   if (s.seen.day !== day) s.seen = { day, ids: {} };
   const salt = `${day}:${process.env.CONSENT_SALT || config.dataDir}`;
-  const id = crypto.createHash('sha256').update(`${salt}:${installId}:${kind}:${version}:${body.accepted}`).digest('hex').slice(0, 20);
+  const id = crypto.createHash('sha256').update(`${salt}:${installId}:${kind}:${version}:${accepted}`).digest('hex').slice(0, 20);
   if (!s.seen.ids[id]) {
     s.seen.ids[id] = 1;
-    const key = `${kind}:v${version}:${body.accepted ? 'yes' : 'no'}`;
+    const key = `${kind}:v${version}:${accepted ? 'yes' : 'no'}`;
     const counts = (s.days[day] ||= {});
     counts[key] = (counts[key] || 0) + 1;
     for (const old of Object.keys(s.days)) if (Date.parse(day) - Date.parse(old) > KEEP_DAYS * 86_400_000) delete s.days[old];

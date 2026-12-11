@@ -1,0 +1,3 @@
+{"version": 1, "type": "canopy", "name": "Навес‑свод над площадкой (образец)", "shape": "vault",
+ "span": 6, "length": 9, "height": 2.5, "rise": 1.2, "frameSpacing": 3, "trussDepth": 0.3, "panels": 8, "stock": 6,
+ "profiles": {"post": "80x80x3", "chord": "40x40x2", "web": "25x25x2", "purlin": "40x20x2"}}

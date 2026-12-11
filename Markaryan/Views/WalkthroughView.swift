@@ -2316,6 +2316,8 @@ struct WalkthroughView: View {
     static var startStop: WalkStop?
     /// Студия просит открыть сразу кино‑прогулку (команда «.cineTour»): одноразовый флаг.
     static var startCine = false
+    /// Для снимков экрана: открыть вечером («…-evening») — проверить контраст кнопок на тёмной сцене.
+    static var startEvening = false
     struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
     struct CineCover: Identifiable { let id = UUID(); let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
     struct EstimateTarget: Identifiable { let id = UUID(); let plan: FloorPlan; let proposal: DesignProposal }
@@ -2427,6 +2429,10 @@ struct WalkthroughView: View {
                 Self.startCine = false
                 openCine()
             }
+            if Self.startEvening {
+                Self.startEvening = false
+                model.evening = true
+            }
         }
         .onDisappear {
             model.stop()
@@ -2474,9 +2480,10 @@ struct WalkthroughView: View {
         let value = "\n" + "Оплата один раз: видео сохранится — смотреть, выгружать в 4K и отправлять клиенту бесплатно.".tr
         // Уже нарисованные в прошлый раз кадры оплачены — платятся только недостающие (это считает цена конвейера).
         guard let credits = CineWalkPipeline.price(map: model.map), BillingCenter.shared.me?.enabled == true else {
-            return String(format: "Видеоролик прогулки: %lld кадров".tr, count) + value
+            return "Видеоролик прогулки".tr + ": " + Self.framesText(count) + value
         }
-        return String(format: "Видеоролик прогулки: %lld кадров — %lld кредитов".tr, count, credits) + value
+        return "Видеоролик прогулки".tr + ": " + Self.framesText(count) + " — "
+            + CreditsText.estimate(approx: CineWalkPipeline.approx(map: model.map), max: credits) + value
     }
 
     /// Кино‑прогулка: готовое видео — сразу смотреть; есть только кадры — iPhone снимает видео (бесплатно);
@@ -2517,7 +2524,7 @@ struct WalkthroughView: View {
             // Отменили сами — подсказка уже на экране.
         } catch {
             note = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Кино‑прогулка")
+            HelperCenter.shared.failed(error, action: "Видеоролик прогулки")
             photoTour = PhotoTourCover(frames: frames)
         }
     }
@@ -2566,7 +2573,7 @@ struct WalkthroughView: View {
         let total = max(1, CineWalkPipeline.keyframes(for: model.map).count)
         cineStatus = CineWalkPipeline.Status(done: 0, total: total, title: "")
         defer { cineStatus = nil }
-        LiveProgress.shared.start(liveID, kind: "walk", title: "Кино‑прогулка".tr, symbol: "sparkles",
+        LiveProgress.shared.start(liveID, kind: "walk", title: "Видеоролик прогулки".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, 0, total), steps: [], place: title,
                                   expected: Double((total + 3) / 4) * 75 + 60, open: reopen)
         let started = Date()
@@ -2600,11 +2607,11 @@ struct WalkthroughView: View {
             Haptics.success()
             if let video = result.video {
                 cineReady = true
-                LiveProgress.shared.finish(liveID, stage: "Кино‑прогулка готова".tr, action: "Смотреть".tr)
+                LiveProgress.shared.finish(liveID, stage: "Видеоролик прогулки готов".tr, action: "Смотреть".tr)
                 cineCover = CineCover(video: video, track: result.track, frames: result.frames)
             } else {
                 LiveProgress.shared.finish(liveID, stage: "Кадры готовы — видео снимем в следующий раз".tr, action: "Открыть".tr)
-                note = "Кадры видеоролика сохранены, видео не получилось — «Снять → Видеоролик прогулки» соберёт его бесплатно."
+                note = "Кадры видеоролика сохранены, видео не получилось — «Снять → Видеоролик прогулки» соберёт его бесплатно.".tr
                 if !result.frames.isEmpty { photoTour = PhotoTourCover(frames: result.frames) }
             }
         } catch is CancellationError {
@@ -2614,7 +2621,7 @@ struct WalkthroughView: View {
         } catch {
             note = error.localizedDescription
             LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true, action: "Открыть".tr)
-            HelperCenter.shared.failed(error, action: "Кино‑прогулка")
+            HelperCenter.shared.failed(error, action: "Видеоролик прогулки")
             refreshPrices()
         }
     }
@@ -2628,7 +2635,7 @@ struct WalkthroughView: View {
             } else {
                 VStack(spacing: 14) {
                     ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
-                    Text(String(format: "Рисуем кадры кино‑прогулки: %lld из %lld".tr, status.done, status.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
+                    Text(String(format: "Рисуем кадры видеоролика: %lld из %lld".tr, status.done, status.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
                     if !status.title.isEmpty { Text(status.title).font(.subheadline).foregroundStyle(.white.opacity(0.75)) }
                     Text("ИИ рисует кадры строго по 3D и проверяет каждый — по 4 одновременно. Можно свернуть приложение: кадры дорисуются, а в Dynamic Island видно, сколько осталось.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(.horizontal, 30)
@@ -2695,7 +2702,7 @@ struct WalkthroughView: View {
                 // Старый рендер: показ без переходов по глубине — предложить точный.
                 Button { Haptics.tap(); refreshPrices(); confirmLive360 = true } label: {
                     VStack(spacing: 2) {
-                        Label("Старый рендер 360° — обновите до точного", systemImage: "arrow.triangle.2.circlepath").font(.caption.weight(.bold))
+                        Label("Старое фото 360° — обновите до точного", systemImage: "arrow.triangle.2.circlepath").font(.caption.weight(.bold))
                         Text(live360Price).font(.caption2.weight(.semibold)).opacity(0.85)
                     }
                     .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
@@ -2728,7 +2735,7 @@ struct WalkthroughView: View {
                     .glassCard(radius: 16).padding(.top, 10).padding(.horizontal, 24)
             }
             Spacer()
-            if let note { Text(note.tr).font(.caption.weight(.medium)).foregroundStyle(Theme.ink).padding(12).glassCard(radius: 16).padding(.horizontal, 16).padding(.bottom, 8) }
+            if let note { Text(note.tr).font(.caption.weight(.medium)).foregroundStyle(model.hudInk).padding(12).glassCard(radius: 16, tone: glassTone).padding(.horizontal, 16).padding(.bottom, 8) }
             if let saved {
                 SavedNoticeBar(notice: saved, onShare: { video = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
                     .padding(.bottom, 8)
@@ -2807,9 +2814,9 @@ struct WalkthroughView: View {
             WindowStopsBar(model: model).padding(.bottom, 10)
         } else {
             Text("Тяните по экрану — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.")
-                .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
+                .font(.caption2.weight(.medium)).foregroundStyle(model.hudInkSecondary).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tone: glassTone)
                 .padding(.horizontal, 16).padding(.bottom, 6)
         }
     }
@@ -2840,7 +2847,8 @@ struct WalkthroughView: View {
             } else if !model.outside, !model.rooms360Done, !model.legacy360 {
                 renderButton("Фото 360° комнат", price: live360Price, busy: running360ID != nil) { refreshPrices(); confirmLive360 = true }
             }
-            // В строку, если влезает рядом с джойстиком; иначе — столбиком, без обрезки и сплющивания.
+            // В строку, если влезает (по‑английски), иначе столбиком. Ширина обеих кнопок — по самой длинной подписи
+            // («Авто‑прогулка» / «Стоп», «Снять» / «Рисуем…»): при нажатии раскладка не перескакивает и кнопка не уезжает из‑под пальца.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { tourPill; shootMenu }
                 VStack(alignment: .trailing, spacing: 9) { tourPill; shootMenu }
@@ -2853,6 +2861,7 @@ struct WalkthroughView: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Label(title.tr, systemImage: "cube.transparent").font(.subheadline.weight(.bold))
                 Text(price).font(.caption2.weight(.semibold)).opacity(0.85)
+                    .multilineTextAlignment(.trailing).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
             .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -2880,10 +2889,14 @@ struct WalkthroughView: View {
                 Button { startExport(vertical: true, uhd: false) } label: { Label("Быстрое видео 1080p — для мессенджеров", systemImage: "paperplane") }
             }
         } label: {
-            Label((aiBusy ? "Рисуем…" : "Снять").tr, systemImage: "camera.fill").font(.subheadline.weight(.semibold))
+            ZStack {
+                Label("Рисуем…".tr, systemImage: "camera.fill").hidden()
+                Label((aiBusy ? "Рисуем…" : "Снять").tr, systemImage: "camera.fill")
+            }.font(.subheadline.weight(.semibold))
                 .lineLimit(1).fixedSize()
-                .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 10)
+                .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Theme.accentGradient, in: Capsule())
+                .contentShape(Capsule())
                 .shadow(color: Theme.accent.opacity(0.32), radius: 12, y: 6)
         }
         .disabled(aiBusy)
@@ -2929,15 +2942,22 @@ struct WalkthroughView: View {
         return (m.plate ? 1 : 0) + m.ring.count + m.rooms.count
     }
 
+    /// «30 кадров» с русскими окончаниями (21 кадр, 22 кадра); на других языках — «30 frames».
+    static func framesText(_ n: Int) -> String {
+        AppLanguage.isRussian ? "\(n) " + ShoppingText.plural(n, "кадр", "кадра", "кадров") : String(format: "%lld кадров".tr, n)
+    }
+
     /// Цена недостающих точек: шесть кадров 2K на точку (готовые — бесплатно).
     private func price360(streetOnly: Bool) -> String {
         let points = count360(streetOnly: streetOnly)
-        // Русское число: 1 точка, 22 точки, 25 точек (и 21 кредит, 22 кредита); по‑английски — «360° points: 22».
-        let head = String(format: ShoppingText.plural(points, "ИИ · 360° · %lld точка", "ИИ · 360° · %lld точки", "ИИ · 360° · %lld точек").tr, points)
+        // «360°» уже в названии («Фото 360° комнат»): здесь — сколько точек. Русское число: 1 точка, 22 точки, 25 точек.
+        let head = AppLanguage.isRussian
+            ? String(format: ShoppingText.plural(points, "ИИ · %lld точка", "ИИ · %lld точки", "ИИ · %lld точек"), points)
+            : String(format: "ИИ · %lld точек".tr, points)
         guard let credits = Live360V2.price(points: points), BillingCenter.shared.me?.enabled == true else {
             return head + " · " + "оплата один раз".tr
         }
-        return head + " · " + CreditsText.count(credits)
+        return head + " · " + CreditsText.estimate(approx: Live360V2.approx(points: points), max: credits)
     }
 
     private var live360Price: String { prices.rooms }
@@ -3112,10 +3132,10 @@ struct WalkthroughView: View {
         if done == total {
             Haptics.success()
             store.registerMeaningfulAction()
-            LiveProgress.shared.finish(liveID, stage: (streetOnly ? "Фото 360° улицы готово — гуляйте" : "Фото 360° готовы — гуляйте").tr, action: "Гулять".tr)
+            LiveProgress.shared.finish(liveID, stage: (streetOnly ? "Фото 360° улицы готовы — гуляйте" : "Фото 360° готовы — гуляйте").tr, action: "Гулять".tr)
             note = "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Золотые кольца на полу — переходы между точками."
         } else {
-            let text = String(format: "Готово %lld из %lld точек 360°. Нажмите кнопку рендера ещё раз — дорисуем только недостающие.".tr, done, total)
+            let text = String(format: "Готово %lld из %lld точек 360°. Нажмите «Фото 360°» ещё раз — дорисуем только недостающие.".tr, done, total)
             // Точный 3D вместо грани показан, но не считается готовым: та же кнопка перерисует эти точки.
             let reason = failure ?? (exact ? GeometryLockedRender.fallbackNote.tr : nil)
             note = text + (reason.map { " " + $0 } ?? "")
@@ -3138,9 +3158,9 @@ struct WalkthroughView: View {
         }
         let count = CineWalkPipeline.keyframes(for: model.map).count
         guard let credits = CineWalkPipeline.price(map: model.map), BillingCenter.shared.me?.enabled == true else {
-            return String(format: "ИИ · %lld кадров и видео".tr, count)
+            return AppLanguage.isRussian ? "ИИ · " + Self.framesText(count) + " и видео" : String(format: "ИИ · %lld кадров и видео".tr, count)
         }
-        return String(format: "ИИ · %lld кадров · %lld кредитов".tr, count, credits)
+        return (AppLanguage.isRussian ? "ИИ · " + Self.framesText(count) : String(format: "ИИ · %lld кадров".tr, count)) + " · " + CreditsText.estimate(approx: CineWalkPipeline.approx(map: model.map), max: credits)
     }
 
     /// Два варианта рядом, выбранный подсвечен.
@@ -3150,16 +3170,17 @@ struct WalkthroughView: View {
             segment(right, icon: icons.1, on: isRight) { set(true) }
         }
         .padding(3)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: Capsule(), tone: glassTone)
     }
 
     private func segment(_ text: String, icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Label(text.tr, systemImage: icon).font(.caption.weight(.bold))
                 .lineLimit(1).minimumScaleFactor(0.85)
-                .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
-                .padding(.horizontal, 11).padding(.vertical, 8)
+                .foregroundStyle(on ? Theme.onAccent : model.hudInkSecondary)
+                .padding(.horizontal, 11).frame(minHeight: 38)   // + 3 + 3 рамки = 44 pt
                 .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: on)
@@ -3168,20 +3189,29 @@ struct WalkthroughView: View {
 
     private var tourPill: some View {
         let running = model.touring || model.tour360
-        return pill(running ? "Стоп" : "Авто‑прогулка", icon: running ? "pause.fill" : "play.fill") {
+        return pill(running ? "Стоп" : "Авто‑прогулка", icon: running ? "pause.fill" : "play.fill", reserve: "Авто‑прогулка") {
             if running { model.stopTour() } else { model.startTour() }
         }
     }
 
-    private func pill(_ text: String, icon: String, filled: Bool = false, _ action: @escaping () -> Void) -> some View {
+    /// Сцена тёмная (вечер в 3D): тёмное стекло и светлый текст (`WalkthroughModel.hudTone`, `hudInk`).
+    private var glassTone: GlassTone { model.hudTone }
+
+    /// `reserve` — самая длинная подпись этой кнопки: ширина не прыгает, когда «Авто‑прогулка» сменяется на «Стоп».
+    private func pill(_ text: String, icon: String, filled: Bool = false, reserve: String? = nil, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            // Одной строкой: «Авто‑прогулка» переносилась как «Авто‑про‑ / гулка».
-            Label(text.tr, systemImage: icon).font(.subheadline.weight(.semibold))
-                .lineLimit(1).fixedSize()   // не обрезать: «Авто‑прог…» было непонятно
-                .foregroundStyle(filled ? Theme.onAccent : Theme.ink)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
-                .glassSurface(in: Capsule())
+            ZStack {
+                if let reserve { Label(reserve.tr, systemImage: icon).hidden() }
+                // Одной строкой и целиком: «Авто‑прог…» было непонятно.
+                Label(text.tr, systemImage: icon)
+            }
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1).fixedSize()
+            .foregroundStyle(filled ? Theme.onAccent : model.hudInk)
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
+            .glassSurface(in: Capsule(), tone: glassTone)
+            .contentShape(Capsule())
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -3514,7 +3544,7 @@ struct WalkthroughHeroCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Прогулка").font(.system(.title3, design: .default, weight: .heavy)).foregroundStyle(Theme.ink)
                 Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) { chip("Кино‑прогулка"); chip("Мини‑карта"); chip("3D") }
+                HStack(spacing: 6) { chip("Видеоролик"); chip("Мини‑карта"); chip("3D") }
             }
             Spacer(minLength: 0)
             Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundStyle(Theme.accent)
@@ -3542,33 +3572,40 @@ struct WalkWaysSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    way("cube", "3D‑модель", "Бесплатно · сразу".tr,
-                        "Ваша квартира в 3D с дизайном. Ходите джойстиком куда угодно, тяните по экрану — смотрите вокруг. Вид — как в игре, не фото.")
-                    way("sparkles", "Фото 360°", rooms + (street.map { "\n" + "Улица: ".tr + $0 } ?? ""),
+                VStack(alignment: .leading, spacing: 12) {
+                    way("cube.fill", .green, "3D‑модель", ["Бесплатно · сразу".tr],
+                        "Ваш дом или квартира в 3D с дизайном. Ходите джойстиком куда угодно, тяните по экрану — смотрите вокруг. Вид — как в игре, не фото.")
+                    // Комнаты и улица — каждая цена своей строкой с подписью: длинная цена не рвётся посередине.
+                    way("sparkles", .violet, "Фото 360°", street.map { ["Комнаты: ".tr + rooms, "Улица: ".tr + $0] } ?? [rooms],
                         String(format: "Фотореалистичный вид в точках съёмки: ИИ рисует каждую комнату (и улицу) по вашей 3D‑модели. Стоите в точке, смотрите вокруг, джойстиком идёте от точки к точке; держите джойстик — идёте дальше. Около %lld мин, один раз — потом бесплатно. Переключатель «3D‑модель / Фото 360°» справа.".tr, roomMinutes))
-                    way("film.stack", "Видеоролик прогулки", video,
-                        "Готовое видео пролёта по квартире с дизайном — показать семье или клиенту, выложить в Reels. Это фильм: ходить в нём нельзя. 2–3 минуты. В меню «Снять».")
+                    way("film.stack", .orange, "Видеоролик прогулки", [video],
+                        "Готовое видео пролёта по дому или квартире с дизайном — показать семье или клиенту, выложить в Reels. Это фильм: ходить в нём нельзя. 2–3 минуты. В меню «Снять».")
                 }
                 .padding(18)
             }
-            .navigationTitle("Как гулять")
+            .screenBackground(mesh: false)
+            .navigationTitle("Как гулять?".tr)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Понятно") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Понятно".tr) { dismiss() } } }
         }
+        .presentationCornerRadius(Theme.Radius.sheet)
     }
 
-    private func way(_ icon: String, _ title: String, _ price: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 30)
+    private func way(_ icon: String, _ palette: IconPalette, _ title: String, _ prices: [String], _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            GradientIconTile(icon, palette: palette, size: 44)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title.tr).font(.headline)
-                if !price.isEmpty { Text(price).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
-                Text(text.tr).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
+                ForEach(prices.filter { !$0.isEmpty }, id: \.self) { price in
+                    // Одной строкой (чуть мельче, если не влезает): цена читается целиком.
+                    Text(price).font(.caption.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .softCard(radius: Theme.Radius.card)
     }
 }

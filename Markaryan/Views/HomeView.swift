@@ -531,7 +531,7 @@ struct HomeView: View {
                 }
                 // Кино‑рендер отдельной строкой: в карусели его не находили. Открывает витрину — пример видео, кадры, шаги и цена.
                 Button { watch = ShowcaseStart(item: "walk") } label: {
-                    HomeToolRow(icon: "film.stack", title: "Кино‑прогулка", text: "Видео‑рендер вашего ремонта, как в кино: пример ролика и кадров, как снять своё и сколько стоит.", accent: Theme.assistant, badge: "НОВОЕ", palette: .violet)
+                    HomeToolRow(icon: "film.stack", title: "Видеоролик прогулки", text: "Видео‑рендер вашего ремонта, как в кино: пример ролика и кадров, как снять своё и сколько стоит.", accent: Theme.assistant, badge: "НОВОЕ", palette: .violet)
                 }
                 NavigationLink { IdeasGalleryView() } label: {
                     HomeToolRow(icon: "photo.on.rectangle.angled", title: "Галерея идей", text: "Фотореалистичные кадры и стили — «Сделать так у себя» по фото комнаты.", accent: Theme.assistant, palette: .pink, last: true)

@@ -23,6 +23,11 @@ export function record(entry) {
  * `budgetUsd` — потолок расхода этого вызова (дальше ИИ не вызывается), `installId` — чей расход (учёт по аккаунту),
  * `free` — бесплатный вызов. Потраченное ($) — в `track.usd` и, при ошибке, в `error.costUsd` (для честного возврата).
  */
+/** Расход вне metered (видеокарта, смета по этапам) — в счёт аккаунта: защита от перерасхода видит и его. */
+export function bill(installId, usd, { free = false } = {}) {
+  if (installId && usd > 0) billing.spent(installId, usd, { free });
+}
+
 export async function metered(kind, credits, fn, { budgetUsd = Infinity, installId, free = false, track, units, op, ref, paidBy } = {}) {
   const meter = newMeter(budgetUsd);
   let ok = false;
