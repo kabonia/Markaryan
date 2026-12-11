@@ -500,10 +500,13 @@ let studioSamples: [StudioCommand] = [
     .replaceItem(name: "стол", kind: "круглый стол"), .addWall(room: nil, axis: nil, at: nil), .removeWall(room: nil, number: 1),
     .setWallLength(room: nil, number: 1, meters: 3), .setCeilingHeight(room: nil, meters: 2.7),
     .addOpening(kind: "door", room: nil, wall: nil, width: nil), .removeOpening(kind: nil, room: nil, wall: nil),
-    .listItems(room: nil), .listDetails(room: nil),
+    .listItems(room: nil), .listDetails(room: nil), .open("estimate"), .viewPref("grid", true), .units("cm"),
+    .mirrorItem(name: nil), .elevateItem(name: nil, meters: 0.5), .renameRoom(room: nil, name: "Детская"),
+    .addRoom(name: nil, width: 3, depth: 4), .deleteRoom(room: nil), .searchCatalog("диван"), .aspect("16:9"),
 ]
 check(Set(studioSamples.map(caseName)) == allStudio, "journal: a sample of every studio command")
-let studioViews: Set<String> = ["mode", "daylight", "camera", "level", "measure", "render", "walk", "cineTour", "selectItem", "listItems", "listDetails"]
+let studioViews: Set<String> = ["mode", "daylight", "camera", "level", "measure", "render", "walk", "cineTour", "selectItem", "listItems", "listDetails",
+                                 "open", "viewPref", "units", "searchCatalog", "aspect"]
 for studio in studioSamples {
     let name = AssistantJournal.tool(for: studio)
     check((name == nil) == studioViews.contains(caseName(studio)), "journal: studio \(caseName(studio)) → \(String(describing: name))")

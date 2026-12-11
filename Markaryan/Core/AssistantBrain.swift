@@ -749,7 +749,13 @@ enum AssistantJournal {
         case .setCeilingHeight: return "studio.setCeilingHeight"
         case .addOpening: return "studio.addOpening"
         case .removeOpening: return "studio.removeOpening"
-        // Вид, прогулка, вопросы — не правка; рендер и видеоролик — в истории кредитов.
+        case .mirrorItem: return "studio.mirrorItem"
+        case .elevateItem: return "studio.elevateItem"
+        case .renameRoom: return "studio.renameRoom"
+        case .addRoom: return "studio.addRoom"
+        case .deleteRoom: return "studio.deleteRoom"
+        // Вид, прогулка, вопросы, панели студии, единицы, поиск в каталоге и формат кадра — не правка;
+        // рендер и видеоролик — в истории кредитов.
         default: return nil
         }
     }
