@@ -71,14 +71,18 @@ struct DuoSceneView: UIViewRepresentable {
 
         /// Изменились только место и поворот предметов (идёт жест): переставить их узлы без пересборки сцены.
         /// false — изменилось что‑то ещё (размер, вид, состав) или узла нет: нужна пересборка.
+        /// Номер узла `furniture-N` совпадает с номером предмета, только если расстановка уже вписана в комнату
+        /// (`layoutVersion`): иначе сборщик вписывает её сам и может убрать лишнее — тогда честная пересборка.
         func moveInPlace(_ items: [DesignFurniture]) -> Bool {
-            guard let root = view?.scene?.rootNode, items.count == shown.count else { return false }
+            guard let root = view?.scene?.rootNode, parent.proposal.layoutVersion != nil, items.count == shown.count else { return false }
             var targets: [(Int, SCNNode)] = []
             for index in items.indices {
                 let item = items[index], base = shown[index]
                 guard item != base || movedInPlace.contains(index) else { continue }
+                // Привязка к стене и зона меняются на ходу (предмет отошёл от стены или прилип к другой) — это тоже
+                // только поза; без этого мебель у стены во время жеста стояла на месте до отпускания пальца.
                 var same = item
-                same.x = base.x; same.y = base.y; same.rotation = base.rotation
+                same.x = base.x; same.y = base.y; same.rotation = base.rotation; same.wall = base.wall; same.zone = base.zone
                 guard same == base, let node = root.childNode(withName: "furniture-\(index)", recursively: false) else { return false }
                 targets.append((index, node))
             }
@@ -183,11 +187,36 @@ struct DuoSceneView: UIViewRepresentable {
             parent.onMove(index, p, ended)
         }
 
+        /// Поворот двумя пальцами включается, только когда пальцы повернулись больше чем на этот угол: щипок для
+        /// приближения почти всегда чуть крутит пальцы — и раньше заодно поворачивал выбранный предмет.
+        static let rotationDeadZone = 12.0
+        /// Поворот «включился» (пальцы прошли мёртвую зону) — с этого места предмет следует за пальцами.
+        private var rotationArmed = false
+
         @objc func rotate(_ g: UIRotationGestureRecognizer) {
             let ended = g.state == .ended || g.state == .cancelled || g.state == .failed
             gestureActive = !ended
+            let degrees = Double(g.rotation) * 180 / .pi
+            if !rotationArmed {
+                // Пальцы ещё в мёртвой зоне: камера приближается щипком, предмет стоит, шаг отмены не пишется.
+                guard !ended, abs(degrees) >= Self.rotationDeadZone else { return }
+                rotationArmed = true
+            }
+            if ended { rotationArmed = false }
             guard let index = parent.selected else { return }
-            parent.onRotate?(index, Double(g.rotation) * 180 / .pi, ended)
+            // Отсчёт — от места, где поворот включился: предмет не прыгает на угол мёртвой зоны.
+            let turn = degrees - (degrees < 0 ? -Self.rotationDeadZone : Self.rotationDeadZone)
+            parent.onRotate?(index, turn, ended)
+        }
+
+        /// Поворот предмета двумя пальцами идёт вместе со щипком и сдвигом камеры: иначе кто первым узнал жест,
+        /// тот и забирал оба пальца — щипок с лёгким поворотом не приближал, а крутил предмет.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            guard g is UIRotationGestureRecognizer || other is UIRotationGestureRecognizer else { return false }
+            let camera = g is UIRotationGestureRecognizer ? other : g
+            if camera is UIPinchGestureRecognizer { return true }
+            if let pan = camera as? UIPanGestureRecognizer, pan.minimumNumberOfTouches >= 2 { return true }
+            return false
         }
 
         /// Палец на выбранном предмете — двигаем его; иначе — крутим камеру. Два пальца поворачивают выбранный предмет.

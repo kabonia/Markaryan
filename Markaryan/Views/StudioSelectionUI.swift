@@ -920,8 +920,15 @@ struct StudioRoomMenu: View {
     }
 
     private func delete() {
-        Haptics.warning()
-        studio.deleteRoom(at: room)
+        let name = studio.rooms.indices.contains(room) ? studio.rooms[room].plan.name.tr : ""
+        if studio.deleteRoom(at: room) {
+            Haptics.success()
+            // Как в листе «Комнаты»: что удалено — видно, вернуть — «Отменить».
+            studio.toast = String(format: "Комната «%@» удалена".tr, name)
+        } else {
+            Haptics.warning()
+            studio.toast = "Это единственная комната — её не убрать".tr
+        }
         close()
     }
 }

@@ -12,9 +12,6 @@ extension ProStudioController {
     /// правка (вся правка — один шаг «Отменить»).
     typealias ResizeGrip = (corner: Int, room: Int, item: Int, start: DesignFurniture, scale: SCNVector3, changed: Bool)
 
-    /// Синий выбора (#2563EB) — как рамка и подпись размера на плане.
-    static let selectionBlue = UIColor(red: 0.145, green: 0.388, blue: 0.922, alpha: 1)
-
     /// Место «вообще», пока плитку не выбрали: 0,6 × 0,6 м, стоит на полу.
     private static let landingPlaceholder = DesignFurniture(name: "", kind: "object", x: 0, y: 0, width: 0.6, depth: 0.6, rotation: 0)
 
@@ -23,19 +20,40 @@ extension ProStudioController {
 
     // MARK: «Сюда встанет»
 
-    /// Комната, куда встанет предмет каталога по касанию плитки: та, что обведена «сюда встанет»; без пунктира — та,
-    /// что сейчас видна (`visibleRoom`). nil — комнат нет.
+    /// Комната, куда встанет предмет каталога по касанию плитки: та, что обведена «сюда встанет»; без пунктира — та же,
+    /// что выбрал бы пунктир сейчас. nil — комнат нет.
     var catalogTargetRoom: Int? {
         if let landing, rooms.indices.contains(landing.room) { return landing.room }
         return freshTargetRoom
     }
 
-    /// Видимая сейчас комната: в 3D — где камера у глаз или что в середине свободной области, иначе — в фокусе.
-    private var freshTargetRoom: Int? { rooms.isEmpty ? nil : visibleRoom() }
+    /// Комната для нового предмета. В 2D и «Снаружи» — в фокусе. В 3D: камера у глаз в комнате — эта; комната в фокусе
+    /// (её коснулись — у неё золотой контур) видна в свободной области — она; иначе — что в середине свободной области.
+    private var freshTargetRoom: Int? {
+        guard !rooms.isEmpty else { return nil }
+        guard mode == .inside, !(wholeHouse && housePreset == .outside) else { return visibleRoom() }
+        let eye = camera.simdWorldPosition
+        if eye.y < 2.4, let r = room(at: PlanPoint(x: Double(eye.x), y: Double(eye.z))) { return r }
+        if rooms.indices.contains(focus), roomInView(focus) { return focus }
+        return visibleRoom()
+    }
+
+    /// Комната видна в свободной области (по позе, к которой идёт камера): её середина или хоть один угол.
+    private func roomInView(_ index: Int) -> Bool {
+        guard rooms.indices.contains(index), let view else { return false }
+        let free = freeRect() ?? view.bounds
+        let room = rooms[index]
+        let b = room.plan.bounds
+        let points = [PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)] + room.plan.outline
+        return points.contains { p in
+            let q = room.toApartment(p)
+            return projectTarget(SIMD3<Float>(Float(q.x), 0, Float(q.y))).map { free.contains($0) } ?? false
+        }
+    }
 
     /// Где встанет предмет каталога по касанию плитки — тем же расчётом, что и сама постановка (`centerPlacement`):
-    /// свободное место ближе к середине видимой комнаты, настенное — у свободной стены. nil‑запись — место «вообще»
-    /// 0,6 × 0,6 м. Запись запоминается: место пересчитывается само (камера встала, правка, другая комната или этаж).
+    /// свободное место ближе к середине комнаты, настенное — у свободной стены. nil‑запись — место «вообще» 0,6 × 0,6 м.
+    /// Запись запоминается: место пересчитывается само (камера встала, правка, другая комната или этаж).
     func landingSpot(for entry: FurnitureCatalog.Entry?) -> StudioLanding? {
         landingEntry = entry
         guard let room = freshTargetRoom, rooms.indices.contains(room) else { return nil }
@@ -60,8 +78,8 @@ extension ProStudioController {
         return FurnitureEditor.move(copy, to: point, walls: PlanWalls.numbered(rooms[room].plan), snap: snapsToWalls)
     }
 
-    /// «Сюда встанет» заново: другая комната или этаж, правка, «Отменить». Без пунктира — ничего; в 3D — ещё раз,
-    /// когда камера долетит (перелёт к комнате или предмету меняет видимую комнату).
+    /// «Сюда встанет» заново: другая комната или этаж, правка, «Отменить». Без пунктира — ничего (метки уже нет); в 3D —
+    /// ещё раз, когда камера долетит (перелёт к комнате или предмету меняет видимую комнату).
     func refreshLanding() {
         refreshLandingNow()
         guard landing != nil, mode == .inside else { return }
@@ -105,7 +123,7 @@ extension ProStudioController {
         return nil
     }
 
-    /// Сетка «Вид и привязки» для брошенного предмета: центр на сетке 10 см, как при сбросе на план.
+    /// Сетка «Вид и привязки» для брошенного предмета: середина на сетке 10 см, как при сбросе на план.
     private func gridded(_ point: PlanPoint) -> PlanPoint {
         StudioPrefs.shared.snapGrid ? StudioPrefs.snappedToGrid(point) : point
     }
@@ -113,9 +131,10 @@ extension ProStudioController {
     /// Предмет каталога брошен в 3D (точка экрана сцены): на то, что видно под пальцем, у стены — вплотную, как пальцем;
     /// выбран, в «Недавних», один шаг «Отменить». Мимо комнат — подсказка, ничего не ставится (nil).
     @discardableResult func placeCatalogItem(_ entry: FurnitureCatalog.Entry, atScreen point: CGPoint) -> DesignFurniture? {
-        if dropGhost != nil { dropGhost = nil }
+        let target = catalogDropTarget(at: point)
+        endDropHover()
         guard mode == .inside, !rooms.isEmpty else { return nil }
-        guard let target = catalogDropTarget(at: point), rooms.indices.contains(target.room) else {
+        guard let target, rooms.indices.contains(target.room) else {
             toast = "Отпустите внутри комнаты".tr
             return nil
         }
@@ -129,30 +148,65 @@ extension ProStudioController {
         return placed
     }
 
-    /// Плитку ведут над 3D (точка экрана сцены): пунктир «сюда встанет» — там, куда предмет ляжет, если отпустить.
-    /// nil — плитку увели или отпустили: снова место по касанию.
+    /// Плитку ведут над 3D (точка экрана сцены): пунктир «сюда встанет» — там, куда предмет ляжет, если отпустить
+    /// (мимо комнат — пунктира нет). nil — плитку увели или отпустили: снова место по касанию.
     func previewCatalogDrop(at point: CGPoint?) {
-        guard let point, mode == .inside, let key = StudioCatalogDrag.shared.key, let entry = StudioCatalogMemory.entry(key),
-              let target = catalogDropTarget(at: point), rooms.indices.contains(target.room) else {
-            if dropGhost != nil { dropGhost = nil }
+        guard let point, mode == .inside else {
+            endDropHover()
             return
         }
-        let placed = pointPlacement(entry.item, room: target.room, at: rooms[target.room].toRoom(gridded(target.point)))
-        let ghost = StudioLanding(room: target.room, center: PlanPoint(x: placed.x, y: placed.y), width: placed.width,
-                                  depth: placed.depth, rotation: placed.rotation, title: entry.name)
-        if dropGhost != ghost { dropGhost = ghost }
+        let ghost = StudioCatalogDrag.shared.key.flatMap { ghostSpot(for: $0, at: point) }
+        guard !dropHovering || ghost != dropGhost else { return }
+        dropHovering = true
+        dropGhost = ghost
+        refreshMarkers()
+    }
+
+    private func endDropHover() {
+        guard dropHovering || dropGhost != nil else { return }
+        dropHovering = false
+        dropGhost = nil
+        refreshMarkers()
+    }
+
+    /// Место под пальцем для плитки `key` — так же, как её поставит `StudioCatalogActions.dropIn3D`: запись каталога —
+    /// на то, что видно под пальцем (с сеткой); своя модель — на пол под пальцем, на своей высоте.
+    private func ghostSpot(for key: String, at point: CGPoint) -> StudioLanding? {
+        let item: DesignFurniture, room: Int, spot: PlanPoint
+        if key.hasPrefix(StudioCatalogMemory.modelPrefix) {
+            let id = String(key.dropFirst(StudioCatalogMemory.modelPrefix.count))
+            guard let meta = StudioCatalogMemory.shared.library.first(where: { $0.key == id }), let floor = floorPoint(point),
+                  let r = self.room(at: floor), rooms.indices.contains(r) else { return nil }
+            let height = rooms[r].plan.ceilingHeight
+            item = StudioCatalogActions.modelPiece(meta, ceiling: height > 1.5 ? height : 2.7)
+            room = r
+            spot = rooms[r].toRoom(floor)
+        } else {
+            guard let entry = StudioCatalogMemory.entry(key), let target = catalogDropTarget(at: point),
+                  rooms.indices.contains(target.room) else { return nil }
+            item = entry.item
+            room = target.room
+            spot = rooms[target.room].toRoom(gridded(target.point))
+        }
+        let placed = pointPlacement(item, room: room, at: spot)
+        return StudioLanding(room: room, center: PlanPoint(x: placed.x, y: placed.y), width: placed.width, depth: placed.depth,
+                             rotation: placed.rotation, title: item.name)
     }
 
     // MARK: Выбор
 
     /// Выбор сменился (касание, план, голос, «Отменить»): рамка с ручками в 3D, подпись размера и меню — следом; новый
-    /// выбранный встаёт в свободную область над листом. Начатую за угол правку прежнего предмета палец уже не ведёт —
-    /// она сохраняется как есть.
+    /// выбранный встаёт в свободную область над листом, «сюда встанет» — в комнате, что после этого в кадре. Начатую за
+    /// угол правку прежнего предмета палец уже не ведёт — она сохраняется как есть.
     func selectionChanged(from old: Selection?) {
-        guard selection != old else { return }
-        pendingCorner = nil
-        if let grip = resizing, selection != Selection(room: grip.room, item: grip.item) { finishResize() }
+        let changed = selection != old
+        if changed {
+            pendingCorner = nil
+            if let grip = resizing, selection != Selection(room: grip.room, item: grip.item) { finishResize() }
+        }
         refreshMarkers()
+        guard changed else { return }
+        refreshLanding()
         revealSoon()
     }
 
@@ -173,21 +227,10 @@ extension ProStudioController {
     func startResize(_ corner: Int) {
         guard resizing == nil, mode == .inside, tool == .select, (0..<4).contains(corner), let s = selection,
               rooms.indices.contains(s.room), rooms[s.room].furniture.indices.contains(s.item) else { return }
-        let item = rooms[s.room].furniture[s.item]
-        var scale = SCNVector3(1, 1, 1)
-        if let node = furnitureNode(s) {
-            // Предмет ещё «приземляется»: анимация кончается сразу, иначе спорила бы с размером под пальцем.
-            if node.hasActions {
-                node.removeAllActions()
-                node.opacity = 1
-                let side: Float = node.scale.x < 0 ? -1 : 1
-                node.scale = SCNVector3(side, 1, 1)
-                let floor: Float = item.asset == nil ? 0.02 : 0.005
-                node.position.y = floor + Float(item.elevation ?? 0)
-            }
-            scale = node.scale
-        }
-        resizing = (corner: corner, room: s.room, item: s.item, start: item, scale: scale, changed: false)
+        // Предмет ещё «приземляется» — узел строится заново, уже на месте: анимация не спорит с размером под пальцем.
+        if furnitureNode(s)?.hasActions == true { rebuildRoom(s.room) }
+        let scale = furnitureNode(s)?.scale ?? SCNVector3(1, 1, 1)
+        resizing = (corner: corner, room: s.room, item: s.item, start: rooms[s.room].furniture[s.item], scale: scale, changed: false)
         snapEngaged = false
         Haptics.selection()
     }
@@ -200,8 +243,12 @@ extension ProStudioController {
         guard let grip = resizing else { return }
         guard rooms.indices.contains(grip.room), rooms[grip.room].furniture.indices.contains(grip.item) else {
             resizing = nil
+            pendingCorner = nil
+            snapEngaged = false
+            refreshMarkers()
             return
         }
+        // Плоскость рамки: низ предмета (у настенного — на его высоте), как её рисует `refreshMarkers`.
         let lift = Float(grip.start.elevation ?? 0) + 0.02
         if let floor = floorPoint(point, height: lift) {
             let result = resized(grip, toward: rooms[grip.room].toRoom(floor), tolerance: snapTolerance(at: point, height: lift))
@@ -312,9 +359,10 @@ extension ProStudioController {
         roomsNode.childNode(withName: "room-\(s.room)", recursively: false)?.childNode(withName: "furniture-\(s.item)", recursively: false)
     }
 
-    /// 8 точек экрана у пальца — в метрах на высоте рамки (привязка к стенам и соседям, как на плане).
-    private func snapTolerance(at point: CGPoint, height: Float) -> Double {
-        guard let a = floorPoint(point, height: height), let b = floorPoint(CGPoint(x: point.x + 8, y: point.y), height: height) else {
+    /// `points` точек экрана у пальца (8 — угол рамки, 6 — выравнивание с соседями, как на плане) — в метрах на высоте
+    /// `height` (привязка к стенам и соседям).
+    func snapTolerance(at point: CGPoint, height: Float, points: CGFloat = 8) -> Double {
+        guard let a = floorPoint(point, height: height), let b = floorPoint(CGPoint(x: point.x + points, y: point.y), height: height) else {
             return 0.05
         }
         return min(0.25, max(0.01, a.distance(to: b)))
@@ -323,13 +371,14 @@ extension ProStudioController {
     // MARK: «Скрыть мебель»
 
     /// «Скрыть мебель» («Вид и привязки») прячет предметы этой студии (не витрины на главной) — для плашки «Мебель скрыта».
+    /// Узлы прячет и показывает `applyLayers` (по `furnitureShown`): при смене настройки и при смене `followsViewPrefs`.
     var furnitureHiddenByPrefs: Bool { followsViewPrefs && StudioPrefs.shared.hideFurniture }
 
     // MARK: Камера для «360° здесь»
 
     /// Где камера студии и куда смотрит — в координатах комнаты. У глаз внутри комнаты — эта комната и точка под камерой;
-    /// сверху — комната и точка в середине свободной области (что в кадре); иначе — видимая комната и точка под камерой.
-    /// `yaw` — радианы, взгляд (cos, sin) по полу комнаты; камера смотрит отвесно вниз — куда смотрит верх кадра.
+    /// сверху — комната и точка пола в середине свободной области (что в кадре); иначе — комната в фокусе и точка под
+    /// камерой. `yaw` — радианы, взгляд (cos, sin) по полу комнаты; камера смотрит отвесно вниз — куда смотрит верх кадра.
     /// nil — не 3D комнат (2D, «Снаружи», «Весь дом» снаружи) или комнат нет.
     func eyePosition() -> StudioEyePosition? {
         guard mode == .inside, !rooms.isEmpty, !(wholeHouse && housePreset == .outside) else { return nil }
@@ -342,30 +391,39 @@ extension ProStudioController {
             let up = pov.simdWorldUp
             heading = PlanPoint(x: Double(up.x), y: Double(up.z))
         }
-        var index: Int?
+        let index: Int
         var point = standing
         if eye.y < 2.4, let r = room(at: standing) {
             index = r
         } else if let centre = stageCenter(), let floor = floorPoint(centre), let r = room(at: floor) {
             index = r
             point = floor
+        } else if rooms.indices.contains(focus) {
+            index = focus
+        } else {
+            index = 0
         }
-        let chosen = index ?? visibleRoom()
-        guard rooms.indices.contains(chosen) else { return nil }
-        let room = rooms[chosen]
+        let chosen = rooms[index]
         // Направление квартиры → комнаты: минус поворот комнаты в квартире.
-        let turned = (heading.length > 1e-6 ? atan2(heading.y, heading.x) : 0) - room.turn
-        return StudioEyePosition(room: chosen, point: room.toRoom(point), yaw: atan2(sin(turned), cos(turned)))
+        let turned = (heading.length > 1e-6 ? atan2(heading.y, heading.x) : 0) - chosen.turn
+        return StudioEyePosition(room: index, point: chosen.toRoom(point), yaw: atan2(sin(turned), cos(turned)))
     }
 
     // MARK: Метки
 
-    /// Подпись места в 3D — как на плане: белая капсула, зелёный текст «Диван · сюда встанет» (без записи — «сюда встанет»).
+    /// Высота подписи «сюда встанет» над полом: над будущим предметом (0,25…1 м), место «вообще» — 0,45 м.
+    static func landingLift(_ landing: StudioLanding) -> Float {
+        guard let title = landing.title, let entry = StudioCatalogMemory.entry(title) else { return 0.45 }
+        return Float(min(1, max(0.25, entry.item.estimatedHeight)))
+    }
+
+    /// Подпись места в 3D — как на плане: белая капсула, тёмно‑зелёный текст «Диван · сюда встанет» (без записи —
+    /// «сюда встанет»); на экране — около 12 pt (`refreshMarkers` держит её высоту 28 точек).
     static func landingLabel(_ title: String?) -> UIImage {
         var text = "сюда встанет".tr
         if let title, !title.isEmpty { text = title.tr + " · " + text }
         if let made = landingLabels[text] { return made }
-        let font = UIFont.systemFont(ofSize: 34, weight: .bold)
+        let font = UIFont.monospacedDigitSystemFont(ofSize: 34, weight: .semibold)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(Theme.accentDeep)]
         let textSize = (text as NSString).size(withAttributes: attributes)
         let size = CGSize(width: ceil(textSize.width) + 56, height: 80)
@@ -376,10 +434,10 @@ extension ProStudioController {
             UIColor.black.withAlphaComponent(0.14).setFill()
             UIBezierPath(roundedRect: pill.offsetBy(dx: 0, dy: 4), cornerRadius: pill.height / 2).fill()
             let shape = UIBezierPath(roundedRect: pill, cornerRadius: pill.height / 2)
-            UIColor.white.setFill()
+            UIColor.white.withAlphaComponent(0.94).setFill()
             shape.fill()
-            shape.lineWidth = 2
-            UIColor(Theme.accent).withAlphaComponent(0.45).setStroke()
+            shape.lineWidth = 1.5
+            UIColor.black.withAlphaComponent(0.07).setStroke()
             shape.stroke()
             (text as NSString).draw(at: CGPoint(x: pill.minX + 24, y: pill.midY - textSize.height / 2), withAttributes: attributes)
         }
@@ -399,31 +457,39 @@ extension ProStudioSceneView.Coordinator: UIDropInteractionDelegate {
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
-        MainActor.assumeIsolated { () -> UIDropProposal in
-            guard studio.mode == .inside, let view = interaction.view else { return UIDropProposal(operation: .cancel) }
+        let accepts = MainActor.assumeIsolated { () -> Bool in
+            guard studio.mode == .inside, let view = interaction.view else { return false }
             studio.previewCatalogDrop(at: session.location(in: view))
-            return UIDropProposal(operation: .copy)
+            return true
         }
+        return UIDropProposal(operation: accepts ? .copy : .cancel)
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: UIDropSession) {
         MainActor.assumeIsolated { studio.previewCatalogDrop(at: nil) }
     }
 
+    /// Перетаскивание кончилось (где угодно): пунктир под пальцем убран, лист может вернуться.
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: UIDropSession) {
-        MainActor.assumeIsolated { studio.previewCatalogDrop(at: nil) }
+        MainActor.assumeIsolated {
+            studio.previewCatalogDrop(at: nil)
+            StudioCatalogDrag.shared.end()
+        }
     }
 
-    /// Отпустили над 3D: ключ плитки (имя записи или «model:<ключ>») — в `StudioCatalogActions.dropIn3D`, как сброс на план.
+    /// Отпустили над 3D: ключ плитки (имя записи или «model:<ключ>») — в `StudioCatalogActions.dropIn3D`, как сброс на
+    /// план. Пунктир под пальцем держится, пока предмет не встал.
     func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
         MainActor.assumeIsolated {
             guard let view = interaction.view else { return }
             let point = session.location(in: view)
             let studio = self.studio
-            studio.previewCatalogDrop(at: nil)
             _ = session.loadObjects(ofClass: NSString.self) { items in
-                guard let key = (items.first as? NSString).map({ String($0) }), !key.isEmpty else { return }
-                Task { @MainActor in StudioCatalogActions.dropIn3D(key, at: point, studio: studio) }
+                let key = (items.first as? NSString).map { String($0) } ?? ""
+                Task { @MainActor in
+                    if !key.isEmpty { StudioCatalogActions.dropIn3D(key, at: point, studio: studio) }
+                    studio.previewCatalogDrop(at: nil)
+                }
             }
         }
     }

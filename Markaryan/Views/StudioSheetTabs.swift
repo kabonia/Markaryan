@@ -1305,7 +1305,8 @@ private struct StudioRoomsTab: View {
             studio.frameRoom(index)
             collapse()
         } label: { Label("Показать в 3D", systemImage: "cube") }
-        if studio.plans.count > 1 {
+        // Последнюю комнату этажа студия не убирает — и кнопки для неё нет.
+        if studio.rooms.count > 1 {
             Divider()
             Button(role: .destructive) { deleting = index } label: { Label("Удалить комнату", systemImage: "trash") }
         }
@@ -1379,7 +1380,7 @@ private struct StudioRoomsTab: View {
         guard let index = deleting, studio.rooms.indices.contains(index) else { return }
         deleting = nil
         let name = studio.rooms[index].plan.name.tr
-        studio.deleteRoom(at: index)
+        guard studio.deleteRoom(at: index) else { studio.toast = "Это единственная комната — её не убрать".tr; return }
         Haptics.success()
         studio.toast = String(format: "Комната «%@» удалена".tr, name)
     }
