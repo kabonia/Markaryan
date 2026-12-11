@@ -42,7 +42,9 @@ let partial = CADWalls.merge(top + below, standard: 0.15)
 let sharedPart = partial.filter(\.shared)
 check(sharedPart.count == 1, "one shared piece")
 near(min(sharedPart[0].start.x, sharedPart[0].end.x), 2, "shared from x=2")
-near(max(sharedPart[0].start.x, sharedPart[0].end.x), 4, "shared to x=4")
+// …и до оси правой стены верхней комнаты (x = 4,075), где с ней стыкуется.
+let sharedEnd = max(sharedPart[0].start.x, sharedPart[0].end.x)
+check(sharedEnd >= 4 - 1e-6 && sharedEnd <= 4.075 + 1e-6, "shared to x=4…4.075: \(sharedEnd)")
 // Ни один кусок не потерян: по линии y≈3.1 вместе 0…6.
 let onLine = partial.filter { abs($0.start.y - $0.end.y) < 1e-9 && abs($0.start.y - 3.1) < 0.2 }
 let covered = onLine.reduce(0.0) { $0 + abs($1.end.x - $1.start.x) }
