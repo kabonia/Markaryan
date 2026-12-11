@@ -167,3 +167,30 @@ test('скан дома: повтор по ключу без второй опл
   assert.equal(removed.refunded, true);
   assert.equal(billing.account(id).credits, before + paid.credits);
 });
+
+test('общий объект: повторное «Поделиться» отдаёт прежний код, просроченные ссылки удаляются', async () => {
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  const os = await import('node:os');
+  const { config } = await import('../src/config.js');
+  const before = config.dataDir;
+  config.dataDir = fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'objects-'));
+  try {
+    const objectSync = await import('../src/object-sync.js');
+    const shares = await import('../src/shares.js');
+    const first = objectSync.share('install-a', { workspace: { id: 'w1', name: 'Дом' } });
+    const again = objectSync.share('install-a', { workspace: { id: 'w1', name: 'Дом 2' } });
+    assert.equal(again.code, first.code);
+    const other = objectSync.share('install-b', { workspace: { id: 'w1' } });
+    assert.notEqual(other.code, first.code);
+    objectSync.leave('install-a', first.code);
+    assert.notEqual(objectSync.share('install-a', { workspace: { id: 'w1' } }).code, first.code);
+
+    const link = shares.create('install-a', { title: 'Смета', text: 'текст' });
+    assert.equal(shares.cleanup(Date.now()), 0);
+    assert.equal(shares.cleanup(Date.now() + 31 * 86_400_000), 1);
+    assert.equal(shares.page(link.id), null);
+  } finally {
+    config.dataDir = before;
+  }
+});

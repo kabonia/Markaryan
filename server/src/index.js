@@ -1170,3 +1170,5 @@ every(3_600_000, 'media', () => media.sweep());
 every(6 * 3600_000, 'house-scans', () => houseScans.cleanup());
 every(6 * 3600_000, 'model-shares', () => modelShares.enforceCap());
 every(6 * 3600_000, 'walk-shares', () => walkShares.enforceCap());
+every(24 * 3600_000, 'shares', () => shares.cleanup());
+every(24 * 3600_000, 'objects', () => objectSync.cleanup());
