@@ -79546,48 +79546,25 @@
         }
       }
     },
-    "Согласие можно отозвать: Профиль → Голосовой помощник → Конфиденциальность. Без согласия ИИ-функции с фото, документами и голосом не работают, а сметы, калькуляторы и проекты работают как обычно.": {
+    "Согласие даётся один раз и действует для всех функций с ИИ — для фото, планов, документов, текста и голоса, — пока вы его не отзовёте: Профиль → Голосовой помощник → Конфиденциальность. Без согласия не работают чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и 3D‑обмер дома, а голосовой помощник понимает только простые команды. Калькуляторы, обычные сметы с рыночными ценами и проекты работают как обычно.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can withdraw consent in Profile → Voice Assistant → Privacy. Without it, AI features with photos, documents and voice don’t work, while estimates, calculators and projects work as usual."
+            "value": "Consent is given once and covers all AI features — photos, plans, documents, text and voice — until you withdraw it in Profile → Voice Assistant → Privacy. Without consent, AI chat, design and rendering, recognition of photos, plans and documents, estimates from documents and the 3D house measurement don’t work, and the voice assistant understands only simple commands. Calculators, regular estimates with market prices and projects work as usual."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes retirar el consentimiento en Perfil → Asistente de voz → Privacidad. Sin él, las funciones de IA con fotos, documentos y voz no funcionan; los presupuestos, calculadoras y proyectos funcionan como siempre."
+            "value": "El consentimiento se da una sola vez y cubre todas las funciones con IA (fotos, planos, documentos, texto y voz) hasta que lo retires en Perfil → Asistente de voz → Privacidad. Sin consentimiento no funcionan el chat con IA, el diseño y el render, el reconocimiento de fotos, planos y documentos, el presupuesto a partir de documentos ni la medición 3D de la casa, y el asistente de voz solo entiende comandos sencillos. Las calculadoras, los presupuestos normales con precios de mercado y los proyectos funcionan como siempre."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你可以在 个人资料 → 语音助手 → 隐私 中撤回同意。不同意时，涉及照片、文档和语音的 AI 功能无法使用，估算、计算器和项目照常使用。"
-          }
-        }
-      }
-    },
-    "Согласие можно отозвать: Профиль → Голосовой помощник → Конфиденциальность. Без согласия не работают чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и 3D‑обмер дома, а голосовой помощник понимает только простые команды. Калькуляторы, обычные сметы с рыночными ценами и проекты работают как обычно.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can withdraw consent in Profile → Voice Assistant → Privacy. Without consent, AI chat, design and rendering, recognition of photos, plans and documents, estimates from documents and the 3D house measurement don’t work, and the voice assistant understands only simple commands. Calculators, regular estimates with market prices and projects work as usual."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Puedes retirar el consentimiento en Perfil → Asistente de voz → Privacidad. Sin consentimiento no funcionan el chat con IA, el diseño y el render, el reconocimiento de fotos, planos y documentos, el presupuesto a partir de documentos ni la medición 3D de la casa, y el asistente de voz solo entiende comandos sencillos. Las calculadoras, los presupuestos normales con precios de mercado y los proyectos funcionan como siempre."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你可以在“我的 → 语音助手 → 隐私”中撤回同意。不同意时，AI 聊天、设计与渲染、照片/平面图/文档识别、按项目文件编制预算和 3D 房屋测量都无法使用，语音助手只能理解简单指令。计算器、带市场价格的普通预算和项目照常使用。"
+            "value": "同意只需给出一次，适用于所有 AI 功能——照片、平面图、文档、文字和语音，直到你在“我的 → 语音助手 → 隐私”中撤回。不同意时，AI 聊天、设计与渲染、照片/平面图/文档识别、按项目文件编制预算和 3D 房屋测量都无法使用，语音助手只能理解简单指令。计算器、带市场价格的普通预算和项目照常使用。"
           }
         }
       }
