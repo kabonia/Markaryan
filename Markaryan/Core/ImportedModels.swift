@@ -34,8 +34,9 @@ enum ImportedModels {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .floor: return "На полу"
-            case .wall: return "На стене"
+            // Коротко, под заголовком «Где стоит»: четыре сегмента в строку (по‑английски «On the floor» обрезалось до «On the…»).
+            case .floor: return "Пол"
+            case .wall: return "Стена"
             case .ceiling: return "Потолок"
             case .flat: return "Ковёр"
             }
