@@ -104,4 +104,22 @@ PaidArchive.delete(kept!.id)
 check(PaidArchive.list().map(\.id) == [moved!.id] && !FileManager.default.fileExists(atPath: PaidArchive.folder(kept!.id).path), "delete")
 try? FileManager.default.removeItem(at: dir)
 
+// «Что делал ИИ»: фильтр «ИИ» и строки журнала в тех же днях, что и операции.
+check(CreditFilter.allCases.map(\.rawValue) == ["all", "ai", "running", "refunds", "purchases"], "filter order")
+check(CreditFilter.ai.title == "ИИ" && !ops.contains { CreditFilter.ai.matches($0) }, "AI filter has no credit operations")
+check(CreditFilter.all.showsAIActions && CreditFilter.ai.showsAIActions && !CreditFilter.refunds.showsAIActions, "which filters show AI rows")
+let budgetAction = AIActionEntry(at: ops[0].date.addingTimeInterval(60), source: .voice, tool: "budget", title: "Бюджет объекта: 1 500 000 ₽")
+let oldAction = AIActionEntry(at: Date(timeIntervalSince1970: 1_795_000_000), source: .text, tool: "task", title: "Задача: купить клей")
+let actions = [budgetAction, oldAction]
+let mixedDays = CreditHistory.timeline(ops, actions: actions, filter: .all, calendar: cal)
+check(mixedDays.count == days.count + 1 && mixedDays[0].rows.first?.id == "ai-" + budgetAction.id.uuidString, "AI row on top of its day")
+check(mixedDays[0].rows.count == days[0].operations.count + 1, "same day as operations")
+check(mixedDays.flatMap(\.rows).count == ops.count + 2, "all rows")
+let held = CreditHistory.timeline(ops, actions: actions, filter: .all, loadedUntil: ops.last!.date, calendar: cal)
+check(held.flatMap(\.rows).count == ops.count + 1, "older AI row waits until operations are loaded")
+let aiOnly = CreditHistory.timeline(ops, actions: actions, filter: .ai, loadedUntil: ops.last!.date, calendar: cal)
+check(aiOnly.flatMap(\.rows).map(\.id) == actions.map { "ai-" + $0.id.uuidString }, "AI filter: only journal, all of it")
+check(CreditHistory.timeline(ops, actions: actions, filter: .refunds, calendar: cal).flatMap(\.rows).allSatisfy {
+    if case .operation = $0 { return true } else { return false } }, "refunds without AI rows")
+
 print(failures == 0 ? "credits history tests OK" : "FAILED \(failures)"); exit(failures == 0 ? 0 : 1)

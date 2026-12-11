@@ -10921,6 +10921,29 @@
         }
       }
     },
+    "В чате": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In chat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天"
+          }
+        }
+      }
+    },
     "В шапке — ваши название, логотип и реквизиты.": {
       "localizations": {
         "en": {
@@ -12748,6 +12771,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "恢复原始模型"
+          }
+        }
+      }
+    },
+    "Вернуть как было": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert the change"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revertir el cambio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复原样"
           }
         }
       }
@@ -18474,6 +18520,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "深蓝"
+          }
+        }
+      }
+    },
+    "Голосом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By voice"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por voz"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音"
           }
         }
       }
@@ -28993,6 +29062,29 @@
         }
       }
     },
+    "ИИ пока ничего не делал": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI hasn’t done anything yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA aún no ha hecho nada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 还没有执行任何操作"
+          }
+        }
+      }
+    },
     "ИИ превратит ракурсы каждой комнаты в фотореалистичные кадры — как рендер архитектора. Тур сохранится на iPhone.": {
       "extractionState": "manual",
       "localizations": {
@@ -35157,6 +35249,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "圆形地毯"
+          }
+        }
+      }
+    },
+    "Когда вы попросите помощника поставить бюджет, записать трату или добавить задачу, это появится здесь — с кнопкой «Отменить».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you ask the assistant to set a budget, log an expense or add a task, it will show up here with an Undo button."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando le pidas al asistente fijar un presupuesto, anotar un gasto o añadir una tarea, aparecerá aquí con el botón «Deshacer»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当你让助手设置预算、记录支出或添加任务时，会显示在这里，并带有“撤销”按钮。"
           }
         }
       }
@@ -72885,6 +73000,29 @@
         }
       }
     },
+    "Само": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
+          }
+        }
+      }
+    },
     "Самое нужное в одном месте: дизайн по фото, AR‑рулетка, счёт по фото и быстрые калькуляторы.": {
       "extractionState": "manual",
       "localizations": {
@@ -73998,6 +74136,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "移到下一部分（不要重叠）再拍一张"
+          }
+        }
+      }
+    },
+    "Сделано": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hecho"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成"
           }
         }
       }
@@ -92294,6 +92455,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "想改哪里？AI 会按你的要求调整方案，效果图也会同步更新。"
+          }
+        }
+      }
+    },
+    "Что помощник сделал по вашей просьбе. Журнал хранится только на этом iPhone 90 дней; «Забыть всё» в настройках помощника стирает его.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the assistant did at your request. The log is kept only on this iPhone for 90 days; “Forget everything” in the assistant settings erases it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que el asistente hizo a petición tuya. El registro se guarda solo en este iPhone durante 90 días; «Olvidar todo» en los ajustes del asistente lo borra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助手按你的要求完成的操作。记录仅保存在这台 iPhone 上，保留 90 天；在助手设置中点“全部忘记”即可清除。"
           }
         }
       }

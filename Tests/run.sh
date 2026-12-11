@@ -89,8 +89,11 @@ swiftc -swift-version 5 -O "$CORE/WowMath.swift" Tests/Wow/main.swift -o "$OUT/m
 swiftc -swift-version 5 -O "$CORE/BudgetActivityAttributes.swift" Tests/BudgetActivity/main.swift -o "$OUT/markaryan-budget-activity-tests"
 "$OUT/markaryan-budget-activity-tests"
 # История кредитов и архив «Оплаченные»: ответ сервера, статусы, фильтры, дни, итоги, «Открыть» → файл или архив.
-swiftc -swift-version 5 -O "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
 "$OUT/markaryan-credits-history-tests"
+# «Что делал ИИ»: журнал действий помощника на устройстве — порядок, 90 дней / 500 строк, отмена, файл, удаление.
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swift -o "$OUT/markaryan-ai-action-log-tests"
+"$OUT/markaryan-ai-action-log-tests"
 # Долгие рендеры ИИ: срок по активному времени, повторы и возврат из фона, ключ задачи ↔ плашка, ход по этапам (RenderPolicy).
 swiftc -swift-version 5 -O "$CORE/RenderPolicy.swift" "$CORE/RenderRecipe.swift" "$CORE/RenderVerifier.swift" Tests/Render/main.swift -o "$OUT/markaryan-render-tests"
 "$OUT/markaryan-render-tests"
@@ -115,7 +118,7 @@ echo "== Cine (keyframes along the real tour) =="
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" "$CORE/CinePath.swift" Tests/Cine/main.swift -o "$OUT/markaryan-cine-tests"
 "$OUT/markaryan-cine-tests"
 # Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
-swiftc -swift-version 5 -O "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
 "$OUT/markaryan-data-deletion-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"

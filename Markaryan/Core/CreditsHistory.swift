@@ -74,12 +74,14 @@ enum CreditStatus: String {
 
 /// Фильтр‑чипы: Все / В работе / Возвраты / Покупки.
 enum CreditFilter: String, CaseIterable, Identifiable {
-    case all, running, refunds, purchases
+    /// «ИИ» — журнал «Что делал ИИ» (AIActionLog): действия помощника на этом iPhone, без операций с кредитами.
+    case all, ai, running, refunds, purchases
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .all: return "Все"
+        case .ai: return "ИИ"
         case .running: return "В работе"
         case .refunds: return "Возвраты"
         case .purchases: return "Покупки"
@@ -89,9 +91,33 @@ enum CreditFilter: String, CaseIterable, Identifiable {
     func matches(_ op: CreditOperation) -> Bool {
         switch self {
         case .all: return true
+        case .ai: return false
         case .running: return op.isSpend && op.state == .running
         case .refunds: return op.refunded > 0 || op.state == .failed || op.state == .partlyRefunded || op.state == .refunded
         case .purchases: return !op.isSpend
+        }
+    }
+
+    /// Показывать ли строки журнала «Что делал ИИ».
+    var showsAIActions: Bool { self == .all || self == .ai }
+}
+
+/// Строка истории: операция с кредитами (сервер) или действие ИИ (журнал на устройстве).
+enum CreditHistoryRow: Identifiable {
+    case operation(CreditOperation)
+    case action(AIActionEntry)
+
+    var id: String {
+        switch self {
+        case .operation(let op): return "op-" + op.id
+        case .action(let entry): return "ai-" + entry.id.uuidString
+        }
+    }
+
+    var date: Date {
+        switch self {
+        case .operation(let op): return op.date
+        case .action(let entry): return entry.at
         }
     }
 }
@@ -281,6 +307,21 @@ enum CreditHistory {
     static func byDay(_ ops: [CreditOperation], calendar: Calendar = .current) -> [(day: Date, operations: [CreditOperation])] {
         let groups = Dictionary(grouping: ops) { calendar.startOfDay(for: $0.date) }
         return groups.keys.sorted(by: >).map { day in (day, groups[day]!.sorted { $0.at > $1.at }) }
+    }
+
+    /// Операции и действия ИИ по дням, новые сверху. `loadedUntil` — дата самой старой загруженной операции, если сервер
+    /// отдал не всё: действия ИИ старше неё ждут, пока догрузятся операции, чтобы не встать не в свой день.
+    static func timeline(_ ops: [CreditOperation], actions: [AIActionEntry], filter: CreditFilter, loadedUntil: Date? = nil,
+                         calendar: Calendar = .current) -> [(day: Date, rows: [CreditHistoryRow])] {
+        var rows = ops.filter { filter.matches($0) }.map(CreditHistoryRow.operation)
+        if filter.showsAIActions {
+            let cutoff = filter == .ai ? nil : loadedUntil
+            rows += actions.filter { cutoff == nil || $0.at >= cutoff! }.map(CreditHistoryRow.action)
+        }
+        let groups = Dictionary(grouping: rows) { calendar.startOfDay(for: $0.date) }
+        return groups.keys.sorted(by: >).map { day in
+            (day, groups[day]!.sorted { $0.date != $1.date ? $0.date > $1.date : $0.id < $1.id })
+        }
     }
 
     /// Итоги месяца по загруженным строкам (если сервер не прислал свои): потрачено и возвращено с начала месяца.

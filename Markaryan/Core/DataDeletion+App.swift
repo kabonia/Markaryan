@@ -55,6 +55,8 @@ struct ProjectDeletionPreview: Identifiable {
         let calculations = Set(footprint.links.filter { $0.kind == ObjectLinks.Kind.calculation.rawValue }.map(\.id))
         if !calculations.isEmpty { store.calculations.removeAll { calculations.contains($0.id.uuidString) } }
         ObjectLinks.shared.removeAll(object: workspace.id)
+        // «Что делал ИИ»: строки этого объекта.
+        AIActionLog.shared.forget(project: workspace.id)
 
         // Настройки объекта и его комнат, закупки, фото приёмки.
         removeAcceptancePhotos(workspace.id)

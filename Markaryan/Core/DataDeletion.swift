@@ -244,11 +244,13 @@ extension UserDataPaths {
     static var assistantSpeechCache: URL { caches.appendingPathComponent("AssistantSpeech", isDirectory: true) }
 
     /// Личные данные, не привязанные к объекту: «Забыть всё» в настройках помощника и удаление всех данных стирают их.
+    /// Журнал «Что делал ИИ» (AIActionLog, Application Support/ai-actions.json) стирается там же, через сам журнал.
     static var personal: [URL] { [assistantMemory, assistantSpeechCache] }
 }
 
 extension DataDeletion {
-    /// Стереть личное вне объектов (память помощника, кэш его голоса). Возвращает, сколько файлов и папок удалено.
+    /// Стереть личное вне объектов (память помощника, кэш его голоса, журнал «Что делал ИИ»).
+    /// Возвращает, сколько файлов и папок удалено.
     @discardableResult
     static func removePersonalData() -> Int {
         let fm = FileManager.default
@@ -256,6 +258,8 @@ extension DataDeletion {
         for url in UserDataPaths.personal where fm.fileExists(atPath: url.path) {
             if (try? fm.removeItem(at: url)) != nil { removed += 1 }
         }
+        // Что человек говорил помощнику и что тот сделал — тоже личное. Журнал держит строки в памяти, поэтому стирает сам.
+        if AIActionLog.shared.removeAll() { removed += 1 }
         return removed
     }
 }
