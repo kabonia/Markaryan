@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Pro-экспорт «IFC (BIM)» и «STEP»: план студии → plan.json (контракт v1, cad-worker/README.md) → сервер собирает модель
@@ -141,6 +142,27 @@ enum CADExport {
     }
 
     static func status(_ id: String) async throws -> Job { try await call("v1/ai/cad/jobs/\(id)", body: nil) }
+
+    // MARK: оплаченная задача не теряется
+
+    /// Ключ «этот план в этом формате»: тот же план, открытый снова, показывает уже оплаченную задачу, а не просит платить ещё раз.
+    static func planKey(_ plan: [String: Any], format: Format) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: plan, options: [.sortedKeys])) ?? Data()
+        return format.rawValue + ":" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static let jobsKey = "cadExport.jobs"
+
+    static func rememberedJob(_ key: String) -> String? {
+        (UserDefaults.standard.dictionary(forKey: jobsKey) as? [String: String])?[key]
+    }
+
+    static func remember(_ jobID: String?, for key: String) {
+        var jobs = (UserDefaults.standard.dictionary(forKey: jobsKey) as? [String: String]) ?? [:]
+        jobs[key] = jobID
+        if jobs.count > 30 { jobs = Dictionary(uniqueKeysWithValues: jobs.prefix(30).map { ($0.key, $0.value) }) }
+        UserDefaults.standard.set(jobs, forKey: jobsKey)
+    }
 
     /// Готовый файл во временной папке — для «Поделиться».
     static func download(_ job: Job, format: Format, name: String) async throws -> URL {

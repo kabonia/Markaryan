@@ -17,6 +17,10 @@ struct CADExportSheet: View {
     @State private var file: URL?
     @State private var error: String?
     @State private var working = false
+    /// Слежение за задачей живёт, пока открыт лист; закрыли — останавливаем (сама задача на сервере идёт дальше,
+    /// и при новом открытии того же плана лист покажет её, а не попросит платить ещё раз).
+    @State private var runTask: Task<Void, Never>?
+    @State private var planKey = ""
 
     var body: some View {
         ScrollView {
@@ -48,6 +52,7 @@ struct CADExportSheet: View {
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(StudioChromeMetrics.cardRadius)
         .task { await loadQuote() }
+        .onDisappear { runTask?.cancel() }
     }
 
     private var header: some View {
@@ -109,9 +114,14 @@ struct CADExportSheet: View {
         if let file {
             ShareLink(item: file) { SecondaryActionLabel(title: "Поделиться файлом", icon: "square.and.arrow.up") }
                 .buttonStyle(.pressScale)
+        } else if let job, !job.failed {
+            // Уже оплачено: только следим за задачей дальше, нового списания нет.
+            PrimaryButton(title: "Проверить снова", icon: "arrow.clockwise") { follow(job) }
+                .disabled(working)
         } else if let quote {
             PrimaryButton(title: quote.credits > 0 ? "Оплатить и собрать" : "Собрать файл", icon: working ? "hourglass" : "shippingbox") {
-                Task { await run(quote) }
+                runTask?.cancel()
+                runTask = Task { await run(quote) }
             }
             .disabled(working)
         } else if error == nil {
@@ -121,31 +131,65 @@ struct CADExportSheet: View {
 
     private func loadQuote() async {
         plan = CADExport.planJSON(plans: plans, name: title)
-        do { quote = try await CADExport.quote(plan: plan, format: format) } catch { self.error = error.localizedDescription }
+        planKey = CADExport.planKey(plan, format: format)
+        // Этот план уже оплачен и собирается (или собран) — показываем его задачу.
+        if let id = CADExport.rememberedJob(planKey), let saved = try? await CADExport.status(id) {
+            if saved.failed { CADExport.remember(nil, for: planKey) } else { job = saved; follow(saved) }
+        }
+        do { quote = try await CADExport.quote(plan: plan, format: format) } catch { if job == nil { self.error = error.localizedDescription } }
     }
 
     private func run(_ quote: CADExport.Quote) async {
         working = true
         error = nil
-        defer { working = false }
+        let started: CADExport.Job
         do {
-            var current = try await CADExport.start(plan: plan, format: format, title: title, maxCredits: quote.credits)
-            job = current
-            Task { await billing.refresh() }
+            started = try await CADExport.start(plan: plan, format: format, title: title, maxCredits: quote.credits)
+        } catch {
+            working = false
+            self.error = error.localizedDescription
+            // Цена могла измениться (сервер не берёт больше показанной) — показываем свежую.
+            if let fresh = try? await CADExport.quote(plan: plan, format: format) { self.quote = fresh }
+            return
+        }
+        job = started
+        CADExport.remember(started.id, for: planKey)
+        Task { await billing.refresh() }
+        await watch(started)
+    }
+
+    private func follow(_ job: CADExport.Job) {
+        runTask?.cancel()
+        runTask = Task { await watch(job) }
+    }
+
+    /// Ждём готовности (не дольше 15 минут на одно открытие листа) и скачиваем файл. Ошибка сети не теряет задачу:
+    /// остаётся кнопка «Проверить снова».
+    private func watch(_ start: CADExport.Job) async {
+        working = true
+        error = nil
+        defer { working = false }
+        var current = start
+        let deadline = Date().addingTimeInterval(15 * 60)
+        do {
             while !current.ready && !current.failed {
+                guard Date() < deadline else { error = "Файл ещё собирается — загляните чуть позже.".tr; return }
                 try await Task.sleep(for: .seconds(1.5))
                 current = try await CADExport.status(current.id)
                 job = current
             }
             if current.failed {
+                CADExport.remember(nil, for: planKey)
                 error = "Не удалось собрать файл. Кредиты возвращены.".tr
                 await billing.refresh()
                 return
             }
             file = try await CADExport.download(current, format: format, name: title)
             Haptics.tap()
+        } catch is CancellationError {
+            return
         } catch {
-            self.error = error.localizedDescription
+            if !Task.isCancelled { self.error = error.localizedDescription }
         }
     }
 }
