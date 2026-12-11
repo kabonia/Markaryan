@@ -274,7 +274,7 @@ extension SmetaProBackup {
             activeProjectID = first.id
             UserDefaults.standard.set(first.id.uuidString, forKey: "activeProjectID")
             if let data = try? JSONEncoder().encode(projectWorkspaces) {
-                UserDefaults.standard.set(data, forKey: "projectWorkspaces")
+                StoreFiles.write(data, key: "projectWorkspaces")
             }
         }
         migrateProjectKinds()
@@ -289,7 +289,7 @@ extension SmetaProBackup {
         return value
     }
     private static func read<T: Decodable>(_ key: String) -> T? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        guard let data = StoreFiles.read(key) else { return nil }
         do { return try JSONDecoder().decode(T.self, from: data) } catch {
             // Не прочиталось (например, после обновления формата) — сохраняем копию, чтобы следующая запись
             // не стёрла данные пользователя насовсем; их можно восстановить.
@@ -301,7 +301,7 @@ extension SmetaProBackup {
     /// Списки (комнаты, расчёты, фото…) читаются поштучно: одна испорченная запись не обнуляет весь список.
     /// Пропущенное при чтении (и внутри объекта — комната, задача; LossyDecoding) — повод сохранить копию исходных данных.
     private static func readList<E: Decodable>(_ key: String) -> [E]? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        guard let data = StoreFiles.read(key) else { return nil }
         LossyDecoding.dropped = 0
         if let all = try? JSONDecoder().decode([E].self, from: data) {
             if LossyDecoding.dropped > 0 { backup(data, key: key, reason: nil) }
@@ -361,8 +361,7 @@ extension SmetaProBackup {
         let box = HouseBuildBox(value: value)
         return {
             guard let data = try? JSONEncoder().encode(box.value) else { return false }
-            UserDefaults.standard.set(data, forKey: key)
-            return true
+            return StoreFiles.write(data, key: key)
         }
     }
 
@@ -1890,5 +1889,41 @@ extension AppStore {
             default: return stage
             }
         }
+    }
+}
+
+/// Данные приложения (объекты, комнаты, расчёты, задачи…) — файлами в Application Support/Store/<ключ>.json, а не
+/// в UserDefaults: там весь список загружался в память при каждом запуске и переписывался целиком при любой правке,
+/// а большой объект с планами мог не записаться вовсе. Файл пишется атомарно (обрыв не оставит половину), защищён до
+/// первой разблокировки и попадает в резервную копию iPhone. Старые данные из UserDefaults читаются, пока файла нет,
+/// и убираются оттуда при первой записи в файл.
+enum StoreFiles {
+    static var folder: URL? {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let url = base.appendingPathComponent("Store", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func read(_ key: String) -> Data? {
+        if let folder, let data = try? Data(contentsOf: folder.appendingPathComponent(key + ".json")) { return data }
+        return UserDefaults.standard.data(forKey: key)
+    }
+
+    @discardableResult
+    static func write(_ data: Data, key: String) -> Bool {
+        guard let folder else {
+            UserDefaults.standard.set(data, forKey: key)
+            return true
+        }
+        do {
+            try data.write(to: folder.appendingPathComponent(key + ".json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            // Файл не записался (нет места) — как раньше, в UserDefaults: данные не теряются.
+            UserDefaults.standard.set(data, forKey: key)
+            return false
+        }
+        if UserDefaults.standard.object(forKey: key) != nil { UserDefaults.standard.removeObject(forKey: key) }
+        return true
     }
 }
