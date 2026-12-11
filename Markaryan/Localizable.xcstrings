@@ -213001,6 +213001,29 @@
           }
         }
       }
+    },
+    "Собираем модель": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building the model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generando el modelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成模型"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
