@@ -1,4 +1,4 @@
-"""Тесты обработчика на образцах планов: python -m pytest cad-worker/tests (нужен Python FreeCAD 1.0.x)."""
+"""Тесты обработчика на образцах планов: python -m pytest cad-worker/tests (нужен Python FreeCAD 26.3)."""
 import json
 import pathlib
 import subprocess

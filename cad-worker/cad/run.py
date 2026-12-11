@@ -13,6 +13,11 @@ import sys
 import time
 
 PLAN_VERSIONS = (1,)
+
+# FreeCAD из conda-forge кладёт модуль FreeCAD.so в <prefix>/lib, а не в site-packages.
+for _lib in (os.environ.get("FREECAD_LIB"), os.path.join(sys.prefix, "lib")):
+    if _lib and os.path.exists(os.path.join(_lib, "FreeCAD.so")) and _lib not in sys.path:
+        sys.path.append(_lib)
 MM = 1000.0
 
 
@@ -176,4 +181,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    # FreeCAD при запуске выполняет свой код в пространстве __main__ и затирает его глобальные имена,
+    # поэтому main берём из обычного импорта модуля, а не из __main__.
+    from cad.run import main as _main
+    _main()

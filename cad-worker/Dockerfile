@@ -1,8 +1,8 @@
-# cad-worker: FreeCAD без экрана и без видеокарты (только CPU). Версия зафиксирована: FreeCAD 1.0.2 из conda-forge,
+# cad-worker: FreeCAD без экрана и без видеокарты (только CPU). Версия зафиксирована: FreeCAD 26.3 из conda-forge,
 # та же, что в тестах и у «Новых функций» для эталонных тестов. Сервер запускает: python -m cad.run plan.json out/.
 FROM mambaorg/micromamba:2.0.5-bookworm-slim
-ARG FREECAD_VERSION=1.0.2
-RUN micromamba install -y -n base -c conda-forge "freecad=${FREECAD_VERSION}" "python=3.11" pytest \
+ARG FREECAD_VERSION=26.3
+RUN micromamba install -y -n base -c conda-forge "freecad=${FREECAD_VERSION}" "python=3.11" "ifcopenshell=0.9.0post1" pytest \
  && micromamba clean -a -y
 ENV QT_QPA_PLATFORM=offscreen PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1
 WORKDIR /opt/smetapro-cad
