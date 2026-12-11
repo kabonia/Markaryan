@@ -660,11 +660,11 @@ export function balanceOf(installId) {
 }
 
 const REJECT_MAX_AGE_MS = 30 * 60_000;
-const REJECTS_PER_DAY = () => Math.max(0, Number(process.env.RENDER_REJECTS_PER_DAY ?? 5) || 0);
+const REJECTS_PER_DAY = () => Math.max(0, Number(process.env.RENDER_REJECTS_PER_DAY ?? 3) || 0);
 /**
  * Кадр отбракован приложением (ИИ исказил геометрию, все попытки не прошли проверку, человек получил точный 3D‑кадр):
  * кредиты за оплаченную попытку с ключом `ref` возвращаются целиком (пакет — единицами пакета). Только своя операция,
- * не старше 30 минут, один раз, не больше RENDER_REJECTS_PER_DAY (5) возвратов в сутки на установку.
+ * не старше 30 минут, один раз, не больше RENDER_REJECTS_PER_DAY (3) возвратов в сутки на установку.
  * Ответ: {refunded, balance, reason?} — reason: 'not-found' | 'already' | 'expired' | 'limit' | 'free'.
  */
 export function rejectRender(installId, ref, { kind = 'imageEdit', now = Date.now() } = {}) {
@@ -770,6 +770,8 @@ export function revoke(ref, source, { fraction = 1, refundId } = {}) {
     acc.netRub = round2((acc.netRub || 0) - (entry.net || 0) * share);
     if (p.grants && acc.packs) for (const [kind, count] of Object.entries(p.grants)) acc.packs[kind] = Math.max(0, (acc.packs[kind] || 0) - Math.round(count * share));
     if (whole && p.plan && acc.plan?.product === p.id && (!acc.plan.ref || acc.plan.ref === ref)) { acc.plan.until = new Date().toISOString(); acc.plan.monthly = undefined; }
+    // Деньги за тариф вернули (целиком или частично) — автоплатёж выключается: иначе продление спишет снова на следующий день.
+    if (p.plan && acc.autopay?.on) { acc.autopay.on = false; acc.autopay.offReason = 'refund'; }
     log({ installId: entry.installId, type: whole && before === 0 ? 'revoke' : 'prorate', ref, source, credits: -taken, balance: acc.credits, ...(refundId ? { refundId } : {}) });
   }
   saveNow();

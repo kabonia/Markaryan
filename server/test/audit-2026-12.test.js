@@ -212,10 +212,10 @@ test('отбракованный кадр: кредиты за оплаченн�
   // Старше 30 минут — не возвращается.
   billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: 'frame-old:a1' });
   assert.equal(billing.rejectRender(id, 'frame-old:a1', { now: Date.now() + 31 * 60_000 }).reason, 'expired');
-  // Не больше 5 в сутки.
+  // Не больше 3 в сутки.
   for (let i = 2; i <= 6; i += 1) billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: `frame-${i}:a1` });
   const results = [2, 3, 4, 5, 6].map((i) => billing.rejectRender(id, `frame-${i}:a1`));
-  assert.equal(results.filter((x) => x.refunded > 0).length, 4);
+  assert.equal(results.filter((x) => x.refunded > 0).length, 2);
   assert.equal(results.at(-1).reason, 'limit');
 });
 
@@ -266,4 +266,17 @@ test('деньги на диск сразу; при запуске баланс 
   fs.appendFileSync(path.join(config.dataDir, 'billing-ledger.log'), `${JSON.stringify({ at: new Date().toISOString(), installId: id, type: 'grant', credits: 100, balance: onDisk.accounts[id].credits + 100 })}\n`);
   billing.reload();
   assert.equal(billing.account(id).credits, onDisk.accounts[id].credits + 100);
+});
+
+test('снятые с продажи пакеты на сайте не купить, возврат денег за тариф выключает автоплатёж', async () => {
+  billing.reset();
+  const id = 'retired-install-0001';
+  const code = billing.account(id).code;
+  await assert.rejects(payments.createYookassa({ code, product: 'pack_room', email: 'a@b.ru' }), (e) => e.status === 400);
+
+  billing.grant(id, 'pro_month', 'yookassa', 'yk:plan-1');
+  billing.setPaymentMethod(id, { id: 'pm-1', product: 'pro_month', email: 'a@b.ru', title: 'СБП' });
+  assert.equal(billing.account(id).autopay.on, true);
+  billing.revoke('yk:plan-1', 'yookassa', { fraction: 0.5, refundId: 'r-1' });
+  assert.equal(billing.account(id).autopay.on, false);
 });

@@ -1044,6 +1044,11 @@ async function handle(req, res) {
     if (!key || key.length > 300) throw new ApiError(400, 'Нет ключа кадра.');
     // Возвращаем за первую (оплаченную) попытку кадра, даже если приложение прислало ключ перерисовки.
     const paidKey = key.replace(/:a[23]$/, ':a1');
+    // Брак кадра определяет приложение — сервер его не проверит; поэтому возврат только подлинному приложению (ATTEST_STRICT).
+    if (!attested && billing.attestStrict().has('reject')) {
+      const balance = billing.balanceOf(installId);
+      return send(res, 200, { refundedCredits: 0, balance, reason: 'attest' });
+    }
     const result = billing.rejectRender(installId, paidKey);
     if (result.refunded > 0) console.log('[render-reject]', String(body.reason || 'geometry').slice(0, 40), result.refunded);
     return send(res, 200, { refundedCredits: result.refunded, balance: result.balance, ...(result.reason ? { reason: result.reason } : {}) });
