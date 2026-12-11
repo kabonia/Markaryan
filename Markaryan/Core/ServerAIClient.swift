@@ -87,6 +87,14 @@ enum AIServerConfig {
     }
 
 
+    /// После удаления аккаунта: новый номер установки (старый на сервере удалён).
+    static func resetInstallID() {
+        let id = UUID().uuidString
+        KeychainStore.save(id, account: "ai-install-id", portable: true)
+        UserDefaults.standard.set(true, forKey: "install-id-portable")
+        InstallIDBackup.write(id)
+    }
+
     /// Запрос к серверу приложения: одинаковые для всех экранов заголовки — установка, язык ответа, токен приложения.
     static func request(_ base: URL, _ path: String, method: String = "GET", timeout: TimeInterval = 60,
                         contentType: String? = "application/json", accept: String? = nil) -> URLRequest {

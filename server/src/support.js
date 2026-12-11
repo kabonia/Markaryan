@@ -288,3 +288,17 @@ export function startPolling() {
   loop();
   return () => { stopped = true; };
 }
+
+/** Удаление аккаунта: обращения установки и их фото. Возвращает число удалённых обращений. */
+export function forget(installId) {
+  const s = load();
+  let n = 0;
+  for (const [id, t] of Object.entries(s.tickets)) {
+    if (t.installId !== installId) continue;
+    for (const m of t.messages) if (m.photoFile) fs.rmSync(path.join(photoDir(), m.photoFile), { force: true });
+    delete s.tickets[id]; n += 1;
+    for (const [msg, tid] of Object.entries(s.byMessage)) if (tid === id) delete s.byMessage[msg];
+  }
+  if (n) save();
+  return n;
+}

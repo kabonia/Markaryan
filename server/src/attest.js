@@ -241,3 +241,12 @@ export function allow(installId, token) {
   if ((s[day].ok + s[day].missing) % 50 === 1) persist();
   return ok || mode() === 'soft';
 }
+
+/** Удаление аккаунта: ключи App Attest установки (сессии без ключа больше не продлеваются). */
+export function forget(installId) {
+  const s = load();
+  let n = 0;
+  for (const [keyId, k] of Object.entries(s.keys)) if (k.installId === installId) { delete s.keys[keyId]; n += 1; }
+  if (n) persist();
+  return n;
+}

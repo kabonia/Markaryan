@@ -429,3 +429,13 @@ export async function searchResumes({ text, city, page = 0 }) {
     };
   });
 }
+
+/** Удаление аккаунта: заявки установки. */
+export function forget(installId) {
+  let n = 0;
+  for (const [id, o] of Object.entries(db.orders || {})) if (o?.installId === installId) { delete db.orders[id]; n += 1; }
+  if (db.perInstall?.[installId] !== undefined) delete db.perInstall[installId];
+  if (db.unread?.[installId] !== undefined) delete db.unread[installId];
+  if (n) save();
+  return n;
+}

@@ -139,3 +139,14 @@ export function enforceCap() {
 
 /** Для тестов. */
 export function reset() { recent.clear(); }
+
+/** Удаление аккаунта: ссылки на 3D‑модели, созданные установкой (старые ссылки без владельца истекут сами). */
+export function forget(installId) {
+  if (!fs.existsSync(dir())) return 0;
+  const owner = ownerOf(installId);
+  let n = 0;
+  for (const id of fs.readdirSync(dir())) {
+    if (meta(id)?.owner === owner) { fs.rmSync(path.join(dir(), id), { recursive: true, force: true }); n += 1; }
+  }
+  return n;
+}

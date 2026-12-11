@@ -407,3 +407,17 @@ ${listed}
 ${shown.slice(-10).reverse().map((x) => `<div class="card row"><div class="name">${esc(x.city || 'Объект')} · ${esc(x.at.slice(0, 10))}</div><div>${x.ok} из ${x.checks} в норме</div></div>`).join('')}
 <p class="muted">Подготовлено в приложении СметаПро.</p></main></body></html>`;
 }
+
+/** Удаление аккаунта: тендеры установки (с предложениями к ним). Приёмки в рейтинге подрядчиков обезличены и остаются. */
+export function forget(installId) {
+  if (!fs.existsSync(dir())) return 0;
+  let n = 0;
+  for (const f of fs.readdirSync(dir())) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const t = JSON.parse(fs.readFileSync(path.join(dir(), f), 'utf8'));
+      if (t.owner === installId) { fs.rmSync(path.join(dir(), f), { force: true }); n += 1; }
+    } catch { /* битый файл пропускаем */ }
+  }
+  return n;
+}

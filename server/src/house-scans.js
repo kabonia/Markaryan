@@ -240,3 +240,15 @@ export function remove(id, installId) {
   console.log(`[house] скан ${id} удалён владельцем`);
   return { id, deleted: true, refunded: Boolean(meta.refunded) };
 }
+
+/** Удаление аккаунта: сканы дома установки (кроме того, что сейчас обрабатывается — его удалит уборка). */
+export function forget(installId) {
+  let n = 0;
+  for (const meta of listMeta()) {
+    if (meta.installId !== installId) continue;
+    worker.dequeue?.(meta.id);
+    if (worker.position(meta.id) === 0 && meta.status === 'processing') { meta.installId = 'deleted'; save(meta); continue; }
+    fs.rmSync(dir(meta.id), { recursive: true, force: true }); n += 1;
+  }
+  return n;
+}

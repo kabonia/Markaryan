@@ -1465,3 +1465,19 @@ setInterval(() => {
   for (const [id, kept] of inputs) if (Date.now() - kept.at > 2 * 3_600_000) inputs.delete(id);
   for (const [id, job] of jobs) if (!busy(job.status) && Date.now() - Date.parse(job.updatedAt || job.createdAt) > 3_600_000) jobs.delete(id);
 }, 3_600_000).unref();
+
+/** Удаление аккаунта: сметы установки и их документы (идущая сейчас — помечается и удаляется после расчёта). */
+export function forget(installId) {
+  let n = 0;
+  let names = [];
+  try { names = fs.readdirSync(jobDir()).filter((f) => f.endsWith('.json')); } catch { return 0; }
+  for (const name of names) {
+    const id = name.slice(0, -5);
+    let job = jobs.get(id);
+    if (!job) { try { job = JSON.parse(fs.readFileSync(jobFile(id), 'utf8')); } catch { continue; } }
+    if (job.installId !== installId) continue;
+    if (busy(job.status)) { job.installId = 'deleted'; job.title = ''; continue; }
+    jobs.delete(id); dropInput(id); fs.rmSync(jobFile(id), { force: true }); n += 1;
+  }
+  return n;
+}
