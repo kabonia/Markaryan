@@ -44,6 +44,8 @@ struct FurnitureEditorView: View {
     @ObservedObject private var materials = UserMaterialStore.shared
     @State private var addingMaterial = false
     @State private var mode: StudioMode = .model
+    /// 3D нарисовало первый кадр (заставка «Строим 3D…» ушла): подсказка о жестах — только после него, а не поверх заставки.
+    @State private var sceneDrawn = false
     @State private var expanded = false
     @State private var rotationBase: Double?
     @State private var notice: String?
@@ -240,7 +242,7 @@ struct FurnitureEditorView: View {
                 .overlay(alignment: .top) { canvasTopBar }
                 .overlay(alignment: .top) { if mode == .model && measuring { measureLabel.padding(.top, expanded ? 160 : 60) } }
                 .overlay(alignment: .top) { if expanded { modeChips } }
-                .overlay { if mode == .model && !recognizing { coach } }
+                .overlay { if mode == .model && sceneDrawn && !recognizing { coach } }
                 .overlay(alignment: .bottom) {
                     VStack(spacing: 8) {
                         if let notice { noticeView(notice).padding(.bottom, noticeInset) }
@@ -329,8 +331,13 @@ struct FurnitureEditorView: View {
                                  Haptics.tap()
                                  if measurePoints.count >= 2 { measurePoints = [point] } else { measurePoints.append(point) }
                              },
-                             onFirstFrame: ready)
+                             onFirstFrame: {
+                                 ready()
+                                 if !sceneDrawn { sceneDrawn = true }
+                             })
             }
+            // Вне 3D сцены нет: при возврате новый вид снова строится — подсказка ждёт его первый кадр.
+            .onDisappear { sceneDrawn = false }
         case .plan:
             GeometryReader { geo in
                 let viewport = PlanViewport(plan: plan, width: Double(geo.size.width), height: Double(geo.size.height), margin: FloorPlanCanvas.margin(compact: false))
