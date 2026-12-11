@@ -5667,7 +5667,7 @@
       }
     },
     "«Деньги»: впишите свой бюджет — увидите, укладывается ли смета и где перерасход.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6148,7 +6148,7 @@
       }
     },
     "«Цены в вашем городе» — эконом, средний и премиум, ссылки на магазины.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6171,7 +6171,7 @@
       }
     },
     "«Этапы» показывают, что сделано: обмер, материалы, смета, дизайн, закупка, приёмка, работы.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8113,7 +8113,7 @@
       }
     },
     "Баланс кредитов и пополнение — справа вверху.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9984,7 +9984,8 @@
             "value": "不再显示"
           }
         }
-      }
+      },
+      "extractionState": "stale"
     },
     "Бортовой длинномер или шаланда (КАМАЗ, борт 12–14 м, до 20 т). Low — минимальный тариф на перевозку длинномерных грузов в Сочи. Typical и hi": {
       "extractionState": "manual",
@@ -14205,7 +14206,7 @@
       }
     },
     "Внизу — вкладки: Смета, Дизайн, Проект, Профиль.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15504,7 +15505,7 @@
       }
     },
     "Встаньте в центре, нажмите «Начать» и медленно поверните телефон по кругу.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -63378,7 +63379,7 @@
       }
     },
     "Помощник — кнопка со звёздочкой — подскажет на любом шаге.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -72886,7 +72887,7 @@
       }
     },
     "Самое нужное в одном месте: дизайн по фото, AR‑рулетка, счёт по фото и быстрые калькуляторы.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -129513,7 +129514,7 @@
       }
     },
     "Карусель сверху — живые примеры: нажмите, чтобы попробовать.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -129536,7 +129537,7 @@
       }
     },
     "«Начать свой проект» — три пути: комната, дом или смета по документам.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -129559,7 +129560,7 @@
       }
     },
     "«Продолжить» — ваши комнаты, дома и сметы: всё, что уже начато.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -129904,7 +129905,7 @@
       }
     },
     "Сверху — вид: «Внутри», «Снаружи» или «План».": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -129927,7 +129928,7 @@
       }
     },
     "Слева — инструменты: выбор, мебель, стены, окна, отделка, свет, замер.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -129950,7 +129951,7 @@
       }
     },
     "Коснитесь предмета — внизу появятся его размеры, цвет и материал.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -129973,7 +129974,7 @@
       }
     },
     "«Рендер» — фотореалистичная картинка этого вида; «Прогулка» — пройтись с джойстиком.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -201020,7 +201021,7 @@
       }
     },
     "Город для цен и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -203872,7 +203873,7 @@
       }
     },
     "Ответ оператора появится здесь — на вкладке «Профиль» загорится значок.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -204516,7 +204517,7 @@
       }
     },
     "Без голоса ответ только появляется в панели. «Слушать дальше» — после ответа микрофон включается сам; 7 секунд тишины или «спасибо, всё» — разговор закончен.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -204746,7 +204747,7 @@
       }
     },
     "Ваши фразы распознаёт iPhone и обрабатывает наш сервер с ИИ — только чтобы понять просьбу. Голос помощника — синтез речи. Память о вас хранится только на этом телефоне.": {
-      "extractionState": "manual",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -214332,6 +214333,1202 @@
           "stringUnit": {
             "state": "translated",
             "value": "项目：%lld。约 %lld 点数，最多 %lld——按实际结算，多扣部分将退回。"
+          }
+        }
+      }
+    },
+    "Напишите, что сделать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type what to do"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe qué hacer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入要做的事"
+          }
+        }
+      }
+    },
+    "Нужны кредиты — простые команды работают": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Out of credits — simple commands still work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin créditos: las órdenes sencillas siguen funcionando"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分不足——简单指令仍可使用"
+          }
+        }
+      }
+    },
+    "Напишите — я отвечу голосом и здесь": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type it — I'll answer out loud and here"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escríbelo: te responderé en voz alta y aquí"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打字告诉我——我会语音回答，也会显示在这里"
+          }
+        }
+      }
+    },
+    "Например: «сколько я уже потратил на отделку»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example: “how much have I spent on finishing?”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por ejemplo: «¿cuánto llevo gastado en acabados?»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：“我在装修上已经花了多少？”"
+          }
+        }
+      }
+    },
+    "Кредиты на балансе закончились, а без них я понимаю только простые команды — например, «открой смету». Пополнить баланс можно кнопкой ниже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're out of credits, so for now I only understand simple commands, like “open the estimate.” You can top up with the button below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te quedaste sin créditos, así que por ahora solo entiendo órdenes sencillas, como «abre el presupuesto». Puedes recargar con el botón de abajo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分已用完，现在我只能听懂简单指令，比如“打开预算”。可以用下面的按钮充值。"
+          }
+        }
+      }
+    },
+    "Простые команды — например, «открой смету» — понимаю и так.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I can still handle simple commands, like “open the estimate.”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las órdenes sencillas, como «abre el presupuesto», las entiendo igual."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简单指令（比如“打开预算”）我仍然能听懂。"
+          }
+        }
+      }
+    },
+    "Микрофон то появляется, то пропадает. Проверьте наушники и коснитесь шара ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone keeps cutting out. Check your headphones and tap the orb again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El micrófono se corta una y otra vez. Revisa los auriculares y toca la esfera de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风时断时续。请检查耳机，然后再点一下球体。"
+          }
+        }
+      }
+    },
+    "Нет интернета — без него я плохо слышу. Проверьте связь или напишите мне: кнопка с клавиатурой вверху.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet — I can't hear well without it. Check your connection or type to me with the keyboard button at the top."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay internet y sin él te oigo mal. Revisa la conexión o escríbeme con el botón del teclado de arriba."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有网络，我听不太清。请检查网络，或点上方的键盘按钮给我打字。"
+          }
+        }
+      }
+    },
+    "Не получается распознать речь — сервис распознавания не отвечает. Попробуйте через минуту или напишите мне: кнопка с клавиатурой вверху.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I can't recognize speech right now — the speech service isn't responding. Try again in a minute or type to me with the keyboard button at the top."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No puedo reconocer la voz: el servicio de reconocimiento no responde. Inténtalo en un minuto o escríbeme con el botón del teclado de arriba."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在无法识别语音——语音识别服务没有响应。请过一分钟再试，或点上方的键盘按钮给我打字。"
+          }
+        }
+      }
+    },
+    "Любая просьба своими словами: посчитать материалы и работу, ответить по бюджету и задачам, записать трату или задачу, открыть нужный экран.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask anything in your own words: calculate materials and labor, answer questions about your budget and tasks, log an expense or a task, or open the right screen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pide cualquier cosa con tus palabras: calcular materiales y mano de obra, responder sobre el presupuesto y las tareas, anotar un gasto o una tarea, o abrir la pantalla que necesitas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用自己的话提出任何请求：计算材料和人工、回答预算和任务的问题、记录支出或任务、打开需要的页面。"
+          }
+        }
+      }
+    },
+    "Просьба": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solicitud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求"
+          }
+        }
+      }
+    },
+    "Слушаю. Что сделать?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I'm listening. What should I do?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te escucho. ¿Qué hago?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我在听。要做什么？"
+          }
+        }
+      }
+    },
+    "Что сделать?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should I do?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué hago?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要做什么？"
+          }
+        }
+      }
+    },
+    "Хорошо. Если что — я рядом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okay. I'm here if you need me."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vale. Si necesitas algo, aquí estoy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好的。有需要随时叫我。"
+          }
+        }
+      }
+    },
+    "Это удобнее показать в приложении — открываю.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is easier to show in the app — opening it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto se ve mejor en la app; la abro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个在应用里看更方便——正在打开。"
+          }
+        }
+      }
+    },
+    "Давайте продолжим в приложении — там я покажу всё на экране.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let's continue in the app — I'll show everything on screen there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sigamos en la app: allí te lo muestro todo en pantalla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我们到应用里继续吧——我会在屏幕上展示所有内容。"
+          }
+        }
+      }
+    },
+    "Кредиты на балансе закончились. Пополнить можно в приложении: Профиль → «Тарифы и баланс».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're out of credits. You can top up in the app: Profile → Plans & Balance."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te quedaste sin créditos. Puedes recargar en la app: Perfil → Planes y saldo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分已用完。可以在应用中充值：个人资料 → 套餐与余额。"
+          }
+        }
+      }
+    },
+    "Умный помощник сейчас недоступен. Попробуйте позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The smart assistant is unavailable right now. Please try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El asistente inteligente no está disponible ahora. Inténtalo más tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能助手暂时不可用。请稍后再试。"
+          }
+        }
+      }
+    },
+    "Не получилось связаться с сервером. Проверьте интернет и попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach the server. Check your internet connection and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接服务器。请检查网络后重试。"
+          }
+        }
+      }
+    },
+    "Спроси %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregunta a %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问问%@"
+          }
+        }
+      }
+    },
+    "Siri спросит, что сделать: «посчитай ламинат на 20 метров», «сколько я потратил на отделку»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri will ask what to do: “calculate laminate for 20 square meters,” “how much have I spent on finishing?”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri te preguntará qué hacer: «calcula el laminado para 20 metros», «¿cuánto llevo gastado en acabados?»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri 会问你要做什么：“算一下 20 平方米的强化地板”、“我在装修上花了多少？”"
+          }
+        }
+      }
+    },
+    "Без голоса ответ только появляется в панели. «Слушать дальше» — после ответа микрофон включается сам. Разговор идёт, пока панель открыта: «спасибо, всё», крестик или 3 минуты без обращений — и он закончен. Шумно — нажмите клавиатуру в панели и напишите.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without voice, the answer only appears in the panel. “Keep listening” turns the microphone back on after each answer. The conversation lasts while the panel is open: say “thanks, that's all,” tap the cross, or stay silent for 3 minutes to end it. Noisy around you? Tap the keyboard in the panel and type."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin voz, la respuesta solo aparece en el panel. «Seguir escuchando» vuelve a encender el micrófono después de cada respuesta. La conversación dura mientras el panel está abierto: di «gracias, eso es todo», toca la cruz o no hables durante 3 minutos para terminarla. ¿Hay ruido? Toca el teclado del panel y escribe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭语音时，回答只显示在面板中。“继续聆听”会在每次回答后自动重新打开麦克风。面板打开期间对话一直进行：说“谢谢，就这样”、点叉号，或 3 分钟不说话即结束。周围嘈杂？点面板里的键盘直接打字。"
+          }
+        }
+      }
+    },
+    "Речь распознаёт служба распознавания Apple (без интернета — сам iPhone), а текст фразы обрабатывает наш сервер с ИИ — только чтобы понять просьбу. Вместе с фразой уходит краткая сводка открытого объекта: бюджет, задачи, этапы и комнаты — без адреса, имён и телефонов. Голос помощника — синтез речи. Память о вас хранится только на этом телефоне.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech is recognized by Apple's speech recognition service (offline, by the iPhone itself), and our AI server processes the text only to understand your request. A short summary of the open project goes with each request: budget, tasks, stages and rooms — without the address, names or phone numbers. The assistant's voice is synthesized. What it remembers about you is stored only on this phone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voz la reconoce el servicio de reconocimiento de Apple (sin internet, el propio iPhone) y nuestro servidor de IA procesa el texto solo para entender lo que pides. Con cada petición se envía un breve resumen del proyecto abierto: presupuesto, tareas, etapas y habitaciones, sin dirección, nombres ni teléfonos. La voz del asistente es sintetizada. Lo que recuerda de ti se guarda solo en este teléfono."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音由 Apple 语音识别服务识别（无网络时由 iPhone 本机识别），我们的 AI 服务器处理文字只为理解你的请求。每次请求会附带当前项目的简短摘要：预算、任务、阶段和房间——不含地址、姓名和电话。助手的声音为语音合成。助手对你的记忆只保存在这部手机上。"
+          }
+        }
+      }
+    },
+    "Сверху — ваш проект: «Продолжить» откроет его с того же места. Пока проекта нет — пример «Дом в соснах».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the top is your project: “Resume” opens it where you left off. Until you have one, you’ll see the “Pine House” example."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arriba está tu proyecto: «Continuar» lo abre donde lo dejaste. Mientras no tengas uno, verás el ejemplo «Casa entre pinos»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顶部是你的项目：点“继续”从上次的位置打开。还没有项目时，显示示例“松林之家”。"
+          }
+        }
+      }
+    },
+    "«Новый проект» — скан лидаром, размеры комнаты, дизайн по фото, смета по документам и другое; «Все способы» — полный список.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“New project”: LiDAR scan, room dimensions, design from a photo, estimate from documents and more; “All ways” shows the full list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Nuevo proyecto»: escaneo LiDAR, medidas de la habitación, diseño a partir de una foto, presupuesto a partir de documentos y más; «Todas las formas» muestra la lista completa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“新项目”：激光雷达扫描、房间尺寸、按照片做设计、按项目文件编制预算等；“全部方式”查看完整列表。"
+          }
+        }
+      }
+    },
+    "Ниже — «Недавние», «Сегодня» с задачами и ответами, путь проекта из 4 шагов и инструменты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Further down: “Recent”, “Today” with tasks and replies, the 4-step project path and tools."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más abajo: «Recientes», «Hoy» con tareas y respuestas, la ruta del proyecto en 4 pasos y las herramientas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往下是“最近”、包含任务和回复的“今天”、4 步项目进程以及工具。"
+          }
+        }
+      }
+    },
+    "Внизу — Главная, Смета, Дизайн и Проект; шар посередине — голосовой помощник: нажмите и скажите, что сделать.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the bottom: Home, Estimate, Design and Project; the orb in the middle is the voice assistant — tap it and say what to do."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo: Inicio, Presupuesto, Diseño y Proyecto; la esfera del centro es el asistente de voz: tócala y di qué hacer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底部是首页、预算、设计和项目；中间的圆球是语音助手：点一下，说出要做的事。"
+          }
+        }
+      }
+    },
+    "Справа вверху — баланс кредитов и аватар профиля: настройки, поддержка и помощь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top right: your credit balance and the profile avatar — settings, support and help."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arriba a la derecha: el saldo de créditos y el avatar del perfil, con ajustes, soporte y ayuda."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右上角是积分余额和个人头像：设置、客服支持和帮助都在里面。"
+          }
+        }
+      }
+    },
+    "«Бюджет»: впишите свой лимит — увидите, укладывается ли смета и где перерасход.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Budget”: enter your limit to see whether the estimate fits and where you overspend."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Presupuesto»: indica tu límite para ver si el cálculo encaja y dónde hay sobrecoste."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“预算”：填写你的上限，查看估算是否在预算内、哪里超支。"
+          }
+        }
+      }
+    },
+    "«Путь объекта» показывает, что сделано: обмер, материалы, смета, дизайн, закупка, приёмка, работы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Project path” shows what’s done: measurement, materials, estimate, design, purchasing, inspection, works."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Ruta del proyecto» muestra lo hecho: medición, materiales, presupuesto, diseño, compras, inspección, obras."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“项目进程”显示已完成内容：测量、材料、估算、设计、采购、验收、施工。"
+          }
+        }
+      }
+    },
+    "Удержите строку → «Где купить» — магазины и ссылки на товар. «Заявка в магазин» — цены назовёт магазин.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press and hold a line → “Where to buy” for stores and product links. “Request to a store” — the store quotes the prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén pulsada una línea → «Dónde comprar»: tiendas y enlaces al producto. «Pedido a la tienda»: la tienda te dará los precios."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长按某一行 →“去哪里买”：商店和商品链接。“向商店询价”：价格由商店报出。"
+          }
+        }
+      }
+    },
+    "Нажмите «Начать скан» и медленно обойдите комнату по периметру — в 1–1,5 м от стен, телефон на уровне груди.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap “Start scan” and slowly walk around the room along the walls, 1–1.5 m away from them, holding the phone at chest height."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca «Iniciar escaneo» y recorre despacio la habitación junto a las paredes, a 1–1,5 m de ellas, con el teléfono a la altura del pecho."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点“开始扫描”，沿墙慢慢绕房间走一圈，与墙保持 1–1.5 米，手机举到胸口高度。"
+          }
+        }
+      }
+    },
+    "Справа — панель: «2D / 3D» переключает план и объём, «Рендер» — фотореалистичная картинка; ниже — этажи, смета и «Ещё»: прогулка, свет и ракурс.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the right is the panel: “2D / 3D” switches between the plan and 3D, “Render” makes a photorealistic image; below are floors, the estimate and “More” — walk, light and camera angle."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A la derecha está el panel: «2D / 3D» cambia entre el plano y 3D, «Render» crea una imagen fotorrealista; debajo, plantas, presupuesto y «Más»: paseo, luz y encuadre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右侧是工具栏：“2D / 3D”切换平面图和 3D，“渲染”生成照片级图片；下方是楼层、预算和“更多”：漫游、灯光和视角。"
+          }
+        }
+      }
+    },
+    "Внизу — вкладки: комнаты, стены и проёмы, мебель, отделка, поиск. Коснитесь предмета в списке — он встанет в центр комнаты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabs at the bottom: rooms, walls and openings, furniture, finishes, search. Tap an item in the list and it goes in the middle of the room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo, las pestañas: habitaciones, paredes y huecos, muebles, acabados, búsqueda. Toca un objeto de la lista y se colocará en el centro de la habitación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底部标签：房间、墙体和洞口、家具、装修、搜索。点按列表中的物品，它会放到房间中央。"
+          }
+        }
+      }
+    },
+    "Нажмите на предмет в комнате — над ним появится меню: повернуть, заменить ткань, удалить. Цена сразу попадёт в смету.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap an item in the room — a menu appears above it: rotate, change fabric, delete. The price goes straight into the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca un objeto en la habitación: encima aparecerá un menú para girar, cambiar la tela o eliminar. El precio pasa al presupuesto al instante."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按房间里的物品，上方会出现菜单：旋转、更换面料、删除。价格会立即计入预算。"
+          }
+        }
+      }
+    },
+    "В 3D разведите пальцы — камера опустится к глазам. Всё сохраняется само.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 3D, spread two fingers to bring the camera down to eye level. Everything saves automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En 3D, separa dos dedos para bajar la cámara a la altura de los ojos. Todo se guarda solo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 3D 中双指张开，镜头会降到视线高度。一切自动保存。"
+          }
+        }
+      }
+    },
+    "Ответ оператора появится здесь, а на аватаре профиля справа вверху загорится значок.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The operator’s reply will appear here, and a badge lights up on the profile avatar at the top right."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La respuesta del operador aparecerá aquí y se encenderá una insignia en el avatar del perfil, arriba a la derecha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人工客服的回复会显示在这里，右上角的个人头像上会出现标记。"
+          }
+        }
+      }
+    },
+    "Голосовой помощник — шар внизу посередине — подскажет на любом шаге: просто спросите.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voice assistant — the orb at the bottom center — can help at any step: just ask."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El asistente de voz, la esfera abajo en el centro, te ayuda en cualquier paso: solo pregunta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音助手（底部中间的圆球）随时为你提示：直接问就行。"
+          }
+        }
+      }
+    },
+    "Смотреть снова": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver de nuevo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再看一遍"
+          }
+        }
+      }
+    },
+    "Ещё раз — кнопка «?» или «Профиль → Как пользоваться»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To see it again: the “?” button or Profile → How to use"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para verla otra vez: el botón «?» o Perfil → Cómo funciona"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次查看：点“?”按钮，或前往“我的 → 使用方法”"
+          }
+        }
+      }
+    },
+    "Показать подсказки заново": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show tips again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a mostrar los consejos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新显示提示"
+          }
+        }
+      }
+    },
+    "Подсказки снова появятся": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tips will show again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los consejos volverán a aparecer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示将重新显示"
+          }
+        }
+      }
+    },
+    "Памятки к функциям, подсказки студий, скана и голосового помощника покажутся, как в первый раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feature guides and the tips for the studios, scanning and the voice assistant will appear as they did the first time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las guías de las funciones y los consejos de los estudios, el escaneo y el asistente de voz aparecerán como la primera vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "功能说明以及工作室、扫描和语音助手的提示会像第一次那样重新出现。"
+          }
+        }
+      }
+    },
+    "Ваш проект и всё, чтобы начать новый: скан лидаром, размеры комнаты, дизайн по фото, смета по документам. Ниже — недавнее и инструменты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your project and everything to start a new one: LiDAR scan, room dimensions, design from a photo, estimate from documents. Further down: recent items and tools."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu proyecto y todo para empezar uno nuevo: escaneo LiDAR, medidas de la habitación, diseño a partir de una foto, presupuesto a partir de documentos. Más abajo, lo reciente y las herramientas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的项目，以及开始新项目所需的一切：激光雷达扫描、房间尺寸、按照片做设计、按项目文件编制预算。往下是最近内容和工具。"
+          }
+        }
+      }
+    },
+    "Аватар справа вверху: город для цен, баланс и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The avatar at the top right: your city for prices, balance and settings. “Support” is here too: the assistant answers right away and calls an operator if you need a person."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El avatar arriba a la derecha: ciudad para los precios, saldo y ajustes. Aquí también está «Soporte»: el asistente responde al instante y, si necesitas a una persona, llama a un operador."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右上角的头像：用于价格的城市、余额和设置。“客服支持”也在这里：助手会立即回答，需要真人时会呼叫客服。"
+          }
+        }
+      }
+    },
+    "Ролик по дому с новым дизайном — для семьи, Reels и объявления": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A video tour of your home with the new design — for family, Reels and listings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un vídeo de tu casa con el nuevo diseño, para la familia, Reels y anuncios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带新设计的房屋漫游视频——给家人看、发 Reels 或用于房源广告"
+          }
+        }
+      }
+    },
+    "Не хватает размеров: нужно знать %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough dimensions: I need %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan medidas: necesito saber %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尺寸不够：还需要知道%@"
+          }
+        }
+      }
+    },
+    "по названным размерам (%@),": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for the dimensions you gave (%@),"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con las medidas indicadas (%@),"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按你说的尺寸（%@），"
+          }
+        }
+      }
+    },
+    "Материалы по вашей цене — %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials at your price: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materiales a tu precio: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按你的价格，材料费 %@。"
+          }
+        }
+      }
+    },
+    "Цены материалов в расчёте нет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The calculation has no material prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cálculo no incluye precios de materiales."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此计算不含材料价格。"
+          }
+        }
+      }
+    },
+    "Работа по прайсу — %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labor at the price list: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mano de obra según tarifa: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按价目表，人工费 %@。"
+          }
+        }
+      }
+    },
+    "Всего — %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合计 %@。"
           }
         }
       }

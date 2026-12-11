@@ -57,11 +57,21 @@ struct AssistantRequest: Encodable, Sendable {
     var persona: AssistantPersona
     /// "ru", "en", "es", "zh".
     var language: String
-    /// Ключ повтора: тот же ключ — сервер не считает запрос дважды.
+    /// Ключ запроса для журнала оплаты (второй круг — тот же ключ с «:2»).
     var requestKey: String?
+    /// Что приложение умеет (`AssistantSpeech.capabilities`): посторонняя речь, второй круг, сводка проектов.
+    /// Пусто — прежний договор (сервер ведёт себя как раньше).
+    var capabilities: [String]
+    /// Сводка проектов человека (AssistantKnowledge): объект, бюджет, задачи, этапы, планы — до 3000 знаков.
+    var app: String
+    /// Второй круг: что вышло с действиями прошлого ответа.
+    var results: [AssistantResult]
+    /// Второй круг: что помощник уже сказал вслух.
+    var spoken: String
 
     init(text: String, history: [AssistantTurn] = [], memory: [String] = [], screen: AssistantScreenInfo, tools: [AssistantTool] = [],
-         persona: AssistantPersona = AssistantPersona(), language: String = AssistantRequest.deviceLanguage, requestKey: String? = nil) {
+         persona: AssistantPersona = AssistantPersona(), language: String = AssistantRequest.deviceLanguage, requestKey: String? = nil,
+         capabilities: [String] = [], app: String = "", results: [AssistantResult] = [], spoken: String = "") {
         self.text = text
         self.history = history
         self.memory = memory
@@ -70,12 +80,18 @@ struct AssistantRequest: Encodable, Sendable {
         self.persona = persona
         self.language = language
         self.requestKey = requestKey
+        self.capabilities = capabilities
+        self.app = app
+        self.results = results
+        self.spoken = spoken
     }
 
     /// Язык интерфейса приложения в виде, который понимает сервер.
     static var deviceLanguage: String { AssistantLimits.language(AppLanguage.code) }
 
-    private enum CodingKeys: String, CodingKey { case text, history, memory, screen, tools, persona, language, requestKey }
+    private enum CodingKeys: String, CodingKey {
+        case text, history, memory, screen, tools, persona, language, requestKey, capabilities, app, results, spoken
+    }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -89,6 +105,14 @@ struct AssistantRequest: Encodable, Sendable {
         try c.encode(persona, forKey: .persona)
         try c.encode(AssistantLimits.language(language), forKey: .language)
         if let requestKey, !requestKey.isEmpty { try c.encode(AssistantLimits.clip(requestKey, 80), forKey: .requestKey) }
+        let known = capabilities.filter { AssistantSpeech.capabilities.contains($0) }
+        guard !known.isEmpty else { return }
+        try c.encode(known, forKey: .capabilities)
+        if known.contains("app"), !app.isEmpty { try c.encode(AssistantLimits.clip(app, AssistantLimits.app), forKey: .app) }
+        if known.contains("results"), !results.isEmpty {
+            try c.encode(AssistantLimits.results(results), forKey: .results)
+            try c.encode(AssistantLimits.clip(spoken, AssistantLimits.say), forKey: .spoken)
+        }
     }
 }
 
@@ -132,6 +156,8 @@ enum AssistantClient {
         }
         guard let decoded = try? JSONDecoder().decode(AssistantReply.self, from: data) else { throw AssistantClientError.badReply }
         let reply = decoded.limited(to: AssistantLimits.tools(request.tools))
+        // Фраза была не к помощнику (только если приложение само попросило так отвечать) — пустой ответ и есть ответ.
+        if !reply.addressed, reply.actions.isEmpty, request.capabilities.contains("ignore") { return reply }
         guard !reply.say.isEmpty || !reply.actions.isEmpty || !reply.remember.isEmpty || !reply.forget.isEmpty else {
             throw AssistantClientError.badReply
         }

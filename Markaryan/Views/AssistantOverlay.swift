@@ -10,7 +10,8 @@ import Combine
 //   или шар студии, экран камеры попросил спрятать его (`AssistantBus.hideFloatingOrb`), открыта клавиатура,
 //   идёт онбординг или экскурсия, на экране системный диалог. Шар можно перетащить — место запоминается.
 // • Панель разговора — компактная карточка внизу (~35 % высоты, не лист): большой шар, живая подпись того, что говорит
-//   человек, слова помощника по мере речи, кнопки «Отменить» и «Показать в 3D». Без поля ввода — только голос.
+//   человек, слова помощника по мере речи, кнопки «Отменить» и «Показать в 3D». Шумно или рядом люди — кнопка с
+//   клавиатурой в шапке: вместо шара строка ввода над клавиатурой, помощник отвечает голосом и текстом.
 
 /// Окно помощника: пропускает касания мимо шара и панели.
 final class AssistantPassthroughWindow: UIWindow {
@@ -44,6 +45,16 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
     }
 
     override var prefersHomeIndicatorAutoHidden: Bool { appTop?.prefersHomeIndicatorAutoHidden ?? false }
+
+    /// Пока человек пишет помощнику, ключевое окно — это окно; код приложения, который показывает экран «поверх
+    /// ключевого окна», попадёт сюда — показываем у приложения (в окне помощника касания уходят мимо).
+    override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+        if let appTop, appTop !== self {
+            appTop.present(controller, animated: animated, completion: completion)
+        } else {
+            super.present(controller, animated: animated, completion: completion)
+        }
+    }
 }
 
 @MainActor final class AssistantOverlay: ObservableObject {
@@ -92,6 +103,26 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
 
     fileprivate func setHitRects(_ rects: [CGRect]) {
         window?.hitRects = rects
+    }
+
+    /// Строка ввода в панели: клавиатура работает в ключевом окне.
+    fileprivate func beginTyping() {
+        guard let window, !window.isKeyWindow else { return }
+        window.makeKey()
+    }
+
+    /// Ввод закончен: ключевым снова становится окно приложения (его листы и выбор контактов открываются у него).
+    fileprivate func endTyping() {
+        guard let window, window.isKeyWindow else { return }
+        appWindow()?.makeKey()
+    }
+
+    /// Насколько клавиатура закрывает окно снизу (0 — нет клавиатуры или она плавающая на iPad).
+    fileprivate func keyboardOverlap(_ frame: CGRect) -> CGFloat {
+        guard let window, frame.height > 0 else { return 0 }
+        let local = window.convert(frame, from: window.screen.coordinateSpace)
+        guard local.maxY >= window.bounds.maxY - 1, local.width >= window.bounds.width * 0.5 else { return 0 }
+        return max(0, window.bounds.maxY - local.minY)
     }
 
     /// Верхний экран приложения (не окна помощника).
@@ -148,6 +179,30 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         let name = String(describing: type(of: controller))
         return name.contains("PHPicker") || name.contains("SFSafari") || name.contains("CNContactPicker") || name.contains("MFMail")
             || name.contains("MFMessage")
+    }
+}
+
+// MARK: - Клавиатура над окном помощника: панель с полем ввода поднимается над ней
+
+@MainActor final class AssistantKeyboard: ObservableObject {
+    static let shared = AssistantKeyboard()
+    @Published private(set) var height: CGFloat = 0
+    private var observers: [NSObjectProtocol] = []
+
+    private init() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+            let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
+            MainActor.assumeIsolated { self?.update(AssistantOverlay.shared.keyboardOverlap(frame)) }
+        })
+        observers.append(center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.update(0) }
+        })
+    }
+
+    private func update(_ value: CGFloat) {
+        let rounded = value.rounded()
+        if rounded != height { height = rounded }
     }
 }
 
@@ -229,6 +284,8 @@ struct AssistantOverlayRoot: View {
     @State private var panelOpen = false
     @State private var hideOrb = false
     @State private var touring = false
+    @State private var typing = false
+    @State private var keyboard: CGFloat = 0
 
     private var onboarded: Bool { onboardingCompleted && onboardingVersion >= LaunchGateView.onboardingCurrent }
 
@@ -250,8 +307,12 @@ struct AssistantOverlayRoot: View {
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
                 if showsPanel {
-                    AssistantPanel(height: panelHeight(geo.size.height), bottomInset: overlay.safeInsets.bottom)
+                    // Пишет — панель ниже и стоит над клавиатурой; шапка не уходит под вырез экрана.
+                    let lifted = typing && keyboard > 0
+                    let room = geo.size.height - (lifted ? keyboard : overlay.safeInsets.bottom) - overlay.safeInsets.top - 12
+                    AssistantPanel(height: min(panelHeight(geo.size.height), max(150, room)), bottomInset: lifted ? 0 : overlay.safeInsets.bottom)
                         .assistantHitArea()
+                        .padding(.bottom, lifted ? keyboard : 0)
                         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -260,17 +321,23 @@ struct AssistantOverlayRoot: View {
         .ignoresSafeArea()
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.86), value: showsPanel)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showsOrb)
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: keyboard)
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: typing)
         .onPreferenceChange(HitRectsKey.self) { rects in
             MainActor.assumeIsolated { AssistantOverlay.shared.setHitRects(rects) }
         }
+        // Панель открыта, но её спрятали (камера, системное окно) — помощник не слушает невидимо.
+        .onChange(of: panelOpen && !showsPanel) { _, hidden in VoiceAssistantModel.shared.panelHidden(hidden) }
+        .onReceive(VoiceAssistantModel.shared.$typing.removeDuplicates()) { typing = $0 }
+        .onReceive(AssistantKeyboard.shared.$height.removeDuplicates()) { keyboard = $0 }
         .onReceive(AssistantBus.shared.$assistantOpen.removeDuplicates()) { panelOpen = $0 }
         .onReceive(AssistantBus.shared.$hideFloatingOrb.removeDuplicates()) { hideOrb = $0 }
         .onReceive(HelperCenter.shared.$tourStep.map { $0 != nil }.removeDuplicates()) { touring = $0 }
     }
 
-    /// ~35 % высоты экрана, не меньше 270 и не больше 400 pt (плюс полоска «домой»).
+    /// ~35 % высоты экрана, не меньше 270 и не больше 400 pt (плюс полоска «домой»); с полем ввода — ниже.
     private func panelHeight(_ screen: CGFloat) -> CGFloat {
-        min(max(screen * 0.35, 270), 400)
+        typing ? min(max(screen * 0.27, 220), 300) : min(max(screen * 0.35, 270), 400)
     }
 }
 
@@ -348,10 +415,17 @@ struct AssistantPanel: View {
     var body: some View {
         VStack(spacing: 10) {
             header
-            PanelOrb()
+            if !model.typing {
+                PanelOrb()
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            }
             PanelCaptions()
                 .frame(maxHeight: .infinity, alignment: .top)
             chips
+            if model.typing {
+                PanelComposer()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 14)
@@ -361,6 +435,7 @@ struct AssistantPanel: View {
         .frame(height: height + bottomInset)
         .background(background)
         .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: model.phase)
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: model.typing)
         .accessibilityElement(children: .contain)
     }
 
@@ -391,6 +466,12 @@ struct AssistantPanel: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
+            // Голос ⇄ текст: шумно или рядом люди — написать; снова голосом — микрофон.
+            if model.typing {
+                CircleGlassButton("mic.fill", label: "Сказать голосом", size: 36) { model.stopTyping() }
+            } else {
+                CircleGlassButton("keyboard", label: "Написать", size: 36) { model.startTyping() }
+            }
             CircleGlassButton("xmark", label: "Закрыть", size: 36) { model.endConversation() }
         }
     }
@@ -420,6 +501,8 @@ struct AssistantPanel: View {
         case .speaking: return (model.working ? "Делаю…" : "Говорю…").tr
         case .idle:
             if model.offline { return "Без связи — понимаю простые команды".tr }
+            if model.needsTopUp { return "Нужны кредиты — простые команды работают".tr }
+            if model.typing { return "Напишите, что сделать".tr }
             return "Коснитесь шара, чтобы сказать".tr
         }
     }
@@ -429,7 +512,7 @@ struct AssistantPanel: View {
     @ViewBuilder private var chips: some View {
         let showsUndo = model.canUndo
         let shows3D = model.usedStudio && AssistantBus.shared.studioMode != .inside
-        if model.working || showsUndo || shows3D || model.needsSettings {
+        if model.working || showsUndo || shows3D || model.needsSettings || model.needsTopUp {
             HStack(spacing: 10) {
                 if model.working {
                     HStack(spacing: 8) {
@@ -442,6 +525,9 @@ struct AssistantPanel: View {
                 }
                 if model.needsSettings {
                     chip("Открыть настройки", icon: "gearshape", filled: true) { model.openSettings() }
+                }
+                if model.needsTopUp, !model.working {
+                    chip("Пополнить баланс", icon: "plus.circle.fill", filled: true) { model.openBilling() }
                 }
                 if showsUndo, !model.working {
                     chip("Отменить", icon: "arrow.uturn.backward", filled: false) { model.undoLast() }
@@ -531,6 +617,16 @@ private struct PanelCaptions: View {
         VStack(spacing: 8) {
             if model.phase == .listening {
                 listening
+            } else if model.typing, model.transcript.isEmpty, model.problem == nil, voice.caption.isEmpty {
+                VStack(spacing: 4) {
+                    Text("Напишите — я отвечу голосом и здесь")
+                        .font(.system(size: 19, weight: .heavy))
+                        .tracking(-0.3)
+                        .foregroundStyle(Theme.ink)
+                    Text("Например: «сколько я уже потратил на отделку»")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Theme.muted)
+                }
             } else {
                 if !model.transcript.isEmpty {
                     Text(verbatim: "«\(model.transcript)»")
@@ -589,5 +685,57 @@ private struct PanelCaptions: View {
             .font(.system(size: 19, weight: .bold))
             .lineLimit(5)
             .accessibilityLabel(Text(verbatim: text))
+    }
+}
+
+/// Строка ввода: написать помощнику, когда говорить неудобно. Отправка — кнопка или «Отправить» на клавиатуре;
+/// клавиатура остаётся — можно продолжать разговор текстом.
+private struct PanelComposer: View {
+    @ObservedObject private var model = VoiceAssistantModel.shared
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            TextField("Напишите, что сделать", text: $text)
+                .font(.body)
+                .focused($focused)
+                .submitLabel(.send)
+                .onSubmit(send)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 46)
+                .background(Theme.panelRaised, in: Capsule())
+                .overlay(Capsule().strokeBorder(focused ? OrbPalette.violet.opacity(0.45) : Theme.hairline, lineWidth: 1))
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.body.weight(.heavy))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 46, height: 46)
+                    .background(Circle().fill(LinearGradient(colors: [OrbPalette.indigo, OrbPalette.violet], startPoint: .topLeading, endPoint: .bottomTrailing)))
+                    .opacity(blank ? 0.4 : 1)
+            }
+            .buttonStyle(.pressScale)
+            .disabled(blank)
+            .accessibilityLabel(Text("Отправить"))
+        }
+        .onAppear {
+            AssistantOverlay.shared.beginTyping()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(120))
+                focused = true
+            }
+        }
+        .onDisappear { AssistantOverlay.shared.endTyping() }
+    }
+
+    private func send() {
+        guard !blank else { return }
+        Haptics.tap()
+        let said = text
+        text = ""
+        model.send(typed: said)
+        focused = true
     }
 }

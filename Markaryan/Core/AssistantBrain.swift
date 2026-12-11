@@ -37,15 +37,12 @@ enum AssistantValue: Codable, Hashable, Sendable {
         }
     }
 
-    /// Число: из числа или из строки («2,5», «2.5 м»).
+    /// Число: из числа или из строки («2,5», «2.5 м», «20,000», «1 500 000»).
     var number: Double? {
         switch self {
         case .number(let n): return n.isFinite ? n : nil
         case .bool: return nil
-        case .string(let s):
-            let cleaned = s.replacingOccurrences(of: ",", with: ".")
-                .filter { $0.isNumber || $0 == "." || $0 == "-" }
-            return Double(cleaned)
+        case .string(let s): return AssistantNumber.parse(s)
         }
     }
 
@@ -128,16 +125,28 @@ struct AssistantReply: Codable, Hashable, Sendable {
     var expectReply: Bool
     /// Интонация: neutral, good, sorry, excited.
     var emotion: String
+    /// false — фраза была не к помощнику (люди говорят между собой, телевизор): он молчит и слушает дальше.
+    var addressed: Bool
+    /// Что из `AssistantSpeech.capabilities` сервер понял (пусто — старый сервер: второго круга не будет).
+    var capabilities: [String]
 
     init(say: String, actions: [AssistantAction] = [], remember: [String] = [], forget: [String] = [],
-         expectReply: Bool = false, emotion: String = "neutral") {
+         expectReply: Bool = false, emotion: String = "neutral", addressed: Bool = true, capabilities: [String] = []) {
         self.say = say
         self.actions = actions
         self.remember = remember
         self.forget = forget
         self.expectReply = expectReply
         self.emotion = emotion
+        self.addressed = addressed
+        self.capabilities = capabilities
     }
+
+    /// Сервер умеет второй круг: итоги действий он примет как итоги, а не как новую просьбу.
+    var reportsResults: Bool { capabilities.contains("results") }
+
+    /// Ответ стоит выполнять: фраза к помощнику и в ответе есть что сказать или сделать.
+    var isMeaningful: Bool { addressed && (!say.isEmpty || !actions.isEmpty || !remember.isEmpty || !forget.isEmpty) }
 
     static let emotions: Set<String> = ["neutral", "good", "sorry", "excited"]
 
@@ -160,7 +169,50 @@ struct AssistantReply: Codable, Hashable, Sendable {
         expectReply = expect?.bool ?? false
         let mood = (AssistantAnyKey.string(c, ["emotion", "mood"]) ?? "neutral").lowercased()
         emotion = Self.emotions.contains(mood) ? mood : "neutral"
+        // Нет поля (старый сервер) — фраза к помощнику.
+        addressed = (try? c.decode(AssistantValue.self, forKey: AssistantAnyKey("addressed")))?.bool ?? true
+        capabilities = AssistantAnyKey.strings(c, "capabilities").filter { AssistantSpeech.capabilities.contains($0) }
     }
+}
+
+/// Что вышло с действием — для второго круга: помощник докладывает итог своими словами.
+struct AssistantResult: Codable, Hashable, Sendable {
+    var name: String
+    var ok: Bool
+    /// Что получилось или почему нет: «В спальне: кровать, шкаф, комод», «Не нашла ковёр».
+    var text: String
+
+    init(name: String, ok: Bool, text: String) {
+        self.name = name
+        self.ok = ok
+        self.text = text
+    }
+}
+
+// MARK: - Речь, которую не нужно отправлять
+
+enum AssistantSpeech {
+    /// Что новое приложение умеет — сервер включает распознавание посторонней речи, второй круг и сводку проектов.
+    static let capabilities = ["ignore", "results", "app"]
+
+    /// Междометия и «да/нет», когда помощник ничего не спрашивал, обрывок в одну букву — не к помощнику:
+    /// на сервер не уходит (и не тратит кредиты), помощник слушает дальше.
+    static func isNoise(_ text: String, expectingReply: Bool) -> Bool {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        let words = lower.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        guard !words.isEmpty else { return true }
+        // Китайский: один иероглиф бывает целой просьбой («停») — по длине не судим.
+        let cjk = lower.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
+        if !cjk, words.joined().count < 2 { return true }
+        if expectingReply { return false }
+        return words.count <= 2 && words.allSatisfy { interjections.contains($0) }
+    }
+
+    private static let interjections: Set<String> = [
+        "а", "о", "э", "эм", "эээ", "ммм", "мм", "м", "угу", "ага", "ну", "ой", "ах", "ох", "эх", "хм", "да", "нет", "так", "вот",
+        "uh", "um", "uhm", "hmm", "mm", "oh", "ah", "yeah", "yes", "no", "ok", "okay", "eh", "mhm",
+        "si", "sí", "pues", "bueno", "vale", "嗯", "啊", "哦", "呃", "对", "是",
+    ]
 }
 
 extension AssistantReply {
@@ -248,7 +300,16 @@ struct AssistantTurn: Codable, Hashable, Sendable {
 
 /// Что помощник может сделать в приложении — описания по‑русски, аргументы «тип — описание»
 /// (тип: string, number, int, bool; «?» — необязательный). Сервер приводит значения к объявленному типу.
+/// Инструменты, которые не меняют, а узнают, начинают описание со слов «Узнать» или «Назвать»: после них помощник
+/// получает результат вторым кругом и отвечает своими словами.
 enum AssistantToolCatalog {
+    /// Инструмент «узнать» (описание начинается с «Узнать» / «Назвать»).
+    static func isQuery(_ name: String, in tools: [AssistantTool]) -> Bool {
+        guard let tool = tools.first(where: { $0.name == name }) else { return false }
+        let head = tool.description.lowercased()
+        return head.hasPrefix("узнать") || head.hasPrefix("назвать")
+    }
+
     static let tabs = "string — home (главная), estimate (смета), design (дизайн), project (объект), profile (профиль)"
     static let room = "string? — комната: часть названия («спальня», «гостиная»); нет — текущая"
     static let itemName = "string — предмет, как его назвал человек: «ковёр», «диван», «большой шкаф»"
@@ -754,6 +815,16 @@ enum AssistantLimits {
     static let toolCharacters = 14000
     static let details = 4000
     static let say = 700
+    /// Сводка проектов человека (объект, бюджет, задачи, планы) — до 3000 знаков.
+    static let app = 3000
+    /// Второй круг: не больше 8 итогов действий по 600 знаков; что уже сказано — до 700.
+    static let results = 8
+    static let resultText = 600
+
+    /// Итоги действий для второго круга в пределах договора.
+    static func results(_ list: [AssistantResult]) -> [AssistantResult] {
+        Array(list.prefix(results)).map { AssistantResult(name: clip($0.name, 64), ok: $0.ok, text: clip($0.text, resultText)) }
+    }
 
     static func clip(_ text: String, _ limit: Int) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

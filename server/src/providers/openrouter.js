@@ -13,8 +13,16 @@ const isOpenRouter = () => {
 };
 const headers = () => ({ Authorization: `Bearer ${config.openrouter.apiKey}`, 'Content-Type': 'application/json' });
 
-function toMessages(system, messages) {
-  const result = system ? [{ role: 'system', content: system }] : [];
+function toMessages(system, messages, cachePrefix = 0) {
+  const cut = Number(cachePrefix) || 0;
+  // Постоянное начало системной подсказки (правила, общие инструменты) — отдельным куском с cache_control:
+  // Claude кэширует его, и следующие вызовы быстрее и дешевле. Остальные модели такой кусок просто читают.
+  const result = !system ? [] : cut > 0 && cut < system.length
+    ? [{ role: 'system', content: [
+      { type: 'text', text: system.slice(0, cut), cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: system.slice(cut) },
+    ] }]
+    : [{ role: 'system', content: system }];
   for (const message of messages) {
     const role = message.role === 'assistant' ? 'assistant' : 'user';
     if (message.image && role === 'user') {
@@ -70,14 +78,14 @@ export function modelOrder(requested, anyModel = false) {
  * Common request body. All four flagship models think before answering (reasoning cannot be switched off),
  * so the reply gets its own budget on top of the reasoning; the reasoning text itself is not sent back.
  */
-function body({ system, messages, maxTokens, effort, requireParameters = false, model, tier, anyModel = false }) {
+function body({ system, messages, maxTokens, effort, requireParameters = false, model, tier, anyModel = false, cachePrefix = 0 }) {
   const helper = tier === 'helper' && config.openrouter.helperModels.length > 0;
   // Голосовой помощник: свои быстрые модели и своё (низкое) размышление — ответ голосом ждут, общий OPENROUTER_EFFORT не действует.
   const assistant = tier === 'assistant' && config.openrouter.assistantModels.length > 0;
   const [primary, ...fallbacks] = assistant ? config.openrouter.assistantModels : helper ? config.openrouter.helperModels : modelOrder(model, anyModel);
   const result = {
     model: primary,
-    messages: toMessages(system, messages),
+    messages: toMessages(system, messages, isOpenRouter() && /^anthropic\//.test(primary || '') ? cachePrefix : 0),
     // The helper is a small, cheap model: no large reasoning budget on top of the answer.
     max_tokens: helper || assistant
       ? Math.min(4_000, Math.max(300, Number(maxTokens) || 1_200) + 1_000)
@@ -215,19 +223,19 @@ export async function chat({ system, messages, maxTokens = 2000, onDelta, tier }
  * Structured answer: the JSON schema is enforced by the model; if a route rejects the schema, plain JSON is repaired.
  * `model` — the model the app picked (see modelOrder); `meta.model` receives the model that really answered.
  */
-export async function json({ system, messages, schema, name = 'result', maxTokens = 8000, model, meta, timeoutMs, effort = 'high', anyModel = false, tier }) {
+export async function json({ system, messages, schema, name = 'result', maxTokens = 8000, model, meta, timeoutMs, effort = 'high', anyModel = false, tier, cachePrefix = 0 }) {
   const strictSystem = `${system}\n\nОтветь ТОЛЬКО одним JSON‑объектом по схеме, без текста вокруг.`;
   const schemaChars = JSON.stringify(schema || {}).length;
   // Короткий ответ голосового помощника: хватает и 600 токенов.
   const minOut = tier === 'assistant' ? 600 : 1_000;
   const strict = capToBudget({
-    ...body({ system: strictSystem, messages, maxTokens, effort, requireParameters: true, model, anyModel, tier }),
+    ...body({ system: strictSystem, messages, maxTokens, effort, requireParameters: true, model, anyModel, tier, cachePrefix }),
     response_format: { type: 'json_schema', json_schema: { name, strict: true, schema: strictSchema(schema) } },
   }, { minOut, extraChars: schemaChars });
   let response = await request(url(), { method: 'POST', headers: headers(), body: JSON.stringify(strict) }, timeoutMs);
   if (response.status === 400) {
     await readJSON(response);
-    const loose = capToBudget({ ...body({ system: strictSystem, messages, maxTokens, effort, model, anyModel, tier }), response_format: { type: 'json_object' } }, { minOut, extraChars: schemaChars });
+    const loose = capToBudget({ ...body({ system: strictSystem, messages, maxTokens, effort, model, anyModel, tier, cachePrefix }), response_format: { type: 'json_object' } }, { minOut, extraChars: schemaChars });
     response = await request(url(), { method: 'POST', headers: headers(), body: JSON.stringify(loose) }, timeoutMs);
   }
   const result = await readJSON(response);

@@ -297,5 +297,33 @@ check(AssistantVocabulary.calculatorKind("плитка") == "tiles" && Assistant
 check(AssistantVocabulary.contactTrade("электрик") == "electrician" && AssistantVocabulary.contactRole("прораб") == "foreman" && AssistantVocabulary.contactRole("УК") == "management", "contacts")
 check(AssistantVocabulary.spendItem("плитка") == "Отделка" && AssistantVocabulary.spendItem("Кровля") == "Кровля" && AssistantVocabulary.spendItem("подарок") == "подарок", "spend items")
 
+// MARK: Числа, посторонняя речь, второй круг
+
+check(AssistantNumber.parse("20,000") == 20_000 && AssistantNumber.parse("1,500,000") == 1_500_000, "thousands with commas")
+check(AssistantNumber.parse("1.500.000") == 1_500_000 && AssistantNumber.parse("1 500") == 1_500, "thousands with dots and spaces")
+check(AssistantNumber.parse("2,5") == 2.5 && AssistantNumber.parse("0,125") == 0.125 && AssistantNumber.parse("2.5 м") == 2.5, "decimals")
+check(AssistantNumber.parse("1,234.5") == 1234.5 && AssistantNumber.parse("1.234,5") == 1234.5, "mixed separators")
+check(AssistantNumber.parse("-90") == -90 && AssistantNumber.parse("−15") == -15 && AssistantNumber.parse("abc") == nil, "signs and garbage")
+check(AssistantValue.string("бюджет 20,000").number == 20_000 && AssistantValue.string("2,5 м").number == 2.5, "AssistantValue numbers")
+check(AssistantActionMapper.number(.string("1,500,000")) == 1_500_000, "mapper: grouped number")
+check(AssistantVocabulary.amount("budget 20,000") == 20_000 && AssistantVocabulary.amount("2,5 метра") == 2.5, "offline parser: grouped number and decimal")
+check(AssistantNumber.ungroup("на 0,125 и 2,5") == "на 0,125 и 2,5" && AssistantNumber.ungroup("20,000 и 1.500.000") == "20000 и 1500000", "ungroup keeps decimals")
+
+let quiet = reply(#"{"addressed":false,"say":"","actions":[]}"#)
+check(quiet?.addressed == false && quiet?.isMeaningful == false, "not addressed")
+check(reply(#"{"say":"Привет"}"#)?.addressed == true && reply(#"{"say":"Привет","addressed":"true"}"#)?.isMeaningful == true, "old server: addressed by default")
+check(reply(#"{"addressed":true,"say":"","actions":[]}"#)?.isMeaningful == false, "empty reply is not meaningful")
+check(AssistantSpeech.isNoise("угу", expectingReply: false) && AssistantSpeech.isNoise("Ну да", expectingReply: false), "interjections are noise")
+check(!AssistantSpeech.isNoise("да", expectingReply: true) && !AssistantSpeech.isNoise("убери ковёр", expectingReply: false), "answers and requests are not")
+check(AssistantSpeech.isNoise("а", expectingReply: true) && AssistantSpeech.isNoise(" ,. ", expectingReply: true), "one letter or nothing")
+check(!AssistantSpeech.isNoise("停", expectingReply: false) && AssistantSpeech.isNoise("嗯", expectingReply: false), "Chinese: one character can be a request")
+let queryTools = [AssistantTool("studio.listItems", "Назвать, что стоит в комнате"), AssistantTool("studio.removeItem", "Убрать предмет"),
+                  AssistantTool("plan.info", "Узнать размеры комнаты")]
+check(AssistantToolCatalog.isQuery("studio.listItems", in: queryTools) && AssistantToolCatalog.isQuery("plan.info", in: queryTools), "query tools")
+check(!AssistantToolCatalog.isQuery("studio.removeItem", in: queryTools) && !AssistantToolCatalog.isQuery("nope", in: queryTools), "action tools")
+check(AssistantToolCatalog.studio.filter { AssistantToolCatalog.isQuery($0.name, in: AssistantToolCatalog.studio) }.map(\.name) == ["studio.listItems", "studio.listDetails"], "studio query tools")
+let clipped = AssistantLimits.results((0..<12).map { AssistantResult(name: "studio.removeItem", ok: $0 % 2 == 0, text: String(repeating: "т", count: 900)) })
+check(clipped.count == 8 && clipped.allSatisfy { $0.text.count <= 600 } && clipped[1].ok == false, "results clipped")
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

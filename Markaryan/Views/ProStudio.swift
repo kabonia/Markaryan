@@ -90,6 +90,8 @@ struct ProStudioView: View {
     @ObservedObject private var billing = BillingCenter.shared
     @AppStorage("coach.proStudio") private var coachSeen = false
     @AppStorage("coach.studio2") private var coach2Seen = false
+    /// Подсказка первого входа вот‑вот появится — подсказка о щипке ждёт её конца (иначе обе разом и показ сгорает).
+    @State private var coachPending = false
     @State private var renderAsk = false
     @State private var savedShown = false
     @State private var savedTick = 0
@@ -190,7 +192,6 @@ struct ProStudioView: View {
         .background { keyboardShortcuts }
         .background { chromeEvents }
         .statusBarHidden(false)
-        .modifier(StudioIntroGate(active: configure == nil && !isDemo))
         .onAppear(perform: appear)
         .onDisappear(perform: disappear)
         .onReceive(AssistantBus.shared.studio) { handle($0) }
@@ -262,12 +263,15 @@ extension ProStudioView {
         publish()
         // Сохранённое «Скрыть мебель» («Вид и привязки») действует и в 3D.
         StudioPrefs.shared.apply(to: studio)
-        if firstVisit {
+        // Открыли сразу на панели (голосом, из другого экрана) — подсказку первого входа не прячем под лист: она будет в следующий раз.
+        if firstVisit && startPanel == nil {
             coach2Seen = true
             coachSeen = true
+            coachPending = true
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 700_000_000)
                 withAnimation(.easeInOut(duration: 0.25)) { studio.coachStep = 0 }
+                coachPending = false
             }
         }
         if let startPanel {
@@ -620,6 +624,7 @@ extension ProStudioView {
         if ScreenshotRoute.current != nil { return false }
         #endif
         return configure == nil && studio.mode == .inside && !studio.rooms.isEmpty
+            && !firstVisit && !coachPending && studio.coachStep == nil
     }
 
     private var brushCapsule: some View {
@@ -2720,19 +2725,6 @@ extension ProStudioView {
         .glassCard(radius: 28)
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.white.opacity(0.35)).ignoresSafeArea()
-    }
-}
-
-/// Первое знакомство со студией («что это и как устроено»). В демо и на снимках экрана не показывается.
-private struct StudioIntroGate: ViewModifier {
-    let active: Bool
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if active {
-            content.featureIntro(.proStudio)
-        } else {
-            content
-        }
     }
 }
 

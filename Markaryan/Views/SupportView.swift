@@ -37,7 +37,8 @@ struct SupportView: View {
         }
         .screenBackground()
         .navigationTitle("Поддержка")
-        .featureIntro(.support)
+        // Пришли с плашки ошибки — сразу форма обращения, без памятки поверх.
+        .featureIntro(.support, auto: presetTopic == nil)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await support.refresh() }
         .task {
