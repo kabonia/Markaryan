@@ -85,6 +85,8 @@ struct ProStudioView: View {
     @State private var showFiles = false
     @State private var importing: ModelImportDraft?
     @State private var recognizing = false
+    /// Запрос «По фото»: «Отмена» на карточке ожидания обрывает его (сеть может висеть до 4 минут).
+    @State private var recognizeTask: Task<Void, Never>?
     @State private var showFileForYard = false
     // Подсказка первого входа, вопрос перед платным рендером, отметка «Сохранено»
     @ObservedObject private var billing = BillingCenter.shared
@@ -159,6 +161,10 @@ struct ProStudioView: View {
     /// «Удалено: диван · Отменить» — после удаления и замены предмета.
     @State private var undoNote: String?
     @State private var undoTick = 0
+    /// Чья плашка: номер правки и этаж, на которых она появилась. Другая правка, «Отменить»/«Вернуть» или другой этаж —
+    /// плашка уходит, и её «Отменить» не отменяет чужой шаг.
+    @State private var noteEdits = 0
+    @State private var noteLevel = 0
     /// Когда показана плашка «Удалено · Отменить»: ответ, пришедший позже (не вместе с ней), её сменяет.
     @State private var undoShownAt = Date.distantPast
     /// Что было в комнатах до правки — понять, что предмет удалили или заменили.
@@ -1902,8 +1908,16 @@ extension ProStudioView {
             }
             do {
                 let result = try await store.generateDesign(for: plan, planImage: image, style: style, purpose: purpose, wishes: wishes)
-                // За минуту комнату могли править — концепция ложится на её текущий план.
-                guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else { return }
+                // За минуту могли уйти на другой этаж — вернуться на этаж комнаты: дизайн оплачен и не должен пропасть.
+                if !studio.rooms.contains(where: { $0.id == plan.id }), let home = studio.plans.first(where: { $0.id == plan.id }) {
+                    setLevel(home.level ?? 0)
+                }
+                // За минуту комнату могли править — концепция ложится на её текущий план; удалили — сказать, а не молчать.
+                guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else {
+                    studio.toast = "Комнату удалили — дизайн не применён".tr
+                    Haptics.warning()
+                    return
+                }
                 var updated = studio.rooms[index].plan
                 updated.proposals.append(result)
                 withAnimation(modeAnimation) {
@@ -1951,6 +1965,12 @@ extension ProStudioView {
     /// «Пополнить». Кадр снимается сразу (ровно рамка над 3D), дальше студию можно править: ход — на плашке с «Остановить».
     private func startHD() {
         guard !renderBusy else { return }
+        // Цена ещё не пришла (голосом «сделай рендер» — вопрос с «цена…»): платный кадр не запускаем, как кнопки карточки.
+        if StudioRenderPricing.hd().isLoading {
+            Task { await BillingCenter.shared.refresh() }
+            studio.toast = "Баланс загружается…".tr
+            return
+        }
         if StudioRenderPricing.shortfall(StudioRenderPricing.hd(), balance: StudioRenderPricing.balance) != nil {
             billingOpen = true
             return
@@ -2104,7 +2124,7 @@ extension ProStudioView {
         Color.clear
             .sheet(item: openingsSheet) { target in
                 NavigationStack { PlanEditorView(planID: target.id) }
-                    .onDisappear { if let plan = store.floorPlans.first(where: { $0.id == target.id }) { studio.reload(plan) } }
+                    .onDisappear { studio.reloadEdited(store.floorPlans, target: target.id) }
             }
             .background(Color.clear.fullScreenCover(item: $walk) { target in walkView(target) })
             .background(Color.clear.sheet(item: $share) { item in ActivityShareSheet(items: item.items).presentationDetents([.medium, .large]) })
@@ -2211,7 +2231,7 @@ extension ProStudioView {
 
     @ViewBuilder private var overlays: some View {
         // Рендер HD идёт плашкой с «Остановить» (студия не замирает); ожидание во весь экран — только для фото.
-        if recognizing { busy("ИИ смотрит на фото…") }
+        if recognizing { busy("ИИ смотрит на фото…") { cancelRecognize() } }
     }
 
     // MARK: Настоящая мебель: «Подобрать товар» и «Мебель к покупке»
@@ -2498,6 +2518,12 @@ extension ProStudioView {
             guard !studio.rooms.isEmpty || studio.twin != nil else { reply("Нечего рендерить".tr, ok: false); return }
             if renderBusy { reply("Рисуем фотореалистичный рендер этого вида…".tr); return }
             // Голосом цену на кнопке не видели: бесплатно — сразу, иначе вопрос с ценой (кадр — в выбранной пропорции).
+            // Цена ещё грузится — не спрашиваем «цена…», а просим повторить, когда баланс придёт.
+            if StudioRenderPricing.hd().isLoading {
+                Task { await BillingCenter.shared.refresh() }
+                reply("Баланс загружается…".tr, ok: false)
+                return
+            }
             if StudioRenderPricing.hd() == .free {
                 inThreeD { startHD() }
                 reply("Рисую фотореализм…".tr)
@@ -3120,6 +3146,7 @@ extension ProStudioView {
     /// После правки: в одной комнате не стало одного предмета — «Удалено»; один предмет сменился другим — «Заменено».
     /// Отмена, повтор и смена этажа — не новая правка.
     private func noteItemsChange() {
+        if undoNote != nil, studio.editCount != noteEdits || studio.canRedo || studio.level != noteLevel { hideUndoNote() }
         let now = StudioItemsSeen(studio.rooms)
         let before = itemsSeen
         itemsSeen = now
@@ -3140,6 +3167,8 @@ extension ProStudioView {
     }
 
     private func showUndoNote(_ text: String) {
+        noteEdits = studio.editCount
+        noteLevel = studio.level
         let tick = undoTick + 1
         undoTick = tick
         undoShownAt = Date()
@@ -3158,8 +3187,10 @@ extension ProStudioView {
     }
 
     private func undoFromNote() {
+        // Только своя правка: после неё не было других правок, отмен и смены этажа.
+        let own = studio.editCount == noteEdits && !studio.canRedo && studio.level == noteLevel
         hideUndoNote()
-        guard studio.canUndo else { return }
+        guard own, studio.canUndo else { return }
         studio.undo()
         Haptics.success()
     }
@@ -3591,11 +3622,15 @@ extension ProStudioView {
 
     private func recognize(_ image: UIImage) {
         guard let room = focusRoom else { return }
+        recognizeTask?.cancel()
         recognizing = true
-        Task {
-            defer { recognizing = false }
+        recognizeTask = Task {
+            // Отменённый запрос карточку не трогает: её уже убрала «Отмена», а новый запрос мог начаться.
+            defer { if !Task.isCancelled { recognizing = false; recognizeTask = nil } }
             do {
                 let item = try await MaterialRecognizer.identifyItem(image, room: room.plan.name)
+                // Нажали «Отмена» — поздний ответ в комнату не ставим.
+                guard !Task.isCancelled else { return }
                 if item.isFinish {
                     studio.toast = String(format: "Это отделка «%@» — примерить её на стены или пол можно в «Студии комнаты».".tr, item.title)
                     return
@@ -3607,9 +3642,18 @@ extension ProStudioView {
                 studio.add(piece)
                 store.track("furniture_from_photo")
             } catch {
+                // «Отмена» обрывает запрос (URLError.cancelled) — это не ошибка для человека.
+                guard !Task.isCancelled else { return }
                 studio.toast = error.localizedDescription
             }
         }
+    }
+
+    /// «Отмена» на карточке «ИИ смотрит на фото…»: запрос обрывается, студия снова доступна.
+    private func cancelRecognize() {
+        recognizeTask?.cancel()
+        recognizeTask = nil
+        recognizing = false
     }
 
     private func addModel(_ meta: ImportedModels.Meta) {
@@ -3682,15 +3726,24 @@ extension ProStudioView {
         return renderer.snapshot(atTime: 0, with: frameSize(ratio: ratio, long: long), antialiasingMode: .multisampling4X)
     }
 
-    private func busy(_ text: String) -> some View {
+    private func busy(_ text: String, cancel: (() -> Void)? = nil) -> some View {
         VStack(spacing: 12) {
             ProgressView().tint(Theme.accent).controlSize(.large)
             Text(text.tr).font(.headline).foregroundStyle(Theme.ink).multilineTextAlignment(.center).padding(.horizontal, 30)
+            if let cancel {
+                Button { Haptics.tap(); cancel() } label: {
+                    Text("Отмена").font(.headline).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 20)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.vertical, 28).padding(.horizontal, 12)
         .glassCard(radius: 28)
         .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.white.opacity(0.35)).ignoresSafeArea()
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.paper.opacity(0.35)).ignoresSafeArea()
     }
 }
 

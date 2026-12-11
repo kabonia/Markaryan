@@ -1220,8 +1220,16 @@ struct StudioRenderRun {
     /// Бесплатная перерисовка `previous` (ход — на плашке задачи и в `job`). После неё бесплатной перерисовки у этого
     /// кадра больше нет: кнопка показывает обычную цену.
     static func run(_ previous: StudioRenderRun, job: RenderJobState, store: AppStore) async throws -> LockedRenderResult {
-        used.insert(previous.requestKey)
-        return try await StudioRenderRun.render(previous.redrawRequest(), store: store, seedOffset: seedOffset, job: job)
+        do {
+            let result = try await StudioRenderRun.render(previous.redrawRequest(), store: store, seedOffset: seedOffset, job: job)
+            used.insert(previous.requestKey)
+            return result
+        } catch {
+            // Остановили, оборвалась связь, вышел срок — перерисовки не было: бесплатная остаётся (тот же ключ сервер
+            // нарисует или отдаст готовую из кэша). Ответил сервер (уже использована, лимит суток) — её больше нет.
+            if !(StudioRenderRun.isStop(error) || error is URLError || error is RenderStop) { used.insert(previous.requestKey) }
+            throw error
+        }
     }
 }
 

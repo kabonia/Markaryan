@@ -1995,6 +1995,26 @@ final class ProStudioController: NSObject, ObservableObject {
         houseEdited(walls: true)
     }
 
+    /// После экрана «Окна и проёмы» (`PlanEditorView`): он сам сохраняет свою комнату и вторую сторону общей двери —
+    /// соседнюю комнату. Своя комната берётся всегда (как `reload`), соседние — только если в хранилище план новее
+    /// студийного: иначе следующая правка соседки записала бы старую дверь поверх. Всё — одним шагом «Отменить».
+    func reloadEdited(_ fresh: [FloorPlan], target id: UUID) {
+        let changed = fresh.filter { plan in
+            guard let room = rooms.first(where: { $0.id == plan.id }) else { return false }
+            if plan.id == id { return true }
+            guard let newer = plan.editedAt else { return false }
+            return newer > (room.plan.editedAt ?? .distantPast)
+        }
+        let outer = batching
+        defer { batching = outer }
+        // Первый изменившийся план — свой шаг «Отменить», остальные — в тот же шаг.
+        for plan in changed.filter({ $0.id == id }) + changed.filter({ $0.id != id }) {
+            let edits = editCount
+            reload(plan)
+            if editCount != edits { batching = true }
+        }
+    }
+
     /// Новая концепция ИИ‑дизайнера для комнаты: план с ней, концепция выбрана — один шаг «Отменить», сохранение.
     func applyDesign(room: Int, plan: FloorPlan, proposal: UUID) {
         guard rooms.indices.contains(room), rooms[room].id == plan.id, plan.proposals.contains(where: { $0.id == proposal }) else { return }

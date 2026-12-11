@@ -91,6 +91,31 @@ extension ProStudioController {
         houseEdited(walls: false)
     }
 
+    /// «Тип комнаты»: название и тип (у всех её концепций) — один шаг «Отменить». Тип концепции главнее названия
+    /// (`RoomKind.detect`), поэтому меняется и он: значок, подбор «Для комнаты» и черновые работы сметы — по новому типу.
+    func setRoomKind(at index: Int, kind: RoomKind, name: String) {
+        guard rooms.indices.contains(index) else { return }
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let old = rooms[index].plan.name
+        pushHistory()
+        if !clean.isEmpty { rooms[index].plan.name = clean }
+        for i in rooms[index].plan.proposals.indices {
+            rooms[index].plan.proposals[i].roomKind = kind.rawValue
+            rooms[index].plan.proposals[i].roomPurpose = kind.purposeTitle
+        }
+        rooms[index].plan.editedAt = Date()
+        // Проект из одной комнаты называется по ней (как в `renameRoom`).
+        if rooms.count == 1, plans.count <= 1, rooms[index].plan.apartmentID == nil, title == old || title == old.tr {
+            title = rooms[index].plan.name
+        }
+        syncPlan(index)
+        rebuildRoom(index)
+        onSave?(rooms[index].plan)
+        revision += 1
+        refreshDerived(rooms: [index])
+        houseEdited(walls: false)
+    }
+
     /// Убрать комнату из проекта — один шаг «Отменить» (комната вернётся со всем, что в ней было). Её файлы (скан, рендеры)
     /// стираются, только когда студию закрывают (`deletedRooms`), — до тех пор «Отменить» её возвращает. Последнюю комнату
     /// этажа не убираем. false — не убрали.

@@ -1352,9 +1352,11 @@ private struct StudioRoomsTab: View {
 
     private func setKind(_ kind: RoomKind, _ index: Int) {
         guard studio.rooms.indices.contains(index) else { return }
-        let name = Self.freeName(kind.purposeTitle, studio: studio, except: studio.rooms[index].id)
-        guard name != studio.rooms[index].plan.name else { return }
-        studio.renameRoom(at: index, to: name)
+        let room = studio.rooms[index]
+        let name = Self.freeName(kind.purposeTitle, studio: studio, except: room.id)
+        // Тип концепции главнее названия: меняем оба, иначе «Гостиная» → «Кабинет» осталась бы гостиной.
+        guard name != room.plan.name || RoomKind.detect(plan: room.plan, proposal: room.proposal) != kind else { return }
+        studio.setRoomKind(at: index, kind: kind, name: name)
         Haptics.success()
     }
 

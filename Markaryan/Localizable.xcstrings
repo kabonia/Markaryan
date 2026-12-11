@@ -35918,6 +35918,29 @@
         }
       }
     },
+    "Комнату удалили — дизайн не применён": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room was deleted — the design was not applied"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La habitación se eliminó: el diseño no se aplicó"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间已删除，设计未应用"
+          }
+        }
+      }
+    },
     "Комнаты": {
       "extractionState": "manual",
       "localizations": {
