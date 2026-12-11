@@ -212771,6 +212771,1455 @@
           }
         }
       }
+    },
+    "Приложение было закрыто во время работы. Откройте тот же экран — если результата нет, запустите ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app was closed while the job was running. Open the same screen again — if there is no result, run it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app se cerró mientras se procesaba la tarea. Abre la misma pantalla de nuevo; si no hay resultado, vuelve a ejecutarla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务进行时应用被关闭。请重新打开同一界面——如果没有结果，请再运行一次。"
+          }
+        }
+      }
+    },
+    "Это тестовая покупка (TestFlight): деньги не списаны, поэтому и кредиты не начисляются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a test purchase (TestFlight): no money was charged, so no credits are added."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es una compra de prueba (TestFlight): no se cobró dinero, por eso no se añaden créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是测试购买（TestFlight）：未扣款，因此不会增加点数。"
+          }
+        }
+      }
+    },
+    "Эта покупка привязана к другому аккаунту СметаПро. Напишите в поддержку — перенесём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This purchase belongs to another SmetaPro account. Contact support and we will move it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta compra está vinculada a otra cuenta de SmetaPro. Escribe a soporte y la transferiremos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此购买绑定在另一个 SmetaPro 账户。请联系客服，我们会为您转移。"
+          }
+        }
+      }
+    },
+    "Оплата прошла, но сервер пока не ответил. Кредиты начислятся автоматически, как только появится связь — ничего повторять не нужно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment went through, but the server has not answered yet. Credits will be added automatically once you are back online — no need to repeat anything."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El pago se realizó, pero el servidor aún no responde. Los créditos se añadirán automáticamente en cuanto haya conexión; no hace falta repetir nada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付款已完成，但服务器尚未响应。恢复网络后点数会自动到账——无需重复操作。"
+          }
+        }
+      }
+    },
+    "Подписок и покупок для восстановления нет. Купленные кредиты хранятся на сервере и уже на балансе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no subscriptions or purchases to restore. Purchased credits are kept on the server and are already in your balance."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay suscripciones ni compras que restaurar. Los créditos comprados se guardan en el servidor y ya están en tu saldo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可恢复的订阅或购买。已购点数保存在服务器上，已计入余额。"
+          }
+        }
+      }
+    },
+    "Сервер не ответил — попробуйте восстановить ещё раз, когда появится связь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not answer — try restoring again when you are online."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no respondió: intenta restaurar de nuevo cuando haya conexión."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器未响应——请在网络恢复后再次尝试恢复。"
+          }
+        }
+      }
+    },
+    "Подписка оформлена на другой аккаунт СметаПро (например, на старом iPhone). Напишите в поддержку — перенесём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The subscription belongs to another SmetaPro account (for example, on your old iPhone). Contact support and we will move it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La suscripción está a nombre de otra cuenta de SmetaPro (por ejemplo, en tu iPhone anterior). Escribe a soporte y la transferiremos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅属于另一个 SmetaPro 账户（例如旧 iPhone 上的账户）。请联系客服，我们会为您转移。"
+          }
+        }
+      }
+    },
+    "Цена за ед., ₽": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit price, ₽"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio por unidad, ₽"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单价，₽"
+          }
+        }
+      }
+    },
+    "Нет доступа к камере. Разрешите камеру для приложения в Настройках iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No camera access. Allow the camera for the app in iPhone Settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin acceso a la cámara. Permite la cámara para la app en Ajustes del iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问相机。请在 iPhone 设置中允许本应用使用相机。"
+          }
+        }
+      }
+    },
+    "Сервер не смог принять скан. Снимите дом ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server could not accept the scan. Please scan the house again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no pudo aceptar el escaneo. Escanea la casa de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器无法接收扫描。请重新扫描房屋。"
+          }
+        }
+      }
+    },
+    "Пакет повредился при загрузке — отправляем ещё раз…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The package was damaged during upload — sending it again…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El paquete se dañó durante la subida: lo enviamos de nuevo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传时数据包损坏——正在重新发送…"
+          }
+        }
+      }
+    },
+    "Досылаем недостающие части…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending the missing parts…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando las partes que faltan…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在补发缺失的部分…"
+          }
+        }
+      }
+    },
+    "для обхода дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for the house walk-around"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "para recorrer la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于绕房扫描"
+          }
+        }
+      }
+    },
+    "Мало места в памяти iPhone: свободно %@, %@ нужно около %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low iPhone storage: %@ free, %@ needs about %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poco espacio en el iPhone: libre %@, %@ necesita unos %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 存储空间不足：可用 %@，%@ 约需 %@。"
+          }
+        }
+      }
+    },
+    "Пополнить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top up"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recargar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充值"
+          }
+        }
+      }
+    },
+    "Баланс загружается…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading balance…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando saldo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载余额…"
+          }
+        }
+      }
+    },
+    "Смета платная — баланс загружается…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The estimate is paid — loading balance…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto es de pago: cargando saldo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算为付费功能——正在加载余额…"
+          }
+        }
+      }
+    },
+    "Нет ответа от сервера. Проверьте интернет и нажмите «Запустить» ещё раз — второй раз не спишем.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No answer from the server. Check your internet and tap “Start” again — you will not be charged twice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin respuesta del servidor. Revisa internet y pulsa «Iniciar» de nuevo: no cobraremos dos veces."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器无响应。请检查网络并再次点按“开始”——不会重复扣费。"
+          }
+        }
+      }
+    },
+    "Вернуться": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        }
+      }
+    },
+    "Снятые кадры не потеряны. Перезапустите камеру и продолжайте обход или выйдите.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured frames are not lost. Restart the camera and continue the walk-around, or exit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los fotogramas capturados no se pierden. Reinicia la cámara y continúa el recorrido, o sal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拍摄的画面不会丢失。请重启相机继续绕行扫描，或退出。"
+          }
+        }
+      }
+    },
+    "Перезапустить камеру": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiniciar cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启相机"
+          }
+        }
+      }
+    },
+    "Выйти": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出"
+          }
+        }
+      }
+    },
+    "Мало места в памяти iPhone. Освободите хотя бы 0,5 ГБ (лучше 1,5 ГБ), иначе обход оборвётся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low iPhone storage. Free up at least 0.5 GB (1.5 GB is better), or the walk-around will stop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poco espacio en el iPhone. Libera al menos 0,5 GB (mejor 1,5 GB) o el recorrido se interrumpirá."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 存储空间不足。请至少释放 0.5 GB（最好 1.5 GB），否则扫描会中断。"
+          }
+        }
+      }
+    },
+    "Нет доступа к камере — без неё обход не снять. Разрешите камеру для приложения в Настройках iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No camera access — the walk-around cannot be captured without it. Allow the camera for the app in iPhone Settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin acceso a la cámara no se puede hacer el recorrido. Permite la cámara para la app en Ajustes del iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问相机——没有相机无法进行绕房扫描。请在 iPhone 设置中允许本应用使用相机。"
+          }
+        }
+      }
+    },
+    "Для 3D‑обмера дома нужен iPhone с LiDAR (модели Pro, начиная с iPhone 12 Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A 3D house survey needs an iPhone with LiDAR (Pro models from iPhone 12 Pro). On this iPhone you can enter the house dimensions manually in “House estimate”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para medir la casa en 3D se necesita un iPhone con LiDAR (modelos Pro desde el iPhone 12 Pro). En este iPhone puedes introducir las medidas a mano en «Presupuesto de la casa»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋 3D 测量需要带 LiDAR 的 iPhone（iPhone 12 Pro 起的 Pro 机型）。在此 iPhone 上，可在“房屋预算”中手动输入房屋尺寸。"
+          }
+        }
+      }
+    },
+    "Запись на паузе: камера была прервана. Продолжим, когда камера снова найдёт дом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording paused: the camera was interrupted. We will continue when the camera finds the house again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabación en pausa: la cámara se interrumpió. Continuaremos cuando la cámara vuelva a encontrar la casa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制已暂停：相机被中断。相机重新找到房屋后将继续。"
+          }
+        }
+      }
+    },
+    "Память iPhone почти заполнена — запись на паузе. Нажмите «Готово» или освободите место.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone storage is almost full — recording paused. Tap “Done” or free up space."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El almacenamiento del iPhone está casi lleno: grabación en pausa. Pulsa «Listo» o libera espacio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 存储空间快满了——录制已暂停。请点按“完成”或释放空间。"
+          }
+        }
+      }
+    },
+    "Камера AR остановилась: %@. Нажмите «Продолжить» или закройте скан.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AR camera stopped: %@. Tap “Continue” or close the scan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cámara AR se detuvo: %@. Pulsa «Continuar» o cierra el escaneo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AR 相机已停止：%@。请点按“继续”或关闭扫描。"
+          }
+        }
+      }
+    },
+    "Отменить и выйти": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel and exit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar y salir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消并退出"
+          }
+        }
+      }
+    },
+    "Закрыть скан? Снятое не сохранится.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the scan? What you captured will not be saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar el escaneo? Lo capturado no se guardará."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭扫描？已拍摄的内容不会保存。"
+          }
+        }
+      }
+    },
+    "Пересчитать по свежим ценам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recalculate with fresh prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recalcular con precios actuales"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按最新价格重新计算"
+          }
+        }
+      }
+    },
+    "Доставка, резерв и НДС по смете": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivery, contingency and VAT from the estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrega, reserva e IVA del presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算中的运费、预备金和增值税"
+          }
+        }
+      }
+    },
+    "Камера AR остановилась: %@. Закройте съёмку и откройте снова.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AR camera stopped: %@. Close the capture and open it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cámara AR se detuvo: %@. Cierra la captura y ábrela de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AR 相机已停止：%@。请关闭拍摄后重新打开。"
+          }
+        }
+      }
+    },
+    "Прервать съёмку? Снятые кадры пропадут.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop capturing? Captured frames will be lost."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Detener la captura? Se perderán los fotogramas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止拍摄？已拍摄的画面将丢失。"
+          }
+        }
+      }
+    },
+    "Не удалось сохранить новую модель. Попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the new model. Please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el nuevo modelo. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存新模型。请重试。"
+          }
+        }
+      }
+    },
+    "Собрать ещё раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuild"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a generar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新生成"
+          }
+        }
+      }
+    },
+    "Закрыть и удалить кадры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close and delete frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar y borrar fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭并删除画面"
+          }
+        }
+      }
+    },
+    "Модель вышла плохой — соберите её заново по тем же кадрам, без новой съёмки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model came out poorly — rebuild it from the same frames, no new capture needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo salió mal: vuelve a generarlo con los mismos fotogramas, sin nueva captura."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型效果不佳——可用相同画面重新生成，无需重新拍摄。"
+          }
+        }
+      }
+    },
+    "Номер — следующий по порядку за год; можно вписать свой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The number is the next one for the year; you can type your own."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El número es el siguiente del año; puedes escribir el tuyo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编号为本年度的下一个序号；也可自行填写。"
+          }
+        }
+      }
+    },
+    "В смете: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the estimate: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el presupuesto: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算中：%@"
+          }
+        }
+      }
+    },
+    "Телефон заказчика": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client phone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teléfono del cliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户电话"
+          }
+        }
+      }
+    },
+    "Эл. почта заказчика": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client email"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correo del cliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户邮箱"
+          }
+        }
+      }
+    },
+    "Заказчик из прошлых КП": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client from previous proposals"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cliente de propuestas anteriores"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以往报价单中的客户"
+          }
+        }
+      }
+    },
+    "Заказчик сохраняется вместе с КП на этом iPhone — в следующий раз его не нужно вводить заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The client is saved with the proposal on this iPhone — next time you will not need to enter them again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cliente se guarda con la propuesta en este iPhone: la próxima vez no tendrás que introducirlo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户信息随报价单保存在此 iPhone 上——下次无需重新输入。"
+          }
+        }
+      }
+    },
+    "Позиции и цены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items and prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partidas y precios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目与价格"
+          }
+        }
+      }
+    },
+    "Как в смете": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As in the estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como en el presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与预算一致"
+          }
+        }
+      }
+    },
+    "Исправлено: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editadas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已修改：%lld"
+          }
+        }
+      }
+    },
+    "Наценка, %": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markup, %"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Margen, %"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加价，%"
+          }
+        }
+      }
+    },
+    "Без цены: %lld — в КП «—» и пометка «цена не указана — уточняется»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No price: %lld — shown as “—” in the proposal with the note “price not set — to be confirmed”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin precio: %lld — en la propuesta «—» y la nota «precio no indicado — por confirmar»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无价格：%lld——报价单中显示“—”并注明“价格未定——待确认”"
+          }
+        }
+      }
+    },
+    "Сбросить правки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset edits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer cambios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置修改"
+          }
+        }
+      }
+    },
+    "Правки — только для этого КП, смета не меняется. Наценка — на все цены, кроме введённых вручную; со знаком минус — скидка.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edits apply only to this proposal; the estimate does not change. Markup applies to all prices except ones you typed; a minus sign means a discount."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los cambios son solo para esta propuesta; el presupuesto no cambia. El margen se aplica a todos los precios salvo los introducidos a mano; con signo menos es un descuento."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改仅适用于此报价单，预算不变。加价适用于除手动输入外的所有价格；负数表示折扣。"
+          }
+        }
+      }
+    },
+    "НДС": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VAT"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IVA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "增值税"
+          }
+        }
+      }
+    },
+    "НДС сверху (22 %, УСН 5 % или 7 %) пересчитывает итог КП. «Без НДС», «Самозанятый» и «в том числе» сумму не меняют. Смета при этом не меняется.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VAT on top (22 %, simplified tax 5 % or 7 %) recalculates the proposal total. “No VAT”, “Self-employed” and “VAT included” do not change the amount. The estimate itself does not change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El IVA añadido (22 %, régimen simplificado 5 % o 7 %) recalcula el total de la propuesta. «Sin IVA», «Autónomo» e «IVA incluido» no cambian el importe. El presupuesto no cambia."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另加增值税（22%，简易税制 5% 或 7%）会重新计算报价单总额。“不含增值税”“个体自雇”和“含税”不改变金额。预算本身不变。"
+          }
+        }
+      }
+    },
+    "Выданные КП": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issued proposals"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Propuestas emitidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已出具的报价单"
+          }
+        }
+      }
+    },
+    "Готовлю PDF…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing PDF…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando PDF…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成 PDF…"
+          }
+        }
+      }
+    },
+    "Работа %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labor %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mano de obra %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人工 %@"
+          }
+        }
+      }
+    },
+    "Работа: цена не указана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labor: price not set"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mano de obra: precio no indicado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人工：价格未定"
+          }
+        }
+      }
+    },
+    "материалы %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "materials %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "materiales %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料 %@"
+          }
+        }
+      }
+    },
+    "своя цена": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "own price"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "precio propio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定价格"
+          }
+        }
+      }
+    },
+    "Закрыть скан? Текущая комната не сохранится.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the scan? The current room will not be saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar el escaneo? La habitación actual no se guardará."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭扫描？当前房间不会保存。"
+          }
+        }
+      }
+    },
+    "Мелкие детали (короба, балки, плинтусы, трубы) ИИ разбирает по кадрам камеры — это платно: до 5 разборов на комнату, «Переснять» — заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Small details (boxes, beams, baseboards, pipes) are recognized by AI from camera frames — this is paid: up to 5 analyses per room, “Rescan” starts again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los detalles pequeños (cajeados, vigas, zócalos, tuberías) los analiza la IA a partir de los fotogramas: es de pago, hasta 5 análisis por habitación; «Volver a escanear» empieza de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小细节（包管、横梁、踢脚线、管道）由 AI 根据相机画面识别——此功能付费：每个房间最多 5 次识别，“重新扫描”将重新计算。"
+          }
+        }
+      }
+    },
+    "Один разбор:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One analysis:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un análisis:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单次识别："
+          }
+        }
+      }
+    },
+    "для скана комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for the room scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "para escanear la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于房间扫描"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
