@@ -2356,11 +2356,11 @@ final class ProStudioController: NSObject, ObservableObject {
         screenSized = []
         selectionHandles = []
         guideDashes = []
-        let accent = UIColor(Theme.orange)
+        let accent = UIColor(Theme.Day.orange)
         // «Сюда встанет»: пунктир и заливка места на полу, подпись над ним (плитку ведут над 3D — место под пальцем).
         if mode != .outside, let landing = dropHovering ? dropGhost : landing, rooms.indices.contains(landing.room) {
             let corners = landing.apartmentCorners(in: rooms)
-            let tint = UIColor(Theme.accent)
+            let tint = UIColor(Theme.Day.accent)
             marker.addChildNode(fill(corners, color: tint.withAlphaComponent(0.16)))
             marker.addChildNode(dashed(corners + [corners[0]], color: tint, y: 0.045))
             let centre = rooms[landing.room].toApartment(landing.center)
@@ -2457,7 +2457,7 @@ final class ProStudioController: NSObject, ObservableObject {
         let group = SCNNode()
         group.name = "studio-mark"
         // Синий выбора — тот же, что у рамки на плане.
-        let paint = Self.flat(UIColor(StudioPlanDraw.selectionTint))
+        let paint = Self.flat(UIColor(Theme.Day.sky))
         for i in corners.indices {
             let a = SIMD3<Float>(Float(corners[i].x), y, Float(corners[i].y))
             let b = SIMD3<Float>(Float(corners[(i + 1) % corners.count].x), y, Float(corners[(i + 1) % corners.count].y))
@@ -2543,7 +2543,7 @@ final class ProStudioController: NSObject, ObservableObject {
         let a = SIMD3<Float>(Float(from.x), y, Float(from.y)), b = SIMD3<Float>(Float(to.x), y, Float(to.y))
         let length = simd_distance(a, b)
         guard length > 0.001 else { return group }
-        let paint = Self.flat(UIColor(Theme.accent))
+        let paint = Self.flat(UIColor(Theme.Day.accent))
         let along = (b - a) / length
         let turn = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: along)
         let count = max(1, Int((length + 0.06) / 0.16))
@@ -2568,13 +2568,13 @@ final class ProStudioController: NSObject, ObservableObject {
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             let disc = CGRect(x: 10, y: 8, width: 52, height: 52)
-            UIColor(Theme.ink).withAlphaComponent(0.22).setFill()
+            UIColor(Theme.Day.ink).withAlphaComponent(0.22).setFill()
             UIBezierPath(ovalIn: disc.offsetBy(dx: 0, dy: 3)).fill()
-            UIColor(Theme.panel).setFill()
+            UIColor(Theme.Day.panel).setFill()
             UIBezierPath(ovalIn: disc).fill()
             let ring = UIBezierPath(ovalIn: disc.insetBy(dx: 4, dy: 4))
             ring.lineWidth = 8
-            UIColor(StudioPlanDraw.selectionTint).setStroke()
+            UIColor(Theme.Day.sky).setStroke()
             ring.stroke()
         }
     }()

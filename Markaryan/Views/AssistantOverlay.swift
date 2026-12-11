@@ -88,10 +88,10 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         // Выше окна приложения со всеми его листами, ниже строки состояния (1000) и системных окон.
         window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 50)
         window.backgroundColor = .clear
-        window.overrideUserInterfaceStyle = .light
+        // Тема приложения («День»/«Вечер»): AppearanceCenter меняет её всем окнам, и этому тоже.
+        window.overrideUserInterfaceStyle = AppearanceCenter.shared.interfaceStyle
         let root = AssistantOverlayRoot()
             .tint(Theme.accent)
-            .environment(\.colorScheme, .light)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         let host = AssistantOverlayHost(rootView: AnyView(root))
         host.view.backgroundColor = .clear

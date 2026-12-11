@@ -63,8 +63,8 @@ one("ну давай открой профиль", .openTab(.profile), closed)
 one("open the estimate", .openTab(.estimate), english)
 one("go home", .openTab(.home), english)
 one("open settings", .openTab(.profile), english)
-check(plan("открой смету").steps.first?.title == "Открываю смету", "tab title ru")
-check(plan("open the estimate", english).steps.first?.title == "Opening Estimate", "tab title en")
+check(plan("открой смету").steps.first?.title == "Открываю «Деньги»", "tab title ru")
+check(plan("open the estimate", english).steps.first?.title == "Opening Money", "tab title en")
 check(plan("открой смету").confidence >= 0.85, "tab confidence")
 
 // MARK: Функции из витрины

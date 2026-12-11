@@ -446,20 +446,20 @@ extension ProStudioController {
         if let title, !title.isEmpty { text = title.tr + " · " + text }
         if let made = landingLabels[text] { return made }
         let font = UIFont.monospacedDigitSystemFont(ofSize: 34, weight: .semibold)
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(Theme.accentDeep)]
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(Theme.Day.accentDeep)]
         let textSize = (text as NSString).size(withAttributes: attributes)
         let size = CGSize(width: ceil(textSize.width) + 56, height: 80)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             let pill = CGRect(x: 4, y: 4, width: size.width - 8, height: size.height - 12)
-            UIColor(Theme.raisedShadow).setFill()
+            UIColor(Theme.Day.raisedShadow).setFill()
             UIBezierPath(roundedRect: pill.offsetBy(dx: 0, dy: 4), cornerRadius: pill.height / 2).fill()
             let shape = UIBezierPath(roundedRect: pill, cornerRadius: pill.height / 2)
-            UIColor(Theme.panel).withAlphaComponent(0.94).setFill()
+            UIColor(Theme.Day.panel).withAlphaComponent(0.94).setFill()
             shape.fill()
             shape.lineWidth = 1.5
-            UIColor(Theme.stroke).setStroke()
+            UIColor(Theme.Day.stroke).setStroke()
             shape.stroke()
             (text as NSString).draw(at: CGPoint(x: pill.minX + 24, y: pill.midY - textSize.height / 2), withAttributes: attributes)
         }

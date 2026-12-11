@@ -3087,8 +3087,9 @@ private enum AssistantTitles {
         let n = { (v: Double) in AssistantText.number(v, en: en) }
         switch c {
         case .openTab(let tab):
-            let names: [AssistantTab: (String, String)] = [.home: ("главную", "Home"), .estimate: ("смету", "Estimate"), .design: ("дизайн", "Design"),
-                                                          .project: ("объект", "Project"), .profile: ("профиль", "Profile")]
+            // Названия вкладок: «Дом», «Деньги», «Студия», «Работы» (смысл вкладок прежний: главная, смета, дизайн, проект).
+            let names: [AssistantTab: (String, String)] = [.home: ("«Дом»", "Home"), .estimate: ("«Деньги»", "Money"), .design: ("«Студию»", "Studio"),
+                                                          .project: ("«Работы»", "Jobs"), .profile: ("профиль", "Profile")]
             let name = names[tab] ?? ("", "")
             return en ? "Opening \(name.1)" : "Открываю \(name.0)"
         case .openFeature(let id):

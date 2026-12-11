@@ -1948,7 +1948,8 @@ extension ProStudioView {
     @MainActor private static func designPlanImage(_ plan: FloorPlan) -> UIImage? {
         let ratio = max(0.7, min(1.6, plan.width / max(0.5, plan.depth)))
         let width: CGFloat = 1200
-        let renderer = ImageRenderer(content: FloorPlanCanvas(plan: plan, proposal: nil, wallNumbers: true).frame(width: width, height: width / ratio))
+        let renderer = ImageRenderer(content: FloorPlanCanvas(plan: plan, proposal: nil, wallNumbers: true).frame(width: width, height: width / ratio)
+            .environment(\.colorScheme, .light))
         renderer.scale = 1
         return renderer.uiImage
     }
@@ -3385,7 +3386,8 @@ extension ProStudioView {
             let b = layout.bounds
             let ratio = max(0.5, min(2.2, (b.maxX - b.minX) / max(0.5, b.maxY - b.minY)))
             let width: CGFloat = 1400
-            let renderer = ImageRenderer(content: ApartmentCanvas(layout: layout).frame(width: width, height: (width / CGFloat(ratio)).rounded()))
+            let renderer = ImageRenderer(content: ApartmentCanvas(layout: layout).frame(width: width, height: (width / CGFloat(ratio)).rounded())
+                .environment(\.colorScheme, .light))
             renderer.scale = 2
             return renderer.uiImage
         }

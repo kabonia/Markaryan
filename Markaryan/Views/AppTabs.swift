@@ -974,6 +974,11 @@ struct ProfileTabView: View {
     @ObservedObject private var billing = BillingCenter.shared
     @ObservedObject private var company = ProposalProfileStore.shared
     @ObservedObject private var contacts = ContactsBook.shared
+    /// «Оформление»: Авто, День, Вечер (Views/AppChrome.swift).
+    @ObservedObject private var appearance = AppearanceCenter.shared
+    /// «Память Ники»: что помощник знает о человеке.
+    @ObservedObject private var memory = AssistantMemory.shared
+    @AppStorage(HumanVoice.voiceKey) private var voiceGender = "female"
     @Environment(\.requestReview) private var requestReview
     /// Server and price settings for the owner and the developers: five taps on the version show them.
     @AppStorage("developerTools") private var developerTools = false
@@ -993,12 +998,14 @@ struct ProfileTabView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                profileCard.appearStagger(index: 0)
-                planCard.appearStagger(index: 1)
-                CreditsHistoryCard().appearStagger(index: 2)
-                settingsGroup.appearStagger(index: 3)
-                togglesGroup.appearStagger(index: 4)
-                helpGroup.appearStagger(index: 5)
+                // Сверху — баланс, оформление, «Что делал ИИ», память помощника и единицы; ниже — как было.
+                planCard.appearStagger(index: 0)
+                quickGroup.appearStagger(index: 1)
+                profileCard.appearStagger(index: 2)
+                CreditsHistoryCard().appearStagger(index: 3)
+                settingsGroup.appearStagger(index: 4)
+                togglesGroup.appearStagger(index: 5)
+                helpGroup.appearStagger(index: 6)
                 SectionHeader("Приложение").padding(.top, 6)
                 appGroup
                 if developerTools {
@@ -1142,6 +1149,60 @@ struct ProfileTabView: View {
         return raw
     }
 
+    // MARK: Оформление, «Что делал ИИ», память помощника, единицы
+
+    /// «Память Ники» / «Память Макса»; своё имя помощника — «Память помощника».
+    private var memoryTitle: String {
+        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
+        case .nika: return "Память Ники"
+        case .max: return "Память Макса"
+        case .custom: return "Память помощника"
+        }
+    }
+
+    /// Выбор оформления с отзывом касанием (чип «День / Вечер» на «Доме» щёлкает сам).
+    private var appearanceMode: Binding<AppearanceMode> {
+        Binding(get: { appearance.mode }, set: { mode in
+            guard mode != appearance.mode else { return }
+            Haptics.selection()
+            appearance.mode = mode
+        })
+    }
+
+    private var quickGroup: some View {
+        ProfileGroup {
+            Menu {
+                Picker("Оформление", selection: appearanceMode) {
+                    ForEach(AppearanceMode.allCases) { mode in
+                        Label(mode.title.tr, systemImage: mode.icon).tag(mode)
+                    }
+                }
+            } label: {
+                ProfileRow(icon: appearance.mode.icon, palette: .blue, title: "Оформление", value: appearance.mode.title)
+            }
+            ProfileDivider()
+            NavigationLink { CreditsHistoryView(filter: .ai) } label: {
+                ProfileRow(icon: "sparkles", palette: .violet, title: "Что делал ИИ", value: nil)
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
+            NavigationLink { AssistantSettingsView() } label: {
+                ProfileRow(icon: "brain.head.profile", palette: .pink, title: memoryTitle,
+                           value: memory.items.isEmpty ? nil : String(memory.items.count))
+            }
+            .buttonStyle(.plain)
+            ProfileDivider()
+            Menu {
+                Picker("Единицы", selection: $imperial) {
+                    Text("Метры, м²").tag(false)
+                    Text("Футы, кв. футы").tag(true)
+                }
+            } label: {
+                ProfileRow(icon: "ruler", palette: .teal, title: "Единицы", value: imperial ? "ft, sq ft" : "м, см")
+            }
+        }
+    }
+
     // MARK: Группы настроек
 
     private var languageName: String {
@@ -1174,15 +1235,6 @@ struct ProfileTabView: View {
                 ProfileRow(icon: "globe", palette: .blue, title: "Язык", value: languageName)
             }
             .buttonStyle(.plain)
-            ProfileDivider()
-            Menu {
-                Picker("Единицы", selection: $imperial) {
-                    Text("Метры, м²").tag(false)
-                    Text("Футы, кв. футы").tag(true)
-                }
-            } label: {
-                ProfileRow(icon: "ruler", palette: .teal, title: "Единицы", value: imperial ? "ft, sq ft" : "м, см")
-            }
         }
     }
 
