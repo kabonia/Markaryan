@@ -174,12 +174,14 @@ struct StudioSettingsSheet: View {
     /// Высота листа на экране, pt (0 — лист закрыт): хозяин экрана вписывает план в полосу над листом.
     var onHeight: ((CGFloat) -> Void)? = nil
     @ObservedObject private var prefs = StudioPrefs.shared
+    /// «Вид плана»: цвета комнат по назначению или текстуры пола — тот же ключ, что читает план.
+    @AppStorage(StudioPlanStyle.key) private var planStyle = StudioPlanStyle.colors
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Высота содержимого; до первого замера — оценка (7 строк, 2 раздела, единицы).
+    /// Высота содержимого; до первого замера — оценка (7 строк, вид плана, 2 раздела, единицы).
     @State private var contentHeight: CGFloat = 0
 
-    private static let estimatedHeight: CGFloat = 560
+    private static let estimatedHeight: CGFloat = 612
 
     private var fittedHeight: CGFloat { contentHeight > 0 ? contentHeight : Self.estimatedHeight }
 
@@ -200,7 +202,9 @@ struct StudioSettingsSheet: View {
                 divider
                 row("Размеры внутри комнат", detail: nil, isOn: planOnly($prefs.dimsInside))
                 divider
-                row("Размеры снаружи", detail: nil, isOn: planOnly($prefs.dimsOutside))
+                row("Размеры снаружи", detail: "по наружной грани стен", isOn: planOnly($prefs.dimsOutside))
+                divider
+                planStyleRow
                 unitsRow
             }
             .padding(.horizontal, 18)
@@ -297,6 +301,30 @@ struct StudioSettingsSheet: View {
         }
         .frame(minHeight: 52)
         .padding(.top, 10)
+    }
+
+    /// «Вид плана»: цвета комнат или текстуры пола; из 3D переключатель переводит на план, как замок и размеры.
+    private var planStyleRow: some View {
+        HStack(spacing: 12) {
+            Text("Вид плана").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            PillSegmented(selection: planStyleBinding,
+                          segments: StudioPlanStyle.allCases.map { PillSegment($0.title, value: $0) },
+                          style: .neutral)
+                .frame(width: 192)
+        }
+        .frame(minHeight: 52)
+    }
+
+    private var planStyleBinding: Binding<StudioPlanStyle> {
+        let studio = studio
+        let animation: Animation? = reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)
+        return Binding(get: { planStyle }, set: { fresh in
+            planStyle = fresh
+            if studio.mode != .plan, !studio.rooms.isEmpty {
+                withAnimation(animation) { studio.mode = .plan }
+            }
+        })
     }
 
     // MARK: Привязки к студии

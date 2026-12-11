@@ -1530,6 +1530,8 @@ private struct StudioWallsTab: View {
     let collapse: () -> Void
     let openList: ((Int) -> Void)?
     @ObservedObject private var memory = StudioCatalogMemory.shared
+    /// Замок стен меняет подсказку плитки «Стены»: тянуть нельзя, длина — числом.
+    @ObservedObject private var prefs = StudioPrefs.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var ceilingRoom: Int?
     @State private var ceilingText = ""
@@ -1655,7 +1657,7 @@ private struct StudioWallsTab: View {
                 GradientIconTile(tool.icon, palette: Self.palette(tool), size: 40, selected: on)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tool.title.tr).font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? Theme.accent : Theme.ink).lineLimit(1)
-                    Text(Self.subtitle(tool).tr).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text(Self.subtitle(tool, locked: prefs.lockWalls).tr).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.muted)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -1680,10 +1682,10 @@ private struct StudioWallsTab: View {
         }
     }
 
-    /// Что делает инструмент — русский ключ.
-    private static func subtitle(_ tool: StudioPlanTool) -> String {
+    /// Что делает инструмент — русский ключ. Стены закреплены — тянуть нельзя, длину вводят числом.
+    private static func subtitle(_ tool: StudioPlanTool, locked: Bool) -> String {
         switch tool {
-        case .walls: return "Тяните стену, меняйте длину"
+        case .walls: return locked ? "Стены закреплены — длину вводите числом" : "Тяните стену, меняйте длину"
         case .openings: return "Коснитесь стены — встанет проём"
         case .columns: return "Колонна — касанием плана"
         case .measure: return "Расстояние между точками"

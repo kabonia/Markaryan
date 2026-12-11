@@ -488,7 +488,8 @@ extension ProStudioView {
         return StudioPlanCanvas(rooms: studio.rooms, revision: studio.revision, focus: studio.focus, selection: studio.selection,
                                 tool: $studio.planTool, openingTemplate: studio.openingTemplate, layers: studio.layers,
                                 flagged: studio.flagged, insets: planInsets, cardBottom: planCardBottom, selectionBottom: planSelectionBottom,
-                                fitToken: fitToken, actions: planActions, isActive: on, landing: studio.landing)
+                                fitToken: fitToken, actions: planActions, isActive: on, landing: studio.landing,
+                                sheetBottom: planSheetBottom)
             .opacity(on ? 1 : 0)
             .allowsHitTesting(on)
             .accessibilityHidden(!on)
@@ -559,6 +560,12 @@ extension ProStudioView {
     private var planSelectionBottom: CGFloat {
         guard showsObjectSheet, !wideLayout, objectHeight > 0 else { return 0 }
         return objectHeight + max(safeInsets.bottom, keyboardHeight)
+    }
+
+    /// Поднятый лист вкладок от нижнего края экрана (0 — свёрнут): «сюда встанет» и комната на плане не прячутся под ним.
+    private var planSheetBottom: CGFloat {
+        guard sheetExpanded else { return 0 }
+        return sheetDetent == .full ? fullHeight : halfHeight
     }
 
     /// Клавиатура от нижнего края экрана (0 — спрятана).
@@ -1617,7 +1624,8 @@ extension ProStudioView {
             let floors = max(1, twin.twin.floors)
             return String(format: "%lld эт. · кровля %@ м²".tr, floors, ProStudioController.metres(twin.twin.roofArea, digits: 0))
         }
-        let area = studio.rooms.reduce(0) { $0 + $1.plan.area }
+        // Площадь пола — та же, что в подписях комнат на плане (за вычетом колонн и выступов).
+        let area = studio.rooms.reduce(0) { $0 + $1.plan.netFloorArea }
         let rooms = Self.rooms(studio.rooms.count) + " · " + String(format: "%@ м²", ProStudioController.metres(area, digits: 0))
         guard studio.levels.count > 1, let index = studio.levels.firstIndex(of: studio.level) else { return rooms }
         let floor = String(format: "Этаж %lld".tr, index + 1)
