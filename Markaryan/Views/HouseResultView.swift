@@ -563,16 +563,22 @@ struct HouseModelView: UIViewRepresentable {
         view.allowsCameraControl = true
         view.autoenablesDefaultLighting = true
         view.antialiasingMode = .multisampling4X
-        let (scene, camera) = Self.scene(from: url)
-        view.scene = scene
-        view.pointOfView = camera
         snapshotter?.view = view
+        // Модель 5–10 МБ разбирается не на главном потоке: экран не замирает, пока она открывается.
+        let url = url
+        DispatchQueue.global(qos: .userInitiated).async {
+            let (scene, camera) = Self.scene(from: url)
+            DispatchQueue.main.async {
+                view.scene = scene
+                view.pointOfView = camera
+            }
+        }
         return view
     }
 
     func updateUIView(_ view: SCNView, context: Context) {}
 
-    static func scene(from url: URL) -> (SCNScene, SCNNode) {
+    nonisolated static func scene(from url: URL) -> (SCNScene, SCNNode) {
         let asset = MDLAsset(url: url)
         let scene = SCNScene(mdlAsset: asset)
         let material = SCNMaterial()

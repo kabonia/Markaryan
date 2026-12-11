@@ -185,7 +185,7 @@ struct CreditsHistoryView: View {
             if matches[op.id] != nil || archived(op) != nil { return .open }
             return .missing
         case .smeta(let id):
-            if DocEstimateCenter.shared.result(id) != nil || archived(op) != nil { return .open }
+            if DocEstimateCenter.shared.hasResult(id) || archived(op) != nil { return .open }
             return .missing
         case .helper, .tab:
             return .open

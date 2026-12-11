@@ -15,8 +15,36 @@ const BATCH = 5;
 let ask = (city, items, opts) => askModel(city, items, opts);
 export function setAsk(fn) { ask = fn || ((city, items, opts) => askModel(city, items, opts)); }
 const cacheFile = () => path.join(config.dataDir, 'estimate-cache.json');
-const readCache = () => { try { return JSON.parse(fs.readFileSync(cacheFile(), 'utf8')); } catch { return {}; } };
-const writeCache = (cache) => { fs.mkdirSync(config.dataDir, { recursive: true }); fs.writeFileSync(cacheFile(), JSON.stringify(cache)); };
+/**
+ * Кэш цен — один объект в памяти на весь сервер (раньше файл разбирался дважды на каждый запрос, а параллельные
+ * запросы затирали находки друг друга). На диск — в фоне, атомарно (tmp + rename), без записей старше 7 дней.
+ */
+let cacheMemo = null;
+let cacheDir = null;
+let cacheTimer = null;
+const readCache = () => {
+  if (cacheMemo && cacheDir === config.dataDir) return cacheMemo;
+  cacheDir = config.dataDir;
+  try { cacheMemo = JSON.parse(fs.readFileSync(cacheFile(), 'utf8')); } catch { cacheMemo = {}; }
+  return cacheMemo;
+};
+const writeCache = () => {
+  if (cacheTimer) return;
+  const file = cacheFile();
+  cacheTimer = setTimeout(() => {
+    cacheTimer = null;
+    const cutoff = Date.now() - CACHE_DAYS * 86_400_000;
+    for (const [k, entry] of Object.entries(cacheMemo || {})) if (!(entry?.at > cutoff)) delete cacheMemo[k];
+    const data = JSON.stringify(cacheMemo || {});
+    fs.promises.mkdir(path.dirname(file), { recursive: true })
+      .then(() => fs.promises.writeFile(`${file}.tmp`, data))
+      .then(() => fs.promises.rename(`${file}.tmp`, file))
+      .catch((error) => console.warn('[estimate] кэш цен не сохранился:', error.message));
+  }, 1000);
+  cacheTimer.unref?.();
+};
+/** Для тестов: забыть кэш в памяти. */
+export function resetCache() { cacheMemo = null; cacheDir = null; if (cacheTimer) { clearTimeout(cacheTimer); cacheTimer = null; } }
 const key = (city, item) => `${normalizePlace(city)}|${String(item.name).toLowerCase().trim()}|${String(item.unit || '').toLowerCase()}`;
 
 const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
@@ -120,7 +148,7 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
 /** Сколько позиций придётся искать (нет свежей цены в кэше или есть уточнение) — по ним считается цена задачи. */
 export function missingCount(body, opts = {}) {
   const city = clean(body?.city, 60) || 'Москва';
-  const items = (Array.isArray(body?.items) ? body.items : []).slice(0, body?.maxItems || 40)
+  const items = (Array.isArray(body?.items) ? body.items : []).slice(0, Math.min(Number(body?.maxItems) || 40, 200))
     .map((it) => ({ name: clean(it?.name, 200), unit: clean(it?.unit, 20), hint: clean(it?.hint, 300) })).filter((it) => it.name);
   const cache = readCache();
   const fresh = (entry) => entry && Date.now() - entry.at < CACHE_DAYS * 86_400_000;
@@ -129,7 +157,7 @@ export function missingCount(body, opts = {}) {
 
 export async function priceEstimate(body, opts = {}) {
   const city = clean(body?.city, 60) || 'Москва';
-  const items = (Array.isArray(body?.items) ? body.items : []).slice(0, body?.maxItems || 40).map((it) => ({
+  const items = (Array.isArray(body?.items) ? body.items : []).slice(0, Math.min(Number(body?.maxItems) || 40, 200)).map((it) => ({
     name: clean(it?.name, 200), amount: clean(it?.amount, 60), unit: clean(it?.unit, 20), quantity: num(it?.quantity), kind: it?.kind === 'work' ? 'work' : 'material',
     hint: clean(it?.hint, 300),
   })).filter((it) => it.name);
@@ -179,7 +207,7 @@ export async function priceEstimate(body, opts = {}) {
     const pair = useHermes ? 1 : Math.min(Math.max(Number(opts.retryBatch) || 1, 1), 4);
     for (let i = 0; i < retry.length; i += pair) again.push(retry.slice(i, i + pair));
     (await mapLimit(again, useHermes ? 1 : 8, tryAsk)).forEach((found, i) => keep(again[i], found));
-    if (priced) writeCache(cache);
+    if (priced) writeCache();
     // What was found stays in the cache (a rerun does not pay for it again); the estimate itself stops, no empty lines.
     const broke = errors.find(isOutOfFunds);
     if (broke) throw broke;

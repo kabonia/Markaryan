@@ -189,12 +189,28 @@ enum ParcelStore {
         manager.desiredAccuracy = kCLLocationAccuracyBest
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
-            if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() } else { manager.startUpdatingLocation() }
-            // До 8 секунд ждём точку точнее 15 м, иначе берём лучшую из полученных.
-            timeout = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(8))
-                self?.finish(self?.best)
+            if manager.authorizationStatus == .notDetermined {
+                // Пока человек читает системный вопрос, 8 секунд не идут (раньше позиция терялась, если ответить не сразу);
+                // запасной предел — 2 минуты, если вопрос так и не закрыли.
+                manager.requestWhenInUseAuthorization()
+                timeout = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(120))
+                    self?.finish(self?.best)
+                }
+            } else {
+                startUpdates()
             }
+        }
+    }
+
+    /// До 8 секунд ждём точку точнее 15 м, иначе берём лучшую из полученных.
+    private func startUpdates() {
+        guard continuation != nil else { return }
+        manager.startUpdatingLocation()
+        timeout?.cancel()
+        timeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            self?.finish(self?.best)
         }
     }
 
@@ -208,7 +224,7 @@ enum ParcelStore {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Task { @MainActor in
             switch manager.authorizationStatus {
-            case .authorizedWhenInUse, .authorizedAlways: manager.startUpdatingLocation()
+            case .authorizedWhenInUse, .authorizedAlways: self.startUpdates()
             case .denied, .restricted: self.finish(nil)
             default: break
             }

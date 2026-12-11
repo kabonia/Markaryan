@@ -48,16 +48,22 @@ export async function create(installId, req, title) {
     throw new ApiError(400, 'Это не модель USDZ.');
   }
   const clean = String(title ?? '').trim().slice(0, 120) || '3D‑модель';
-  fs.writeFileSync(path.join(folder, 'meta.json'), JSON.stringify({ title: clean, size, createdAt: new Date().toISOString() }));
+  // Владелец — хеш установки (не сам номер): снимок к ссылке может положить только тот, кто её создал.
+  fs.writeFileSync(path.join(folder, 'meta.json'), JSON.stringify({ title: clean, size, createdAt: new Date().toISOString(), owner: ownerOf(installId) }));
   list.push(now); recent.set(installId, list);
   enforceCap();
   const base = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
   return { id, url: `${base}/m/${id}`, days: DAYS };
 }
 
-/** Снимок модели для страницы и превью в мессенджерах. */
-export function poster(id, buffer) {
-  if (!validId(id) || !meta(id)) throw new ApiError(404, 'Ссылка не найдена.');
+const ownerOf = (installId) => crypto.createHash('sha256').update(`model-owner:${installId}`).digest('hex').slice(0, 32);
+
+/** Снимок модели для страницы и превью в мессенджерах — только от создателя ссылки (иначе чужую страницу можно подменить). */
+export function poster(id, buffer, installId) {
+  const m = validId(id) ? meta(id) : null;
+  if (!m) throw new ApiError(404, 'Ссылка не найдена.');
+  // Старые ссылки без владельца: снимок можно положить один раз (как раньше — сразу после создания), заменить — нет.
+  if (m.owner ? m.owner !== ownerOf(installId) : fs.existsSync(path.join(dir(), id, 'poster.jpg'))) throw new ApiError(404, 'Ссылка не найдена.');
   if (!Buffer.isBuffer(buffer) || buffer.length < 100 || buffer.length > MAX_POSTER || buffer[0] !== 0xff || buffer[1] !== 0xd8) {
     throw new ApiError(400, 'Снимок должен быть JPEG до 2 МБ.');
   }

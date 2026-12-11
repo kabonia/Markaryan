@@ -2,10 +2,12 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 export class ApiError extends Error {
   /** @param {number} status HTTP status for the app  @param {string} message Russian text shown to the user */
-  constructor(status, message, { retryable = false } = {}) {
+  constructor(status, message, { retryable = false, code } = {}) {
     super(message);
     this.status = status;
     this.retryable = retryable;
+    // Машиночитаемая причина для приложения (например, 'reupload' — отправить части скана заново).
+    if (code) this.code = code;
   }
 }
 
@@ -175,7 +177,8 @@ export function publicMessage(error) {
 
 /** Тело ответа с ошибкой: текст для человека и `refunded`, если кредиты за этот вызов вернулись целиком. */
 export function errorBody(error) {
-  return { error: publicMessage(error), ...(error?.refunded ? { refunded: true } : {}) };
+  return { error: publicMessage(error), ...(error?.refunded ? { refunded: true } : {}), ...(error instanceof ApiError && error.code ? { code: error.code } : {}),
+    ...(error instanceof ApiError && error.retryable ? { retryable: true } : {}) };
 }
 
 // ---------- язык ответа ИИ ----------

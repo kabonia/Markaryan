@@ -55,13 +55,27 @@ enum AIServerConfig {
         return raw
     }
 
-    /// Random id of this installation (kept in the Keychain): the server counts daily limits by it.
+    /// Random id of this installation (kept in the Keychain): the server keeps credits, plan and estimates by it.
+    /// Stored as «portable», so it moves to a new iPhone with an encrypted backup or Quick Start.
     static var installID: String {
-        if let saved = KeychainStore.read("ai-install-id"), saved.count >= 16 { return saved }
+        if let saved = KeychainStore.read("ai-install-id"), saved.count >= 16 {
+            // Older builds saved it as «this device only» — re-save once so a device change keeps the account.
+            let migrated = "install-id-portable"
+            if !UserDefaults.standard.bool(forKey: migrated) {
+                if KeychainStore.save(saved, account: "ai-install-id", portable: true) {
+                    UserDefaults.standard.set(true, forKey: migrated)
+                } else {
+                    KeychainStore.save(saved, account: "ai-install-id")
+                }
+            }
+            return saved
+        }
         let id = UUID().uuidString
-        KeychainStore.save(id, account: "ai-install-id")
+        KeychainStore.save(id, account: "ai-install-id", portable: true)
+        UserDefaults.standard.set(true, forKey: "install-id-portable")
         return id
     }
+
 
     /// Запрос к серверу приложения: одинаковые для всех экранов заголовки — установка, язык ответа, токен приложения.
     static func request(_ base: URL, _ path: String, method: String = "GET", timeout: TimeInterval = 60,
@@ -147,6 +161,18 @@ struct RenderedImage {
     let image: UIImage
     let engine: String
     let title: String
+    /// Фактически списано этим запросом (после сверки по факту); 0 — бесплатно, из кэша или из пакета; nil — старый сервер.
+    var chargedCredits: Int? = nil
+    /// Остаток кредитов после запроса; nil — оплата выключена или старый сервер.
+    var balance: Int? = nil
+
+    /// Чек из ответа сервера; остаток сразу показывается в «Тарифах и балансе» без отдельного запроса.
+    static func receipt(_ json: [String: Any]) -> (charged: Int?, balance: Int?) {
+        let charged = (json["chargedCredits"] as? NSNumber)?.intValue
+        let balance = (json["balance"] as? NSNumber)?.intValue
+        if let balance { Task { @MainActor in BillingCenter.shared.setBalance(balance) } }
+        return (charged, balance)
+    }
 }
 
 /// What the server can do right now (and how much of today's limit is left).
@@ -217,8 +243,10 @@ struct ServerAIClient: AIEngine {
     }
 
     /// Market prices with sources for every material and work of a design project (the server searches the web).
-    func priceEstimate(city: String, items: [MarketEstimateRequestItem]) async throws -> MarketEstimate {
-        let json = try await post("v1/ai/price-estimate", ["city": city, "items": items.map(\.dictionary)], timeout: 280)
+    func priceEstimate(city: String, items: [MarketEstimateRequestItem], requestKey: String? = nil) async throws -> MarketEstimate {
+        var body: [String: Any] = ["city": city, "items": items.map(\.dictionary)]
+        if let requestKey { body["requestKey"] = requestKey }
+        let json = try await post("v1/ai/price-estimate", body, timeout: 280)
         return try JSONDecoder().decode(MarketEstimate.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
@@ -316,7 +344,13 @@ struct ServerAIClient: AIEngine {
     func complete(system: String, turns: [ClaudeTurn], maxTokens: Int) async throws -> String {
         var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "maxTokens": maxTokens]
         if let tier { body["tier"] = tier }
-        let json = try await post("v1/ai/chat", body)
+        body["requestKey"] = UUID().uuidString
+        let json: [String: Any]
+        do {
+            json = try await post("v1/ai/chat", body)
+        } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
+            json = try await post("v1/ai/chat", body) // тот же ключ — сервер не спишет второй раз
+        }
         guard let text = json["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ClaudeError.emptyAnswer }
         return text
     }
@@ -329,6 +363,8 @@ struct ServerAIClient: AIEngine {
     func structuredAnswer(system: String, turns: [ClaudeTurn], toolName: String, toolDescription: String, schema: [String: Any], maxTokens: Int) async throws -> (data: Data, model: String?) {
         var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "name": toolName, "description": toolDescription, "schema": schema, "maxTokens": maxTokens]
         if let designModel { body["model"] = designModel }
+        // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания.
+        body["requestKey"] = UUID().uuidString
         func answer(_ json: [String: Any]) throws -> (data: Data, model: String?) {
             guard let result = json["json"] else { throw ClaudeError.badResponse }
             return (try JSONSerialization.data(withJSONObject: result), json["model"] as? String)
@@ -374,7 +410,9 @@ struct ServerAIClient: AIEngine {
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? engine
-        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+        let receipt = RenderedImage.receipt(json)
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
+                             chargedCredits: receipt.charged, balance: receipt.balance)
     }
 
     /// 360°‑панорама по эскизу 21:9 («Живой рендер 360°»): эскиз уходит целиком (3072 px), ответ — 21:9 в 4K.
@@ -394,7 +432,9 @@ struct ServerAIClient: AIEngine {
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? "auto"
-        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+        let receipt = RenderedImage.receipt(json)
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
+                             chargedCredits: receipt.charged, balance: receipt.balance)
     }
 
     /// Ответ сервера об ошибке закреплённого движка: HTTP 400, текст ошибки про движок (engine/model) или сбой
@@ -455,7 +495,9 @@ struct ServerAIClient: AIEngine {
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout, pinnedEngine: engine != "auto")
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? engine
-        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+        let receipt = RenderedImage.receipt(json)
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
+                             chargedCredits: receipt.charged, balance: receipt.balance)
     }
 
     /// Предел фактов сцены на сервере (`MAX_FACTS` в render-rules.js).

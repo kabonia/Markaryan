@@ -7,6 +7,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 import * as worker from './house-worker.js';
+import * as billing from './billing.js';
 
 export const PART_BYTES = 8 * 1024 * 1024;
 const MAX_SCAN_BYTES = Number(process.env.HOUSE_SCAN_MAX_MB || 600) * 1024 * 1024;
@@ -40,6 +41,19 @@ const tryLoad = (id) => { try { return JSON.parse(fs.readFileSync(metaPath(id), 
 worker.init({ load: tryLoad, save, dir });
 
 const DAY = 86_400_000;
+
+/**
+ * Вернуть деньги за скан, который так и не обработали (брошенная загрузка, удалён до обработки, пакет не собрать):
+ * один раз на скан, единица пакета — тоже.
+ */
+function refundScan(meta, why) {
+  if (!meta?.installId || meta.refunded || meta.status === 'ready') return;
+  if (meta.credits > 0 || meta.paid) billing.refund(meta.installId, 'houseScan', meta.credits || 0, { ref: meta.id, op: meta.op });
+  meta.refunded = meta.credits || true;
+  console.log(`[house] скан ${meta.id}: возврат (${why})`);
+}
+/** Скан, который ещё не загружен или ждёт очереди, — то, что можно отменить с возвратом. */
+const cancellable = (meta) => meta.status === 'uploading' || meta.status === 'queued';
 function listMeta() {
   try { return fs.readdirSync(root()).filter((id) => ID.test(id)).map(tryLoad).filter(Boolean); } catch { return []; }
 }
@@ -52,7 +66,9 @@ export function cleanup(now = Date.now()) {
     if (!meta) continue;
     const age = now - Date.parse(meta.readyAt || meta.uploadedAt || meta.createdAt);
     if (meta.status === 'ready' && age > 7 * DAY) fs.rmSync(path.join(dir(id), 'scan.zip'), { force: true });
-    if ((meta.status === 'failed' || meta.status === 'uploading') && age > 14 * DAY) fs.rmSync(dir(id), { recursive: true, force: true });
+    // Брошенная загрузка: через 3 дня — возврат и место освобождается (слот «в работе» тоже).
+    if (meta.status === 'uploading' && age > 3 * DAY) { refundScan(meta, 'загрузка брошена'); fs.rmSync(dir(id), { recursive: true, force: true }); continue; }
+    if (meta.status === 'failed' && age > 14 * DAY) fs.rmSync(dir(id), { recursive: true, force: true });
   }
 }
 
@@ -78,7 +94,14 @@ const view = (meta) => ({
 });
 
 /** Новый скан: { bytes, sha256, manifest: {frames, device, lidar, …} } → id и размер части. */
-export function create(body, installId, { credits = 0, paid = credits > 0 } = {}) {
+/** Скан с тем же ключом приложения (повтор после обрыва связи): вернуть его, а не создавать и не оплачивать второй. */
+export function findByKey(installId, key) {
+  if (typeof key !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(key)) return null;
+  const found = listMeta().find((m) => m.installId === installId && m.clientKey === key && m.status !== 'failed');
+  return found ? view(found) : null;
+}
+
+export function create(body, installId, { credits = 0, paid = credits > 0, op } = {}) {
   const bytes = Number(body?.bytes);
   if (!(bytes > 0) || bytes > MAX_SCAN_BYTES) throw new ApiError(400, `Скан слишком большой (больше ${Math.round(MAX_SCAN_BYTES / 1024 / 1024)} МБ).`);
   if (usedBytes() + bytes > MAX_TOTAL_BYTES) throw new ApiError(503, 'Хранилище сканов заполнено. Попробуйте позже.', { retryable: true });
@@ -93,7 +116,8 @@ export function create(body, installId, { credits = 0, paid = credits > 0 } = {}
   fs.mkdirSync(dir(id), { recursive: true });
   const manifest = body?.manifest && typeof body.manifest === 'object' ? body.manifest : {};
   const meta = {
-    id, installId, status: 'uploading', bytes, parts: Math.ceil(bytes / PART_BYTES), received: [], credits,
+    id, installId, status: 'uploading', bytes, parts: Math.ceil(bytes / PART_BYTES), received: [], credits, paid, op,
+    clientKey: typeof body?.clientKey === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(body.clientKey) ? body.clientKey : undefined,
     sha256: typeof body?.sha256 === 'string' ? body.sha256.slice(0, 64) : null,
     summary: { frames: Number(manifest.frames) || 0, device: String(manifest.device || '').slice(0, 60), lidar: Boolean(manifest.lidar), kind: String(manifest.kind || 'house').slice(0, 20) },
     createdAt: new Date().toISOString(),
@@ -126,37 +150,64 @@ export async function putPart(req, id, index, installId) {
   return view(fresh);
 }
 
-/** Все части на месте → собираем scan.zip, сверяем SHA-256 и ставим в очередь GPU. */
+/**
+ * Все части на месте → собираем scan.zip, сверяем SHA-256 и ставим в очередь GPU. Сборка — асинхронно (до 600 МБ не
+ * держат остальные запросы), во временный файл; части удаляются только после успешной сверки — сбой посреди сборки
+ * не теряет загрузку. Пакет не сошёлся — части сбрасываются, и приложение отправляет их заново (без новой оплаты).
+ */
+const assembling = new Set();
 export async function complete(id, installId) {
   const meta = load(id, installId);
   if (meta.status !== 'uploading') return view(meta);
   const missing = Array.from({ length: meta.parts }, (_, i) => i).filter((i) => !meta.received.includes(i));
-  if (missing.length) throw new ApiError(409, `Не хватает частей: ${missing.slice(0, 10).join(', ')}.`);
+  if (missing.length) throw new ApiError(409, `Не хватает частей: ${missing.slice(0, 10).join(', ')}.`, { retryable: true });
+  if (assembling.has(id)) throw new ApiError(409, 'Скан уже собирается — подождите несколько секунд.', { retryable: true });
+  assembling.add(id);
   const out = path.join(dir(id), 'scan.zip');
+  const tmp = `${out}.tmp`;
   const hash = crypto.createHash('sha256');
-  const fd = fs.openSync(out, 'w');
+  const parts = Array.from({ length: meta.parts }, (_, i) => path.join(dir(id), `part-${String(i).padStart(4, '0')}`));
   try {
-    for (let i = 0; i < meta.parts; i += 1) {
-      const part = path.join(dir(id), `part-${String(i).padStart(4, '0')}`);
-      const data = fs.readFileSync(part);
-      hash.update(data);
-      fs.writeSync(fd, data);
-      fs.unlinkSync(part);
+    const handle = await fs.promises.open(tmp, 'w');
+    try {
+      for (const part of parts) {
+        const data = await fs.promises.readFile(part);
+        hash.update(data);
+        await handle.write(data);
+      }
+    } finally { await handle.close(); }
+    const digest = hash.digest('hex');
+    if (meta.sha256 && meta.sha256 !== digest) {
+      await fs.promises.rm(tmp, { force: true });
+      for (const part of parts) await fs.promises.rm(part, { force: true });
+      const fresh = load(id, installId);
+      fresh.received = [];
+      fresh.retries = (fresh.retries || 0) + 1;
+      if (fresh.retries > 3) {
+        fresh.status = 'failed';
+        fresh.message = 'Пакет скана трижды повредился при загрузке. Кредиты возвращены — проверьте связь и снимите ещё раз.';
+        refundScan(fresh, 'пакет не сошёлся');
+        save(fresh);
+        throw new ApiError(400, fresh.message);
+      }
+      fresh.message = 'Пакет повредился при загрузке — отправляем его ещё раз.';
+      save(fresh);
+      throw new ApiError(409, fresh.message, { retryable: true, code: 'reupload' });
     }
-  } finally { fs.closeSync(fd); }
-  const digest = hash.digest('hex');
-  if (meta.sha256 && meta.sha256 !== digest) {
-    meta.status = 'failed'; meta.message = 'Пакет повреждён при загрузке. Отправьте скан ещё раз.';
-    save(meta);
-    throw new ApiError(400, meta.message);
+    await fs.promises.rename(tmp, out);
+    for (const part of parts) await fs.promises.rm(part, { force: true });
+  } finally {
+    assembling.delete(id);
+    await fs.promises.rm(tmp, { force: true }).catch(() => {});
   }
-  meta.status = 'queued';
-  meta.message = worker.enabled() ? 'Скан в очереди на обработку — обычно 5–15 минут.' : 'Скан получен. Обработка подключается — макет появится, когда она заработает.';
-  meta.uploadedAt = new Date().toISOString();
-  save(meta);
-  console.log(`[house] скан ${id}: ${(meta.bytes / 1024 / 1024).toFixed(1)} МБ, кадров ${meta.summary.frames}, LiDAR ${meta.summary.lidar}`);
+  const ready = load(id, installId);
+  ready.status = 'queued';
+  ready.message = worker.enabled() ? 'Скан в очереди на обработку — обычно 5–15 минут.' : 'Скан получен. Обработка подключается — макет появится, когда она заработает.';
+  ready.uploadedAt = new Date().toISOString();
+  save(ready);
+  console.log(`[house] скан ${id}: ${(ready.bytes / 1024 / 1024).toFixed(1)} МБ, кадров ${ready.summary.frames}, LiDAR ${ready.summary.lidar}`);
   if (worker.enabled()) worker.enqueue(id);
-  return view(meta);
+  return view(ready);
 }
 
 export const status = (id, installId) => view(load(id, installId));
@@ -182,8 +233,10 @@ export function modelPath(id, installId) {
 /** Удаление скана владельцем: пакет, результат, модель. Идущую обработку не трогаем — сначала пусть закончится. */
 export function remove(id, installId) {
   const meta = load(id, installId);
-  if (meta.status === 'processing') throw new ApiError(409, 'Скан сейчас обрабатывается — удалите его через пару минут.');
+  if (meta.status === 'processing' || assembling.has(id)) throw new ApiError(409, 'Скан сейчас обрабатывается — удалите его через пару минут.');
+  // Удалили до обработки (передумали, загрузка не идёт) — деньги назад; из очереди — тоже.
+  if (cancellable(meta)) { worker.dequeue?.(id); refundScan(meta, 'удалён до обработки'); }
   fs.rmSync(dir(id), { recursive: true, force: true });
   console.log(`[house] скан ${id} удалён владельцем`);
-  return { id, deleted: true };
+  return { id, deleted: true, refunded: Boolean(meta.refunded) };
 }

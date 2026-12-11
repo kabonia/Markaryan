@@ -124,17 +124,28 @@ struct EstimateToObjectButtons: View {
         }
     }
 
-    /// Каждый раздел сметы — строка бюджета (план), повторное нажатие обновляет сумму, а не дублирует.
+    /// Каждый раздел сметы — строка бюджета (план); доставка, резерв и НДС — отдельной строкой, чтобы бюджет
+    /// сошёлся с итогом сметы. Повторное нажатие обновляет суммы этой сметы, а строки, которые вы завели сами
+    /// (даже с тем же названием), не трогает.
     private func toBudget() {
-        for section in result.sections where section.total > 0 {
-            let id = "estimate-\(section.title)"
-            if let index = store.budgetItems.firstIndex(where: { $0.id == id || $0.title == section.title }) {
-                store.budgetItems[index].planned = section.total.rounded()
+        let estimateKey = "estimate-\(result.title)-\(result.createdAt)"
+        func put(id: String, legacy: String?, title: String, amount: Double) {
+            if let index = store.budgetItems.firstIndex(where: { $0.id == id || (legacy != nil && $0.id == legacy) }) {
+                store.budgetItems[index].planned = amount.rounded()
             } else {
-                var item = ProjectBudgetItem(id: id, title: section.title)
-                item.planned = section.total.rounded()
+                var item = ProjectBudgetItem(id: id, title: title)
+                item.planned = amount.rounded()
                 store.budgetItems.append(item)
             }
+        }
+        var sum = 0.0
+        for section in result.sections where section.total > 0 {
+            put(id: "\(estimateKey)-\(section.title)", legacy: "estimate-\(section.title)", title: section.title, amount: section.total)
+            sum += section.total
+        }
+        let extras = result.totals.typical.total - sum
+        if extras >= 1 {
+            put(id: "\(estimateKey)-extras", legacy: nil, title: "Доставка, резерв и НДС по смете".tr, amount: extras)
         }
         done = String(format: "Разделы сметы добавлены в бюджет «%@»".tr, store.projectDisplayName)
         Haptics.success()

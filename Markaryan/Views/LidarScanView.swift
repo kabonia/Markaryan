@@ -92,6 +92,31 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
 
     func stop() { view?.session.pause() }
 
+    /// Сборку отменили (крестик на «Собираем 3D‑модель»): результат фоновой сборки не сохраняется.
+    private var buildCancelled = false
+    func cancelBuild() { buildCancelled = true }
+
+    /// Есть снятое, которое пропадёт при закрытии.
+    var hasCapture: Bool { seconds > 0 || keyframeCount > 0 || triangles > 0 }
+
+    // Звонок или сворачивание — пауза (продолжить можно с того же места); сбой камеры — понятный текст.
+    func sessionWasInterrupted(_ session: ARSession) {
+        DispatchQueue.main.async { if self.phase == .scanning { self.phase = .paused } }
+    }
+
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        let message: String
+        if let arError = error as? ARError, arError.code == .cameraUnauthorized {
+            message = "Нет доступа к камере. Разрешите камеру для приложения в Настройках iPhone.".tr
+        } else {
+            message = String(format: "Камера AR остановилась: %@. Нажмите «Продолжить» или закройте скан.".tr, error.localizedDescription)
+        }
+        DispatchQueue.main.async {
+            if self.phase == .scanning { self.phase = .paused }
+            self.failure = message
+        }
+    }
+
     #if DEBUG
     /// Снимки экрана в симуляторе (без лидара): съёмка в разгаре.
     func showDemo() {
@@ -333,6 +358,7 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
     @MainActor func finish(title: String) {
         guard phase != .building, let frame = view?.session.currentFrame else { return }
         phase = .building
+        buildCancelled = false
         failure = nil
         view?.session.pause()
         let chunks = frame.anchors.compactMap { $0 as? ARMeshAnchor }.map(Self.chunk)
@@ -345,6 +371,10 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
             let saved = mesh.triangleCount > 0 && Self.scene(mesh).write(to: url, options: nil, delegate: nil, progressHandler: nil)
             DispatchQueue.main.async {
                 guard let self else { return }
+                if self.buildCancelled {
+                    try? FileManager.default.removeItem(at: url)
+                    return
+                }
                 if saved {
                     PhotoScanStore.save(item)
                     Haptics.success()
@@ -380,6 +410,8 @@ struct LidarScanView: View {
     @StateObject private var model = LidarScanModel()
     @State private var confirmEarly = false
     @State private var showGuide = false
+    /// Закрыть посреди съёмки — снятое пропадёт: спросить.
+    @State private var confirmClose = false
 
     private var title: String {
         String(format: "LiDAR‑скан %@".tr, Date().formatted(date: .abbreviated, time: .shortened))
@@ -398,6 +430,16 @@ struct LidarScanView: View {
                     ProgressView().tint(Theme.mint).controlSize(.large)
                     Text("Собираем 3D‑модель с цветом…").font(.headline).foregroundStyle(.white)
                     Text("Обычно до минуты. Не закрывайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.75))
+                    Button {
+                        model.cancelBuild()
+                        model.stop()
+                        dismiss()
+                    } label: {
+                        Text("Отменить и выйти").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 16).frame(minHeight: 40)
+                            .glassSurface(in: Capsule(), tone: .dark)
+                    }
+                    .buttonStyle(.pressScale)
                 }
                 .padding(28)
                 .glassCard(radius: 28, tone: .dark)
@@ -408,6 +450,8 @@ struct LidarScanView: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.88), value: model.phase)
         .sheet(isPresented: $showGuide) { ScanGuideHelpSheet(kind: .mesh, hasLiDAR: LidarScanModel.supported) }
         .onAppear {
+            // Экран не гаснет посреди скана.
+            UIApplication.shared.isIdleTimerDisabled = true
             model.onSaved = { item in
                 onSaved(item)
                 dismiss()
@@ -415,6 +459,11 @@ struct LidarScanView: View {
             #if DEBUG
             if demo { model.showDemo() }
             #endif
+        }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .confirmationDialog("Закрыть скан? Снятое не сохранится.", isPresented: $confirmClose, titleVisibility: .visible) {
+            Button("Закрыть", role: .destructive) { model.stop(); dismiss() }
+            Button("Продолжить съёмку", role: .cancel) {}
         }
         .confirmationDialog("Снято не всё", isPresented: $confirmEarly, titleVisibility: .visible) {
             Button("Собрать модель сейчас") { model.finish(title: title) }
@@ -450,7 +499,7 @@ struct LidarScanView: View {
         VStack(spacing: 12) {
             ScanHUDTopBar(title: model.phase == .paused ? "Пауза" : "LiDAR‑скан",
                           subtitle: String(format: "%lld:%02lld · снято %lld%%".tr, model.seconds / 60, model.seconds % 60, Int((progress * 100).rounded())),
-                          recording: model.phase == .scanning, progress: progress, onClose: { model.stop(); dismiss() }) {
+                          recording: model.phase == .scanning, progress: progress, onClose: { closeScan() }) {
                 CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showGuide = true }
             }
             if let hint = model.hint, model.phase == .scanning {
@@ -495,6 +544,10 @@ struct LidarScanView: View {
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
         .readableWidth(620)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.hint)
+    }
+
+    private func closeScan() {
+        if model.hasCapture { confirmClose = true } else { model.stop(); dismiss() }
     }
 
     private func doneChip(_ title: String, done: Bool, icon: String) -> some View {

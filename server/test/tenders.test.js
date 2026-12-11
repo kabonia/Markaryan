@@ -91,11 +91,26 @@ test('каталог «Проверено замерами»: только с г
   assert.deepEqual(sergey.trades, ['electrician', 'plumber']);
   tenders.choose(OWNER, created.id, sergey.id);
   tenders.review(OWNER, created.id, { checks: 10, ok: 9, defects: 1 });
+  // Одна приёмка (один заказчик) — ещё не каталог: чужой номер в предложении или свои тендеры туда не приводят.
+  assert.deepEqual(tenders.directory({ city: 'Сочи' }).contractors, []);
+  // Второй тендер того же заказчика рейтинг не удваивает.
+  const again = tenders.create(OWNER, { title: 'Ещё розетки', city: 'Сочи', lines: [{ name: 'Розетки', unit: 'шт', quantity: 4 }] });
+  tenders.bid(again.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '500', listed: '1', trade: ['electrician'] }), '10.0.0.3');
+  tenders.choose(OWNER, again.id, tenders.get(OWNER, again.id).bids[0].id);
+  tenders.review(OWNER, again.id, { checks: 10, ok: 10, defects: 0 });
+  assert.deepEqual(tenders.directory({ city: 'Сочи' }).contractors, []);
+  // Приёмка у другого заказчика — подрядчик в каталоге.
+  const OTHER = 'tender-owner-second-0001';
+  const second = tenders.create(OTHER, { title: 'Щиток', city: 'Сочи', lines: [{ name: 'Щиток', unit: 'шт', quantity: 1 }] });
+  tenders.bid(second.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '5000', listed: '1', trade: ['electrician', 'plumber'] }), '10.0.0.5');
+  tenders.choose(OTHER, second.id, tenders.get(OTHER, second.id).bids[0].id);
+  tenders.review(OTHER, second.id, { checks: 10, ok: 8, defects: 2 });
   const list = tenders.directory({ city: 'г. Сочи', trade: 'electrician' }).contractors;
   assert.equal(list.length, 1);
   assert.equal(list[0].name, 'Сергей');
   assert.equal(list[0].phone, '+79001112233');
-  assert.equal(list[0].rating.checks, 10);
+  assert.equal(list[0].rating.checks, 20);
+  assert.equal(list[0].rating.objects, 2);
   assert.ok(Math.abs(list[0].rating.share - 0.9) < 1e-9);
   assert.match(tenders.contractorPage(list[0].id), /В каталоге «Проверено замерами»/);
   assert.equal(tenders.directory({ city: 'Сочи', trade: 'tiler' }).contractors.length, 0);

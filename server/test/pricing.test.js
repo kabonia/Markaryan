@@ -170,7 +170,8 @@ test('сервер: новая сборка видит таблицу цен п�
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const headers = (ua) => ({ 'X-Install-ID': '0123456789abcdef0123', ...(ua ? { 'User-Agent': ua } : {}) });
   const fresh = await (await fetch(`http://127.0.0.1:${port}/v1/billing/me`, { headers: headers('Markaryan/140 CFNetwork/3860.700.2 Darwin/25.6.0') })).json();
-  assert.equal(fresh.pricing?.version, 2);
+  assert.equal(fresh.pricing?.version, 3, 'version 3: a free user redraw of a fresh render («…:r1»)');
+  assert.equal(fresh.pricing?.userRedraw, true);
   const frames = Object.values(fresh.pricing.frames);
   assert.ok(frames.length > 0 && frames.every((f) => f['4K'] >= f['2K']));
   assert.ok(fresh.pricing.priceEstimate25 > 0 && fresh.pricing.vision > 0);
@@ -179,7 +180,7 @@ test('сервер: новая сборка видит таблицу цен п�
   assert.equal(old.prices.imageEdit, billing.PRICES.imageEdit);
   // Сборка из Xcode (номер 1), но с новым кодом: приложение само сообщает, что показывает цену по размеру задачи.
   const xcode = await (await fetch(`http://127.0.0.1:${port}/v1/billing/me`, { headers: { ...headers('Markaryan/1 CFNetwork/3860.700.2 Darwin/25.6.0'), 'X-App-Pricing': '2' } })).json();
-  assert.equal(xcode.pricing?.version, 2);
+  assert.equal(xcode.pricing?.version, 3);
 });
 
 test('в минус не идём: провайдер без цены в ответе (Hermes) — кредиты по факту не возвращаются', () => {

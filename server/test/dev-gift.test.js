@@ -143,6 +143,7 @@ test('новая метка раздачи DEV_GIFT_REF — ещё раз; су�
   assert.equal(billing.devGift(ID(8), { proof }), 0);
   assert.equal(billing.devGift(ID(7)), 300);
   // Записано в аккаунте — переживает перезапуск (читаем файл заново).
+  billing.flush();
   const saved = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'billing.json'), 'utf8'));
   assert.deepEqual(saved.accounts[ID(7)].devGifts, ['testers-1000-2026-12', 'dev-300-2', 'dev-500-3']);
   assert.equal(saved.devGift['testers-1000-2026-12'].ids['at:705000000000001'], ID(8));
