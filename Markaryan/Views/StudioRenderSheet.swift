@@ -75,7 +75,7 @@ struct StudioRenderSheet: View {
                     VStack(spacing: 0) {
                         row("360° здесь", detail: "в прогулке".tr, icon: "view.3d", live360)
                         Rectangle().fill(Theme.stroke).frame(height: 0.75).padding(.leading, 62)
-                        row("Кино‑прогулка", detail: nil, icon: "film", cine)
+                        row("Видеоролик прогулки", detail: nil, icon: "film", cine)
                     }
                     .softCard(radius: 20)
                 }

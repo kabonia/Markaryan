@@ -215393,6 +215393,328 @@
           }
         }
       }
+    },
+    "3D‑копия вашего дома: ведомость материалов, теплопотери, чертежи и фото 360° — по одному обмеру.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A 3D copy of your house: bill of materials, heat loss, drawings and 360° photos — from a single survey."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una copia 3D de su casa: lista de materiales, pérdidas de calor, planos y fotos 360°, con una sola medición."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您房屋的 3D 副本：材料清单、热损失、图纸和 360° 照片——只需一次测量。"
+          }
+        }
+      }
+    },
+    "Готово %lld из %lld кадров видеоролика. Запустите ещё раз — дорисуем только недостающие.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld walk video frames are ready. Run it again and only the missing ones will be drawn."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de %lld fotogramas del vídeo listos. Vuelva a ejecutarlo y solo se dibujarán los que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频帧已完成 %lld / %lld。再运行一次，只补画缺少的帧。"
+          }
+        }
+      }
+    },
+    "Дизайн по фото и видеоролик прогулки по будущему дому или квартире — фотореалистичное видео 4K.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design from a photo and a walk video of your future home — a photorealistic 4K video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diseño a partir de una foto y un vídeo del paseo por su futura casa o piso: vídeo 4K fotorrealista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根据照片设计，并生成未来住宅的漫游视频——照片级 4K 视频。"
+          }
+        }
+      }
+    },
+    "Фото 360° дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° photos of the house"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos 360° de la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋 360° 照片"
+          }
+        }
+      }
+    },
+    "Кадры нарисованы, а видео собрать не получилось. Закройте и откройте видеоролик прогулки — iPhone соберёт его бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frames are drawn, but the video could not be assembled. Close and reopen the walk video — the iPhone will assemble it for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los fotogramas están dibujados, pero no se pudo montar el vídeo. Cierre y vuelva a abrir el vídeo del paseo: el iPhone lo montará gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帧已绘制，但视频合成失败。关闭并重新打开漫游视频——iPhone 将免费合成。"
+          }
+        }
+      }
+    },
+    "Видеоролик прогулки: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная прогулка по 3D‑модели днём и вечером.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk video: a photorealistic 4K video of the room with this design — like gimbal footage. Plus a free walk through the 3D model by day and evening."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo del paseo: vídeo 4K fotorrealista de la habitación con este diseño, como grabado con estabilizador. Y un paseo libre por el modelo 3D de día y de noche."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频：带此设计的房间照片级 4K 视频——如同稳定器拍摄。另可在白天和夜晚免费漫游 3D 模型。"
+          }
+        }
+      }
+    },
+    "Открываю видеоролик прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening the walk video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abriendo el vídeo del paseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在打开漫游视频"
+          }
+        }
+      }
+    },
+    "Пример видеоролика прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk video example"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejemplo de vídeo del paseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频示例"
+          }
+        }
+      }
+    },
+    "Пройдитесь по своему дому или квартире с новым дизайном: по комнатам, через входную дверь — на террасу, к фасаду и во двор. Маршрут подскажет каждый шаг, а «Фото 360°» оденет всё в фотокачество.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through your home with the new design: room by room, out the front door to the terrace, the facade and the yard. The route guides every step, and “360° photo” turns it all into photo quality."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra su casa o piso con el nuevo diseño: por las habitaciones, por la puerta de entrada a la terraza, la fachada y el patio. La ruta guía cada paso y «Foto 360°» lo convierte todo en calidad fotográfica."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带着新设计在住宅中漫游：逐个房间，穿过大门到露台、外立面和院子。路线指引每一步，“360° 照片”让一切呈现照片级效果。"
+          }
+        }
+      }
+    },
+    "Рисуем кадры видеоролика…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawing the video frames…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujando los fotogramas del vídeo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在绘制视频帧…"
+          }
+        }
+      }
+    },
+    "Сделайте рендер, видеоролик прогулки или видео — файлы появятся здесь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a render, a walk video or a video — the files will appear here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haga un render, un vídeo del paseo u otro vídeo: los archivos aparecerán aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作渲染图、漫游视频或其他视频——文件将显示在这里。"
+          }
+        }
+      }
+    },
+    "Сделать фото 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make 360° photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacer fotos 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成 360° 照片"
+          }
+        }
+      }
+    },
+    "Собираем видеоролик прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assembling the walk video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Montando el vídeo del paseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在合成漫游视频"
+          }
+        }
+      }
+    },
+    "видеоролик прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "walk video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vídeo del paseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

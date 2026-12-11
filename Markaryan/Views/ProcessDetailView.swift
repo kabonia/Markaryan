@@ -525,8 +525,8 @@ extension ProcessFunction {
         case .design: return "Дизайн‑презентация"
         case .house360: return "Дом в 360°"
         case .housephotos: return "Фотореализм дома"
-        case .walk: return "Кино‑прогулка"
-        case .live360: return "Живой рендер 360°"
+        case .walk: return "Видеоролик прогулки"
+        case .live360: return "Фото 360°"
         case .street360: return "Улица в 360°"
         }
     }

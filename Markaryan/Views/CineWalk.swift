@@ -262,14 +262,14 @@ struct CineWalkScreen: View {
         guard let key, let live = liveStage, busy == nil, redrawTask == nil else { return }
         let map = live.map
         let lookKey = Live360Store.key(rooms: map.rooms.map(\.plan))
-        busy = "Рисуем кадры кино‑прогулки…".tr
+        busy = "Рисуем кадры видеоролика…".tr
         note = nil
         UIApplication.shared.isIdleTimerDisabled = true
         // Та же задача, что у первой съёмки (ключ «walk-…»): ход кадров — на плашке задач, в Dynamic Island и Live Activity.
         let liveID = "walk-\(key)"
         let total = max(1, CineWalkPipeline.keyframes(for: map).count)
         let todo = max(1, redraw)
-        LiveProgress.shared.start(liveID, kind: "walk", title: "Кино‑прогулка".tr, symbol: "sparkles",
+        LiveProgress.shared.start(liveID, kind: "walk", title: "Видеоролик прогулки".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, total - todo, total), steps: [], place: title,
                                   expected: Double((todo + 3) / 4) * 75 + 60, stop: { redrawTask?.cancel() })
         redrawTask = Task {
@@ -310,7 +310,7 @@ struct CineWalkScreen: View {
                 if let video = output.video {
                     current = Shown(video: video, track: output.track, frames: output.frames, revision: (current?.revision ?? 0) + 1)
                     Haptics.success()
-                    LiveProgress.shared.finish(liveID, stage: "Кино‑прогулка готова".tr, action: "Смотреть".tr)
+                    LiveProgress.shared.finish(liveID, stage: "Видеоролик прогулки готов".tr, action: "Смотреть".tr)
                     // Ошибка запроса (связь, кредиты) важнее: кадры тогда не перерисовывались, а не «снова не удержали геометрию».
                     if let failure = output.failure {
                         note = failure
@@ -319,7 +319,7 @@ struct CineWalkScreen: View {
                     }
                 } else {
                     LiveProgress.shared.finish(liveID, stage: "Кадры готовы — видео снимем в следующий раз".tr, action: "Открыть".tr)
-                    note = "Кадры нарисованы, а видео снять не получилось. Закройте и откройте кино‑прогулку — iPhone снимет его бесплатно.".tr
+                    note = "Кадры нарисованы, а видео собрать не получилось. Закройте и откройте видеоролик прогулки — iPhone соберёт его бесплатно.".tr
                 }
             } catch is CancellationError {
                 LiveProgress.shared.finish(liveID, stage: "Съёмка остановлена".tr, failed: true)
@@ -334,7 +334,7 @@ struct CineWalkScreen: View {
     private var controls: some View {
         VStack {
             HStack {
-                Label("Кино‑прогулка", systemImage: "film.stack").font(.headline).foregroundStyle(Theme.ink)
+                Label("Видеоролик прогулки", systemImage: "film.stack").font(.headline).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
                 Spacer()
                 Button { dismiss() } label: {
@@ -389,7 +389,7 @@ struct CineWalkScreen: View {
     /// Копия с понятным именем для «Поделиться».
     private func named(_ url: URL, _ suffix: String) -> URL {
         let safe = title.replacingOccurrences(of: "/", with: "-")
-        let target = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — \("кино‑прогулка".tr) \(suffix).mp4")
+        let target = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — \("видеоролик прогулки".tr) \(suffix).mp4")
         try? FileManager.default.removeItem(at: target)
         return (try? FileManager.default.copyItem(at: url, to: target)).map { target } ?? url
     }
@@ -535,7 +535,7 @@ struct CineWalkProgressOverlay: View {
         VStack(spacing: 14) {
             Image(systemName: "film.stack").font(.system(size: 34, weight: .semibold)).foregroundStyle(Theme.goldLight)
             ProgressView(value: progress).tint(Theme.goldLight).frame(width: 230)
-            Text("Снимаем кино‑прогулку".tr + " · \(Int(progress * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
+            Text("Собираем видеоролик прогулки".tr + " · \(Int(progress * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
             Text(stage).font(.subheadline).foregroundStyle(.white.opacity(0.75))
             Text("Около минуты, бесплатно. Снимает сам iPhone — не закрывайте экран.").font(.footnote).foregroundStyle(.white.opacity(0.6))
                 .multilineTextAlignment(.center).padding(.horizontal, 34)
@@ -582,7 +582,7 @@ struct CineWalkProgressOverlay: View {
             switch self {
             case .noScene: return "Прогулка ещё строится — попробуйте через секунду.".tr
             case let .partial(done, total, reason):
-                let text = String(format: "Готово %lld из %lld кадров кино‑прогулки. Запустите ещё раз — дорисуем только недостающие.".tr, done, total)
+                let text = String(format: "Готово %lld из %lld кадров видеоролика. Запустите ещё раз — дорисуем только недостающие.".tr, done, total)
                 return reason.map { text + " " + $0 } ?? text
             }
         }

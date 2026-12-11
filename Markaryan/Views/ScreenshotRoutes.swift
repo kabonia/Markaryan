@@ -771,10 +771,10 @@ struct LiveActivityPreviewRoute: View {
             row = ("walk", "photo.fill", "Фотореализм дома".tr, String(format: "Готово кадров: %lld из %lld".tr, 2, 6), 0.33, 0, [], 30, 60,
                    "Кадры дома готовы".tr, "Открыть".tr)
         case .walk:
-            row = ("walk", "sparkles", "Кино‑прогулка".tr, String(format: "Готово кадров: %lld из %lld".tr, 4, 6) + " · Спальня", 0.66, 4, rooms, 120, 60,
+            row = ("walk", "sparkles", "Видеоролик прогулки".tr, String(format: "Готово кадров: %lld из %lld".tr, 4, 6) + " · Спальня", 0.66, 4, rooms, 120, 60,
                    "Кадры готовы — снимаем видео".tr, "Открыть".tr)
         case .live360:
-            row = ("walk", "sparkles", "Живой рендер 360°".tr, String(format: "Готово комнат: %lld из %lld".tr, 3, 5) + " · Кухня", 0.6, 3,
+            row = ("walk", "sparkles", "Фото 360°".tr, String(format: "Готово комнат: %lld из %lld".tr, 3, 5) + " · Кухня", 0.6, 3,
                    ["Гостиная", "Кухня", "Спальня", "Детская", "Ванная"], 90, 60, "Рендер 360° готов — гуляйте".tr, "Гулять".tr)
         case .street360:
             row = ("walk", "house.fill", "Улица в 360°".tr, String(format: "Готово ракурсов: %lld из %lld".tr, 2, 4), 0.5, 2,
