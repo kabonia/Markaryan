@@ -13,7 +13,7 @@ const r2 = (x) => Math.round(x * 100) / 100;
 const up = (x) => Math.ceil(x - 1e-9);
 
 // kg per metre of the profiles used (ГОСТ 30245, typical wall thickness).
-const KG = { p160: 23.7, p120: 14.4, p100: 9.0, p80: 7.1, p60: 5.2, p60x2: 3.6, p40: 2.3, p40x20: 1.7 };
+const KG = { p200: 35.8, p160: 23.7, p120: 14.4, p100: 9.0, p80: 7.1, p60: 5.2, p60x2: 3.6, p40: 2.3, p40x20: 1.7 };
 const PAINT_M2_PER_KG = 0.05; // outer surface of profile pipe ≈ 0.04–0.07 m² per kg
 
 export function cleanParams(body = {}) {
@@ -79,7 +79,12 @@ export function lines(p) {
   } else if (p.type === 'hangar') {
     const frames = up(L / 6) + 1; // frames every 6 m
     const rafter = W * 1.02;
-    add('heavy', frames * (2 * H + rafter), KG.p160, `рамы ${frames} шт. с шагом 6 м: колонны и ригели 160×160×5`);
+    // Сечение рамы растёт с пролётом и высотой (иначе на больших пролётах металла на м² выходило меньше, чем на малых).
+    // Ориентиры по типовым каркасам: до 12 м — труба 160×160×5, до 18 м — 200×200×6, дальше — сварной двутавр,
+    // масса погонного метра рамы ≈ 2,3 × пролёт (кг/м) с добавкой за высоту колонн выше 6 м.
+    const frameKg = W <= 12 ? KG.p160 : W <= 18 ? KG.p200 : Math.round(2.3 * W * (1 + Math.max(0, H - 6) * 0.04));
+    const section = W <= 12 ? 'колонны и ригели 160×160×5' : W <= 18 ? 'колонны и ригели 200×200×6' : `сварной двутавр ≈${frameKg} кг/м (подбирается расчётом КМ)`;
+    add('heavy', frames * (2 * H + rafter), frameKg, `рамы ${frames} шт. с шагом 6 м: ${section}`);
     const endPosts = Math.max(up(W / 6) - 1, 0) * 2;
     add('light', endPosts * (H + W * 0.09), KG.p100, 'фахверковые стойки торцов 100×100×3');
     const purlins = up(rafter / 1.2) + 1;

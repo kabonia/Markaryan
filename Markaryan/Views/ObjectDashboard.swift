@@ -915,6 +915,12 @@ struct VoiceCommandCard: View {
         _ = try? await request("v1/objects/\(code)/leave", method: "POST", body: [:])
         remember(id, code: nil, version: 0)
     }
+
+    /// Объект удалён на iPhone: закрыть доступ на сервере (владелец — объект удаляется, участник — выходит из него).
+    /// Код берётся заранее: настройки объекта к этому времени уже стёрты.
+    static func leave(code: String) async {
+        _ = try? await request("v1/objects/\(code)/leave", method: "POST", body: [:])
+    }
 }
 
 struct ObjectShareCard: View {

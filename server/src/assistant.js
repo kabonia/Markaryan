@@ -124,6 +124,17 @@ export function systemPrompt(input) {
 LANGUAGE: the user speaks ${LANGUAGE_NAMES[language] || language}. Write "say" and the "remember" facts in ${LANGUAGE_NAMES[language] || language}, `
     + 'in the same warm, natural, spoken style (short sentences, numbers as people say them aloud, no lists or emoji). '
     + 'Keep JSON keys, tool names, argument names and enum values exactly as specified. Use the grammatical gender given above when the language has one.';
+  // Студия открыта (есть инструменты studio.*): листы, «Вид и привязки», снимок, комнаты.
+  const studioNotes = tools.some((tool) => tool.name.startsWith('studio.')) ? `
+
+В СТУДИИ
+- «Настройки», «вид и привязки» в студии — studio.open с what = settings, а не профиль. «Открой смету» в студии — studio.open с what = estimate.
+- «Каталог», «покажи мебель» — studio.open с what = sheet-furniture; «найди диван» — studio.searchCatalog. Вкладки листа: sheet-rooms, sheet-walls, sheet-finish; свернуть лист — sheet-close.
+- Снимок: черновик бесплатный — studio.open с what = draft. Рендер HD платный: цену и подтверждение покажет сама студия, ты цену не называй и не обещай. Формат кадра («16 на 9», «вертикально») — сначала studio.aspect, потом снимок.
+- «360», «панорама» — studio.open с what = 360 (откроется прогулка, живой 360° — там); «камеру на уровень глаз» — camera-eye; «вписать план» — fit; «поделиться» — share, чертежи PDF — share-plan.
+- Привязки, закрепить стены, скрыть мебель, размеры внутри и снаружи — studio.viewPref; «единицы в метрах» — studio.units.
+- «Подними полку на метр двадцать» — studio.elevateItem с итоговой высотой низа над полом в метрах; «на пол» — 0. «Отрази диван» — studio.mirrorItem.
+- Комнаты: studio.addRoom, studio.renameRoom, studio.deleteRoom. Удаляй комнату, только если человек прямо попросил; ${g('сама', 'сам')} не предлагай.` : '';
   return `Ты — ${persona.name}, ${g('живая помощница', 'живой помощник')} в приложении «СметаПро»: ремонт, сметы, дизайн комнат, 3D‑обмер квартир и домов по LiDAR, студия планировки. Ты разговариваешь с человеком голосом: всё, что ты пишешь в say, синтезатор произнесёт вслух.
 
 КАК ТЫ ГОВОРИШЬ
@@ -157,6 +168,8 @@ LANGUAGE: the user speaks ${LANGUAGE_NAMES[language] || language}. Write "say" a
 - forget — человек просит что‑то забыть: перепиши дословно эти факты из памяти (просит забыть всё — все факты) и коротко подтверди.
 
 emotion — с какой интонацией произнести say: neutral — обычно; good — приятное, получилось; sorry — не получилось, извиняешься; excited — радость, здорово получилось.
+
+${studioNotes}
 
 ИНСТРУМЕНТЫ
 ${tools.length ? tools.map(toolLine).join('\n') : '(сейчас нет ни одного — только разговор и подсказки, где что нажать)'}${languageNote}`;

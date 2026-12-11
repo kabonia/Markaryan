@@ -65,3 +65,19 @@ img{width:100%;border-radius:14px;margin:10px 0}a{color:#0F6B55;word-break:break
 <body><header><small>СМЕТАПРО · ОБЪЕКТ</small><h1>${esc(share.title)}</h1></header><main>${pictures}${lines}
 <footer>Подготовлено в приложении СметаПро ${esc(share.createdAt.slice(0, 10))}. Ссылка действует ${DAYS} дней.</footer></main></body></html>`;
 }
+
+/** Просроченные ссылки (старше DAYS) удаляются с диска — раньше они только переставали открываться. */
+export function cleanup(now = Date.now()) {
+  let removed = 0;
+  let names = [];
+  try { names = fs.readdirSync(dir()); } catch { return 0; }
+  for (const id of names) {
+    const folder = path.join(dir(), id);
+    let created = 0;
+    try { created = Date.parse(JSON.parse(fs.readFileSync(path.join(folder, 'share.json'), 'utf8')).createdAt); } catch {
+      try { created = fs.statSync(folder).mtimeMs; } catch { continue; }
+    }
+    if (!(now - created <= DAYS * 86_400_000)) { fs.rmSync(folder, { recursive: true, force: true }); removed += 1; }
+  }
+  return removed;
+}

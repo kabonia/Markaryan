@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
+import { pipeline } from 'node:stream';
 import { config } from './config.js';
 import { ApiError, appLanguage, languageNote, publicMessage, errorBody } from './util.js';
 import { consume as limitConsume, consumePaid as limitConsumePaid, refund as limitRefund, remaining } from './limits.js';
@@ -171,20 +172,68 @@ export const FRAME_TASK = { promptChars: 6_000, references: 3 };
 export const freeRedraws = () => String(process.env.FREE_REDRAWS || 'on').toLowerCase() !== 'off';
 /** Не больше перерисовок за счёт сервера на одну установку в сутки (запас на случай подделанного приложения). */
 const FREE_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_REDRAWS_PER_DAY ?? 120) || 0);
+/** Из них — не больше перерисовок по просьбе человека («Перерисовать бесплатно» у готового рендера) в сутки. */
+const FREE_USER_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_USER_REDRAWS_PER_DAY ?? 20) || 0);
 const redrawDays = new Map();
-/** Перерисовка за счёт сервера: ключ «…:a2»/«…:a3», первая попытка этого кадра готова (в кэше 3 часа), лимит суток. */
-function freeRedraw(installId, key) {
-  if (!freeRedraws() || !billing.enabled() || typeof key !== 'string') return false;
-  const match = /^(.+):a([23])$/.exec(key);
-  if (!match || !cachedRender(installId, `${match[1]}:a1`)) return false;
+const userRedrawDays = new Map();
+/**
+ * Перерисовка по просьбе человека: «<кадр>:r1» — новая версия готового рендера «<кадр>» (новое зерно), её попытки —
+ * «<кадр>:r1:a1», «…:a2», «…:a3». Ключ кадра — тот, что приложение посылало при оплате; перерисовку перерисовки не даём.
+ * Возвращает «<кадр>» для первой попытки перерисовки, иначе null.
+ */
+export function userRedrawBase(key) {
+  if (typeof key !== 'string') return null;
+  const match = /^(.+):r1:a1$/.exec(key);
+  if (!match || /:r\d+(?::|$)/.test(match[1])) return null;
+  return match[1];
+}
+/** Любая попытка перерисовки по просьбе человека («…:rN:aM»). */
+export const isUserRedraw = (key) => typeof key === 'string' && /:r\d+:a\d+$/.test(key);
+/** Счёт перерисовок установки за сегодня в `days`: можно ли ещё одну (и записать её). */
+function takeDaily(days, installId, limit) {
   const day = new Date().toISOString().slice(0, 10);
-  const used = redrawDays.get(installId);
+  const used = days.get(installId);
   const count = used?.day === day ? used.count : 0;
-  if (count >= FREE_REDRAWS_PER_DAY()) return false;
-  if (redrawDays.size > 50_000) redrawDays.clear();
-  redrawDays.set(installId, { day, count: count + 1 });
+  if (count >= limit) return false;
+  if (days.size > 50_000) days.clear();
+  days.set(installId, { day, count: count + 1 });
   return true;
 }
+function dailyLeft(days, installId, limit) {
+  const used = days.get(installId);
+  return limit - (used?.day === new Date().toISOString().slice(0, 10) ? used.count : 0);
+}
+/**
+ * Перерисовка — того же кадра, а не новый дорогой кадр бесплатно: не дороже оплаченной первой попытки
+ * (движок и разрешение — те же или дешевле).
+ */
+function dearerThanPaid(first, units) {
+  const paidCredits = Number(first?.paidCredits);
+  return Number.isFinite(paidCredits) && Number(units?.credits) > paidCredits;
+}
+/**
+ * Перерисовка за счёт сервера, лимит суток:
+ * — после проверки геометрии: ключ «…:a2»/«…:a3», первая попытка этого кадра готова (в кэше 3 часа);
+ * — по просьбе человека: «<кадр>:r1:a1», оплаченный кадр «<кадр>:a1» готов не больше 3 часов назад (он в кэше).
+ *   Одна на кадр: повтор того же ключа отдаёт готовую перерисовку из кэша, а «:r2» сервер не принимает.
+ */
+function freeRedraw(installId, key, units) {
+  if (!freeRedraws() || !billing.enabled() || typeof key !== 'string') return false;
+  const base = userRedrawBase(key);
+  if (base) {
+    const paid = cachedRender(installId, `${base}:a1`);
+    if (!paid || dearerThanPaid(paid, units)) return false;
+    if (dailyLeft(redrawDays, installId, FREE_REDRAWS_PER_DAY()) <= 0) return false;
+    if (!takeDaily(userRedrawDays, installId, FREE_USER_REDRAWS_PER_DAY())) return false;
+    return takeDaily(redrawDays, installId, FREE_REDRAWS_PER_DAY());
+  }
+  const match = /^(.+):a([23])$/.exec(key);
+  const first = match ? cachedRender(installId, `${match[1]}:a1`) : null;
+  if (!first || dearerThanPaid(first, units)) return false;
+  return takeDaily(redrawDays, installId, FREE_REDRAWS_PER_DAY());
+}
+/** Ответ на перерисовку по просьбе человека, на которую права уже нет: ничего не списываем (приложение обещало бесплатно). */
+export const USER_REDRAW_REFUSED = 'Бесплатная перерисовка этого рендера уже использована или прошло больше 3 часов. Новый рендер — по цене на кнопке.';
 /** Перерисовка за счёт сервера: без списания, расход ИИ — в бесплатные расходы установки, бюджет — как у кадра. */
 async function redrawCall(installId, units, fn) {
   const credits = Math.max(1, Number(units?.budgetCredits ?? units?.credits) || 1);
@@ -210,9 +259,12 @@ export function pricingTable() {
   const primary = config.openrouter.models[0];
   const design = {};
   for (const model of new Set([...config.openrouter.models, ...config.openrouter.designChoices])) design[model] = typical('json', model, { chars: 15_000, images: 1 });
+  // version 3 — сервер даёт бесплатную перерисовку готового рендера по просьбе человека («…:r1», `userRedraw`):
+  // приложение показывает «Перерисовать бесплатно», только если версия не ниже 3.
   return {
-    version: 2, markup: pricing.MARKUP, netRubPerCredit: pricing.NET_RUB_PER_CREDIT, fromBuild: PRICING_V2_BUILD(),
-    defaultEngine: imageEngines()[0]?.id || null, frames, redrawsFree: freeRedraws(),
+    version: 3, markup: pricing.MARKUP, netRubPerCredit: pricing.NET_RUB_PER_CREDIT, fromBuild: PRICING_V2_BUILD(),
+    defaultEngine: imageEngines()[0]?.id || null, frames, redrawsFree: freeRedraws(), userRedraw: freeRedraws(),
+    userRedrawHours: RENDER_CACHE_MS / 3_600_000,
     defaultModel: primary, json: design,
     vision: typical('vision', primary, { chars: 4_000, images: 1 }),
     chat: typical('chat', primary, { chars: 6_000, images: 0 }),
@@ -271,6 +323,15 @@ async function keyedRender(installId, key, draw) {
   try { return await job; } finally { renderInflight.delete(id); }
 }
 
+/** Ответ рендера с чеком: из кэша — 0 списано; остаток кредитов после запроса (если оплата включена). */
+function renderReceipt(installId, answer) {
+  const out = { ...answer };
+  if (out.cached) out.chargedCredits = 0;
+  const balance = billing.balanceOf(installId);
+  if (balance !== null) out.balance = balance;
+  return out;
+}
+
 /** Знаков в переписке и фото — для оценки токенов запроса. */
 function textSize(system, messages, extraChars = 0) {
   let chars = String(system || '').length + extraChars, images = 0;
@@ -311,7 +372,30 @@ function refund(kind, installId, ip, amount, costUsd = 0, billingKind, which = {
  * вызова); ответ вышел дороже цены — доплата из запаса на балансе (не больше разрешённого); сбой — возврат за вычетом
  * уже потраченного.
  */
-async function paidCall({ kind, billingKind, installId, ip, units, attested, ref }, fn) {
+// Повтор платного запроса с тем же ключом (приложение переспросило после обрыва связи или таймаута): тот же ответ
+// без второго списания; идёт — ждём его. Хранится 30 минут, не больше 1000 ответов.
+const PAID_KEEP_MS = 30 * 60_000;
+const paidAnswers = new Map();
+async function paidCall(call, fn) {
+  const { installId, ref } = call;
+  if (typeof ref !== 'string' || !ref || ref.length > 300) return paidCallOnce(call, fn);
+  const id = `${installId}\n${call.billingKind ?? call.kind}\n${ref}`;
+  const kept = paidAnswers.get(id);
+  if (kept && (kept.pending || Date.now() - kept.at < PAID_KEEP_MS)) return kept.promise;
+  const promise = paidCallOnce(call, fn);
+  const entry = { promise, pending: true, at: Date.now() };
+  paidAnswers.set(id, entry);
+  try {
+    const result = await promise;
+    Object.assign(entry, { pending: false, at: Date.now() });
+    if (paidAnswers.size > 1000) for (const [key, value] of paidAnswers) { if (!value.pending) paidAnswers.delete(key); if (paidAnswers.size <= 800) break; }
+    return result;
+  } catch (error) {
+    paidAnswers.delete(id); // не получилось — повтор с тем же ключом снова пробует (и снова платит только при успехе)
+    throw error;
+  }
+}
+async function paidCallOnce({ kind, billingKind, installId, ip, units, attested, ref, receipt }, fn) {
   const bk = billingKind ?? kind;
   const paid = consume(kind, installId, ip, units, bk, attested, ref);
   const track = {};
@@ -320,6 +404,8 @@ async function paidCall({ kind, billingKind, installId, ip, units, attested, ref
   try {
     const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
+    // Чек вызова: сколько фактически списано (после сверки по факту), пакетом ли, номер операции.
+    if (receipt) Object.assign(receipt, { op: paid.op, pack: Boolean(paid.pack), charged: billing.chargedFor(installId, paid.op) ?? paid.credits });
     return result;
   } catch (error) {
     refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk, paid);
@@ -345,6 +431,20 @@ function smetaView(view, installId) {
   const pack = billing.packQuote(installId, 'smeta', smetaUnits(view.quote));
   return pack ? { ...view, quote: { ...view.quote, pack } } : view;
 }
+/**
+ * Отдать файл потоком. Ошибка чтения (файл удалила уборка между проверкой и открытием, диск) больше не роняет весь
+ * сервер: ответ обрывается, в журнале — причина. Раньше необработанное 'error' у потока завершало процесс
+ * со всеми идущими сметами.
+ */
+function streamFile(res, filePath, options = {}, transform = null) {
+  const steps = [fs.createReadStream(filePath, options), ...(transform ? [transform] : []), res];
+  pipeline(...steps, (error) => {
+    if (!error || error.code === 'ERR_STREAM_PREMATURE_CLOSE') return;
+    console.warn('[file]', path.basename(filePath), error.code || error.message);
+    if (!res.headersSent) { try { res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' }); res.end('{"error":"Файл больше недоступен."}'); } catch { /* уже закрыт */ } }
+    else res.destroy();
+  });
+}
 /** Готовый файл; для видео — с поддержкой Range (плееры запрашивают по частям). */
 function sendFile(req, res, file) {
   const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
@@ -354,11 +454,11 @@ function sendFile(req, res, file) {
     let end = range[1] && range[2] ? Math.min(Number(range[2]), file.size - 1) : file.size - 1;
     if (start >= file.size || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${file.size}` }); res.end(); return; }
     res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${file.size}`, 'Content-Length': end - start + 1 });
-    fs.createReadStream(file.path, { start, end }).pipe(res);
+    streamFile(res, file.path, { start, end });
     return;
   }
   res.writeHead(200, { ...headers, 'Content-Length': file.size });
-  fs.createReadStream(file.path).pipe(res);
+  streamFile(res, file.path);
 }
 /** Готовый звук озвучки: байты, тип и кто озвучил (X-TTS-Provider), из кэша или нет (X-TTS-Cache). */
 function sendAudio(res, result) {
@@ -386,7 +486,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/house/estimate') {
     const body = await readBody(req);
     const lat = Number.parseFloat(body?.lat), lon = Number.parseFloat(body?.lon);
-    house.noteDemand(body?.city, lat, lon);
+    house.noteDemand(body?.city, lat, lon, crypto.createHash('sha256').update(clientIP(req)).digest('hex').slice(0, 16));
     return send(res, 200, house.estimate(body, { lat, lon }));
   }
   // Солнечные панели по скатам дома из 3D‑обмера: PVGIS, бесплатно.
@@ -394,7 +494,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/metal/estimate') {
     const body = await readBody(req);
     const lat = Number.parseFloat(body?.lat), lon = Number.parseFloat(body?.lon);
-    house.noteDemand(body?.city, lat, lon);
+    house.noteDemand(body?.city, lat, lon, crypto.createHash('sha256').update(clientIP(req)).digest('hex').slice(0, 16));
     return send(res, 200, metal.estimate(body, { lat, lon }));
   }
   if (url.pathname.startsWith('/v1/partners') || url.pathname.startsWith('/v1/admin/partners')) return handlePartners(req, res, url);
@@ -521,7 +621,7 @@ async function handle(req, res) {
   // Ссылка на 3D‑модель: тело — сам USDZ (до 80 МБ), потом снимок JPEG.
   if (req.method === 'PUT' && url.pathname === '/v1/share/model') return send(res, 200, await modelShares.create(installId, req, url.searchParams.get('title')));
   const posterPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/poster$/.exec(url.pathname);
-  if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024)));
+  if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024), installId));
   if (req.method === 'POST' && url.pathname === '/v1/share/walk') return send(res, 200, walkShares.create(installId, await readBody(req, 24_000_000)));
   if (url.pathname.startsWith('/v1/share/')) return send(res, 404, { error: 'Не найдено' });
   // Совместный доступ к объекту по коду.
@@ -560,7 +660,7 @@ async function handle(req, res) {
   if (p3 && req.method === 'GET' && p3[3] === 'model') {
     const file = photo3d.modelFile(installId, p3[1]);
     res.writeHead(200, { 'Content-Type': 'model/vnd.usdz+zip', 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store' });
-    fs.createReadStream(file).pipe(res);
+    streamFile(res, file);
     return;
   }
   if (url.pathname.startsWith('/v1/photo3d')) return send(res, 404, { error: 'Не найдено' });
@@ -653,10 +753,15 @@ async function handle(req, res) {
     if (req.method === 'POST' && !id) {
       // 3D‑обмер платный (когда оплата включена): кредиты списываются при создании, при неудачной обработке — возврат.
       const input = await readBody(req, 256 * 1024);
+      // Повтор после обрыва связи (тот же ключ приложения) — тот же скан, без второй оплаты.
+      const again = houseScans.findByKey(installId, input?.clientKey);
+      if (again) return send(res, 200, again);
+      // Без LiDAR обработчик макет не соберёт: отказ до оплаты и до загрузки сотен МБ.
+      if (input?.manifest && input.manifest.lidar === false) throw new ApiError(422, 'Для 3D‑обмера дома нужен iPhone с LiDAR (модели Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».', { code: 'no-lidar' });
       const charged = consume('json', installId, ip, undefined, 'houseScan', attested);
       const credits = charged.credits;
       let scan;
-      try { scan = houseScans.create(input, installId, { credits, paid: credits > 0 || Boolean(charged.pack) }); } catch (error) { refund('json', installId, ip, credits, 0, 'houseScan', charged); markRefunded(error, { credits }); throw error; }
+      try { scan = houseScans.create(input, installId, { credits, paid: credits > 0 || Boolean(charged.pack), op: charged.op }); } catch (error) { refund('json', installId, ip, credits, 0, 'houseScan', charged); markRefunded(error, { credits }); throw error; }
       billing.link(installId, charged.op, scan.id);
       return send(res, 200, scan);
     }
@@ -669,7 +774,7 @@ async function handle(req, res) {
       // 3D-модель (OBJ, 5–10 МБ текста) — сжатой: приложение разжимает само.
       const file = houseScans.modelPath(id, installId);
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Encoding': 'gzip', 'Cache-Control': 'private, max-age=86400' });
-      fs.createReadStream(file).pipe(zlib.createGzip({ level: 6 })).pipe(res);
+      streamFile(res, file, {}, zlib.createGzip({ level: 6 }));
       return;
     }
     return send(res, 404, { error: 'Не найдено' });
@@ -720,10 +825,13 @@ async function handle(req, res) {
   }
 
   if (url.pathname === '/v1/ai/price-estimate') {
+    // Не больше 40 позиций за запрос — столько и оплачено (maxItems из запроса приложения не берётся: иначе тысячи
+    // позиций шли по цене сорока).
+    const request = { ...body, maxItems: 40 };
     const items = Math.min(40, Array.isArray(body.items) ? body.items.length : 0);
     // По размеру: ищутся только позиции без свежей цены в кэше; готовые — бесплатно.
-    const units = sized(req, 'priceEstimate', { missing: estimate.missingCount(body) }, { items });
-    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested, ref: body.requestKey }, () => estimate.priceEstimate(body)));
+    const units = sized(req, 'priceEstimate', { missing: estimate.missingCount(request) }, { items });
+    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested, ref: body.requestKey }, () => estimate.priceEstimate(request)));
   }
 
   if (url.pathname === '/v1/ai/json') {
@@ -842,12 +950,33 @@ async function handle(req, res) {
     const kind = recipe ? 'imageEditRecipe' : 'imageEdit';
     const answer = await keyedRender(installId, body.requestKey, async () => {
       const draw = () => renderWithFallback(engines, params);
-      const { image, engine } = recipe && units?.v2 && freeRedraw(installId, body.requestKey)
+      const free = recipe && units?.v2 && freeRedraw(installId, body.requestKey, units);
+      // «Перерисовать бесплатно» без права на неё (прошло больше 3 часов, уже перерисовывали, лимит суток) — не списываем
+      // молча: приложение показало «бесплатно», новую цену человек увидит на кнопке «Рендер HD».
+      if (!free && billing.enabled() && isUserRedraw(body.requestKey)) throw new ApiError(409, USER_REDRAW_REFUSED);
+      const receipt = {};
+      const { image, engine } = free
         ? await redrawCall(installId, units, draw)
-        : await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey }, draw);
-      return { image, engine: engine.id, title: engine.title };
+        : await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey, receipt }, draw);
+      // Цена оплаченной попытки — в кэше ответа: по ней проверяются бесплатные перерисовки этого кадра.
+      // chargedCredits — фактически списано этим запросом (после сверки по факту; пакет — 0 кредитов).
+      return { image, engine: engine.id, title: engine.title, chargedCredits: free ? 0 : (receipt.charged ?? 0),
+        ...(free ? {} : { paidCredits: Number(units?.credits) || 0 }) };
     });
-    return send(res, 200, answer);
+    // Повтор из кэша (тот же ключ) ничего не списывает; остаток — после этого запроса.
+    return send(res, 200, renderReceipt(installId, answer));
+  }
+
+  // Приложение отбраковало кадр (геометрия не прошла проверку ни в одной попытке, показан точный 3D‑кадр):
+  // кредиты за оплаченную попытку «…:a1» возвращаются. См. billing.rejectRender — ограничения.
+  if (url.pathname === '/v1/ai/render/reject') {
+    const key = typeof body.requestKey === 'string' ? body.requestKey : '';
+    if (!key || key.length > 300) throw new ApiError(400, 'Нет ключа кадра.');
+    // Возвращаем за первую (оплаченную) попытку кадра, даже если приложение прислало ключ перерисовки.
+    const paidKey = key.replace(/:a[23]$/, ':a1');
+    const result = billing.rejectRender(installId, paidKey);
+    if (result.refunded > 0) console.log('[render-reject]', String(body.reason || 'geometry').slice(0, 40), result.refunded);
+    return send(res, 200, { refundedCredits: result.refunded, balance: result.balance, ...(result.reason ? { reason: result.reason } : {}) });
   }
 
   if (url.pathname === '/v1/ai/image') {
@@ -1101,13 +1230,21 @@ server.headersTimeout = 60_000;
 server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
 // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
 houseScans.resume();
+// Сметы, которые считались во время перезапуска: продолжить; нельзя — вернуть кредиты.
+try { const r = smeta.resume(); if (r.resumed || r.refunded) console.log(`[smeta] после перезапуска: продолжено ${r.resumed}, возвращено ${r.refunded}`); } catch (error) { console.error('[smeta] resume', error.message); }
 support.startPolling();
 // Сборки на видеокарте: после перезапуска — продолжить; при сбое — вернуть кредиты.
 photo3d.onFailure((job) => refund('photo3d', job.installId, job.ip || '', job.paid || 0, 0, undefined, { ref: job.id }));
 photo3d.resume();
 media.onFailure((job) => refund(job.kind, job.installId, job.ip || '', job.paid || 0, 0, undefined, { ref: job.id }));
 media.resume();
-setInterval(() => media.sweep(), 3_600_000).unref();
-setInterval(() => houseScans.cleanup(), 6 * 3600_000).unref();
-setInterval(() => modelShares.enforceCap(), 6 * 3600_000).unref();
-setInterval(() => walkShares.enforceCap(), 6 * 3600_000).unref();
+// Уборка по расписанию: сбой одной уборки (файл удалён параллельно и т. п.) не роняет сервер — ждёт следующего раза.
+const every = (ms, name, fn) => setInterval(() => {
+  try { Promise.resolve(fn()).catch((error) => console.warn(`[${name}]`, error.message)); } catch (error) { console.warn(`[${name}]`, error.message); }
+}, ms).unref();
+every(3_600_000, 'media', () => media.sweep());
+every(6 * 3600_000, 'house-scans', () => houseScans.cleanup());
+every(6 * 3600_000, 'model-shares', () => modelShares.enforceCap());
+every(6 * 3600_000, 'walk-shares', () => walkShares.enforceCap());
+every(24 * 3600_000, 'shares', () => shares.cleanup());
+every(24 * 3600_000, 'objects', () => objectSync.cleanup());

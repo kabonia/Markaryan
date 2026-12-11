@@ -55,6 +55,12 @@ function ratingOf(c) {
   return { objects: c.reviews.length, checks, ok, share: checks ? ok / checks : null, defects: c.reviews.reduce((s, r) => s + r.defects, 0) };
 }
 
+const MIN_CATALOG_CUSTOMERS = 2;
+/** Сколько разных заказчиков приняли работу подрядчика (старые отзывы без отметки — по одному на тендер). */
+function distinctCustomers(c) {
+  return new Set((c?.reviews || []).map((r) => r.by || `tender:${r.tender}`)).size;
+}
+
 /** Рейтинг по замерам: доля проверок в норме по всем приёмкам подрядчика. */
 export function rating(cid) { return ratingOf(contractors()[cid]); }
 
@@ -128,8 +134,10 @@ export function review(installId, id, body) {
   const all = contractors();
   const c = all[bid.contractorId] ||= { name: bid.name, company: bid.company, reviews: [] };
   c.name = bid.name; c.company = bid.company;
-  c.reviews = c.reviews.filter((r) => r.tender !== t.id);
-  c.reviews.push({ tender: t.id, city: t.city, checks, ok, defects: Math.max(0, Math.round(Number(body?.defects) || 0)), at: new Date().toISOString() });
+  // Один заказчик — одна приёмка этого подрядчика в рейтинге (раньше рейтинг накручивался своими тендерами).
+  const by = crypto.createHash('sha256').update(`tender-owner:${installId}`).digest('hex').slice(0, 16);
+  c.reviews = c.reviews.filter((r) => r.tender !== t.id && r.by !== by);
+  c.reviews.push({ tender: t.id, by, city: t.city, checks, ok, defects: Math.max(0, Math.round(Number(body?.defects) || 0)), at: new Date().toISOString() });
   saveContractors(all);
   return { rating: rating(bid.contractorId), contractorUrl: `${base()}/c/${bid.contractorId}` };
 }
@@ -207,6 +215,9 @@ export function directory({ city, trade, installId } = {}) {
     const l = c?.listed;
     const r = ratingOf(c);
     if (!l || !r || normalizePlace(l.city) !== want) continue;
+    // В открытый каталог (с телефоном) — только после приёмок у двух разных заказчиков: чужой номер, вписанный
+    // в предложение, или рейтинг от своих же тендеров туда не попадают (152‑ФЗ).
+    if (distinctCustomers(c) < MIN_CATALOG_CUSTOMERS) continue;
     if (wantTrade && !(l.trades || []).includes(wantTrade)) continue;
     out.push({
       id: cid, name: l.name || c.name, company: l.company || c.company || null, phone: l.phone, trades: l.trades || [],

@@ -80,7 +80,8 @@ struct AcceptanceCheck: Codable, Identifiable {
         var c = check
         if let image, let folder, let data = image.jpegData(compressionQuality: 0.82) {
             let name = "\(c.id.uuidString).jpg"
-            try? data.write(to: folder.appendingPathComponent(name))
+            // Фото квартиры — зашифрованы, пока телефон не разблокирован после включения.
+            try? data.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             c.imageFile = name
         }
         checks.insert(c, at: 0)
@@ -386,7 +387,10 @@ enum DefectFinder {
 
     /// Фото с номерами дефектов.
     static func marked(_ image: UIImage, _ defects: [DefectReading.Defect]) -> UIImage {
-        UIGraphicsImageRenderer(size: image.size).image { _ in
+        // Масштаб 1: фото 4032×3024 — столько же пикселей, а не ×3 экрана (~440 МБ).
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
             image.draw(at: .zero)
             let r = max(18, image.size.width / 40)
             for (i, d) in defects.enumerated() {
@@ -612,6 +616,6 @@ struct AcceptanceView: View {
             text("Подготовлено в приложении «\(Brand.name)»", .systemFont(ofSize: 9), gold)
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Акт осмотра — \(store.projectDisplayName).pdf")
-        do { try data.write(to: url); return url } catch { return nil }
+        do { try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); return url } catch { return nil }
     }
 }

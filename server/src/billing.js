@@ -173,22 +173,77 @@ function load() {
   state.accounts ||= {}; state.refs ||= {}; state.welcome ||= {}; state.revenue ||= {}; state.devGift ||= {};
   return state;
 }
+// Запись баланса: изменения одного такта (и соседних, в пределах SAVE_DELAY_MS) пишутся одной записью, в фоне, атомарно
+// (tmp + rename). Раньше весь файл синхронно переписывался 2–3 раза на каждый вызов ИИ и держал все запросы.
+// Журнал операций (billing-ledger.log) по‑прежнему дописывается сразу — по нему восстанавливается любая операция.
+const SAVE_DELAY_MS = 200;
+let saveTimer = null;
+let saving = null;
+let dirtyAgain = false;
+let saveTarget = null;
 function save() {
-  fs.mkdirSync(config.dataDir, { recursive: true });
-  fs.writeFileSync(`${file()}.tmp`, JSON.stringify(state));
-  fs.renameSync(`${file()}.tmp`, file());
+  saveTarget = file();
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = null; writeSoon(); }, SAVE_DELAY_MS);
+  saveTimer.unref?.();
 }
+function writeSoon() {
+  if (!state || !saveTarget) return;
+  if (saving) { dirtyAgain = true; return; }
+  const target = saveTarget;
+  const tmp = `${target}.${process.pid}.tmp`;
+  const data = JSON.stringify(state);
+  saving = fs.promises.mkdir(path.dirname(target), { recursive: true })
+    .then(() => fs.promises.writeFile(tmp, data))
+    .then(() => fs.promises.rename(tmp, target))
+    .catch((error) => console.error('[billing] save', error.message))
+    .finally(() => { saving = null; if (dirtyAgain) { dirtyAgain = false; writeSoon(); } });
+}
+/** Записать баланс немедленно и синхронно (остановка сервера, тесты). */
+export function flush() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (!state) return;
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  const tmp = `${file()}.${process.pid}.sync.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state));
+  fs.renameSync(tmp, file());
+}
+process.once('exit', () => { try { flush(); } catch { /* диск недоступен — журнал операций цел */ } });
 function log(entry) {
   fs.mkdirSync(config.dataDir, { recursive: true });
   fs.appendFileSync(ledgerFile(), `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
 }
 /** For tests. */
-export function reset() { state = { accounts: {}, refs: {}, welcome: {}, revenue: {}, devGift: {} }; }
+export function reset() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  saveTarget = null;
+  state = { accounts: {}, refs: {}, welcome: {}, revenue: {}, devGift: {} }; codeIndex = null;
+}
 
 /** Account number the person types on the payment page: SP‑XXXX‑XXXX (no personal data). */
-export function codeFor(installId) {
+export function codeFor(installId, extra = 0) {
   const h = crypto.createHash('sha256').update(`smetapro:${installId}`).digest('hex').toUpperCase().replace(/[^0-9A-F]/g, '');
-  return `SP-${h.slice(0, 4)}-${h.slice(4, 8)}`;
+  // Номер уже занят другим аккаунтом (8 знаков — 4 млрд вариантов, совпадения у сотен тысяч аккаунтов неизбежны) —
+  // длиннее на 4 знака: SP‑XXXX‑XXXX‑XXXX. Так оплата по номеру никогда не уйдёт другому человеку, и номер из списка
+  // разработчиков нельзя «подобрать» новой установкой с тем же хешем.
+  return extra ? `SP-${h.slice(0, 4)}-${h.slice(4, 8)}-${h.slice(8, 8 + 4 * extra)}` : `SP-${h.slice(0, 4)}-${h.slice(4, 8)}`;
+}
+/** Номер аккаунта → установка; строится при первом поиске, дальше поддерживается при создании аккаунтов. */
+let codeIndex = null;
+function codes() {
+  if (codeIndex) return codeIndex;
+  codeIndex = new Map();
+  for (const [id, acc] of Object.entries(load().accounts)) if (acc?.code && !codeIndex.has(acc.code)) codeIndex.set(acc.code, id);
+  return codeIndex;
+}
+function uniqueCode(installId) {
+  const index = codes();
+  for (let extra = 0; extra < 6; extra += 1) {
+    const code = codeFor(installId, extra);
+    const owner = index.get(code);
+    if (!owner || owner === installId) return code;
+  }
+  return `SP-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
 }
 
 /** Счётчики суток на всех: выданные подарки и бесплатные вызовы. */
@@ -232,7 +287,9 @@ export function account(installId, ip = '', { attested = false } = {}) {
   const s = load();
   let changed = false;
   if (!s.accounts[installId]) {
-    s.accounts[installId] = { code: codeFor(installId), credits: 0, createdAt: new Date().toISOString(), welcomePending: WELCOME_CREDITS > 0, netRub: 0, costRub: 0, freeRub: 0 };
+    const code = uniqueCode(installId);
+    codes().set(code, installId);
+    s.accounts[installId] = { code, credits: 0, createdAt: new Date().toISOString(), welcomePending: WELCOME_CREDITS > 0, netRub: 0, costRub: 0, freeRub: 0 };
     changed = true;
   }
   const acc = s.accounts[installId];
@@ -248,10 +305,11 @@ export function account(installId, ip = '', { attested = false } = {}) {
 const overdrawn = (acc) => (acc.costRub || 0) > (acc.netRub || 0) + (acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + 100;
 
 export function findByCode(code) {
-  const wanted = String(code || '').toUpperCase().replace(/\s/g, '');
+  const wanted = String(code || '').toUpperCase().replace(/\s/g, '').replace(/[‐-―]/g, '-');
+  if (!/^SP-[0-9A-F-]{8,40}$/.test(wanted)) return null;
   const s = load();
-  const id = Object.keys(s.accounts).find((k) => s.accounts[k].code === wanted);
-  return id ? { installId: id, account: s.accounts[id] } : null;
+  const id = codes().get(wanted);
+  return id && s.accounts[id] ? { installId: id, account: s.accounts[id] } : null;
 }
 
 // ---------- spending ----------
@@ -299,7 +357,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     // Остаток (например, листы сметы сверх пакета) — кредитами; если их не хватает, единицы пакета не тратятся.
     if (acc.credits < amount) throw new ApiError(402, `Недостаточно кредитов: нужно ${amount} сверх пакета, на балансе ${acc.credits}.`);
     for (const [k, n] of Object.entries(fromPack.used)) acc.packs[k] -= n;
-    remember(acc, { kind, used: fromPack.used, op, ref });
+    remember(acc, { kind, used: fromPack.used, op, ref, charged: amount });
     acc.credits -= amount;
     log({ installId, type: 'pack', kind, used: fromPack.used, credits: -amount, balance: acc.credits, ...what });
   } else if (amount) {
@@ -307,7 +365,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
       throw new ApiError(402, `Недостаточно кредитов: нужно ${amount}, на балансе ${acc.credits}. Пополните баланс в Профиле → «Тарифы и баланс».`);
     }
     acc.credits -= amount;
-    remember(acc, { kind, used: {}, op, ref });
+    remember(acc, { kind, used: {}, op, ref, charged: amount });
     log({ installId, type: 'charge', kind, credits: -amount, balance: acc.credits, ...what });
   }
   save();
@@ -363,9 +421,15 @@ export function charge(installId, kind, units = {}, ip = '', options = {}) {
 }
 
 /** Последние списания (для возврата именно того, чем платили: пакет, кредиты или бесплатная квота). */
+// Хранятся до 200 последних и не старше 7 дней: долгие задания (смета на 100 листов, скан дома в очереди) и десятки
+// вопросов помощнику между списанием и сбоем больше не мешают вернуть именно то, чем платили.
+const USES_KEEP = 200;
+const USE_MAX_AGE_MS = 7 * 86_400_000;
 function remember(acc, use) {
-  (acc.packUses ||= []).push({ ...use, at: Date.now() });
-  if (acc.packUses.length > 20) acc.packUses.shift();
+  const now = Date.now();
+  acc.packUses = (acc.packUses || []).filter((u) => now - u.at < USE_MAX_AGE_MS);
+  acc.packUses.push({ ...use, at: now });
+  if (acc.packUses.length > USES_KEEP) acc.packUses.splice(0, acc.packUses.length - USES_KEEP);
 }
 
 /**
@@ -375,6 +439,9 @@ function remember(acc, use) {
 export function settle(installId, kind, units, costUsd, extraCredits = 0, paid = null) {
   if (!enabled()) return 0;
   const change = settleCredits(installId, kind, units, costUsd, extraCredits, paid);
+  // Сколько в итоге списано за операцию (с доплатой или сверкой) — для «фактически списано» и возврата за брак.
+  const use = paid?.op ? load().accounts[installId]?.packUses?.find((u) => u.op === paid.op) : null;
+  if (use && change) { use.charged = Math.max(0, (use.charged || 0) + change); save(); }
   // Готово: операция в истории — «Готово» (без этой отметки она «идёт», пока не выйдет её время).
   if (paid?.op && (paid.credits > 0 || paid.pack)) log({ installId, type: 'done', kind, ...opFields(paid) });
   return change;
@@ -382,6 +449,8 @@ export function settle(installId, kind, units, costUsd, extraCredits = 0, paid =
 
 function settleCredits(installId, kind, units, costUsd, extraCredits, paid) {
   // Цена по размеру задачи: итог — по факту, с постоянной наценкой (вышло дешевле оценки — разница назад).
+  // Оплачено пакетом: на экране было «Из пакета» — сверх показанной доплаты ничего не дописываем.
+  if (paid?.pack) return 0;
   if (units?.v2 && paid && !paid.free && !paid.pack && paid.credits > 0) return trueUp(installId, kind, costUsd, paid.credits, extraCredits, { refund: !paid.unmetered, ...opFields(paid) });
   if (!(costUsd > 0) || !(extraCredits > 0)) return 0;
   const acc = load().accounts[installId];
@@ -487,8 +556,11 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
   // Именно та операция (по номеру или ссылке на результат); не нашлась — последняя такого вида, как раньше.
   let index = op ? uses.findIndex((u) => u.op === op && u.kind === kind) : -1;
   if (index < 0 && cleanRef(ref)) index = uses.findLastIndex((u) => u.ref === ref && u.kind === kind);
+  // Нашли по номеру операции или ссылке — возвращаем, сколько бы ни шло задание (до 7 дней хранения).
+  const exact = index >= 0;
   if (index < 0) index = uses.map((u) => u.kind).lastIndexOf(kind);
-  const [last] = index >= 0 && Date.now() - uses[index].at < 3_600_000 ? uses.splice(index, 1) : [];
+  const fresh = index >= 0 && (exact ? Date.now() - uses[index].at < USE_MAX_AGE_MS : Date.now() - uses[index].at < 3_600_000);
+  const [last] = fresh ? uses.splice(index, 1) : [];
   const tag = opFields({ op: op ?? last?.op, ref: cleanRef(ref) ?? last?.ref });
   if (last && Object.keys(last.used || {}).length) {
     for (const [k, n] of Object.entries(last.used)) acc.packs[k] = (acc.packs[k] || 0) + n;
@@ -498,12 +570,60 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
   if (last?.free && acc.freeUsed?.[freeKind(kind)] > 0) acc.freeUsed[freeKind(kind)] -= 1;
   const keep = last?.free ? 0 : creditsFor(costUsd);
   const back = Math.max(0, (amount || 0) - keep);
-  // Платили пакетом, а ИИ успел потратить больше, чем стоили кредиты вызова, — разница кредитами, если они есть.
-  const more = keep > (amount || 0) ? Math.min(keep - (amount || 0), Math.max(0, acc.credits)) : 0;
+  // Платили пакетом и ИИ не справился — расход сбоя наш: с баланса за несостоявшуюся работу ничего не берём.
+  const more = 0;
   acc.credits += back - more;
   if (back || more || amount || last?.free) log({ installId, type: 'refund', kind, credits: back - more, kept: Math.min(amount || 0, keep) + more, balance: acc.credits, ...tag });
   save();
   return back;
+}
+
+/** Сколько кредитов фактически списано за операцию (после сверки по факту); null — операция не найдена. */
+export function chargedFor(installId, op) {
+  if (!enabled() || !op) return null;
+  const use = load().accounts[installId]?.packUses?.find((u) => u.op === op);
+  return use ? (use.charged || 0) : null;
+}
+
+/** Остаток кредитов установки (без создания аккаунта); null — оплата выключена или аккаунта нет. */
+export function balanceOf(installId) {
+  if (!enabled()) return null;
+  const acc = load().accounts[installId];
+  return acc ? acc.credits : null;
+}
+
+const REJECT_MAX_AGE_MS = 30 * 60_000;
+const REJECTS_PER_DAY = () => Math.max(0, Number(process.env.RENDER_REJECTS_PER_DAY ?? 5) || 0);
+/**
+ * Кадр отбракован приложением (ИИ исказил геометрию, все попытки не прошли проверку, человек получил точный 3D‑кадр):
+ * кредиты за оплаченную попытку с ключом `ref` возвращаются целиком (пакет — единицами пакета). Только своя операция,
+ * не старше 30 минут, один раз, не больше RENDER_REJECTS_PER_DAY (5) возвратов в сутки на установку.
+ * Ответ: {refunded, balance, reason?} — reason: 'not-found' | 'already' | 'expired' | 'limit' | 'free'.
+ */
+export function rejectRender(installId, ref, { kind = 'imageEdit', now = Date.now() } = {}) {
+  ref = cleanRef(ref);
+  if (!enabled()) return { refunded: 0, balance: null, reason: 'free' };
+  const acc = load().accounts[installId];
+  const use = ref ? acc?.packUses?.findLast((u) => u.ref === ref && u.kind === kind) : null;
+  if (!acc || !use) return { refunded: 0, balance: acc?.credits ?? null, reason: 'not-found' };
+  if (use.rejected) return { refunded: 0, balance: acc.credits, reason: 'already' };
+  if (now - use.at > REJECT_MAX_AGE_MS) return { refunded: 0, balance: acc.credits, reason: 'expired' };
+  if (use.free || (!(use.charged > 0) && !Object.keys(use.used || {}).length)) return { refunded: 0, balance: acc.credits, reason: 'free' };
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (acc.rejectDay !== day) { acc.rejectDay = day; acc.rejectCount = 0; }
+  if (acc.rejectCount >= REJECTS_PER_DAY()) return { refunded: 0, balance: acc.credits, reason: 'limit' };
+  acc.rejectCount += 1;
+  use.rejected = true;
+  const tag = opFields(use);
+  if (Object.keys(use.used || {}).length) {
+    for (const [k, n] of Object.entries(use.used)) acc.packs[k] = (acc.packs[k] || 0) + n;
+    log({ installId, type: 'pack-refund', kind, used: use.used, balance: acc.credits, reason: 'rejected', ...tag });
+  }
+  const back = Math.max(0, use.charged || 0);
+  acc.credits += back;
+  log({ installId, type: 'refund', kind, credits: back, kept: 0, balance: acc.credits, reason: 'rejected', ...tag });
+  save();
+  return { refunded: back, balance: acc.credits };
 }
 
 // ---------- buying ----------
@@ -559,22 +679,28 @@ export function grant(installId, productId, source, ref, { until, trial = false 
  * подписки), единицы пакетов, подписку, — даже в минус. `fraction` — часть (переход на подписку выше: Apple вернул
  * неиспользованную часть старой).
  */
-export function revoke(ref, source, { fraction = 1 } = {}) {
+export function revoke(ref, source, { fraction = 1, refundId } = {}) {
   const s = load();
   const entry = s.refs[ref];
   if (!entry || entry.revoked) return { status: 'unknown' };
+  // Частичные возвраты одной оплаты (ЮKassa): каждый — по своему номеру один раз, вместе — не больше всей покупки.
+  entry.refunds ||= {};
+  if (refundId && entry.refunds[refundId] !== undefined) return { status: 'duplicate' };
+  const before = Object.values(entry.refunds).reduce((t, x) => t + x, 0);
+  const share = Math.min(1 - before, Math.max(0, Number(fraction) || 0));
+  if (refundId) entry.refunds[refundId] = share;
+  const whole = before + share >= 1 - 1e-9;
+  if (whole) entry.revoked = new Date().toISOString();
   const acc = s.accounts[entry.installId];
   const p = product(entry.product);
-  const share = Math.min(1, Math.max(0, Number(fraction) || 0));
-  entry.revoked = new Date().toISOString();
   let taken = 0;
-  if (acc && p) {
+  if (acc && p && share > 0) {
     taken = Math.round((entry.credits ?? p.credits) * share);
     acc.credits -= taken;
     acc.netRub = round2((acc.netRub || 0) - (entry.net || 0) * share);
     if (p.grants && acc.packs) for (const [kind, count] of Object.entries(p.grants)) acc.packs[kind] = Math.max(0, (acc.packs[kind] || 0) - Math.round(count * share));
-    if (p.plan && acc.plan?.product === p.id && (!acc.plan.ref || acc.plan.ref === ref)) { acc.plan.until = new Date().toISOString(); acc.plan.monthly = undefined; }
-    log({ installId: entry.installId, type: share < 1 ? 'prorate' : 'revoke', ref, source, credits: -taken, balance: acc.credits });
+    if (whole && p.plan && acc.plan?.product === p.id && (!acc.plan.ref || acc.plan.ref === ref)) { acc.plan.until = new Date().toISOString(); acc.plan.monthly = undefined; }
+    log({ installId: entry.installId, type: whole && before === 0 ? 'revoke' : 'prorate', ref, source, credits: -taken, balance: acc.credits, ...(refundId ? { refundId } : {}) });
   }
   save();
   return { status: 'revoked', credits: taken };
