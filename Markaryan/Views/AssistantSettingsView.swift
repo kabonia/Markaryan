@@ -143,6 +143,16 @@ struct AssistantSettingsView: View {
                     Image(systemName: "lock.shield").foregroundStyle(Theme.assistant)
                 }
             }
+
+            // Согласие на передачу фото, документов и фраз нейросетям за пределами России (Core/AIConsent.swift).
+            Section {
+                NavigationLink {
+                    AIConsentSettingsView()
+                } label: {
+                    Label("Конфиденциальность", systemImage: "hand.raised.fill")
+                        .foregroundStyle(Theme.ink)
+                }
+            }
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
