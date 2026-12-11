@@ -54,6 +54,8 @@ export async function createYookassa(body) {
   if (!found) throw new ApiError(404, 'Аккаунт не найден. Номер — в приложении: Профиль → «Тарифы и баланс».');
   const p = billing.product(String(body?.product || ''));
   if (!p?.rub) throw new ApiError(400, 'Выберите тариф.');
+  // Скрытое (BILLING_HIDDEN) не продаём и на сайте: страница его не показывает, прямой запрос — тоже нет.
+  if (billing.HIDDEN_PRODUCTS.has(p.id)) throw new ApiError(400, 'Этот тариф сейчас недоступен — выберите другой.');
   const email = String(body?.email || '').trim().slice(0, 120);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ApiError(400, 'Укажите почту — на неё придёт чек.');
   const method = body?.method === 'card' ? 'bank_card' : 'sbp';

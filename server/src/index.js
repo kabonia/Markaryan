@@ -172,7 +172,7 @@ export const FRAME_TASK = { promptChars: 6_000, references: 3 };
  */
 export const freeRedraws = () => String(process.env.FREE_REDRAWS || 'on').toLowerCase() !== 'off';
 /** Не больше перерисовок за счёт сервера на одну установку в сутки (запас на случай подделанного приложения). */
-const FREE_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_REDRAWS_PER_DAY ?? 120) || 0);
+const FREE_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_REDRAWS_PER_DAY ?? 20) || 0);
 /** Из них — не больше перерисовок по просьбе человека («Перерисовать бесплатно» у готового рендера) в сутки. */
 const FREE_USER_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_USER_REDRAWS_PER_DAY ?? 20) || 0);
 const redrawDays = new Map();
@@ -879,12 +879,14 @@ async function handle(req, res) {
     const input = tts.normalize(body);
     const hit = tts.cached(tts.cacheKey(input));
     if (hit) return sendAudio(res, hit);
-    let counted = false;
+    // Новая фраза — из общей бесплатной квоты помощника (20 в день), дальше 1 кредит; готовая из кеша — бесплатно.
+    let paid = null;
     try {
-      const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis: () => { limitConsume('tts', installId, ip); counted = true; } }), { installId, free: true });
+      const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis: () => { paid = consume('tts', installId, ip, {}, 'tts', attested, body.requestKey); } }),
+        { installId, free: true });
       return sendAudio(res, result);
     } catch (error) {
-      if (counted) limitRefund('tts', installId, ip);
+      if (paid) { refund('tts', installId, ip, paid.credits, 0, 'tts', paid); markRefunded(error, paid); }
       throw error;
     }
   }
