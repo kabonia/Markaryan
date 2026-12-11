@@ -212771,6 +212771,236 @@
           }
         }
       }
+    },
+    "BIM‑модель для архитекторов и инженеров: стены, окна и двери, перекрытия, помещения с площадями, мебель и сантехника.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BIM model for architects and engineers: walls, windows and doors, slabs, rooms with areas, furniture and sanitary fixtures."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelo BIM para arquitectos e ingenieros: muros, ventanas y puertas, forjados, estancias con superficies, mobiliario y sanitarios."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "供建筑师和工程师使用的 BIM 模型：墙体、门窗、楼板、带面积的房间、家具和卫浴。"
+          }
+        }
+      }
+    },
+    "Точная 3D‑геометрия для производства и CAD‑программ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precise 3D geometry for manufacturing and CAD software."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geometría 3D precisa para fabricación y programas CAD."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于生产和 CAD 软件的精确 3D 几何。"
+          }
+        }
+      }
+    },
+    "В очереди: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In queue: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cola: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队中：%lld"
+          }
+        }
+      }
+    },
+    "Помещений: %lld · площадь %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rooms: %lld · area %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estancias: %lld · superficie %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间：%lld · 面积 %@"
+          }
+        }
+      }
+    },
+    "Если собрать файл не получится, кредиты вернутся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the file can't be built, your credits will be refunded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si no se puede generar el archivo, se devolverán los créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果文件生成失败，积分将退还。"
+          }
+        }
+      }
+    },
+    "Поделиться файлом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir archivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享文件"
+          }
+        }
+      }
+    },
+    "Оплатить и собрать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay and build"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagar y generar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支付并生成"
+          }
+        }
+      }
+    },
+    "Собрать файл": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generar archivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成文件"
+          }
+        }
+      }
+    },
+    "Не удалось собрать файл. Кредиты возвращены.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't build the file. Credits refunded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo generar el archivo. Créditos devueltos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件生成失败，积分已退还。"
+          }
+        }
+      }
+    },
+    "Сервер экспорта недоступен. Проверьте интернет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export server is unavailable. Check your internet connection."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor de exportación no está disponible. Revisa tu conexión a internet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出服务器不可用，请检查网络连接。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

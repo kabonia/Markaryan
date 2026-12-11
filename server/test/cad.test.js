@@ -67,3 +67,37 @@ test('cad: a failed export refunds once and is cleaned up after N days', async (
   cad.cleanup(Date.now() + 8 * 86_400_000);
   assert.throws(() => cad.status(job.id, 'inst-1'), /не найдена/);
 });
+
+test('cad: routes — quote is free, job is charged once, refused when the price rose above the shown one', async () => {
+  const cad = await setup(OK);
+  const http = await import('node:http');
+  const { readBody, send } = await import('../src/util.js').then((u) => ({ readBody: u.readBody, send: u.send }));
+  const charges = [];
+  const ctx = {
+    installId: 'inst-r', ip: '1.1.1.1', attested: true,
+    consume: (kind, installId, ip, units, bk) => { charges.push(bk); return { credits: 0, op: 'op1' }; },
+    refund: () => {}, markRefunded: () => {},
+    send: send || ((res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); }),
+    readBody: readBody || (async (req) => { let s = ''; for await (const c of req) s += c; return JSON.parse(s); }),
+  };
+  const server = http.createServer(async (req, res) => {
+    try { if (!(await cad.route(req, res, new URL(req.url, 'http://x'), ctx))) ctx.send(res, 404, {}); } catch (e) { ctx.send(res, e.status || 500, { error: e.message }); }
+  });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}/v1/ai/cad`;
+  const post = (p, body) => fetch(base + p, { method: 'POST', body: JSON.stringify(body) });
+  const quote = await (await post('/quote', { plan })).json();
+  assert.equal(quote.summary.rooms, 2);
+  assert.ok(Number.isInteger(quote.credits));
+  assert.deepEqual(charges, []);
+  const job = await (await post('/jobs', { plan, formats: ['ifc'], maxCredits: quote.credits })).json();
+  assert.deepEqual(charges, ['cadExport']);
+  await cad.idle();
+  const file = await fetch(`${base}/jobs/${job.id}/model.ifc`);
+  assert.equal(file.status, 200);
+  assert.match(await file.text(), /ISO-10303-21/);
+  const tooCheap = await post('/jobs', { plan, formats: ['ifc'], maxCredits: -1 });
+  assert.equal(tooCheap.status, 409);
+  assert.deepEqual(charges, ['cadExport']);
+  server.close();
+});

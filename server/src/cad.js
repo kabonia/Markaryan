@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import * as billing from './billing.js';
+import { record } from './costs.js';
 
 export const PLAN_VERSIONS = [1];
 export const FORMATS = { ifc: { file: 'model.ifc', type: 'application/x-step' }, step: { file: 'model.step', type: 'application/step' } };
@@ -15,7 +17,7 @@ const ID = /^[0-9a-f-]{36}$/;
 const DAY = 86_400_000;
 
 const KEEP_DAYS = () => Number(process.env.CAD_KEEP_DAYS || 7);
-const PYTHON = () => process.env.CAD_WORKER_PYTHON || '/opt/freecad/squashfs-root/usr/bin/python';
+const PYTHON = () => process.env.CAD_WORKER_PYTHON || '/opt/smetapro-cad/env/bin/python';
 const WORKER_DIR = () => process.env.CAD_WORKER_DIR || '/opt/smetapro-cad';
 const MEMORY_MAX = () => process.env.CAD_WORKER_MEMORY || '1500M';
 const CPU_SECONDS = () => Number(process.env.CAD_WORKER_CPU_SEC || 120);
@@ -239,4 +241,68 @@ function next() {
 /** Для тестов: дождаться, пока очередь опустеет. */
 export async function idle() {
   while (running || queue.length) await new Promise((r) => setTimeout(r, 20));
+}
+
+// MARK: маршруты /v1/ai/cad/… — index.js подключает их одной строкой и передаёт свои помощники оплаты.
+
+export const BILLING_KIND = 'cadExport';
+/** Цена в кредитах: billing.PRICES.cadExport (ставит «Анализ» по расчёту «Финдира»); до этого — 0 (бесплатно). */
+export const priceFor = (summary) => billing.price(BILLING_KIND, { rooms: summary?.rooms || 0, levels: summary?.levels || 1 });
+
+/** Один раз при старте сервера: возврат кредитов при сбое (refund из index.js), учёт CPU, очередь после перезапуска. */
+export function start({ refund }) {
+  setHooks({
+    refund: (meta) => refund('cad', meta.installId, '', meta.credits || 0, 0, BILLING_KIND, { op: meta.op, ref: meta.id }),
+    done: (meta) => record({ kind: BILLING_KIND, usd: 0, calls: 0, credits: meta.credits || 0, ok: true, seconds: meta.seconds, cpuSeconds: meta.result?.cpuSeconds }),
+  });
+  resume();
+  setInterval(() => cleanup(), 6 * 3600_000).unref();
+}
+
+const CAD_PATH = /^\/v1\/ai\/cad\/(quote|jobs)(?:\/([0-9a-f-]{36}))?(?:\/model\.(ifc|step))?$/;
+
+/**
+ * POST quote {plan, formats} → {credits, summary} — цена до оплаты, без списания.
+ * POST jobs {plan, formats, title, maxCredits} → задача (кредиты списываются; цена не выше показанной: maxCredits).
+ * GET jobs · GET jobs/{id} · DELETE jobs/{id} · GET jobs/{id}/model.ifc|model.step.
+ * Возвращает false, если путь не наш.
+ */
+export async function route(req, res, url, { installId, ip, attested, consume, refund, markRefunded, send, readBody }) {
+  const m = url.pathname.match(CAD_PATH);
+  if (!m) return false;
+  const [, what, id, format] = m;
+  if (what === 'quote' && req.method === 'POST') {
+    const body = await readBody(req, LIMITS.bytes + 64 * 1024);
+    const summary = inspect(body?.plan);
+    send(res, 200, { credits: priceFor(summary), summary, formats: Object.keys(FORMATS) });
+    return true;
+  }
+  if (what !== 'jobs') { send(res, 404, { error: 'Не найдено' }); return true; }
+  if (req.method === 'POST' && !id) {
+    const body = await readBody(req, LIMITS.bytes + 64 * 1024);
+    const summary = inspect(body?.plan);
+    const credits = priceFor(summary);
+    // Правило для всех платных функций: списываем не больше цены, которую человек видел.
+    if (Number.isFinite(body?.maxCredits) && credits > body.maxCredits) throw new ApiError(409, 'Цена изменилась — проверьте её ещё раз.');
+    const paid = consume('cad', installId, ip, { rooms: summary.rooms, levels: summary.levels }, BILLING_KIND, attested);
+    let job;
+    try { job = create(body, installId, { credits: paid.credits, op: paid.op }); } catch (error) {
+      refund('cad', installId, ip, paid.credits, 0, BILLING_KIND, paid); markRefunded(error, paid); throw error;
+    }
+    billing.link(installId, paid.op, job.id, { title: typeof body?.title === 'string' ? body.title : undefined });
+    send(res, 200, job);
+    return true;
+  }
+  if (req.method === 'GET' && !id) { send(res, 200, list(installId)); return true; }
+  if (req.method === 'GET' && id && !format) { send(res, 200, status(id, installId)); return true; }
+  if (req.method === 'DELETE' && id && !format) { send(res, 200, remove(id, installId)); return true; }
+  if (req.method === 'GET' && id && format) {
+    const file = filePath(id, installId, format);
+    res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': fs.statSync(file.file).size, 'Cache-Control': 'private, max-age=86400',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}` });
+    fs.createReadStream(file.file).pipe(res);
+    return true;
+  }
+  send(res, 405, { error: 'Метод не поддерживается.' });
+  return true;
 }

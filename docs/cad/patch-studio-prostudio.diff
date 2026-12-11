@@ -1,0 +1,30 @@
+diff --git a/Markaryan/Views/ProStudio.swift b/Markaryan/Views/ProStudio.swift
+index 1522500..b8f0934 100644
+--- a/Markaryan/Views/ProStudio.swift
++++ b/Markaryan/Views/ProStudio.swift
+@@ -98,6 +98,8 @@ struct ProStudioView: View {
+     @State private var fitToken = 0
+     @State private var coachAnchor: CGPoint?
+     @State private var share: StudioShareItem?
++    /// Pro-экспорт IFC/STEP (сервер, FreeCAD): лист цены и прогресса.
++    @State private var cadExport: CADExport.Format?
+     @State private var renaming = false
+     @State private var renameText = ""
+     @State private var market: StudioMarketTarget?
+@@ -1102,6 +1104,8 @@ extension ProStudioView {
+         Button { exportDrawings() } label: { Label("Чертежи PDF", systemImage: "doc.richtext") }.disabled(studio.rooms.isEmpty)
+         Button { exportDXF() } label: { Label("DXF для AutoCAD", systemImage: "square.and.pencil") }.disabled(studio.rooms.isEmpty)
+         Button { exportUSDZ() } label: { Label("3D‑модель USDZ", systemImage: "arkit") }
++        Button { afterPanel { cadExport = .ifc } } label: { Label("IFC (BIM)", systemImage: "building.2") }.disabled(studio.rooms.isEmpty)
++        Button { afterPanel { cadExport = .step } } label: { Label("STEP", systemImage: "cube") }.disabled(studio.rooms.isEmpty)
+         Button { exportGLB() } label: { Label("3D‑модель GLB", systemImage: "cube.transparent") }
+         Button { exportImage() } label: { Label("Картинка 3D", systemImage: "photo") }
+         Button { exportEstimate() } label: { Label("Смета PDF", systemImage: "rublesign.circle") }.disabled(studio.estimate.lines.isEmpty)
+@@ -1412,6 +1416,7 @@ extension ProStudioView {
+             })
+             .background(Color.clear.fullScreenCover(item: $walk) { target in walkView(target) })
+             .background(Color.clear.sheet(item: $share) { item in ActivityShareSheet(items: item.items).presentationDetents([.medium, .large]) })
++            .background(Color.clear.sheet(item: $cadExport) { format in CADExportSheet(format: format, plans: exportPlans(), title: studio.title) })
+             .background(Color.clear.sheet(item: $market) { target in NavigationStack { MarketEstimateView(plan: target.plan, proposal: target.proposal) } })
+             .background(Color.clear.alert("Переименовать", isPresented: $renaming) {
+                 TextField("Название", text: $renameText)

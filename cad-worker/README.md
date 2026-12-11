@@ -29,6 +29,12 @@ FreeCAD: **26.3** + IfcOpenShell **0.9.0post1** (conda-forge), версия за
 
 `offset` — расстояние от начала стены до середины проёма. `rotation` — градусы по часовой.
 
+## Установка на сервер
+
+`sudo bash cad-worker/install.sh` из корня репозитория: FreeCAD ставится в `/opt/smetapro-cad/env`, код — в `/opt/smetapro-cad/cad`, затем проверка на образце.
+Сервер (`server/src/cad.js`) запускает обработчик сам. Переменные: `CAD_WORKER=off`, `CAD_WORKER_PYTHON`, `CAD_WORKER_MEMORY` (1500M),
+`CAD_WORKER_CPU_SEC` (120), `CAD_WORKER_TIMEOUT_SEC` (180), `CAD_KEEP_DAYS` (7).
+
 ## Тесты
 
 `python -m pytest tests` (с Python из FreeCAD) — каждый план из `tests/plans/` собирается в IFC и STEP.

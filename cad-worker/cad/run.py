@@ -120,7 +120,7 @@ def build(plan):
             src = doc.addObject("Part::Feature", "EquipmentShape")
             src.Shape = box
             eq = Arch.makeEquipment(src, name=f.get("name") or "Предмет")
-            eq.IfcType = "Sanitary Terminal" if f.get("kind") in ("toilet", "sink", "bath", "shower", "bidet") else "Furniture"
+            eq.IfcType = "Sanitary Terminal" if f.get("kind") in ("toilet", "sink", "bath", "bathtub", "shower", "bidet") else "Furniture"
             members.append(eq)
             stats["furniture"] += 1
         storey.Group = members
