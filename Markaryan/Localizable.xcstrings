@@ -92646,25 +92646,25 @@
         }
       }
     },
-    "Через наш сервер — OpenRouter (США), а через него модели Anthropic, Google, OpenAI (США), DeepSeek, Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream; поиск цен в интернете — Exa (США). Ответы в чате помощника может готовить наш ИИ‑агент на модели DeepSeek (Китай). А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART) в России. Ответы голосового помощника озвучивают ElevenLabs и Microsoft (через OpenRouter) или Яндекс SpeechKit.": {
+    "Через наш сервер — OpenRouter (США), а через него модели Anthropic, Google, OpenAI (США), DeepSeek, Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream; поиск цен в интернете — Exa (США). Ответы в чате помощника и часть разбора документов для сметы может готовить наш ИИ‑агент на модели DeepSeek (Китай). А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART) в России. Ответы голосового помощника озвучивают ElevenLabs и Microsoft (через OpenRouter) или Яндекс SpeechKit.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Through our server to OpenRouter (USA), and through it to models by Anthropic, Google, OpenAI (USA), DeepSeek, Black Forest Labs FLUX (Germany) and ByteDance Seedream (China, Singapore) if you chose Seedream; web price search by Exa (USA). Helper chat answers may be prepared by our AI agent running on DeepSeek (China). Also GigaChat (Sber) and Yandex (YandexGPT, YandexART) in Russia. The voice assistant’s answers are voiced by ElevenLabs and Microsoft (via OpenRouter) or Yandex SpeechKit."
+            "value": "Through our server to OpenRouter (USA), and through it to models by Anthropic, Google, OpenAI (USA), DeepSeek, Black Forest Labs FLUX (Germany) and ByteDance Seedream (China, Singapore) if you chose Seedream; web price search by Exa (USA). Helper chat answers and part of the document analysis for estimates may be prepared by our AI agent running on DeepSeek (China). Also GigaChat (Sber) and Yandex (YandexGPT, YandexART) in Russia. The voice assistant’s answers are voiced by ElevenLabs and Microsoft (via OpenRouter) or Yandex SpeechKit."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "A través de nuestro servidor, a OpenRouter (EE. UU.) y, a través de él, a modelos de Anthropic, Google, OpenAI (EE. UU.), DeepSeek, Black Forest Labs FLUX (Alemania) y ByteDance Seedream (China, Singapur), si elegiste Seedream; la búsqueda de precios en internet la hace Exa (EE. UU.). Las respuestas del chat del asistente puede prepararlas nuestro agente de IA basado en DeepSeek (China). Además, GigaChat (Sber) y Yandex (YandexGPT, YandexART) en Rusia. Las respuestas del asistente de voz las leen ElevenLabs y Microsoft (a través de OpenRouter) o Yandex SpeechKit."
+            "value": "A través de nuestro servidor, a OpenRouter (EE. UU.) y, a través de él, a modelos de Anthropic, Google, OpenAI (EE. UU.), DeepSeek, Black Forest Labs FLUX (Alemania) y ByteDance Seedream (China, Singapur), si elegiste Seedream; la búsqueda de precios en internet la hace Exa (EE. UU.). Las respuestas del chat del asistente y parte del análisis de documentos para presupuestos puede prepararlas nuestro agente de IA basado en DeepSeek (China). Además, GigaChat (Sber) y Yandex (YandexGPT, YandexART) en Rusia. Las respuestas del asistente de voz las leen ElevenLabs y Microsoft (a través de OpenRouter) o Yandex SpeechKit."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过我们的服务器发送到 OpenRouter（美国），再经由它发送到 Anthropic、Google、OpenAI（美国）、DeepSeek、Black Forest Labs FLUX（德国）以及 ByteDance Seedream（中国、新加坡；如果你选择了 Seedream）的模型；联网查价由 Exa（美国）完成。助手聊天的回答可能由我们基于 DeepSeek（中国）的 AI 代理生成。此外还有俄罗斯的 GigaChat（Sber）和 Yandex（YandexGPT、YandexART）。语音助手的回答由 ElevenLabs 和 Microsoft（经由 OpenRouter）或 Yandex SpeechKit 朗读。"
+            "value": "通过我们的服务器发送到 OpenRouter（美国），再经由它发送到 Anthropic、Google、OpenAI（美国）、DeepSeek、Black Forest Labs FLUX（德国）以及 ByteDance Seedream（中国、新加坡；如果你选择了 Seedream）的模型；联网查价由 Exa（美国）完成。助手聊天的回答以及预算文档的部分分析可能由我们基于 DeepSeek（中国）的 AI 代理生成。此外还有俄罗斯的 GigaChat（Sber）和 Yandex（YandexGPT、YandexART）。语音助手的回答由 ElevenLabs 和 Microsoft（经由 OpenRouter）或 Yandex SpeechKit 朗读。"
           }
         }
       }
