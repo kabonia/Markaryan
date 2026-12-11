@@ -37,7 +37,7 @@ struct WindowStopsBar: View {
     private func chip(_ text: String, icon: String, primary: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Label(text, systemImage: icon).font(.caption.weight(.bold))
-                .foregroundStyle(primary ? Theme.onAccent : model.hudDark ? Color.white : Theme.ink)
+                .foregroundStyle(primary ? Theme.onAccent : model.hudInk)
                 .padding(.horizontal, 12).frame(minHeight: 44)
                 .background(primary ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
                 .glassSurface(in: Capsule(), tone: model.hudTone)

@@ -2735,7 +2735,7 @@ struct WalkthroughView: View {
                     .glassCard(radius: 16).padding(.top, 10).padding(.horizontal, 24)
             }
             Spacer()
-            if let note { Text(note.tr).font(.caption.weight(.medium)).foregroundStyle(darkScene ? Color.white : Theme.ink).padding(12).glassCard(radius: 16, tone: glassTone).padding(.horizontal, 16).padding(.bottom, 8) }
+            if let note { Text(note.tr).font(.caption.weight(.medium)).foregroundStyle(model.hudInk).padding(12).glassCard(radius: 16, tone: glassTone).padding(.horizontal, 16).padding(.bottom, 8) }
             if let saved {
                 SavedNoticeBar(notice: saved, onShare: { video = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
                     .padding(.bottom, 8)
@@ -2814,7 +2814,7 @@ struct WalkthroughView: View {
             WindowStopsBar(model: model).padding(.bottom, 10)
         } else {
             Text("Тяните по экрану — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.")
-                .font(.caption2.weight(.medium)).foregroundStyle(darkScene ? Color.white.opacity(0.85) : Theme.inkSecondary).multilineTextAlignment(.center)
+                .font(.caption2.weight(.medium)).foregroundStyle(model.hudInkSecondary).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tone: glassTone)
                 .padding(.horizontal, 16).padding(.bottom, 6)
@@ -3177,7 +3177,7 @@ struct WalkthroughView: View {
         Button { Haptics.tap(); action() } label: {
             Label(text.tr, systemImage: icon).font(.caption.weight(.bold))
                 .lineLimit(1).minimumScaleFactor(0.85)
-                .foregroundStyle(on ? Theme.onAccent : darkScene ? Color.white.opacity(0.9) : Theme.inkSecondary)
+                .foregroundStyle(on ? Theme.onAccent : model.hudInkSecondary)
                 .padding(.horizontal, 11).frame(minHeight: 38)   // + 3 + 3 рамки = 44 pt
                 .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
                 .contentShape(Capsule())
@@ -3194,8 +3194,7 @@ struct WalkthroughView: View {
         }
     }
 
-    /// Сцена тёмная (вечер в 3D): тёмное стекло и белый текст (`WalkthroughModel.hudDark`).
-    private var darkScene: Bool { model.hudDark }
+    /// Сцена тёмная (вечер в 3D): тёмное стекло и светлый текст (`WalkthroughModel.hudTone`, `hudInk`).
     private var glassTone: GlassTone { model.hudTone }
 
     /// `reserve` — самая длинная подпись этой кнопки: ширина не прыгает, когда «Авто‑прогулка» сменяется на «Стоп».
@@ -3208,7 +3207,7 @@ struct WalkthroughView: View {
             }
             .font(.subheadline.weight(.semibold))
             .lineLimit(1).fixedSize()
-            .foregroundStyle(filled ? Theme.onAccent : darkScene ? Color.white : Theme.ink)
+            .foregroundStyle(filled ? Theme.onAccent : model.hudInk)
             .padding(.horizontal, 14).frame(minHeight: 44)
             .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
             .glassSurface(in: Capsule(), tone: glassTone)

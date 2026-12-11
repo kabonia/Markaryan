@@ -193,6 +193,9 @@ extension WalkthroughModel {
     /// и белый текст. Фото 360° нарисованы днём — там остаётся светлое.
     var hudDark: Bool { evening && !in360 }
     var hudTone: GlassTone { hudDark ? .dark : .light }
+    /// Текст на стекле кнопок — только токены темы (без цветов вручную): на тёмном стекле светлый, на светлом — обычный.
+    var hudInk: Color { hudDark ? Theme.onAccent : Theme.ink }
+    var hudInkSecondary: Color { hudDark ? Theme.onAccent.opacity(0.85) : Theme.inkSecondary }
 }
 
 struct WalkStopsBar: View {
@@ -203,7 +206,7 @@ struct WalkStopsBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 // На подложке, как остановки: белый текст с тенью терялся на светлом полу.
-                Text("Перейти:").font(.caption.weight(.semibold)).foregroundStyle(model.hudDark ? Color.white.opacity(0.85) : Theme.inkSecondary)
+                Text("Перейти:").font(.caption.weight(.semibold)).foregroundStyle(model.hudInkSecondary)
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 10).padding(.vertical, 8)
                     .glassSurface(in: Capsule(), tone: model.hudTone)
@@ -211,7 +214,7 @@ struct WalkStopsBar: View {
                     let here = stop == .inside ? !model.outside : false
                     Button { Haptics.tap(); model.travel(to: stop) } label: {
                         Label(stop.title.tr, systemImage: stop.icon).font(.caption.weight(.bold))
-                            .foregroundStyle(here ? Theme.onAccent : model.hudDark ? Color.white : Theme.ink)
+                            .foregroundStyle(here ? Theme.onAccent : model.hudInk)
                             .padding(.horizontal, 12).frame(minHeight: 44)   // палец попадает с первого раза
                             .background(here ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
                             .glassSurface(in: Capsule(), tone: model.hudTone)
