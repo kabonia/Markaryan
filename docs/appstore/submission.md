@@ -84,6 +84,7 @@ Thank you for reviewing the app.
 `tools/asc_setup.py` (режимы `submit`, `submitv`, `fixsubmit`, `resubmit`, `replace`, `unresolved`, `iaps`) скрытые
 покупки на проверку не отправляет, и заметка для проверяющего называет только показанные. Список берётся из переменной
 репозитория `BILLING_HIDDEN` в формате сервера (`credits_1500,pack_renovation`); переменной нет — значение по умолчанию
-из `server/src/billing.js`; `none` — ничего не скрыто. Держите её такой же, как `BILLING_HIDDEN` в `.env` сервера.
+из `server/src/billing.js`; `none` — ничего не скрыто. Держите её такой же, как `BILLING_HIDDEN` в `.env` сервера; пустое
+`BILLING_HIDDEN=` на сервере тоже значит «ничего не скрыто» — в переменной репозитория для этого пишите `none`.
 
 Остальное — `docs/deploy/2026-12.md`, раздел 3: `BILLING_HIDDEN`, `MIN_PAID_BUILD`, `SANDBOX_*`.
