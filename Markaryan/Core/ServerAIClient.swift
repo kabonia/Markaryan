@@ -161,6 +161,18 @@ struct RenderedImage {
     let image: UIImage
     let engine: String
     let title: String
+    /// Фактически списано этим запросом (после сверки по факту); 0 — бесплатно, из кэша или из пакета; nil — старый сервер.
+    var chargedCredits: Int? = nil
+    /// Остаток кредитов после запроса; nil — оплата выключена или старый сервер.
+    var balance: Int? = nil
+
+    /// Чек из ответа сервера; остаток сразу показывается в «Тарифах и балансе» без отдельного запроса.
+    static func receipt(_ json: [String: Any]) -> (charged: Int?, balance: Int?) {
+        let charged = (json["chargedCredits"] as? NSNumber)?.intValue
+        let balance = (json["balance"] as? NSNumber)?.intValue
+        if let balance { Task { @MainActor in BillingCenter.shared.setBalance(balance) } }
+        return (charged, balance)
+    }
 }
 
 /// What the server can do right now (and how much of today's limit is left).
@@ -398,7 +410,9 @@ struct ServerAIClient: AIEngine {
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? engine
-        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+        let receipt = RenderedImage.receipt(json)
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
+                             chargedCredits: receipt.charged, balance: receipt.balance)
     }
 
     /// 360°‑панорама по эскизу 21:9 («Живой рендер 360°»): эскиз уходит целиком (3072 px), ответ — 21:9 в 4K.
@@ -418,7 +432,9 @@ struct ServerAIClient: AIEngine {
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? "auto"
-        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+        let receipt = RenderedImage.receipt(json)
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
+                             chargedCredits: receipt.charged, balance: receipt.balance)
     }
 
     /// Ответ сервера об ошибке закреплённого движка: HTTP 400, текст ошибки про движок (engine/model) или сбой
@@ -479,7 +495,9 @@ struct ServerAIClient: AIEngine {
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout, pinnedEngine: engine != "auto")
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? engine
-        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+        let receipt = RenderedImage.receipt(json)
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
+                             chargedCredits: receipt.charged, balance: receipt.balance)
     }
 
     /// Предел фактов сцены на сервере (`MAX_FACTS` в render-rules.js).

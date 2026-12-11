@@ -67,6 +67,13 @@ final class BillingCenter: ObservableObject {
     @Published private(set) var trialEligible = false
     private var updates: Task<Void, Never>?
 
+    /// Остаток из ответа платного запроса (рендер присылает balance): баланс на экране — без отдельного запроса.
+    func setBalance(_ credits: Int) {
+        guard var current = me, current.credits != credits else { return }
+        current.credits = credits
+        me = current
+    }
+
     /// At launch: listen for renewals and purchases made elsewhere, send what the App Store has, load the balance.
     func start() async {
         if updates == nil {
