@@ -604,6 +604,12 @@ struct CineWalkProgressOverlay: View {
         return count == 0 ? 0 : full
     }
 
+    /// Ожидаемая цена недостающих кадров (по точной цене кадра) — для «≈ N · не больше M».
+    static func approx(map: WalkMap) -> Int? {
+        let count = redrawCount(map: map)
+        return count == 0 ? nil : GeometryLockedRender.approxCredits(frames: count)
+    }
+
     /// Сколько опорных кадров нарисует следующий запуск: которых нет и где остался запасной точный 3D‑кадр.
     static func redrawCount(map: WalkMap) -> Int {
         let keys = keyframes(for: map)

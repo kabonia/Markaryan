@@ -723,6 +723,12 @@ enum CreditsText {
         return n == 1 ? "1 " + "кредит".tr : String(format: "%lld кредитов".tr, n)
     }
 
+    /// Цена многокадровой задачи: «≈ 30 · не больше 36 кредитов» — обычно спишется около N, больше M не спишется никогда.
+    static func estimate(approx: Int?, max top: Int) -> String {
+        guard let approx, approx < top else { return count(top) }
+        return String(format: "≈ %lld · не больше %@".tr, approx, count(top))
+    }
+
     /// Только слово под числом баланса: «кредит», «кредита», «кредитов».
     static func word(_ n: Int) -> String {
         if AppLanguage.isRussian { return ShoppingText.plural(n, "кредит", "кредита", "кредитов") }
