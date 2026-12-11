@@ -185,6 +185,10 @@ struct CIStudioCheck: View {
             : "Итог: прошли \(count - failures.count) из \(count); не прошли: " + failures.joined(separator: ", ")
         summary += String(format: " (за %.0f с)", Date().timeIntervalSince(began))
         CICheck.finish("studio", report: ([summary, ""] + lines).joined(separator: "\n"))
+        // Проверка кончается в прогулке: SceneKit рисует без остановки и в программном рендере симулятора забирает
+        // процессор у следующих шагов CI (тесты шли втрое дольше и упирались в лимит задания). Отчёт и кадры уже на диске,
+        // снимок экрана CI снимает в первые секунды после done-studio — потом приложение закрывается.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { exit(0) }
     }
 
     // MARK: Режимы
