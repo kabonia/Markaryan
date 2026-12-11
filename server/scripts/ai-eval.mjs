@@ -5,6 +5,10 @@
 //   node --env-file=.env scripts/ai-eval.mjs --suite design --models or:anthropic/claude-opus-5.5,or:anthropic/claude-sonnet-5.5 --runs 3
 //   node --env-file=.env scripts/ai-eval.mjs --suite count  --models or:anthropic/claude-opus-5.5,or:google/gemini-4-hydrogen --images ./eval-photos/count
 //   node --env-file=.env scripts/ai-eval.mjs --suite prices --models or:anthropic/claude-haiku-5.5 --batch 5 --reasoning low --engine native
+//   node --env-file=.env scripts/ai-eval.mjs --suite render --models or:black-forest-labs/flux-3-1-image,or:google/gemini-3-pro-image --images ./eval-photos/rooms --save ./eval-renders
+//     (рендер: цена, время, ошибки — в т.ч. «нет провайдера» при OPENROUTER_DATA_COLLECTION=deny; кадры — в --save,
+//      брак геометрии по правилам приложения: python3 -I tools/render-verify/verify.py <--images> <--save>.
+//      Свой запрос — --prompt "…"; со словами «3D render» сервер добавит правила точного 3D-эскиза, иначе — правила фото.)
 //   node scripts/ai-eval.mjs --selftest            (без сети: проверка оценщиков)
 // Модель: or:<id OpenRouter> | gigachat | yandex. GigaChat и Yandex цену не сообщают: укажите тариф --rub1k-gigachat 1.5
 // (₽ за 1000 токенов) — посчитаем по оценке токенов (≈2,5 знака на токен). Итог — таблица и --out файл JSON.
@@ -200,6 +204,36 @@ const suites = {
       const items = fx.items.slice(i, i + size);
       const call = await callPrices(spec, { city: fx.city, items });
       out.push({ ...call, batch: `${i + 1}–${i + items.length}`, grade: scorePrices(call.result, items) });
+    }
+    return out;
+  },
+  async render(spec) {
+    const dir = opt.images;
+    if (!dir) throw new Error('--images <папка>: исходные кадры (jpg/png)');
+    if (!spec.startsWith('or:')) throw new Error('рендер — только модели OpenRouter: or:<id>');
+    const { withCost, newMeter } = await import('../src/util.js');
+    const images = await import('../src/providers/images.js');
+    const { config } = await import('../src/config.js');
+    const model = spec.slice(3);
+    const engine = { id: `openrouter:${model}`, vendor: 'openrouter', model, title: model };
+    // Те же правила точности, что у /v1/ai/images без рецепта (precisePrompt).
+    const prompt = images.precisePrompt(typeof opt.prompt === 'string' ? opt.prompt : readFix('render-prompt.txt').trim());
+    const save = typeof opt.save === 'string' ? opt.save : path.join(process.cwd(), 'eval-renders');
+    fs.mkdirSync(save, { recursive: true });
+    const deny = config.openrouter.dataCollection === 'deny';
+    const out = [];
+    for (const file of fs.readdirSync(dir).filter((f) => /\.(jpe?g|png)$/i.test(f)).sort()) {
+      const started = Date.now();
+      const meter = newMeter();
+      try {
+        const image = fs.readFileSync(path.join(dir, file)).toString('base64');
+        const b64 = await withCost(meter, () => images.render(engine, { image, prompt, aspectRatio: opt.aspect || '4:3', resolution: opt.resolution }));
+        const name = `${path.parse(file).name}-${model.split('/').pop()}-${started}.${b64.startsWith('iVBOR') ? 'png' : 'jpg'}`;
+        fs.writeFileSync(path.join(save, name), Buffer.from(b64, 'base64'));
+        out.push({ usd: meter.total, seconds: (Date.now() - started) / 1000, file, saved: name, grade: { score: 1, deny } });
+      } catch (error) {
+        out.push({ file, error: `${file}: ${error.message}${deny ? ' (data_collection=deny)' : ''}` });
+      }
     }
     return out;
   },
