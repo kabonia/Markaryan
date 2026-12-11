@@ -152,6 +152,13 @@ test('приёмка — не раньше TENDER_REVIEW_DAYS после выб�
   tenders.choose(OWNER, created.id, tenders.get(OWNER, created.id).bids[0].id);
   assert.throws(() => tenders.review(OWNER, created.id, { checks: 5, ok: 5 }), /через 7 дн/);
   assert.doesNotThrow(() => tenders.review(OWNER, created.id, { checks: 5, ok: 5 }, Date.now() + 8 * 86_400_000));
+  // Лимиты списка проверок: до 200 пунктов, вид — до 40 символов.
+  const later = Date.now() + 8 * 86_400_000;
+  const item = { kind: 'flatness_wall_tile', deviationMm: 1, toleranceMm: 2 };
+  assert.throws(() => tenders.review(OWNER, created.id, { items: Array(201).fill(item) }, later), /Не больше 200/);
+  assert.throws(() => tenders.review(OWNER, created.id, { items: [...Array(3).fill(item), { ...item, kind: 'x'.repeat(41) }] }, later), /длинный вид/);
+  assert.doesNotThrow(() => tenders.review(OWNER, created.id, { items: Array(200).fill(item) }, later));
+  assert.ok(JSON.stringify({ items: Array(200).fill({ ...item, kind: 'flatness_floor_laminate', deviationMm: -12.5, toleranceMm: 10 }) }).length < 16 * 1024);
 });
 
 test('сервер: каталог по ключу установки, публикация вакансий только владельцу, шаблоны магазинов', async (t) => {

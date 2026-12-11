@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Daily market price collection (run by the artstroy-prices.timer).
+// Weekly market price collection (artstroy-prices.timer, Tuesday 05:00 MSK).
 // For every city in market-observations/*.csv, plus up to NEW_CITIES_PER_DAY cities users asked for
 // without a price book, asks Claude (headless, web search only) for current offers, validates each row,
 // appends it with today's date and rebuilds market-prices/<city>.json over a rolling MAX_AGE_DAYS window.

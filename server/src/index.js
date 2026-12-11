@@ -40,6 +40,7 @@ import { xlsxToText } from './xlsx.js';
 import * as materials from './materials.js';
 import * as roof from './roof.js';
 import * as houseScans from './house-scans.js';
+import * as houseWorker from './house-worker.js';
 import { metered, record as recordCost, owner as costOwner } from './costs.js';
 import * as assistant from './assistant.js';
 import * as tts from './tts.js';
@@ -694,7 +695,7 @@ async function handle(req, res) {
   const tenderApi = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})(?:\/(choose|review))?$/.exec(url.pathname);
   if (tenderApi && req.method === 'GET' && !tenderApi[2]) return send(res, 200, tenders.get(installId, tenderApi[1]));
   if (tenderApi && req.method === 'POST' && tenderApi[2] === 'choose') return send(res, 200, tenders.choose(installId, tenderApi[1], String((await readBody(req, 4096)).bidId || '')));
-  if (tenderApi && req.method === 'POST' && tenderApi[2] === 'review') return send(res, 200, tenders.review(installId, tenderApi[1], await readBody(req, 4096)));
+  if (tenderApi && req.method === 'POST' && tenderApi[2] === 'review') return send(res, 200, tenders.review(installId, tenderApi[1], await readBody(req, 16 * 1024)));
   if (url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
   // Каталог «Проверено замерами»: подрядчики города, которые сами согласились, с рейтингом по замерам приёмки.
   if (req.method === 'GET' && url.pathname === '/v1/contractors') {
@@ -750,7 +751,8 @@ async function handle(req, res) {
       designModels: providers.includes('openrouter') ? designChoices() : [], renderModels: renderChoices(),
       photo3d: photo3d.available(),
       // Аварийный выключатель: false — функция выключена, приложение прячет кнопку (сервер всё равно ответит 503).
-      features: aiSwitch.features(),
+      // Без обработчика сканов дома (HOUSE_WORKER off или нет Python) 3D‑обмер дома не продаётся.
+      features: { ...aiSwitch.features(), ...(houseWorker.accepting() ? {} : { houseScan: false }) },
       media: media.available(),
       // Рендер по рецепту (правила собирает сервер, до 8 образцов с ролями, seed).
       recipe: 1,
@@ -817,6 +819,7 @@ async function handle(req, res) {
       if (again) return send(res, 200, again);
       // Без LiDAR обработчик макет не соберёт: отказ до оплаты и до загрузки сотен МБ.
       if (input?.manifest && input.manifest.lidar === false) throw new ApiError(422, 'Для 3D‑обмера дома нужен iPhone с LiDAR (модели Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».', { code: 'no-lidar' });
+      if (!houseWorker.accepting()) throw Object.assign(new ApiError(503, '3D‑обмер дома сейчас недоступен — размеры можно ввести вручную в «Смете дома».', { code: 'feature_disabled' }), { disabled: 'houseScan' });
       const charged = consume('json', installId, ip, undefined, 'houseScan', attested);
       const credits = charged.credits;
       let scan;

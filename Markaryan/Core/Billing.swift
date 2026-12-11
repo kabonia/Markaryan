@@ -322,7 +322,8 @@ struct BillingView: View {
                 if billing.me?.enabled == true {
                     perksStrip
                     packsCard
-                    // Пока везде — оплата через Apple (и в России); ЮKassa подключится позже (server/scripts/enable-yookassa.sh).
+                    // В приложении — только покупки через Apple (правило App Review 3.1.1): ЮKassa сюда не подключается и на оплату
+                    // на сайте не ссылаемся. Кредиты, купленные на сайте, приходят на этот аккаунт сами — это разрешено.
                     storeCard
                     if let message = billing.message { Text(message.tr).font(.footnote).foregroundStyle(Theme.muted) }
                     pricesCard

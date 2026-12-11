@@ -133,8 +133,11 @@ const reviewDays = () => Math.max(0, Number(process.env.TENDER_REVIEW_DAYS ?? 7)
  * сервер считает сам — присланному итогу не верим. Старые сборки присылают только числа: такая приёмка в рейтинг идёт,
  * но в открытый каталог — нет (`counted: false`).
  */
+const MAX_REVIEW_ITEMS = 200;
 function countChecks(body) {
-  const items = Array.isArray(body?.items) ? body.items.slice(0, 500) : null;
+  if (Array.isArray(body?.items) && body.items.length > MAX_REVIEW_ITEMS) throw new ApiError(400, `Не больше ${MAX_REVIEW_ITEMS} проверок в одной приёмке.`);
+  if (Array.isArray(body?.items) && body.items.some((it) => typeof it?.kind === 'string' && it.kind.length > 40)) throw new ApiError(400, 'Слишком длинный вид проверки.');
+  const items = Array.isArray(body?.items) ? body.items : null;
   if (items?.length) {
     let ok = 0, defects = 0;
     for (const it of items) {
