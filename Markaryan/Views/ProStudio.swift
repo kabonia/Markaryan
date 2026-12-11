@@ -1613,7 +1613,7 @@ extension ProStudioView {
                        set: { StudioPrefs.shared.setHideFurniture(!$0, studio: studio) })
     }
 
-    /// «Поделиться»: картинка того, что на экране (план в 2D, 3D‑вид), чертежи, DXF, 3D‑модели, смета, видео‑прогулка —
+    /// «Поделиться»: картинка того, что на экране (план в 2D, 3D‑вид), чертежи, DXF, 3D‑модели, смета, видеоролик прогулки —
     /// всё на устройстве. На плане первой идёт картинка плана.
     @ViewBuilder private var shareMenuItems: some View {
         if studio.mode == .plan {
@@ -1633,7 +1633,7 @@ extension ProStudioView {
         }
         Section {
             Button { exportEstimate() } label: { Label("Смета PDF", systemImage: "rublesign.circle") }.disabled(studio.estimate.lines.isEmpty)
-            Button { openWalk() } label: { Label("Видео‑прогулка", systemImage: "video") }.disabled(studio.rooms.isEmpty)
+            Button { openCine() } label: { Label("Видеоролик прогулки", systemImage: "video") }.disabled(studio.rooms.isEmpty)
         }
     }
 
@@ -2513,7 +2513,7 @@ extension ProStudioView {
             guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
             WalkthroughView.startCine = true
             openWalk()
-            reply("Открываю кино‑прогулку".tr)
+            reply("Открываю видеоролик прогулки".tr)
         case .removeItem(let name, let room):
             voiceRemove(name: name, room: room)
         case .selectItem(let name, let room):
@@ -3025,7 +3025,7 @@ extension ProStudioView {
         openTab(.furniture)
     }
 
-    /// «Кино‑прогулка»: прогулка сразу запускает кино по комнатам.
+    /// «Видеоролик прогулки»: прогулка сразу запускает кино по комнатам.
     private func openCine() {
         guard !studio.rooms.isEmpty else { return }
         WalkthroughView.startCine = true
@@ -3208,7 +3208,7 @@ extension ProStudioView {
         case "draft": key = "Черновик"
         case "hd": key = "Рендер HD"
         case "360": key = "Открываю прогулку"
-        case "cine": key = "Кино‑прогулка"
+        case "cine": key = "Видеоролик прогулки"
         case "camera-eye": key = "Камера на уровне глаз"
         case "camera-top": key = "Вид сверху"
         case "object-size": key = "Точные размеры"

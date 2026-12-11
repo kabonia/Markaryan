@@ -1,0 +1,44 @@
+name: Сборка — в main и TestFlight после зелёного CI
+
+# Когда CI («iOS — тесты и сборка») прошёл для открытого PR из ветки claude/release-<номер> и PR не менялся
+# после этого, PR вливается в main, затем запускается «TestFlight — сборка и загрузка» из main.
+# Ничего не делает для других веток, после неудачного CI, когда такого PR нет и когда в названии PR есть «не сливать»
+# (так ветка копит части следующей сборки, пока она не готова).
+on:
+  workflow_run:
+    workflows: ["iOS — тесты и сборка"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  merge-and-testflight:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'claude/release-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Влить PR в main и запустить TestFlight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"
+          pr=$(gh api "repos/$R/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then echo "::notice::Открытого PR из $BRANCH нет — делать нечего."; exit 0; fi
+          title=$(gh api "repos/$R/pulls/$pr" --jq .title)
+          case "$title" in *"не сливать"*) echo "::notice::В названии PR №$pr стоит «не сливать» — ждём, пока его уберут."; exit 0;; esac
+          head=$(gh api "repos/$R/pulls/$pr" --jq .head.sha)
+          if [ "$head" != "$SHA" ]; then echo "::notice::CI прошёл для ${SHA:0:7}, а в PR уже ${head:0:7} — PR вольётся после CI нового коммита."; exit 0; fi
+          gh pr ready "$pr" -R "$R" || true
+          gh pr merge "$pr" -R "$R" --merge --match-head-commit "$SHA" \
+            --subject "Сборка ${BRANCH#claude/release-} в main (PR №$pr)" \
+            --body "Влито автоматически после зелёного CI коммита ${SHA:0:7}."
+          gh workflow run testflight.yml -R "$R" --ref main
+          echo "::notice::PR №$pr влит в main, TestFlight запущен."

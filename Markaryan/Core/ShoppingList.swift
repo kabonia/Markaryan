@@ -1519,6 +1519,11 @@ enum ShoppingImport {
             if let area = line("Покрытие с запасом") {
                 out.append(ShoppingSourceLine(name: "Кровельное покрытие", quantity: area, unit: "м²", unitPrice: price, stageHint: .rough))
             }
+        case .archRoof:
+            if let sheets = line("Листы к покупке") {
+                let name = "Листы на арочный навес \(size(input("sheetWidth") ?? 2.05))×\(size(input("sheetLength") ?? 6)) м"
+                out.append(ShoppingSourceLine(name: name, quantity: sheets, unit: "шт", unitPrice: price, stageHint: .rough))
+            }
         case .concreteMix:
             if let cement = line("Цемент") {
                 let bag = input("package") ?? 50

@@ -972,6 +972,8 @@ struct FurnitureEditorView: View {
         renderBusy = true
         Task {
             defer { renderBusy = false }
+            // Согласие — до перевода запроса: окно называет то, что уйдёт нейросети, — фото рендера.
+            guard await AIConsent.require(.photo) else { return }
             var instruction = await store.englishPrompt(text)
             var references: [MaterialReference] = []
             if let reference {

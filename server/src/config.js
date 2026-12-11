@@ -27,7 +27,7 @@ export const config = {
      * Озвучка ответов помощника (/v1/ai/tts через OpenRouter): модели по порядку, первая отвечает, при сбое — следующая.
      * Сначала разговорная модель ElevenLabs (живая интонация, русский), запасная — дешевле, с русскими голосами.
      */
-    ttsModels: (env.OPENROUTER_TTS_MODELS || 'elevenlabs/eleven-v3-conversational,microsoft/mai-voice-2.1-flash')
+    ttsModels: (env.OPENROUTER_TTS_MODELS || 'microsoft/mai-voice-2.1,microsoft/mai-voice-2.1-flash')
       .split(',').map((s) => s.trim()).filter(Boolean),
     apiKey: env.OPENROUTER_API_KEY || '',
     base: (env.OPENROUTER_BASE || 'https://openrouter.ai/api/v1').trim().replace(/\/$/, ''),

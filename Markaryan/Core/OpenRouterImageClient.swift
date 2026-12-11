@@ -117,6 +117,8 @@ struct OpenRouterImageClient {
     /// The first model that answers; the next one when it fails. `models` — the order to try (the user's pick first).
     /// A busy model or a request that timed out is tried once more after a pause before moving on.
     func render(prompt: String, reference: UIImage?, models: [String] = OpenRouterImageClient.models) async throws -> RenderedImage {
+        // Свой ключ на этом iPhone: картинка и описание уходят прямо в OpenRouter — сначала согласие.
+        guard await AIConsent.require(reference == nil ? .text : .photo) else { throw AIConsentDeclined() }
         let ratio = Self.aspectRatio(for: reference)
         var lastError: Error = OpenRouterImageError.message("OpenRouter не вернул картинку.")
         for model in models {

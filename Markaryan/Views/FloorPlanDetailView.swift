@@ -530,7 +530,7 @@ struct FloorPlanDetailView: View {
         if let proposal {
             estimateLink(plan, proposal: proposal)
             Button { Haptics.tap(); showWalk = true } label: {
-                WalkthroughHeroCard(subtitle: "Кино‑прогулка: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная прогулка днём и вечером.")
+                WalkthroughHeroCard(subtitle: "Видеоролик прогулки: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная прогулка по 3D‑модели днём и вечером.")
             }
             .buttonStyle(PremiumCardPressStyle())
             Button { Haptics.tap(); showFinish = true } label: { FinishTryOnPromo() }
@@ -899,6 +899,11 @@ struct FloorPlanDetailView: View {
             if let sketch = await LockedShots.roomAsync(plan: plan, proposal: proposal, shot: shot), RenderQuality.isUsable(sketch.beauty) {
                 exact.append((title: shot.title, sketch: sketch))
             }
+        }
+        // Согласие — до первого запроса к ИИ (перевод названий): окно называет то, что уйдёт, — кадры комнаты.
+        // «Не сейчас» — презентация не собирается, кредиты не списываются.
+        if !exact.isEmpty {
+            guard await AIConsent.require(.photo) else { return }
         }
         // Названия мебели по‑английски — словарём на iPhone (без лишнего запроса к ИИ, минус 5–15 секунд);
         // ИИ — только если в словаре чего‑то нет.

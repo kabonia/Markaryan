@@ -46,6 +46,8 @@ struct OpenAIImageClient {
     }
 
     func edit(_ image: UIImage, prompt: String) async throws -> UIImage {
+        // Свой ключ на этом iPhone: фото уходит прямо в OpenAI — сначала согласие.
+        guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
         let maxSide: CGFloat = 1536
         let scale = min(1, maxSide / max(image.size.width, image.size.height))
         let target = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))

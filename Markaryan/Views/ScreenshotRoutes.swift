@@ -97,10 +97,12 @@ enum ScreenshotRoute {
             WalkHouseView.any(DemoContent.villa())
         } else if route.hasPrefix("walk-house-") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
+            // «…-evening» — та же точка вечером (тёмное стекло кнопок).
+            let _ = (WalkthroughView.startEvening = route.hasSuffix("-evening"))
             // «walk-house-door», «-stair», «-well», «-window», «-garden», «-street», «-yard», «-facade» — дом «в соснах»
             // сразу в проверочной точке (`WalkHouse.debugPose`): порог под дверью, лестница до второго этажа, проём
             // с перилами, окно, сад перед домом, улица от калитки, двор из угла участка, фасад.
-            WalkHouseView.any(DemoContent.villa(), debugStart: String(route.dropFirst("walk-house-".count)))
+            WalkHouseView.any(DemoContent.villa(), debugStart: String(route.dropFirst("walk-house-".count).replacingOccurrences(of: "-evening", with: "")))
         } else if route == "walk-cine" {
             // Кино‑прогулка по всему дому «в соснах» (оба этажа, проём лестницы, настоящий фасад).
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
@@ -108,7 +110,11 @@ enum ScreenshotRoute {
             WalkHouseView.any(DemoContent.villa())
         } else if route == "walkways" {
             // Справка «Как гулять?» — три способа с ценой и временем.
-            WalkWaysSheet(rooms: "ИИ · 360° · 8 точек · 36 кредитов", street: "ИИ · 360° · 9 точек · 41 кредит", video: "ИИ · 30 кадров · 34 кредита", roomMinutes: 13)
+            // Цены — в том же виде, что на экране прогулки: «ИИ · 8 точек · ≈ 30 кредитов, не больше 36».
+            let estimate = { (approx: Int, top: Int) in String(format: "≈ %@, не больше %lld".tr, CreditsText.count(approx), top) }
+            WalkWaysSheet(rooms: String(format: "ИИ · %lld точек".tr, 8) + " · " + estimate(30, 36),
+                          street: String(format: "ИИ · %lld точек".tr, 9) + " · " + estimate(34, 41),
+                          video: String(format: "ИИ · %lld кадров".tr, 30) + " · " + estimate(28, 34), roomMinutes: 13)
         } else if route == "walk" || route.hasPrefix("walk-") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
             // «walk-facade», «walk-terrace», «walk-yard», «walk-door», «walk-porch» — сразу на остановке маршрута; дом —
@@ -830,10 +836,10 @@ struct LiveActivityPreviewRoute: View {
             row = ("walk", "photo.fill", "Фотореализм дома".tr, String(format: "Готово кадров: %lld из %lld".tr, 2, 6), 0.33, 0, [], 30, 60,
                    "Кадры дома готовы".tr, "Открыть".tr)
         case .walk:
-            row = ("walk", "sparkles", "Кино‑прогулка".tr, String(format: "Готово кадров: %lld из %lld".tr, 4, 6) + " · Спальня", 0.66, 4, rooms, 120, 60,
+            row = ("walk", "sparkles", "Видеоролик прогулки".tr, String(format: "Готово кадров: %lld из %lld".tr, 4, 6) + " · Спальня", 0.66, 4, rooms, 120, 60,
                    "Кадры готовы — снимаем видео".tr, "Открыть".tr)
         case .live360:
-            row = ("walk", "sparkles", "Живой рендер 360°".tr, String(format: "Готово комнат: %lld из %lld".tr, 3, 5) + " · Кухня", 0.6, 3,
+            row = ("walk", "sparkles", "Фото 360°".tr, String(format: "Готово комнат: %lld из %lld".tr, 3, 5) + " · Кухня", 0.6, 3,
                    ["Гостиная", "Кухня", "Спальня", "Детская", "Ванная"], 90, 60, "Рендер 360° готов — гуляйте".tr, "Гулять".tr)
         case .street360:
             row = ("walk", "house.fill", "Улица в 360°".tr, String(format: "Готово ракурсов: %lld из %lld".tr, 2, 4), 0.5, 2,

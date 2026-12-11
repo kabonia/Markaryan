@@ -264,6 +264,16 @@ enum RenderRefund {
         return count * frame
     }
 
+    /// Ожидаемая цена той же задачи по точной цене кадра (дробь кредита копится между кадрами) — для «≈ N».
+    /// nil — точной цены нет или она не меньше верхней границы (тогда показываем только «до M»).
+    static func approxCredits(frames: Int, resolution: String = "2K", engine: String? = nil) -> Int? {
+        guard frames > 0, let top = credits(frames: frames, resolution: resolution, engine: engine),
+              let exact = BillingCenter.shared.frameCreditsExact(resolution: resolution, engine: engine), exact > 0 else { return nil }
+        let count = BillingCenter.shared.me?.pricing?.redrawsFree == true ? frames : frames + retryBudget(frames: frames)
+        let approx = max(1, Int((Double(count) * exact - 1e-6).rounded(.up)))
+        return approx < top ? approx : nil
+    }
+
     /// Проверка одной попытки.
     private struct Verdict {
         let score: RenderScore

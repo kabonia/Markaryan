@@ -1,0 +1,70 @@
+diff --git a/server/src/billing.js b/server/src/billing.js
+index 404d892..900a719 100644
+--- a/server/src/billing.js
++++ b/server/src/billing.js
+@@ -88,6 +88,8 @@ export const PRICES = {
+   walk4: 1,           // «Кино‑прогулка»: 1 кредит за каждые 4 кадра (≈ 0,5 ₽/кадр + 1,5 ₽ на задание): 8 кадров ≈ 5,5 ₽ → 20 ₽ (×3,6)
+   enhance: 1,         // «Улучшить до 4K» на видеокарте: ≈ 0,3 ₽ → 10 ₽ (меньше 1 кредита нельзя), платно с первого раза
+   finish: 1,          // «Примерка отделки» на видеокарте: ≈ 0,4 ₽ → 10 ₽, платно с первого раза
++  cadExport: 15,      // Pro-экспорт IFC + STEP (FreeCAD на сервере); цена — «Финдир»; сбой — возврат
++  cadTruss: 20,       // навес/ферма: IFC + STEP + раскрой; цена — «Финдир»; сбой — возврат
+ };
+ /**
+  * Потолок расхода для единиц пакета: пакеты собраны 01.12, когда кадр стоил 2 кредита, и их выручки на кредит хватает
+@@ -837,7 +839,7 @@ export const KIND_TITLES = {
+   helper: 'Помощник', assistant: 'Голосовой помощник', tts: 'Озвучка', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
+   imageEdit: 'Фото‑рендер', image: 'Картинка по описанию', json: 'Дизайн‑концепция', smeta: 'Смета по документам',
+   houseRoof: 'Крыша по фото', houseScan: '3D‑обмер дома', photo3d: 'Фото‑3D скан', walk: 'Кино‑прогулка',
+-  enhance: 'Улучшение до 4K', finish: 'Примерка отделки',
++  enhance: 'Улучшение до 4K', finish: 'Примерка отделки', cadExport: 'Экспорт IFC/STEP', cadTruss: 'Навес/ферма с раскроем',
+ };
+ /** Кадр по ключу задачи приложения: «live360:…» — панорама 360°, «walk:…» — кадр прогулки, «house:…» — кадр дома. */
+ const SUBJECT_TITLES = { live360: 'Рендер 360°', walk: 'Кадр прогулки', house: 'Кадр дома' };
+@@ -846,7 +848,7 @@ export const subjectOf = (ref) => {
+   return SUBJECT_TITLES[prefix] ? prefix : undefined;
+ };
+ /** Сколько операция может идти: дольше без отметки «готово» и без возврата — считаем выполненной. */
+-const RUNNING_MS = { smeta: 40 * 60_000, photo3d: 60 * 60_000, walk: 30 * 60_000, enhance: 15 * 60_000, finish: 15 * 60_000, houseScan: 90 * 60_000 };
++const RUNNING_MS = { smeta: 40 * 60_000, photo3d: 60 * 60_000, walk: 30 * 60_000, enhance: 15 * 60_000, finish: 15 * 60_000, houseScan: 90 * 60_000, cadExport: 15 * 60_000, cadTruss: 15 * 60_000 };
+ export const runningMs = (kind) => RUNNING_MS[kind] ?? 10 * 60_000;
+ const SPEND_TYPES = new Set(['charge', 'pack', 'free']);
+ const TOPUP_TYPES = new Set(['welcome', 'grant', 'trial', 'monthly', 'support', 'dev', 'revoke', 'prorate']);
+diff --git a/server/src/index.js b/server/src/index.js
+index fca7a84..1faf5b8 100644
+--- a/server/src/index.js
++++ b/server/src/index.js
+@@ -41,6 +41,7 @@ import * as materials from './materials.js';
+ import * as roof from './roof.js';
+ import * as houseScans from './house-scans.js';
+ import * as houseWorker from './house-worker.js';
++import * as cad from './cad.js';
+ import { metered, record as recordCost, owner as costOwner } from './costs.js';
+ import * as assistant from './assistant.js';
+ import * as tts from './tts.js';
+@@ -755,7 +756,8 @@ async function handle(req, res) {
+       photo3d: photo3d.available(),
+       // Аварийный выключатель: false — функция выключена, приложение прячет кнопку (сервер всё равно ответит 503).
+       // Без обработчика сканов дома (HOUSE_WORKER off или нет Python) 3D‑обмер дома не продаётся.
+-      features: { ...aiSwitch.features(), ...(houseWorker.accepting() ? {} : { houseScan: false }) },
++      // Без обработчика FreeCAD экспорт IFC/STEP, чертёж и навесы не продаются (cad.featureFlags), как 3D‑обмер дома.
++      features: { ...aiSwitch.features(), ...(houseWorker.accepting() ? {} : { houseScan: false }), ...cad.featureFlags() },
+       media: media.available(),
+       // Рендер по рецепту (правила собирает сервер, до 8 образцов с ролями, seed).
+       recipe: 1,
+@@ -810,6 +812,8 @@ async function handle(req, res) {
+     if (smetaPath[1] && smetaPath[2] === '/wait') return send(res, 200, smetaView(await smeta.wait(smetaPath[1], installId), installId));
+     return send(res, 404, { error: 'Не найдено' });
+   }
++  // Pro-экспорт IFC/STEP (FreeCAD на сервере, ИИ нет): цена → задача → файл; маршруты и очередь — в cad.js.
++  if (await cad.route(req, res, url, { installId, ip, attested, consume, refund, markRefunded, send, readBody })) return;
+   // «Дом снаружи»: пакет скана частями (PUT …/parts/N — сырые байты), затем …/complete; GET — статус обработки.
+   const scanPath = url.pathname.match(/^\/v1\/ai\/house\/scans(?:\/([0-9a-f-]{36}))?(?:\/(parts\/(\d+)|complete|model\.obj))?$/);
+   if (scanPath) {
+@@ -1311,6 +1315,7 @@ server.headersTimeout = 60_000;
+ server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
+ // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
+ houseScans.resume();
++cad.start({ refund });
+ // Сметы, которые считались во время перезапуска: продолжить; нельзя — вернуть кредиты.
+ try { const r = smeta.resume(); if (r.resumed || r.refunded) console.log(`[smeta] после перезапуска: продолжено ${r.resumed}, возвращено ${r.refunded}`); } catch (error) { console.error('[smeta] resume', error.message); }
+ support.startPolling();
