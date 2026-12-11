@@ -363,3 +363,14 @@ struct SurfaceCaptureView: View {
         return parts.joined(separator: " · ")
     }
 }
+
+// MARK: - AR-часть адаптера: только в приложении (в тестовой сборке Core нет ARKit и LidarScanModel).
+extension SurfaceMeshAdapter {
+    /// Есть ли на iPhone лидар со сборкой сетки.
+    static var lidarAvailable: Bool { ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) }
+
+    /// Куски сетки текущего кадра ARKit — тем же способом, что в LiDAR‑скане (LidarScanModel.chunk).
+    static func chunks(_ frame: ARFrame?) -> [LidarChunk] {
+        (frame?.anchors ?? []).compactMap { $0 as? ARMeshAnchor }.map { LidarScanModel.chunk($0) }
+    }
+}

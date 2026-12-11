@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(ARKit)
-import ARKit
-#endif
+// AR-часть адаптера (лидар, куски сетки кадра) — в Views/SurfaceCaptureView.swift: Core собирается в тестах без ARKit.
 
 // MARK: - Обмер формы камерой: точки, отмеченные в AR (мир ARKit: y — вверх, метры) → размеры формы для SurfaceGeometry.
 // Человек отмечает точки по шагам («левая пята», «правая пята», «точки по дуге», «конец навеса»), а здесь по ним
@@ -319,13 +317,4 @@ enum SurfaceMeshAdapter {
         return result
     }
 
-    #if canImport(ARKit)
-    /// Есть ли на iPhone лидар со сборкой сетки.
-    static var lidarAvailable: Bool { ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) }
-
-    /// Куски сетки текущего кадра ARKit — тем же способом, что в LiDAR‑скане (LidarScanModel.chunk).
-    static func chunks(_ frame: ARFrame?) -> [LidarChunk] {
-        (frame?.anchors ?? []).compactMap { $0 as? ARMeshAnchor }.map { LidarScanModel.chunk($0) }
-    }
-    #endif
 }
