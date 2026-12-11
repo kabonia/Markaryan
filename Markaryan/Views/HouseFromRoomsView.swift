@@ -1092,6 +1092,8 @@ private struct HouseRoomsFacadeStep: View {
             Button(action: onScan) { SecondaryActionLabel(title: model.scans.isEmpty ? "Сканировать с улицы" : "Новый скан с улицы", icon: "house.lodge") }
                 .buttonStyle(PremiumPressStyle())
                 .disabled(model.demo)
+                // Обработки сканов на сервере нет — новый скан не предлагаем (готовые сканы выше остаются).
+                .aiFeature("houseScan")
         }
         .padding(16)
         .softCard()

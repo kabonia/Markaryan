@@ -16,12 +16,12 @@ export const yookassaReady = () => Boolean(yk().shopId && yk().secret);
 let fetchImpl = (url, options) => request(url, options, 30_000);
 export function setFetch(fn) { fetchImpl = fn || ((url, options) => request(url, options, 30_000)); }
 
-async function ykApi(method, pathName, body) {
+async function ykApi(method, pathName, body, idempotenceKey = crypto.randomUUID()) {
   const { shopId, secret } = yk();
   if (!shopId || !secret) throw new ApiError(503, 'Оплата ещё не подключена.');
   const response = await fetchImpl(`https://api.yookassa.ru/v3/${pathName}`, {
     method,
-    headers: { Authorization: `Basic ${Buffer.from(`${shopId}:${secret}`).toString('base64')}`, 'Content-Type': 'application/json', 'Idempotence-Key': crypto.randomUUID() },
+    headers: { Authorization: `Basic ${Buffer.from(`${shopId}:${secret}`).toString('base64')}`, 'Content-Type': 'application/json', 'Idempotence-Key': idempotenceKey },
     body: body ? JSON.stringify(body) : undefined,
   });
   const result = await readJSON(response);
@@ -54,6 +54,8 @@ export async function createYookassa(body) {
   if (!found) throw new ApiError(404, 'Аккаунт не найден. Номер — в приложении: Профиль → «Тарифы и баланс».');
   const p = billing.product(String(body?.product || ''));
   if (!p?.rub) throw new ApiError(400, 'Выберите тариф.');
+  // Скрытое (BILLING_HIDDEN) не продаём и на сайте: страница его не показывает, прямой запрос — тоже нет.
+  if (!billing.PRODUCTS.some((x) => x.id === p.id) || billing.HIDDEN_PRODUCTS.has(p.id)) throw new ApiError(400, 'Этот тариф сейчас недоступен — выберите другой.');
   const email = String(body?.email || '').trim().slice(0, 120);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ApiError(400, 'Укажите почту — на неё придёт чек.');
   const method = body?.method === 'card' ? 'bank_card' : 'sbp';
@@ -117,11 +119,14 @@ export async function renewPlans(now = Date.now()) {
     pay.lastTry = new Date(now).toISOString();
     billing.persist();
     try {
+      // Один ключ на одно продление (установка, товар, до какого числа план): повтор после сбоя или перезапуска
+      // сервера ЮKassa не проведёт второй раз — вернёт тот же платёж.
+      const key = crypto.createHash('sha256').update(`renew:${installId}:${p.id}:${plan.until}`).digest('hex').slice(0, 64);
       const payment = await ykApi('POST', 'payments', {
         amount: { value: p.rub.toFixed(2), currency: 'RUB' }, capture: true, payment_method_id: pay.id,
         description: `${p.title}, продление, аккаунт ${acc.code}`.slice(0, 128), receipt: receipt(p, pay.email),
         metadata: { installId, product: p.id, email: pay.email },
-      });
+      }, key);
       if (payment.status === 'succeeded') billing.grant(installId, p.id, 'yookassa', `yk:${payment.id}`);
       started += 1;
     } catch (error) { console.warn('[pay] renew', acc.code, error.message); }
@@ -132,7 +137,9 @@ export async function renewPlans(now = Date.now()) {
 // ---------- App Store (StoreKit 2 signed transactions) ----------
 
 const APPLE_ROOT_G3_SHA256 = '63:34:3A:BF:B8:9A:6A:03:EB:B5:7E:9B:3F:5F:A7:BE:7C:4F:5C:75:6F:30:17:B3:A8:C4:88:C3:65:3E:91:79';
-const bundleId = () => process.env.APPLE_BUNDLE_ID || 'com.sochiart.markaryan';
+// Через запятую — несколько (переезд на другой аккаунт разработчика: покупки старых и новых сборок).
+const bundleIds = () => String(process.env.APPLE_BUNDLE_ID || 'com.sochiart.markaryan').split(',').map((s) => s.trim()).filter(Boolean);
+const ourBundle = (id) => bundleIds().includes(String(id || ''));
 
 /** Verifies a JWS signed by the App Store: the chain up to Apple Root CA G3 and the ES256 signature. Returns the payload. */
 export function verifyAppleJWS(jws, { rootFingerprint = APPLE_ROOT_G3_SHA256 } = {}) {
@@ -161,7 +168,7 @@ export function testflightProof(jws, options) {
   try {
     if (!jws || String(jws).length > 16_384) return null;
     const tx = verifyAppleJWS(jws, options);
-    if (tx.bundleId !== bundleId() || (tx.receiptType ?? tx.environment) !== 'Sandbox') return null;
+    if (!ourBundle(tx.bundleId) || (tx.receiptType ?? tx.environment) !== 'Sandbox') return null;
     const id = tx.appTransactionId || tx.originalPurchaseDate;
     return id ? { channel: 'testflight', id: `at:${id}` } : null;
   } catch { return null; }
@@ -183,7 +190,7 @@ export const sandboxAllowed = () => process.env.APPLE_ALLOW_SANDBOX === '1';
 const isSandbox = (tx) => String(tx?.environment || '').toLowerCase() === 'sandbox';
 
 export function applyAppleTransaction(installId, tx) {
-  if (tx.bundleId !== bundleId()) throw new ApiError(400, 'Покупка из другого приложения.');
+  if (!ourBundle(tx.bundleId)) throw new ApiError(400, 'Покупка из другого приложения.');
   if (isSandbox(tx) && !sandboxAllowed()) return { status: 'sandbox' };
   if (tx.appAccountToken && tx.appAccountToken.toLowerCase() !== String(installId).toLowerCase()) throw new ApiError(403, 'Покупка другого аккаунта.');
   if (tx.revocationDate) {

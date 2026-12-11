@@ -794,18 +794,25 @@ enum ScanDetailsClient {
     static func analyze(frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double) async throws -> [ScanDetailItem] {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.noKey }
         guard !frames.isEmpty else { return [] }
+        // Один ключ повтора на разбор: оборвалась связь после списания — повтор вернёт тот же ответ без второго списания.
+        let key = UUID().uuidString
         do {
-            return try await send(base: base, frames: frames, room: room, floorY: floorY, renewed: false)
+            do {
+                return try await send(base: base, frames: frames, room: room, floorY: floorY, renewed: false, key: key)
+            } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
+                return try await send(base: base, frames: frames, room: room, floorY: floorY, renewed: false, key: key)
+            }
         } catch ScanDetailsTooLarge.frames {
             let smaller = await Task.detached(priority: .utility) { frames.map(Self.shrunk) }.value
-            return try await send(base: base, frames: smaller, room: room, floorY: floorY, renewed: false)
+            return try await send(base: base, frames: smaller, room: room, floorY: floorY, renewed: false, key: key)
         }
     }
 
     private enum ScanDetailsTooLarge: Error { case frames }
 
-    private static func send(base: URL, frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double, renewed: Bool) async throws -> [ScanDetailItem] {
-        let body = ScanDetailsRequest.body(frames: frames, room: room, floorY: floorY, language: AppLanguage.code)
+    private static func send(base: URL, frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double, renewed: Bool, key: String) async throws -> [ScanDetailItem] {
+        var body = ScanDetailsRequest.body(frames: frames, room: room, floorY: floorY, language: AppLanguage.code)
+        body["requestKey"] = key
         guard let list = body["frames"] as? [[String: Any]], !list.isEmpty else { return [] }
         var request = AIServerConfig.request(base, "v1/ai/scan-details", method: "POST", timeout: 165)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -814,7 +821,7 @@ enum ScanDetailsClient {
         // 401 с `attest: true` — сессия подлинности кончилась: продлить и повторить один раз (как ServerAIClient).
         if !renewed, status == 401, ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["attest"] as? Bool == true,
            await AppIntegrity.renew() {
-            return try await send(base: base, frames: frames, room: room, floorY: floorY, renewed: true)
+            return try await send(base: base, frames: frames, room: room, floorY: floorY, renewed: true, key: key)
         }
         if status == 413 { throw ScanDetailsTooLarge.frames }
         guard (200...299).contains(status) else { throw ClaudeError.from(data, status: status) }

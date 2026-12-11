@@ -212,9 +212,92 @@ test('отбракованный кадр: кредиты за оплаченн�
   // Старше 30 минут — не возвращается.
   billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: 'frame-old:a1' });
   assert.equal(billing.rejectRender(id, 'frame-old:a1', { now: Date.now() + 31 * 60_000 }).reason, 'expired');
-  // Не больше 5 в сутки.
+  // Не больше 3 в сутки.
   for (let i = 2; i <= 6; i += 1) billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: `frame-${i}:a1` });
   const results = [2, 3, 4, 5, 6].map((i) => billing.rejectRender(id, `frame-${i}:a1`));
-  assert.equal(results.filter((x) => x.refunded > 0).length, 4);
+  assert.equal(results.filter((x) => x.refunded > 0).length, 2);
   assert.equal(results.at(-1).reason, 'limit');
+});
+
+test('ATTEST_STRICT: бесплатная квота помощника и озвучки — только подлинному приложению', () => {
+  const before = process.env.ATTEST_STRICT;
+  process.env.ATTEST_STRICT = 'tts,helper';
+  try {
+    const id = '00000000-0000-4000-8000-00000000a771';
+    billing.account(id, '', { attested: true });
+    billing.compensate(id, 5, 'test-strict');
+    const fake = billing.chargeCall(id, 'tts', {}, '', { attested: false });
+    assert.equal(fake.free, undefined);
+    assert.equal(fake.credits, 1, 'неподлинному — за кредит');
+    const real = billing.chargeCall(id, 'tts', {}, '', { attested: true });
+    assert.equal(real.free, true, 'подлинному — из общей квоты помощника');
+    const helper = billing.chargeCall(id, 'assistant', {}, '', { attested: false });
+    assert.equal(helper.credits, 1, 'голосовой помощник — тоже квота helper');
+  } finally {
+    if (before === undefined) delete process.env.ATTEST_STRICT; else process.env.ATTEST_STRICT = before;
+  }
+});
+
+test('переезд на другой аккаунт разработчика: APPLE_BUNDLE_ID списком — покупки старых и новых сборок', () => {
+  const before = process.env.APPLE_BUNDLE_ID;
+  process.env.APPLE_BUNDLE_ID = 'com.sochiart.markaryan, com.newteam.smetapro';
+  try {
+    const id = '00000000-0000-4000-8000-00000000b001';
+    billing.account(id, '', { attested: true });
+    const tx = (bundleId, n) => ({ bundleId, productId: 'smetapro.credits.100', transactionId: `bund-${n}`, environment: 'Production', appAccountToken: id.toLowerCase() });
+    assert.notEqual(payments.applyAppleTransaction(id, tx('com.sochiart.markaryan', 1)).status, 'error');
+    assert.notEqual(payments.applyAppleTransaction(id, tx('com.newteam.smetapro', 2)).status, 'error');
+    assert.throws(() => payments.applyAppleTransaction(id, tx('com.other.app', 3)), /другого приложения/);
+  } finally {
+    if (before === undefined) delete process.env.APPLE_BUNDLE_ID; else process.env.APPLE_BUNDLE_ID = before;
+  }
+});
+
+test('деньги на диск сразу; при запуске баланс сверяется с журналом операций', () => {
+  billing.reset();
+  const id = '00000000-0000-4000-8000-00000000c001';
+  billing.account(id, '', { attested: true });
+  billing.compensate(id, 50, 'test-reconcile');
+  const onDisk = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'billing.json'), 'utf8'));
+  assert.equal(onDisk.accounts[id].credits, billing.account(id).credits, 'компенсация записана сразу');
+  // Сервер упал после записи в журнал, но до записи файла: в журнале остаток новее.
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(path.join(config.dataDir, 'billing.json'), old, old);
+  fs.appendFileSync(path.join(config.dataDir, 'billing-ledger.log'), `${JSON.stringify({ at: new Date().toISOString(), installId: id, type: 'grant', credits: 100, balance: onDisk.accounts[id].credits + 100 })}\n`);
+  billing.reload();
+  assert.equal(billing.account(id).credits, onDisk.accounts[id].credits + 100);
+});
+
+test('снятые с продажи пакеты на сайте не купить, возврат денег за тариф выключает автоплатёж', async () => {
+  billing.reset();
+  const id = 'retired-install-0001';
+  const code = billing.account(id).code;
+  await assert.rejects(payments.createYookassa({ code, product: 'pack_room', email: 'a@b.ru' }), (e) => e.status === 400);
+
+  billing.grant(id, 'pro_month', 'yookassa', 'yk:plan-1');
+  billing.setPaymentMethod(id, { id: 'pm-1', product: 'pro_month', email: 'a@b.ru', title: 'СБП' });
+  assert.equal(billing.account(id).autopay.on, true);
+  billing.revoke('yk:plan-1', 'yookassa', { fraction: 0.5, refundId: 'r-1' });
+  assert.equal(billing.account(id).autopay.on, false);
+});
+
+test('учёт: прерванный кадр подстраховки и провайдеры без цены — в журнал, но не в цену', async () => {
+  const util = await import('../src/util.js');
+  const before = process.env.UNMETERED_USD;
+  process.env.UNMETERED_USD = 'hermes=0.002';
+  try {
+    const meter = util.newMeter();
+    await util.withCost(meter, async () => {
+      util.addCost({ cost: 0.05 });
+      util.addWaste(0.04);
+      util.markUnmetered(); util.addUnmeteredEstimate('hermes');
+      util.addUnmeteredEstimate('gigachat');
+    });
+    assert.equal(meter.total, 0.05);
+    assert.equal(meter.wasted, 0.04);
+    assert.equal(meter.unmeteredUsd, 0.002);
+    assert.deepEqual(meter.unmeteredBy, { hermes: 1, gigachat: 1 });
+  } finally {
+    if (before === undefined) delete process.env.UNMETERED_USD; else process.env.UNMETERED_USD = before;
+  }
 });

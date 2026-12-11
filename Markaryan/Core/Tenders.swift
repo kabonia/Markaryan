@@ -114,7 +114,7 @@ struct TenderLineDraft {
     /// Каталог «Проверено замерами» за этот запуск: город|специальность → подрядчики.
     private var directoryCache: [String: [VerifiedContractor]] = [:]
 
-    private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil, query: [URLQueryItem] = []) async throws -> Data {
+    private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil, query: [URLQueryItem] = [], renewed: Bool = false) async throws -> Data {
         guard let base = AIServerConfig.marketURL else { throw TenderError.text("Нет связи с сервером.") }
         var r = AIServerConfig.request(base, path, method: method, timeout: 30)
         if !query.isEmpty, let url = r.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
@@ -124,6 +124,11 @@ struct TenderLineDraft {
         if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let (data, response) = try await URLSession.shared.data(for: r)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // Тендер и приёмка — только подлинному приложению: сессия App Attest истекла — обновляем и повторяем один раз.
+        if status == 401, !renewed, ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["attest"] as? Bool == true,
+           await AppIntegrity.renew() {
+            return try await request(path, method: method, body: body, query: query, renewed: true)
+        }
         guard status == 200 else {
             let message = AIErrorText.server(data, status: status, fallback: "Сервер не ответил.")
             throw status == 404 ? TenderError.notFound(message) : TenderError.text(message)
