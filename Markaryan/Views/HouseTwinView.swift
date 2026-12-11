@@ -859,7 +859,7 @@ struct HouseTwinView: View {
         guard let credits = Live360V2.price(points: points), BillingCenter.shared.me?.enabled == true else {
             return String(format: "ИИ · %lld ракурсов 360° · оплата один раз".tr, points)
         }
-        return String(format: "ИИ · %lld ракурсов 360° · %lld кредитов".tr, points, credits)
+        return String(format: "ИИ · %lld ракурсов 360°".tr, points) + " · " + CreditsText.estimate(approx: Live360V2.approx(points: points), max: credits)
     }
 
     private var live360Question: String { "Фото 360°".tr + " · " + live360Price }

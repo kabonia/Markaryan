@@ -188,6 +188,13 @@ struct WalkCoachCard: View {
 }
 
 /// Быстрые переходы: одним касанием — в дом, к двери, на террасу, к фасаду, во двор.
+extension WalkthroughModel {
+    /// Сцена тёмная (вечер в 3D): светлое стекло на ней сереет и текст теряет контраст — кнопки берут тёмное стекло
+    /// и белый текст. Фото 360° нарисованы днём — там остаётся светлое.
+    var hudDark: Bool { evening && !in360 }
+    var hudTone: GlassTone { hudDark ? .dark : .light }
+}
+
 struct WalkStopsBar: View {
     @ObservedObject var model: WalkthroughModel
     private let stops: [WalkStop] = [.inside, .door, .terrace, .facade, .yard]
@@ -196,18 +203,19 @@ struct WalkStopsBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 // На подложке, как остановки: белый текст с тенью терялся на светлом полу.
-                Text("Перейти:").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                Text("Перейти:").font(.caption.weight(.semibold)).foregroundStyle(model.hudDark ? Color.white.opacity(0.85) : Theme.inkSecondary)
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 10).padding(.vertical, 8)
-                    .glassSurface(in: Capsule())
+                    .glassSurface(in: Capsule(), tone: model.hudTone)
                 ForEach(stops) { stop in
                     let here = stop == .inside ? !model.outside : false
                     Button { Haptics.tap(); model.travel(to: stop) } label: {
                         Label(stop.title.tr, systemImage: stop.icon).font(.caption.weight(.bold))
-                            .foregroundStyle(here ? Theme.onAccent : Theme.ink)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .foregroundStyle(here ? Theme.onAccent : model.hudDark ? Color.white : Theme.ink)
+                            .padding(.horizontal, 12).frame(minHeight: 44)   // палец попадает с первого раза
                             .background(here ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
-                            .glassSurface(in: Capsule())
+                            .glassSurface(in: Capsule(), tone: model.hudTone)
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.pressScale)
                     .appearStagger(index: stops.firstIndex(of: stop) ?? 0)

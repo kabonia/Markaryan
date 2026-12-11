@@ -215371,29 +215371,6 @@
         }
       }
     },
-    "≈ %lld · не больше %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "≈ %lld · up to %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "≈ %lld · máx. %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "≈ %lld · 最多 %@"
-          }
-        }
-      }
-    },
     "3D‑копия вашего дома: ведомость материалов, теплопотери, чертежи и фото 360° — по одному обмеру.": {
       "extractionState": "manual",
       "localizations": {
@@ -215712,6 +215689,144 @@
           "stringUnit": {
             "state": "translated",
             "value": "漫游视频"
+          }
+        }
+      }
+    },
+    "ИИ · %lld точек": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld points"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %lld puntos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 个拍摄点"
+          }
+        }
+      }
+    },
+    "≈ %@, не больше %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@, at most %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@, máx. %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@，最多 %lld"
+          }
+        }
+      }
+    },
+    "ИИ · %lld ракурсов 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 360° views"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %lld vistas 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 个 360° 视角"
+          }
+        }
+      }
+    },
+    "Старое фото 360° — обновите до точного": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old 360° photo — update to the exact one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 360° antigua: actualícela a la exacta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧版 360° 照片——更新为精确版"
+          }
+        }
+      }
+    },
+    "Готово %lld из %lld точек 360°. Нажмите «Фото 360°» ещё раз — дорисуем только недостающие.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld 360° points ready. Tap “360° photo” again — we’ll draw only the missing ones."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listos %lld de %lld puntos 360°. Pulse «Foto 360°» de nuevo: dibujaremos solo los que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成 %lld / %lld 个 360° 拍摄点。再次点击“360° 照片”——只补绘缺少的部分。"
+          }
+        }
+      }
+    },
+    "Фото 360° улицы готовы — гуляйте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° street photos ready — take a walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos 360° de la calle listas: a pasear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "街景 360° 照片已完成——去漫游吧"
           }
         }
       }
