@@ -17,18 +17,36 @@ struct DuoSceneView: UIViewRepresentable {
     var measuring = false
     var measure: [SIMD3<Float>] = []
     var onMeasure: ((SIMD3<Float>) -> Void)? = nil
+    /// SceneKit нарисовал первый кадр (один раз за жизнь вида). До него вид прозрачный: на первом открытии шейдеры
+    /// сцены (HDR, мягкие тени, SSAO) собираются, и на месте 3D было пустое место — экран кладёт заставку и снимает её здесь.
+    var onFirstFrame: (() -> Void)? = nil
 
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate, SCNSceneRendererDelegate {
         var parent: DuoSceneView
+        /// Первый кадр уже был (пишется только в потоке рендера).
+        private var frameSeen = false
         weak var view: SCNView?
         var shown: [DesignFurniture] = []
         /// Отделка, с которой собрана сцена: поменяли стены или пол — пересобрать.
         var shownFinish: [DesignFinish] = []
         var rebuild: DispatchWorkItem?
         var marker = SCNNode()
+        /// Палец двигает или поворачивает предмет. Пока жест идёт, сцена не пересобирается: узлы предметов просто
+        /// встают на новые места (`moveInPlace`). Отпустили — одна пересборка: проём лестницы, торцы дивана у стены, зеркало шкафа.
+        var gestureActive = false
+        /// Номера предметов, чьи узлы переставлены без пересборки; непусто — после жеста сцену нужно собрать заново.
+        private var movedInPlace: Set<Int> = []
+        /// Последняя точка пола под пальцем: жест закончился над пустотой — предмет остаётся там, где был палец.
+        private var lastFloor: PlanPoint?
         init(_ parent: DuoSceneView) { self.parent = parent }
 
-        /// Новая сцена с тем же ракурсом камеры (пересборка — не чаще раза в 0,15 с, пока палец двигает мебель).
+        func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
+            guard !frameSeen else { return }
+            frameSeen = true
+            DispatchQueue.main.async { [weak self] in self?.parent.onFirstFrame?() }
+        }
+
+        /// Новая сцена с тем же ракурсом камеры (не чаще раза в 0,15 с: несколько правок подряд — одна пересборка).
         func scheduleRebuild() {
             rebuild?.cancel()
             let work = DispatchWorkItem { [weak self] in self?.build() }
@@ -38,6 +56,7 @@ struct DuoSceneView: UIViewRepresentable {
 
         func build() {
             guard let view else { return }
+            movedInPlace = []
             let scene = Room3DBuilder.scene(plan: parent.plan, proposal: parent.proposal, mode: .top)
             let camera = scene.rootNode.childNode(withName: "camera", recursively: false)
             if let old = view.pointOfView, let camera { camera.simdWorldTransform = old.simdWorldTransform }
@@ -49,6 +68,31 @@ struct DuoSceneView: UIViewRepresentable {
             scene.rootNode.addChildNode(marker)
             highlight()
         }
+
+        /// Изменились только место и поворот предметов (идёт жест): переставить их узлы без пересборки сцены.
+        /// false — изменилось что‑то ещё (размер, вид, состав) или узла нет: нужна пересборка.
+        func moveInPlace(_ items: [DesignFurniture]) -> Bool {
+            guard let root = view?.scene?.rootNode, items.count == shown.count else { return false }
+            var targets: [(Int, SCNNode)] = []
+            for index in items.indices {
+                let item = items[index], base = shown[index]
+                guard item != base || movedInPlace.contains(index) else { continue }
+                var same = item
+                same.x = base.x; same.y = base.y; same.rotation = base.rotation
+                guard same == base, let node = root.childNode(withName: "furniture-\(index)", recursively: false) else { return false }
+                targets.append((index, node))
+            }
+            for (index, node) in targets {
+                let item = items[index]
+                node.position = SCNVector3(Float(item.x), node.position.y, Float(item.y))
+                node.eulerAngles.y = -Float(item.rotation * .pi / 180)
+                movedInPlace.insert(index)
+            }
+            return true
+        }
+
+        /// После жеста: предметы переставлены узлами — сцену собрать заново, чтобы всё вокруг них было верным.
+        var needsRebuildAfterMove: Bool { !movedInPlace.isEmpty }
 
         /// Выбранный предмет — оранжевая рамка на полу.
         func highlight() {
@@ -130,14 +174,19 @@ struct DuoSceneView: UIViewRepresentable {
         }
 
         @objc func pan(_ g: UIPanGestureRecognizer) {
-            guard let index = parent.selected, let p = floorPoint(g.location(in: g.view)) else { return }
-            let ended = g.state == .ended || g.state == .cancelled
+            let ended = g.state == .ended || g.state == .cancelled || g.state == .failed
+            if ended { gestureActive = false }
+            guard let index = parent.selected,
+                  let p = floorPoint(g.location(in: g.view)) ?? (ended ? lastFloor : nil) else { return }
+            lastFloor = ended ? nil : p
+            gestureActive = !ended
             parent.onMove(index, p, ended)
         }
 
         @objc func rotate(_ g: UIRotationGestureRecognizer) {
+            let ended = g.state == .ended || g.state == .cancelled || g.state == .failed
+            gestureActive = !ended
             guard let index = parent.selected else { return }
-            let ended = g.state == .ended || g.state == .cancelled
             parent.onRotate?(index, Double(g.rotation) * 180 / .pi, ended)
         }
 
@@ -160,6 +209,7 @@ struct DuoSceneView: UIViewRepresentable {
         view.antialiasingMode = .multisampling4X
         view.backgroundColor = UIColor(Theme.panel)
         context.coordinator.view = view
+        view.delegate = context.coordinator
         context.coordinator.build()
         view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
@@ -179,10 +229,49 @@ struct DuoSceneView: UIViewRepresentable {
     func updateUIView(_ view: SCNView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        if coordinator.shown != proposal.furniture || coordinator.shownFinish != [proposal.walls, proposal.floor, proposal.ceiling] {
+        if coordinator.shownFinish != [proposal.walls, proposal.floor, proposal.ceiling] {
+            coordinator.scheduleRebuild()
+        } else if coordinator.gestureActive, coordinator.moveInPlace(proposal.furniture) {
+            // Палец ведёт предмет: узел уже на новом месте, рамка — под ним; пересборка — когда палец отпустят.
+            coordinator.highlight()
+        } else if coordinator.needsRebuildAfterMove || coordinator.shown != proposal.furniture {
             coordinator.scheduleRebuild()
         } else {
             coordinator.highlight()
         }
+    }
+}
+
+/// Заставка поверх 3D, пока SceneKit не нарисовал первый кадр: фон карточки, круг загрузки и «Строим 3D…».
+/// Состояние живёт ровно столько, сколько вид внутри: новый вид 3D (вернулись из плана) — снова заставка до его кадра.
+/// Касания проходят к 3D. `content` получает действие «первый кадр есть» — его передают в `onFirstFrame`.
+struct SceneFirstFrameGate<Content: View>: View {
+    private let content: (@escaping () -> Void) -> Content
+    @State private var ready = false
+
+    init(@ViewBuilder content: @escaping (@escaping () -> Void) -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        content { if !ready { withAnimation(.easeOut(duration: 0.25)) { ready = true } } }
+            .overlay {
+                if !ready {
+                    ZStack {
+                        Theme.panel
+                        VStack(spacing: 10) {
+                            ProgressView().tint(Theme.accent)
+                            Text("Строим 3D: стены, свет, мебель…")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.muted)
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(24)
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                    .accessibilityElement(children: .combine)
+                }
+            }
     }
 }
