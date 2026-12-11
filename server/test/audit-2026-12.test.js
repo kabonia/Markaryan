@@ -252,3 +252,18 @@ test('переезд на другой аккаунт разработчика: 
     if (before === undefined) delete process.env.APPLE_BUNDLE_ID; else process.env.APPLE_BUNDLE_ID = before;
   }
 });
+
+test('деньги на диск сразу; при запуске баланс сверяется с журналом операций', () => {
+  billing.reset();
+  const id = '00000000-0000-4000-8000-00000000c001';
+  billing.account(id, '', { attested: true });
+  billing.compensate(id, 50, 'test-reconcile');
+  const onDisk = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'billing.json'), 'utf8'));
+  assert.equal(onDisk.accounts[id].credits, billing.account(id).credits, 'компенсация записана сразу');
+  // Сервер упал после записи в журнал, но до записи файла: в журнале остаток новее.
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(path.join(config.dataDir, 'billing.json'), old, old);
+  fs.appendFileSync(path.join(config.dataDir, 'billing-ledger.log'), `${JSON.stringify({ at: new Date().toISOString(), installId: id, type: 'grant', credits: 100, balance: onDisk.accounts[id].credits + 100 })}\n`);
+  billing.reload();
+  assert.equal(billing.account(id).credits, onDisk.accounts[id].credits + 100);
+});

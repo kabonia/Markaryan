@@ -23,7 +23,7 @@ export function record(entry) {
  * `budgetUsd` — потолок расхода этого вызова (дальше ИИ не вызывается), `installId` — чей расход (учёт по аккаунту),
  * `free` — бесплатный вызов. Потраченное ($) — в `track.usd` и, при ошибке, в `error.costUsd` (для честного возврата).
  */
-export async function metered(kind, credits, fn, { budgetUsd = Infinity, installId, free = false, track, units, op, ref } = {}) {
+export async function metered(kind, credits, fn, { budgetUsd = Infinity, installId, free = false, track, units, op, ref, paidBy } = {}) {
   const meter = newMeter(budgetUsd);
   let ok = false;
   try {
@@ -40,7 +40,9 @@ export async function metered(kind, credits, fn, { budgetUsd = Infinity, install
     const about = units?.v2 ? { est: units.estUsd, quote: units.credits, ...(units.model ? { model: units.model } : {}), ...(units.resolution ? { res: units.resolution } : {}),
       ...(units.images ? { images: units.images } : {}), ...(units.chars ? { chars: units.chars } : {}), ...(units.missing !== undefined ? { missing: units.missing } : {}) } : {};
     // op — номер операции в billing-ledger, ref — ключ задачи приложения, who — хеш установки: маржа по операциям.
-    const link = { ...(op ? { op } : {}), ...(typeof ref === 'string' && ref.length <= 300 ? { ref } : {}), ...(installId ? { who: owner(installId) } : {}) };
+    // paidBy — чем оплачен вызов: credits, pack, free (квота дня, бесплатная функция), redraw (перерисовка за счёт сервера).
+    const by = typeof paidBy === 'function' ? paidBy() : paidBy;
+    const link = { ...(by ? { paidBy: by } : {}), ...(op ? { op } : {}), ...(typeof ref === 'string' && ref.length <= 300 ? { ref } : {}), ...(installId ? { who: owner(installId) } : {}) };
     record({ kind, ...link, usd: Number(meter.total.toFixed(5)), calls: meter.calls, credits: credits || 0, ok, estimated: Boolean(meter.estimated), ...(Number.isFinite(budgetUsd) ? { budget: Number(budgetUsd.toFixed(4)) } : {}), ...about });
   }
 }

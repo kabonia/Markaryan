@@ -141,6 +141,8 @@ export function appBuild(req) {
  * (ту, что показывают), пока не обновятся. PRICING_V2=all — для всех, off — ни для кого.
  */
 export const PRICING_V2_BUILD = () => Number(process.env.PRICING_V2_BUILD || 132);
+/** С какой сборки работают платные функции ИИ (0 — со всех). Вместе с PRICING_V2=all закрывает старые цены. */
+const MIN_PAID_BUILD = () => Math.max(0, Number(process.env.MIN_PAID_BUILD || 0) || 0);
 export function pricingV2(req) {
   const mode = String(process.env.PRICING_V2 || '').toLowerCase();
   if (mode === 'all') return true;
@@ -210,35 +212,53 @@ function dailyLeft(days, installId, limit) {
  */
 function dearerThanPaid(first, units) {
   const paidCredits = Number(first?.paidCredits);
-  return Number.isFinite(paidCredits) && Number(units?.credits) > paidCredits;
+  // Бесплатная попытка без цены оплаченной — не основание для ещё одной бесплатной.
+  if (!Number.isFinite(paidCredits)) return true;
+  return Number(units?.credits) > paidCredits;
 }
+/** Перерисовка — того же кадра: исходная картинка совпадает с оплаченной попыткой (у старых записей кэша отметки нет). */
+const sameFrame = (first, frameHash) => !first?.frame || first.frame === frameHash;
+/** Перерисовка по просьбе человека несёт цену и кадр оплаченного рендера: её попытки не дороже и того же кадра. */
+function carriedPaid(installId, key) {
+  const base = userRedrawBase(key);
+  const paid = base ? cachedRender(installId, `${base}:a1`) : null;
+  return paid && Number.isFinite(Number(paid.paidCredits)) ? { paidCredits: Number(paid.paidCredits), ...(paid.frame ? { frame: paid.frame } : {}) } : {};
+}
+/** Отпечаток исходного кадра — по нему перерисовка сверяется с оплаченной попыткой. */
+const frameHashOf = (image) => crypto.createHash('sha256').update(String(image || '')).digest('hex').slice(0, 32);
 /**
  * Перерисовка за счёт сервера, лимит суток:
  * — после проверки геометрии: ключ «…:a2»/«…:a3», первая попытка этого кадра готова (в кэше 3 часа);
  * — по просьбе человека: «<кадр>:r1:a1», оплаченный кадр «<кадр>:a1» готов не больше 3 часов назад (он в кэше).
  *   Одна на кадр: повтор того же ключа отдаёт готовую перерисовку из кэша, а «:r2» сервер не принимает.
  */
-function freeRedraw(installId, key, units) {
+function freeRedraw(installId, key, units, { frame, attested = true } = {}) {
   if (!freeRedraws() || !billing.enabled() || typeof key !== 'string') return false;
+  // ATTEST_STRICT=…,redraw — перерисовки за счёт сервера только подлинному приложению.
+  if (!attested && billing.attestStrict().has('redraw')) return false;
   const base = userRedrawBase(key);
   if (base) {
     const paid = cachedRender(installId, `${base}:a1`);
-    if (!paid || dearerThanPaid(paid, units)) return false;
+    if (!paid || dearerThanPaid(paid, units) || !sameFrame(paid, frame)) return false;
     if (dailyLeft(redrawDays, installId, FREE_REDRAWS_PER_DAY()) <= 0) return false;
     if (!takeDaily(userRedrawDays, installId, FREE_USER_REDRAWS_PER_DAY())) return false;
     return takeDaily(redrawDays, installId, FREE_REDRAWS_PER_DAY());
   }
   const match = /^(.+):a([23])$/.exec(key);
-  const first = match ? cachedRender(installId, `${match[1]}:a1`) : null;
-  if (!first || dearerThanPaid(first, units)) return false;
+  if (!match) return false;
+  // «…:r1:a2/a3» сверяются с «…:r1:a1», а у неё — цена и кадр оплаченного рендера (перенесены при перерисовке).
+  const first = cachedRender(installId, `${match[1]}:a1`);
+  if (!first || dearerThanPaid(first, units) || !sameFrame(first, frame)) return false;
   return takeDaily(redrawDays, installId, FREE_REDRAWS_PER_DAY());
 }
+/** Чем оплачен вызов — для журнала расходов (маржа по способу оплаты). */
+const paidByOf = (paid) => (paid?.pack ? 'pack' : paid?.credits > 0 ? 'credits' : 'free');
 /** Ответ на перерисовку по просьбе человека, на которую права уже нет: ничего не списываем (приложение обещало бесплатно). */
 export const USER_REDRAW_REFUSED = 'Бесплатная перерисовка этого рендера уже использована или прошло больше 3 часов. Новый рендер — по цене на кнопке.';
 /** Перерисовка за счёт сервера: без списания, расход ИИ — в бесплатные расходы установки, бюджет — как у кадра. */
 async function redrawCall(installId, units, fn) {
   const credits = Math.max(1, Number(units?.budgetCredits ?? units?.credits) || 1);
-  return metered('imageEdit', 0, fn, { budgetUsd: (credits * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST, installId, free: true, units });
+  return metered('imageEdit', 0, fn, { budgetUsd: (credits * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST, installId, free: true, units, paidBy: 'redraw' });
 }
 /** Кредиты за кадр движком `id` (как в списке движков, «провайдер:модель» или модель) в этом разрешении. */
 export function frameCredits(id, resolution) {
@@ -407,7 +427,7 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   // в журнал расходов (overspend) и учитывается в ценах.
   const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : 0;
   try {
-    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, ref });
+    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
     const charged = billing.chargedFor(installId, paid.op) ?? paid.credits;
     const fair = billing.enabled() && !paid.free && !paid.pack && track.usd > 0 ? pricing.creditsForUsd(bk, track.usd) : 0;
@@ -611,6 +631,11 @@ async function handle(req, res) {
   // ИИ и видеокарта — только подлинному приложению (в мягком режиме пока пропускаем всех и считаем).
   // Выключенная функция отвечает сразу, до чтения тела и списаний.
   aiSwitch.guard(req.method, url.pathname);
+  // Сборки старше MIN_PAID_BUILD (по умолчанию — без ограничения) платные функции ИИ не запускают: у них прежние цены
+  // без учёта размера задачи. Им — «обновите приложение»; бесплатное и готовые результаты работают.
+  if (aiSwitch.featureOf(req.method, url.pathname) && appBuild(req) < MIN_PAID_BUILD()) {
+    throw new ApiError(426, 'Обновите приложение в App Store — эта функция работает в новой версии.', { code: 'update_required' });
+  }
   if (((url.pathname.startsWith('/v1/ai/') && url.pathname !== '/v1/ai/capabilities') || url.pathname.startsWith('/v1/media') || url.pathname.startsWith('/v1/photo3d'))
     && !attest.allow(installId, req.headers['x-app-session'])) {
     return send(res, 401, { error: 'Не удалось проверить подлинность приложения. Перезапустите его, а если не поможет — обновите из App Store.', attest: true });
@@ -834,7 +859,7 @@ async function handle(req, res) {
     const track = {};
     try {
       await metered(billingKind, paid.credits, () => ai.chat({ ...params, onDelta: (delta) => { started = true; res.write(`data: ${JSON.stringify({ delta })}\n\n`); } }),
-        { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
+        { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, paidBy: paidByOf(paid) });
       billing.settle(installId, billingKind, units, track.usd, paid.extraCredits, { ...paid, unmetered: track.unmetered });
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     } catch (error) {
@@ -890,7 +915,7 @@ async function handle(req, res) {
     if (parent && paidAnswers.has(parent) && !paidAnswers.get(parent).pending && !assistantFollowUps.has(parent)) {
       assistantFollowUps.add(parent);
       if (assistantFollowUps.size > 2000) assistantFollowUps.delete(assistantFollowUps.values().next().value);
-      return send(res, 200, await metered('assistant', 0, () => assistant.ask(input, built), { installId, free: true, op: 'follow-up', ref: body.parentKey }));
+      return send(res, 200, await metered('assistant', 0, () => assistant.ask(input, built), { installId, free: true, op: 'follow-up', ref: body.parentKey, paidBy: 'free' }));
     }
     return send(res, 200, await paidCall({ kind: 'assistant', installId, ip, units, attested, ref: input.requestKey }, () => assistant.ask(input, built)));
   }
@@ -905,7 +930,7 @@ async function handle(req, res) {
     let paid = null;
     try {
       const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis: () => { paid = consume('tts', installId, ip, {}, 'tts', attested, body.requestKey); } }),
-        { installId, free: true });
+        { installId, free: true, paidBy: () => paidByOf(paid) });
       return sendAudio(res, result);
     } catch (error) {
       if (paid) { refund('tts', installId, ip, paid.credits, 0, 'tts', paid); markRefunded(error, paid); }
@@ -984,7 +1009,8 @@ async function handle(req, res) {
     const kind = recipe ? 'imageEditRecipe' : 'imageEdit';
     const answer = await keyedRender(installId, body.requestKey, async () => {
       const draw = () => renderWithFallback(engines, params);
-      const free = recipe && units?.v2 && freeRedraw(installId, body.requestKey, units);
+      const frame = frameHashOf(body.image);
+      const free = recipe && units?.v2 && freeRedraw(installId, body.requestKey, units, { frame, attested });
       // «Перерисовать бесплатно» без права на неё (прошло больше 3 часов, уже перерисовывали, лимит суток) — не списываем
       // молча: приложение показало «бесплатно», новую цену человек увидит на кнопке «Рендер HD».
       if (!free && billing.enabled() && isUserRedraw(body.requestKey)) throw new ApiError(409, USER_REDRAW_REFUSED);
@@ -995,7 +1021,7 @@ async function handle(req, res) {
       // Цена оплаченной попытки — в кэше ответа: по ней проверяются бесплатные перерисовки этого кадра.
       // chargedCredits — фактически списано этим запросом (после сверки по факту; пакет — 0 кредитов).
       return { image, engine: engine.id, title: engine.title, chargedCredits: free ? 0 : (receipt.charged ?? 0),
-        ...(free ? {} : { paidCredits: Number(units?.credits) || 0 }) };
+        ...(free ? carriedPaid(installId, body.requestKey) : { paidCredits: Number(units?.credits) || 0, frame }) };
     });
     // Повтор из кэша (тот же ключ) ничего не списывает; остаток — после этого запроса.
     return send(res, 200, renderReceipt(installId, answer));

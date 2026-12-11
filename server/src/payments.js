@@ -16,12 +16,12 @@ export const yookassaReady = () => Boolean(yk().shopId && yk().secret);
 let fetchImpl = (url, options) => request(url, options, 30_000);
 export function setFetch(fn) { fetchImpl = fn || ((url, options) => request(url, options, 30_000)); }
 
-async function ykApi(method, pathName, body) {
+async function ykApi(method, pathName, body, idempotenceKey = crypto.randomUUID()) {
   const { shopId, secret } = yk();
   if (!shopId || !secret) throw new ApiError(503, 'Оплата ещё не подключена.');
   const response = await fetchImpl(`https://api.yookassa.ru/v3/${pathName}`, {
     method,
-    headers: { Authorization: `Basic ${Buffer.from(`${shopId}:${secret}`).toString('base64')}`, 'Content-Type': 'application/json', 'Idempotence-Key': crypto.randomUUID() },
+    headers: { Authorization: `Basic ${Buffer.from(`${shopId}:${secret}`).toString('base64')}`, 'Content-Type': 'application/json', 'Idempotence-Key': idempotenceKey },
     body: body ? JSON.stringify(body) : undefined,
   });
   const result = await readJSON(response);
@@ -119,11 +119,14 @@ export async function renewPlans(now = Date.now()) {
     pay.lastTry = new Date(now).toISOString();
     billing.persist();
     try {
+      // Один ключ на одно продление (установка, товар, до какого числа план): повтор после сбоя или перезапуска
+      // сервера ЮKassa не проведёт второй раз — вернёт тот же платёж.
+      const key = crypto.createHash('sha256').update(`renew:${installId}:${p.id}:${plan.until}`).digest('hex').slice(0, 64);
       const payment = await ykApi('POST', 'payments', {
         amount: { value: p.rub.toFixed(2), currency: 'RUB' }, capture: true, payment_method_id: pay.id,
         description: `${p.title}, продление, аккаунт ${acc.code}`.slice(0, 128), receipt: receipt(p, pay.email),
         metadata: { installId, product: p.id, email: pay.email },
-      });
+      }, key);
       if (payment.status === 'succeeded') billing.grant(installId, p.id, 'yookassa', `yk:${payment.id}`);
       started += 1;
     } catch (error) { console.warn('[pay] renew', acc.code, error.message); }

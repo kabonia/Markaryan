@@ -172,7 +172,39 @@ function load() {
   if (state) return state;
   try { state = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { state = { accounts: {}, refs: {}, welcome: {} }; }
   state.accounts ||= {}; state.refs ||= {}; state.welcome ||= {}; state.revenue ||= {}; state.devGift ||= {};
+  reconcile(state);
   return state;
+}
+/**
+ * При запуске: баланс из billing.json сверяется с журналом операций. Если записи журнала новее файла (сервер упал
+ * до записи файла), баланс берётся из журнала — последняя запись с остатком по каждой установке. Читается хвост журнала.
+ */
+function reconcile(s) {
+  let since = 0;
+  try { since = fs.statSync(file()).mtimeMs; } catch { /* файла нет — сверять не с чем, кроме журнала */ }
+  let text = '';
+  try {
+    const fd = fs.openSync(ledgerFile(), 'r');
+    try {
+      const size = fs.fstatSync(fd).size, tail = Math.min(size, 8 * 1024 * 1024);
+      const buf = Buffer.alloc(tail);
+      fs.readSync(fd, buf, 0, tail, size - tail);
+      text = buf.toString('utf8');
+    } finally { fs.closeSync(fd); }
+  } catch { return; }
+  const latest = new Map();
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('{')) continue;
+    let e; try { e = JSON.parse(line); } catch { continue; }
+    if (!e?.installId || !Number.isFinite(e.balance) || !(Date.parse(e.at) > since)) continue;
+    latest.set(e.installId, e.balance);
+  }
+  let fixed = 0;
+  for (const [installId, balance] of latest) {
+    const acc = s.accounts[installId];
+    if (acc && acc.credits !== balance) { acc.credits = balance; fixed += 1; }
+  }
+  if (fixed) console.warn(`[billing] при запуске баланс ${fixed} аккаунтов восстановлен по журналу операций`);
 }
 // Запись баланса: изменения одного такта (и соседних, в пределах SAVE_DELAY_MS) пишутся одной записью, в фоне, атомарно
 // (tmp + rename). Раньше весь файл синхронно переписывался 2–3 раза на каждый вызов ИИ и держал все запросы.
@@ -210,10 +242,26 @@ export function flush() {
   fs.renameSync(tmp, file());
 }
 process.once('exit', () => { try { flush(); } catch { /* диск недоступен — журнал операций цел */ } });
+/**
+ * Деньги (покупка, возврат денег, компенсация, подарок, ежемесячное начисление) — на диск сразу, а не через 200 мс:
+ * сбой между зачислением и записью не должен терять оплаченное. Фоновая запись, начатая раньше со старым состоянием,
+ * после этого пишет ещё раз — свежее.
+ */
+function saveNow() {
+  try {
+    flush();
+    if (saving) dirtyAgain = true;
+  } catch (error) {
+    console.error('[billing] save now', error.message);
+    save();
+  }
+}
 function log(entry) {
   fs.mkdirSync(config.dataDir, { recursive: true });
   fs.appendFileSync(ledgerFile(), `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
 }
+/** For tests: забыть состояние в памяти — следующий вызов читает billing.json и журнал заново. */
+export function reload() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } state = null; codeIndex = null; }
 /** For tests. */
 export function reset() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
@@ -692,7 +740,7 @@ export function grant(installId, productId, source, ref, { until, trial = false 
   }
   s.refs[ref] = { installId, product: p.id, source, at: new Date().toISOString(), credits, net, trial: trial || undefined };
   log({ installId, type: trial ? 'trial' : 'grant', product: p.id, source, ref, credits, net, balance: acc.credits });
-  save();
+  saveNow();
   return { duplicate: false, account: acc };
 }
 
@@ -724,7 +772,7 @@ export function revoke(ref, source, { fraction = 1, refundId } = {}) {
     if (whole && p.plan && acc.plan?.product === p.id && (!acc.plan.ref || acc.plan.ref === ref)) { acc.plan.until = new Date().toISOString(); acc.plan.monthly = undefined; }
     log({ installId: entry.installId, type: whole && before === 0 ? 'revoke' : 'prorate', ref, source, credits: -taken, balance: acc.credits, ...(refundId ? { refundId } : {}) });
   }
-  save();
+  saveNow();
   return { status: 'revoked', credits: taken };
 }
 
@@ -741,7 +789,7 @@ export function monthlyTopUp(installId) {
   // Ежемесячные кредиты — часть той же покупки: при возврате денег их тоже заберём.
   if (acc.plan.ref && s.refs[acc.plan.ref]) s.refs[acc.plan.ref].credits = (s.refs[acc.plan.ref].credits || 0) + m.credits;
   log({ installId, type: 'monthly', credits: m.credits, balance: acc.credits });
-  save();
+  saveNow();
 }
 
 export function setPaymentMethod(installId, method) {
@@ -957,7 +1005,7 @@ export function compensate(installId, credits, ref) {
   acc.credits += n;
   acc.freeRub = round2((acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + n * CREDIT_FLOOR_RUB);
   log({ installId, type: 'support', credits: n, ref, balance: acc.credits });
-  save();
+  saveNow();
   return n;
 }
 
@@ -1012,7 +1060,7 @@ export function devGift(installId, { proof = null, ip = '' } = {}) {
   acc.credits += n;
   acc.freeRub = round2((acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + n * CREDIT_FLOOR_RUB);
   log({ installId, type: 'dev', credits: n, ref, channel: listed ? 'list' : 'testflight', ...(tester ? { proof: tester.id, ip } : {}), balance: acc.credits });
-  save();
+  saveNow();
   return n;
 }
 
