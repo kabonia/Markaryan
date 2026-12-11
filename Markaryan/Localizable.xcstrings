@@ -214468,28 +214468,6 @@
         }
       }
     },
-    "Отклонение в мм против допуска СП: ровность, вертикаль, швы плитки": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deviation in mm vs. the SP tolerance: flatness, plumb, tile joints"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desviación en mm frente a la tolerancia SP: planitud, verticalidad, juntas de azulejo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "以毫米计的偏差与 SP 允差对比：平整度、垂直度、瓷砖缝"
-          }
-        }
-      }
-    },
     "Что меряем": {
       "localizations": {
         "en": {
@@ -214706,28 +214684,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "将发送：%lld 项"
-          }
-        }
-      }
-    },
-    "Замечание по фото": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Defect from photo"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Defecto en foto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "照片中的问题"
           }
         }
       }
@@ -215106,28 +215062,6 @@
         }
       }
     },
-    "Показать итог на странице «%@»": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show the result on the “%@” page"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mostrar el resultado en la página de «%@»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在“%@”页面显示结果"
-          }
-        }
-      }
-    },
     "Итог увидят другие заказчики на странице подрядчика.": {
       "localizations": {
         "en": {
@@ -215432,6 +215366,248 @@
           "stringUnit": {
             "state": "translated",
             "value": "确切允差请以现行 SP 版本和合同为准。"
+          }
+        }
+      }
+    },
+    "Примите работу с iPhone Pro: ровность стен и пола по нормам и дефекты по фото. Итог уйдёт в рейтинг «%@». Рейтинг по замерам не накрутить отзывами.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept the work with an iPhone Pro: wall and floor flatness against standards and defects from photos. The result goes to the rating of “%@”. A measurement-based rating can't be inflated with reviews."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acepte la obra con un iPhone Pro: planitud de paredes y suelos según normas y defectos en fotos. El resultado irá a la calificación de «%@». Una calificación basada en mediciones no se infla con reseñas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iPhone Pro 验收：按规范检查墙面和地面平整度，并通过照片发现问题。结果将计入“%@”的评分。基于测量的评分无法用评论刷高。"
+          }
+        }
+      }
+    },
+    "Замечания по фото: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defects from photos: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defectos en fotos: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片中的问题：%lld"
+          }
+        }
+      }
+    },
+    "Уходят только числа: вид проверки, отклонение и допуск. Здесь — в дюймах, на сервер уходят мм. Без фото, адресов, имён и комнат. Исправленные замечания и старые замеры без чисел не отправляются.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only numbers are sent: check type, deviation and tolerance. Shown here in inches; millimeters are sent to the server. No photos, addresses, names or rooms. Fixed defects and old measurements without numbers are not sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se envían números: tipo de comprobación, desviación y tolerancia. Aquí en pulgadas; al servidor se envían milímetros. Sin fotos, direcciones, nombres ni habitaciones. No se envían defectos corregidos ni mediciones antiguas sin números."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只发送数字：检查类型、偏差和允差。此处以英寸显示，发送到服务器的是毫米。不含照片、地址、姓名和房间。已整改的问题和没有数字的旧测量不会发送。"
+          }
+        }
+      }
+    },
+    "Что уйдёт: %lld пункт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What will be sent: %lld item"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué se enviará: %lld punto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将发送：%lld 项"
+          }
+        }
+      }
+    },
+    "Что уйдёт: %lld пункта": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What will be sent: %lld items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué se enviará: %lld puntos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将发送：%lld 项"
+          }
+        }
+      }
+    },
+    "Разрешаю показать итог приёмки на странице «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I allow showing the acceptance result on the “%@” page"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permito mostrar el resultado de la recepción en la página de «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我允许在“%@”页面显示验收结果"
+          }
+        }
+      }
+    },
+    "Отправить итог в рейтинг: %lld из %lld в норме": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send result to rating: %lld of %lld within tolerance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar el resultado a la calificación: %lld de %lld dentro de tolerancia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将结果计入评分：%lld / %lld 项合格"
+          }
+        }
+      }
+    },
+    "Рейтинг обновлён: %lld %% в норме": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rating updated: %lld%% within tolerance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calificación actualizada: %lld %% dentro de tolerancia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分已更新：%lld%% 合格"
+          }
+        }
+      }
+    },
+    "Отклонение на 1 фут": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deviation per 1 ft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desviación por 1 pie"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每英尺偏差"
+          }
+        }
+      }
+    },
+    "Введите число, например 0.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a number, e.g. 0.1"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduzca un número, p. ej. 0.1"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入数字，例如 0.1"
+          }
+        }
+      }
+    },
+    "Отклонение против допуска СП: ровность, вертикаль, швы плитки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deviation vs. the SP tolerance: flatness, plumb, tile joints"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desviación frente a la tolerancia SP: planitud, verticalidad, juntas de azulejo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏差与 SP 允差对比：平整度、垂直度、瓷砖缝"
           }
         }
       }

@@ -534,7 +534,7 @@ struct AcceptanceView: View {
                 InfoNote(text: "Ровность стен меряет только iPhone Pro. На этом iPhone доступен поиск дефектов по фото.")
             }
             Button { manual = true } label: {
-                AppTabRow(icon: "level.fill", title: "Замер рейкой или уровнем", subtitle: "Отклонение в мм против допуска СП: ровность, вертикаль, швы плитки")
+                AppTabRow(icon: "level.fill", title: "Замер рейкой или уровнем", subtitle: "Отклонение против допуска СП: ровность, вертикаль, швы плитки")
             }
             .buttonStyle(PremiumCardPressStyle())
             HStack(spacing: 10) {
@@ -579,7 +579,8 @@ struct AcceptanceView: View {
                         Text(check.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).strikethrough(check.fixed)
                     }
                     if let measure = check.measureText {
-                        Text(measure).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(check.ok ? Theme.ink : Theme.danger)
+                        // Статус — значком в заголовке; текст замера — контрастным цветом.
+                        Text(measure).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     }
                     Text("\(check.room) · \(check.detail)").font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     Text(check.norm.tr).font(.caption2).foregroundStyle(Theme.gold).lineLimit(2)
@@ -685,22 +686,29 @@ struct ManualMeasureSheet: View {
 
     var body: some View {
         Form {
-            Section {
-                TextField("Комната", text: $room)
+            Section { TextField("Комната", text: $room) }
+            // Длинные названия видов не обрезаются: список целиком, без подписи в строке.
+            Section("Что меряем") {
                 Picker("Что меряем", selection: $kind) { ForEach(AcceptanceMeasureKind.allCases) { Text($0.title.tr).tag($0) } }
+                    .labelsHidden().pickerStyle(.inline)
             }
             Section {
                 HStack {
-                    TextField(kind.perMeter ? "Отклонение на 1 м" : "Отклонение (просвет)", text: $value).keyboardType(.decimalPad)
+                    TextField(kind.perMeter ? (Units.imperial ? "Отклонение на 1 фут" : "Отклонение на 1 м") : "Отклонение (просвет)", text: $value).keyboardType(.decimalPad)
                     Text(AcceptanceUnits.unit(perMeter: kind.perMeter)).foregroundStyle(Theme.muted)
                 }
                 LabeledContent("Допуск", value: AcceptanceUnits.text(kind.toleranceMm, perMeter: kind.perMeter))
                 if let deviation {
                     let ok = AcceptanceMeasure.ok(deviationMm: deviation, toleranceMm: kind.toleranceMm)
-                    Label(ok ? "В норме" : "Больше допуска", systemImage: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(ok ? Theme.success : Theme.danger)
+                    Label {
+                        Text(ok ? "В норме" : "Больше допуска").foregroundStyle(Theme.ink)
+                    } icon: {
+                        Image(systemName: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").foregroundStyle(ok ? Theme.success : Theme.danger)
+                    }
                 } else if !value.isEmpty {
-                    Text("Введите число, например 2,5").font(.caption).foregroundStyle(Theme.danger)
+                    Label {
+                        Text(Units.imperial ? "Введите число, например 0.1" : "Введите число, например 2,5").font(.caption).foregroundStyle(Theme.ink)
+                    } icon: { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.danger) }
                 }
             } footer: {
                 Text(String(format: "Чем мерить: %@. %@".tr, kind.tool.tr, kind.norm.tr) + " " + AcceptanceMeasureKind.normNote.tr)

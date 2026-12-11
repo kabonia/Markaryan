@@ -451,7 +451,7 @@ struct TenderDetailView: View {
         let checks = acceptanceCounts(t)
         return VStack(alignment: .leading, spacing: 10) {
             Text("ПОСЛЕ РАБОТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
-            Text("Примите работу с iPhone Pro: ровность стен и пола по нормам и дефекты по фото. Итог уйдёт в рейтинг «\(winner.name)» — его увидят другие заказчики. Рейтинг по замерам не накрутить отзывами.")
+            Text(String(format: "Примите работу с iPhone Pro: ровность стен и пола по нормам и дефекты по фото. Итог уйдёт в рейтинг «%@». Рейтинг по замерам не накрутить отзывами.".tr, winner.name))
                 .font(.footnote).foregroundStyle(Theme.muted)
             NavigationLink { AcceptanceView() } label: { SecondaryActionLabel(title: "Приёмка работ", icon: "checkmark.seal") }
                 .buttonStyle(PremiumPressStyle())
@@ -460,16 +460,25 @@ struct TenderDetailView: View {
             let countable = AcceptanceMeasure.payload(items).count
             if countable >= 3 {
                 DisclosureGroup {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Array(items.filter { $0.ok != nil }.prefix(AcceptanceItem.maxPerRequest).enumerated()), id: \.offset) { _, item in
-                            Text(reviewLine(item)).font(.caption).monospacedDigit().foregroundStyle(Theme.ink)
+                    VStack(alignment: .leading, spacing: 6) {
+                        let measured = items.filter { $0.kind != AcceptanceItem.defectKind && $0.ok != nil }.prefix(AcceptanceItem.maxPerRequest)
+                        ForEach(Array(measured.enumerated()), id: \.offset) { _, item in reviewRow(item) }
+                        let defects = items.filter { $0.kind == AcceptanceItem.defectKind }.count
+                        if defects > 0 {
+                            Label {
+                                Text(String(format: "Замечания по фото: %lld".tr, defects)).font(.footnote).foregroundStyle(Theme.ink)
+                            } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger) }
                         }
-                        Text("Уходят только числа: вид проверки, отклонение и допуск в мм. Без фото, адресов, имён и комнат. Исправленные замечания и старые замеры без чисел не отправляются.")
-                            .font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(Units.imperial
+                             ? "Уходят только числа: вид проверки, отклонение и допуск. Здесь — в дюймах, на сервер уходят мм. Без фото, адресов, имён и комнат. Исправленные замечания и старые замеры без чисел не отправляются."
+                             : "Уходят только числа: вид проверки, отклонение и допуск в мм. Без фото, адресов, имён и комнат. Исправленные замечания и старые замеры без чисел не отправляются.")
+                            .captionStyle().fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.top, 6)
                 } label: {
-                    Text(String(format: "Что уйдёт: %lld пунктов".tr, countable)).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(String(format: ("Что уйдёт: %lld " + ShoppingText.plural(countable, "пункт", "пункта", "пунктов")).tr, countable))
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
                 .tint(Theme.accent)
                 if let opens = center.reviewOpens(t), opens > Date() {
@@ -477,17 +486,17 @@ struct TenderDetailView: View {
                         .font(.caption).foregroundStyle(Theme.muted)
                 } else {
                     Toggle(isOn: $reviewConsent) {
-                        Text(String(format: "Показать итог на странице «%@»".tr, winner.name)).font(.caption).foregroundStyle(Theme.ink)
+                        Text(String(format: "Разрешаю показать итог приёмки на странице «%@»".tr, winner.name)).font(.footnote).foregroundStyle(Theme.ink)
                     }
                     .tint(Theme.accent)
                     Text(reviewConsent ? "Итог увидят другие заказчики на странице подрядчика." : "Без галочки итог пойдёт только в рейтинг, на странице подрядчика его не будет.")
-                        .font(.caption2).foregroundStyle(Theme.muted)
+                        .captionStyle()
                     Button {
                         let payload = AcceptanceMeasure.payload(items)
                         let publish = reviewConsent
                         Task { reviewed = await center.review(t, checks: checks.total, ok: checks.ok, defects: checks.defects, items: payload, publish: publish); if reviewed != nil { Haptics.success() } }
                     } label: {
-                        SecondaryActionLabel(title: "Отправить итог в рейтинг: \(checks.ok) из \(checks.total) в норме", icon: "star.fill")
+                        SecondaryActionLabel(title: String(format: "Отправить итог в рейтинг: %lld из %lld в норме".tr, checks.ok, checks.total), icon: "star.fill")
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
@@ -495,7 +504,9 @@ struct TenderDetailView: View {
                 Text(String(format: "Нужно хотя бы 3 проверки в мм или замечания в «Приёмке» этого объекта — сейчас %lld.".tr, countable)).font(.caption2).foregroundStyle(Theme.muted)
             }
             if let r = reviewed, let share = r.share {
-                Label("Рейтинг обновлён: \(Int((share * 100).rounded())) % в норме", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success)
+                Label {
+                    Text(String(format: "Рейтинг обновлён: %lld %% в норме".tr, Int((share * 100).rounded()))).font(.footnote).foregroundStyle(Theme.ink)
+                } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success) }
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
@@ -514,11 +525,22 @@ struct TenderDetailView: View {
     /// Проверки числами для сервера: по ним он сам считает «в норме», и приёмка идёт в открытый каталог.
     private func acceptanceItems(_ t: Tender) -> [AcceptanceItem] { acceptanceChecks(t).compactMap(\.item) }
 
-    private func reviewLine(_ item: AcceptanceItem) -> String {
-        guard item.kind != AcceptanceItem.defectKind, let dev = item.deviationMm, let tol = item.toleranceMm else { return "• " + "Замечание по фото".tr }
+    /// Строка предпросмотра: значок статуса, вид проверки, «Отклонение … · допуск …» в единицах из «м / ft».
+    private func reviewRow(_ item: AcceptanceItem) -> some View {
         let kind = AcceptanceMeasureKind(rawValue: item.kind)
         let per = kind?.perMeter ?? false
-        return "• " + (kind?.title.tr ?? item.kind) + ": " + AcceptanceUnits.text(dev, perMeter: per) + " / " + AcceptanceUnits.text(tol, perMeter: per)
+        let ok = item.ok ?? false
+        return Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(kind?.title.tr ?? item.kind).font(.footnote).foregroundStyle(Theme.ink)
+                Text(String(format: "Отклонение %@ · допуск %@".tr, AcceptanceUnits.text(item.deviationMm ?? 0, perMeter: per), AcceptanceUnits.text(item.toleranceMm ?? 0, perMeter: per)))
+                    .font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
+            }
+        } icon: {
+            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill").foregroundStyle(ok ? Theme.success : Theme.danger)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(ok ? "В норме".tr : "Больше допуска".tr)
     }
 
     private func choose(_ b: TenderBid, _ t: Tender) async {
