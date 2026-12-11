@@ -153,3 +153,24 @@ test('cad: without the FreeCAD worker — features off, POST answers 503 before 
   assert.deepEqual(cad.featureFlags(), {});
   delete process.env.CAD_JOBS_WITHOUT_WORKER;
 });
+
+test('cad: deleting a queued job refunds it once; oversized or malformed canopies are refused before charging', async () => {
+  const cad = await setup(); // обработчика нет, но очередь копится
+  process.env.CAD_JOBS_WITHOUT_WORKER = '1';
+  const refunds = [];
+  cad.setHooks({ refund: (meta) => refunds.push(meta.credits) });
+  const job = cad.create({ plan, formats: ['ifc'] }, 'inst-q', { credits: 15 });
+  assert.equal(job.status, 'queued');
+  cad.remove(job.id, 'inst-q');
+  assert.deepEqual(refunds, [15]);
+  delete process.env.CAD_JOBS_WITHOUT_WORKER;
+  const canopy = JSON.parse(fs.readFileSync(new URL('../../cad-worker/tests/structures/vault_canopy.json', import.meta.url), 'utf8'));
+  assert.throws(() => cad.inspect({ ...canopy, shape: 'gable', span: 30, length: 100, frameSpacing: 0.5, panels: 60, rise: 8 }), /слишком большой/);
+  assert.throws(() => cad.inspect({ ...canopy, purlinEvery: 0 }), /purlinEvery/);
+  assert.throws(() => cad.inspect({ ...canopy, purlinEvery: 100 }), /purlinEvery/);
+  assert.throws(() => cad.inspect({ ...canopy, panels: '8' }), /числом/);
+  assert.throws(() => cad.inspect({ ...canopy, profiles: { post: '1x1x1' } }), /Профиль/);
+  assert.throws(() => cad.inspect({ ...canopy, profiles: { post: '80x80x50' } }), /Профиль/);
+  assert.throws(() => cad.inspect({ ...canopy, profiles: ['80x80x3'] }), /Профили/);
+  assert.equal(cad.inspect(canopy).type, 'canopy');
+});

@@ -1,0 +1,35 @@
+diff --git a/Markaryan/Views/SurfaceShapeSheet.swift b/Markaryan/Views/SurfaceShapeSheet.swift
+index fbf95b1..314c9d6 100644
+--- a/Markaryan/Views/SurfaceShapeSheet.swift
++++ b/Markaryan/Views/SurfaceShapeSheet.swift
+@@ -67,6 +67,8 @@ struct SurfaceShapeSheet: View {
+     @State private var useProjection = false
+     @FocusState private var focused: String?
+     @State private var camera = false
++    /// «Навес с раскроем» (сессия «CAD»): свод, полукруглый свод и прямоугольник строятся фермой на сервере.
++    @State private var canopyOpen = false
+     /// Предупреждение обмера камерой (точки разбросаны, не полукруг…).
+     @State private var captureNote: String?
+     /// Площадь по сетке лидара — показывается вместо расчёта по размерам, пока их не поменяли.
+@@ -123,6 +125,11 @@ struct SurfaceShapeSheet: View {
+                         SurfaceProfilePreview(kind: kind, measure: try? measure.get(), values: currentNumbers,
+                                               points: kind == .polygon ? (pointsInMeters ?? []) : [])
+                             .frame(height: 120).frame(maxWidth: .infinity)
++                        if CADCanopy(surface: kind, values: currentNumbers) != nil {
++                            Button { canopyOpen = true } label: { SecondaryActionLabel(title: "Навес с раскроем", icon: "square.stack.3d.up") }
++                                .buttonStyle(PremiumPressStyle())
++                                .aiFeature("cadTruss")
++                        }
+                         if kind == .polygon {
+                             Text(imperial ? "Точки контура по порядку обхода, футы: «x y; x y; …»" : "Точки контура по порядку обхода, метры: «x y; x y; …»")
+                                 .font(.caption).foregroundStyle(Theme.muted)
+@@ -140,6 +147,9 @@ struct SurfaceShapeSheet: View {
+             }
+             .background(Theme.background)
+             .navigationTitle(Text("Площадь по форме"))
++            .sheet(isPresented: $canopyOpen) {
++                CADCanopySheet(canopy: CADCanopy(surface: kind, values: currentNumbers) ?? CADCanopy(), title: kind.title.tr)
++            }
+             .navigationBarTitleDisplayMode(.inline)
+             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+             .fullScreenCover(isPresented: $camera) { SurfaceCaptureView(kind: kind) { apply($0) } }
