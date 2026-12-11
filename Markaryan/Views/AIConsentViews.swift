@@ -31,7 +31,7 @@ extension View {
             AIConsent.shared.answer(granted)
             host?.dismiss(animated: true)
         })
-        // Только кнопками: «Согласен» или «Не сейчас» (смахнуть нельзя — ответ нужен запросу, который ждёт).
+        // Только кнопками: «Разрешить» или «Не сейчас» (смахнуть нельзя — ответ нужен запросу, который ждёт).
         host.isModalInPresentation = true
         if let sheet = host.sheetPresentationController {
             sheet.detents = [.large()]
@@ -70,16 +70,16 @@ struct AIConsentSheet: View {
                     Text("Обработка нейросетью").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                 }
                 .padding(.top, 8)
-                Text(String(format: "Чтобы выполнить запрос, мы передадим %@ нейросетям. Их серверы находятся за пределами России — в США, странах ЕС и Азии.".tr, kind.what.tr))
+                Text(String(format: "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ-сервисам. Их серверы находятся за пределами России — в США, странах ЕС и Азии.".tr, kind.what.tr))
                     .foregroundStyle(Theme.ink)
-                Text("На фото, в документах и в тексте могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.")
+                Text("ИИ-сервисы получают фото и видео помещений, планы, документы, текст запросов и голосовых команд. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.")
                     .foregroundStyle(Theme.ink)
                 Text("Согласие можно отозвать: Профиль → Голосовой помощник → Конфиденциальность. Без согласия ИИ-функции с фото, документами и голосом не работают, а сметы, калькуляторы и проекты работают как обычно.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 if details { AIConsentDetails() }
                 VStack(spacing: 10) {
                     Button { Haptics.success(); onAnswer(true) } label: {
-                        Text("Согласен").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                        Text("Разрешить").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent).tint(Theme.accent)
                     Button { withAnimation(.snappy) { details.toggle() } } label: {
@@ -106,7 +106,7 @@ struct AIConsentDetails: View {
         VStack(alignment: .leading, spacing: 12) {
             row("Что передаётся", "Фото и видео помещений, документы (сметы, договоры, акты), текст голосовых команд и вопросов, планы помещений и адрес объекта, если вы его указали.")
             row("Зачем", "Чтобы распознать, посчитать и нарисовать то, что вы просите: смету по документам, дизайн и рендер, ответ помощника.")
-            row("Кому", "Сервису OpenRouter (США) и компаниям, чьи нейросети он вызывает: Anthropic, Google, OpenAI (США), Black Forest Labs (Германия), ByteDance (Китай, Сингапур) — если вы выбрали Seedream.")
+            row("Кому", "Через наш сервер — сервису OpenRouter (США) и компаниям, чьи нейросети он вызывает: Anthropic, Google, OpenAI (США), Black Forest Labs (Германия), ByteDance (Китай, Сингапур) — если вы выбрали Seedream.")
             row("Как отозвать", "Профиль → Голосовой помощник → Конфиденциальность → «Отозвать согласие».")
             if let url = BillingView.privacyURL {
                 Link("Политика конфиденциальности", destination: url).font(.subheadline.weight(.semibold))

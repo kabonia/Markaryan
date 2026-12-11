@@ -29536,6 +29536,29 @@
         }
       }
     },
+    "ИИ-сервисы получают фото и видео помещений, планы, документы, текст запросов и голосовых команд. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI services receive photos and videos of rooms, floor plans, documents, and the text of your requests and voice commands. They may contain personal data — yours or other people’s. We send it only to fulfil your request."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los servicios de IA reciben fotos y vídeos de las estancias, planos, documentos y el texto de tus solicitudes y comandos de voz. Pueden contener datos personales, tuyos o de otras personas. Solo los enviamos para cumplir tu solicitud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 服务会收到房间的照片和视频、平面图、文档，以及你的请求和语音指令的文字。其中可能包含你或他人的个人信息。我们仅为完成你的请求而传输这些数据。"
+          }
+        }
+      }
+    },
     "ИИ-функции с фото, документами и голосом перестанут работать, пока вы снова не дадите согласие. Сметы, калькуляторы и проекты работают как обычно.": {
       "extractionState": "manual",
       "localizations": {
@@ -44662,29 +44685,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "这张照片中未找到墙面、地面或天花板。请站在门口拍摄房间，让它们入镜。"
-          }
-        }
-      }
-    },
-    "На фото, в документах и в тексте могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Photos, documents and text may contain personal data — yours or other people’s. We send it only to fulfil your request."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las fotos, los documentos y el texto pueden contener datos personales, tuyos o de otras personas. Solo los enviamos para cumplir tu solicitud."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "照片、文档和文字中可能包含你或他人的个人信息。我们仅为完成你的请求而传输这些数据。"
           }
         }
       }
@@ -69898,6 +69898,29 @@
         }
       }
     },
+    "Разрешить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许"
+          }
+        }
+      }
+    },
     "Разрешённое использование": {
       "extractionState": "manual",
       "localizations": {
@@ -75307,29 +75330,6 @@
         }
       }
     },
-    "Сервису OpenRouter (США) и компаниям, чьи нейросети он вызывает: Anthropic, Google, OpenAI (США), Black Forest Labs (Германия), ByteDance (Китай, Сингапур) — если вы выбрали Seedream.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OpenRouter (USA) and the companies whose AI models it calls: Anthropic, Google, OpenAI (USA), Black Forest Labs (Germany), ByteDance (China, Singapore) — if you chose Seedream."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OpenRouter (EE. UU.) y las empresas cuyos modelos de IA utiliza: Anthropic, Google, OpenAI (EE. UU.), Black Forest Labs (Alemania), ByteDance (China, Singapur), si elegiste Seedream."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OpenRouter（美国）以及它调用其 AI 模型的公司：Anthropic、Google、OpenAI（美国）、Black Forest Labs（德国）、ByteDance（中国、新加坡）——如果你选择了 Seedream。"
-          }
-        }
-      }
-    },
     "Серые": {
       "extractionState": "manual",
       "localizations": {
@@ -79404,29 +79404,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "现代风"
-          }
-        }
-      }
-    },
-    "Согласен": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I agree"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Acepto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同意"
           }
         }
       }
@@ -92508,6 +92485,29 @@
         }
       }
     },
+    "Через наш сервер — сервису OpenRouter (США) и компаниям, чьи нейросети он вызывает: Anthropic, Google, OpenAI (США), Black Forest Labs (Германия), ByteDance (Китай, Сингапур) — если вы выбрали Seedream.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Through our server to OpenRouter (USA) and the companies whose AI models it calls: Anthropic, Google, OpenAI (USA), Black Forest Labs (Germany), ByteDance (China, Singapore) — if you chose Seedream."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A través de nuestro servidor, a OpenRouter (EE. UU.) y a las empresas cuyos modelos de IA utiliza: Anthropic, Google, OpenAI (EE. UU.), Black Forest Labs (Alemania), ByteDance (China, Singapur), si elegiste Seedream."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过我们的服务器发送给 OpenRouter（美国）以及它调用其 AI 模型的公司：Anthropic、Google、OpenAI（美国）、Black Forest Labs（德国）、ByteDance（中国、新加坡）——如果你选择了 Seedream。"
+          }
+        }
+      }
+    },
     "Черновая": {
       "extractionState": "manual",
       "localizations": {
@@ -93327,25 +93327,25 @@
         }
       }
     },
-    "Чтобы выполнить запрос, мы передадим %@ нейросетям. Их серверы находятся за пределами России — в США, странах ЕС и Азии.": {
+    "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ-сервисам. Их серверы находятся за пределами России — в США, странах ЕС и Азии.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To complete your request, we will send the %@ to AI models. Their servers are outside Russia — in the USA, the EU and Asia."
+            "value": "To complete your request, we will send the %@ through our server to third-party AI services. Their servers are outside Russia — in the USA, the EU and Asia."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para completar tu solicitud, enviaremos a modelos de IA lo siguiente: %@. Sus servidores están fuera de Rusia: en EE. UU., la UE y Asia."
+            "value": "Para completar tu solicitud, enviaremos a servicios de IA de terceros, a través de nuestro servidor, lo siguiente: %@. Sus servidores están fuera de Rusia: en EE. UU., la UE y Asia."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "为完成你的请求，我们会将%@发送给 AI 模型。其服务器位于俄罗斯境外——美国、欧盟和亚洲。"
+            "value": "为完成你的请求，我们会通过我们的服务器将%@发送给第三方 AI 服务。其服务器位于俄罗斯境外——美国、欧盟和亚洲。"
           }
         }
       }
