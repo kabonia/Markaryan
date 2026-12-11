@@ -86,10 +86,10 @@ struct StudioObjectMenu: View {
 
     /// Подложка меню: #0F172A.
     static let fill = Color(red: 0.059, green: 0.090, blue: 0.165)
-    /// Кнопка «›» чуть светлее подложки: #1E293B.
-    static let moreFill = Color(red: 0.118, green: 0.161, blue: 0.231)
-    /// «Удалить» на тёмном: светло‑красный (#FCA5A5) читается лучше насыщенного.
-    static let dangerOnDark = Color(red: 0.988, green: 0.647, blue: 0.647)
+    /// Кнопка «›» чуть светлее подложки: белая дымка 8 % поверх неё.
+    static let moreFill = Theme.onAccent.opacity(0.08)
+    /// «Удалить» на тёмном: красный темы.
+    static let dangerOnDark = Theme.danger
 
     var body: some View {
         if let item = studio.selectedItem {
@@ -862,7 +862,7 @@ struct StudioRoomMenu: View {
             }
             .padding(4)
             .background(StudioObjectMenu.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(color: Color.black.opacity(0.28), radius: 14, x: 0, y: 8)
+            .shadow(color: Theme.ink.opacity(0.28), radius: 14, x: 0, y: 8)
             .fixedSize()
             .alert("Переименовать комнату", isPresented: $renaming) {
                 TextField("Название", text: $name)
@@ -879,7 +879,7 @@ struct StudioRoomMenu: View {
     }
 
     /// Кнопка капсулы: значок и короткая подпись под ним, не меньше 44 pt.
-    private func item(_ icon: String, _ title: String, tint: Color = .white, _ run: @escaping () -> Void) -> some View {
+    private func item(_ icon: String, _ title: String, tint: Color = Theme.onAccent, _ run: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); run() } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 16, weight: .semibold))

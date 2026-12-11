@@ -451,13 +451,13 @@ extension ProStudioController {
         format.scale = 1
         let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             let pill = CGRect(x: 4, y: 4, width: size.width - 8, height: size.height - 12)
-            UIColor.black.withAlphaComponent(0.14).setFill()
+            UIColor(Theme.raisedShadow).setFill()
             UIBezierPath(roundedRect: pill.offsetBy(dx: 0, dy: 4), cornerRadius: pill.height / 2).fill()
             let shape = UIBezierPath(roundedRect: pill, cornerRadius: pill.height / 2)
-            UIColor.white.withAlphaComponent(0.94).setFill()
+            UIColor(Theme.panel).withAlphaComponent(0.94).setFill()
             shape.fill()
             shape.lineWidth = 1.5
-            UIColor.black.withAlphaComponent(0.07).setStroke()
+            UIColor(Theme.stroke).setStroke()
             shape.stroke()
             (text as NSString).draw(at: CGPoint(x: pill.minX + 24, y: pill.midY - textSize.height / 2), withAttributes: attributes)
         }

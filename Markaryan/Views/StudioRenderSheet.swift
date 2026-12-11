@@ -533,7 +533,7 @@ struct StudioAspectFrame: View {
         GeometryReader { geo in
             let frame = Self.rect(aspect: aspect, in: geo.size, insets: insets)
             ZStack(alignment: .topLeading) {
-                Color.black.opacity(0.32)
+                Theme.ink.opacity(0.32)
                     .mask {
                         ZStack {
                             Rectangle()
@@ -545,15 +545,15 @@ struct StudioAspectFrame: View {
                         .compositingGroup()
                     }
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.95), lineWidth: 2)
+                    .strokeBorder(Theme.panel.opacity(0.95), lineWidth: 2)
                     .frame(width: frame.width, height: frame.height)
                     .position(x: frame.midX, y: frame.midY)
-                    .shadow(color: .black.opacity(0.25), radius: 3)
+                    .shadow(color: Theme.ink.opacity(0.25), radius: 3)
                 Text(aspect.title)
                     .font(.system(size: 11, weight: .heavy)).monospacedDigit()
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Color.white.opacity(0.92), in: Capsule())
+                    .background(Theme.panel.opacity(0.92), in: Capsule())
                     .position(x: frame.minX + 26, y: frame.minY + 16)
             }
             .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: frame)
@@ -689,7 +689,7 @@ struct StudioRenderResult: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.ink.ignoresSafeArea()
             VStack(spacing: 12) {
                 picture
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -699,7 +699,8 @@ struct StudioRenderResult: View {
                     .foregroundStyle(kind == .fallback ? Theme.ink : Theme.inkSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(kind == .fallback ? Color(red: 1, green: 0.93, blue: 0.82) : Color.white.opacity(0.92), in: Capsule())
+                    .background(Theme.meshPeach.opacity(kind == .fallback ? 0.33 : 0), in: Capsule())
+                    .background(Theme.panel.opacity(kind == .fallback ? 1 : 0.92), in: Capsule())
                     .padding(.horizontal, 20)
                 actions
                     .padding(.horizontal, 16)
@@ -851,7 +852,7 @@ struct StudioRenderResult: View {
             .foregroundStyle(enabled ? Theme.paperInk : Theme.faint)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Color.white, in: Capsule())
+            .background(Theme.paper, in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.pressScale)
@@ -883,7 +884,7 @@ struct StudioRenderResult: View {
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(Theme.paperInk)
                     .frame(width: 44, height: 44)
-                    .background(Color.white, in: Circle())
+                    .background(Theme.paper, in: Circle())
                     .contentShape(Circle())
             }
             .accessibilityLabel(Text("Ещё"))

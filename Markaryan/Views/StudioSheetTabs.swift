@@ -745,8 +745,8 @@ private struct StudioCatalogChip: View {
     var selected = false
     let action: () -> Void
 
-    /// Рамка невыбранного чипа (#CBD5E1).
-    static let border = Color(red: 0.796, green: 0.835, blue: 0.882)
+    /// Рамка невыбранного чипа: тихая серая линия.
+    static let border = Theme.ink.opacity(0.18)
 
     var body: some View {
         Button { Haptics.selection(); action() } label: {
@@ -777,8 +777,8 @@ private struct StudioStarButton: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(on ? IconPalette.amber.deep : Theme.muted)
                 .frame(width: 28, height: 28)
-                .background(Color.white.opacity(0.94), in: Circle())
-                .shadow(color: Color.black.opacity(0.08), radius: 2, x: 0, y: 1)
+                .background(Theme.panel.opacity(0.94), in: Circle())
+                .shadow(color: Theme.raisedShadowTight, radius: 2, x: 0, y: 1)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -892,8 +892,8 @@ private struct StudioPickView: View {
     var pressing: ((Bool) -> Void)? = nil
     var dragBegan: ((String) -> Void)? = nil
 
-    /// Рамка карточки «Избранного» (#E2E8F0).
-    private static let cardBorder = Color(red: 0.886, green: 0.910, blue: 0.941)
+    /// Рамка карточки «Избранного»: тихая серая линия.
+    private static let cardBorder = Theme.ink.opacity(0.1)
 
     var body: some View {
         Button(action: use) { content.contentShape(Rectangle()) }
@@ -987,7 +987,7 @@ private struct StudioPickView: View {
         if let text = StudioPickText.badge(pick) {
             Text(text).font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
                 .padding(.horizontal, 5).padding(.vertical, 2)
-                .background(Color.white.opacity(0.85), in: Capsule())
+                .background(Theme.panel.opacity(0.85), in: Capsule())
                 .padding(5)
                 .accessibilityHidden(true)
         }

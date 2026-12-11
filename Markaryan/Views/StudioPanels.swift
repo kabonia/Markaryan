@@ -131,8 +131,8 @@ struct StudioChip: View {
             }
             .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 13).frame(height: 34)
-            .background(selected ? AnyShapeStyle(tint) : AnyShapeStyle(Color.white), in: Capsule())
-            .overlay(Capsule().strokeBorder(selected ? Color.clear : Color.black.opacity(0.12), lineWidth: 1))
+            .background(selected ? AnyShapeStyle(tint) : AnyShapeStyle(Theme.panel), in: Capsule())
+            .overlay(Capsule().strokeBorder(selected ? Color.clear : Theme.ink.opacity(0.12), lineWidth: 1))
             .tapArea(5, .vertical)
         }
         .buttonStyle(.pressScale)
@@ -876,6 +876,7 @@ struct StudioFinishPanel: View {
             let current = targets.map { Current(area: RoomMaterials.surfaces($0.plan).wallsNet, pattern: $0.proposal?.walls.pattern) }
             ForEach(WallFinishCatalog.all) { item in
                 let on = p?.walls.pattern == item.id
+                // Цвет образца — цвет самой отделки, не интерфейс: тема на него не влияет.
                 swatch(item.name, color: Color(hex: item.hex) ?? .gray, image: ProStudioView.wallTexture(item), on: on, width: width,
                        price: priceNote(item.id, on: on, current, price: StudioPriceBook.walls(pattern:))) { apply { studio.setWallPattern(item, room: $0) } }
             }
@@ -885,6 +886,7 @@ struct StudioFinishPanel: View {
             }
         case .skirting:
             ForEach(ProStudioView.skirtings, id: \.0) { hex, name in
+                // Цвет образца — цвет самого плинтуса, не интерфейс: тема на него не влияет.
                 swatch(name, color: Color(hex: hex) ?? .white, on: (p?.skirting ?? "#F4F4F2") == hex, round: true, width: width) { apply { studio.setSkirting(hex, room: $0) } }
             }
         }
@@ -1007,8 +1009,8 @@ private struct StudioSurfacePicker: View {
                 .frame(maxWidth: .infinity, minHeight: 36)
                 .background {
                     if on {
-                        Capsule().fill(Color.white)
-                            .shadow(color: Color.black.opacity(0.12), radius: 3, x: 0, y: 2)
+                        Capsule().fill(Theme.panel)
+                            .shadow(color: Theme.ink.opacity(0.12), radius: 3, x: 0, y: 2)
                             .matchedGeometryEffect(id: "surface", in: namespace)
                     }
                 }

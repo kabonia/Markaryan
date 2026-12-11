@@ -2470,9 +2470,9 @@ final class ProStudioController: NSObject, ObservableObject {
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             let disc = CGRect(x: 10, y: 8, width: 52, height: 52)
-            UIColor.black.withAlphaComponent(0.22).setFill()
+            UIColor(Theme.ink).withAlphaComponent(0.22).setFill()
             UIBezierPath(ovalIn: disc.offsetBy(dx: 0, dy: 3)).fill()
-            UIColor.white.setFill()
+            UIColor(Theme.panel).setFill()
             UIBezierPath(ovalIn: disc).fill()
             let ring = UIBezierPath(ovalIn: disc.insetBy(dx: 4, dy: 4))
             ring.lineWidth = 8

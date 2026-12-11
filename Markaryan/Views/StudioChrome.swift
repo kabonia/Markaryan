@@ -229,7 +229,7 @@ struct StudioModeSegment: View {
         .frame(maxWidth: .infinity)
         .background {
             Capsule()
-                .fill(Color.white)
+                .fill(Theme.panel)
                 .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 3)
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selected)

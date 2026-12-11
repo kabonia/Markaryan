@@ -3053,7 +3053,7 @@ extension ProStudioView {
             GeometryReader { geo in
                 let origin = geo.frame(in: .global).origin
                 ZStack(alignment: .topLeading) {
-                    Color.black.opacity(0.001)
+                    Theme.ink.opacity(0.001)
                         .contentShape(Rectangle())
                         .onTapGesture { closeRoomMenu() }
                         .accessibilityHidden(true)

@@ -193,6 +193,7 @@ final class StudioThumbRenderer: @unchecked Sendable {
         }
         guard let renderer else { return nil }
         let scene = SCNScene()
+        // Фон и свет сцены снимка — не интерфейс: тема на них не влияет (фон прозрачный, подложку даёт плитка).
         scene.background.contents = UIColor.clear
         // Мягкий свет: светлое окружение для PBR‑материалов, тёплый рассеянный и один ключевой сверху слева.
         scene.lightingEnvironment.contents = UIColor(white: 0.8, alpha: 1)
@@ -298,20 +299,21 @@ final class StudioThumbRenderer: @unchecked Sendable {
 
 enum StudioCatalogPastel {
     /// Подложка картинки: свой спокойный цвет у каждого вида (диваны — мятный, кресла — розоватый, столы — бежевый…).
+    /// Токены темы с прозрачностью поверх белого листа: оттенки близки к макету, у каждого вида — свой.
     static func color(_ kind: String) -> Color {
         switch kind {
-        case "sofa": return Color(red: 0.863, green: 0.937, blue: 0.906)                    // #DCEFE7
-        case "chair": return Color(red: 0.945, green: 0.894, blue: 0.894)                   // #F1E4E4
-        case "table", "desk": return Color(red: 0.910, green: 0.886, blue: 0.839)           // #E8E2D6
-        case "bed": return Color(red: 0.902, green: 0.933, blue: 0.961)                     // #E6EEF5
-        case "storage": return Color(red: 0.937, green: 0.906, blue: 0.855)                 // #EFE7DA
-        case "tv": return Color(red: 0.929, green: 0.957, blue: 0.937)                      // #EDF4EF
-        case "light": return Color(red: 0.992, green: 0.953, blue: 0.863)                   // #FDF3DC
-        case "decor", "plant": return Color(red: 0.953, green: 0.933, blue: 0.965)          // #F3EEF6
-        case "kitchen", "appliance": return Color(red: 0.894, green: 0.933, blue: 0.925)    // #E4EEEC
+        case "sofa": return Theme.meshMint.opacity(0.19)
+        case "chair": return Theme.danger.opacity(0.1)
+        case "table", "desk": return Theme.meshPeach.opacity(0.12)
+        case "bed": return Theme.meshBlue.opacity(0.13)
+        case "storage": return Theme.meshPeach.opacity(0.16)
+        case "tv": return Theme.meshMint.opacity(0.08)
+        case "light": return Theme.meshPeach.opacity(0.24)
+        case "decor", "plant": return Theme.meshLilac.opacity(0.11)
+        case "kitchen", "appliance": return Theme.accentDeep.opacity(0.11)
         case "toilet", "sink", "shower", "bathtub", "washer", "towel", "boiler", "mirror":
-            return Color(red: 0.890, green: 0.933, blue: 0.957)                             // #E3EEF4
-        default: return Color(red: 0.886, green: 0.910, blue: 0.941)                        // #E2E8F0
+            return Theme.meshBlue.opacity(0.2)
+        default: return Theme.panelRaised
         }
     }
 
@@ -332,9 +334,9 @@ enum StudioCatalogPastel {
     /// Подложка проёма: окно — небо, дверь — дерево, проём без полотна — серый.
     static func color(_ kind: PlanSegment.Kind) -> Color {
         switch kind {
-        case .window: return Color(red: 0.902, green: 0.933, blue: 0.961)
-        case .door: return Color(red: 0.937, green: 0.906, blue: 0.855)
-        case .opening, .wall: return Color(red: 0.886, green: 0.910, blue: 0.941)
+        case .window: return Theme.meshBlue.opacity(0.13)
+        case .door: return Theme.meshPeach.opacity(0.16)
+        case .opening, .wall: return Theme.panelRaised
         }
     }
 }
@@ -421,7 +423,8 @@ struct StudioOpeningArt: View {
         let height = CGFloat(max(0.3, spec.height)) * scale
         let bottom = floorY - CGFloat(max(0, spec.kind == .window ? spec.sill : 0)) * scale
         let rect = CGRect(x: (size.width - width) / 2, y: bottom - height, width: width, height: height)
-        let frameColor = Color(red: 0.29, green: 0.33, blue: 0.40)
+        // Линии рисунка (контур рамы, пол, пунктир проёма) — чернила темы; цвета материалов — ниже, свои.
+        let frameColor = Theme.inkSecondary
         // Пол.
         var floor = Path()
         floor.move(to: CGPoint(x: size.width * 0.08, y: floorY))
@@ -429,6 +432,7 @@ struct StudioOpeningArt: View {
         context.stroke(floor, with: .color(frameColor.opacity(0.35)), lineWidth: 1.5)
         switch spec.kind {
         case .window:
+            // Белая рама, импосты и подоконник (ПВХ), небо в стекле — цвета самого окна, не интерфейс: тема на них не влияет.
             context.fill(Path(rect), with: .color(.white))
             let glass = rect.insetBy(dx: 2.5, dy: 2.5)
             context.fill(Path(glass), with: .linearGradient(
@@ -476,6 +480,7 @@ struct StudioOpeningArt: View {
             for index in 0..<leaves {
                 let leaf = CGRect(x: rect.minX + leafWidth * CGFloat(index), y: rect.minY, width: leafWidth, height: rect.height).insetBy(dx: 0.8, dy: 0.8)
                 context.fill(Path(leaf), with: .color(leafColor))
+                // Стекло и филёнка полотна — цвета материала, не интерфейс: тема на них не влияет.
                 if spec.door?.material == .glass {
                     context.fill(Path(leaf.insetBy(dx: leaf.width * 0.18, dy: leaf.height * 0.1)), with: .color(Color(red: 0.80, green: 0.90, blue: 0.97)))
                 } else {
@@ -487,11 +492,12 @@ struct StudioOpeningArt: View {
                 context.fill(Path(ellipseIn: handle), with: .color(frameColor))
             }
         case .opening, .wall:
-            context.fill(Path(rect), with: .color(Color.white.opacity(0.55)))
+            context.fill(Path(rect), with: .color(Theme.panel.opacity(0.55)))
             context.stroke(Path(rect), with: .color(frameColor.opacity(0.8)), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
         }
     }
 
+    // Цвета материалов полотна (дерево, сталь, стекло, ПВХ, эмаль) — не интерфейс: тема на них не влияет.
     private static func leafColor(_ material: DoorMaterial?) -> Color {
         guard let material else { return Color(red: 0.80, green: 0.66, blue: 0.50) }
         switch material {

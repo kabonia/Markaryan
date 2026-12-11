@@ -2705,35 +2705,35 @@ struct StudioPlanStaticLayer: View, Equatable {
 }
 
 enum StudioPlanDraw {
-    // Цвета макета (Layout.dc.html): светлая сцена, сетка 24 px, стены #1E293B, подписи #475569, размеры #0B6E52.
-    static let stage = Color(red: 0.965, green: 0.973, blue: 0.969)          // #F6F8F7
-    static let major = Color(red: 0.894, green: 0.918, blue: 0.906)          // #E4EAE7
-    static let minor = Color(red: 0.933, green: 0.949, blue: 0.941)          // #EEF2F0
-    static let wall = Color(red: 0.118, green: 0.161, blue: 0.231)           // #1E293B
+    // Цвета макета (Layout.dc.html) — токенами темы: светлая сцена, сетка 24 px, тёмные стены и подписи, зелёные размеры.
+    // Линии сетки — чернила с прозрачностью, по светлоте как макетные #E4EAE7 и #EEF2F0 (метровые — с учётом того,
+    // что ложатся поверх мелких).
+    static let stage = Theme.meshBase
+    static let major = Theme.ink.opacity(0.05)
+    static let minor = Theme.ink.opacity(0.025)
+    static let wall = Theme.ink
     static let glass = Color(red: 0.184, green: 0.420, blue: 1.0)            // #2F6BFF
-    static let roomName = Color(red: 0.278, green: 0.333, blue: 0.412)       // #475569
-    static let roomArea = Color(red: 0.392, green: 0.455, blue: 0.545)       // #64748B
-    static let dimension = Color(red: 0.278, green: 0.333, blue: 0.412)      // #475569
-    static let wallSize = Color(red: 0.043, green: 0.431, blue: 0.322)       // #0B6E52
+    static let roomName = Theme.inkSecondary
+    static let roomArea = Theme.muted
+    static let dimension = Theme.inkSecondary
+    static let wallSize = Theme.accentDeep
     static let alarm = Color(red: 0.898, green: 0.282, blue: 0.302)          // #E5484D
 
     /// Пастель пола по типу комнаты — как на макете (кухня, спальня, гостиная, детская), остальные в той же гамме.
+    /// Токены темы с прозрачностью: пол ложится на светлую подложку комнаты, оттенок близок к макетному.
     static func roomFill(_ kind: RoomKind) -> Color {
-        func hex(_ value: UInt32) -> Color {
-            Color(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
-        }
         switch kind {
-        case .kitchen: return hex(0xEFE7DA)
-        case .bedroom: return hex(0xE6EEF5)
-        case .living: return hex(0xEDF4EF)
-        case .kids: return hex(0xF3EEF6)
-        case .bathroom: return hex(0xE2F0F1)
-        case .hall: return hex(0xF1EDE6)
-        case .office: return hex(0xECEDF6)
-        case .cafe: return hex(0xF2EADC)
-        case .shop: return hex(0xF6EFE6)
-        case .garage, .warehouse: return hex(0xECEFF1)
-        case .other: return hex(0xF0F2F1)
+        case .kitchen: return Theme.meshPeach.opacity(0.16)
+        case .bedroom: return Theme.meshBlue.opacity(0.13)
+        case .living: return Theme.meshMint.opacity(0.08)
+        case .kids: return Theme.meshLilac.opacity(0.11)
+        case .bathroom: return Theme.accentDeep.opacity(0.11)
+        case .hall: return Theme.meshPeach.opacity(0.08)
+        case .office: return Theme.assistantTint
+        case .cafe: return Theme.meshPeach.opacity(0.2)
+        case .shop: return Theme.meshPeach.opacity(0.12)
+        case .garage, .warehouse: return Theme.panelRaised
+        case .other: return Theme.ink.opacity(0.05)
         }
     }
 
@@ -2836,7 +2836,7 @@ enum StudioPlanDraw {
             let origin = t.screen(PlanPoint(x: 0, y: 0))
             let scale = t.scale / image.size.width
             context.fill(path, with: .tiledImage(Image(uiImage: image), origin: origin, sourceRect: CGRect(x: 0, y: 0, width: 1, height: 1), scale: scale))
-            context.fill(path, with: .color(Color.white.opacity(0.22)))
+            context.fill(path, with: .color(Theme.panel.opacity(0.22)))
         } else {
             context.fill(path, with: .color(room.floorColor ?? room.kindFill))
         }
@@ -3000,9 +3000,11 @@ enum StudioPlanDraw {
     /// стороны), длины стен внутри — с белым ореолом, снаружи — серые на подложке сцены, общие размеры — линиями за планом.
     private static func labels(_ context: inout GraphicsContext, _ layout: StudioPlanLabelLayout, _ scene: StudioPlanScene) {
         for label in layout.rooms {
-            let backing = scene.prefs.textures || !scene.rooms.indices.contains(label.room)
-                ? Color.white.opacity(0.85) : scene.rooms[label.room].kindFill.opacity(0.9)
-            context.fill(Path(roundedRect: label.rect, cornerRadius: 6), with: .color(backing))
+            let tinted = !scene.prefs.textures && scene.rooms.indices.contains(label.room)
+            let plate = Path(roundedRect: label.rect, cornerRadius: 6)
+            context.fill(plate, with: .color(Theme.panel.opacity(tinted ? 0.9 : 0.85)))
+            // Пастель пола полупрозрачна (токен темы): поверх светлой подложки — тот же цвет, что у пола вокруг подписи.
+            if tinted { context.fill(plate, with: .color(scene.rooms[label.room].kindFill)) }
             var text = context
             text.translateBy(x: label.rect.midX, y: label.rect.midY)
             if label.rotated { text.rotate(by: .degrees(-90)) }
@@ -3013,7 +3015,7 @@ enum StudioPlanDraw {
         let inner = layout.walls.filter { !$0.outer }
         if !inner.isEmpty {
             context.drawLayer { layer in
-                layer.addFilter(.shadow(color: .white, radius: 1.6))
+                layer.addFilter(.shadow(color: Theme.panel, radius: 1.6))
                 for label in inner {
                     // Текущая комната и «Стены» — зелёные, как на макете; остальные комнаты — тише, серым.
                     let color = label.kind == .wallFocus ? wallSize : roomArea
@@ -3063,15 +3065,15 @@ enum StudioPlanDraw {
         context.drawLayer { layer in
             layer.translateBy(x: middle.x, y: middle.y)
             if vertical { layer.rotate(by: .degrees(-90)) }
-            layer.fill(Path(roundedRect: box, cornerRadius: box.height / 2), with: .color(capsule ? Color.white : stage))
+            layer.fill(Path(roundedRect: box, cornerRadius: box.height / 2), with: .color(capsule ? Theme.panel : stage))
             layer.draw(resolved, at: .zero)
         }
     }
 
     // MARK: Выбор
 
-    /// Синяя рамка выбранного предмета (#2563EB, как на макете).
-    static let selectionTint = Color(red: 0.145, green: 0.388, blue: 0.922)
+    /// Синяя рамка выбранного предмета (как на макете) — синий токен темы.
+    static let selectionTint = Theme.sky
 
     /// Выбранный предмет: рамка на 3 pt снаружи, ручки по углам (у крошечного — без них), подпись «220 × 95 см» под ним
     /// (касание — лист «Размер») и круглая ручка поворота в строке подписи (у совсем мелкого на экране — без неё).
@@ -3098,7 +3100,7 @@ enum StudioPlanDraw {
             let r = CGRect(x: grip.x - 13, y: grip.y - 13, width: 26, height: 26)
             context.drawLayer { layer in
                 layer.addFilter(.shadow(color: Theme.glassShadow, radius: 4, x: 0, y: 2))
-                layer.fill(Path(ellipseIn: r), with: .color(.white))
+                layer.fill(Path(ellipseIn: r), with: .color(Theme.panel))
             }
             context.stroke(Path(ellipseIn: r), with: .color(selectionTint), lineWidth: 1.5)
             var icon = context.resolve(Image(systemName: "arrow.triangle.2.circlepath"))
@@ -3134,7 +3136,7 @@ enum StudioPlanDraw {
     /// Подпись размера под выбранным предметом: синяя капсула, белый текст.
     @discardableResult
     private static func caption(_ context: inout GraphicsContext, text: String, at center: CGPoint) -> CGRect {
-        let resolved = context.resolve(Text(text).font(StudioPlanFont.wallFocus.font).foregroundColor(.white))
+        let resolved = context.resolve(Text(text).font(StudioPlanFont.wallFocus.font).foregroundColor(Theme.onAccent))
         let size = resolved.measure(in: CGSize(width: 240, height: 40))
         let box = CGRect(x: center.x - size.width / 2 - 8, y: center.y - size.height / 2 - 3, width: size.width + 16, height: size.height + 6)
         let shape = Path(roundedRect: box, cornerRadius: box.height / 2)

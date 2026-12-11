@@ -78,7 +78,7 @@ struct StudioHeightSlider: View {
                 .frame(width: 4, height: max(travel + 4, 0))
                 .offset(y: Self.thumb / 2 - 2)
             Circle().fill(Theme.accent)
-                .overlay(Circle().strokeBorder(Color.white, lineWidth: 3))
+                .overlay(Circle().strokeBorder(Theme.panel, lineWidth: 3))
                 .frame(width: Self.thumb, height: Self.thumb)
                 .shadow(color: Theme.raisedShadow, radius: 5, x: 0, y: 2)
                 .offset(y: y - Self.thumb / 2)
