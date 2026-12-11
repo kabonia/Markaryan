@@ -13,11 +13,32 @@ extension SmetaText {
 @MainActor
 final class SmetaWorkspaceModel: ObservableObject {
     let id: String?
-    @Published var workspace: SmetaWorkspace { didSet { if workspace != oldValue { save() } } }
+    @Published var workspace: SmetaWorkspace { didSet { if workspace != oldValue { scheduleSave() } } }
     private static var pruned = false
+    /// Открытые модели по номеру сметы (слабые ссылки): смета, открытая в двух вкладках, — одна модель, правки не затирают друг друга.
+    private static var live: [String: WeakModel] = [:]
+    private final class WeakModel {
+        weak var model: SmetaWorkspaceModel?
+        init(_ model: SmetaWorkspaceModel) { self.model = model }
+    }
+    /// Ещё не записанное: правки копятся полсекунды и пишутся разом (не на каждую букву названия поставки);
+    /// экран закрыли или приложение ушло с экрана — пишем сразу.
+    nonisolated(unsafe) private var unsaved: SmetaWorkspace?
+    private var saveTask: Task<Void, Never>?
+    nonisolated(unsafe) private var resignObserver: NSObjectProtocol?
 
-    static var folder: URL {
+    nonisolated static var folder: URL {
         SmetaWorkspaceStore.folder(documents: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0])
+    }
+
+    /// Модель сметы: уже открытая (в другой вкладке) или новая. Без номера (дом, металл, архив) — всегда новая.
+    static func shared(id: String?) -> SmetaWorkspaceModel {
+        guard let id else { return SmetaWorkspaceModel(id: nil) }
+        if let model = live[id]?.model { return model }
+        let model = SmetaWorkspaceModel(id: id)
+        live = live.filter { $0.value.model != nil }
+        live[id] = WeakModel(model)
+        return model
     }
 
     init(id: String?) {
@@ -28,12 +49,38 @@ final class SmetaWorkspaceModel: ObservableObject {
             SmetaWorkspaceStore.prune(folder: Self.folder) { id in center.hasResult(id) || center.running.contains { $0.id == id } }
         }
         workspace = id.map { SmetaWorkspaceStore.load(id: $0, folder: Self.folder) } ?? SmetaWorkspace()
+        guard id != nil else { return }
+        resignObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flush() }
+        }
     }
 
-    private func save() {
-        guard let id else { return }
-        SmetaWorkspaceStore.save(workspace, id: id, folder: Self.folder)
+    deinit {
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        if let id, let unsaved { SmetaWorkspaceStore.save(unsaved, id: id, folder: SmetaWorkspaceModel.folder) }
     }
+
+    private func scheduleSave() {
+        guard id != nil else { return }
+        unsaved = workspace
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { self?.flush() }
+        }
+    }
+
+    /// Записать отложенные правки сейчас.
+    func flush() {
+        saveTask?.cancel()
+        saveTask = nil
+        guard let id, let unsaved else { return }
+        self.unsaved = nil
+        SmetaWorkspaceStore.save(unsaved, id: id, folder: Self.folder)
+    }
+
+    /// Смета без номера: настройки живут, пока открыт экран.
+    static let unsavedNote = "Для этой сметы настройки не сохраняются: кто что покупает, договор и поставки сбросятся, когда вы закроете смету."
 
     // Данные сметы для расчётов.
     static func inputs(_ r: DocEstimateResult) -> [SupplyInput] {
@@ -56,8 +103,9 @@ final class SmetaWorkspaceModel: ObservableObject {
         }
         return EstimateChecks.run(works: works, materials: lines(r))
     }
+    /// «Техника и доставка» — деньги за аренду и рейсы, а не дни бригады (как DocCrewCard.grouped и график КП).
     static func scheduleWorks(_ r: DocEstimateResult) -> [ScheduleWork] {
-        r.sections.flatMap(\.items).map {
+        r.sections.filter { $0.title != "Техника и доставка" }.flatMap(\.items).map {
             ScheduleWork(name: $0.name, section: $0.section, sum: $0.laborSum ?? ($0.price?.typical ?? 0) * $0.quantity)
         }
     }
@@ -97,23 +145,42 @@ struct SmetaIssueRow: View {
 struct DocReadingCard: View {
     @Binding var doc: DocAttachment
     @State private var open = false
-    /// Тип считаем один раз на документ (регулярные выражения по тексту), а не на каждую перерисовку экрана.
+    /// Тип считаем один раз на документ (регулярные выражения по тексту) и вне главного потока, а не на каждую перерисовку.
     @State private var detected: (type: DocReadingType, confidence: DocReading.Confidence) = (.other, .none)
+    /// Тип по одному имени — словами классификатора («Договор…», «АР…»), а не буквами внутри слова, как DocKind.guess
+    /// («вор» в «договоре», «ар» в «квартире»). nil — имя о типе ничего не говорит.
+    @State private var named: DocKind?
 
     private var text: String { doc.text.isEmpty ? doc.pages.map(\.text).joined(separator: "\n") : doc.text }
+    /// Памятка: по имени и тексту, а если они ничего не говорят — по типу, выбранному у документа.
+    private var shownType: DocReadingType {
+        guard detected.confidence == .none else { return detected.type }
+        switch doc.kind {
+        case .ar: return .ar
+        case .kr: return .kr
+        case .smeta: return .estimate
+        case .tz: return .contract
+        case .other: return .other
+        }
+    }
     private var suggestedKind: DocKind? {
         let d = detected
-        guard d.confidence == .high || d.confidence == .medium, let kind = DocKind(rawValue: d.type.serverKind), kind != doc.kind else { return nil }
+        // Имя файла указывает на выбранный тип («Смета ремонт» — смета) — слова в тексте его не перебивают.
+        guard named != doc.kind, d.confidence == .high || d.confidence == .medium,
+              let kind = DocKind(rawValue: d.type.serverKind), kind != doc.kind else { return nil }
         return kind
+    }
+    private var header: String {
+        let d = detected
+        if d.confidence != .none { return String(format: "Похоже на: %@ · %@".tr, d.type.title.tr, d.confidence.title.tr) }
+        return doc.kind == .other ? "Тип не определён — выберите вручную".tr : String(format: "Тип документа: %@".tr, doc.kind.title.tr)
     }
 
     var body: some View {
-        let d = detected
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "text.viewfinder").foregroundStyle(Theme.accent)
-                Text(d.confidence == .none ? "Тип не определён — выберите вручную".tr
-                     : String(format: "Похоже на: %@ · %@".tr, d.type.title.tr, d.confidence.title.tr))
+                Text(header)
                     .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 Spacer(minLength: 4)
                 if let kind = suggestedKind {
@@ -125,7 +192,7 @@ struct DocReadingCard: View {
                 }
             }
             DisclosureGroup(isExpanded: $open) {
-                DocReadingDetails(type: d.type, text: text).padding(.top, 8)
+                DocReadingDetails(type: shownType, text: text, excel: doc.xlsx != nil).padding(.top, 8)
             } label: {
                 Text("Как читать этот документ").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
             }
@@ -133,7 +200,14 @@ struct DocReadingCard: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .softCard(radius: 16)
-        .task(id: doc.id) { detected = DocReading.classify(name: doc.name, text: text) }
+        .task(id: doc.id) {
+            let name = doc.name, text = self.text
+            let found = await Task.detached(priority: .userInitiated) {
+                (all: DocReading.classify(name: name, text: text), byName: DocReading.classify(name: name, text: ""))
+            }.value
+            detected = found.all
+            named = found.byName.confidence == .none ? nil : DocKind(rawValue: found.byName.type.serverKind)
+        }
     }
 }
 
@@ -141,11 +215,17 @@ struct DocReadingCard: View {
 struct DocReadingDetails: View {
     let type: DocReadingType
     let text: String
+    /// Таблица Excel: текста на телефоне нет — её читает сервер.
+    var excel = false
+    /// Уже найденное в тексте (расшифровка ищет с паузой после ввода); nil — ищем здесь, вне главного потока.
+    var marks: [DocMark]? = nil
+    var terms: [DocGlossaryTerm]? = nil
+    @State private var found: (marks: [DocMark], terms: [DocGlossaryTerm]) = ([], [])
 
     var body: some View {
         let guide = DocReading.guide(type)
-        let marks = DocReading.marks(in: text)
-        let terms = DocReading.terms(in: text)
+        let marks = self.marks ?? found.marks
+        let terms = self.terms ?? found.terms
         VStack(alignment: .leading, spacing: 10) {
             Text(guide.what.tr).font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             block("Читать внимательно", icon: "eye.fill", color: Theme.success, guide.read)
@@ -161,6 +241,8 @@ struct DocReadingDetails: View {
                             .font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
                 }
+            } else if excel {
+                Text("Таблица Excel — её прочитает сервер при расчёте, пометки найдёт сметчик.").font(.caption2).foregroundStyle(Theme.muted)
             } else if text.isEmpty {
                 Text("Текста в файле нет (скан или фото) — пометки найдёт сметчик при расчёте.").font(.caption2).foregroundStyle(Theme.muted)
             }
@@ -170,6 +252,11 @@ struct DocReadingDetails: View {
                     (Text(term.term).bold() + Text(" — " + term.meaning.tr)).font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+        .task(id: text) {
+            let text = self.text
+            guard self.marks == nil || self.terms == nil, !text.isEmpty else { return }
+            found = await Task.detached(priority: .userInitiated) { (marks: DocReading.marks(in: text), terms: DocReading.terms(in: text)) }.value
         }
     }
 
@@ -193,10 +280,28 @@ struct DocReadingDetails: View {
     }
 }
 
+/// Что нашлось в тексте: тип, пометки и термины — одним разом, вне главного потока.
+struct DocReadingScan {
+    var type: DocReadingType
+    var confidence: DocReading.Confidence
+    var marks: [DocMark]
+    var terms: [DocGlossaryTerm]
+
+    init(text: String) {
+        let d = DocReading.classify(name: "", text: text)
+        type = d.type
+        confidence = d.confidence
+        marks = DocReading.marks(in: text)
+        terms = DocReading.terms(in: text)
+    }
+}
+
 /// Расшифровка любого текста: вставьте кусок документа или найдите термин — тип, пометки, сокращения. Без сети.
 struct DocDecoderView: View {
     @State private var text = ""
     @State private var query = ""
+    /// Разбор вставленного текста — с паузой после ввода и вне главного потока: длинный текст не тормозит набор.
+    @State private var scan: DocReadingScan?
 
     var body: some View {
         ScrollView {
@@ -212,15 +317,14 @@ struct DocDecoderView: View {
                                 .font(.subheadline).foregroundStyle(Theme.muted.opacity(0.7)).padding(16).allowsHitTesting(false)
                         }
                     }
-                if text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3 {
-                    let d = DocReading.classify(name: "", text: text)
+                if text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3, let d = scan {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
                             GradientIconTile("text.viewfinder", palette: .blue, size: 38)
                             Text(d.confidence == .none ? "Тип не определён".tr : String(format: "Похоже на: %@ · %@".tr, d.type.title.tr, d.confidence.title.tr))
                                 .font(.cardTitleSmall).foregroundStyle(Theme.ink)
                         }
-                        DocReadingDetails(type: d.type, text: text)
+                        DocReadingDetails(type: d.type, text: text, marks: d.marks, terms: d.terms)
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
                 }
@@ -242,6 +346,14 @@ struct DocDecoderView: View {
         .screenBackground()
         .navigationTitle("Расшифровка документа".tr)
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: text) {
+            let text = self.text
+            guard text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3 else { scan = nil; return }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let found = await Task.detached(priority: .userInitiated) { DocReadingScan(text: text) }.value
+            if !Task.isCancelled { scan = found }
+        }
     }
 }
 
@@ -265,9 +377,11 @@ struct SupplyPanel: View {
 
     var body: some View {
         let lines = model.lines(result)
-        let totals = SupplySplit.totals(estimateTotal: result.totals.typical.total, lines: lines, tax: SmetaWorkspaceModel.tax(result))
+        let tax = SmetaWorkspaceModel.tax(result)
+        let totals = SupplySplit.totals(estimateTotal: result.totals.typical.total, lines: lines, tax: tax)
         VStack(alignment: .leading, spacing: 10) {
-            totalsCard(totals, lines: lines)
+            if model.id == nil { InfoNote(text: SmetaWorkspaceModel.unsavedNote) }
+            totalsCard(totals, deliveryInPercent: tax.deliveryPct > 0)
             rulesCard
             ForEach(lines) { line in row(line) }
             ForEach(result.machines) { item in machineRow(item) }
@@ -275,13 +389,16 @@ struct SupplyPanel: View {
         }
     }
 
-    private func totalsCard(_ totals: SupplyTotals, lines: [SupplyLine]) -> some View {
+    /// Доставка процентом уходит вместе с давальческим; рейсы считаются по всей закупке и остаются у подрядчика.
+    private func totalsCard(_ totals: SupplyTotals, deliveryInPercent: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 GradientIconTile("person.2.fill", palette: .teal, size: 38)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Кто что покупает").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text("Давальческое платит заказчик напрямую — оно уходит из оплаты подрядчику вместе с доставкой, запасом и налогом на него.")
+                    Text(deliveryInPercent
+                         ? "Давальческое платит заказчик напрямую — оно уходит из оплаты подрядчику вместе с доставкой, запасом и налогом на него.".tr
+                         : "Давальческое платит заказчик напрямую — оно уходит из оплаты подрядчику вместе с запасом и налогом на него; доставка рейсами остаётся в оплате подрядчику.".tr)
                         .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -369,7 +486,7 @@ struct SupplyPanel: View {
                                  palette: line.party == .client ? .blue : .amber, size: 36)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(line.input.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("\(CalculationEngine.format(line.input.quantity)) \(line.input.unit) × \(item?.price?.hasPrice == true ? CalculationEngine.money(line.input.unitPrice) : "нет цены".tr)")
+                    Text("\(CalculationEngine.format(line.input.quantity)) \(line.input.unit) × \(item?.price?.hasPrice == true ? CalculationEngine.money(line.input.unitPrice) : "нет цены".tr)\(Self.expert(item?.price))")
                         .font(.caption).foregroundStyle(Theme.muted)
                     Text(line.why.tr).font(.caption2).foregroundStyle(Theme.inkSecondary)
                 }
@@ -390,7 +507,7 @@ struct SupplyPanel: View {
                 GradientIconTile("truck.box.fill", palette: .orange, size: 36)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("\(CalculationEngine.format(item.quantity)) \(item.unit) × \(item.price?.hasPrice == true ? CalculationEngine.money(item.price?.typical ?? 0) : "нет цены".tr) · \("подрядчик".tr)")
+                    Text("\(CalculationEngine.format(item.quantity)) \(item.unit) × \(item.price?.hasPrice == true ? CalculationEngine.money(item.price?.typical ?? 0) : "нет цены".tr) · \("подрядчик".tr)\(Self.expert(item.price))")
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 8)
@@ -400,6 +517,9 @@ struct SupplyPanel: View {
         }
         .padding(14).softCard(radius: 18)
     }
+
+    /// Цена аудитора без рыночного предложения — помечаем, как в прежнем списке закупки.
+    private static func expert(_ price: DocPrice?) -> String { price?.estimated == true ? " · " + "экспертная цена".tr : "" }
 
     @ViewBuilder private func clientListCard(_ lines: [SupplyLine]) -> some View {
         let text = SupplySplit.clientList(title: result.title.tr, lines: lines, format: { CalculationEngine.format($0) },
@@ -431,24 +551,61 @@ struct ContractRiskView: View {
     @ObservedObject var model: SmetaWorkspaceModel
     @State private var today = Calendar.current.startOfDay(for: Date())
 
+    /// День мастера — по городу сметы, как в графике КП (ProposalExportSheet.dayRate): цены работ в смете местные,
+    /// и московский ориентир укоротил бы этапы. Его же показывает карточка графика.
     private var terms: ContractTerms {
-        model.workspace.terms ?? ContractTerms(start: Calendar.current.date(byAdding: .day, value: 7, to: today) ?? today)
+        var t = model.workspace.terms ?? ContractTerms(start: Calendar.current.date(byAdding: .day, value: 7, to: today) ?? today)
+        t.dayRate = ProposalExportSheet.dayRate(for: result)
+        return t
     }
     private func setTerms(_ change: (inout ContractTerms) -> Void) {
         var t = terms
         change(&t)
         model.workspace.terms = t
     }
-    private var risk: ContractRisk {
-        ContractSchedule.analyze(works: SmetaWorkspaceModel.scheduleWorks(result), terms: terms, deliveries: model.workspace.deliveries,
-                                 estimateTotal: result.totals.typical.total, dayOverrides: model.workspace.dayOverrides, today: today,
-                                 date: { $0.formatted(.dateTime.day().month(.abbreviated)) }, money: { CalculationEngine.money($0) })
+    /// Кто покупает по текущей «Закупке» — для поставок из неё (id поставки — ключ материала): один источник правды.
+    private static func parties(_ lines: [SupplyLine]) -> [String: SupplyParty] {
+        Dictionary(lines.map { ($0.input.key, $0.party == .client ? SupplyParty.client : .contractor) }, uniquingKeysWith: { first, _ in first })
     }
+    /// `price` — цена договора: итог сметы без давальческого (как «К оплате подрядчику» в «Закупке») — база неустойки.
+    private func analyze(parties: [String: SupplyParty], price: Double) -> ContractRisk {
+        let deliveries = model.workspace.deliveries.map { delivery -> Delivery in
+            var linked = delivery
+            if let party = parties[delivery.id] { linked.party = party }
+            return linked
+        }
+        return ContractSchedule.analyze(works: SmetaWorkspaceModel.scheduleWorks(result), terms: terms, deliveries: deliveries,
+                                        estimateTotal: price, dayOverrides: model.workspace.dayOverrides, today: today,
+                                        date: { $0.formatted(.dateTime.day().month(.abbreviated)) }, money: { CalculationEngine.money($0) },
+                                        number: { Self.number($0) })
+    }
+    /// Проценты и дни в текстах: «0,1» по-русски, «0.1» по-английски; без разделителя тысяч.
+    static func number(_ value: Double) -> String {
+        let f = NumberFormatter()
+        f.locale = AppLanguage.isRussian ? Locale(identifier: "ru_RU") : .current
+        f.numberStyle = .decimal
+        f.usesGroupingSeparator = false
+        f.minimumFractionDigits = 0
+        f.maximumFractionDigits = 2
+        return f.string(from: NSNumber(value: value)) ?? ContractSchedule.format(value)
+    }
+    /// Неустойка в день, %: до 0,1 — по 0,01; дальше крупнее — до 3 % в день.
+    static let penaltyRates: [Double] = [0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.15, 0.2, 0.25, 0.3,
+                                         0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.5, 2, 2.5, 3]
+    /// Ближайшая ступень к сохранённому значению.
+    static func penaltyIndex(_ rate: Double) -> Int {
+        penaltyRates.indices.min { abs(penaltyRates[$0] - rate) < abs(penaltyRates[$1] - rate) } ?? 0
+    }
+    static func penaltyRate(at index: Int) -> Double { penaltyRates[max(0, min(index, penaltyRates.count - 1))] }
 
     var body: some View {
-        let risk = self.risk
+        let lines = model.lines(result)
+        let parties = Self.parties(lines)
+        let price = SupplySplit.totals(estimateTotal: result.totals.typical.total, lines: lines, tax: SmetaWorkspaceModel.tax(result)).contractorPay
+        let risk = analyze(parties: parties, price: price)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if model.id == nil { InfoNote(text: SmetaWorkspaceModel.unsavedNote) }
                 if risk.expected.stages.isEmpty {
                     InfoNote(text: "В смете нет работ с ценой — график не из чего построить.")
                 } else {
@@ -456,8 +613,8 @@ struct ContractRiskView: View {
                 }
                 outcomeCard(risk)
                 if !risk.issues.isEmpty { risksCard(risk) }
-                contractCard
-                deliveriesCard
+                contractCard(price: price)
+                deliveriesCard(parties)
                 if !risk.expected.stages.isEmpty { WorkScheduleStagesCard(schedule: Self.workSchedule(risk.expected)) }
                 stageDaysCard(risk)
                 Text("Справочно, не юридическая консультация. Сроки, неустойку и порядок уведомлений проверяйте по тексту вашего договора.")
@@ -545,7 +702,7 @@ struct ContractRiskView: View {
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
-    private var contractCard: some View {
+    private func contractCard(price: Double) -> some View {
         let t = terms
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
@@ -559,13 +716,14 @@ struct ContractRiskView: View {
             if let deadline = t.deadline {
                 DatePicker("Окончание".tr, selection: Binding(get: { deadline }, set: { v in setTerms { $0.deadline = v } }), displayedComponents: .date)
             }
-            Stepper(value: Binding(get: { t.penaltyPctPerDay }, set: { v in setTerms { $0.penaltyPctPerDay = v } }), in: 0...1, step: 0.01) {
-                Text(String(format: "Неустойка: %@ %% в день".tr, ContractSchedule.format(t.penaltyPctPerDay)))
+            Stepper(value: Binding(get: { Self.penaltyIndex(t.penaltyPctPerDay) }, set: { i in setTerms { $0.penaltyPctPerDay = Self.penaltyRate(at: i) } }),
+                    in: 0...(Self.penaltyRates.count - 1)) {
+                Text(String(format: "Неустойка: %@ %% в день".tr, Self.number(t.penaltyPctPerDay)))
             }
             Stepper(value: Binding(get: { t.penaltyCapPct }, set: { v in setTerms { $0.penaltyCapPct = v } }), in: 0...100, step: 1) {
-                Text(t.penaltyCapPct > 0 ? String(format: "Предел: %@ %% от цены".tr, ContractSchedule.format(t.penaltyCapPct)) : "Предел: нет".tr)
+                Text(t.penaltyCapPct > 0 ? String(format: "Предел: %@ %% от цены".tr, Self.number(t.penaltyCapPct)) : "Предел: нет".tr)
             }
-            Text(String(format: "База неустойки — итог сметы: %@".tr, CalculationEngine.money(t.penaltyBase ?? result.totals.typical.total)))
+            Text(String(format: "База неустойки — цена договора без давальческого: %@".tr, CalculationEngine.money(t.penaltyBase ?? price)))
                 .font(.caption).foregroundStyle(Theme.muted)
             Stepper(value: Binding(get: { t.crewSize }, set: { v in setTerms { $0.crewSize = v } }), in: 1...12) {
                 Text(String(format: "Бригада: %lld чел.".tr, t.crewSize))
@@ -576,7 +734,7 @@ struct ContractRiskView: View {
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
-    private var deliveriesCard: some View {
+    private func deliveriesCard(_ parties: [String: SupplyParty]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 GradientIconTile("shippingbox.and.arrow.backward.fill", palette: .teal, size: 38)
@@ -587,7 +745,8 @@ struct ContractRiskView: View {
                 }
             }
             ForEach($model.workspace.deliveries) { $delivery in
-                DeliveryEditor(delivery: $delivery, today: today) {
+                DeliveryEditor(delivery: $delivery, today: today, linkedParty: parties[delivery.id],
+                               setLinkedParty: { model.workspace.overrides[delivery.id] = $0 }) {
                     model.workspace.deliveries.removeAll { $0.id == delivery.id }
                 }
                 Divider()
@@ -642,6 +801,9 @@ struct ContractRiskView: View {
 struct DeliveryEditor: View {
     @Binding var delivery: Delivery
     let today: Date
+    /// Поставка из «Закупки» (id — ключ материала): кто покупает — оттуда, а смена здесь — ручной выбор там.
+    var linkedParty: SupplyParty? = nil
+    var setLinkedParty: (SupplyParty) -> Void = { _ in }
     let onDelete: () -> Void
 
     var body: some View {
@@ -652,8 +814,13 @@ struct DeliveryEditor: View {
                     .buttonStyle(.plain).foregroundStyle(Theme.muted)
             }
             HStack(spacing: 8) {
-                chip(delivery.party.short) {
-                    ForEach([SupplyParty.client, .contractor]) { p in Button(p.title.tr) { delivery.party = p } }
+                chip((linkedParty ?? delivery.party).short) {
+                    ForEach([SupplyParty.client, .contractor]) { p in
+                        Button(p.title.tr) {
+                            delivery.party = p
+                            if linkedParty != nil { setLinkedParty(p) }
+                        }
+                    }
                 }
                 chip(delivery.stage.title) {
                     ForEach(SmetaStage.allCases) { s in Button(s.title.tr) { delivery.stage = s } }
@@ -663,7 +830,8 @@ struct DeliveryEditor: View {
                         Button(s.title.tr) {
                             delivery.status = s
                             if s == .ordered && delivery.orderedOn == nil { delivery.orderedOn = today }
-                            if s == .delivered && delivery.eta == nil { delivery.eta = today }
+                            // Привезли — дата не позже сегодняшней: обещанная дата в будущем больше не держит этап.
+                            if s == .delivered, delivery.eta.map({ Calendar.current.startOfDay(for: $0) > today }) ?? true { delivery.eta = today }
                         }
                     }
                 }

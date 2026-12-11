@@ -31,6 +31,27 @@ let found = DocReading.terms(in: "Работы по ВОР, акт КС-2, сп�
 check(found.contains { $0.term == "ВОР" } && found.contains { $0.term == "КС-2" }, "термины найдены")
 check(!found.contains { $0.term == "СП" }, "«СП» не внутри «спасибо»")
 check(DocReading.search("").count == DocReading.glossary.count && !DocReading.search("цементно").isEmpty, "поиск по словарю")
+check(SmetaText("%@ — %@", "Отделка", "6").render { $0 == "Отделка" ? "Finishes" : $0 } == "Finishes — 6", "подстановки тоже переводятся")
+let smetaPDF = DocReading.classify(name: "Смета ремонт.pdf", text: "Штробление под кабель. Прокладка кабеля ВВГнг 3х2,5. Прокладка кабеля ВВГнг 3х1,5. Монтаж розеток. Сборка электрощита. Установка автоматов.")
+check(smetaPDF.type == .estimate, "смета со списком электрики — смета, не ЭОМ (\(smetaPDF.type), \(smetaPDF.confidence))")
+let informal = DocReading.classify(name: "Документ.pdf", text: "№ | Наименование работ | Ед. изм. | Кол-во | Цена | Сумма\nПрокладка кабеля ВВГнг 3х2,5\nМонтаж розеток\nСборка электрощита\nУстановка автоматов\nИтого")
+check(informal.type == .estimate, "графы «Ед. изм.», «Кол-во», «Цена», «Сумма», «Итого» — смета (\(informal.type))")
+let actKS2 = DocReading.classify(name: "Акт КС-2 №5.pdf", text: "АКТ О ПРИЕМКЕ ВЫПОЛНЕННЫХ РАБОТ. Наименование работ | Количество | Цена за единицу | Итого")
+check(actKS2.type == .act, "акт КС-2 с графами таблицы — акт, не смета (\(actKS2.type))")
+check(!DocReading.marks(in: "Установка оконного блока на монтажной пене").contains { $0.label == "Санкции" }, "монтажная пена — не пени")
+check(!DocReading.marks(in: "Здание II степени огнестойкости. Ступени из керамогранита.").contains { $0.label == "Санкции" }, "«степени», «ступени» — не пени")
+check(DocReading.marks(in: "пени в размере 0,1 % за каждый день просрочки").contains { $0.label == "Санкции" }, "пени — санкции")
+// B25 и A500C в тексте — латиницей; в словаре В25 и А500С — кириллицей.
+let codes = DocReading.terms(in: "Бетон B25 W6 F150, арматура A500C, см. развертки и узлы, материалы давальческие").map(\.term)
+check(["\u{412}25", "W6", "F150", "\u{410}500\u{421}", "развёртка", "узел", "давальческий"].allSatisfy { codes.contains($0) }, "латиница, «е» вместо «ё», падежи: \(codes)")
+check(!DocReading.terms(in: "№ п/п | Наименование | Ед. изм. | Кол-во").contains { $0.term == "Изм." }, "«Ед. изм.» — не «Изм.»")
+check(!DocReading.terms(in: "Подрядчик ____ М.П.").contains { $0.term == "м.п." }, "«М.П.» — место печати, не метр погонный")
+check(DocReading.terms(in: "Изм. Кол.уч Лист №док. Подп. Дата").contains { $0.term == "Изм." }, "«Изм.» в штампе")
+check(!DocReading.terms(in: "Аналоговая видеокамера, аналоговый выход").contains { $0.term == "аналог" } && DocReading.terms(in: "без аналогов").contains { $0.term == "аналог" },
+      "«аналоговый» — не аналог, «без аналогов» — аналог")
+// «AP» в тексте — латиница (точка доступа), «АР» словаря — кириллица.
+check(!DocReading.terms(in: "Точка доступа Wi-Fi AP").contains { $0.term == "\u{410}\u{420}" } && DocReading.terms(in: "Раздел \u{410}\u{420}").contains { $0.term == "\u{410}\u{420}" },
+      "латинское AP — не «АР»")
 
 // 2. Кто покупает: правило, пометка в документе, ручной выбор.
 check(SupplyCategory.of("Смеситель для ванны Grohe").category == .equipment, "смеситель — оборудование, не «смесь»")
@@ -57,6 +78,19 @@ check(near(totals.clientMaterials, 12_200) && near(totals.contractorPay, 100_000
 check(near(totals.full, totals.contractorPay + totals.clientMaterials), "полная стоимость")
 let list = SupplySplit.clientList(title: "Кухня", lines: lines, format: { String(Int($0)) }, money: { "\(Int($0)) ₽" })
 check(list.hasPrefix("Кухня: что купить заказчику") && list.contains("• Керамогранит 60×60 — 10 м²") && list.hasSuffix("Ориентир: 12200 ₽"), "список заказчику")
+check(SupplyCategory.of("Плинтус напольный с кабель-каналом").category == .finish && SupplyCategory.of("Розетка с заземлением и защитными шторками").category == .finish,
+      "кабель-канал в плинтусе и «защитными» — не черновые")
+check(SupplyCategory.of("Смеситель Grohe или эквивалент").category == .equipment && SupplyCategory.of("Смесит. д/ванны").category == .equipment, "«эквивалент» и «Смесит.» — оборудование")
+check(SupplyCategory.of("Керамогранит под бетон 60×60").category == .finish && SupplyCategory.of("Блок дверной ДГ 21-9").category == .finish, "«под бетон» и «Блок дверной» — чистовые")
+check(SupplyCategory.of("Стиральная машина-автомат").category == .equipment && SupplyCategory.of("Плитка с узором").category == .finish, "машина-автомат и «узор» — не черновые")
+check(SupplyCategory.of("Автомат 16А для стиральной машины").category == .rough && SupplyCategory.of("Дифавтомат 16А посудомоечная машина").category == .rough,
+      "автомат для стиральной машины — черновые, не техника")
+check(SupplyCategory.of("Клей для плитки").category == .rough && SupplyCategory.of("Грунт под плитку").category == .rough, "клей и грунт под плитку — черновые")
+let roughKinds = ["Кабель ВВГнг 3×2,5", "Кабель-канал 16×16", "Электрощит ЩРН-24", "Автомат 16А", "УЗО 25А 30мА", "Лента демпферная", "Газобетонный блок D500"].map { SupplyCategory.of($0) }
+check(roughKinds.allSatisfy { $0.category == .rough && $0.recognized }, "кабель, щит, автомат, УЗО, лента, блок — черновые")
+check(lines[1].why.render() == "правило: черновые — подрядчик", "причина по-русски: \(lines[1].why.render())")
+let english = ["правило: %@ — %@": "rule: %@ — %@", "чистовые": "finishing materials", "заказчик": "client"]
+check(lines[0].why.render { english[$0] ?? $0 } == "rule: finishing materials — client", "причина переводится вместе с подстановками")
 
 // 3. Проверка сметы.
 let works = [
@@ -74,6 +108,25 @@ check(texts.contains("Нет затирки швов") && texts.contains("Нет
 check(texts.contains { $0.contains("не указан объём") } && texts.contains { $0.contains("обычно — м") }, "пустой объём и единица кабеля")
 check(texts.contains { $0.hasPrefix("Давальческое без количества") } == false, "у давальческого количество есть")
 check(EstimateChecks.run(works: [], materials: []).isEmpty, "пустая смета — без замечаний")
+func checkTexts(_ list: [EstimateCheckWork]) -> [String] { EstimateChecks.run(works: list, materials: []).map { $0.text.render() } }
+let demolition = checkTexts([EstimateCheckWork(section: "Санузел", name: "Демонтаж плитки", unit: "м²", quantity: 20, hasPrice: true),
+                             EstimateCheckWork(section: "Санузел", name: "Демонтаж ванны", unit: "шт", quantity: 1, hasPrice: true),
+                             EstimateCheckWork(section: "Санузел", name: "Вывоз строительных отходов", unit: "т", quantity: 1, hasPrice: true)])
+check(!demolition.contains("Нет гидроизоляции в мокрой зоне") && !demolition.contains("Нет затирки швов") && !demolition.contains("Нет вывоза мусора"),
+      "только демонтаж: без гидроизоляции и затирки, вывоз отходов — это вывоз мусора: \(demolition)")
+check(checkTexts([EstimateCheckWork(section: "Плиточные работы", name: "Укладка плитки в санузле", unit: "м²", quantity: 12, hasPrice: true)])
+      .contains("Нет гидроизоляции в мокрой зоне"), "«в санузле» — мокрая зона")
+check(!checkTexts([EstimateCheckWork(section: "Кухня", name: "Укладка плитки на фартук", unit: "м²", quantity: 3, hasPrice: true)])
+      .contains("Нет гидроизоляции в мокрой зоне"), "фартук на кухне — не мокрая зона")
+check(!checkTexts([EstimateCheckWork(section: "Пол", name: "Устройство песчаной подушки", unit: "м³", quantity: 3, hasPrice: true),
+                   EstimateCheckWork(section: "Крыльцо", name: "Укладка плитки", unit: "м²", quantity: 4, hasPrice: true)])
+      .contains("Нет гидроизоляции в мокрой зоне"), "«подушка» — не душ")
+let linear = checkTexts([EstimateCheckWork(section: "Комната", name: "Покраска труб", unit: "м", quantity: 10, hasPrice: true),
+                         EstimateCheckWork(section: "Комната", name: "Окраска радиаторов", unit: "шт", quantity: 3, hasPrice: true),
+                         EstimateCheckWork(section: "Комната", name: "Штукатурка откосов", unit: "м", quantity: 6, hasPrice: true)])
+check(!linear.contains { $0.contains("площадные работы") }, "трубы, радиаторы, откосы — в м и шт: \(linear)")
+check(!checkTexts([EstimateCheckWork(section: "Комната", name: "Облицовка стен ГКЛ", unit: "м²", quantity: 20, hasPrice: true)]).contains("Нет затирки швов"),
+      "облицовка ГКЛ — не плитка, затирки нет")
 
 // 4. Этапы и сушка.
 check(SmetaStage.of(name: "Монтаж водопровода ППР") == .plumbing, "водопровод — сантехника, не электрика")
@@ -82,65 +135,115 @@ check(SmetaStage.of(name: "Гидроизоляция пола в санузле
 check(SmetaStage.of(name: "Защитное покрытие пола") != .electrical, "«защитное» — не щит")
 check(SmetaStage.of(name: "Вывоз мусора") == .logistics && SmetaStage.of(name: "Демонтаж перегородок") == .demolition, "мусор и демонтаж")
 check(SmetaStage.dryingDays(name: "Стяжка ЦПС 50 мм") == 28 && SmetaStage.dryingDays(name: "Штукатурка гипсовая") == 6, "сушка")
+check(SmetaStage.of(name: "Отбивка штукатурки") == .demolition && SmetaStage.dryingDays(name: "Отбивка штукатурки") == 0, "отбивка — демонтаж, без сушки")
+check(SmetaStage.dryingDays(name: "Демонтаж стяжки пола") == 0 && SmetaStage.dryingDays(name: "Сбивка штукатурки") == 0, "демонтаж не сохнет")
+check(SmetaStage.of(name: "Монтаж розеток в ванной") == .electrical && SmetaStage.of(name: "Установка двери в ванную") == .windowsDoors, "ванная — помещение, не сантехника")
+check(SmetaStage.of(name: "Монтаж натяжного потолка в ванной") == .finish && SmetaStage.of(name: "Облицовка стен ванной панелями") == .finish, "потолок и облицовка — отделка")
+check(SmetaStage.of(name: "Установка ванны") == .plumbing && SmetaStage.of(name: "Установка душевой кабины") == .plumbing, "ванна и душ — сантехника")
+check(SmetaStage.of(name: "Монтаж окон ПВХ", section: "Общестроительные работы") == .windowsDoors && SmetaStage.of(name: "Монтаж оконных блоков") == .windowsDoors, "окна")
+check(SmetaStage.of(name: "Разводка труб водоснабжения") == .plumbing && SmetaStage.of(name: "Прокладка кабеля в гофротрубе") == .electrical, "водоснабжение — сантехника, гофротруба — нет")
+check(SmetaStage.of(name: "Прокладка труб канализации под потолком") == .plumbing && SmetaStage.of(name: "Монтаж трубопровода отопления по потолку") == .plumbing &&
+      SmetaStage.of(name: "Прокладка канализации над подвесным потолком") == .plumbing, "трубы под потолком — сантехника")
+check(SmetaStage.of(name: "Монтаж шкафа до потолка") == .furniture && SmetaStage.of(name: "Шкаф-купе под потолок") == .furniture &&
+      SmetaStage.of(name: "Монтаж потолочного плинтуса") == .finish, "шкаф до потолка — мебель, плинтус — отделка")
+check(SmetaStage.of(name: "Установка зеркала в душевой") != .plumbing && SmetaStage.of(name: "Монтаж душевого трапа") == .plumbing &&
+      SmetaStage.of(name: "Монтаж трапа в душевой") == .plumbing, "душевая — помещение, трап — сантехника")
 for stage in SmetaStage.allCases { check(SmetaStage.groups.flatMap { $0 }.contains(stage), "этап в порядке: \(stage)") }
 
-// 5. ГПР: пн 4 янв 2027, бригада 2, день мастера 5 500.
+// 5. ГПР: пн 11 янв 2027 (1–8 янв — праздники), бригада 2, день мастера 5 500.
 let r = 5_500.0
 let gpr = [
-    ScheduleWork(name: "Демонтаж перегородок", sum: 4 * r),       // 4 чел.-дн. / 2 = 2 дн.: 4–5 янв
-    ScheduleWork(name: "Прокладка кабеля", sum: 3 * r),           // электрик один: 6–8 янв
-    ScheduleWork(name: "Монтаж водопровода", sum: 2 * r),         // сантехник один: 6–7 янв
-    ScheduleWork(name: "Штукатурка стен гипсовая", sum: 4 * r),   // 11–12 янв + сушка 6
-    ScheduleWork(name: "Укладка плитки", sum: 6 * r),             // 19–21 янв
+    ScheduleWork(name: "Демонтаж перегородок", sum: 4 * r),       // 4 чел.-дн. / 2 = 2 дн.: 11–12 янв
+    ScheduleWork(name: "Прокладка кабеля", sum: 3 * r),           // электрик один: 13–15 янв
+    ScheduleWork(name: "Монтаж водопровода", sum: 2 * r),         // сантехник один: 13–14 янв
+    ScheduleWork(name: "Штукатурка стен гипсовая", sum: 4 * r),   // 18–19 янв + сушка 6
+    ScheduleWork(name: "Укладка плитки", sum: 6 * r),             // 26–28 янв
 ]
-var terms = ContractTerms(start: day(2027, 1, 4), deadline: day(2027, 1, 22))
-let today = day(2027, 1, 1)
+var terms = ContractTerms(start: day(2027, 1, 11), deadline: day(2027, 1, 29))
+let today = day(2027, 1, 8)
 let load = ContractSchedule.load(gpr, dayRate: r)
 let ideal = ContractSchedule.make(load: load, terms: terms, today: today, calendar: cal)
-check(iso(ideal.stage(.demolition)!.end) == "2027-01-05", "демонтаж до 5 янв")
-check(iso(ideal.stage(.electrical)!.start) == "2027-01-06" && iso(ideal.stage(.electrical)!.end) == "2027-01-08", "электрика 6–8 янв")
-check(iso(ideal.stage(.rough)!.start) == "2027-01-11", "черновые с понедельника")
-check(iso(ideal.stage(.finish)!.start) == "2027-01-19" && iso(ideal.end) == "2027-01-21", "отделка после сушки, конец 21 янв")
+check(iso(ideal.stage(.demolition)!.end) == "2027-01-12", "демонтаж до 12 янв")
+check(iso(ideal.stage(.electrical)!.start) == "2027-01-13" && iso(ideal.stage(.electrical)!.end) == "2027-01-15", "электрика 13–15 янв")
+check(iso(ideal.stage(.rough)!.start) == "2027-01-18", "черновые с понедельника")
+check(iso(ideal.stage(.finish)!.start) == "2027-01-26" && iso(ideal.end) == "2027-01-28", "отделка после сушки, конец 28 янв")
 check(near(ideal.crewDays, 19), "человеко-дни")
 let fixed = ContractSchedule.make(load: load, terms: terms, dayOverrides: [.finish: 5], today: today, calendar: cal)
-check(iso(fixed.end) == "2027-01-25", "свой срок этапа")
+check(iso(fixed.end) == "2027-02-01", "свой срок этапа")
+// Праздники: со старта 4 янв работы идут с 11-го; 23 февраля — нерабочий.
+let newYearSchedule = ContractSchedule.make(load: load, terms: ContractTerms(start: day(2027, 1, 4)), today: today, calendar: cal)
+check(iso(newYearSchedule.start) == "2027-01-11" && iso(newYearSchedule.end) == "2027-01-28", "1–8 января — нерабочие")
+let febSchedule = ContractSchedule.make(load: load, terms: ContractTerms(start: day(2027, 2, 22)), today: today, calendar: cal)
+check(iso(febSchedule.stage(.demolition)!.end) == "2027-02-24", "23 февраля — нерабочий")
+// После демонтажа стяжки сушки нет; доставка, вывоз и аренда техники — не дни бригады, уборка — работа.
+let screedLoad = ContractSchedule.load([ScheduleWork(name: "Демонтаж стяжки пола", sum: 4 * r)] + Array(gpr.dropFirst()), dayRate: r)
+check(screedLoad[.demolition]?.wait == 0 && iso(ContractSchedule.make(load: screedLoad, terms: terms, today: today, calendar: cal).end) == "2027-01-28", "демонтаж стяжки — без сушки")
+let logLoad = ContractSchedule.load([ScheduleWork(name: "Вывоз мусора, контейнер", sum: 16_000),
+                                     ScheduleWork(name: "Аренда: Бетономешалка", section: "Техника и доставка", sum: 10_000),
+                                     ScheduleWork(name: "Уборка после ремонта", sum: 2 * r)], dayRate: r)
+check(near(logLoad[.logistics]?.days ?? 0, 2) && ContractSchedule.make(load: logLoad, terms: terms, today: today, calendar: cal).stage(.logistics)?.days == 1,
+      "логистика — без дней бригады, уборка — 1 дн.")
 
-// Плитку везёт заказчик 25 янв — отделка с 26-го, просрочка 6 дн. из-за заказчика.
-let tile = Delivery(id: "tile", name: "Плитка", party: .client, stage: .finish, leadDays: 10, eta: day(2027, 1, 25))
+// Плитку везёт заказчик 1 фев — отделка со 2-го, просрочка 6 дн. из-за заказчика.
+let tile = Delivery(id: "tile", name: "Плитка", party: .client, stage: .finish, leadDays: 10, eta: day(2027, 2, 1))
 let money = { (v: Double) in String(Int(v.rounded())) }
 let date = { (d: Date) in iso(d) }
 var risk = ContractSchedule.analyze(works: gpr, terms: terms, deliveries: [tile], estimateTotal: 1_000_000, today: today,
                                     date: date, money: money, calendar: cal)
-check(iso(risk.expected.stage(.finish)!.start) == "2027-01-26" && risk.expected.stage(.finish)!.waitingFor == ["tile"], "этап ждёт поставку")
+check(iso(risk.expected.stage(.finish)!.start) == "2027-02-02" && risk.expected.stage(.finish)!.waitingFor == ["tile"], "этап ждёт поставку")
 check(risk.overdueDays == 6 && risk.clientDays == 6 && risk.contractorDays == 0, "просрочка 6 дн., все из-за заказчика")
 check(near(risk.penaltyWorst, 6_000) && risk.penaltyContractor == 0, "неустойка 0,1 % × 6 дн.")
 let rtexts = risk.issues.map { $0.text.render() }
-check(rtexts.contains { $0.hasPrefix("«Плитка» придёт 2027-01-25") && $0.contains("опоздание 7 дн.") }, "конфликт поставки: \(rtexts)")
+check(rtexts.contains { $0.hasPrefix("«Плитка» придёт 2027-02-01") && $0.contains("опоздание 7 дн.") }, "конфликт поставки: \(rtexts)")
 check(risk.issues.first?.severity == .critical, "критичное — первым")
 check(risk.issues.contains { $0.text.format.hasPrefix("Риск неустойки") && ($0.hint?.render().contains("риск сдвига на заказчика") ?? false) }, "формулировка: риск сдвига на заказчика")
+check(rtexts.contains("Риск неустойки: до 6000 — 6 дн. × 0,1% в день, предел 10%"), "неустойка и предел — одной фразой: \(rtexts)")
 check(!rtexts.contains { $0.lowercased().contains("виноват") }, "без «виноват»")
+// Числа в текстах — форматом экрана.
+risk = ContractSchedule.analyze(works: gpr, terms: terms, deliveries: [tile], estimateTotal: 1_000_000, today: today,
+                                date: date, money: money, number: { String(format: "%.2f", $0) }, calendar: cal)
+check(risk.issues.contains { $0.text.render() == "Риск неустойки: до 6000 — 6.00 дн. × 0.10% в день, предел 10.00%" }, "свой формат чисел")
 // Та же поставка у подрядчика — дни подрядчика.
 var ownTile = tile; ownTile.party = .contractor
 risk = ContractSchedule.analyze(works: gpr, terms: terms, deliveries: [ownTile], estimateTotal: 1_000_000, today: today, date: date, money: money, calendar: cal)
 check(risk.contractorDays == 6 && near(risk.penaltyContractor, 6_000), "поставка подрядчика — дни подрядчика")
+// Привезли раньше обещанной даты — этап её не ждёт.
+var arrivedTile = tile; arrivedTile.status = .delivered
+check(iso(arrivedTile.expected(today: today, calendar: cal)) == "2027-01-08", "привезли — уже на объекте")
+risk = ContractSchedule.analyze(works: gpr, terms: terms, deliveries: [arrivedTile], estimateTotal: 1_000_000, today: today, date: date, money: money, calendar: cal)
+check(risk.overdueDays == 0 && !risk.issues.contains { $0.deliveryID == "tile" }, "привезённое не сдвигает срок")
+// Обещали к 25 янв., сегодня 27-е, а не привезли: ждём не раньше сегодня и предупреждаем.
+var lateTile = tile; lateTile.status = .ordered; lateTile.eta = day(2027, 1, 25)
+risk = ContractSchedule.analyze(works: gpr, terms: terms, deliveries: [lateTile], estimateTotal: 1_000_000, today: day(2027, 1, 27), date: date, money: money, calendar: cal)
+check(iso(risk.expected.stage(.finish)!.start) == "2027-01-28" && risk.overdueDays == 3, "не привезли к обещанной дате — график сдвигается")
+check(risk.issues.contains { $0.deliveryID == "tile" && $0.severity == .warning && $0.text.render() == "«Плитка»: обещали к 2027-01-25, но ещё не привезли" }, "обещанная дата прошла")
+check(Delivery(id: "d", name: "Двери", party: .client, stage: .windowsDoors, leadDays: 14, orderedOn: day(2027, 1, 4), status: .ordered).promised(calendar: cal).map(iso) == "2027-01-18",
+      "обещано: заказ + срок поставки")
 // Предел неустойки.
 terms.penaltyPctPerDay = 5; terms.penaltyCapPct = 10
 check(near(ContractSchedule.penalty(days: 6, base: 1_000_000, terms: terms), 100_000), "предел 10 %")
 terms.penaltyCapPct = 0
 check(near(ContractSchedule.penalty(days: 6, base: 1_000_000, terms: terms), 300_000), "без предела")
+risk = ContractSchedule.analyze(works: gpr, terms: terms, deliveries: [tile], estimateTotal: 1_000_000, today: today, date: date, money: money, calendar: cal)
+check(risk.issues.contains { $0.text.render() == "Риск неустойки: до 300000 — 6 дн. × 5% в день, без предела" }, "без предела — своя фраза")
 // Срок не задан и даже идеальный график не успевает.
-terms = ContractTerms(start: day(2027, 1, 4))
+terms = ContractTerms(start: day(2027, 1, 11))
 risk = ContractSchedule.analyze(works: gpr, terms: terms, deliveries: [], estimateTotal: 1, today: today, date: date, money: money, calendar: cal)
 check(risk.overdueDays == nil && risk.issues.contains { $0.severity == .info }, "без срока — подсказка")
-terms.deadline = day(2027, 1, 15)
+terms.deadline = day(2027, 1, 22)
 risk = ContractSchedule.analyze(works: gpr, terms: terms, deliveries: [], estimateTotal: 1, today: today, date: date, money: money, calendar: cal)
 check(risk.issues.contains { $0.text.format.hasPrefix("Даже без задержек") }, "срок договора нереален")
 // Пора заказывать: поставка без даты, срок 14 дн.
 let door = Delivery(id: "door", name: "Двери", party: .client, stage: .finish, leadDays: 14)
-let doorEarly = ContractSchedule.analyze(works: gpr, terms: ContractTerms(start: day(2027, 1, 4), deadline: day(2027, 3, 1)), deliveries: [door],
-                                         estimateTotal: 1, today: day(2026, 12, 30), date: date, money: money, calendar: cal)
+let doorEarly = ContractSchedule.analyze(works: gpr, terms: ContractTerms(start: day(2027, 1, 11), deadline: day(2027, 3, 1)), deliveries: [door],
+                                         estimateTotal: 1, today: day(2027, 1, 6), date: date, money: money, calendar: cal)
 check(doorEarly.issues.contains { $0.deliveryID == "door" && $0.text.format.hasPrefix("Заказать") }, "напоминание заказать")
 check(Delivery.suggest(from: lines).first?.id == "mixer", "поставки из закупки: дорогое первым")
+check(Delivery.suggest(from: lines).first?.stage == .finish, "смеситель ставят на отделке, не на разводке")
+check(Delivery.stage(forSupply: "Инсталляция для унитаза") == .plumbing && Delivery.stage(forSupply: "Ванна акриловая") == .plumbing &&
+      Delivery.stage(forSupply: "Розетка двойная") == .finish && Delivery.stage(forSupply: "Кабель ВВГнг 3×2,5") == .electrical, "приборы — к отделке, разводка — к своему этапу")
+check(Delivery.stage(forSupply: "Набор для ванной комнаты: смеситель и лейка") == .finish && Delivery.stage(forSupply: "Ванна со смесителем") == .plumbing,
+      "ванная — комната, смеситель к отделке")
 check(ContractSchedule.format(0.1) == "0,1" && ContractSchedule.format(10) == "10", "проценты")
 
 // 6. Хранение: свой файл, терпимое чтение, удаление осиротевших.

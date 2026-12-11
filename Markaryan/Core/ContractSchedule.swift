@@ -30,26 +30,34 @@ enum SmetaStage: String, Codable, CaseIterable, Identifiable {
         if let s = match(n) { return s }
         return match(SmetaMatch.normalize(section)) ?? .finish
     }
+    /// Демонтаж, разборка, отбивка: такие работы не сохнут.
+    private static let removal = "демонтаж|разборк|снятие|сбивк|отбивк|срубк|вскрыт"
     private static func match(_ n: String) -> SmetaStage? {
         // Порядок важен: мусор и доставка — раньше всего; явная отделка (плитка, обои, покраска) — раньше сантехники
-        // («плитка в ванной» — отделка); черновые — раньше инженерии («гидроизоляция в санузле»); «водопровод» — сантехника, не электрика.
+        // («плитка в ванной» — отделка); черновые — раньше инженерии («гидроизоляция в санузле»); электрика, окна и двери,
+        // потолок и облицовка — раньше сантехники («розетки в ванной», «дверь в ванную»): «ванна» и «душ» там — только приборы,
+        // «в душевой» — помещение (кроме трапа, поддона и кабины). Потолок — только как предмет работы: «по потолку», «под потолком»,
+        // «в потолке», «до потолка», «под потолок» — место («трубы канализации под потолком» — сантехника, «шкаф до потолка» — мебель).
+        // «Провод» — с начала слова: «водопровод», «трубопровод» — сантехника, не электрика.
         let rules: [(SmetaStage, String)] = [
-            (.demolition, "демонтаж|разборк|снятие|сбивк|вскрыт"),
-            (.logistics, "мусор|вывоз|погрузк|подъ[её]м материал|доставк|уборк|контейнер"),
+            (.demolition, removal),
+            (.logistics, "мусор|вывоз|погрузк|подъ[её]м материал|доставк|уборк|клининг|контейнер"),
             (.finish, "плитк|керамогранит|мозаик|ламинат|паркет|линолеум|кварцвинил|обо[иея]|окраск|покраск|шпакл|шпатл|затирк"),
             (.rough, "штукатур|стяжк|наливн|гидроизол|перегородк|^кладк|кирпичн\\S* кладк|блочн\\S* кладк|выравниван|маяк|утеплен|звукоизол|гкл|гипсокартон|каркас"),
-            (.plumbing, "сантех|водопровод|канализац|трубопровод|полипропилен|металлопласт|смесител|унитаз|ванн|раковин|инсталляц|бойлер|водонагрев|счетчик[а-я]* вод|коллектор|радиатор|отоплен|полотенцесуш|душ"),
-            (.electrical, "электр|кабел|провод|розетк|выключател|светильник|(^|[^а-я])щит|автомат|(^|[^а-я])узо([^а-я]|$)|штроб|подрозетник|освещен"),
-            (.windowsDoors, "окн|подоконник|откос|двер|наличник|доборн"),
+            (.electrical, "электр|кабел|(^|[^а-я])провод|розет|выключател|светильник|(^|[^а-я])щит|автомат|(^|[^а-я])узо([^а-я]|$)|штроб|подрозетник|освещен"),
+            (.windowsDoors, "окн|окон([^а-я]|$)|оконн|подоконник|откос|двер|наличник|доборн"),
+            (.finish, "(?<!до )(?<!под )потол(?!к(у|ом|е|ам|ами|ах)([^а-я]|$))|облицов|плинтус"),
+            (.plumbing, "сантех|водопровод|водоснабж|хвс|гвс|канализац|трубопровод|полипропилен|металлопласт|смесител|унитаз|ванн[аыеу]?([^а-я]|$)|раковин|инсталляц|бойлер|водонагрев|счетчик[а-я]* вод|коллектор|радиатор|отоплен|полотенцесуш|(^|[^а-я])душ(?!ев)|(^|[^а-я])(?<!в )душев|душев[а-я]* (кабин|поддон|трап)|(трап|поддон)[а-я]* в душев"),
             (.furniture, "мебел|кухн|шкаф|техник|гардероб"),
-            (.finish, "плинтус|потол|облицов|грунт|декоратив|молдинг")
+            (.finish, "грунт|декоратив|молдинг")
         ]
         return rules.first { SmetaMatch.has(n, $0.1) }?.0
     }
 
-    /// Ожидание высыхания после работы, календарных дней (как WorkSchedule.dryingDays).
+    /// Ожидание высыхания после работы, календарных дней (как WorkSchedule.dryingDays). Демонтаж не сохнет: «Демонтаж стяжки» — 0.
     static func dryingDays(name: String) -> Int {
         let n = SmetaMatch.normalize(name)
+        if SmetaMatch.has(n, removal) { return 0 }
         if SmetaMatch.has(n, "наливн|самовыравн") { return 5 }
         if SmetaMatch.has(n, "стяжк") { return SmetaMatch.has(n, "полусух") ? 10 : (SmetaMatch.has(n, "цпс|цементн|мокр|песчан") ? 28 : 10) }
         if SmetaMatch.has(n, "штукатур") { return SmetaMatch.has(n, "цемент") ? 10 : 6 }
@@ -101,11 +109,22 @@ struct Delivery: Codable, Identifiable, Equatable {
     var eta: Date?
     var status: Status = .planned
 
-    func expected(today: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
+    /// Обещанная дата: указанная или «заказали + срок поставки»; nil — не заказано и даты нет.
+    func promised(calendar: Calendar = Calendar(identifier: .gregorian)) -> Date? {
         if let eta { return calendar.startOfDay(for: eta) }
-        if status == .delivered { return calendar.startOfDay(for: today) }
-        let from = calendar.startOfDay(for: orderedOn ?? today)
+        guard status != .planned, let orderedOn else { return nil }
+        let from = calendar.startOfDay(for: orderedOn)
         return calendar.date(byAdding: .day, value: max(0, leadDays), to: from) ?? from
+    }
+
+    /// Когда поставка будет на объекте: привезли — не позже сегодня, не привезли — не раньше сегодня.
+    func expected(today: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
+        let now = calendar.startOfDay(for: today)
+        // Привезли — уже на объекте: этап не ждёт обещанной даты.
+        if status == .delivered { return min(eta.map { calendar.startOfDay(for: $0) } ?? now, now) }
+        // Не привезли — раньше сегодня не приедет, даже если обещанная дата прошла.
+        let date = promised(calendar: calendar) ?? calendar.date(byAdding: .day, value: max(0, leadDays), to: now) ?? now
+        return max(date, now)
     }
 
     /// Поставки по закупке: оборудование и чистовые материалы, самые дорогие первыми.
@@ -115,8 +134,23 @@ struct Delivery: Codable, Identifiable, Equatable {
             .prefix(limit)
             .map { line in
                 Delivery(id: line.input.key, name: line.input.name, party: line.party == .client ? .client : .contractor,
-                         stage: SmetaStage.of(name: line.input.name), leadDays: line.category == .equipment ? 14 : 10)
+                         stage: Delivery.stage(forSupply: line.input.name), leadDays: line.category == .equipment ? 14 : 10)
             }
+    }
+
+    /// Этап, который ждёт поставку: смесители, унитазы, раковины, розетки, светильники ставят на отделке, а не на разводке.
+    /// Инсталляция, бойлер, водонагреватель, коллектор, радиатор и сама ванна («Ванна со смесителем») — к разводке;
+    /// «Смеситель для ванны» — смеситель; «ванная» — комната, не ванна («Набор для ванной комнаты: смеситель…» — к отделке).
+    static func stage(forSupply name: String) -> SmetaStage {
+        let stage = SmetaStage.of(name: name)
+        guard stage == .plumbing || stage == .electrical else { return stage }
+        let n = SmetaMatch.normalize(name)
+        guard let fixture = n.range(of: "смесител|унитаз|раковин|мойк|полотенцесуш|душев(ая|ой) (кабин|стойк|систем)|розетк|выключател|рамк|светильник|люстр|(^|[^а-я])бра([^а-я]|$)",
+                                    options: [.regularExpression, .caseInsensitive]),
+              !SmetaMatch.has(n, "инсталляц|бойлер|водонагрев|коллектор|радиатор") else { return stage }
+        if let bath = n.range(of: "ванн[аыеу]?([^а-я]|$)", options: [.regularExpression, .caseInsensitive]),
+           bath.lowerBound < fixture.lowerBound { return stage }
+        return .finish
     }
 }
 
@@ -171,12 +205,15 @@ struct ContractRisk: Equatable {
 
 enum ContractSchedule {
     /// Работы → бригадо-дни по этапам: стоимость работ ÷ день мастера; ожидание — по самой долгой сушке этапа.
+    /// Доставка, вывоз, подъём и аренда техники — не дни бригады (как log.* в WorkSchedule); уборка — работа.
     static func load(_ works: [ScheduleWork], dayRate: Double) -> [SmetaStage: (days: Double, wait: Int)] {
         var out: [SmetaStage: (days: Double, wait: Int)] = [:]
         for w in works {
             let stage = SmetaStage.of(name: w.name, section: w.section)
             var item = out[stage] ?? (days: 0, wait: 0)
-            item.days += max(0, w.sum) / max(1, dayRate)
+            if stage != .logistics || SmetaMatch.has(SmetaMatch.normalize(w.name), "уборк|клининг") {
+                item.days += max(0, w.sum) / max(1, dayRate)
+            }
             item.wait = max(item.wait, SmetaStage.dryingDays(name: w.name))
             out[stage] = item
         }
@@ -189,8 +226,13 @@ enum ContractSchedule {
                      calendar: Calendar = Calendar(identifier: .gregorian)) -> SmetaSchedule {
         let crew = max(1, terms.crewSize)
         func isWorkday(_ date: Date) -> Bool {
-            let weekday = calendar.component(.weekday, from: date)
-            return weekday != 1 && (terms.workSaturdays || weekday != 7)
+            let c = calendar.dateComponents([.weekday, .month, .day], from: date)   // 1 — воскресенье, 7 — суббота
+            if c.weekday == 1 || (c.weekday == 7 && !terms.workSaturdays) { return false }
+            // Нерабочие праздники РФ (ст. 112 ТК РФ), как в ProposalSchedule.isHoliday: 1–8 января, 23 февраля, 8 марта, 1 и 9 мая, 12 июня, 4 ноября.
+            switch (c.month ?? 0, c.day ?? 0) {
+            case (1, 1...8), (2, 23), (3, 8), (5, 1), (5, 9), (6, 12), (11, 4): return false
+            default: return true
+            }
         }
         func firstWorkday(from date: Date) -> Date {
             var d = calendar.startOfDay(for: date)
@@ -245,9 +287,10 @@ enum ContractSchedule {
         return terms.penaltyCapPct > 0 ? min(raw, base * terms.penaltyCapPct / 100) : raw
     }
 
+    /// `number` — проценты и дни в текстах: экран передаёт формат своего языка.
     static func analyze(works: [ScheduleWork], terms: ContractTerms, deliveries: [Delivery], estimateTotal: Double,
                         dayOverrides: [SmetaStage: Int] = [:], today: Date,
-                        date: (Date) -> String, money: (Double) -> String,
+                        date: (Date) -> String, money: (Double) -> String, number: (Double) -> String = ContractSchedule.format,
                         calendar: Calendar = Calendar(identifier: .gregorian)) -> ContractRisk {
         let stageLoad = Self.load(works, dayRate: terms.dayRate)
         let ideal = make(load: stageLoad, terms: terms, dayOverrides: dayOverrides, today: today, calendar: calendar)
@@ -272,7 +315,7 @@ enum ContractSchedule {
             if late > 0 {
                 let shifts = expected.stage(d.stage)?.waitingFor.contains(d.id) ?? false
                 issues.append(ScheduleIssue(severity: shifts ? .critical : .warning,
-                                            text: SmetaText("«%@» придёт %@, а этап «%@» по плану с %@ — опоздание %@ дн.", d.name, date(arrives), d.stage.title, date(need), String(late)),
+                                            text: SmetaText("«%@» придёт %@, а этап «%@» по плану с %@ — опоздание %@ дн.", d.name, date(arrives), d.stage.title, date(need), number(Double(late))),
                                             hint: partyHint, deliveryID: d.id))
             } else if d.status == .planned && d.eta == nil {
                 let orderBy = calendar.date(byAdding: .day, value: -(d.leadDays + 1), to: need) ?? need
@@ -281,6 +324,12 @@ enum ContractSchedule {
                     issues.append(ScheduleIssue(severity: .warning, text: SmetaText("Заказать «%@» до %@ — иначе не успеет к этапу «%@»", d.name, date(orderBy), d.stage.title),
                                                 hint: d.party == .client ? SmetaText("Напомните заказчику письменно и сохраните сообщение.") : nil, deliveryID: d.id))
                 }
+            }
+            // Обещанная дата прошла, а поставки нет: график ждёт её не раньше сегодняшнего дня.
+            if let promised = d.promised(calendar: calendar), promised < todayStart {
+                issues.append(ScheduleIssue(severity: .warning, text: SmetaText("«%@»: обещали к %@, но ещё не привезли", d.name, date(promised)),
+                                            hint: SmetaText("Уточните новую дату и укажите её в поставке. Пока график считает, что привезут не раньше сегодняшнего дня."),
+                                            deliveryID: d.id))
             }
         }
 
@@ -294,22 +343,25 @@ enum ContractSchedule {
             let idealLate = days(deadline, ideal.end)
             if idealLate > 0 {
                 issues.append(ScheduleIssue(severity: .critical,
-                                            text: SmetaText("Даже без задержек поставок работы заканчиваются %@ — позже срока договора (%@) на %@ дн.", date(ideal.end), date(deadline), String(idealLate)),
+                                            text: SmetaText("Даже без задержек поставок работы заканчиваются %@ — позже срока договора (%@) на %@ дн.", date(ideal.end), date(deadline), number(Double(idealLate))),
                                             hint: SmetaText("Добавьте людей в бригаду, включите субботы или согласуйте другой срок до подписания.")))
             } else if all == 0 {
                 let slack = days(expected.end, deadline)
                 if slack < 7 {
-                    issues.append(ScheduleIssue(severity: .warning, text: SmetaText("Запас до срока договора — %@ дн.", String(slack)),
+                    issues.append(ScheduleIssue(severity: .warning, text: SmetaText("Запас до срока договора — %@ дн.", number(Double(slack))),
                                                 hint: SmetaText("Любая задержка поставки или приёмки сдвинет окончание за срок.")))
                 }
             }
             if all > 0 {
                 let worst = penalty(days: all, base: base, terms: terms)
-                let cap = terms.penaltyCapPct > 0 ? SmetaText("предел %@%", format(terms.penaltyCapPct)).render() : "без предела"
-                issues.append(ScheduleIssue(severity: .critical,
-                                            text: SmetaText("Риск неустойки: до %@ — %@ дн. × %@% в день, %@", money(worst), String(all), format(terms.penaltyPctPerDay), cap),
+                // Предел — в той же фразе: экран переводит её целиком.
+                let rate = number(terms.penaltyPctPerDay)
+                let text = terms.penaltyCapPct > 0
+                    ? SmetaText("Риск неустойки: до %@ — %@ дн. × %@% в день, предел %@%", money(worst), number(Double(all)), rate, number(terms.penaltyCapPct))
+                    : SmetaText("Риск неустойки: до %@ — %@ дн. × %@% в день, без предела", money(worst), number(Double(all)), rate)
+                issues.append(ScheduleIssue(severity: .critical, text: text,
                                             hint: clientDays > 0
-                                                ? SmetaText("Из них %@ дн. — из-за поставок заказчика: по договору риск сдвига на заказчика при письменном уведомлении. Справочно, не юридическая консультация.", String(clientDays))
+                                                ? SmetaText("Из них %@ дн. — из-за поставок заказчика: по договору риск сдвига на заказчика при письменном уведомлении. Справочно, не юридическая консультация.", number(Double(clientDays)))
                                                 : SmetaText("По договору риск сдвига на подрядчика: сдвиги лучше оформить допсоглашением заранее.")))
             }
         } else {

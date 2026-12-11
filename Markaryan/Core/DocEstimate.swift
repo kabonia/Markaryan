@@ -518,6 +518,10 @@ final class DocEstimateCenter: ObservableObject {
         saved.removeAll { $0.id == id }
         running.removeAll { $0.id == id }
         try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent("\(id).json"))
+        // Настройки сметы (закупка, договор, поставки) — сразу вместе с ней, не ждём prune при следующем открытии сметы.
+        // Сюда же приходит удаление объекта целиком (DataDeletionCenter.purge) и из списка (DataDeletionCenter.delete).
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        SmetaWorkspaceStore.remove(id: id, folder: SmetaWorkspaceStore.folder(documents: documents))
         persist()
     }
 
@@ -557,10 +561,10 @@ final class DocEstimateCenter: ObservableObject {
     /// «Запустить»: сервер списывает оценку (итог — по факту, не больше потолка) и считает смету по уже отсортированным листам.
     /// Номер задания запоминаем до запроса: если ответ потеряется, смета найдётся по номеру (`recoverStarts`), а повтор
     /// «Запустить» с тем же номером сервер второй раз не списывает — он просто вернёт состояние уже запущенной сметы.
-    func confirm(_ id: String, title: String, options: DocEstimateResult.Options) async throws {
+    func confirm(_ id: String, title: String, options: DocEstimateResult.Options, hasDocs: Bool = true) async throws {
         guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
-        // Запуск отдаёт загруженные документы ИИ: согласие могли отозвать после расчёта цены.
-        guard await AIConsent.require(forPath: "v1/ai/smeta/\(id)/start") else { throw AIConsentDeclined() }
+        // Запуск отдаёт ИИ то, что ушло при оценке: документы или только описание. Согласие могли отозвать после расчёта цены.
+        guard await AIConsent.require(hasDocs ? .document : .text) else { throw AIConsentDeclined() }
         rememberStart(id, title: title, options: options)
         starting.insert(id)
         defer { starting.remove(id) }
