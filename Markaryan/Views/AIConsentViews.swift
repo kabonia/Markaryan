@@ -70,7 +70,7 @@ struct AIConsentSheet: View {
                     Text("Обработка нейросетью").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                 }
                 .padding(.top, 8)
-                Text(String(format: "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ-сервисам. Их серверы находятся за пределами России — в США, странах ЕС и Азии.".tr, kind.what.tr))
+                Text(String(format: "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ-сервисам. Часть из них находится за пределами России — в США, странах ЕС и Азии.".tr, kind.what.tr))
                     .foregroundStyle(Theme.ink)
                 Text("ИИ-сервисы получают фото и видео помещений, планы, документы, текст запросов и голосовых команд. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.")
                     .foregroundStyle(Theme.ink)
@@ -106,7 +106,7 @@ struct AIConsentDetails: View {
         VStack(alignment: .leading, spacing: 12) {
             row("Что передаётся", "Фото и видео помещений, документы (сметы, договоры, акты), текст голосовых команд и вопросов, планы помещений и адрес объекта, если вы его указали.")
             row("Зачем", "Чтобы распознать, посчитать и нарисовать то, что вы просите: смету по документам, дизайн и рендер, ответ помощника.")
-            row("Кому", "Через наш сервер — сервису OpenRouter (США) и компаниям, чьи нейросети он вызывает: Anthropic, Google, OpenAI (США), Black Forest Labs (Германия), ByteDance (Китай, Сингапур) — если вы выбрали Seedream.")
+            row("Кому", "Через наш сервер — OpenRouter (США), а через него Anthropic, Google, OpenAI (США), Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream. А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART, SpeechKit) в России.")
             row("Как отозвать", "Профиль → Голосовой помощник → Конфиденциальность → «Отозвать согласие».")
             if let url = BillingView.privacyURL {
                 Link("Политика конфиденциальности", destination: url).font(.subheadline.weight(.semibold))
@@ -142,7 +142,7 @@ struct AIConsentSettingsView: View {
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
             } footer: {
-                Text("Фото, документы и текст запросов уходят нейросетям за пределами России только с вашего согласия.")
+                Text("Фото, документы, планы, текст запросов и голосовых команд уходят сторонним ИИ-сервисам только с вашего согласия.")
             }
             Section { AIConsentDetails().padding(.vertical, 4) }
             Section {

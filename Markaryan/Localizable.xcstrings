@@ -11994,25 +11994,25 @@
         }
       }
     },
-    "Ваши сметы, сканы и фото видны только вам": {
+    "Ваши фразы распознаёт iPhone. Текст фразы и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ-сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится только на этом телефоне.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your estimates, scans and photos are visible only to you"
+            "value": "Your iPhone recognizes your phrases. Our server sends the text of the phrase and what the assistant remembers about you to third-party AI services — OpenRouter (Anthropic, Google, OpenAI), GigaChat or YandexGPT — only to answer. The assistant’s voice is synthesized: ElevenLabs, Microsoft or Yandex SpeechKit read out the answer text. What it remembers about you is stored only on this phone."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus presupuestos, escaneos y fotos solo los ves tú"
+            "value": "El iPhone reconoce tus frases. Nuestro servidor envía el texto de la frase y lo que el asistente recuerda de ti a servicios de IA de terceros (OpenRouter con Anthropic, Google y OpenAI, GigaChat o YandexGPT) solo para responder. La voz del asistente es síntesis de voz: ElevenLabs, Microsoft o Yandex SpeechKit leen el texto de la respuesta. Lo que recuerda de ti se guarda solo en este teléfono."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的估价、扫描和照片仅您本人可见"
+            "value": "你的话由 iPhone 识别。我们的服务器会把这句话的文字以及助手记住的关于你的信息发送给第三方 AI 服务——OpenRouter（Anthropic、Google、OpenAI）、GigaChat 或 YandexGPT——仅用于回答。助手的声音是语音合成：回答文字由 ElevenLabs、Microsoft 或 Yandex SpeechKit 朗读。关于你的记忆只保存在这部手机上。"
           }
         }
       }
@@ -43413,25 +43413,25 @@
         }
       }
     },
-    "Можно пропустить — объект создадите позже. Данные хранятся на вашем iPhone.": {
+    "Можно пропустить — объект создадите позже. Объект хранится на вашем iPhone, а ИИ получает только то, что вы сами ему отправите.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can skip this and create a project later. Data is stored on your iPhone."
+            "value": "You can skip this and create a project later. The project is stored on your iPhone; AI gets only what you send it yourself."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes omitirlo y crear el proyecto después. Los datos se guardan en tu iPhone."
+            "value": "Puedes omitirlo y crear el proyecto después. El proyecto se guarda en tu iPhone y la IA solo recibe lo que tú le envíes."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可以跳过，稍后再创建项目。数据保存在您的iPhone上。"
+            "value": "可以跳过，稍后再创建项目。项目保存在您的iPhone上，AI 只会收到您主动发送给它的内容。"
           }
         }
       }
@@ -67832,7 +67832,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profile → Voice assistant → Privacy → “Withdraw consent”."
+            "value": "Profile → Voice Assistant → Privacy → “Withdraw consent”."
           }
         },
         "es": {
@@ -79437,7 +79437,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can withdraw consent in Profile → Voice assistant → Privacy. Without it, AI features with photos, documents and voice don’t work, while estimates, calculators and projects work as usual."
+            "value": "You can withdraw consent in Profile → Voice Assistant → Privacy. Without it, AI features with photos, documents and voice don’t work, while estimates, calculators and projects work as usual."
           }
         },
         "es": {
@@ -89541,6 +89541,29 @@
         }
       }
     },
+    "Фото и документы уходят ИИ только с вашего согласия": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos and documents go to AI only with your consent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fotos y los documentos solo se envían a la IA con tu consentimiento"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片和文档仅在您同意后才会发送给 AI"
+          }
+        }
+      }
+    },
     "Фото или PDF сметы → сверка с ценами города со ссылками: где завышено, сколько переплата и что забыли.": {
       "localizations": {
         "en": {
@@ -89860,25 +89883,25 @@
         }
       }
     },
-    "Фото, документы и текст запросов уходят нейросетям за пределами России только с вашего согласия.": {
+    "Фото, документы, планы, текст запросов и голосовых команд уходят сторонним ИИ-сервисам только с вашего согласия.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos, documents and request text are sent to AI models outside Russia only with your consent."
+            "value": "Photos, documents, floor plans, and the text of your requests and voice commands are sent to third-party AI services only with your consent."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las fotos, los documentos y el texto de las solicitudes se envían a modelos de IA fuera de Rusia solo con tu consentimiento."
+            "value": "Las fotos, los documentos, los planos y el texto de tus solicitudes y comandos de voz se envían a servicios de IA de terceros solo con tu consentimiento."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "照片、文档和请求文字仅在你同意后才会发送给俄罗斯境外的 AI 模型。"
+            "value": "照片、文档、平面图以及你的请求和语音指令的文字，仅在你同意后才会发送给第三方 AI 服务。"
           }
         }
       }
@@ -92485,25 +92508,25 @@
         }
       }
     },
-    "Через наш сервер — сервису OpenRouter (США) и компаниям, чьи нейросети он вызывает: Anthropic, Google, OpenAI (США), Black Forest Labs (Германия), ByteDance (Китай, Сингапур) — если вы выбрали Seedream.": {
+    "Через наш сервер — OpenRouter (США), а через него Anthropic, Google, OpenAI (США), Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream. А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART, SpeechKit) в России.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Through our server to OpenRouter (USA) and the companies whose AI models it calls: Anthropic, Google, OpenAI (USA), Black Forest Labs (Germany), ByteDance (China, Singapore) — if you chose Seedream."
+            "value": "Through our server to OpenRouter (USA), and through it to Anthropic, Google, OpenAI (USA), Black Forest Labs FLUX (Germany) and ByteDance Seedream (China, Singapore) if you chose Seedream. Also GigaChat (Sber) and Yandex (YandexGPT, YandexART, SpeechKit) in Russia."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "A través de nuestro servidor, a OpenRouter (EE. UU.) y a las empresas cuyos modelos de IA utiliza: Anthropic, Google, OpenAI (EE. UU.), Black Forest Labs (Alemania), ByteDance (China, Singapur), si elegiste Seedream."
+            "value": "A través de nuestro servidor, a OpenRouter (EE. UU.) y, por medio de él, a Anthropic, Google, OpenAI (EE. UU.), Black Forest Labs FLUX (Alemania) y ByteDance Seedream (China, Singapur) si elegiste Seedream. También a GigaChat (Sber) y Yandex (YandexGPT, YandexART, SpeechKit) en Rusia."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过我们的服务器发送给 OpenRouter（美国）以及它调用其 AI 模型的公司：Anthropic、Google、OpenAI（美国）、Black Forest Labs（德国）、ByteDance（中国、新加坡）——如果你选择了 Seedream。"
+            "value": "通过我们的服务器发送给 OpenRouter（美国），再由它发送给 Anthropic、Google、OpenAI（美国）、Black Forest Labs FLUX（德国），以及在你选择 Seedream 时发送给 ByteDance Seedream（中国、新加坡）。此外还有俄罗斯的 GigaChat（Sber）和 Yandex（YandexGPT、YandexART、SpeechKit）。"
           }
         }
       }
@@ -93327,25 +93350,25 @@
         }
       }
     },
-    "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ-сервисам. Их серверы находятся за пределами России — в США, странах ЕС и Азии.": {
+    "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ-сервисам. Часть из них находится за пределами России — в США, странах ЕС и Азии.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To complete your request, we will send the %@ through our server to third-party AI services. Their servers are outside Russia — in the USA, the EU and Asia."
+            "value": "To complete your request, we will send the %@ through our server to third-party AI services. Some of them are outside Russia — in the USA, the EU and Asia."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para completar tu solicitud, enviaremos a servicios de IA de terceros, a través de nuestro servidor, lo siguiente: %@. Sus servidores están fuera de Rusia: en EE. UU., la UE y Asia."
+            "value": "Para completar tu solicitud, enviaremos a servicios de IA de terceros, a través de nuestro servidor, lo siguiente: %@. Algunos de ellos están fuera de Rusia: en EE. UU., la UE y Asia."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "为完成你的请求，我们会通过我们的服务器将%@发送给第三方 AI 服务。其服务器位于俄罗斯境外——美国、欧盟和亚洲。"
+            "value": "为完成你的请求，我们会通过我们的服务器将%@发送给第三方 AI 服务。其中一部分位于俄罗斯境外——美国、欧盟和亚洲。"
           }
         }
       }
@@ -205592,29 +205615,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "可以说什么"
-          }
-        }
-      }
-    },
-    "Ваши фразы распознаёт iPhone и обрабатывает наш сервер с ИИ — только чтобы понять просьбу. Голос помощника — синтез речи. Память о вас хранится только на этом телефоне.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your phrases are recognized by iPhone and processed by our AI server — only to understand the request. The assistant's voice is synthesized speech. What it remembers about you is stored only on this phone."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El iPhone reconoce tus frases y nuestro servidor con IA las procesa, solo para entender la petición. La voz del asistente es síntesis de voz. Lo que recuerda de ti se guarda solo en este teléfono."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你的话由 iPhone 识别，并由我们的 AI 服务器处理——仅用于理解请求。助手的声音是语音合成。关于你的记忆只保存在这部手机上。"
           }
         }
       }

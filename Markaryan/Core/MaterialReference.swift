@@ -153,6 +153,7 @@ enum MaterialRecognizer {
         source.recognizing = true
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Распознавание по фото работает через сервер приложения.") }
         guard let jpeg = source.jpeg else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
         var request = AIServerConfig.request(base, "v1/ai/material-identify", method: "POST", timeout: 120)
         request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": "Студия комнаты: поставить предмет или отделку", "room": room])
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -173,6 +174,7 @@ enum MaterialRecognizer {
     static func identify(_ item: MaterialReference, screen: String, room: String) async throws -> MaterialReference {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Распознавание материалов работает через сервер приложения.") }
         guard let jpeg = item.jpeg else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
         var request = AIServerConfig.request(base, "v1/ai/material-identify", method: "POST", timeout: 120)
         request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": screen, "room": room, "fileName": item.fileName, "text": item.fileText])
         let (data, response) = try await URLSession.shared.data(for: request)

@@ -977,6 +977,7 @@ struct HouseScanUploader {
         } else if let existing {
             return existing // уже загружен раньше
         } else {
+            guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
             var create = request("v1/ai/house/scans", method: "POST")
             create.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var payload: [String: Any] = ["bytes": size, "sha256": sha, "manifest": ["frames": frames, "lidar": lidar, "device": HouseScanRecorder.deviceModel, "kind": "house"]]

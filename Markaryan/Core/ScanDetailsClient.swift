@@ -805,6 +805,7 @@ enum ScanDetailsClient {
     private enum ScanDetailsTooLarge: Error { case frames }
 
     private static func send(base: URL, frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double, renewed: Bool) async throws -> [ScanDetailItem] {
+        guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
         let body = ScanDetailsRequest.body(frames: frames, room: room, floorY: floorY, language: AppLanguage.code)
         guard let list = body["frames"] as? [[String: Any]], !list.isEmpty else { return [] }
         var request = AIServerConfig.request(base, "v1/ai/scan-details", method: "POST", timeout: 165)

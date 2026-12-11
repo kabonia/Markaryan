@@ -589,6 +589,7 @@ final class DocEstimateCenter: ObservableObject {
     }
 
     private static func send(_ base: URL, _ path: String, body: [String: Any], timeout: TimeInterval) async throws -> DocJobStatus {
+        guard await AIConsent.require(forPath: path, body: body) else { throw AIConsentDeclined() }
         var request = Self.request(base, path, timeout: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

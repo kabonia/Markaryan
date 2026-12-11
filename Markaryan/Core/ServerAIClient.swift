@@ -286,6 +286,7 @@ struct ServerAIClient: AIEngine {
     }
 
     private func post(_ path: String, _ body: [String: Any], timeout: TimeInterval = 200, renewed: Bool = false, pinnedEngine: Bool = false) async throws -> [String: Any] {
+        guard await AIConsent.require(forPath: path, body: body) else { throw AIConsentDeclined() }
         let data: Data
         let status: Int
         if let title = Self.backgroundTitle(path) {
@@ -317,6 +318,7 @@ struct ServerAIClient: AIEngine {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    guard await AIConsent.require(.text) else { throw AIConsentDeclined() }
                     var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "maxTokens": maxTokens, "stream": true]
                     if let tier { body["tier"] = tier }
                     let (bytes, response) = try await Self.session.bytes(for: try request("v1/ai/chat", body: body, accept: "text/event-stream"))
@@ -618,6 +620,7 @@ extension ServerAIClient {
     /// подлинность приложения и повторить один раз. Статус ответа проверяет вызывающий (AssistantClient).
     static func send(_ base: URL, _ path: String, body: Data, timeout: TimeInterval,
                      accept: String? = "application/json") async throws -> (data: Data, response: HTTPURLResponse) {
+        guard await AIConsent.require(forPath: path) else { throw AIConsentDeclined() }
         var renewed = false
         while true {
             var request = AIServerConfig.request(base, path, method: "POST", timeout: timeout, contentType: "application/json", accept: accept)
