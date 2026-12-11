@@ -22,7 +22,10 @@ enum KeychainStore {
     }
 
     @discardableResult
-    static func save(_ value: String, account: String) -> Bool {
+    /// `portable: true` — запись переезжает на новый iPhone вместе с зашифрованной
+    /// резервной копией или «Быстрым началом». Нужна для ID установки: на нём
+    /// висят кредиты, подписка и все сметы на сервере.
+    static func save(_ value: String, account: String, portable: Bool = false) -> Bool {
         delete(account)
         let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return true }
@@ -30,7 +33,7 @@ enum KeychainStore {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrAccessible as String: portable ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             kSecValueData as String: Data(clean.utf8)
         ]
         return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess

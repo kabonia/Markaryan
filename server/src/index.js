@@ -317,7 +317,30 @@ function refund(kind, installId, ip, amount, costUsd = 0, billingKind, which = {
  * вызова); ответ вышел дороже цены — доплата из запаса на балансе (не больше разрешённого); сбой — возврат за вычетом
  * уже потраченного.
  */
-async function paidCall({ kind, billingKind, installId, ip, units, attested, ref }, fn) {
+// Повтор платного запроса с тем же ключом (приложение переспросило после обрыва связи или таймаута): тот же ответ
+// без второго списания; идёт — ждём его. Хранится 30 минут, не больше 1000 ответов.
+const PAID_KEEP_MS = 30 * 60_000;
+const paidAnswers = new Map();
+async function paidCall(call, fn) {
+  const { installId, ref } = call;
+  if (typeof ref !== 'string' || !ref || ref.length > 300) return paidCallOnce(call, fn);
+  const id = `${installId}\n${call.billingKind ?? call.kind}\n${ref}`;
+  const kept = paidAnswers.get(id);
+  if (kept && (kept.pending || Date.now() - kept.at < PAID_KEEP_MS)) return kept.promise;
+  const promise = paidCallOnce(call, fn);
+  const entry = { promise, pending: true, at: Date.now() };
+  paidAnswers.set(id, entry);
+  try {
+    const result = await promise;
+    Object.assign(entry, { pending: false, at: Date.now() });
+    if (paidAnswers.size > 1000) for (const [key, value] of paidAnswers) { if (!value.pending) paidAnswers.delete(key); if (paidAnswers.size <= 800) break; }
+    return result;
+  } catch (error) {
+    paidAnswers.delete(id); // не получилось — повтор с тем же ключом снова пробует (и снова платит только при успехе)
+    throw error;
+  }
+}
+async function paidCallOnce({ kind, billingKind, installId, ip, units, attested, ref }, fn) {
   const bk = billingKind ?? kind;
   const paid = consume(kind, installId, ip, units, bk, attested, ref);
   const track = {};

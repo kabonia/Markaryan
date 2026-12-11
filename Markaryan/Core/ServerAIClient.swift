@@ -55,13 +55,27 @@ enum AIServerConfig {
         return raw
     }
 
-    /// Random id of this installation (kept in the Keychain): the server counts daily limits by it.
+    /// Random id of this installation (kept in the Keychain): the server keeps credits, plan and estimates by it.
+    /// Stored as «portable», so it moves to a new iPhone with an encrypted backup or Quick Start.
     static var installID: String {
-        if let saved = KeychainStore.read("ai-install-id"), saved.count >= 16 { return saved }
+        if let saved = KeychainStore.read("ai-install-id"), saved.count >= 16 {
+            // Older builds saved it as «this device only» — re-save once so a device change keeps the account.
+            let migrated = "install-id-portable"
+            if !UserDefaults.standard.bool(forKey: migrated) {
+                if KeychainStore.save(saved, account: "ai-install-id", portable: true) {
+                    UserDefaults.standard.set(true, forKey: migrated)
+                } else {
+                    KeychainStore.save(saved, account: "ai-install-id")
+                }
+            }
+            return saved
+        }
         let id = UUID().uuidString
-        KeychainStore.save(id, account: "ai-install-id")
+        KeychainStore.save(id, account: "ai-install-id", portable: true)
+        UserDefaults.standard.set(true, forKey: "install-id-portable")
         return id
     }
+
 
     /// Запрос к серверу приложения: одинаковые для всех экранов заголовки — установка, язык ответа, токен приложения.
     static func request(_ base: URL, _ path: String, method: String = "GET", timeout: TimeInterval = 60,
@@ -316,7 +330,13 @@ struct ServerAIClient: AIEngine {
     func complete(system: String, turns: [ClaudeTurn], maxTokens: Int) async throws -> String {
         var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "maxTokens": maxTokens]
         if let tier { body["tier"] = tier }
-        let json = try await post("v1/ai/chat", body)
+        body["requestKey"] = UUID().uuidString
+        let json: [String: Any]
+        do {
+            json = try await post("v1/ai/chat", body)
+        } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
+            json = try await post("v1/ai/chat", body) // тот же ключ — сервер не спишет второй раз
+        }
         guard let text = json["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ClaudeError.emptyAnswer }
         return text
     }
@@ -329,6 +349,8 @@ struct ServerAIClient: AIEngine {
     func structuredAnswer(system: String, turns: [ClaudeTurn], toolName: String, toolDescription: String, schema: [String: Any], maxTokens: Int) async throws -> (data: Data, model: String?) {
         var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "name": toolName, "description": toolDescription, "schema": schema, "maxTokens": maxTokens]
         if let designModel { body["model"] = designModel }
+        // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания.
+        body["requestKey"] = UUID().uuidString
         func answer(_ json: [String: Any]) throws -> (data: Data, model: String?) {
             guard let result = json["json"] else { throw ClaudeError.badResponse }
             return (try JSONSerialization.data(withJSONObject: result), json["model"] as? String)
