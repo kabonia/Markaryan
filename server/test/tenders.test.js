@@ -84,7 +84,7 @@ test('каталог «Проверено замерами»: галочка + �
   const codes = [];
   const log = console.log;
   console.log = (line, ...rest) => { const m = /^\[sms\] код для \+\d+: (\d{6})$/.exec(String(line)); if (m) codes.push(m[1]); else log(line, ...rest); };
-  const items = (ok, bad) => [...Array(ok).fill({ kind: 'flatness', deviationMm: 2, toleranceMm: 3 }), ...Array(bad).fill({ kind: 'flatness', deviationMm: 6, toleranceMm: 3 })];
+  const items = (ok, bad) => [...Array(ok).fill({ kind: 'flatness_wall_tile', deviationMm: 2, toleranceMm: 3 }), ...Array(bad).fill({ kind: 'flatness_wall_tile', deviationMm: 6, toleranceMm: 3 })];
   try {
     const created = tenders.create(OWNER, { title: 'Электрика', city: 'Сочи', lines: [{ name: 'Розетки', unit: 'шт', quantity: 10 }] });
     const page = tenders.page(created.id);
@@ -159,6 +159,21 @@ test('приёмка — не раньше TENDER_REVIEW_DAYS после выб�
   assert.throws(() => tenders.review(OWNER, created.id, { items: [...Array(3).fill(item), { ...item, kind: 'x'.repeat(41) }] }, later), /длинный вид/);
   assert.doesNotThrow(() => tenders.review(OWNER, created.id, { items: Array(200).fill(item) }, later));
   assert.ok(JSON.stringify({ items: Array(200).fill({ ...item, kind: 'flatness_floor_laminate', deviationMm: -12.5, toleranceMm: 10 }) }).length < 16 * 1024);
+
+  // Допуск — min(присланный, потолок вида); на метр — по длине проверки; неизвестный вид и вид «на метр» без длины не считаются.
+  const r = (items) => { tenders.review(OWNER, created.id, { items, publish: true }, later); return tenders.contractorPage(tenders.get(OWNER, created.id).bids[0].contractorId); };
+  const page = r([
+    { kind: 'flatness_floor_laminate', deviationMm: 3, toleranceMm: 10 }, // потолок 2 → не в норме
+    { kind: 'flatness_floor_tile', deviationMm: -3.5, toleranceMm: 10 }, // потолок 4, по модулю → в норме
+    { kind: 'vertical_wall', deviationMm: 2.5, toleranceMm: 9, lengthM: 2.7 }, // 1 мм/м × 2,7 → в норме
+    { kind: 'vertical_wall', deviationMm: 1, toleranceMm: 9 }, // без длины — не считается
+    { kind: 'made_up', deviationMm: 0, toleranceMm: 9 }, // неизвестный вид — не считается
+    { kind: 'defect' },
+  ]);
+  assert.match(page, /2 из 4 в норме/);
+  const view = tenders.get(OWNER, created.id);
+  assert.ok(view.chosenAt);
+  assert.equal(Date.parse(view.reviewFrom) - Date.parse(view.chosenAt), 7 * 86_400_000);
 });
 
 test('сервер: каталог по ключу установки, публикация вакансий только владельцу, шаблоны магазинов', async (t) => {

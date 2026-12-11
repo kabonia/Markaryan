@@ -91,6 +91,9 @@ function ownerView(t) {
   const all = contractors();
   return {
     id: t.id, url: `${base()}/t/${t.id}`, title: t.title, city: t.city, createdAt: t.createdAt, closed: t.closed, winner: t.winner,
+    // Когда выбран подрядчик и с какого дня можно отправить приёмку — по часам сервера, одинаково на любом телефоне.
+    chosenAt: t.winner ? (t.chosenAt || t.createdAt) : null,
+    reviewFrom: t.winner ? new Date(Date.parse(t.chosenAt || t.createdAt) + reviewDays() * 86_400_000).toISOString() : null,
     lines: t.lines,
     bids: t.bids.map((b) => ({ ...b, rating: ratingOf(all[b.contractorId]), contractorUrl: `${base()}/c/${b.contractorId}`, works: all[b.contractorId]?.reviews?.length || 0 })),
   };
@@ -134,19 +137,43 @@ const reviewDays = () => Math.max(0, Number(process.env.TENDER_REVIEW_DAYS ?? 7)
  * но в открытый каталог — нет (`counted: false`).
  */
 const MAX_REVIEW_ITEMS = 200;
+/**
+ * Потолки допуска по видам проверок приёмки (СП 71.13330.2017): «в норме» — по min(присланный допуск, потолок).
+ * perMeter — допуск на метр длины проверки: потолок = мм/м × lengthM (без lengthM пункт не считается).
+ * Неизвестный вид не считается. 'defect' — замечание без мм.
+ */
+const TOLERANCE_MM = {
+  flatness_wall_paint: { mm: 2 }, flatness_wall_tile: { mm: 3 }, flatness_floor_laminate: { mm: 2 }, flatness_floor_tile: { mm: 4 },
+  flatness_ceiling: { mm: 2 }, vertical_wall: { perMeter: 1 }, slope_floor: { perMeter: 2 }, horizontal_ceiling: { perMeter: 1 },
+  tile_joint: { mm: 0.5 }, tile_lippage: { mm: 1 },
+};
+/** Допуск пункта, мм: min(присланный, потолок вида); null — пункт не считается. */
+function toleranceOf(it) {
+  const rule = TOLERANCE_MM[it?.kind];
+  const sent = Number(it?.toleranceMm);
+  if (!rule || !(sent > 0)) return null;
+  let ceiling = rule.mm;
+  if (rule.perMeter) {
+    const length = Number(it?.lengthM);
+    if (!(length > 0 && length <= 30)) return null;
+    ceiling = rule.perMeter * length;
+  }
+  return Math.min(sent, ceiling);
+}
 function countChecks(body) {
   if (Array.isArray(body?.items) && body.items.length > MAX_REVIEW_ITEMS) throw new ApiError(400, `Не больше ${MAX_REVIEW_ITEMS} проверок в одной приёмке.`);
   if (Array.isArray(body?.items) && body.items.some((it) => typeof it?.kind === 'string' && it.kind.length > 40)) throw new ApiError(400, 'Слишком длинный вид проверки.');
   const items = Array.isArray(body?.items) ? body.items : null;
   if (items?.length) {
     let ok = 0, defects = 0;
+    let checks = 0;
     for (const it of items) {
-      const dev = Number(it?.deviationMm), tol = Number(it?.toleranceMm);
-      const good = it?.kind === 'defect' ? false : Number.isFinite(dev) && Number.isFinite(tol) && tol > 0 ? Math.abs(dev) <= tol : null;
-      if (good === null) continue;
-      if (good) ok += 1; else if (it?.kind === 'defect') defects += 1;
+      if (it?.kind === 'defect') { checks += 1; defects += 1; continue; }
+      const dev = Number(it?.deviationMm), tol = toleranceOf(it);
+      if (tol === null || !Number.isFinite(dev)) continue;
+      checks += 1;
+      if (Math.abs(dev) <= tol) ok += 1;
     }
-    const checks = items.filter((it) => it?.kind === 'defect' || (Number.isFinite(Number(it?.deviationMm)) && Number(it?.toleranceMm) > 0)).length;
     return { checks, ok, defects, counted: true };
   }
   const checks = Math.max(0, Math.min(500, Math.round(Number(body?.checks) || 0)));
